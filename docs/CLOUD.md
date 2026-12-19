@@ -97,7 +97,8 @@ A [recovery drill target](RECOVERY.md#what-drills-run-on) of the Ephemeral Cloud
 drill, as the person the drill runs as, and destroys it when the drill ends. Each goes through the same path as **Create
 Server** and **Destroy Server**: the rails, the kill switch, the change calendar and Approvals all apply, and the audit
 trail names the drill. The person needs both the Create and the Destroy Cloud Servers rights. A drill's server that was
-not created yet when the drill ended is cancelled instead of destroyed.
+not created yet when the drill ended is cancelled instead of destroyed. Such targets also carry their own
+[cost caps](RECOVERY.md#cost-caps) per drill and per month, checked against this connection's catalog prices.
 
 ## Resizing, stopping and starting a server
 

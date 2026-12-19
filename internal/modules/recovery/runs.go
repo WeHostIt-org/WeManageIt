@@ -226,10 +226,14 @@ type Run struct {
 	CanAct bool `json:"canAct"`
 	// Drills only: the drill target, where its cleanup stands (pending,
 	// cleaned or leftovers), what was left, and the measured results.
-	DrillTarget string        `json:"drillTarget,omitempty"`
-	Cleanup     string        `json:"cleanup,omitempty"`
-	Leftovers   []string      `json:"leftovers,omitempty"`
-	Results     []DrillResult `json:"results,omitempty"`
+	DrillTarget string `json:"drillTarget,omitempty"`
+	// DrillCost is what a cloud drill's server cost (every started hour),
+	// a decimal in DrillCurrency; empty for other runs (WMI-1485).
+	DrillCost     string        `json:"drillCost,omitempty"`
+	DrillCurrency string        `json:"drillCurrency,omitempty"`
+	Cleanup       string        `json:"cleanup,omitempty"`
+	Leftovers     []string      `json:"leftovers,omitempty"`
+	Results       []DrillResult `json:"results,omitempty"`
 	// RecordProblem says the run's record was changed outside Core (an
 	// event changed, removed or added in the database); empty when it is
 	// as Core wrote it.
@@ -904,14 +908,18 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 	var run Run
 	var raw, vals, leftovers []byte
 	var refs []string
+	var cost int64
 	err := m.DB.QueryRow(ctx, `SELECT id::text,plan_id::text,plan_name,plan_version,state,mode,environment,reason,break_glass,started_by,created_at,started_at,finished_at,
  definition,vals,refs,outcome,COALESCE(approval_id::text,''),version,kind,cleanup,leftovers,
- COALESCE((SELECT g.name FROM recovery_drill_targets g WHERE g.tenant_id=recovery_runs.tenant_id AND g.id=recovery_runs.drill_target),'')
+ COALESCE((SELECT g.name FROM recovery_drill_targets g WHERE g.tenant_id=recovery_runs.tenant_id AND g.id=recovery_runs.drill_target),''),drill_cost,drill_currency
  FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, pc.t, id).Scan(
 		&run.ID, &run.PlanID, &run.PlanName, &run.PlanVersion, &run.State, &run.Mode, &run.Environment, &run.Reason, &run.BreakGlass, &run.StartedBy, &run.CreatedAt,
-		&run.StartedAt, &run.FinishedAt, &raw, &vals, &refs, &run.Outcome, &run.ApprovalID, &run.Version, &run.Kind, &run.Cleanup, &leftovers, &run.DrillTarget)
+		&run.StartedAt, &run.FinishedAt, &raw, &vals, &refs, &run.Outcome, &run.ApprovalID, &run.Version, &run.Kind, &run.Cleanup, &leftovers, &run.DrillTarget, &cost, &run.DrillCurrency)
 	if err != nil {
 		return run, err
+	}
+	if cost > 0 {
+		run.DrillCost = formatMicros(cost)
 	}
 	if !pc.rs.visibleRefs(refsFrom(refs)) {
 		return run, errHidden

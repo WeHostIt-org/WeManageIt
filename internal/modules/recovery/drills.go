@@ -102,14 +102,21 @@ type DrillTarget struct {
 	// ReachCheck has each drill show, before its first step, that its
 	// Server cannot open a connection to production: the plan's Servers
 	// on ProductionPorts and the ProductionEndpoints (address:port).
-	ReachCheck          bool      `json:"reachCheck"`
-	ProductionEndpoints []string  `json:"productionEndpoints"`
-	ProductionPorts     []int     `json:"productionPorts"`
-	CreatedBy           string    `json:"createdBy"`
-	CreatedAt           time.Time `json:"createdAt"`
-	UpdatedBy           string    `json:"updatedBy"`
-	UpdatedAt           time.Time `json:"updatedAt"`
-	Version             int       `json:"version"`
+	ReachCheck          bool     `json:"reachCheck"`
+	ProductionEndpoints []string `json:"productionEndpoints"`
+	ProductionPorts     []int    `json:"productionPorts"`
+	// DrillCostCap and MonthlyCostCap bound what drills on a cloud target
+	// cost, per drill and per calendar month (UTC), as decimals in
+	// Currency; MonthCost is what they cost this month (WMI-1485).
+	DrillCostCap   string    `json:"drillCostCap"`
+	MonthlyCostCap string    `json:"monthlyCostCap"`
+	Currency       string    `json:"currency"`
+	MonthCost      string    `json:"monthCost"`
+	CreatedBy      string    `json:"createdBy"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedBy      string    `json:"updatedBy"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+	Version        int       `json:"version"`
 }
 
 // DrillTargetInput creates or changes a drill target. A target is never
@@ -138,6 +145,12 @@ type DrillTargetInput struct {
 	ReachCheck          *bool    `json:"reachCheck"`
 	ProductionEndpoints []string `json:"productionEndpoints"`
 	ProductionPorts     []int    `json:"productionPorts"`
+	// DrillCostCap and MonthlyCostCap are needed for a cloud target, as
+	// decimals in the connection's currency, for example 12.50.
+	DrillCostCap   string `json:"drillCostCap"`
+	MonthlyCostCap string `json:"monthlyCostCap"`
+	drillCap       int64
+	monthCap       int64
 }
 
 // DrillSchedule starts drills of a plan on a target every so many days,
@@ -298,6 +311,8 @@ type drillTargetRow struct {
 	ReachCheck          bool
 	ProductionEndpoints []string
 	ProductionPorts     []int
+	DrillCostCap        int64
+	MonthlyCostCap      int64
 }
 
 func (m *Module) loadDrillTarget(ctx context.Context, q interface {
@@ -305,9 +320,9 @@ func (m *Module) loadDrillTarget(ctx context.Context, q interface {
 }, t int64, id string) (drillTargetRow, error) {
 	var r drillTargetRow
 	err := q.QueryRow(ctx, `SELECT id::text,name,server_id,enabled,approved_by,credentials_by,policy_env,kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes,
- reach_check,production_endpoints,production_ports FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2`, t, id).Scan(
+ reach_check,production_endpoints,production_ports,drill_cost_cap,monthly_cost_cap FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2`, t, id).Scan(
 		&r.ID, &r.Name, &r.ServerID, &r.Enabled, &r.ApprovedBy, &r.CredentialsBy, &r.PolicyEnv, &r.Kind, &r.CloudConnection, &r.CloudType, &r.CloudLocation, &r.CloudImage, &r.SandboxImage, &r.PrepareMinutes,
-		&r.ReachCheck, &r.ProductionEndpoints, &r.ProductionPorts)
+		&r.ReachCheck, &r.ProductionEndpoints, &r.ProductionPorts, &r.DrillCostCap, &r.MonthlyCostCap)
 	return r, err
 }
 
@@ -447,6 +462,9 @@ func (m *Module) drillProblem(ctx context.Context, t int64, run runRow) string {
 		if run.DrillEnvState != envReady {
 			return "its ephemeral cloud server is not up"
 		}
+		if why := m.accrue(ctx, t, &run, tg); why != "" {
+			return why
+		}
 		return m.envProblem(ctx, run, tg)
 	}
 	if tg.ServerID != run.DrillServer {
@@ -540,6 +558,13 @@ func (m *Module) drillStartProblems(ctx context.Context, pc planContext, d Defin
 		}
 		if st := pc.rs.state(Ref{"backup-policy", p.Step.Backup}); st.Level < 2 {
 			out = append(out, p.Step.Title+": restoring it in a drill needs the right to use its backup policy")
+		}
+	}
+	if problem == "" {
+		probs, note := m.costStartProblems(ctx, pc.t, tg)
+		out = append(out, probs...)
+		if note != "" {
+			checked = append(checked, note)
 		}
 	}
 	if problem == "" && hasRestore(d) && tg.CredentialsBy == "" {
@@ -1240,8 +1265,8 @@ func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	t := int64(tenant.Of(ctx))
 	rows, err := m.DB.Query(ctx, `SELECT id::text,name,server_id,enabled,approved_by,approved_at,credentials_by,credentials_at,policy_env,created_by,created_at,updated_by,updated_at,version,
- kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes,reach_check,production_endpoints,production_ports
- FROM recovery_drill_targets WHERE tenant_id=$1 ORDER BY name`, t)
+ kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes,reach_check,production_endpoints,production_ports,
+ drill_cost_cap,monthly_cost_cap FROM recovery_drill_targets WHERE tenant_id=$1 ORDER BY name`, t)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the drill targets")
 		return
@@ -1249,12 +1274,16 @@ func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
 	out := []DrillTarget{}
 	for rows.Next() {
 		var d DrillTarget
+		var drillCap, monthCap int64
 		if err := rows.Scan(&d.ID, &d.Name, &d.ServerID, &d.Enabled, &d.ApprovedBy, &d.ApprovedAt, &d.CredentialsBy, &d.CredentialsAt, &d.PolicyEnv,
 			&d.CreatedBy, &d.CreatedAt, &d.UpdatedBy, &d.UpdatedAt, &d.Version,
-			&d.Kind, &d.CloudConnection, &d.CloudType, &d.CloudLocation, &d.CloudImage, &d.SandboxImage, &d.PrepareMinutes, &d.ReachCheck, &d.ProductionEndpoints, &d.ProductionPorts); err != nil {
+			&d.Kind, &d.CloudConnection, &d.CloudType, &d.CloudLocation, &d.CloudImage, &d.SandboxImage, &d.PrepareMinutes, &d.ReachCheck, &d.ProductionEndpoints, &d.ProductionPorts, &drillCap, &monthCap); err != nil {
 			rows.Close()
 			platform.Error(w, 500, "Could not load the drill targets")
 			return
+		}
+		if d.Kind == TargetCloud {
+			d.DrillCostCap, d.MonthlyCostCap = formatMicros(drillCap), formatMicros(monthCap)
 		}
 		out = append(out, d)
 	}
@@ -1263,6 +1292,10 @@ func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
 	for i := range out {
 		if out[i].Kind == TargetCloud && m.Ephemeral != nil {
 			out[i].ConnectionName, _, _ = m.Ephemeral.Connection(ctx, out[i].CloudConnection)
+			if out[i].Kind == TargetCloud {
+				_, out[i].Currency, _ = m.Ephemeral.Price(ctx, out[i].CloudConnection, out[i].CloudType, out[i].CloudLocation)
+				out[i].MonthCost = formatMicros(m.monthCost(ctx, t, out[i].ID, ""))
+			}
 		}
 		// A Server the person may not see is not named or identified.
 		seen := isAdmin(r)
@@ -1378,17 +1411,17 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		id = platform.ID()
 		_, err2 = m.DB.Exec(ctx, `INSERT INTO recovery_drill_targets(id,tenant_id,name,server_id,enabled,approved_by,approved_at,credentials_by,credentials_at,policy_env,created_by,updated_by,
- kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes,reach_check,production_endpoints,production_ports)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$6,$6,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`, id, t, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv,
-			in.Kind, in.CloudConnection, in.CloudType, in.CloudLocation, in.CloudImage, in.SandboxImage, in.PrepareMinutes, reach, in.ProductionEndpoints, in.ProductionPorts)
+ kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes,reach_check,production_endpoints,production_ports,drill_cost_cap,monthly_cost_cap)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$6,$6,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`, id, t, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv,
+			in.Kind, in.CloudConnection, in.CloudType, in.CloudLocation, in.CloudImage, in.SandboxImage, in.PrepareMinutes, reach, in.ProductionEndpoints, in.ProductionPorts, in.drillCap, in.monthCap)
 	} else {
 		var tag pgconn.CommandTag
 		tag, err2 = m.DB.Exec(ctx, `UPDATE recovery_drill_targets SET name=$3,server_id=$4,enabled=$5,approved_by=$6,approved_at=$7,credentials_by=$8,credentials_at=$9,policy_env=$10,
  kind=$12,cloud_connection=$13,cloud_type=$14,cloud_location=$15,cloud_image=$16,sandbox_image=$17,prepare_minutes=$18,
- reach_check=$19,production_endpoints=$20,production_ports=$21,
+ reach_check=$19,production_endpoints=$20,production_ports=$21,drill_cost_cap=$22,monthly_cost_cap=$23,
  updated_by=$6,updated_at=now(),version=version+1 WHERE tenant_id=$1 AND id::text=$2 AND version=$11`,
 			t, id, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv, in.Version,
-			in.Kind, in.CloudConnection, in.CloudType, in.CloudLocation, in.CloudImage, in.SandboxImage, in.PrepareMinutes, reach, in.ProductionEndpoints, in.ProductionPorts)
+			in.Kind, in.CloudConnection, in.CloudType, in.CloudLocation, in.CloudImage, in.SandboxImage, in.PrepareMinutes, reach, in.ProductionEndpoints, in.ProductionPorts, in.drillCap, in.monthCap)
 		if err2 == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "Someone else changed the drill target, or it is gone; reload and try again")
 			return
@@ -1406,7 +1439,8 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 	_ = platform.AuditTx(ctx, m.DB, r, "recovery.drill.target.save", "recovery-drill-target:"+id, "success", nil,
 		map[string]any{"name": in.Name, "server": in.ServerID, "enabled": in.Enabled, "receivesCredentials": credBy != "", "policyEnv": in.PolicyEnv,
 			"kind": in.Kind, "cloudConnection": in.CloudConnection, "cloudType": in.CloudType, "cloudLocation": in.CloudLocation, "cloudImage": in.CloudImage, "sandboxImage": in.SandboxImage, "prepareMinutes": in.PrepareMinutes,
-			"reachCheck": reach, "productionEndpoints": in.ProductionEndpoints, "productionPorts": in.ProductionPorts})
+			"reachCheck": reach, "productionEndpoints": in.ProductionEndpoints, "productionPorts": in.ProductionPorts,
+			"drillCostCap": formatMicros(in.drillCap), "monthlyCostCap": formatMicros(in.monthCap)})
 	m.publishDrills(ctx)
 	platform.JSON(w, 200, map[string]string{"id": id})
 }

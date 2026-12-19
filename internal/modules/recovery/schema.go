@@ -344,13 +344,21 @@ CREATE TABLE recovery_production_credentials(
  updated_at timestamptz NOT NULL DEFAULT now());
 INSERT INTO module_migrations VALUES('recovery',8);`
 
+// schemaV9 is WMI-1485: cost caps of paid (cloud) drill targets per drill
+// and per month, in micros of the connection's currency, and what each
+// drill cost.
+const schemaV9 = `ALTER TABLE recovery_drill_targets ADD COLUMN drill_cost_cap bigint NOT NULL DEFAULT 0 CHECK(drill_cost_cap>=0),
+ ADD COLUMN monthly_cost_cap bigint NOT NULL DEFAULT 0 CHECK(monthly_cost_cap>=0);
+ALTER TABLE recovery_runs ADD COLUMN drill_cost bigint NOT NULL DEFAULT 0, ADD COLUMN drill_currency text NOT NULL DEFAULT '';
+INSERT INTO module_migrations VALUES('recovery',9);`
+
 // tables are Recovery's tables, each tenant-owned (tenancy.Registry).
 var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions",
 	"recovery_runs", "recovery_run_steps", "recovery_run_events", "recovery_run_starts",
 	"recovery_drill_targets", "recovery_drill_schedules", "recovery_drill_results", "recovery_report_exports", "recovery_production_credentials"}
 
 // migrations are applied in order; the index is the version minus one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9}
 
 // migrate applies Recovery's migrations under its advisory lock and gives
 // each table its tenant policies (tenancy.Own).

@@ -520,6 +520,24 @@ needs a recent sign-in, as it makes a server or container. One drill runs on a t
 > Unverified: ephemeral cloud servers and Docker sandboxes are built to Cloud's and Docker's documented interfaces and
 > tested against stand-ins; they have not been run against a live provider account or Docker engine.
 
+#### Cost caps
+
+A cloud target pays for each drill's ephemeral server, so it needs a **Cost Cap per Drill** and a **Cost Cap per
+Month** (calendar month, UTC), in the Cloud connection's currency; the month cap is at least the drill cap. Cost counts
+every started hour at the server's hourly price (its monthly price divided by 730, rounded up), as providers bill.
+
+- Before a drill starts, its estimate is the catalog price of the target's server type and location for every hour it may
+  prepare and run (the target's minutes to prepare plus the longest drill the Recovery settings allow). A drill is
+  refused when the estimate passes the cap per drill, or what is left of the month's cap, or when the price is not known.
+  The **Start Drill** preview shows the estimate and what drills on the target cost this month.
+- While it prepares and runs, the drill records what its server cost so far, at the price Cloud reports for the server
+  it made. When that reaches either cap the drill stops, and its cleanup destroys the server (which may add part of an
+  hour). The drill's record shows what it cost; the target's row shows this month's total.
+- Cloud's own rails (most servers, sizes and monthly cost per connection) still apply on top.
+
+> Unverified: prices come from Cloud's stored catalog and the server Cloud reports; they are estimates, not the
+> provider's bill, and have not been compared with a live account.
+
 #### Network isolation
 
 With **Check Network Isolation** on (the default for every target), each drill shows, before its first step, that the

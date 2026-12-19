@@ -179,3 +179,15 @@ func (m *Module) DrillConnections(ctx context.Context) (ids, names []string) {
 	}
 	return ids, names
 }
+
+// DrillPrice is a server type's monthly price at a location on a
+// connection, in micros of its currency, from the stored catalog: what a
+// recovery drill's cost cap is checked against before it starts.
+func (m *Module) DrillPrice(ctx context.Context, connection, typ, location string) (int64, string, bool) {
+	c, err := m.connection(ctx, connection)
+	if err != nil {
+		return 0, "", false
+	}
+	monthly, _, _, known := m.priceOf(ctx, m.DB, c.ID, typ, location)
+	return monthly, c.Currency, known
+}

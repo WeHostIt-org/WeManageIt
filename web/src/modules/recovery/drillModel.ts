@@ -28,6 +28,12 @@ export type DrillTarget = {
   reachCheck: boolean;
   productionEndpoints: string[];
   productionPorts: number[];
+  // Cost caps of a cloud target, as decimals in currency: per drill and
+  // per calendar month (UTC); monthCost is what drills spent this month.
+  drillCostCap: string;
+  monthlyCostCap: string;
+  currency: string;
+  monthCost: string;
   createdBy: string;
   createdAt: string;
   updatedBy: string;
@@ -56,11 +62,19 @@ export const targetKindLabels: Record<TargetKind, string> = {
   docker: "Docker Network on a Host",
 };
 
+// positiveAmount says a cost cap is a decimal above zero with at most six
+// decimals.
+export function positiveAmount(s: string): boolean {
+  const v = s.trim();
+  return /^\d{1,7}(\.\d{1,6})?$/.test(v) && Number(v) > 0;
+}
+
 // targetWhere says what a target runs drills on, for its table row.
 export function targetWhere(t: DrillTarget): string {
+  const money = (v: string) => (t.currency ? v + " " + t.currency : v);
   switch (t.kind) {
     case "cloud":
-      return `New server per drill on ${t.connectionName || "a Cloud connection"} (${t.cloudType}, ${t.cloudLocation})`;
+      return `New server per drill on ${t.connectionName || "a Cloud connection"} (${t.cloudType}, ${t.cloudLocation}); caps ${money(t.drillCostCap)} per drill, ${money(t.monthlyCostCap)} per month, ${money(t.monthCost || "0")} spent this month`;
     case "docker":
       return `Sandbox from ${t.sandboxImage} on ${t.serverName || "a hidden Server"}`;
     default:
@@ -119,6 +133,8 @@ export function targetProblems(t: {
   prepareMinutes: number;
   productionEndpoints?: string[];
   productionPorts?: number[];
+  drillCostCap?: string;
+  monthlyCostCap?: string;
 }): string[] {
   const out: string[] = [];
   if (!t.name.trim()) out.push("Name the drill target.");
@@ -132,6 +148,14 @@ export function targetProblems(t: {
   )
     out.push(
       "Choose a Cloud connection and give the type, location and image.",
+    );
+  if (
+    t.kind === "cloud" &&
+    (!positiveAmount(t.drillCostCap ?? "") ||
+      !positiveAmount(t.monthlyCostCap ?? ""))
+  )
+    out.push(
+      "Give a cost cap per drill and per month, such as 5 or 12.50, above zero.",
     );
   if (t.kind === "docker" && !t.sandboxImage.trim())
     out.push("Give the sandbox image.");

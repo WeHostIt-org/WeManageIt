@@ -59,6 +59,9 @@ type EphemeralServers interface {
 	Connection(ctx context.Context, id string) (name, problem string, ok bool)
 	// Connections lists the connections an administrator may choose.
 	Connections(ctx context.Context) []CatalogEntry
+	// Price is a server type's monthly price at a location, in micros of
+	// the connection's currency, from Cloud's catalog (WMI-1485).
+	Price(ctx context.Context, connection, typ, location string) (monthly int64, currency string, ok bool)
 }
 
 // SandboxState is a Docker drill target's sandbox as its host's agent
@@ -117,6 +120,16 @@ func (m *Module) checkTargetKind(ctx context.Context, in *DrillTargetInput) stri
 		} else if problem != "" && in.Enabled {
 			return problem
 		}
+		// A paid target needs both cost caps (WMI-1485).
+		var ok1, ok2 bool
+		in.drillCap, ok1 = parseMicros(in.DrillCostCap)
+		in.monthCap, ok2 = parseMicros(in.MonthlyCostCap)
+		switch {
+		case !ok1 || !ok2 || in.drillCap <= 0 || in.monthCap <= 0:
+			return "Give the cost cap per drill and per month, in the connection's currency (for example 5 or 12.50), above zero"
+		case in.monthCap < in.drillCap:
+			return "The cost cap per month must be at least the cap per drill"
+		}
 	case TargetDocker:
 		in.CloudConnection, in.CloudType, in.CloudLocation, in.CloudImage = "", "", "", ""
 		if m.Sandbox == nil {
@@ -162,6 +175,9 @@ func (m *Module) prepareDrill(ctx context.Context, t int64, run *runRow) (done b
 			run.DrillEnv = id
 			_ = m.event(ctx, m.DB, t, run.ID, systemActor, "", "drill.env", "", "Asked Cloud for the drill's ephemeral server "+ephemeralName(run.ID)+"; the drill waits until its agent enrolls")
 			return false, ""
+		}
+		if why := m.accrue(ctx, t, run, tg); why != "" {
+			return false, why
 		}
 		st, ok := m.Ephemeral.State(ctx, run.DrillEnv)
 		switch {
@@ -253,6 +269,9 @@ func (m *Module) removeEnv(ctx context.Context, t int64, run runRow, kind string
 		}
 		if m.Ephemeral == nil {
 			return "The drill's ephemeral cloud server could not be removed: Cloud is not available; remove it in the provider's console", true
+		}
+		if tg, err := m.loadDrillTarget(ctx, m.DB, t, run.DrillTarget); err == nil {
+			_ = m.accrue(ctx, t, &run, tg)
 		}
 		gone, err := m.Ephemeral.Remove(ctx, u, run.DrillEnv, run.ID)
 		if gone {

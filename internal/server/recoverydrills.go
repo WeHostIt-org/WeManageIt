@@ -150,6 +150,10 @@ func (e ephemeralServers) Connection(ctx context.Context, id string) (string, st
 	return e.c.DrillConnection(ctx, id)
 }
 
+func (e ephemeralServers) Price(ctx context.Context, connection, typ, location string) (int64, string, bool) {
+	return e.c.DrillPrice(ctx, connection, typ, location)
+}
+
 func (e ephemeralServers) Connections(ctx context.Context) []recovery.CatalogEntry {
 	ids, names := e.c.DrillConnections(ctx)
 	out := make([]recovery.CatalogEntry, 0, len(ids))

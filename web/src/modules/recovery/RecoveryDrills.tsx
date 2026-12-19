@@ -398,10 +398,14 @@ export function DrillFacts({
   target,
   cleanup,
   leftovers,
+  cost = "",
+  currency = "",
 }: {
   target: string;
   cleanup: Parameters<typeof cleanupStatus>[0];
   leftovers: string[];
+  cost?: string;
+  currency?: string;
 }) {
   const status = cleanupStatus(cleanup);
   return (
@@ -411,6 +415,12 @@ export function DrillFacts({
         that target only and sends no notifications.{" "}
         {status && <Status tone={status[1]}>{status[0]}</Status>}
       </p>
+      {cost && (
+        <p>
+          Its ephemeral server cost {cost}
+          {currency ? " " + currency : ""}, counting every started hour.
+        </p>
+      )}
       {leftovers.length > 0 && (
         <ul className="plain-list" aria-label="Leftovers">
           {leftovers.map((l) => (
@@ -451,6 +461,8 @@ function TargetDialog({
     [prepareMinutes, setPrepareMinutes] = useState(
       target?.prepareMinutes || 30,
     ),
+    [drillCap, setDrillCap] = useState(target?.drillCostCap ?? ""),
+    [monthCap, setMonthCap] = useState(target?.monthlyCostCap ?? ""),
     [reachCheck, setReachCheck] = useState(target?.reachCheck ?? true),
     [endpoints, setEndpoints] = useState(
       (target?.productionEndpoints ?? []).join("\n"),
@@ -490,6 +502,8 @@ function TargetDialog({
           reachCheck,
           productionEndpoints: endpointLines(endpoints),
           productionPorts: portList(ports),
+          drillCostCap: kind === "cloud" ? drillCap.trim() : "",
+          monthlyCostCap: kind === "cloud" ? monthCap.trim() : "",
           enabled,
           receivesCredentials: credentials,
           policyEnv,
@@ -591,6 +605,32 @@ function TargetDialog({
                   maxLength={200}
                   value={cloudImage}
                   onChange={(e) => setCloudImage(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="form-grid">
+              <Field
+                label="Cost Cap per Drill"
+                required
+                hint={`In the connection's currency${target?.currency ? " (" + target.currency + ")" : ""}, for example 5 or 12.50. A drill expected to cost more is refused; one that reaches it stops.`}
+              >
+                <input
+                  inputMode="decimal"
+                  maxLength={20}
+                  value={drillCap}
+                  onChange={(e) => setDrillCap(e.target.value)}
+                />
+              </Field>
+              <Field
+                label="Cost Cap per Month"
+                required
+                hint={`All drills on this target in a calendar month (UTC).${target?.monthCost ? " Spent this month: " + target.monthCost + (target.currency ? " " + target.currency : "") + "." : ""}`}
+              >
+                <input
+                  inputMode="decimal"
+                  maxLength={20}
+                  value={monthCap}
+                  onChange={(e) => setMonthCap(e.target.value)}
                 />
               </Field>
             </div>
@@ -720,6 +760,8 @@ function TargetDialog({
                 prepareMinutes,
                 productionEndpoints: endpointLines(endpoints),
                 productionPorts: portList(ports),
+                drillCostCap: drillCap,
+                monthlyCostCap: monthCap,
               }).length > 0
             }
           >

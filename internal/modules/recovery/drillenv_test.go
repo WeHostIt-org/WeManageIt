@@ -21,6 +21,12 @@ type fakeCloud struct {
 	state   EphemeralState
 	removes int
 	goneOn  int
+	// monthly is the catalog price, in micros of EUR; 0 is unknown.
+	monthly int64
+}
+
+func (f *fakeCloud) Price(context.Context, string, string, string) (int64, string, bool) {
+	return f.monthly, "EUR", f.monthly > 0
 }
 
 func (f *fakeCloud) Request(_ context.Context, u platform.User, spec EphemeralSpec) (string, error) {
@@ -78,7 +84,7 @@ func TestCloudDrillTargets(t *testing.T) {
 	if _, code, msg := d.kindTarget(cloud); code != 400 || !strings.Contains(msg, "not available") {
 		t.Fatalf("no Cloud: %d %s", code, msg)
 	}
-	fc := &fakeCloud{state: EphemeralState{State: "preparing"}, goneOn: 1000}
+	fc := &fakeCloud{state: EphemeralState{State: "preparing"}, goneOn: 1000, monthly: 7_300_000}
 	d.m.Ephemeral = fc
 	if _, code, _ := d.kindTarget(DrillTargetInput{Name: "Bad", Kind: TargetCloud, CloudConnection: "conn-2", CloudType: "cx22", CloudLocation: "fsn1", CloudImage: "debian-12"}); code != 400 {
 		t.Fatalf("an unknown connection: %d", code)
@@ -156,7 +162,8 @@ func TestCloudDrillTargets(t *testing.T) {
 }
 
 func cloudTarget() DrillTargetInput {
-	return DrillTargetInput{Name: "Ephemeral", Kind: TargetCloud, CloudConnection: "conn-1", CloudType: "cx22", CloudLocation: "fsn1", CloudImage: "debian-12"}
+	return DrillTargetInput{Name: "Ephemeral", Kind: TargetCloud, CloudConnection: "conn-1", CloudType: "cx22", CloudLocation: "fsn1", CloudImage: "debian-12",
+		DrillCostCap: "1", MonthlyCostCap: "5"}
 }
 
 func TestDockerDrillTargets(t *testing.T) {

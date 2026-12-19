@@ -4,6 +4,7 @@ import {
   measuredText,
   resultTone,
   scheduleProblems,
+  positiveAmount,
   scheduleStatus,
   endpointLines,
   endpointProblem,
@@ -108,8 +109,8 @@ test("drill target kinds say what they run on and what they need", () => {
   };
   assert(targetProblems(base).length === 1, "a Server target needs a Server");
   assert(
-    targetProblems({ ...base, kind: "cloud" }).length === 1,
-    "a cloud target needs its connection and server",
+    targetProblems({ ...base, kind: "cloud" }).length === 2,
+    "a cloud target needs its connection, server and cost caps",
   );
   assert(
     targetProblems({
@@ -119,6 +120,8 @@ test("drill target kinds say what they run on and what they need", () => {
       cloudType: "cx22",
       cloudLocation: "fsn1",
       cloudImage: "debian-12",
+      drillCostCap: "5",
+      monthlyCostCap: "12.50",
     }).length === 0,
     "a complete cloud target",
   );
@@ -138,9 +141,14 @@ test("drill target kinds say what they run on and what they need", () => {
     cloudType: "cx22",
     cloudLocation: "fsn1",
     serverName: "",
+    drillCostCap: "5.00",
+    monthlyCostCap: "20.00",
+    currency: "EUR",
+    monthCost: "1.20",
   } as DrillTarget;
   assert(
-    targetWhere(t) === "New server per drill on Example Cloud (cx22, fsn1)",
+    targetWhere(t) ===
+      "New server per drill on Example Cloud (cx22, fsn1); caps 5.00 EUR per drill, 20.00 EUR per month, 1.20 EUR spent this month",
     targetWhere(t),
   );
 });
@@ -155,4 +163,12 @@ test("production endpoints are IP addresses with a port", () => {
     "one per line",
   );
   assert(portList("22, 5432").join(" ") === "22 5432", "ports");
+});
+
+test("cost caps are decimals above zero", () => {
+  assert(positiveAmount("5") && positiveAmount("12.50"), "amounts");
+  assert(
+    !positiveAmount("0") && !positiveAmount("-1") && !positiveAmount("1,5"),
+    "not amounts",
+  );
 });

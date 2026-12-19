@@ -74079,10 +74079,14 @@ pub struct RecoveryDrillTargetInput {
     pub cloud_location: ::std::option::Option<::std::string::String>,
     #[serde(rename = "cloudType", skip_serializing_if = "::std::option::Option::is_none")]
     pub cloud_type: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "drillCostCap", skip_serializing_if = "::std::option::Option::is_none")]
+    pub drill_cost_cap: ::std::option::Option<::std::string::String>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
     #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
     pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "monthlyCostCap", skip_serializing_if = "::std::option::Option::is_none")]
+    pub monthly_cost_cap: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "policyEnv", skip_serializing_if = "::std::option::Option::is_none")]
@@ -74159,6 +74163,10 @@ pub struct RecoveryDrillTargetListTargetsItem {
     pub credentials_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "credentialsBy")]
     pub credentials_by: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "drillCostCap")]
+    pub drill_cost_cap: ::std::string::String,
     #[serde(rename = "enabled")]
     pub enabled: bool,
     #[serde(rename = "id")]
@@ -74167,6 +74175,10 @@ pub struct RecoveryDrillTargetListTargetsItem {
     pub isolated: bool,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+    #[serde(rename = "monthCost")]
+    pub month_cost: ::std::string::String,
+    #[serde(rename = "monthlyCostCap")]
+    pub monthly_cost_cap: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "policyEnv")]
@@ -75578,6 +75590,10 @@ pub struct RecoveryRun {
     pub created_at: ::std::string::String,
     #[serde(rename = "done")]
     pub done: i64,
+    #[serde(rename = "drillCost")]
+    pub drill_cost: ::std::string::String,
+    #[serde(rename = "drillCurrency")]
+    pub drill_currency: ::std::string::String,
     #[serde(rename = "drillTarget")]
     pub drill_target: ::std::string::String,
     #[serde(rename = "environment")]
