@@ -38,9 +38,11 @@ CREATE INDEX tenant_nodes_tenant ON tenant_nodes(tenant_id) WHERE tenant_id IS N
 INSERT INTO module_migrations VALUES('tenancy',5);`
 
 // NodeContainer is a container on a server, as the agent lists it: its
-// name and labels, from which its tenant is read.
+// ID, name, state and labels, from which its tenant is read.
 type NodeContainer struct {
+	ID     string
 	Name   string
+	State  string
 	Labels map[string]string
 }
 

@@ -33,10 +33,26 @@ func TestFlowRunsAsItsTenant(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE flows(id uuid PRIMARY KEY, tenant_id bigint NOT NULL DEFAULT 1);
-INSERT INTO flows VALUES('00000000-0000-0000-0000-00000000000a',1),('00000000-0000-0000-0000-00000000000b',7),('00000000-0000-0000-0000-00000000000c',8)`); err != nil {
+CREATE TEMP TABLE tenants(id bigint PRIMARY KEY, status text NOT NULL);
+INSERT INTO tenants VALUES(1,'active'),(7,'active'),(8,'suspended'),(9,'archived');
+INSERT INTO flows VALUES('00000000-0000-0000-0000-00000000000a',1),('00000000-0000-0000-0000-00000000000b',7),('00000000-0000-0000-0000-00000000000c',8),('00000000-0000-0000-0000-00000000000d',9)`); err != nil {
 		t.Fatal(err)
 	}
 	const platformFlow, flow7, flow8, missing = "00000000-0000-0000-0000-00000000000a", "00000000-0000-0000-0000-00000000000b", "00000000-0000-0000-0000-00000000000c", "00000000-0000-0000-0000-0000000000ff"
+	// Stage 8: an archived tenant's Flows stay but never run, whoever
+	// starts them; a suspended tenant's Flows still run (above, flow8).
+	const flow9 = "00000000-0000-0000-0000-00000000000d"
+	for _, caller := range []context.Context{ctx, tenant.With(ctx, 9)} {
+		if _, err := asFlowTenant(caller, tx, flow9); err == nil || err.Error() != errTenantArchived.Error() {
+			t.Errorf("an archived tenant's Flow was queued: %v", err)
+		}
+	}
+	if err := runsAsItsTenant(tenant.With(ctx, 9), tx, flow9); err == nil || err.Error() != errTenantArchived.Error() {
+		t.Errorf("an archived tenant's Flow ran: %v", err)
+	}
+	if _, err := asFlowTenant(ctx, tx, flow8); err != nil {
+		t.Errorf("a suspended tenant's Flow: %v", err)
+	}
 	as := func(id tenant.ID) context.Context { return tenant.With(ctx, id) }
 	for _, c := range []struct {
 		name   string

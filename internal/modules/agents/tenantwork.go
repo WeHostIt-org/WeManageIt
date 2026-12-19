@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -109,7 +111,9 @@ func (m *Module) Containers(ctx context.Context, id string) ([]Container, error)
 	}
 	defer res.Body.Close()
 	var list []struct {
+		ID     string `json:"Id"`
 		Names  []string
+		State  string
 		Labels map[string]string
 	}
 	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(&list) != nil {
@@ -121,9 +125,33 @@ func (m *Module) Containers(ctx context.Context, id string) ([]Container, error)
 		if len(c.Names) > 0 {
 			name = c.Names[0]
 		}
-		out = append(out, Container{Name: name, Labels: c.Labels})
+		out = append(out, Container{ID: c.ID, Name: name, State: c.State, Labels: c.Labels})
 	}
 	return out, nil
+}
+
+// containerID is a full Docker container ID, the only form StopContainer
+// takes.
+var containerID = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+// StopContainer stops one container on server id, asked of its agent as the
+// platform (an archived tenant's work, stopped by the tenancy module; the
+// container and its data stay). The path is built from a checked ID only.
+func (m *Module) StopContainer(ctx context.Context, id, container string) error {
+	if !containerID.MatchString(container) {
+		return errors.New("Not a container ID")
+	}
+	res, err := m.stream(asPlatform(ctx), id, agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/containers/" + container + "/stop"})
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
+	// 304: it was stopped already.
+	if res.StatusCode != 204 && res.StatusCode != 304 && res.StatusCode != 200 {
+		return fmt.Errorf("The server refused to stop the container (%d)", res.StatusCode)
+	}
+	return nil
 }
 
 // TenantDisk is the disk tenant t's containers (their writable layers) and
@@ -301,9 +329,11 @@ type TenantPort struct {
 	Proto   string `json:"proto"`
 }
 
-// Container is a container on a server: its name and labels.
+// Container is a container on a server: its ID, name, state and labels.
 type Container struct {
+	ID     string
 	Name   string
+	State  string
 	Labels map[string]string
 }
 

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 195 | 59 |
+| Platform | 196 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1610** | **317** |
+| **Total** | **1611** | **317** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2061,6 +2061,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2950 — Servers offered to tenants are dedicated to one tenant by default; sharing a server between tenants needs an explicit Share Between Tenants choice.
 - [x] WMI-2951 — Network fence for tenant work: the agent drops traffic from tenant networks to the server itself, private ranges and link-local and cloud metadata addresses, loaded before every tenant task, after it and every minute, and refuses tenant work when it cannot.
 - [x] WMI-2952 — Bounded log rotation on every tenant container and Compose service (three files of 10 MB unless the tenant chooses up to ten of 100 MB), and a per-server disk cap for a tenant's containers and volumes.
+- [x] WMI-2953 — Archiving a tenant stops its work and keeps its data: its Flows no longer run whatever triggers them, and its running containers are stopped on every server it ever used, again on each usage round, under the Change Calendar.
 
 #### Work management
 

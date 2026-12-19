@@ -52,6 +52,9 @@ type Module struct {
 	// as the platform (nodes.go); the server sets it from the agents
 	// module.
 	NodeContainers func(ctx context.Context, id string) ([]NodeContainer, error)
+	// StopContainer stops one container on a server, asked of its agent as
+	// the platform: an archived tenant's work (archive.go).
+	StopContainer func(ctx context.Context, server, id string) error
 	// TenantContainers lists the containers of the context's tenant on a
 	// server, asked of its agent as the tenant (servers.go); the server sets
 	// it from the agents module. Its error is "Server not found" for a

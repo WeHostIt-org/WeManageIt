@@ -158,7 +158,7 @@ Suspend a tenant (for example, an unpaid invoice) from its page with **Suspend**
 
 ## Archive
 
-Archive closes a tenant for good: nobody can enter it, its invitations are revoked, support access ends and its members leave it. Nothing is deleted. Choose how long its data is kept (30 to 3650 days, 90 by default) and type the tenant's slug to confirm. Archiving needs a recent sign-in in the browser.
+Archive closes a tenant for good: nobody can enter it, its invitations are revoked, support access ends and its members leave it. Its work stops: its Flows no longer run, whatever triggers them, and its running containers are stopped on every server, within a few minutes and again every 15 minutes if one starts again (a server that is offline or under a Change Calendar freeze is stopped once it can be). Nothing is deleted: Flows, containers, volumes, Stacks and their history are kept. Choose how long its data is kept (30 to 3650 days, 90 by default) and type the tenant's slug to confirm. Archiving needs a recent sign-in in the browser.
 
 ## Export
 

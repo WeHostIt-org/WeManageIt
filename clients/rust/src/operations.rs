@@ -500,7 +500,7 @@ impl Client {
 
     /// Archive a tenant.
     ///
-    /// Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.
+    /// Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Its Flows no longer run and its running containers are stopped on every server (right after, and again every 15 minutes), each stop following the Change Calendar and recorded as tenancy.tenant.archive.stop. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.
     ///
     /// `POST /api/tenants/{id}/archive` · requires administrator.
     ///

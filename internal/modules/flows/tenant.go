@@ -20,6 +20,20 @@ import (
 // a tenant's work cannot tell from a missing one.
 var errFlowElsewhere = errors.New("Flow not found")
 
+// errTenantArchived refuses every run of an archived tenant's Flow (stage
+// 8): archiving a tenant disables its Flows and keeps them, so whatever
+// triggers one (a Schedule, a webhook, a listener, a retry, the platform)
+// starts nothing.
+var errTenantArchived = errors.New("This Flow's tenant is archived, so its Flows do not run")
+
+// flowTenant reads Flow id's tenant and whether that tenant is archived.
+func flowTenant(ctx context.Context, q rowQuerier, id string) (tenant.ID, bool, error) {
+	var of tenant.ID
+	var archived bool
+	err := q.QueryRow(tenant.AsPlatform(ctx), `SELECT f.tenant_id,COALESCE(t.status='archived',false) FROM flows f LEFT JOIN tenants t ON t.id=f.tenant_id AND t.id<>1 WHERE f.id::text=$1`, id).Scan(&of, &archived)
+	return of, archived, err
+}
+
 type rowQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
@@ -31,8 +45,8 @@ func asFlowTenant(ctx context.Context, q rowQuerier, id string) (context.Context
 	if id == "" {
 		return ctx, nil
 	}
-	var of tenant.ID
-	if err := q.QueryRow(tenant.AsPlatform(ctx), `SELECT tenant_id FROM flows WHERE id::text=$1`, id).Scan(&of); err != nil {
+	of, archived, err := flowTenant(ctx, q, id)
+	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ctx, nil
 		}
@@ -40,6 +54,9 @@ func asFlowTenant(ctx context.Context, q rowQuerier, id string) (context.Context
 	}
 	if caller := tenant.Of(ctx); caller != tenant.Platform && caller != of {
 		return ctx, errFlowElsewhere
+	}
+	if archived {
+		return ctx, errTenantArchived
 	}
 	return tenant.With(ctx, of), nil
 }
@@ -50,8 +67,7 @@ func runsAsItsTenant(ctx context.Context, q rowQuerier, id string) error {
 	if id == "" {
 		return nil
 	}
-	var of tenant.ID
-	err := q.QueryRow(tenant.AsPlatform(ctx), `SELECT tenant_id FROM flows WHERE id::text=$1`, id).Scan(&of)
+	of, archived, err := flowTenant(ctx, q, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -60,6 +76,9 @@ func runsAsItsTenant(ctx context.Context, q rowQuerier, id string) error {
 	}
 	if of != tenant.Of(ctx) {
 		return errors.New("This run is not its Flow's tenant's, so it was not started")
+	}
+	if archived {
+		return errTenantArchived
 	}
 	return nil
 }

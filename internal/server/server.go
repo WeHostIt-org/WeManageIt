@@ -3396,10 +3396,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		out := make([]tenancy.NodeContainer, len(list))
 		for i, c := range list {
-			out[i] = tenancy.NodeContainer{Name: c.Name, Labels: c.Labels}
+			out[i] = tenancy.NodeContainer{ID: c.ID, Name: c.Name, State: c.State, Labels: c.Labels}
 		}
 		return out, nil
 	}
+	tenancyModule.StopContainer = agentModule.StopContainer
 	tenancyModule.TenantContainers = func(ctx context.Context, id string) (any, error) {
 		return agentModule.TenantContainers(ctx, id)
 	}
