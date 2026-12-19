@@ -650,6 +650,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	}
 	m.api16Problems(handler, fields, bad)
 	m.api17Problems(files, bad)
+	m.siteRouteProblems(handler, bad)
 	m.searchProblems17(bad)
 	sort.Strings(out)
 	return out

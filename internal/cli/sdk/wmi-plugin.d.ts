@@ -147,6 +147,15 @@ export interface ImportScan {
   report?: string;
 }
 
+/** What a site route's apply handler gets (contributes.siteRoute, API 17): to Core only. */
+export interface SiteRouteInput { key: string; host: string; target: string }
+
+/** What a site route's apply handler returns: id goes back to remove, note is shown. */
+export interface SiteRouteMade { id: string; note?: string }
+
+/** What a site route's remove handler gets. */
+export interface SiteRouteRemoval { key: string; host: string; id: string }
+
 // ---- Plugin API 7: nodes (docs/design/plugin-api-7.md) ----
 
 /** Item is what Flow nodes pass along: a JSON object and the input item it came from. */

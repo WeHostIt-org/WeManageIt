@@ -2428,6 +2428,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		uptimeModule.HostTaken = docsModule.HostVerified
 		fileshareModule.HostTaken = docsModule.HostVerified
 	}
+	// Route Through (WMI-2308): plugins that contribute siteRoute (API 17)
+	// route a site's proved host name to WeManageIt; Docs names none.
+	docsModule.Routers = func(ctx context.Context) ([]docs.SiteRouter, error) {
+		list, err := pluginModule.SiteRouters(ctx)
+		out := make([]docs.SiteRouter, 0, len(list))
+		for _, r := range list {
+			out = append(out, docs.SiteRouter{ID: r.ID, Name: r.Name, Label: r.Label})
+		}
+		return out, err
+	}
+	docsModule.RouteApply = func(ctx context.Context, router, key, host, target string) (string, string, error) {
+		made, err := pluginModule.SiteRouteApply(ctx, router, key, host, target)
+		return made.ID, made.Note, err
+	}
+	docsModule.RouteRemove = pluginModule.SiteRouteRemove
+	docsModule.DefaultTarget = actionModule.PublicURL
 	fileshareModule.SetHostname = func(host string) {
 		names := []certificates.Name{}
 		if host != "" {

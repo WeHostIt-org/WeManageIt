@@ -448,7 +448,7 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 		return Result{Error: fmt.Sprintf("%s opens a console; only WeManageIt runs it", name)}, nil
 	}
 	if c := b.Manifest.CoreContribution(name); c != "" && inv.Contribution != c {
-		// Publishing and mesh handlers run only when Core runs them for
+		// Publishing, mesh and site route handlers run only when Core runs them for
 		// their contribution, after its own checks (publish.go): never from
 		// the call route, a Flow, a schedule or a page (review PX7 1).
 		return Result{Error: fmt.Sprintf("%s serves contributes.%s; only WeManageIt runs it", name, c)}, nil

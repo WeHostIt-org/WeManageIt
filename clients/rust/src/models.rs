@@ -23465,6 +23465,55 @@ pub struct DocsSettingsJobs {
     pub unscanned: i64,
 }
 
+/// `DocsSiteRouteInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsSiteRouteInput {
+    #[serde(rename = "target", skip_serializing_if = "::std::option::Option::is_none")]
+    pub target: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+    #[serde(rename = "via", skip_serializing_if = "::std::option::Option::is_none")]
+    pub via: ::std::option::Option<::std::string::String>,
+}
+
+/// `DocsSiteRouting` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsSiteRouting {
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "defaultTarget")]
+    pub default_target: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "host")]
+    pub host: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "routers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub routers: ::std::option::Option<::std::vec::Vec<DocsSiteRoutingRoutersItem>>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "via")]
+    pub via: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsSiteRoutingRoutersItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
 /// `DocsSpace` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -51737,6 +51786,8 @@ pub struct MarketplaceInstalledItemManifestContributes {
     pub publish: ::std::option::Option<MarketplaceInstalledItemManifestContributesPublish>,
     #[serde(rename = "search", skip_serializing_if = "::std::option::Option::is_none")]
     pub search: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesSearchItem>>,
+    #[serde(rename = "siteRoute", skip_serializing_if = "::std::option::Option::is_none")]
+    pub site_route: ::std::option::Option<MarketplaceInstalledItemManifestContributesSiteRoute>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesSyncKindsItem>>,
     #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
@@ -52300,6 +52351,17 @@ pub struct MarketplaceInstalledItemManifestContributesSearchItemFieldsItem {
     pub kind: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestContributesSiteRoute {
+    #[serde(rename = "apply")]
+    pub apply: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "remove")]
+    pub remove: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -53625,6 +53687,8 @@ pub struct MarketplaceOffersItemManifestContributes {
     pub publish: ::std::option::Option<MarketplaceOffersItemManifestContributesPublish>,
     #[serde(rename = "search", skip_serializing_if = "::std::option::Option::is_none")]
     pub search: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesSearchItem>>,
+    #[serde(rename = "siteRoute", skip_serializing_if = "::std::option::Option::is_none")]
+    pub site_route: ::std::option::Option<MarketplaceOffersItemManifestContributesSiteRoute>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesSyncKindsItem>>,
     #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
@@ -54188,6 +54252,17 @@ pub struct MarketplaceOffersItemManifestContributesSearchItemFieldsItem {
     pub kind: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestContributesSiteRoute {
+    #[serde(rename = "apply")]
+    pub apply: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "remove")]
+    pub remove: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -64113,6 +64188,8 @@ pub struct PluginManifestContributes {
     pub publish: ::std::option::Option<PluginManifestContributesPublish>,
     #[serde(rename = "search", skip_serializing_if = "::std::option::Option::is_none")]
     pub search: ::std::option::Option<::std::vec::Vec<PluginManifestContributesSearchItem>>,
+    #[serde(rename = "siteRoute", skip_serializing_if = "::std::option::Option::is_none")]
+    pub site_route: ::std::option::Option<PluginManifestContributesSiteRoute>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<PluginManifestContributesSyncKindsItem>>,
     #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
@@ -64676,6 +64753,17 @@ pub struct PluginManifestContributesSearchItemFieldsItem {
     pub kind: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestContributesSiteRoute {
+    #[serde(rename = "apply")]
+    pub apply: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "remove")]
+    pub remove: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -66285,6 +66373,8 @@ pub struct PluginUploadManifestContributes {
     pub publish: ::std::option::Option<PluginUploadManifestContributesPublish>,
     #[serde(rename = "search", skip_serializing_if = "::std::option::Option::is_none")]
     pub search: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesSearchItem>>,
+    #[serde(rename = "siteRoute", skip_serializing_if = "::std::option::Option::is_none")]
+    pub site_route: ::std::option::Option<PluginUploadManifestContributesSiteRoute>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesSyncKindsItem>>,
     #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
@@ -66848,6 +66938,17 @@ pub struct PluginUploadManifestContributesSearchItemFieldsItem {
     pub kind: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestContributesSiteRoute {
+    #[serde(rename = "apply")]
+    pub apply: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "remove")]
+    pub remove: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

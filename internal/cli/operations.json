@@ -22725,6 +22725,34 @@
     "Status": 204
   },
   {
+    "Name": "readHowPublicSiteSHostNameIsRouted",
+    "Method": "GET",
+    "Path": "/api/docs/spaces/{space}/site/route",
+    "Title": "Read how a public site's host name is routed",
+    "Note": "Administrators who are also the space's administrators. via is the plugin connection (plugin API 17 siteRoute) chosen to route the site's own host name, target where it sends readers, routers the instance connections that can; state none, made or failed, with host, note and error of the last try.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsSiteRouting",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseHowPublicSiteSHostNameIsRouted",
+    "Method": "PUT",
+    "Path": "/api/docs/spaces/{space}/site/route",
+    "Title": "Choose how a public site's host name is routed",
+    "Note": "Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path. The background work makes the route once the host name is verified, for an online site of a Public space, and takes it away when that stops or the choice changes. Audited.",
+    "Access": "user",
+    "Input": "DocsSiteRouteInput",
+    "Output": "DocsSiteRouting",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "stopWatchingPage",
     "Method": "DELETE",
     "Path": "/api/docs/pages/{id}/watch",

@@ -253,6 +253,17 @@ A space whose visibility is **Public** can have a site that anyone can read with
 - **Search engines**: each page carries a description and, on a verified host name, its canonical address. `robots.txt` and `sitemap.xml` list only published pages. **Ask Search Engines Not to List the Site** (and a password) turns both off and marks every page noindex. On this server's own address, the server's robots rules still apply.
 - **Site Online** turns the whole site on or off at once.
 
+### Route Through
+
+Instead of making the reverse proxy route or DNS record for an own host name by hand, an instance administrator who also administers the space can let a plugin make it. A plugin connection is offered under **Route Through** when its plugin contributes site routes (plugin API 17) and an instance administrator made the connection; a workspace's own connections are never offered.
+
+- **Route Through**: the connection that makes the route, or **Nothing, I Make the Route Myself** (the default).
+- **Send Readers To**: this server's address as the proxy or DNS host reaches it, such as `https://wmi.example.com`: an `http` or `https` address with no path. Empty uses the server's public address.
+- The route is made only once the host name is verified, the site is online and the space is Public. It is taken away when any of these stops, when the host name changes, or when you choose another connection or **Nothing**; the old route is always removed before a new one is made. The dialog shows what the plugin made, or why it could not; a failed attempt is tried again after 15 minutes.
+- What the route is depends on the plugin. The Cloudflare plugin makes a proxied DNS record, the Pangolin plugin an HTTP resource open to readers. Either changes or removes only what it made itself, and refuses a host name that already has a route someone else made. Both are unverified against live services so far.
+
+Certificates and bot protection stay with the proxy or DNS host. Changes are recorded in the audit log as `docs.site.route`.
+
 ### Publishing
 
 Pages are published one at a time, from the dialog's page list. **Publish** takes the page as it is now (stable), with its title and address part; later edits are drafts that readers do not see until you publish again. If the page changed while you were reviewing it, publishing is refused, so you always publish what you checked. **Unpublish** takes a page off at once.

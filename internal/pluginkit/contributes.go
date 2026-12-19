@@ -94,6 +94,9 @@ type Contributes struct {
 	FlowSteps []FlowStep `json:"flowSteps,omitempty"`
 	// FlowTemplates are Flow templates the plugin ships (API 17, api17.go).
 	FlowTemplates []FlowTemplateRef `json:"flowTemplates,omitempty"`
+	// SiteRoute sends a Docs public site's own host name to WeManageIt
+	// through the plugin (API 17, siteroute.go).
+	SiteRoute *SiteRoute `json:"siteRoute,omitempty"`
 	// Apps are applications the plugin manages and knows the releases of,
 	// such as Mailcow, so a release that fixes vulnerability findings can
 	// be offered (API 5).

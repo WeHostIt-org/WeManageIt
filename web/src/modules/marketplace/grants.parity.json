@@ -17,6 +17,7 @@
     "mesh",
     "operation:servers.read",
     "publish",
+    "site-route",
     "unguarded:loose:change",
     "unguarded:loose:right",
     "unguarded:loose:switch",
@@ -143,7 +144,12 @@
           "id": "safe-update",
           "file": "templates/safe-update.json"
         }
-      ]
+      ],
+      "siteRoute": {
+        "label": "Proxy Route",
+        "apply": "power",
+        "remove": "loose"
+      }
     },
     "consoles": [
       {

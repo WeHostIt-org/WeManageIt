@@ -4,8 +4,9 @@ package pluginkit
 // contribution that names them: the source or validator of a Work place
 // (issue panels and the Work extensions), which Core runs after Work's
 // checks of who may see that place and with only the arguments Work
-// gives, and the publish and mesh handlers of API 14 (CoreContribution),
-// which Core runs after its own checks (plugins/publish.go). The generic
+// gives, the publish and mesh handlers of API 14 and the siteRoute
+// handlers of API 17 (CoreContribution), which Core runs after its own
+// checks (plugins/publish.go, plugins/siteroute.go). The generic
 // handler call route refuses every one of them, so none can be reached
 // around those checks. Other Core-only handlers belong in this one list.
 //
@@ -33,6 +34,10 @@ func (m *Manifest) ContributionHandlers() map[string]bool {
 		if c.Mesh != nil {
 			add(c.Mesh.Source)
 		}
+	}
+	if m.API >= 17 && c.SiteRoute != nil {
+		add(c.SiteRoute.Apply)
+		add(c.SiteRoute.Remove)
 	}
 	if c.WorkIssuePanel != nil {
 		add(c.WorkIssuePanel.Source)

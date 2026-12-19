@@ -1423,6 +1423,21 @@ For a plugin with several connections (`connection.multiple`):
 - A table section with `"connections": "all"` shows rows from every instance connection that is set up (the first 10; the table says when there are more), with a **Connection** column after the first. Row actions and the row's detail run on the row's own connection; toolbar actions on the connection chosen at the top. A connection that cannot be read is named above the table and its rows are missing. Such a table is not paged by its source.
 - A live search type with `"perConnection": true` runs its handler on each instance connection (up to 10) for administrators' searches. A connection whose search keeps timing out rests for five minutes on its own; the others are still searched. Each connection's hits show as their own group, named `Plugin (Connection): Type (live)`, and open the plugin's page on that connection (`#plugin/<id>/<tab>?connection=<connection>`).
 
+### Routes for Docs public sites
+
+`contributes.siteRoute` lets the plugin make the reverse proxy route or DNS record that sends a Docs public site's own host name to WeManageIt ([Route Through](DOCS-WORKSPACE.md#route-through)). Core names no provider: each instance connection of a plugin that contributes it is offered under **Route Through**.
+
+```json
+"contributes": { "siteRoute": { "label": "Proxied DNS record", "apply": "siteRouteApply", "remove": "siteRouteRemove" } }
+```
+
+- **`label`** (1 to 40 characters) names what the plugin makes, beside the connection's name.
+- **`apply`**, a write handler, gets `{ "key", "host", "target" }`: `key` is stable for the site and host name (`docs-site:<space>:<host>`), `host` the verified host name in lowercase, `target` the `http` or `https` address with no path to send readers to. It makes the route, or changes the one it made for the same `key`, and answers `{ "id", "note" }`: `id` (1 to 200 characters) is what `remove` gets back, `note` (up to 300 characters, optional) is shown to the administrator.
+- **`remove`**, a write handler, gets `{ "key", "host", "id" }` and takes away what `apply` made. A route that is already gone is not an error.
+- A plugin should refuse to take over or remove a route it did not make, and say so: Core shows the error and tries again after 15 minutes.
+
+Only Core runs them: the plugin's page, nodes, Flows and the call route cannot (`only WeManageIt runs it`), so they may not need step-up or approval. Core calls them only on instance connections, never a workspace's own, only for a site whose space is Public and online and whose host name is verified, and only when an instance administrator who administers the space chose the connection. Core removes the old route before it makes a new one. The plugin is listed for consent with `site-route`.
+
 ## API
 | Route | Does |
 | --- | --- |

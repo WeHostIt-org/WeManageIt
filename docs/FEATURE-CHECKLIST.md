@@ -14,7 +14,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 430 | 23 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 192 | 51 |
-| Backup & recovery | 134 | 8 |
+| Backup & recovery | 135 | 7 |
 | Security & access | 246 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 192 | 59 |
+| Platform | 193 | 58 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1611** | **317** |
+| **Total** | **1613** | **315** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2528,7 +2528,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Recovery: RO5**
 
-- [ ] WMI-1488 — DNS and route cutover steps through the Cloudflare and Pangolin plugins with pre-checks, TTL guidance and rollback, plus a maintenance page step.
+- [x] WMI-1488 — DNS and route cutover steps through the Cloudflare and Pangolin plugins with pre-checks, TTL guidance and rollback, plus a maintenance page step.
 
 **Recovery: RO6**
 
@@ -2846,7 +2846,7 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2305 — Requests limited per client, conditional requests, and rendered pages cached by revision and rendered again after any publish, unpublish or rights change.
 - [x] WMI-2306 — Files only from published pages and only when the malware scanner found them clean; pages in the trash, pages with a deny and spaces no longer public are never served.
 - [ ] WMI-2307 — Single sign-on gate for a public site.
-- [ ] WMI-2308 — Reverse proxy route made automatically for a site's own host name.
+- [x] WMI-2308 — Reverse proxy route made automatically for a site's own host name.
 - [x] WMI-2309 — A site's host name is served only once verified, for an online site of a Public space; a claim blocks no other site until verified and expires after a week; tenant domains, status pages, File Sharing and website previews keep their names and never take a verified one; verified names are checked again daily.
 - [x] WMI-2310 — Site search reads only the text readers see; addresses and navigation use only published pages' address parts as published; only files the published revision shows are served; search results are never indexed.
 **Docs: DW6**

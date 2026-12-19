@@ -79,7 +79,8 @@ func (m *Manifest) api17Problems(files map[string]bool, bad func(string, ...any)
 	}
 }
 
-// grants17 names what API 17 asks consent for: each Flow template.
+// grants17 names what API 17 asks consent for: each Flow template, and
+// sending sites' host names to WeManageIt (site-route).
 func (m *Manifest) grants17() []string {
 	out := []string{}
 	if m.API < 17 || m.Contributes == nil {
@@ -87,6 +88,9 @@ func (m *Manifest) grants17() []string {
 	}
 	for _, t := range m.Contributes.FlowTemplates {
 		out = append(out, "flow-template:"+t.ID)
+	}
+	if m.Contributes.SiteRoute != nil {
+		out = append(out, "site-route")
 	}
 	return out
 }

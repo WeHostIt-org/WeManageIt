@@ -773,6 +773,10 @@ func (m *Manifest) coreRuns() map[string]string {
 		add(x.Apply, "containment")
 		add(x.Release, "containment")
 	}
+	if x := c.SiteRoute; x != nil {
+		add(x.Apply, "siteRoute")
+		add(x.Remove, "siteRoute")
+	}
 	if x := c.Cutover; x != nil {
 		add(x.Records, "cutover")
 		add(x.Apply, "cutover")

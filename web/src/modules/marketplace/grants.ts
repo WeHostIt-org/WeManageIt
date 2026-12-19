@@ -69,6 +69,7 @@ export function grants(m: Manifest) {
       workGadgets?: { id: string }[];
       workRequestForms?: { id: string }[];
       flowTemplates?: { id: string }[];
+      siteRoute?: unknown;
     };
   };
   const lc = later.contributes;
@@ -83,9 +84,12 @@ export function grants(m: Manifest) {
     for (const f of lc?.workRequestForms ?? [])
       out.push(`work-request-form:${f.id}`);
   }
-  // API 17 (pluginkit grants17): each Flow template the plugin ships.
-  if (m.api >= 17)
+  // API 17 (pluginkit grants17): each Flow template the plugin ships, and
+  // sending public sites' host names to WeManageIt.
+  if (m.api >= 17) {
     for (const t of lc?.flowTemplates ?? []) out.push(`flow-template:${t.id}`);
+    if (lc?.siteRoute) out.push("site-route");
+  }
   // API 15 (pluginkit grants15): each action given the caller's email.
   for (const name of callerEmailHandlers(m)) out.push(`caller-email:${name}`);
   return out.sort();
