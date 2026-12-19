@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -43,6 +44,17 @@ func (f tenancyFixture) tenantBilling(cover func(...string), clean func(string, 
 	f.decode(f.expect(ann, "POST", "/api/tenant/invitations", map[string]any{"role": "billing"}, nil, 201, ""), &inv)
 	f.accept(inv.Token, "bea")
 	bea := f.login("bea", "", 200)
+	// Billing members also read the tenant's logs and metrics (stage 8),
+	// and change nothing on its servers.
+	f.expect(bea, "GET", "/api/tenant/logs?from=now-1h", nil, nil, 200, "")
+	f.expect(bea, "GET", "/api/tenant/metrics?query=up", nil, nil, 200, "")
+	f.expect(bea, "POST", "/api/tenant/servers/1/containers/web/stop", nil, nil, 403, "")
+	for _, s := range []string{"tenant/logs", "tenant/usage", "tenant/billing"} {
+		var view struct{ Sections []string }
+		if f.decode(f.expect(bea, "GET", "/api/tenant", nil, nil, 200, ""), &view); !slices.Contains(view.Sections, s) {
+			t.Fatalf("a billing member does not see %s: %v", s, view.Sections)
+		}
+	}
 
 	// Both tenants linked; bravo's references carry the marker. Alpha is
 	// overdue.

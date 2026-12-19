@@ -314,7 +314,7 @@ Inside a tenant a person acts with the instance role their tenant role maps to, 
 | Tenant Owner | Operator | Every tenant-safe right (19) |
 | Tenant Admin | Operator | Every tenant-safe right except `changes.override` and `databases.sensitive` (17) |
 | Operator | Operator | `deployment.operate`, `security.analyze`, `backup.operate`, `inventory.manage`, `observability.write`, `builds.create`, `incidents.manage`, `notifications.read`, `changes.manage` (9) |
-| Billing | Viewer | `costs.read` |
+| Billing | Viewer | `costs.read` (and, as a viewer, the tenant's logs and metrics, read-only) |
 | Viewer | Viewer | None |
 
 `auth.TenantRoleRights` holds the table and `TestTenantRoleRights` checks that it grants only tenant-safe rights. A request inside a tenant is capped like a scoped key: groups and resource permissions cannot raise it. An API key acts with the lower of its own role and its maker's mapped role, and can be made only up to that role. Its tenant role is lowered the same way (`keyTenantRole`): an operator key acts as a tenant Operator and a viewer key as a Viewer, whoever made it, so no key passes the route minimums or the tenancy module's checks for Owners and Admins, nor brings their rights. The maker's tenant role is read on every request, so lowering or removing them takes effect on the key at once. Platform rights never apply inside a tenant.

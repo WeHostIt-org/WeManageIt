@@ -17,7 +17,7 @@ A tenant's members see their tenant's overview, members, invitations, activity a
 | **Tenant Owner** | Everything about their tenant, including other owners and which sections each role sees |
 | **Tenant Admin** | Members, invitations, the security policy, sections, branding and domains of their tenant; not owners |
 | **Operator** | Read their tenant's overview and members; their own notifications; API keys that read and change |
-| **Billing** | Read their tenant's overview, members, usage and billing status; their own notifications; read-only API keys |
+| **Billing** | Read their tenant's overview, members, servers, logs, metrics, usage and billing status; their own notifications; read-only API keys |
 | **Viewer** | Read their tenant's overview and members; their own notifications; read-only API keys |
 
 Inside a tenant nobody is a platform administrator, whatever their platform role: Owners, Admins and Operators act with operator rights on what the tenant owns, Billing and Viewers read.
