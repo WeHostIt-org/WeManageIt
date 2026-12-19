@@ -69,6 +69,9 @@ type Module struct {
 	// Jump connects through a server's agent to a host on its network:
 	// agents.Module.Jump.
 	Jump func(ctx context.Context, agentID, host string, port int) (net.Conn, error)
+	// Wake sends a Wake-on-LAN packet for a MAC address on a server's
+	// networks through its agent: agents.Module.WakeOnLAN.
+	Wake func(ctx context.Context, agentID, mac string) ([]string, error)
 	// Calendar is the Change Calendar (changes.Module): the windows a
 	// policy may use as its hours, and the freezes that may close
 	// connections. Nil: a policy naming windows is closed, and one closing
@@ -273,6 +276,8 @@ CREATE TABLE IF NOT EXISTS remote_recording_settings(id uuid PRIMARY KEY DEFAULT
  record_input boolean NOT NULL DEFAULT false,retention_days integer NOT NULL DEFAULT 90 CHECK(retention_days BETWEEN 1 AND 3650),
  max_size_mb integer NOT NULL DEFAULT 64 CHECK(max_size_mb BETWEEN 1 AND 1024),max_hours integer NOT NULL DEFAULT 12 CHECK(max_hours BETWEEN 1 AND 72),
  storage_gb integer NOT NULL DEFAULT 20 CHECK(storage_gb BETWEEN 1 AND 4096),updated_by text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS wake_mac text NOT NULL DEFAULT '';
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS woken_at timestamptz;
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='remote_sessions_recording') THEN
   ALTER TABLE remote_sessions ADD CONSTRAINT remote_sessions_recording FOREIGN KEY(recording_id) REFERENCES remote_recordings(id) ON DELETE SET NULL;
@@ -343,6 +348,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/remote/connections/{id}", m.remove)
 	mux.HandleFunc("PUT /api/remote/connections/{id}/favourite", m.star)
 	mux.HandleFunc("DELETE /api/remote/connections/{id}/favourite", m.unstar)
+	mux.HandleFunc("POST /api/remote/connections/{id}/wake", m.wake)
 	mux.HandleFunc("POST /api/remote/folders", m.createFolder)
 	mux.HandleFunc("PUT /api/remote/folders/{id}", m.updateFolder)
 	mux.HandleFunc("DELETE /api/remote/folders/{id}", m.removeFolder)

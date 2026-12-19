@@ -3116,6 +3116,7 @@ var catalog = []route{
 	{"DELETE", "/api/remote/connections/{id}", "Remove a remote connection", "", "OK", "admin", 200, "Removes the catalogue entry with its Connect access and favourites; nothing changes on the host."},
 	{"PUT", "/api/remote/connections/{id}/favourite", "Add a remote connection to your favourites", "", "OK", "user", 200, ""},
 	{"DELETE", "/api/remote/connections/{id}/favourite", "Remove a remote connection from your favourites", "", "OK", "user", 200, ""},
+	{"POST", "/api/remote/connections/{id}/wake", "Wake a remote connection's host with Wake-on-LAN", "", "RemoteWake", "user", 202, "Sends a magic packet for the connection's wakeMac through its server's agent (which needs -jump) to the broadcast addresses of the server's private networks. Needs what opening the connection needs now; 404 for a connection the caller may not see, 409 without a MAC address, 429 within 30 seconds of the last Wake. Audited as remote.connection.wake."},
 	{"POST", "/api/remote/folders", "Create a remote connection folder", "RemoteFolderInput", "RemoteFolder", "admin", 201, "Folders nest up to 8 levels; Servers is the automatic folder."},
 	{"PUT", "/api/remote/folders/{id}", "Update a remote connection folder", "RemoteFolderInput", "RemoteFolder", "admin", 200, ""},
 	{"DELETE", "/api/remote/folders/{id}", "Remove a remote connection folder", "", "OK", "admin", 200, "409 while the folder holds connections or folders. Removes the Connect access granted on it."},
@@ -4015,6 +4016,7 @@ func schemas() schema {
 	set("WebSocketMessage", "type", schema{"type": "string", "enum": []string{"request", "subscribe", "unsubscribe"}})
 	set("WebSocketMessage", "body", schema{})
 	s["RemoteConnection"] = typed(remote.Connection{})
+	s["RemoteWake"] = fields("sent:strings")
 	s["RemoteCatalogue"] = typed(remote.Catalogue{})
 	s["RemoteFolder"] = typed(remote.Folder{})
 	s["RemoteAccess"] = typed(remote.Access{})

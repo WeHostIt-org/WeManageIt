@@ -153379,6 +153379,9 @@
                         }
                       ]
                     },
+                    "wakeMac": {
+                      "type": "string"
+                    },
                     "workspace": {
                       "type": "string"
                     }
@@ -153584,6 +153587,9 @@
               }
             ]
           },
+          "wakeMac": {
+            "type": "string"
+          },
           "workspace": {
             "type": "string"
           }
@@ -153662,6 +153668,9 @@
                 "type": "null"
               }
             ]
+          },
+          "wakeMac": {
+            "type": "string"
           },
           "workspace": {
             "type": "string"
@@ -154898,6 +154907,18 @@
         "required": [
           "userId"
         ],
+        "type": "object"
+      },
+      "RemoteWake": {
+        "additionalProperties": false,
+        "properties": {
+          "sent": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "Removed": {
@@ -493159,6 +493180,156 @@
           }
         ],
         "summary": "Add a remote connection to your favourites",
+        "tags": [
+          "remote"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/remote/connections/{id}/wake": {
+      "post": {
+        "description": "Sends a magic packet for the connection's wakeMac through its server's agent (which needs -jump) to the broadcast addresses of the server's private networks. Needs what opening the connection needs now; 404 for a connection the caller may not see, 409 without a MAC address, 429 within 30 seconds of the last Wake. Audited as remote.connection.wake.",
+        "operationId": "post_api_remote_connections_id_wake",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteWake"
+                }
+              }
+            },
+            "description": "Accepted, not completed. Poll Location or subscribe to the job; never blindly retry.",
+            "headers": {
+              "Location": {
+                "description": "Job status URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Wake a remote connection's host with Wake-on-LAN",
         "tags": [
           "remote"
         ],

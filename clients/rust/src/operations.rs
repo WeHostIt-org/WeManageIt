@@ -25855,6 +25855,16 @@ impl Client {
         self.call("DELETE", &crate::path("/api/remote/connections/{id}/favourite", &[("id", id)]), &[], None).await
     }
 
+    /// Wake a remote connection's host with Wake-on-LAN.
+    ///
+    /// Sends a magic packet for the connection's wakeMac through its server's agent (which needs -jump) to the broadcast addresses of the server's private networks. Needs what opening the connection needs now; 404 for a connection the caller may not see, 409 without a MAC address, 429 within 30 seconds of the last Wake. Audited as remote.connection.wake.
+    ///
+    /// `POST /api/remote/connections/{id}/wake` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn wake_remote_connection_s_host_with_wake_on_l_a_n(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/remote/connections/{id}/wake", &[("id", id)]), &[], None).await
+    }
+
     /// Create a remote connection folder.
     ///
     /// Folders nest up to 8 levels; Servers is the automatic folder.

@@ -1578,6 +1578,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.observeTask(task, out)
 	case agentprotocol.SSHHostTask:
 		err = c.sshHost(ctx, task, out)
+	case agentprotocol.WakeTask:
+		err = c.wake(ctx, task, out)
 	case agentprotocol.HostScriptTask:
 		err = c.hostScript(ctx, task, out, out.header)
 	case FileConnectorInfoTask:

@@ -1563,10 +1563,10 @@ export type RemoteAccess = { createdAt: string; createdBy: string; id: string; n
 export type RemoteAccessInput = { principal: string; right?: string; scope: "connection" | "folder"; scopeId: string; };
 export type RemoteAccessRequest = { active: boolean; approvalId: string; breakGlass: boolean; canCancel: boolean; canReview: boolean; canRevoke: boolean; connectionId: string; connectionName: string; createdAt: string; expiresAt: string | null; id: string; minutes: number; reason: string; resolvedAt: string | null; responder: string; response: string; reviewNote: string; reviewState: string; reviewedBy: string; revokedBy: string; state: "pending" | "approved" | "rejected" | "cancelled" | "expired" | "failed"; userId: string; username: string; waitUntil: string; };
 export type RemoteAccessSettings = { approvalWorkspace?: string; approvalWorkspaceName?: string; breakGlassMinutes?: number; requestMaxMinutes?: number; requestWaitHours?: number; reviewDays?: number; updatedAt?: string | null; updatedBy?: string; };
-export type RemoteCatalogue = { connections: ({ access: string; accessNote: string; breakGlassActive: boolean; canBreakGlass: boolean; canRequest: boolean; certificate: string; createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; fingerprints: string[] | null; folderId: string; grantUntil: string | null; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; rdpSecurity: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; })[] | null; folders: ({ automatic: boolean; id: string; name: string; parentId: string; })[] | null; manage: boolean; };
+export type RemoteCatalogue = { connections: ({ access: string; accessNote: string; breakGlassActive: boolean; canBreakGlass: boolean; canRequest: boolean; certificate: string; createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; fingerprints: string[] | null; folderId: string; grantUntil: string | null; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; rdpSecurity: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; wakeMac: string; workspace: string; })[] | null; folders: ({ automatic: boolean; id: string; name: string; parentId: string; })[] | null; manage: boolean; };
 export type RemoteChangeWindow = { id: string; mode: string; on: boolean; title: string; };
-export type RemoteConnection = { access: string; accessNote: string; breakGlassActive: boolean; canBreakGlass: boolean; canRequest: boolean; certificate: string; createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; fingerprints: string[] | null; folderId: string; grantUntil: string | null; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; rdpSecurity: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; };
-export type RemoteConnectionInput = { certificate?: string; credential?: string; description?: string; environmentId: string; fingerprints?: string[] | null; folderId?: string; host?: string; login?: string; name: string; port?: number; protocol?: "ssh" | "sftp" | "rdp" | "vnc" | "telnet" | "tcp"; rdpSecurity?: string; recording?: string; tags?: string[] | null; workspace?: string; };
+export type RemoteConnection = { access: string; accessNote: string; breakGlassActive: boolean; canBreakGlass: boolean; canRequest: boolean; certificate: string; createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; fingerprints: string[] | null; folderId: string; grantUntil: string | null; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; rdpSecurity: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; wakeMac: string; workspace: string; };
+export type RemoteConnectionInput = { certificate?: string; credential?: string; description?: string; environmentId: string; fingerprints?: string[] | null; folderId?: string; host?: string; login?: string; name: string; port?: number; protocol?: "ssh" | "sftp" | "rdp" | "vnc" | "telnet" | "tcp"; rdpSecurity?: string; recording?: string; tags?: string[] | null; wakeMac?: string; workspace?: string; };
 export type RemoteEndInput = { reason?: string; };
 export type RemoteFileListing = { blocked: string[] | null; entries: ({ dir: boolean; link: boolean; mode: string; modified: string; name: string; path: string; size: number; })[] | null; limitMb: number; path: string; readOnly: boolean; recording: boolean; scanned: boolean; transfer: boolean; truncated: boolean; };
 export type RemoteFileUpload = { bytes: number; path: string; sha256: string; };
@@ -1590,6 +1590,7 @@ export type RemoteShareInput = { hours: number; userId: string; };
 export type RemoteTeleportSession = { cluster: string; connection: string; connectionName: string; endedAt: string | null; id: string; impersonator: string; login: string; node: string; recordingUrl: string; serverId: string; startedAt: string; terminalId: string; user: string; };
 export type RemoteTerminateInput = { reason?: string; };
 export type RemoteTypistInput = { userId: string; };
+export type RemoteWake = { sent: string[]; };
 export type Removed = { removed: number; };
 export type ReplicaList = { current: string; highAvailability: boolean; replicas: ({ current: boolean; id: string; role: string; seenAt: string; stale: boolean; startedAt: string; url: string; version: string; })[] | null; };
 export type ReportDelivery = { actor: string; at: string; channel: string; id: string; kind: string; summary: string; };
@@ -17922,6 +17923,12 @@ export interface Operations {
    */
   removeRemoteConnectionFromYourFavourites(id: string): Promise<OK>;
   /**
+   * Wake a remote connection's host with Wake-on-LAN.
+   * Sends a magic packet for the connection's wakeMac through its server's agent (which needs -jump) to the broadcast addresses of the server's private networks. Needs what opening the connection needs now; 404 for a connection the caller may not see, 409 without a MAC address, 429 within 30 seconds of the last Wake. Audited as remote.connection.wake.
+   * `POST /api/remote/connections/{id}/wake` · requires any role.
+   */
+  wakeRemoteConnectionSHostWithWakeOnLAN(id: string): Promise<Job>;
+  /**
    * Create a remote connection folder.
    * Folders nest up to 8 levels; Servers is the automatic folder.
    * `POST /api/remote/folders` · requires administrator.
@@ -21206,6 +21213,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   vulnerabilityOverview: ["GET","/api/vulnerabilities",[],false],
   waivePolicyForEnvironment: ["POST","/api/iac/waivers",[],true],
   wakeAsynchronousServer: ["POST","/api/agents/{id}/wake",["id"],false],
+  wakeRemoteConnectionSHostWithWakeOnLAN: ["POST","/api/remote/connections/{id}/wake",["id"],false],
   watchIssue: ["POST","/api/work/issues/{issue}/watchers",["issue"],true],
   watchPage: ["PUT","/api/docs/pages/{id}/watch",["id"],false],
   whoIsOnCall: ["GET","/api/oncall/now",[],false],

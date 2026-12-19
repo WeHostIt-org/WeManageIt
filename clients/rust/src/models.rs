@@ -77187,6 +77187,8 @@ pub struct RemoteCatalogueConnectionsItem {
     pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "wakeMac")]
+    pub wake_mac: ::std::string::String,
     #[serde(rename = "workspace")]
     pub workspace: ::std::string::String,
 }
@@ -77284,6 +77286,8 @@ pub struct RemoteConnection {
     pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "wakeMac")]
+    pub wake_mac: ::std::string::String,
     #[serde(rename = "workspace")]
     pub workspace: ::std::string::String,
 }
@@ -77320,6 +77324,8 @@ pub struct RemoteConnectionInput {
     pub recording: ::std::option::Option<::std::string::String>,
     #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
     pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "wakeMac", skip_serializing_if = "::std::option::Option::is_none")]
+    pub wake_mac: ::std::option::Option<::std::string::String>,
     #[serde(rename = "workspace", skip_serializing_if = "::std::option::Option::is_none")]
     pub workspace: ::std::option::Option<::std::string::String>,
 }
@@ -77977,6 +77983,14 @@ pub struct RemoteTerminateInput {
 pub struct RemoteTypistInput {
     #[serde(rename = "userId")]
     pub user_id: ::std::string::String,
+}
+
+/// `RemoteWake` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RemoteWake {
+    #[serde(rename = "sent")]
+    pub sent: ::std::vec::Vec<::std::string::String>,
 }
 
 /// `Removed` in the OpenAPI contract.

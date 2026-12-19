@@ -132,6 +132,16 @@ A connection to a host needs the Server's agent to allow jumps:
 
 The agent never reaches the server itself (loopback, its interface addresses and its Docker gateways), link-local and cloud metadata addresses or multicast through a jump, and it checks every address a host name resolves to. Core refuses the same addresses when a connection is saved: `localhost`, loopback, link-local, metadata and multicast addresses, IPv4-compatible and IPv4-translated IPv6 forms, and anything that is not a plain host name or IP address. Names, logins and tags may not hold control characters, and logins must be plain Unix user names, so nothing typed into the catalogue can become a command, an option or part of a URL.
 
+## Wake On LAN
+
+A connection to a host behind a Server can wake that host when it is asleep or off:
+
+- An administrator enters the host's **Wake-On-LAN MAC Address** in the connection (six pairs of hex digits, such as `00:11:22:aa:bb:cc`). Only a host's own address is accepted: multicast, broadcast and all-zero addresses are refused, and a connection to the Server itself takes none.
+- **Wake Host** in the connection's menu (or `wmi remote wake <connection>`) asks the Server's agent to send a magic packet for that address. It needs what opening the connection needs at that moment: Connect access or an approved access request, the policies' hours and a recent sign-in where a policy asks for one. A connection you cannot see is not found.
+- The agent needs **Jump Connections** (`-jump`), like any connection to a host behind it. It sends the packet to UDP port 9 on the broadcast address of each private IPv4 network it is on, and to `255.255.255.255`; Core cannot name any other address, so the packet never leaves the Server's own networks. The host must be on one of those networks, with Wake-on-LAN turned on in its firmware and network card.
+- One Wake per connection every 30 seconds. Each Wake is audited as `remote.connection.wake` with the networks the packet went to.
+- The packet is sent without an answer: open the connection once the host has had time to start.
+
 ## Sessions
 
 **Remote Access → Remote Sessions** lists sessions: every launched connection, and other terminals while recording covers them. Administrators see all of them; everyone else sees their own and the sessions of connections they hold **Watch** access to. **Live** and **Ended** filter the list.
@@ -305,7 +315,7 @@ Break-glass does not pass recording, the Terminal permission, the Server's own r
 
 ## Audit
 
-Each launch writes `remote.connection.launch` with the connection, Server, protocol, host, login, the terminal it opened and its outcome. Refusals are recorded too, with the reason, including those refused before the connection is looked up, and the entry names the user the Credential logged in as. When a host cannot be reached, people who are not administrators see only that it failed; the reason is in the audit entry. The terminal itself also writes its usual `terminal.create` entry. Changes to the catalogue write `remote.connection.create`, `remote.connection.update`, `remote.connection.delete`, `remote.folder.*`, `remote.access.grant` and `remote.access.revoke`.
+Each launch writes `remote.connection.launch` with the connection, Server, protocol, host, login, the terminal it opened and its outcome. Refusals are recorded too, with the reason, including those refused before the connection is looked up, and the entry names the user the Credential logged in as. When a host cannot be reached, people who are not administrators see only that it failed; the reason is in the audit entry. The terminal itself also writes its usual `terminal.create` entry. Changes to the catalogue write `remote.connection.create`, `remote.connection.update`, `remote.connection.delete`, `remote.folder.*`, `remote.access.grant` and `remote.access.revoke`; a [Wake](#wake-on-lan) writes `remote.connection.wake`.
 
 Sessions and recordings write:
 
@@ -336,6 +346,7 @@ AI clients cannot open, change or share connections, and never open or join a se
 | Save a connection (administrators) | `POST /api/remote/connections`, `PUT /api/remote/connections/{id}` |
 | Remove a connection (administrators) | `DELETE /api/remote/connections/{id}` |
 | Favourite | `PUT` or `DELETE /api/remote/connections/{id}/favourite` |
+| Wake a connection's host | `POST /api/remote/connections/{id}/wake` |
 | Folders (administrators) | `POST /api/remote/folders`, `PUT` and `DELETE /api/remote/folders/{id}` |
 | Connect access (administrators) | `GET` and `POST /api/remote/access`, `DELETE /api/remote/access/{id}` |
 | Open a connection | `POST /api/terminals` with `connectionId`, `environmentId` and `target: "server"` |
@@ -366,7 +377,7 @@ The full contract is in [openapi.json](openapi.json).
 - Command rules see typed keys only (see [Command rules](#command-rules)).
 - Port forwards run from the CLI; the browser cannot carry them, and the desktop app does not yet.
 - Teleport recordings replay in Teleport; Core lists Teleport sessions but does not import their recordings.
-- Wake-on-LAN is not available: waking a Server needs the agent to send the packet, which it cannot yet.
+- Wake-on-LAN wakes hosts behind a Server only, not a Server itself (its agent is not running while it sleeps), and only on IPv4 networks. Sending the packet was tested against a stand-in for the network; waking a real machine has not been checked yet.
 - With several Cores, a session another Core runs is listed but cannot be watched or ended from the active Core.
 - Graphical sessions cannot be watched live yet, and only one tab shows a desktop: it cannot be shared, reattached or handed to another person.
 - Through the relay, guacd sees the desktop's certificate under the relay's address, so **Verify** fails for most desktops: pin their certificates or trust them on first use.

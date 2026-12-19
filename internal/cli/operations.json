@@ -35272,6 +35272,20 @@
     "Status": 200
   },
   {
+    "Name": "wakeRemoteConnectionSHostWithWakeOnLAN",
+    "Method": "POST",
+    "Path": "/api/remote/connections/{id}/wake",
+    "Title": "Wake a remote connection's host with Wake-on-LAN",
+    "Note": "Sends a magic packet for the connection's wakeMac through its server's agent (which needs -jump) to the broadcast addresses of the server's private networks. Needs what opening the connection needs now; 404 for a connection the caller may not see, 409 without a MAC address, 429 within 30 seconds of the last Wake. Audited as remote.connection.wake.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteWake",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
     "Name": "createRemoteConnectionFolder",
     "Method": "POST",
     "Path": "/api/remote/folders",

@@ -24770,6 +24770,16 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/remote/connections/{id}/favourite", {"id": id}), None, None)
 
+    def wake_remote_connection_s_host_with_wake_on_l_a_n(self, id: str) -> Any:
+        """Wake a remote connection's host with Wake-on-LAN.
+
+        Sends a magic packet for the connection's wakeMac through its server's agent (which needs -jump) to the broadcast addresses of the server's private networks. Needs what opening the connection needs now; 404 for a connection the caller may not see, 409 without a MAC address, 429 within 30 seconds of the last Wake. Audited as remote.connection.wake.
+
+        ``POST /api/remote/connections/{id}/wake`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/remote/connections/{id}/wake", {"id": id}), None, None)
+
     def create_remote_connection_folder(self, body: Any) -> Any:
         """Create a remote connection folder.
 
