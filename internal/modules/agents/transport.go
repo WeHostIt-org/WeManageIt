@@ -180,14 +180,23 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
 	if m.seenBatched(r.Context(), id, report) {
 		return id, nil
 	}
-	var owner int64
+	// The owning tenant is only needed for batching. Without batching it
+	// is not asked for, so the request does not depend on tenant_id,
+	// which only the tenancy migration of a whole Core adds. An unknown
+	// tenant (NULL, or 0 here) means only that the next request writes
+	// directly again.
+	var owner *int64
+	returning := "0::bigint"
+	if m.Perf.SeenBatching() {
+		returning = "tenant_id"
+	}
 	err = m.DB.QueryRow(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END,
  container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END,transport=$6,
  mtls_seen=CASE WHEN $6='mtls' THEN now() ELSE mtls_seen END,trust_mode=CASE WHEN $7<>'' THEN $7 ELSE trust_mode END,trust_problem='',
  install=CASE WHEN $2<>'' THEN $8 ELSE install END,upgrade_note=CASE WHEN $2<>'' THEN $9 ELSE upgrade_note END,
  docker_restricted=CASE WHEN $2<>'' THEN $10 ELSE docker_restricted END,options=CASE WHEN $2<>'' THEN $11::text[] ELSE options END,
  peer_address=CASE WHEN $12::text IS NOT NULL THEN $12::inet ELSE peer_address END,peer_seen=CASE WHEN $12::text IS NOT NULL THEN now() ELSE peer_seen END,
- tenancy_policy=CASE WHEN $2<>'' THEN $13::integer ELSE tenancy_policy END WHERE id=$1 AND NOT revoked RETURNING tenant_id`,
+ tenancy_policy=CASE WHEN $2<>'' THEN $13::integer ELSE tenancy_policy END WHERE id=$1 AND NOT revoked RETURNING `+returning,
 		id, agentVersion, platform, container, image, transport, trust, install, note, restricted, options, peer, tenancyPolicy).Scan(&owner)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -196,7 +205,11 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
 	case err != nil:
 		return "", errBusy
 	default:
-		m.seenWrites.Store(id, seenWrite{report: report, tenant: tenant.ID(owner), at: time.Now()})
+		var t tenant.ID
+		if owner != nil {
+			t = tenant.ID(*owner)
+		}
+		m.seenWrites.Store(id, seenWrite{report: report, tenant: t, at: time.Now()})
 	}
 	return id, nil
 }

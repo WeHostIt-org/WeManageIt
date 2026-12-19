@@ -136,6 +136,24 @@ func TestSeenBatching(t *testing.T) {
 	}
 }
 
+// TestSeenWithoutTenancy keeps agents connected to a Core whose agents
+// table has no tenant_id (the tenancy migration of a whole Core adds it):
+// with batching off, a request never asks for the owning tenant, so it is
+// not answered 503 for a column it does not need.
+func TestSeenWithoutTenancy(t *testing.T) {
+	m, mux := fixture(t)
+	if _, err := m.DB.Exec(context.Background(), `ALTER TABLE agents DROP COLUMN tenant_id`); err != nil {
+		t.Fatal(err)
+	}
+	_, token := key(t, mux, 1)
+	one, priv := enroll(t, mux, token, "one")
+	for range 2 {
+		if code := signedWith(t, mux, one, priv, nil); code != 410 {
+			t.Fatalf("lease without tenant_id: %d, want 410", code)
+		}
+	}
+}
+
 // signedWith sends a signed lease with extra headers and returns its status.
 func signedWith(t *testing.T, mux http.Handler, identity agentprotocol.Identity, key ed25519.PrivateKey, headers map[string]string) int {
 	t.Helper()

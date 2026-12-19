@@ -207,22 +207,27 @@ func TestWatchStep(t *testing.T) {
 		t.Fatalf("ignores its context: %+v after %s", w, time.Since(start))
 	}
 	close(release)
-	w = watchStep(context.Background(), progress, 150*time.Millisecond, func(ctx context.Context) {
-		for range 8 {
-			time.Sleep(50 * time.Millisecond)
+	// Writing every 25ms against a 500ms stall time leaves room for a busy
+	// machine; the step still runs for twice the stall time.
+	w = watchStep(context.Background(), progress, 500*time.Millisecond, func(ctx context.Context) {
+		for range 40 {
+			time.Sleep(25 * time.Millisecond)
 			fmt.Fprintln(progress, "still working")
 		}
 	})
 	if w.Stalled || w.Abandoned {
 		t.Fatalf("kept writing: %+v", w)
 	}
-	// A stage marked busy (a backup run first) is not a stall.
+	// A stage marked busy (a backup run first) is not a stall. The stall
+	// time is fifty ticks, so a busy machine that delays the ticker for a
+	// moment does not look like a stall; the stage stays quiet for longer
+	// than the stall time, so without busy it would be one.
 	oldTick := busyTick
 	busyTick = 20 * time.Millisecond
 	defer func() { busyTick = oldTick }()
-	w = watchStep(context.Background(), progress, 100*time.Millisecond, func(ctx context.Context) {
+	w = watchStep(context.Background(), progress, time.Second, func(ctx context.Context) {
 		working := busy(ctx)
-		time.Sleep(400 * time.Millisecond)
+		time.Sleep(1500 * time.Millisecond)
 		working()
 	})
 	if w.Stalled {
