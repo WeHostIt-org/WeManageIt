@@ -45,6 +45,7 @@ const toolName: Record<string, string> = {
   tofu: "OpenTofu",
   terraform: "Terraform",
   ansible: "Ansible",
+  pulumi: "Pulumi",
   tflint: "tflint",
   checkov: "Checkov",
   trivy: "Trivy",
@@ -483,6 +484,9 @@ function ImageForm({
                 Terraform (BUSL-1.1, Your Own Image)
               </option>
               <option value="ansible">Ansible (GPL-3.0, Your Own Image)</option>
+              <option value="pulumi">
+                Pulumi (Apache-2.0, Your Own Image)
+              </option>
               <option value="tflint">
                 Scan: tflint (MPL-2.0, Your Own Image)
               </option>
@@ -549,6 +553,13 @@ function ImageForm({
             it, with the commit only: no variables, no Credentials and no
             network, and with WeManageIt's own configuration for the scanner.
             Use an image with the scanner and a shell on its path.
+          </p>
+        )}
+        {form.tool === "pulumi" && (
+          <p role="note">
+            Use an image with the Pulumi CLI and the language runtime your
+            programs need, one image per Pulumi version. Previews save an update
+            plan, and applies run only that plan.
           </p>
         )}
         {form.tool === "ansible" && (

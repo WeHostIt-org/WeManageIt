@@ -264,11 +264,11 @@ ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v2;
 ALTER TABLE iac_runs DROP CONSTRAINT IF EXISTS iac_runs_trigger_v3;
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runner_images_tool_v2' AND conrelid='iac_runner_images'::regclass) THEN
-  ALTER TABLE iac_runner_images ADD CONSTRAINT iac_runner_images_tool_v2 CHECK(tool IN ('tofu','terraform','ansible','tflint','checkov','trivy'));
+  ALTER TABLE iac_runner_images ADD CONSTRAINT iac_runner_images_tool_v2 CHECK(tool IN ('tofu','terraform','ansible','pulumi','tflint','checkov','trivy'));
  END IF;
- IF EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runner_images_tool_v2' AND conrelid='iac_runner_images'::regclass AND NOT pg_get_constraintdef(oid) LIKE '%trivy%') THEN
+ IF EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_runner_images_tool_v2' AND conrelid='iac_runner_images'::regclass AND NOT pg_get_constraintdef(oid) LIKE '%pulumi%') THEN
   ALTER TABLE iac_runner_images DROP CONSTRAINT iac_runner_images_tool_v2;
-  ALTER TABLE iac_runner_images ADD CONSTRAINT iac_runner_images_tool_v2 CHECK(tool IN ('tofu','terraform','ansible','tflint','checkov','trivy'));
+  ALTER TABLE iac_runner_images ADD CONSTRAINT iac_runner_images_tool_v2 CHECK(tool IN ('tofu','terraform','ansible','pulumi','tflint','checkov','trivy'));
  END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_variables_kind_v2' AND conrelid='iac_variables'::regclass) THEN
   ALTER TABLE iac_variables ADD CONSTRAINT iac_variables_kind_v2 CHECK(kind IN ('terraform','env','ansible','vault'));

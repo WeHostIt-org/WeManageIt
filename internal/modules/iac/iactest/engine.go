@@ -399,6 +399,9 @@ func FakeProvider(files map[string][]byte) Outcome {
 	if env["WMI_TOOL"] == "ansible" {
 		return FakeAnsible(files)
 	}
+	if env["WMI_TOOL"] == "pulumi" {
+		return FakePulumi(files, env)
+	}
 	if env["WMI_MODE"] == "apply" {
 		return FakeApply(files)
 	}
@@ -599,4 +602,44 @@ func FakeScan(files map[string][]byte, env map[string]string) Outcome {
 		out = `{"Results":[{"Target":"main.tf","Misconfigurations":[{"ID":"AVD-FAKE-1","Title":"Open to the world","Message":"Security group allows 0.0.0.0/0","Severity":"CRITICAL","Status":"FAIL","CauseMetadata":{"StartLine":12}}]}]}`
 	}
 	return Outcome{Logs: "WMI_STEP scan " + env["WMI_SCANNER"] + "\n", Files: map[string][]byte{"/work/.wmi-out/scan.json": []byte(out)}}
+}
+
+// FakePulumi plays the Pulumi CLI: it needs the stack, and Terraform
+// variables never reach it. A preview saves a plan and writes a preview
+// with a created bucket whose secret input shows as "[secret]", a
+// replaced queue, an unchanged resource and the stack itself; an apply
+// needs that plan and writes the stack's outputs, one of them secret.
+func FakePulumi(files map[string][]byte, env map[string]string) Outcome {
+	if env["WMI_WORKSPACE"] == "" {
+		return Outcome{Logs: "error: no stack selected\n", Exit: 12}
+	}
+	for k := range env {
+		if strings.HasPrefix(k, "TF_VAR_") {
+			return Outcome{Logs: "error: unexpected Terraform variable " + k + "\n", Exit: 12}
+		}
+	}
+	if env["WMI_MODE"] == "apply" {
+		if !strings.HasPrefix(string(files["work/.wmi-in/plan.bin"]), "PULUMIPLAN:") {
+			return Outcome{Logs: "WMI_STEP apply\nerror: no update plan\n", Exit: 14}
+		}
+		outputs := `{"url":"https://bucket.example.com","token":"[secret]"}`
+		return Outcome{Logs: "WMI_STEP apply\nUpdating (" + env["WMI_WORKSPACE"] + ")\nResources: + 1 created\nWMI_APPLY_DONE\n",
+			Files: map[string][]byte{"/work/.wmi-out/outputs.json": []byte(outputs)}}
+	}
+	urn := "urn:pulumi:" + env["WMI_WORKSPACE"] + "::site::"
+	preview, _ := json.Marshal(map[string]any{"steps": []any{
+		map[string]any{"op": "same", "urn": urn + "pulumi:pulumi:Stack::site-" + env["WMI_WORKSPACE"], "newState": map[string]any{"type": "pulumi:pulumi:Stack"}},
+		map[string]any{"op": "create", "urn": urn + "aws:s3/bucket:Bucket::assets", "provider": urn + "pulumi:providers:aws::default::1",
+			"newState": map[string]any{"type": "aws:s3/bucket:Bucket", "inputs": map[string]any{"bucket": "assets", "secretKey": "[secret]", "note": "key " + env["PULUMI_CONFIG_PASSPHRASE"]}}},
+		map[string]any{"op": "create-replacement", "urn": urn + "aws:sqs/queue:Queue::jobs"},
+		map[string]any{"op": "replace", "urn": urn + "aws:sqs/queue:Queue::jobs",
+			"oldState": map[string]any{"type": "aws:sqs/queue:Queue", "inputs": map[string]any{"fifo": false}},
+			"newState": map[string]any{"type": "aws:sqs/queue:Queue", "inputs": map[string]any{"fifo": true}}},
+		map[string]any{"op": "delete-replaced", "urn": urn + "aws:sqs/queue:Queue::jobs"},
+		map[string]any{"op": "same", "urn": urn + "aws:iam/role:Role::app", "newState": map[string]any{"type": "aws:iam/role:Role"}},
+	}, "changeSummary": map[string]int{"create": 1, "replace": 1, "same": 2}})
+	return Outcome{Logs: "WMI_STEP preview\nPreviewing update (" + env["WMI_WORKSPACE"] + ")\nWMI_PLAN_EXIT 0\n", Files: map[string][]byte{
+		"/work/.wmi-out/plan.bin":  []byte("PULUMIPLAN:" + env["WMI_WORKSPACE"]),
+		"/work/.wmi-out/plan.json": preview,
+	}}
 }

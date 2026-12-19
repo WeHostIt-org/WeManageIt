@@ -208,8 +208,8 @@ func TestInputs(t *testing.T) {
 			t.Errorf("%s accepted", bad)
 		}
 	}
-	if (&RunnerImageInput{Name: "x", Tool: "pulumi", Image: "a" + digest}).check() == nil {
-		t.Error("tool pulumi accepted")
+	if (&RunnerImageInput{Name: "x", Tool: "cdktf", Image: "a" + digest}).check() == nil {
+		t.Error("tool cdktf accepted")
 	}
 	env := func(e EnvironmentInput) error {
 		e.Name, e.RunnerKind, e.RunnerID = "prod", "server", "7d4f3a3e-6a7b-4c51-9d0e-1f2a3b4c5d6e"

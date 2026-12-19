@@ -219,19 +219,7 @@ func parsePlanStream(r io.Reader, secrets []string) (Diff, error) {
 			After:  masked(rc.Change.After, rc.Change.AfterSensitive, rc.Change.AfterUnknown, secrets, "after", &cut),
 		}
 		change.Cut = clipCut(cut)
-		if !d.allCut {
-			b, _ := json.Marshal(change)
-			if size += len(b); size > maxPolicyInput {
-				d.all, d.allCut = nil, true
-			} else {
-				d.all = append(d.all, change)
-			}
-		}
-		if len(d.Changes) >= maxChanges {
-			d.Truncated = true
-			continue
-		}
-		d.Changes = append(d.Changes, change)
+		d.add(change, &size)
 	}
 	names := make([]string, 0, len(p.OutputChanges))
 	for n := range p.OutputChanges {
@@ -256,6 +244,24 @@ func parsePlanStream(r io.Reader, secrets []string) (Diff, error) {
 		d.Outputs = append(d.Outputs, o)
 	}
 	return d, nil
+}
+
+// add keeps a change for policies while their masked size stays within
+// maxPolicyInput, and for the run up to maxChanges.
+func (d *Diff) add(change ResourceChange, size *int) {
+	if !d.allCut {
+		b, _ := json.Marshal(change)
+		if *size += len(b); *size > maxPolicyInput {
+			d.all, d.allCut = nil, true
+		} else {
+			d.all = append(d.all, change)
+		}
+	}
+	if len(d.Changes) >= maxChanges {
+		d.Truncated = true
+		return
+	}
+	d.Changes = append(d.Changes, change)
 }
 
 // clipCut keeps at most 50 cut paths, each clipped.

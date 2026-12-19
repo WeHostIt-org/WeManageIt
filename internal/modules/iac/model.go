@@ -373,6 +373,8 @@ func Licence(tool string) string {
 		return "BUSL-1.1 (image you supply; not bundled)"
 	case "ansible":
 		return "GPL-3.0 (ansible-core in an image you supply; not bundled)"
+	case "pulumi":
+		return "Apache-2.0 (the Pulumi CLI and language runtimes in an image you supply; not bundled)"
 	case "tflint":
 		return "MPL-2.0 (image you supply; not bundled)"
 	case "checkov", "trivy":
@@ -386,8 +388,8 @@ func (in *RunnerImageInput) check() error {
 	if in.Name, ok = cleanText(in.Name, 80, false); !ok || in.Name == "" {
 		return errors.New("Give a name of up to 80 characters")
 	}
-	if in.Tool != "tofu" && in.Tool != "terraform" && in.Tool != "ansible" && !isScanner(in.Tool) {
-		return errors.New("Choose OpenTofu, Terraform, Ansible, tflint, Checkov or Trivy")
+	if in.Tool != "tofu" && in.Tool != "terraform" && in.Tool != "ansible" && in.Tool != "pulumi" && !isScanner(in.Tool) {
+		return errors.New("Choose OpenTofu, Terraform, Ansible, Pulumi, tflint, Checkov or Trivy")
 	}
 	in.Version = strings.TrimSpace(in.Version)
 	if in.Version != "" && !versionPattern.MatchString(in.Version) {

@@ -991,7 +991,9 @@ function EnvironmentForm({
     try {
       const input: EnvironmentInput = {
         ...form,
-        backend: ansible ? "none" : form.backend,
+        backend: ansible ? "none" : pulumi ? "repository" : form.backend,
+        costEstimate: pulumi ? false : form.costEstimate,
+        scanImages: pulumi ? [] : form.scanImages,
       };
       for (const k of ["scheduleOwner", "scheduleNext", "scheduleNote"])
         delete (input as Record<string, unknown>)[k];
@@ -1007,6 +1009,7 @@ function EnvironmentForm({
     setForm({ ...form, ...patch });
   const runners = form.runnerKind === "server" ? servers : builders;
   const ansible = project.tool === "ansible";
+  const pulumi = project.tool === "pulumi";
   const chosen = new Set(form.servers ?? []);
   const num =
     (key: keyof EnvironmentInput) => (e: { target: { value: string } }) =>
@@ -1263,7 +1266,7 @@ function EnvironmentForm({
           </fieldset>
         )}
         <div className="iac-form-row">
-          {!ansible && (
+          {!ansible && !pulumi && (
             <Field
               label="State"
               hint="Use the repository's backend settings, keep the state in WeManageIt (encrypted, with versions, lock and rollback), or plan without a backend."
@@ -1282,7 +1285,21 @@ function EnvironmentForm({
               </select>
             </Field>
           )}
-          {!ansible && (
+          {pulumi && (
+            <Field
+              label="Stack"
+              required
+              hint="The Pulumi stack this environment previews and updates, in the backend the project or its variables name (PULUMI_BACKEND_URL)."
+            >
+              <input
+                maxLength={90}
+                required
+                value={form.workspaceName}
+                onChange={(e) => set({ workspaceName: e.target.value.trim() })}
+              />
+            </Field>
+          )}
+          {!ansible && !pulumi && (
             <Field
               label="Tool Workspace"
               hint="Optional OpenTofu or Terraform workspace."
@@ -1382,7 +1399,7 @@ function EnvironmentForm({
             />
             <span>Ask for an Apply When a Plan of the Branch Has Changes</span>
           </label>
-          {!ansible && (
+          {!ansible && !pulumi && (
             <>
               <label className="iac-check">
                 <input

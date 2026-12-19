@@ -328,7 +328,14 @@ export type ProjectInput = {
 export type RunnerImage = {
   id: string;
   name: string;
-  tool: "tofu" | "terraform" | "ansible";
+  tool:
+    | "tofu"
+    | "terraform"
+    | "ansible"
+    | "pulumi"
+    | "tflint"
+    | "checkov"
+    | "trivy";
   version: string;
   image: string;
   licence: string;

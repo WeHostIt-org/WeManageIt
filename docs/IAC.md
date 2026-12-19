@@ -49,7 +49,7 @@ With no network, the providers and modules a plan needs must already be in the i
 
 Ansible (`ansible-core`) is licensed under GPL-3.0. WeManageIt does not ship or download an Ansible image: add one you build or obtain yourself, pinned by digest, with `ansible-playbook` on its path. WeManageIt only runs it in a separate container.
 
-Scan images (tflint, MPL-2.0; Checkov and Trivy, Apache-2.0) are yours to add as well; see [Configuration Scans](#configuration-scans).
+Scan images (tflint, MPL-2.0; Checkov and Trivy, Apache-2.0) are yours to add as well; see [Configuration Scans](#configuration-scans). So are Pulumi images (the Pulumi CLI, Apache-2.0, with the language runtimes your programs use); see [Pulumi](#pulumi).
 
 OpenTofu is licensed under MPL-2.0, which fits WeManageIt's AGPL-3.0 licence, and is the default tool. Terraform 1.6 and later is under the Business Source License 1.1 (BUSL-1.1): WeManageIt does not ship, download or recommend a Terraform image. You may add a Terraform image you obtain yourself, pinned by digest, where its licence allows how you use it. WeManageIt runs it the same way and shows its licence next to it.
 
@@ -173,6 +173,18 @@ How a run ends follows ansible-core's exit statuses (checked against its 2.17 so
 **Variables.** **Ansible Variable** reaches the playbook as an extra variable; names starting `ansible_` (connection settings) or `wmi_` are refused. **Vault Password** opens files encrypted with Ansible Vault, by vault ID (`default` for files encrypted without one); it is always sensitive. **Environment Variable** reaches the run as for other tools; names starting `ANSIBLE_` and `PYTHON` are refused too. Core writes its own `ansible.cfg` and results callback: the repository's `ansible.cfg` is never read.
 
 **Untrusted commits** (merge requests, and commits not on the branch) are only checked for syntax (`--syntax-check`), with no hosts, no SSH key, no vault passwords and no Credentials. A syntax check can still run repository code inside the run's sandboxed container (for example a repository's own plugins as they load), never on Core or on a host.
+
+## Pulumi
+
+A project whose runner image is a **Pulumi** image previews and updates a Pulumi stack instead of planning. Add one runner image per Pulumi version (tool **Pulumi**), pinned by its digest, with the Pulumi CLI and the language runtime your programs need; give the project the folder that holds Pulumi.yaml. Pulumi projects need no .terraform.lock.hcl, and a project keeps its kind: a Pulumi project cannot take another image, nor another project a Pulumi one.
+
+- **Stacks and state.** Each environment names its **Stack**. The state stays in the stack's own backend, named by Pulumi.yaml or by environment variables such as PULUMI_BACKEND_URL and PULUMI_ACCESS_TOKEN (give them as sensitive **Environment Variables** or through the environment's Credential). Built-in state, cost estimates and configuration scans are not offered for Pulumi environments. Give the passphrase of a passphrase secrets provider as the sensitive environment variable PULUMI_CONFIG_PASSPHRASE.
+- **Variables.** Only **Environment Variables** reach a Pulumi run; Terraform variables and WeManageIt's tags (wmi_tags) do not. Stack configuration comes from the stack (Pulumi.<stack>.yaml) as usual.
+- **Previews.** A plan runs pulumi preview on the stack in one container, with the environment's limits and network (a program that installs packages or plugins as it runs needs a network that reaches them), and saves an update plan with it. Its JSON gives the run's resource changes: each change is a resource by its URN, with its inputs before and after, masked like a plan's (secret values show as [secret]). The stack itself and unchanged resources are left out, and a replacement counts once. As the preview is written by the run that ran the program, it is the program's own account, not one made apart from it as for OpenTofu and Terraform. Policies see the same changes.
+- **Applies.** An apply goes through its [Approvals](#applies) and the Change Calendar like any other, and runs pulumi up with the saved update plan only, so it does no more than the preview showed; Pulumi refuses it when the stack changed since. The stack's outputs are kept after it, secret ones without their value.
+- **Untrusted commits** (merge requests, and commits not on the branch) are not previewed, as a preview runs the program with the stack's backend: approve the commit to preview it.
+
+Update plans are an experimental Pulumi feature (PULUMI_EXPERIMENTAL). This was built and tested against Pulumi's documented CLI and preview JSON with a stand-in engine; it has not yet been run against a real Pulumi image.
 
 ## Schedules
 
@@ -375,4 +387,4 @@ Infrastructure as code is closed inside [tenants](TENANCY.md): its tables are te
 
 ## Not Included Yet
 
-Policies are written in Rego only, and run on the plan's masked changes; other policy tools run outside WeManageIt. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line. Pulumi projects are not included yet. Only built-in state is indexed for resources.
+Policies are written in Rego only, and run on the plan's masked changes; other policy tools run outside WeManageIt. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line. Only built-in state is indexed for resources.

@@ -238,7 +238,7 @@ func (m *Module) checkScans(ctx context.Context, p Project, in EnvironmentInput)
 	if len(in.ScanImages) == 0 {
 		return nil
 	}
-	if p.Tool == "ansible" {
+	if p.Tool == "ansible" || p.Tool == "pulumi" {
 		return errors.New("Configuration scans are for OpenTofu and Terraform projects")
 	}
 	seen := map[string]bool{}

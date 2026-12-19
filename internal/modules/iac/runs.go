@@ -581,6 +581,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	}
 	settings := m.settings(ctx)
 	builtin := l.Environment.Backend == "builtin"
+	pulumi := l.Tool == "pulumi"
 	var planFile []byte
 	if apply {
 		fmt.Fprintf(out, "Apply of %s in %s with %s, approved by %s.\n", l.Project.Name, l.Environment.Name, l.Image, l.Run.ApprovedBy)
@@ -605,6 +606,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 				return fmt.Errorf("The Change Calendar holds this check: %w", err)
 			}
 		}
+	}
+	if pulumi && (builtin || l.Environment.WorkspaceName == "") {
+		return errors.New("A Pulumi environment keeps its state in the stack's own backend: name its stack, with the repository's backend")
+	}
+	if pulumi && l.Run.Untrusted {
+		return errors.New("An untrusted Pulumi preview does not run: a preview runs the program with the stack's backend. Approve the commit to preview it")
 	}
 	if builtin && l.Run.Untrusted {
 		return errors.New("An untrusted plan does not run in an environment with built-in state, which holds secret values: approve the commit to plan it")
@@ -857,6 +864,14 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			diff, err = parseAnsibleResults(r, secrets)
 			return err
 		}
+	} else if pulumi {
+		// One container: Pulumi saves its plan and writes the preview while
+		// it runs the program, so the preview is the program's own account.
+		spec.ReadPlan = func(r io.Reader) error {
+			var err error
+			diff, err = parsePulumiPreview(r, secrets)
+			return err
+		}
 	} else {
 		// The plan's container gives the plan file only; showPlan makes its
 		// JSON and the estimate in a fresh one.
@@ -887,7 +902,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return err
 	}
-	if !ansible {
+	if !ansible && !pulumi {
 		// A fresh container, from the sealed plan file: nothing the
 		// repository's code left behind can change the JSON or estimate.
 		show := maps.Clone(env)
@@ -1020,6 +1035,11 @@ func (m *Module) values(ctx context.Context, l loaded, actor platform.User, jobI
 		if (v.Kind == "ansible" || v.Kind == "vault") != ansible && v.Kind != "env" {
 			continue
 		}
+		// Pulumi reads its configuration from the stack: only environment
+		// variables reach it.
+		if l.Tool == "pulumi" && v.Kind != "env" {
+			continue
+		}
 		key := v.Kind + ":" + v.Name
 		if have, ok := chosen[key]; ok && have.EnvironmentID != "" {
 			continue
@@ -1063,7 +1083,7 @@ func (m *Module) values(ctx context.Context, l loaded, actor platform.User, jobI
 	// A run's own overrides (a Cloud pool's count) win over the project's
 	// values; an apply takes its plan's. WeManageIt's tags reach every
 	// Terraform or OpenTofu run, for modules that declare wmi_tags.
-	if !ansible {
+	if !ansible && l.Tool != "pulumi" {
 		overrides := l.Run.Overrides
 		if l.Run.PlanRunID != "" {
 			var text string
@@ -1219,7 +1239,7 @@ func (m *Module) source(ctx context.Context, l loaded, s Settings, builtin bool,
 		pr.CloseWithError(err)
 		return nil, "", err
 	}
-	lim.Playbook = l.Tool == "ansible"
+	lim.Playbook = l.Tool == "ansible" || l.Tool == "pulumi"
 	check, err := prepareSource(pr, f, l.Project.Path, lim)
 	_, _ = io.Copy(io.Discard, pr)
 	if err == nil {

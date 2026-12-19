@@ -35,7 +35,8 @@ type limits struct {
 	// BuiltinState refuses override files that set a backend or cloud
 	// block: Core's own override keeps the state with WeManageIt.
 	BuiltinState bool
-	// Playbook: an Ansible project, which has no dependency lock file.
+	// Playbook: an Ansible or Pulumi project, which has no Terraform
+	// dependency lock file.
 	Playbook bool
 }
 
@@ -629,6 +630,29 @@ if [ "$WMI_TOOL" = "ansible" ]; then
     echo "WMI_PLAYBOOK_EXIT $code"
     exit 0 ;;
   esac
+fi
+if [ "$WMI_TOOL" = "pulumi" ]; then
+  # Pulumi: the stack is the environment's, in the backend its settings
+  # name. A preview saves its plan (an update plan, so the apply does
+  # exactly what was previewed) and writes its JSON; an apply runs that
+  # plan only.
+  export PULUMI_SKIP_UPDATE_CHECK=true PULUMI_EXPERIMENTAL=true PULUMI_SKIP_CONFIRMATIONS=true PULUMI_HOME="$HOME/.pulumi"
+  set -- --non-interactive --color never --stack "$WMI_WORKSPACE"
+  if [ "${WMI_MODE:-plan}" = "apply" ]; then
+    echo "WMI_STEP apply"
+    pulumi up "$@" --yes --skip-preview --plan /work/.wmi-in/plan.bin
+    code=$?
+    pulumi stack output "$@" --json > /work/.wmi-out/outputs.json 2>/dev/null || true
+    [ "$code" = 0 ] || exit 14
+    echo "WMI_APPLY_DONE"
+    exit 0
+  fi
+  echo "WMI_STEP preview"
+  rm -f /work/.wmi-out/plan.json /work/.wmi-out/plan.bin
+  pulumi preview "$@" --json --save-plan /work/.wmi-out/plan.bin > /work/.wmi-out/plan.json || exit 12
+  [ -s /work/.wmi-out/plan.bin ] || { echo "Pulumi saved no plan."; exit 12; }
+  echo "WMI_PLAN_EXIT 0"
+  exit 0
 fi
 if [ "${WMI_MODE:-plan}" = "show" ]; then
   # A fresh container that runs no repository code: it reads the sealed

@@ -238,7 +238,7 @@ func (m *Module) checkProject(ctx context.Context, in ProjectInput) error {
 		return errors.New("Choose a runner image")
 	}
 	if isScanner(tool) {
-		return errors.New("A scan image runs as a step of an environment's plans: choose OpenTofu, Terraform or Ansible for the project")
+		return errors.New("A scan image runs as a step of an environment's plans: choose OpenTofu, Terraform, Ansible or Pulumi for the project")
 	}
 	if tool == "ansible" && in.Playbook == "" {
 		return errors.New("Give the playbook an Ansible project runs, such as site.yml")
@@ -321,6 +321,12 @@ func (m *Module) updateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if err = m.checkProject(ctx, in); err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	var tool string
+	_ = m.DB.QueryRow(ctx, `SELECT tool FROM iac_runner_images WHERE id=$1 AND tenant_id=$2`, in.ImageID, tenantArg(ctx)).Scan(&tool)
+	if (before.Tool == "pulumi") != (tool == "pulumi") {
+		platform.Error(w, 400, "A Pulumi project keeps a Pulumi image, and another project cannot take one: add a new project instead")
 		return
 	}
 	if in.WorkspaceID != before.WorkspaceID {
@@ -487,6 +493,9 @@ func (m *Module) checkEnvironment(ctx context.Context, p Project, in Environment
 		return err
 	}
 	if err := m.checkScans(ctx, p, in); err != nil {
+		return err
+	}
+	if err := checkPulumi(p, in); err != nil {
 		return err
 	}
 	if in.CredentialID != "" {
@@ -1000,8 +1009,8 @@ func (m *Module) updateImage(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Runner image not found")
 		return
 	}
-	if isScanner(before.Tool) != isScanner(in.Tool) {
-		platform.Error(w, 400, "A scan image stays a scan image, and a plan image a plan image: add a new runner image instead")
+	if isScanner(before.Tool) != isScanner(in.Tool) || (before.Tool == "pulumi") != (in.Tool == "pulumi") {
+		platform.Error(w, 400, "A scan image stays a scan image, a Pulumi image a Pulumi image, and another plan image one of those: add a new runner image instead")
 		return
 	}
 	approve := ""

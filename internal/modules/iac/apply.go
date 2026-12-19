@@ -710,6 +710,9 @@ func (m *Module) finishApply(ctx context.Context, l loaded, res containerResult,
 		return runErr
 	}
 	values := readOutputValues(res.Files["/work/.wmi-out/outputs.json"])
+	if l.Tool == "pulumi" {
+		values = readPulumiOutputs(res.Files["/work/.wmi-out/outputs.json"])
+	}
 	b, _ := json.Marshal(values)
 	if _, err := m.DB.Exec(ctx, `UPDATE iac_runs SET state='applied',outputs=$2,finished_at=now() WHERE id=$1 AND state='running'`, l.Run.ID,
 		m.Vault.SealFor("iac.outputs", l.Run.ID, maskText(string(b), secrets))); err != nil {

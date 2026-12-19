@@ -13,7 +13,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 430 | 23 |
 | Automation | 274 | 70 |
-| Git, GitOps and integrations | 189 | 50 |
+| Git, GitOps and integrations | 190 | 49 |
 | Backup & recovery | 135 | 7 |
 | Security & access | 248 | 29 |
 | Websites | 22 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 204 | 48 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1624** | **301** |
+| **Total** | **1625** | **300** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2503,7 +2503,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **IaC runner: IC1**
 
-- [ ] WMI-2100 — Pulumi projects, with an image per version.
+- [x] WMI-2100 — Pulumi projects, with an image per version.
 
 
 **IaC runner: IC4**
