@@ -297,7 +297,7 @@ A project's **Alert Intake** tab opens an issue for each alert, for each recover
 
 ## Chat
 
-An instance administrator can post a project's issue events to a chat channel on the project's **Integrations** tab. Posts go through an Alerter set up under [Alerts](ALERTS.md) (Slack, Teams, Mattermost and the other chat kinds), so there is no separate chat set-up. Choose the Alerter and the events: created, status changed, resolved, commented, updated and past due. Only chat Alerters are offered. A post names the issue, its summary and status and who acted, with a link; it never carries descriptions or comment text. Text people wrote is posted as plain text: link, emphasis and code characters are replaced by look-alikes, web addresses are removed and mention characters are neutralised. A project posts at most 60 times a minute; posts are sent after the change is saved and a failed post is logged.
+An instance administrator can post a project's issue events to a chat channel on the project's **Integrations** tab. Posts go through an Alerter set up under [Alerts](ALERTS.md) (Slack, Teams, Mattermost and the other chat kinds), so there is no separate chat set-up. Choose the Alerter and the events: created, status changed, resolved, commented, updated, past due and major incidents (see [Major Incidents](#major-incidents)). Only chat Alerters are offered. A post names the issue, its summary and status and who acted, with a link; it never carries descriptions or comment text. Text people wrote is posted as plain text: link, emphasis and code characters are replaced by look-alikes, web addresses are removed and mention characters are neutralised. A project posts at most 60 times a minute; posts are sent after the change is saved and a failed post is logged.
 
 ## Webhooks
 
@@ -413,6 +413,17 @@ Work keeps problem records and change requests beside incidents. Every organisat
 - **Post-Implementation Review.** A change request shows a **Post-Implementation Review** panel. People who may edit the issue record its **Outcome** (Successful, Successful With Issues, Failed or Backed Out) and **Notes**; recording it again replaces it. It is kept in the issue's history and audited (`work.issue.review`); AI clients cannot record one. The workflow validator **Post-Implementation Review Recorded** refuses a transition until the review is recorded: the built-in Change workflow's **Close** has it in organisations that start using Work from now on; elsewhere, add it to the Close transition of your Change workflow.
 - **New projects.** Projects made from the **Incident** and **Service Desk** templates offer the Problem and Change types, with the Problem and Change workflows for them.
 
+### Major Incidents
+
+An incident (an issue of the **Incident** type, or one following the built-in Incident workflow or a copy of it) shows a **Major Incident** panel. People who may edit the issue can **Declare Major Incident**; AI clients cannot.
+
+- **Commander and timeline.** Declaring names a **Commander** (you, unless you name someone) and starts a timeline. **Add to Timeline** adds a note, or hands over command when you give a **New Commander**. The timeline holds up to 200 entries, each with its time and who added it; after that, end the major incident and continue in the postmortem.
+- **Status page.** Tick **Status Pages** when declaring to open a pinned status page incident on them, with the issue's summary as its title and your **Status Message**. **Update Status Page** posts Investigating, Identified or Monitoring with a message. Status page changes are made as you, with your own rights to post status incidents: without them the declaration or update is refused and nothing is saved.
+- **War room.** When the project's [Chat](#chat) posts **Major Incidents**, the declaration, a change of commander, each status page update and the end are posted to its chat Alerter, as critical. Plain timeline notes are not posted. WeManageIt does not create channels: use the channel the Alerter posts to.
+- **Ending.** **End Major Incident** resolves the status page incident (with the **Resolution Message**) and, with a **Postmortem Space**, starts a postmortem page there as you: the timeline as plain text, with headings for the impact, the root cause and what changes now. The issue itself keeps its status: move it on its workflow as usual. A major incident can be declared again later; its earlier timeline is kept.
+- **Records.** Declaring and ending show in the issue's history; every action is audited as `work.issue.major`. A person takes at most 20 major-incident actions a minute.
+
+If the issue cannot be saved after the status page incident or the postmortem page was made, they stay: close them on the status page or in Docs.
 ## Planning
 
 ### Dates

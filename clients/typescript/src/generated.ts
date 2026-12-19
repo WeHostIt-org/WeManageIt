@@ -2098,6 +2098,11 @@ export type WorkLink = { direction: string; id: string; issue: { assigneeId: str
 export type WorkLinkInput = { direction?: string; issueId: string; typeId: string; };
 export type WorkLinkType = { archived: boolean; id: string; inward: string; name: string; outward: string; };
 export type WorkLinkTypeInput = { archived?: boolean; inward: string; name: string; outward: string; };
+export type WorkMajorDeclareInput = { commander?: string; statusMessage?: string; statusPageIds?: string[] | null; statusTitle?: string; };
+export type WorkMajorEndInput = { message?: string; postmortemSpaceId?: string; };
+export type WorkMajorNoteInput = { commander?: string; text?: string; };
+export type WorkMajorStatusInput = { message?: string; state?: string; };
+export type WorkMajorView = { eligible: boolean; major: { active: boolean; commander: string; declaredAt: string; declaredBy: string; endedAt: string | null; endedBy: string; postmortem: { id: string; link: string; title: string; } | null; status: { incidentId: string; pageIds: string[] | null; state: string; title: string; version: number; } | null; timeline: ({ at: string; by: string; kind: string; text: string; })[] | null; } | null; };
 export type WorkMoveInput = { after?: string; before?: string; column?: number; issue: string; revision?: number; };
 export type WorkMuteInput = { muted?: boolean; };
 export type WorkMyWork = { assigned: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; recent: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; watching: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; };
@@ -13318,6 +13323,36 @@ export interface Operations {
    */
   recordChangeSPostImplementationReview(issue: string, body: WorkChangeReviewInput): Promise<WorkChangeReviewView>;
   /**
+   * Read an incident's major-incident record.
+   * Browse permission. eligible says whether the issue may be declared a major incident (the Incident type, or the built-in Incident workflow or a copy of it); major holds the commander, the timeline (at most 200 entries), the status page incident and the postmortem page, or null.
+   * `GET /api/work/issues/{issue}/major` · requires any role.
+   */
+  readIncidentSMajorIncidentRecord(issue: string, query?: Query): Promise<WorkMajorView>;
+  /**
+   * Declare a major incident.
+   * Edit permission; not for AI clients; 20 actions a minute a person. commander defaults to you. With statusPageIds (at most 20) a pinned status page incident opens on them as you (statusTitle, default the summary; statusMessage), needing your own right to post status incidents (403). 409 when the issue is not an incident or is already a major incident. Posts to the project's chat when it posts major incidents. Audited (work.issue.major).
+   * `POST /api/work/issues/{issue}/major` · requires any role.
+   */
+  declareMajorIncident(issue: string, body: WorkMajorDeclareInput): Promise<WorkMajorView>;
+  /**
+   * Add to a major incident's timeline.
+   * Edit permission; not for AI clients. text (at most 2000 characters) is a note; commander hands over command (posted to chat). 409 when the timeline is full or the major incident ended.
+   * `POST /api/work/issues/{issue}/major/notes` · requires any role.
+   */
+  addToMajorIncidentSTimeline(issue: string, body: WorkMajorNoteInput): Promise<WorkMajorView>;
+  /**
+   * Post a status page update.
+   * Edit permission; not for AI clients. state investigating, identified or monitoring, with a message; updates the status page incident as you (403 without the right). 409 without a status page incident.
+   * `POST /api/work/issues/{issue}/major/status` · requires any role.
+   */
+  postStatusPageUpdate(issue: string, body: WorkMajorStatusInput): Promise<WorkMajorView>;
+  /**
+   * End a major incident.
+   * Edit permission; not for AI clients. Resolves the status page incident with message, and with postmortemSpaceId starts a postmortem page in that Docs space as you, holding the timeline as plain text (403 when you may not write there). The issue itself is not moved.
+   * `POST /api/work/issues/{issue}/major/end` · requires any role.
+   */
+  endMajorIncident(issue: string, body: WorkMajorEndInput): Promise<WorkMajorView>;
+  /**
    * Reschedule an issue.
    * Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.
    * `PUT /api/work/issues/{issue}/schedule` · requires any role.
@@ -18611,6 +18646,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addTeam: ["POST","/api/work/teams",[],true],
   addThreatIntelFeed: ["POST","/api/firewall/threat-intel/feeds",[],true],
   addToCase: ["POST","/api/cases/{id}/items",["id"],true],
+  addToMajorIncidentSTimeline: ["POST","/api/work/issues/{issue}/major/notes",["issue"],true],
   addToYourQuickAccess: ["POST","/api/me/quick-access/items",[],true],
   addTransferJob: ["POST","/api/transfer-jobs",[],true],
   addVariableToProject: ["POST","/api/iac/projects/{id}/variables",["id"],true],
@@ -19085,6 +19121,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   decideAboutInterruptedRecoveryStep: ["POST","/api/recovery/runs/{id}/steps/{step}/decide",["id","step"],true],
   decideRequestToTurnSecondAdministratorOff: ["POST","/api/proxmox-guests/settings/approver-off",[],true],
   decideReviewItem: ["PUT","/api/authentication/reviews/{id}/items/{user}",["id","user"],true],
+  declareMajorIncident: ["POST","/api/work/issues/{issue}/major",["issue"],true],
   declareServerSExpectedPorts: ["PUT","/api/environments/{id}/firewall/expected",["id"],true],
   declareServiceSIntendedPath: ["POST","/api/firewall/paths/intents",[],true],
   declineOAuthClient: ["POST","/api/me/ai/oauth/requests/{id}/deny",["id"],false],
@@ -19255,6 +19292,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enableDisableOrDraftRule: ["POST","/api/detections/rules/{id}/status",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
+  endMajorIncident: ["POST","/api/work/issues/{issue}/major/end",["issue"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
   endRemoteSession: ["POST","/api/remote/sessions/{id}/terminate",["id"],true],
   endSuppression: ["POST","/api/detections/suppressions/{id}/end",["id"],false],
@@ -19971,6 +20009,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
   planProvisioningBundle: ["POST","/api/observe/provisioning/plan",[],true],
   planProxmoxNodeReboot: ["POST","/api/proxmox/{id}/nodes/{node}/reboot",["id","node"],true],
+  postStatusPageUpdate: ["POST","/api/work/issues/{issue}/major/status",["issue"],true],
   postThroughKubernetesAPIProxy: ["POST","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   previewAIClientTools: ["GET","/api/mcp/tools",[],false],
   previewAIPermissionChanges: ["POST","/api/ai/permissions/preview",[],true],
@@ -20234,6 +20273,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readImport: ["GET","/api/work/imports/{id}",["id"],false],
   readImportPlan: ["GET","/api/imports/{id}",["id"],false],
   readIncident: ["GET","/api/incidents/{id}",["id"],false],
+  readIncidentSMajorIncidentRecord: ["GET","/api/work/issues/{issue}/major",["issue"],false],
   readIncidentSResponderContext: ["GET","/api/incidents/{id}/context",["id"],false],
   readIncidentSTimeline: ["GET","/api/incidents/{id}/timeline",["id"],false],
   readIncidentSettings: ["GET","/api/incidents/settings",[],false],

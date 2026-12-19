@@ -18296,6 +18296,59 @@ impl Client {
         self.call("PUT", &crate::path("/api/work/issues/{issue}/review", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read an incident's major-incident record.
+    ///
+    /// Browse permission. eligible says whether the issue may be declared a major incident (the Incident type, or the built-in Incident workflow or a copy of it); major holds the commander, the timeline (at most 200 entries), the status page incident and the postmortem page, or null.
+    ///
+    /// `GET /api/work/issues/{issue}/major` · requires any role.
+    pub async fn read_incident_s_major_incident_record(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/major", &[("issue", issue)]), query, None).await
+    }
+
+    /// Declare a major incident.
+    ///
+    /// Edit permission; not for AI clients; 20 actions a minute a person. commander defaults to you. With statusPageIds (at most 20) a pinned status page incident opens on them as you (statusTitle, default the summary; statusMessage), needing your own right to post status incidents (403). 409 when the issue is not an incident or is already a major incident. Posts to the project's chat when it posts major incidents. Audited (work.issue.major).
+    ///
+    /// `POST /api/work/issues/{issue}/major` · requires any role.
+    ///
+    /// Body schema: `WorkMajorDeclareInput` in the OpenAPI contract.
+    pub async fn declare_major_incident<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/major", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add to a major incident's timeline.
+    ///
+    /// Edit permission; not for AI clients. text (at most 2000 characters) is a note; commander hands over command (posted to chat). 409 when the timeline is full or the major incident ended.
+    ///
+    /// `POST /api/work/issues/{issue}/major/notes` · requires any role.
+    ///
+    /// Body schema: `WorkMajorNoteInput` in the OpenAPI contract.
+    pub async fn add_to_major_incident_s_timeline<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/major/notes", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Post a status page update.
+    ///
+    /// Edit permission; not for AI clients. state investigating, identified or monitoring, with a message; updates the status page incident as you (403 without the right). 409 without a status page incident.
+    ///
+    /// `POST /api/work/issues/{issue}/major/status` · requires any role.
+    ///
+    /// Body schema: `WorkMajorStatusInput` in the OpenAPI contract.
+    pub async fn post_status_page_update<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/major/status", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End a major incident.
+    ///
+    /// Edit permission; not for AI clients. Resolves the status page incident with message, and with postmortemSpaceId starts a postmortem page in that Docs space as you, holding the timeline as plain text (403 when you may not write there). The issue itself is not moved.
+    ///
+    /// `POST /api/work/issues/{issue}/major/end` · requires any role.
+    ///
+    /// Body schema: `WorkMajorEndInput` in the OpenAPI contract.
+    pub async fn end_major_incident<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/major/end", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Reschedule an issue.
     ///
     /// Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.

@@ -179,7 +179,7 @@ func (m *Module) clearDeskLogo(w http.ResponseWriter, r *http.Request) {
 // Chat connector.
 
 // ChatEvents are the issue events a project may post to chat.
-var ChatEvents = []string{"created", "transitioned", "resolved", "commented", "updated", "sla_breached"}
+var ChatEvents = []string{"created", "transitioned", "resolved", "commented", "updated", "sla_breached", "major"}
 
 // ChatSettings post a project's issue events to a chat Alerter (Slack,
 // Teams, Mattermost and the other chat kinds Alerts already reach): the

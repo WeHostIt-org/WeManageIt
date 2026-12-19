@@ -96443,6 +96443,122 @@ pub struct WorkLinkTypeInput {
     pub outward: ::std::string::String,
 }
 
+/// `WorkMajorDeclareInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMajorDeclareInput {
+    #[serde(rename = "commander", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commander: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "statusMessage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status_message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "statusPageIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status_page_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "statusTitle", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status_title: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkMajorEndInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMajorEndInput {
+    #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "postmortemSpaceId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub postmortem_space_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkMajorNoteInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMajorNoteInput {
+    #[serde(rename = "commander", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commander: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkMajorStatusInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMajorStatusInput {
+    #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state", skip_serializing_if = "::std::option::Option::is_none")]
+    pub state: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkMajorView` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMajorView {
+    #[serde(rename = "eligible")]
+    pub eligible: bool,
+    #[serde(rename = "major", skip_serializing_if = "::std::option::Option::is_none")]
+    pub major: ::std::option::Option<WorkMajorViewMajor>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMajorViewMajor {
+    #[serde(rename = "active")]
+    pub active: bool,
+    #[serde(rename = "commander")]
+    pub commander: ::std::string::String,
+    #[serde(rename = "declaredAt")]
+    pub declared_at: ::std::string::String,
+    #[serde(rename = "declaredBy")]
+    pub declared_by: ::std::string::String,
+    #[serde(rename = "endedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ended_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "endedBy")]
+    pub ended_by: ::std::string::String,
+    #[serde(rename = "postmortem", skip_serializing_if = "::std::option::Option::is_none")]
+    pub postmortem: ::std::option::Option<WorkMajorViewMajorPostmortem>,
+    #[serde(rename = "status", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<WorkMajorViewMajorStatus>,
+    #[serde(rename = "timeline", skip_serializing_if = "::std::option::Option::is_none")]
+    pub timeline: ::std::option::Option<::std::vec::Vec<WorkMajorViewMajorTimelineItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMajorViewMajorPostmortem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMajorViewMajorStatus {
+    #[serde(rename = "incidentId")]
+    pub incident_id: ::std::string::String,
+    #[serde(rename = "pageIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub page_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMajorViewMajorTimelineItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "by")]
+    pub by: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
 /// `WorkMoveInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

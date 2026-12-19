@@ -1027,6 +1027,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV18 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=18)`).Scan(&appliedV18); err != nil {
+		return nil, err
+	}
+	if !appliedV18 {
+		if _, err = tx.Exec(ctx, schemaV18); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1226,6 +1235,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/work/issues/{issue}/schedule", m.scheduleIssue)
 	mux.HandleFunc("GET /api/work/issues/{issue}/review", m.getReview)
 	mux.HandleFunc("PUT /api/work/issues/{issue}/review", m.putReview)
+	mux.HandleFunc("GET /api/work/issues/{issue}/major", m.getMajor)
+	mux.HandleFunc("POST /api/work/issues/{issue}/major", m.declareMajor)
+	mux.HandleFunc("POST /api/work/issues/{issue}/major/notes", m.noteMajor)
+	mux.HandleFunc("POST /api/work/issues/{issue}/major/status", m.statusMajor)
+	mux.HandleFunc("POST /api/work/issues/{issue}/major/end", m.endMajor)
 	mux.HandleFunc("GET /api/work/teams", m.listTeams)
 	mux.HandleFunc("POST /api/work/teams", m.saveTeam)
 	mux.HandleFunc("PUT /api/work/teams/{id}", m.saveTeam)

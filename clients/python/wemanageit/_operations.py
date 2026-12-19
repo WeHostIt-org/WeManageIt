@@ -17526,6 +17526,55 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/work/issues/{issue}/review", {"issue": issue}), None, body)
 
+    def read_incident_s_major_incident_record(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an incident's major-incident record.
+
+        Browse permission. eligible says whether the issue may be declared a major incident (the Incident type, or the built-in Incident workflow or a copy of it); major holds the commander, the timeline (at most 200 entries), the status page incident and the postmortem page, or null.
+
+        ``GET /api/work/issues/{issue}/major`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/major", {"issue": issue}), query, None)
+
+    def declare_major_incident(self, issue: str, body: Any) -> Any:
+        """Declare a major incident.
+
+        Edit permission; not for AI clients; 20 actions a minute a person. commander defaults to you. With statusPageIds (at most 20) a pinned status page incident opens on them as you (statusTitle, default the summary; statusMessage), needing your own right to post status incidents (403). 409 when the issue is not an incident or is already a major incident. Posts to the project's chat when it posts major incidents. Audited (work.issue.major).
+
+        ``POST /api/work/issues/{issue}/major`` · requires any role.
+        Body schema: ``WorkMajorDeclareInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/major", {"issue": issue}), None, body)
+
+    def add_to_major_incident_s_timeline(self, issue: str, body: Any) -> Any:
+        """Add to a major incident's timeline.
+
+        Edit permission; not for AI clients. text (at most 2000 characters) is a note; commander hands over command (posted to chat). 409 when the timeline is full or the major incident ended.
+
+        ``POST /api/work/issues/{issue}/major/notes`` · requires any role.
+        Body schema: ``WorkMajorNoteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/major/notes", {"issue": issue}), None, body)
+
+    def post_status_page_update(self, issue: str, body: Any) -> Any:
+        """Post a status page update.
+
+        Edit permission; not for AI clients. state investigating, identified or monitoring, with a message; updates the status page incident as you (403 without the right). 409 without a status page incident.
+
+        ``POST /api/work/issues/{issue}/major/status`` · requires any role.
+        Body schema: ``WorkMajorStatusInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/major/status", {"issue": issue}), None, body)
+
+    def end_major_incident(self, issue: str, body: Any) -> Any:
+        """End a major incident.
+
+        Edit permission; not for AI clients. Resolves the status page incident with message, and with postmortemSpaceId starts a postmortem page in that Docs space as you, holding the timeline as plain text (403 when you may not write there). The issue itself is not moved.
+
+        ``POST /api/work/issues/{issue}/major/end`` · requires any role.
+        Body schema: ``WorkMajorEndInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/major/end", {"issue": issue}), None, body)
+
     def reschedule_issue(self, issue: str, body: Any) -> Any:
         """Reschedule an issue.
 

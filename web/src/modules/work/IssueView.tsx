@@ -62,6 +62,7 @@ import {
 import { CreateIssue } from "./Issues";
 import { CannedPicker, RequestPanel } from "./ServiceDesk";
 import { ChangeReviewPanel } from "./ChangeReview";
+import { MajorIncidentPanel } from "./MajorIncident";
 import {
   CustomInput,
   customText,
@@ -367,6 +368,7 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
           </Panel>
           <RequestPanel issue={issue} />
           <ChangeReviewPanel issue={issue} writable={writable} />
+          <MajorIncidentPanel issue={issue} writable={writable} />
           <Links issue={issue} writable={writable} />
           <Attachments issue={issue} writable={writable} />
           <InfrastructurePanel issue={issue} writable={writable} />

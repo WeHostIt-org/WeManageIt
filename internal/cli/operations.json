@@ -25052,6 +25052,76 @@
     "Status": 200
   },
   {
+    "Name": "readIncidentSMajorIncidentRecord",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/major",
+    "Title": "Read an incident's major-incident record",
+    "Note": "Browse permission. eligible says whether the issue may be declared a major incident (the Incident type, or the built-in Incident workflow or a copy of it); major holds the commander, the timeline (at most 200 entries), the status page incident and the postmortem page, or null.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkMajorView",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "declareMajorIncident",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/major",
+    "Title": "Declare a major incident",
+    "Note": "Edit permission; not for AI clients; 20 actions a minute a person. commander defaults to you. With statusPageIds (at most 20) a pinned status page incident opens on them as you (statusTitle, default the summary; statusMessage), needing your own right to post status incidents (403). 409 when the issue is not an incident or is already a major incident. Posts to the project's chat when it posts major incidents. Audited (work.issue.major).",
+    "Access": "user",
+    "Input": "WorkMajorDeclareInput",
+    "Output": "WorkMajorView",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addToMajorIncidentSTimeline",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/major/notes",
+    "Title": "Add to a major incident's timeline",
+    "Note": "Edit permission; not for AI clients. text (at most 2000 characters) is a note; commander hands over command (posted to chat). 409 when the timeline is full or the major incident ended.",
+    "Access": "user",
+    "Input": "WorkMajorNoteInput",
+    "Output": "WorkMajorView",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "postStatusPageUpdate",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/major/status",
+    "Title": "Post a status page update",
+    "Note": "Edit permission; not for AI clients. state investigating, identified or monitoring, with a message; updates the status page incident as you (403 without the right). 409 without a status page incident.",
+    "Access": "user",
+    "Input": "WorkMajorStatusInput",
+    "Output": "WorkMajorView",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "endMajorIncident",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/major/end",
+    "Title": "End a major incident",
+    "Note": "Edit permission; not for AI clients. Resolves the status page incident with message, and with postmortemSpaceId starts a postmortem page in that Docs space as you, holding the timeline as plain text (403 when you may not write there). The issue itself is not moved.",
+    "Access": "user",
+    "Input": "WorkMajorEndInput",
+    "Output": "WorkMajorView",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "rescheduleIssue",
     "Method": "PUT",
     "Path": "/api/work/issues/{issue}/schedule",

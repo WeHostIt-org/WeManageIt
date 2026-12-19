@@ -780,6 +780,7 @@ const chatEvents: Record<string, string> = {
   commented: "Commented",
   updated: "Updated",
   sla_breached: "Past Due",
+  major: "Major Incidents",
 };
 
 type ChatSettings = { alerterId: string; events: string[]; alerter?: string };
