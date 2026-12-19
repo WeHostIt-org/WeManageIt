@@ -22,6 +22,9 @@ const (
 	EngineDocker    = "docker"
 	EngineFail2ban  = "fail2ban"
 	EngineCrowdSec  = "crowdsec"
+	// EngineProxmox is the Proxmox VE firewall (pve-firewall, or the
+	// nftables-based proxmox-firewall), read from /etc/pve.
+	EngineProxmox = "proxmox-firewall"
 )
 
 // Firewall states, of the whole read and of each engine.

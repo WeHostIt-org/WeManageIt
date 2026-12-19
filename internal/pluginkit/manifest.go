@@ -34,7 +34,15 @@ import (
 // (see api10.go); version 11 adds guarded actions: plugin rights, a switch
 // per action, the Change Calendar, audited inputs and capped lists (see
 // api11.go).
-const API = 12
+// API 13 adds a panel on Work issues (contributes.workIssuePanel).
+// API 14 adds publishing through a reverse proxy and mesh evidence for
+// Network Paths (contributes.publish and contributes.mesh, see api14.go).
+// API 15 adds 32 rights, console ports set per connection and connection
+// fields guarded like the actions they steer, the caller's email for a
+// guarded action that asks, and inputs an approval hides (see api15.go).
+// API 16 adds Work field types, card badges, gadgets and request forms (see
+// api16.go).
+const API = 16
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -167,6 +175,14 @@ type Field struct {
 	// may be on a private network only while that field is on (API 10,
 	// api10.go). Without it, an address an administrator typed may be.
 	Private string `json:"private,omitempty"`
+	// Guards names handlers whose guards a change to this connection field
+	// needs, because the field decides what those handlers do (API 15,
+	// api15.go).
+	Guards []string `json:"guards,omitempty"`
+	// Confirms marks an action's or form's text field as a typed
+	// confirmation, such as the email of the user an action changes: only
+	// such a field may be among the inputs an approval hides (API 15).
+	Confirms bool `json:"confirms,omitempty"`
 }
 
 // Option is one choice of a select field.
@@ -200,6 +216,10 @@ type Handler struct {
 	Change    bool     `json:"change,omitempty"`
 	Audit     []string `json:"audit,omitempty"`
 	Bulk      *Bulk    `json:"bulk,omitempty"`
+	// CallerEmail gives a guarded write handler the email address of the
+	// person calling it, such as for a test email sent only to them (API
+	// 15, api15.go). Installing or updating to it asks for consent.
+	CallerEmail bool `json:"callerEmail,omitempty"`
 }
 
 // Page is the plugin's page under Integrations.
@@ -605,12 +625,18 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.extensionProblems(conn, handler, fields, bad)
 	m.api4Problems(handler, fields, bad)
 	m.api6Problems(conn, handler, fields, bad)
+	m.api15Problems(conn, bad)
 	m.api7Problems(files, handler, fields, bad)
 	m.api8Problems(files, handler, bad)
 	m.areaProblems(bad)
+	m.api14Problems(handler, bad)
 	m.api10Problems(conn, bad)
 	m.api11Problems(conn, bad)
 	m.api12Problems(conn, bad)
+	if m.Contributes != nil && m.Contributes.WorkIssuePanel != nil && m.API < 13 {
+		bad("contributes.workIssuePanel needs api 13")
+	}
+	m.api16Problems(handler, fields, bad)
 	sort.Strings(out)
 	return out
 }

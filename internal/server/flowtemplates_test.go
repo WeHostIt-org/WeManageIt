@@ -135,10 +135,24 @@ func TestFlowTemplates(t *testing.T) {
 		return out
 	}
 
-	// The gallery: eight built-ins for every member, readable one by one.
+	// The gallery: thirteen built-ins for every member (eight, and Work's
+	// five since WK5), readable one by one.
 	gallery := list(people["vic"], wsA, false)
-	if len(gallery) != 8 || !gallery[0].BuiltIn || gallery[0].ID != "builtin:approve-then-run-action" || len(gallery[0].Needs) != 1 {
-		t.Fatalf("gallery %+v", gallery)
+	if len(gallery) != 13 || !gallery[0].BuiltIn || gallery[0].ID != "builtin:approve-then-run-action" || len(gallery[0].Needs) != 1 {
+		names := []string{}
+		for _, tpl := range gallery {
+			names = append(names, tpl.ID)
+		}
+		t.Fatalf("gallery %d templates: %v", len(gallery), names)
+	}
+	work := 0
+	for _, tpl := range gallery {
+		if tpl.Category == "Work" && strings.HasPrefix(tpl.ID, "builtin:work-") && tpl.BuiltIn {
+			work++
+		}
+	}
+	if work != 5 {
+		t.Fatalf("%d built-in Work templates, want 5", work)
 	}
 	var one template
 	json.Unmarshal(call(people["vic"], "GET", "/api/flow-templates/builtin:webhook-to-alert", nil, 200), &one)

@@ -31,11 +31,41 @@ var kinds = map[string]string{
 	"import.apply":        Deploys,
 	"plugin.import.apply": Deploys,
 	// Updates
-	"updates.apply":  Updates,
-	"host.packages":  Updates,
-	"proxmox.update": Updates,
+	"updates.apply":        Updates,
+	"host.packages":        Updates,
+	"proxmox.update":       Updates,
+	"proxmox.node-upgrade": Updates, // a node's packages, as an execution
 	// Proxmox operations: start, stop, reboot, migrate, snapshot rollback
 	"proxmox.operation": Other,
+	// Proxmox provisioning: creating guests and templates, adopting guests.
+	"proxmox.provisioning.": Other,
+	// The executions they run: a new guest, a template build.
+	"proxmox.provision": Other,
+	"proxmox.template":  Other,
+	// Proxmox guest management: configuration, clones, templates, deletion
+	// and decommissioning, snapshot clean-up, planned node reboots, orphans.
+	"proxmox.guest.":           Other,
+	"proxmox.snapshot.":        Other,
+	"proxmox.snapshot-cleanup": Other,
+	"proxmox.node.":            Other,
+	"proxmox.orphans.":         Other,
+	// Proxmox storage, node networking and SDN, and the firewall, as
+	// requested and as executions.
+	"proxmox.storage.":         Other,
+	"proxmox.storage-download": Other,
+	"proxmox.network.":         Other,
+	"proxmox.firewall.":        Other,
+	"proxmox.firewall-change":  Other,
+	// Proxmox access (users, groups, tokens, ACLs and rotation), cluster
+	// options and backup jobs, as requested.
+	"proxmox.access.":    Other,
+	"proxmox.cluster.":   Other,
+	"proxmox.backupjob.": Other,
+	// Running a backup job, or capturing a node's own configuration, is a
+	// backup.
+	"proxmox.backupjob.run": None,
+	"proxmox.backup-job":    None,
+	"proxmox.host-backup":   None,
 	// Proxmox Backup Server changes, built in and under the retired
 	// plugin's kinds, are one class, so freezes and overrides written for
 	// either hold both.
@@ -44,6 +74,11 @@ var kinds = map[string]string{
 	"image.pull":             Updates,
 	"image.prune":            Updates,
 	"plugin.install":         Updates,
+	// CrowdSec: plain hub upgrades are updates; plans that install, remove
+	// or disable items or change configuration are other changes.
+	"crowdsec.hub.upgrade": Updates,
+	"crowdsec.hub.":        Other,
+	"crowdsec.config.":     Other,
 	// Remediation
 	"vulnerability.remediate": Remediation,
 	"compliance.remediate":    Remediation,
@@ -52,6 +87,7 @@ var kinds = map[string]string{
 	"backup.recovery":    Restores,
 	"proxmox.restore":    Restores,
 	"kubernetes.restore": Restores,
+	"crowdsec.restore":   Restores,
 	// Automation
 	"action.run":     Automation,
 	"action.host":    Automation,

@@ -106,6 +106,9 @@ var flowRouteNeeds = map[string]string{
 	"POST /api/flows/{id}/evaluation-runs/{run}/cancel":                    "run",
 	"GET /api/flows/ai/vector-stores":                                      "workspace",
 	"POST /api/flows/ai/vector-stores/archive":                             "developer",
+	// Work Automation (WK5): the Flows that automate Work, as the Flows
+	// list is, for administrators only.
+	"GET /api/flows/work-rules": "admin",
 }
 
 // TestFlowPermissions covers Automation v2 MR 9: every Flow route against
@@ -321,6 +324,12 @@ func TestFlowPermissions(t *testing.T) {
 			}
 		}
 	}
+	// A platform operator is no administrator either: Work Automation stays
+	// closed to them, as to the workspace administrator above.
+	call(admin, "POST", "/api/users", map[string]string{"username": "opal", "password": "opal-password-1", "role": "operator"}, 201)
+	opal := client()
+	call(opal, "POST", "/api/auth/login", map[string]string{"username": "opal", "password": "opal-password-1"}, 200)
+	call(opal, "GET", "/api/flows/work-rules", nil, 403)
 	if seen != len(flowRouteNeeds) {
 		t.Errorf("flowRouteNeeds lists %d operations the catalog does not have", len(flowRouteNeeds)-seen)
 	}

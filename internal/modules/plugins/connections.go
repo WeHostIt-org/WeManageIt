@@ -232,6 +232,9 @@ type NamedConnectionInput struct {
 	Values    map[string]string `json:"values"`
 	Revision  int               `json:"revision"`
 	Workspace string            `json:"workspace,omitempty"`
+	// Confirmed is the connection's name typed, which a change to a
+	// guarded field needs (API 15).
+	Confirmed string `json:"confirmed,omitempty"`
 }
 
 // manages checks the caller may add, change or remove a connection owned
@@ -305,23 +308,20 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err := secretsFollowAddress(p.Manifest.Connection.Fields, in.Values, old)
-	var values map[string]string
-	if err == nil {
-		values, err = checkValues(p.Manifest.Connection.Fields, in.Values, old)
-	}
-	if err == nil {
-		err = m.checkAgentsFor(ctx, &p, values, owner)
-	}
-	if err == nil {
-		err = checkRoutes(&p.Manifest, values)
-	}
-	if err == nil && owner != "" {
-		_, private := m.enabled(ctx, p.ID, owner)
-		err = checkWorkspaceHosts(&p.Manifest, values, private)
-	}
+	values, err := m.checkConnectionValues(ctx, &p, in.Values, old, owner, true)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	confirmName := in.Name
+	if id != "" {
+		// An existing connection's stored name, not the one being typed in.
+		if err := m.DB.QueryRow(ctx, `SELECT name FROM plugin_connections WHERE plugin=$1 AND id::text=$2`, p.ID, id).Scan(&confirmName); err != nil {
+			platform.Error(w, 404, "No such connection")
+			return
+		}
+	}
+	if m.guardFields(w, r, &p, confirmName, in.Confirmed, old, heldConnection{Named: true, ID: id, Name: in.Name, Workspace: owner, Revision: in.Revision, Values: values}) {
 		return
 	}
 	raw, _ := json.Marshal(values)

@@ -301,7 +301,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 
 // engineOrder is the order engines are listed in.
 var engineOrder = []string{agentprotocol.EngineNftables, agentprotocol.EngineUFW, agentprotocol.EngineIptables, agentprotocol.EngineIp6tables,
-	agentprotocol.EngineFirewalld, agentprotocol.EngineDocker, agentprotocol.EngineFail2ban, agentprotocol.EngineCrowdSec}
+	agentprotocol.EngineFirewalld, agentprotocol.EngineDocker, agentprotocol.EngineFail2ban, agentprotocol.EngineCrowdSec, agentprotocol.EngineProxmox}
 
 // hourly is blocked and allowed events per hour over 24 hours.
 func (m *Module) hourly(ctx context.Context, envs []string, all bool) []HourPoint {
@@ -581,6 +581,7 @@ var Engines = []Engine{
 	{agentprotocol.EngineDocker, "Docker chains", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadState}, "live"},
 	{agentprotocol.EngineFail2ban, "Fail2ban", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadBans}, "every 5 minutes (Fail2ban module)"},
 	{agentprotocol.EngineCrowdSec, "CrowdSec", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadBans}, "as the CrowdSec integration reports"},
+	{agentprotocol.EngineProxmox, "Proxmox VE firewall", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadState, agentprotocol.CapReadLogs}, "live"},
 	{"csf", "CSF/LFD", 1, false, []string{}, ""},
 	{"apf", "APF/BFD", 1, false, []string{}, ""},
 	{"sshguard", "sshguard", 1, false, []string{}, ""},

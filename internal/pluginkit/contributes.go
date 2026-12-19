@@ -63,6 +63,16 @@ type Contributes struct {
 	// under Identity & access; both are drawn from a view handler.
 	ContainerPanel *Panel `json:"containerPanel,omitempty"`
 	IdentityTab    *Panel `json:"identityTab,omitempty"`
+	// WorkIssuePanel is a panel on every Work issue (API 13): its read
+	// handler runs for the person looking, with the issue's key, project,
+	// type, status, labels and summary, never its description or comments.
+	WorkIssuePanel *Panel `json:"workIssuePanel,omitempty"`
+	// API 16 (api16.go): Work custom field types, board card badges,
+	// dashboard gadgets and request-type forms.
+	WorkFieldTypes   []WorkFieldType   `json:"workFieldTypes,omitempty"`
+	WorkCardBadges   *WorkCardBadges   `json:"workCardBadges,omitempty"`
+	WorkGadgets      []WorkGadget      `json:"workGadgets,omitempty"`
+	WorkRequestForms []WorkRequestForm `json:"workRequestForms,omitempty"`
 	// ProcedureSteps are step types Procedures can run.
 	ProcedureSteps []ProcedureStep `json:"procedureSteps,omitempty"`
 	// SyncKinds are tables a Resource Sync can declare, such as
@@ -76,6 +86,9 @@ type Contributes struct {
 	// Cutover lets recovery plans change DNS records or routes, and show a
 	// maintenance page, through the plugin (API 12, docs/RECOVERY.md#cutover).
 	Cutover *Cutover `json:"cutover,omitempty"`
+	// Publish and Mesh feed Network Paths (API 14, api14.go).
+	Publish *Publish `json:"publish,omitempty"`
+	Mesh    *Mesh    `json:"mesh,omitempty"`
 	// FlowSteps are steps Flows can run, with typed inputs and outputs
 	// (API 4, see api4.go).
 	FlowSteps []FlowStep `json:"flowSteps,omitempty"`
@@ -255,6 +268,9 @@ func (m *Manifest) Grants() []string {
 	out = append(out, m.grants7()...)
 	out = append(out, m.grants11()...)
 	out = append(out, m.grants12()...)
+	out = append(out, m.grants14()...)
+	out = append(out, m.grants15()...)
+	out = append(out, m.grants16()...)
 	sort.Strings(out)
 	return out
 }
@@ -346,7 +362,7 @@ func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, 
 	if len(c.Alerts) > 0 && !m.HostAllowed("alerts") {
 		bad("contributes.alerts: add \"alerts\" to host")
 	}
-	for name, p := range map[string]*Panel{"containerPanel": c.ContainerPanel, "identityTab": c.IdentityTab} {
+	for name, p := range map[string]*Panel{"containerPanel": c.ContainerPanel, "identityTab": c.IdentityTab, "workIssuePanel": c.WorkIssuePanel} {
 		if p == nil {
 			continue
 		}

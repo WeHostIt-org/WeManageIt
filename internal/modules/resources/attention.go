@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sort"
 	"time"
+	"wemanageit/internal/modules/alerts"
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sections"
@@ -29,6 +30,9 @@ type AttentionItem struct {
 	// section is the sidebar section the item is about when its page does
 	// not say: the alert type's, for alerts.
 	section string
+	// alertType and userID are an alert's type and the person an identity
+	// alert is about, for scopedAlerts.
+	alertType, userID string
 }
 
 // Section is the sidebar section an item is about ("" for none).
@@ -106,7 +110,7 @@ func (m *Module) attention(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := m.openAlerts(ctx)
 	if add("alerts", err) {
-		out.Items = append(out.Items, scopedAlerts(items, platform.Reaching(r, "read"))...)
+		out.Items = append(out.Items, scopedAlerts(items, platform.Reaching(r, "read"), u)...)
 	}
 	if m.Approvals != nil {
 		list, err := m.Approvals(ctx, u)
@@ -186,7 +190,23 @@ var alertKinds = map[string]string{"environment": "server", "stack": "stack", "s
 // server, so an alert about a stack on a server the person cannot read is
 // left out even when they may read the stack. Alerts about no resource
 // (Core itself) stay.
-func scopedAlerts(items []AttentionItem, reach platform.Reach) []AttentionItem {
+// Like that list, account security and quota alerts are for administrators
+// (an identity alert also for the person it names), and alerts about the
+// kinds only administrators see (alerts.AdminOnlyKinds: Proxmox, backup
+// servers, network paths) stay for administrators only.
+func scopedAlerts(items []AttentionItem, reach platform.Reach, u platform.User) []AttentionItem {
+	if u.Role != "admin" {
+		kept := []AttentionItem{}
+		for _, i := range items {
+			switch {
+			case alerts.AdminOnlyKinds[i.ResourceKind], i.alertType == alerts.TenantQuota,
+				i.alertType == alerts.Identity && (i.userID == "" || i.userID != u.ID):
+				continue
+			}
+			kept = append(kept, i)
+		}
+		items = kept
+	}
 	if platform.Everything(reach) {
 		return items
 	}
@@ -206,10 +226,10 @@ func scopedAlerts(items []AttentionItem, reach platform.Reach) []AttentionItem {
 // openAlerts lists open warning and critical alerts, including usage
 // thresholds crossed before alerts mirrored them, as the summary counts.
 func (m *Module) openAlerts(ctx context.Context) ([]AttentionItem, error) {
-	rows, err := m.DB.Query(ctx, `SELECT 'alert:'||a.id,a.type,a.level,a.title,a.message,COALESCE(a.environment_id::text,''),a.resource_kind,a.resource_id,a.resource_name,a.started_at
+	rows, err := m.DB.Query(ctx, `SELECT 'alert:'||a.id,a.type,a.level,a.title,a.message,COALESCE(a.environment_id::text,''),a.resource_kind,a.resource_id,a.resource_name,a.started_at,COALESCE(a.details->>'userId','')
  FROM alerts a WHERE a.resolved_at IS NULL AND a.level IN ('warning','critical')
  UNION ALL
- SELECT 'usage:'||m.id,'server_usage',m.level,initcap(m.resource)||' above '||m.threshold||'% on '||e.name,'',m.environment_id::text,'environment',m.environment_id::text,e.name,m.started_at
+ SELECT 'usage:'||m.id,'server_usage',m.level,initcap(m.resource)||' above '||m.threshold||'% on '||e.name,'',m.environment_id::text,'environment',m.environment_id::text,e.name,m.started_at,''
  FROM monitoring_alerts m JOIN environments e ON e.id=m.environment_id
  WHERE m.resolved_at IS NULL AND NOT EXISTS(SELECT 1 FROM alerts a WHERE a.key='usage:'||m.environment_id||':'||m.resource AND a.resolved_at IS NULL)
  ORDER BY 10 DESC LIMIT 100`)
@@ -221,10 +241,10 @@ func (m *Module) openAlerts(ctx context.Context) ([]AttentionItem, error) {
 	for rows.Next() {
 		var i AttentionItem
 		var kind string
-		if err := rows.Scan(&i.ID, &kind, &i.Level, &i.Title, &i.Detail, &i.EnvironmentID, &i.ResourceKind, &i.ResourceID, &i.ResourceName, &i.At); err != nil {
+		if err := rows.Scan(&i.ID, &kind, &i.Level, &i.Title, &i.Detail, &i.EnvironmentID, &i.ResourceKind, &i.ResourceID, &i.ResourceName, &i.At, &i.userID); err != nil {
 			return nil, err
 		}
-		i.Source, i.Page, i.section = "alert", alertPages[kind], sections.ForEvent("alert."+kind)
+		i.Source, i.Page, i.section, i.alertType = "alert", alertPages[kind], sections.ForEvent("alert."+kind), kind
 		if i.Page == "" {
 			i.Page = "Alerts"
 		}

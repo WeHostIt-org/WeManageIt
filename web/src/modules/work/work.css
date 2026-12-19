@@ -1,6 +1,8 @@
 /* Work workspace (prefix work-). Graphite tokens only. */
 .work-page {
   display: grid;
+  /* Wide content (a long tab row, a diagram) scrolls inside, not the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--gap);
   min-width: 0;
 }
@@ -205,4 +207,697 @@
 .work-status-select {
   width: auto;
   max-width: 100%;
+}
+
+.work-pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.work-diagram {
+  /* The diagram scrolls inside its box on phones; the page does not. */
+  contain: inline-size;
+  overflow-x: auto;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  margin-block: var(--space-12);
+}
+.work-diagram svg {
+  display: block;
+  min-width: 640px;
+  width: 100%;
+  height: auto;
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.work-diagram-col {
+  fill: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.work-diagram-any {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.work-node {
+  cursor: pointer;
+}
+.work-node rect {
+  fill: var(--panel-raised);
+  stroke: var(--edge);
+  stroke-width: 1.5;
+}
+.work-node rect.is-initial {
+  stroke-width: 3;
+}
+.work-node text {
+  fill: var(--ink);
+}
+.work-node:focus {
+  outline: none;
+}
+.work-node.is-on rect,
+.work-node:focus-visible rect {
+  stroke: var(--cyan);
+  stroke-width: 3;
+}
+.work-edge {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.work-edge.is-on {
+  stroke: var(--cyan);
+  stroke-width: 2.5;
+}
+.work-edge-head {
+  fill: var(--muted);
+}
+.work-workflow-text h3 {
+  margin-block: var(--space-16) var(--space-8);
+}
+.work-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-8);
+}
+.work-fieldset {
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  padding: var(--space-12);
+  margin-block: var(--space-12);
+  min-width: 0;
+}
+.work-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-8);
+  padding-block: var(--space-8);
+  border-bottom: 1px solid var(--divider);
+}
+.work-step > strong {
+  flex-basis: 100%;
+}
+.work-step select[multiple] {
+  min-height: 6rem;
+}
+
+/* Boards (Work boards): columns scroll inside the board, never the page. */
+.work-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-12);
+  align-items: flex-end;
+}
+.work-toolbar > label,
+.work-toolbar > .field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.work-chips,
+.work-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  align-items: center;
+}
+.work-board {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.work-lane {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.work-lane-title {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.work-columns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(16rem, 1fr);
+  gap: var(--space-12);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-bottom: var(--space-8);
+  min-width: 0;
+}
+.work-column {
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  padding: var(--space-10);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--canvas);
+  min-width: 0;
+}
+.work-column-target {
+  border-color: var(--cyan);
+}
+.work-column-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  align-items: center;
+}
+.work-column-head h4 {
+  margin: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+.work-column-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-8);
+}
+.work-board-card {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-10);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  min-width: 0;
+}
+.work-board-card:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.work-board-card.picked {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.work-board-card.drop-before {
+  box-shadow: 0 -3px 0 var(--cyan);
+}
+.work-board-card-top {
+  display: flex;
+  gap: var(--space-6);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.work-board-card-summary {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.work-board-card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.work-label {
+  padding: 0 var(--space-6);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-tag);
+}
+.work-move-to {
+  width: 100%;
+}
+.work-inline-create {
+  display: grid;
+  gap: var(--space-6);
+}
+.work-inline-open {
+  justify-self: start;
+}
+@media (max-width: 600px) {
+  /* One column at a time on a phone; the board scrolls inside itself. */
+  .work-columns {
+    grid-auto-columns: minmax(min(85vw, 18rem), 1fr);
+  }
+}
+
+/* Backlog */
+.work-backlog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+  gap: var(--gap);
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .work-backlog {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.work-backlog-main {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.work-backlog-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.work-backlog-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-10);
+  align-items: center;
+  padding: var(--space-6) 0;
+  border-bottom: 1px solid var(--divider);
+  min-width: 0;
+}
+.work-backlog-summary {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-warning {
+  color: var(--status-warn);
+  margin: 0;
+}
+
+/* Reports */
+.work-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-8);
+  margin: var(--space-12) 0;
+}
+.work-totals dt {
+  color: var(--muted);
+}
+.work-totals dd {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+/* Search, filters and dashboards (WK4). */
+.wql-editor {
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+  margin-block: var(--space-8);
+}
+.wql-input {
+  width: 100%;
+  font-family: var(--mono, ui-monospace, monospace);
+  min-width: 0;
+}
+.wql-suggestions {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-4);
+  max-height: 16rem;
+  overflow-y: auto;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--panel-raised);
+}
+.wql-suggestions li {
+  padding: var(--space-4) var(--space-8);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.wql-suggestions li[aria-selected="true"] {
+  background: var(--selected);
+}
+.wql-problem {
+  color: var(--status-bad);
+  overflow-wrap: anywhere;
+}
+.work-actions {
+  flex-wrap: wrap;
+}
+.work-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  align-items: center;
+}
+.work-fieldset {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  padding: var(--space-8) var(--space-12);
+  min-width: 0;
+}
+.work-chips,
+.work-pick-list,
+.work-activity {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.work-lane-row,
+.work-gadget-edit {
+  display: grid;
+  gap: var(--space-8);
+  padding-block: var(--space-8);
+  border-bottom: 1px solid var(--edge);
+}
+.work-gadgets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+  gap: var(--space-12);
+}
+.work-gadgets > * {
+  min-width: 0;
+}
+.work-share {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-8);
+}
+.work-share li {
+  display: grid;
+  gap: var(--space-4);
+}
+.work-share-label {
+  overflow-wrap: anywhere;
+}
+.work-share-track {
+  display: block;
+  height: var(--space-8);
+  border-radius: var(--radius-control);
+  background: var(--selected);
+  overflow: hidden;
+}
+.work-share-fill {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+}
+.work-note {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.work-mono {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.work-checks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.work-checks legend {
+  padding-top: var(--space-8);
+  font-weight: 600;
+}
+
+/* The service desk (WK6): SLA chips, the customer panel and the Work
+   Queues page. */
+.work-sla {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+.work-customer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+.work-small-title {
+  font-size: 0.9375rem;
+  margin: var(--space-8) 0 var(--space-6);
+}
+.work-queue-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.work-queue-list button {
+  color: var(--foreground);
+  background: var(--panel);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
+  padding: var(--space-6) var(--space-12);
+}
+.work-queue-list button[aria-pressed="true"] {
+  border-color: var(--cyan);
+}
+.work-count {
+  margin-left: var(--space-6);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.work-queue-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.work-queue-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6) var(--space-12);
+  align-items: baseline;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--edge);
+  min-width: 0;
+}
+.work-queue-summary {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-queue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+/* Planning (WK7): the timeline, plans, goals and the calendar. */
+.work-tl {
+  --work-tl-label: 14rem;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+/* The chart scrolls inside its own region; the page never does. */
+.work-tl-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.work-tl-scroll:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+.work-tl-grid {
+  display: grid;
+}
+.work-tl-head,
+.work-tl-row {
+  display: grid;
+  grid-template-columns: var(--work-tl-label) 1fr;
+  min-height: 2.25rem;
+  border-bottom: 1px solid var(--divider);
+}
+.work-tl-head {
+  position: sticky;
+  top: 0;
+  background: var(--panel-raised);
+  z-index: 2;
+}
+.work-tl-label {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-right: 1px solid var(--divider);
+  padding: var(--space-6) var(--space-8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-tl-head .work-tl-label {
+  background: var(--panel-raised);
+  font-weight: 600;
+}
+.work-tl-track {
+  position: relative;
+}
+.work-tl-month {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: var(--space-6) var(--space-4);
+  border-left: 1px solid var(--divider);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.work-tl-today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--status-warn);
+}
+.work-tl-release {
+  position: absolute;
+  bottom: 0;
+  padding: 0 var(--space-4);
+  border-left: 2px dashed var(--secondary);
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.work-tl-release-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--secondary);
+}
+.work-tl-bar {
+  position: absolute;
+  top: var(--space-6);
+  height: 1.5rem;
+  min-height: 0;
+  padding: 0 var(--space-4);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--cyan);
+  border-radius: var(--radius-tag);
+  background: var(--selected);
+  color: var(--ink);
+  cursor: grab;
+  touch-action: none;
+}
+.work-tl-bar:active {
+  cursor: grabbing;
+}
+.work-tl-bar:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.work-tl-bar.late {
+  border-color: var(--status-bad);
+}
+.work-tl-bar.blocked {
+  border-style: dashed;
+}
+.work-tl-bar.changed {
+  border-width: 2px;
+  border-color: var(--status-warn);
+}
+.work-tl-bar.done {
+  opacity: 0.7;
+}
+.work-tl-progress {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--cyan);
+  opacity: 0.35;
+}
+.work-tl-text {
+  position: relative;
+  white-space: nowrap;
+  font-size: 0.8rem;
+}
+@media (max-width: 640px) {
+  .work-tl {
+    --work-tl-label: 8rem;
+  }
+}
+
+.work-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-8);
+  margin: 0;
+}
+.work-stats div {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  padding: var(--space-8);
+  background: var(--panel);
+}
+.work-stats dt {
+  color: var(--muted);
+}
+.work-stats dd {
+  margin: 0;
+  font-weight: 600;
+}
+.work-plan-title {
+  margin: var(--space-8) 0 0;
+  overflow-wrap: anywhere;
+}
+.work-link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--cyan);
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+}
+.work-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.work-progress {
+  height: 0.5rem;
+  border-radius: var(--radius-tag);
+  background: var(--canvas);
+  border: 1px solid var(--edge);
+  overflow: hidden;
+}
+.work-progress span {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+}
+.work-agenda {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-12);
+}
+.work-cal-kind {
+  color: var(--muted);
+  min-width: 6rem;
+}
+.work-month {
+  align-self: center;
+}
+
+/* AI helper answers are model text: shown as plain text, wrapped. */
+.work-ai-answer {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-10);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-panel);
+  min-width: 0;
+}
+.work-ai-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

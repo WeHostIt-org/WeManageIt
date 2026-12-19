@@ -38,6 +38,7 @@ import { DockerRestriction } from "./DockerRestriction";
 import { AgentCertificates } from "./AgentCertificates";
 import { Encryption } from "./Encryption";
 import { Replicas } from "./Replicas";
+import { Performance } from "./Performance";
 import { FlowBinaryData, FlowPrivateHosts } from "./FlowSettings";
 import DashboardSharing from "./DashboardSharing";
 import { AuditForwarding, AuditRetention } from "./Audit";
@@ -74,6 +75,7 @@ const wide = new Set([
   "workspaces",
   "versions",
   "replicas",
+  "performance",
   "search",
   "mail",
   "telemetry",
@@ -223,6 +225,7 @@ export default function Settings({
     "search-results": <SearchDetailSettings />,
     versions: <Versions />,
     replicas: <Replicas />,
+    performance: <Performance />,
     about: <EditionAbout />,
   };
 

@@ -224,7 +224,31 @@
         {
           "file": "WORK.md",
           "label": "Work",
-          "pages": ["Your work", "Work projects", "Issues", "Work settings"]
+          "pages": [
+            "Your work",
+            "Work projects",
+            "Issues",
+            "Work boards",
+            "Backlog",
+            "Work reports",
+            "Work filters",
+            "Work dashboards",
+            "Work queues",
+            "Work timeline",
+            "Work plans",
+            "Work calendar",
+            "Work goals",
+            "Work automation",
+            "Work settings"
+          ]
+        },
+        {
+          "file": "MIGRATING-FROM-JIRA.md",
+          "label": "Migrating From Jira"
+        },
+        {
+          "file": "MIGRATING-FROM-GITLAB.md",
+          "label": "Migrating From GitLab Issues"
         },
         {
           "file": "REMOTE-ACCESS.md",
@@ -284,6 +308,10 @@
           "file": "PROXMOX.md",
           "label": "Proxmox VE",
           "pages": ["Proxmox"]
+        },
+        {
+          "file": "PROXMOX-PROVISIONING.md",
+          "label": "Proxmox provisioning"
         },
         {
           "file": "DATABASES.md",
@@ -538,6 +566,10 @@
           "file": "FIREWALL.md",
           "label": "Firewall",
           "pages": ["Firewall"]
+        },
+        {
+          "file": "NETWORK-PATHS.md",
+          "label": "Network Paths"
         },
         {
           "file": "FIREWALL-ENGINES.md",

@@ -40,6 +40,9 @@ type Caller struct {
 	// IP is the caller's address as Core's trusted-proxy handling sees
 	// it, for page calls (API 6).
 	IP string `json:"ip,omitempty"`
+	// Email is the person's address, given only to a handler that asks for
+	// it with callerEmail (API 15).
+	Email string `json:"email,omitempty"`
 }
 
 // invocation is what a handler run needs beyond execute's arguments. It
@@ -58,6 +61,10 @@ type invocation struct {
 	// ForCore marks a run Core makes for a contribution, such as a sync
 	// plan: reads get as long as writes, since they may import first.
 	ForCore bool
+	// Nobody runs a handler for nobody, with no fallback to the
+	// administrator who installed the plugin: no ctx.wmi, egress-only
+	// relays and a read's time limit (Work request forms for customers).
+	Nobody bool
 	// Mode is the handler's mode, set by Run: read handlers that someone
 	// calls cannot change anything through host functions.
 	Mode string
@@ -94,6 +101,10 @@ type invocation struct {
 	// Console says Core itself runs a console's open handler (API 12,
 	// consoles.go); no other path may run one.
 	Console bool
+	// Contribution says Core itself runs a handler for an API 14
+	// contribution ("publish" or "mesh", publish.go); no other path may run
+	// one, since Core checks the person's rights before them.
+	Contribution string
 	// Holds says the run is a guarded action's, whose person may be asked
 	// about with rights.holds (API 12), set by Run.
 	Holds bool

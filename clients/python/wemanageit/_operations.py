@@ -3048,7 +3048,7 @@ class Operations:
     def save_plugin_s_connection(self, id: str, body: Any) -> Any:
         """Save a plugin's connection.
 
-        values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited.
+        values are the manifest's connection fields; a blank secret keeps the saved one. Encrypted at rest. revision must be current (409 otherwise). Clears the last test. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.
 
         ``PUT /api/plugins/{id}/connection`` · requires administrator.
         Body schema: ``PluginConnectionInput`` in the OpenAPI contract.
@@ -3115,7 +3115,7 @@ class Operations:
     def add_plugin_connection(self, id: str, body: Any) -> Any:
         """Add a plugin connection.
 
-        name is unique for the plugin. values are the manifest's connection fields. Audited.
+        name is unique for the plugin. values are the manifest's connection fields. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.
 
         ``POST /api/plugins/{id}/connections`` · requires administrator.
         Body schema: ``PluginNamedConnectionInput`` in the OpenAPI contract.
@@ -3125,7 +3125,7 @@ class Operations:
     def change_plugin_connection(self, id: str, conn: str, body: Any) -> Any:
         """Change a plugin connection.
 
-        Current revision required; a blank secret keeps the saved one. Clears the last test. Audited.
+        Current revision required; a blank secret keeps the saved one. Clears the last test. Audited. A change to a field with guards (plugin API 15) needs confirmed (the connection's name; 400 otherwise) and a recent sign-in, and answers 202 with the approval it waits for when one of the guarded actions needs one.
 
         ``PUT /api/plugins/{id}/connections/{conn}`` · requires administrator.
         Body schema: ``PluginNamedConnectionInput`` in the OpenAPI contract.
@@ -3581,6 +3581,260 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}", {"id": id, "vmid": vmid, "snapshot": snapshot}), None, body)
 
+    def read_proxmox_guest_management_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Proxmox guest-management settings.
+
+        A second administrator for deletions and planned reboots, snapshot retention by kind, names never removed, the clean-up schedule, snapshot and orphan alerts, the console paths (through Proxmox, and the host-agent fallback), and a pending request to turn the second administrator off.
+
+        ``GET /api/proxmox-guests/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-guests/settings", query, None)
+
+    def save_proxmox_guest_management_settings(self, body: Any) -> Any:
+        """Save Proxmox guest-management settings.
+
+        version must match. Turning off the second administrator only records a request another administrator decides; it and turning the snapshot clean-up on or keeping snapshots for fewer days need a recent sign-in. exposeHours (1 to 720, 0 keeps it) is how long an Expose request the create wizard queued waits for its guest before it expires. Never raised by rights or delegation.
+
+        ``PUT /api/proxmox-guests/settings`` · requires administrator.
+        Body schema: ``ProxmoxGuestSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/proxmox-guests/settings", None, body)
+
+    def decide_request_to_turn_second_administrator_off(self, body: Any) -> Any:
+        """Decide a request to turn the second administrator off.
+
+        Another administrator than the requester decides; approving needs a recent sign-in. Requests expire after 72 hours. Deletions already waiting keep waiting. Never raised by rights or delegation.
+
+        ``POST /api/proxmox-guests/settings/approver-off`` · requires administrator.
+        Body schema: ``ProxmoxApproverDecision`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/proxmox-guests/settings/approver-off", None, body)
+
+    def create_proxmox_guest_from_scratch(self, id: str, body: Any) -> Any:
+        """Create a Proxmox guest from scratch.
+
+        A virtual machine (optionally with an ISO) or a container from a template. confirm is the new name; needs a recent sign-in and the Change Calendar.
+
+        ``POST /api/proxmox/{id}/guests`` · requires administrator.
+        Body schema: ``ProxmoxCreateGuestInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests", {"id": id}), None, body)
+
+    def read_proxmox_guest_s_configuration(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox guest's configuration.
+
+        Settings with pending changes, which need a restart, disks, protection and the digest to edit against. Secret values (cloud-init password) are never returned.
+
+        ``GET /api/proxmox/{id}/guests/{vmid}/config`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}/config", {"id": id, "vmid": vmid}), query, None)
+
+    def change_proxmox_guest_s_configuration(self, id: str, vmid: str, body: Any) -> Any:
+        """Change a Proxmox guest's configuration.
+
+        set and delete a listed setting each (CPU, memory, ballooning, disks, NICs, boot, CD/ISO, cloud-init, tags, description, start on boot, agent, protection; containers: resources, mount points, features, DNS). Refused when Proxmox's digest changed. Detaching or deleting a disk needs confirm, a recent sign-in and the Change Calendar. One operation at a time per guest.
+
+        ``PUT /api/proxmox/{id}/guests/{vmid}/config`` · requires administrator.
+        Body schema: ``ProxmoxConfigInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/guests/{vmid}/config", {"id": id, "vmid": vmid}), None, body)
+
+    def grow_proxmox_guest_disk(self, id: str, vmid: str, body: Any) -> Any:
+        """Grow a Proxmox guest disk.
+
+        size is the new size or +increment in G; disks only grow.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/disks/resize`` · requires administrator.
+        Body schema: ``ProxmoxDiskInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/disks/resize", {"id": id, "vmid": vmid}), None, body)
+
+    def move_proxmox_guest_disk_to_other_storage(self, id: str, vmid: str, body: Any) -> Any:
+        """Move a Proxmox guest disk to other storage.
+
+        storage is the target storage, on the guest's node.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/disks/move`` · requires administrator.
+        Body schema: ``ProxmoxDiskInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/disks/move", {"id": id, "vmid": vmid}), None, body)
+
+    def clone_proxmox_guest_or_template(self, id: str, vmid: str, body: Any) -> Any:
+        """Clone a Proxmox guest or template.
+
+        Full or linked clone to a node and storage; the next free ID when none is given. Needs the Change Calendar.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/clone`` · requires administrator.
+        Body schema: ``ProxmoxCloneInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/clone", {"id": id, "vmid": vmid}), None, body)
+
+    def convert_proxmox_guest_to_template(self, id: str, vmid: str, body: Any) -> Any:
+        """Convert a Proxmox guest to a template.
+
+        The guest must be stopped; confirm is its name. A template becomes a guest again only by cloning it.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/convert`` · requires administrator.
+        Body schema: ``ProxmoxConvertInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/convert", {"id": id, "vmid": vmid}), None, body)
+
+    def delete_proxmox_guest(self, id: str, vmid: str, body: Any) -> Any:
+        """Delete a Proxmox guest.
+
+        confirm is the guest's name; it must be stopped and not protected. Needs a recent sign-in and the Change Calendar. With a second administrator on, answers 202 with status approval until another administrator decides. Never raised by rights or delegation.
+
+        ``DELETE /api/proxmox/{id}/guests/{vmid}`` · requires administrator.
+        Body schema: ``ProxmoxDeleteInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/guests/{vmid}", {"id": id, "vmid": vmid}), None, body)
+
+    def approve_or_reject_waiting_proxmox_operation(self, id: str, operation: str, body: Any) -> Any:
+        """Approve or reject a waiting Proxmox operation.
+
+        Another administrator than the requester (by account) decides; approving needs a recent sign-in and checks the Change Calendar, and for a deletion that the Guest is still the one requested. Requests expire after 72 hours. Never raised by rights or delegation.
+
+        ``POST /api/proxmox/{id}/operations/{operation}/decision`` · requires administrator.
+        Body schema: ``ProxmoxDecision`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/operations/{operation}/decision", {"id": id, "operation": operation}), None, body)
+
+    def list_proxmox_tasks(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox tasks.
+
+        Every node's recent tasks, newest first; node, vmid and errors=1 filter.
+
+        ``GET /api/proxmox/{id}/tasks`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/tasks", {"id": id}), query, None)
+
+    def read_proxmox_task_s_log(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox task's log.
+
+        node and upid name the task.
+
+        ``GET /api/proxmox/{id}/tasks/log`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/tasks/log", {"id": id}), query, None)
+
+    def list_proxmox_cluster_s_snapshots(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox cluster's snapshots.
+
+        Every guest's snapshots with age, kind (update, manual or other), chain length, whether retention removes it and why it is kept, and recent clean-ups.
+
+        ``GET /api/proxmox/{id}/snapshots`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/snapshots", {"id": id}), query, None)
+
+    def clean_up_proxmox_snapshots(self, id: str, body: Any) -> Any:
+        """Clean up Proxmox snapshots.
+
+        dryRun previews what retention removes. Otherwise confirm is the cluster's name; needs a recent sign-in and the Change Calendar. Protected snapshots, named ones and those after a rollback not yet reviewed are kept; each deletion is recorded.
+
+        ``POST /api/proxmox/{id}/snapshots/cleanup`` · requires administrator.
+        Body schema: ``ProxmoxSnapshotCleanup`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/snapshots/cleanup", {"id": id}), None, body)
+
+    def mark_snapshot_kept_after_rollback_as_reviewed(self, id: str, body: Any) -> Any:
+        """Mark a snapshot kept after a rollback as reviewed.
+
+        After this, retention may remove it.
+
+        ``POST /api/proxmox/{id}/snapshots/review`` · requires administrator.
+        Body schema: ``ProxmoxSnapshotReview`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/snapshots/review", {"id": id}), None, body)
+
+    def open_proxmox_guest_console(self, id: str, vmid: str, body: Any) -> Any:
+        """Open a Proxmox guest console.
+
+        Opens Proxmox's terminal through Core (the token never reaches the browser), or the host agent's pct enter or qm terminal when path is agent or Proxmox refuses and the fallback is on. The answer is a terminal session to attach to and says which path is in use. Needs a recent sign-in; audited as proxmox.console.open. Never raised by rights or delegation.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/console`` · requires administrator.
+        Body schema: ``ProxmoxConsoleInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/console", {"id": id, "vmid": vmid}), None, body)
+
+    def read_proxmox_cluster_s_start_order(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's start order.
+
+        Guests in start order with start on boot, order, delays and dependencies, and nodes in maintenance.
+
+        ``GET /api/proxmox/{id}/start-order`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/start-order", {"id": id}), query, None)
+
+    def set_proxmox_guest_s_start_order_and_dependencies(self, id: str, vmid: str, body: Any) -> Any:
+        """Set a Proxmox guest's start order and dependencies.
+
+        Writes start on boot and startup to Proxmox; dependencies (another guest, waiting 10 to 3600 seconds) stay in WeManageIt. A cycle is refused.
+
+        ``PUT /api/proxmox/{id}/guests/{vmid}/start-order`` · requires administrator.
+        Body schema: ``ProxmoxStartInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/guests/{vmid}/start-order", {"id": id, "vmid": vmid}), None, body)
+
+    def plan_proxmox_node_reboot(self, id: str, node: str, body: Any) -> Any:
+        """Plan a Proxmox node reboot.
+
+        dryRun answers the plan: checks, guests to shut down and start in order. Otherwise confirm is the node's name; needs a recent sign-in, the Change Calendar (or a reason of 10 characters or more) and a second administrator; problems found need a reason. Never raised by rights or delegation.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/reboot`` · requires administrator.
+        Body schema: ``ProxmoxRebootInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/reboot", {"id": id, "node": node}), None, body)
+
+    def list_what_refers_to_proxmox_guest(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what refers to a Proxmox guest.
+
+        Each connected source's items, and the sources not connected.
+
+        ``GET /api/proxmox/{id}/guests/{vmid}/decommission`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}/decommission", {"id": id, "vmid": vmid}), query, None)
+
+    def decommission_proxmox_guest(self, id: str, vmid: str, body: Any) -> Any:
+        """Decommission a Proxmox guest.
+
+        Deletes the guest with every check of DELETE, then removes the items listed in remove and records each result. Never raised by rights or delegation.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/decommission`` · requires administrator.
+        Body schema: ``ProxmoxDecommissionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/decommission", {"id": id, "vmid": vmid}), None, body)
+
+    def list_records_whose_proxmox_guest_is_gone(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List records whose Proxmox guest is gone.
+
+        From each source with an orphan scan.
+
+        ``GET /api/proxmox/{id}/orphans`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/orphans", {"id": id}), query, None)
+
+    def clean_up_reviewed_orphans(self, id: str, body: Any) -> Any:
+        """Clean up reviewed orphans.
+
+        confirm is the cluster's name; needs a recent sign-in and the Change Calendar. Only what the scan still finds is removed. Never raised by rights or delegation.
+
+        ``POST /api/proxmox/{id}/orphans/cleanup`` · requires administrator.
+        Body schema: ``ProxmoxOrphanCleanup`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/orphans/cleanup", {"id": id}), None, body)
+
     def list_proxmox_backups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox backups.
 
@@ -3790,6 +4044,1065 @@ class Operations:
         ``GET /api/proxmox/{id}/pbs-protection`` · requires administrator.
         """
         return self.call("GET", self._path("/api/proxmox/{id}/pbs-protection", {"id": id}), query, None)
+
+    def read_proxmox_provisioning_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Proxmox provisioning settings.
+
+        The guest naming pattern, the default profile, whether drift and unmanaged-guest alerts are on (both off by default), and whether the bootstrap script resolves Core's address itself.
+
+        ``GET /api/proxmox-provisioning/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-provisioning/settings", query, None)
+
+    def update_proxmox_provisioning_settings(self, body: Any) -> Any:
+        """Update Proxmox provisioning settings.
+
+        Current version required. Audited as proxmox.provisioning.settings.
+
+        ``PUT /api/proxmox-provisioning/settings`` · requires administrator.
+        Body schema: ``ProxmoxProvisionSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/proxmox-provisioning/settings", None, body)
+
+    def list_provisioning_step_library(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the provisioning Step Library.
+
+        Every step: integration steps offered by other modules and custom steps (shell, file, package, service, cloud-init, optional Ansible), their parameters and checks, and why a step is disabled (its module is not configured). Secret parameters are never returned.
+
+        ``GET /api/proxmox-provisioning/steps`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-provisioning/steps", query, None)
+
+    def add_provisioning_step(self, body: Any) -> Any:
+        """Add a provisioning step.
+
+        Needs a recent sign-in. Audited as proxmox.provisioning.step.save; secret values never are.
+
+        ``POST /api/proxmox-provisioning/steps`` · requires administrator.
+        Body schema: ``ProxmoxStep`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/proxmox-provisioning/steps", None, body)
+
+    def update_provisioning_step(self, step: str, body: Any) -> Any:
+        """Update a provisioning step.
+
+        Current version required and a recent sign-in. An empty secret keeps the saved one.
+
+        ``PUT /api/proxmox-provisioning/steps/{step}`` · requires administrator.
+        Body schema: ``ProxmoxStep`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox-provisioning/steps/{step}", {"step": step}), None, body)
+
+    def remove_provisioning_step(self, step: str) -> Any:
+        """Remove a provisioning step.
+
+        409 while a profile uses it.
+
+        ``DELETE /api/proxmox-provisioning/steps/{step}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/proxmox-provisioning/steps/{step}", {"step": step}), None, None)
+
+    def list_blank_provisioning_step_templates(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List blank provisioning step templates.
+
+        Starting points for custom steps, with placeholders and nothing filled in.
+
+        ``GET /api/proxmox-provisioning/step-templates`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-provisioning/step-templates", query, None)
+
+    def list_provisioning_profiles(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List provisioning profiles.
+
+        Each profile, its steps in order, its variables (secret values left out) and its version.
+
+        ``GET /api/proxmox-provisioning/profiles`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-provisioning/profiles", query, None)
+
+    def add_provisioning_profile(self, body: Any) -> Any:
+        """Add a provisioning profile.
+
+        Needs a recent sign-in. Variables use {{name}}; guest.name, guest.ip, guest.vmid, node, role and profile.version are built in. Every save keeps a version.
+
+        ``POST /api/proxmox-provisioning/profiles`` · requires administrator.
+        Body schema: ``ProxmoxProfile`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/proxmox-provisioning/profiles", None, body)
+
+    def update_provisioning_profile(self, profile: str, body: Any) -> Any:
+        """Update a provisioning profile.
+
+        Current version required and a recent sign-in. Keeps the previous version; audited with the change, secrets left out.
+
+        ``PUT /api/proxmox-provisioning/profiles/{profile}`` · requires administrator.
+        Body schema: ``ProxmoxProfile`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox-provisioning/profiles/{profile}", {"profile": profile}), None, body)
+
+    def remove_provisioning_profile(self, profile: str) -> Any:
+        """Remove a provisioning profile.
+
+        Its versions are kept for the record.
+
+        ``DELETE /api/proxmox-provisioning/profiles/{profile}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/proxmox-provisioning/profiles/{profile}", {"profile": profile}), None, None)
+
+    def list_provisioning_profile_s_versions(self, profile: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a provisioning profile's versions.
+
+        Newest first, with who saved each and when.
+
+        ``GET /api/proxmox-provisioning/profiles/{profile}/versions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox-provisioning/profiles/{profile}/versions", {"profile": profile}), query, None)
+
+    def compare_provisioning_profile_with_change(self, profile: str, body: Any) -> Any:
+        """Compare a provisioning profile with a change.
+
+        Line by line, as YAML, secrets masked; nothing is saved.
+
+        ``POST /api/proxmox-provisioning/profiles/{profile}/diff`` · requires administrator.
+        Body schema: ``ProxmoxProfile`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox-provisioning/profiles/{profile}/diff", {"profile": profile}), None, body)
+
+    def dry_run_provisioning_profile(self, profile: str, body: Any) -> Any:
+        """Dry-run a provisioning profile.
+
+        Renders every step for the guest given, with secrets masked, and says which steps would be skipped and why. Changes nothing.
+
+        ``POST /api/proxmox-provisioning/profiles/{profile}/dry-run`` · requires administrator.
+        Body schema: ``ProxmoxDryRunInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox-provisioning/profiles/{profile}/dry-run", {"profile": profile}), None, body)
+
+    def import_provisioning_profile(self, body: Any) -> Any:
+        """Import a provisioning profile.
+
+        Needs a recent sign-in. Steps it names that do not exist are refused; secrets must be entered again. With replace, preview answers each step it would change with its diff; the import then needs versions (step name to the version previewed) for every step it replaces, and audits each with its diff.
+
+        ``POST /api/proxmox-provisioning/import`` · requires administrator.
+        Body schema: ``ProxmoxProfileImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/proxmox-provisioning/import", None, body)
+
+    def make_bootstrap_script_for_server(self, body: Any) -> Any:
+        """Make a bootstrap script for a server.
+
+        A one-time enrolment token (24 hours) and the command that fetches the idempotent bootstrap script once; for a guest in the named cluster's inventory, whose node and kind come from the cluster. Needs a recent sign-in (never an API key). Steps that run in Core are skipped unless WeManageIt is provisioning the guest. The script reports each step to Core with the token in a header; its last report spends the token.
+
+        ``POST /api/proxmox-provisioning/bootstrap`` · requires administrator.
+        Body schema: ``ProxmoxBootstrapInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/proxmox-provisioning/bootstrap", None, body)
+
+    def read_bootstrap_s_progress(self, token: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a bootstrap's progress.
+
+        Whether the script was fetched and each step it reported.
+
+        ``GET /api/proxmox-provisioning/bootstrap/{token}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox-provisioning/bootstrap/{token}", {"token": token}), query, None)
+
+    def list_guest_networks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List guest networks.
+
+        The address registry: each network's CIDR, gateway, DNS servers, reserved ranges and pools, and how full each pool is.
+
+        ``GET /api/proxmox-provisioning/networks`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-provisioning/networks", query, None)
+
+    def add_guest_network(self, body: Any) -> Any:
+        """Add a guest network.
+
+        Refuses a CIDR that overlaps another network, a gateway outside it, and pools outside it or inside a reserved range.
+
+        ``POST /api/proxmox-provisioning/networks`` · requires administrator.
+        Body schema: ``ProxmoxGuestNetwork`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/proxmox-provisioning/networks", None, body)
+
+    def update_guest_network(self, network: str, body: Any) -> Any:
+        """Update a guest network.
+
+        Current version required; refused when a recorded address would fall outside it.
+
+        ``PUT /api/proxmox-provisioning/networks/{network}`` · requires administrator.
+        Body schema: ``ProxmoxGuestNetwork`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox-provisioning/networks/{network}", {"network": network}), None, body)
+
+    def remove_guest_network(self, network: str) -> Any:
+        """Remove a guest network.
+
+        409 while addresses are recorded in it.
+
+        ``DELETE /api/proxmox-provisioning/networks/{network}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/proxmox-provisioning/networks/{network}", {"network": network}), None, None)
+
+    def list_guest_network_s_addresses(self, network: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a guest network's addresses.
+
+        Recorded addresses, conflicts with the cluster's inventory, and the next free address of each pool.
+
+        ``GET /api/proxmox-provisioning/networks/{network}/addresses`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox-provisioning/networks/{network}/addresses", {"network": network}), query, None)
+
+    def record_guest_address(self, network: str, body: Any) -> Any:
+        """Record a guest address.
+
+        A given address, or the next free one from a pool; 409 when it is taken or reserved.
+
+        ``POST /api/proxmox-provisioning/networks/{network}/addresses`` · requires administrator.
+        Body schema: ``ProxmoxAddressInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox-provisioning/networks/{network}/addresses", {"network": network}), None, body)
+
+    def release_guest_address(self, network: str, address: str) -> Any:
+        """Release a guest address.
+
+        ``DELETE /api/proxmox-provisioning/networks/{network}/addresses/{address}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/proxmox-provisioning/networks/{network}/addresses/{address}", {"network": network, "address": address}), None, None)
+
+    def create_proxmox_guest_from_profile(self, id: str, body: Any) -> Any:
+        """Create a Proxmox guest from a profile.
+
+        dryRun true answers 200 with the plan (ProxmoxCreatePlan), secrets masked, and changes nothing. Otherwise needs confirm (the planned guest name), a recent sign-in and the Change Calendar; runs as a proxmox.provision job: clone or create, cloud-init, start, bootstrap, then link the Server and add it to backups. A lost agent task ends as outcome unknown.
+
+        ``POST /api/proxmox/{id}/provision`` · requires administrator.
+        Body schema: ``ProxmoxCreateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/provision", {"id": id}), None, body)
+
+    def list_proxmox_guest_creations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox guest creations.
+
+        The 50 latest, newest first, with each step's result.
+
+        ``GET /api/proxmox/{id}/provisions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/provisions", {"id": id}), query, None)
+
+    def list_proxmox_templates(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox templates.
+
+        Templates WeManageIt built, with their image, checksum, age and whether a rebuild is due.
+
+        ``GET /api/proxmox/{id}/templates`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/templates", {"id": id}), query, None)
+
+    def build_proxmox_template(self, id: str, body: Any) -> Any:
+        """Build a Proxmox template.
+
+        Downloads the image on the node (checksum required), creates a virtual machine importing the disk, adds a cloud-init drive and converts it to a template. Needs a recent sign-in and the Change Calendar.
+
+        ``POST /api/proxmox/{id}/templates`` · requires administrator.
+        Body schema: ``ProxmoxTemplateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/templates", {"id": id}), None, body)
+
+    def read_proxmox_guest_s_onboarding_checklist(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox guest's onboarding checklist.
+
+        Its profile, each step's check as last reported, drift, and its exposure (internal unless an app is published).
+
+        ``GET /api/proxmox/{id}/guests/{vmid}/onboarding`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}/onboarding", {"id": id, "vmid": vmid}), query, None)
+
+    def list_proxies_guest_can_be_exposed_through(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the proxies a guest can be exposed through.
+
+        Reverse proxy plugins (plugin API 14, contributes.publish) with their configured connections and the plugin right publishing needs. Empty when none is connected.
+
+        ``GET /api/proxmox-expose/publishers`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-expose/publishers", query, None)
+
+    def read_what_proxy_offers_for_exposing(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what a proxy offers for exposing.
+
+        ?plugin= and ?connection=: the authentication providers, roles or groups and target modes the proxy plugin reports, checked and bounded, with its note on how its tunnel agent picks up changes.
+
+        ``GET /api/proxmox-expose/options`` · requires administrator.
+        """
+        return self.call("GET", "/api/proxmox-expose/options", query, None)
+
+    def list_proxmox_guest_s_exposures(self, id: str, vmid: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox guest's exposures.
+
+        Each Expose request, newest first: mode, hostname, port, authentication, what the proxy made, whether its tunnel agent picked it up, and whether the intent is recorded in Network Paths.
+
+        ``GET /api/proxmox/{id}/guests/{vmid}/expose`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/guests/{vmid}/expose", {"id": id, "vmid": vmid}), query, None)
+
+    def expose_proxmox_guest_through_proxy(self, id: str, vmid: str, body: Any) -> Any:
+        """Expose a Proxmox guest through the proxy.
+
+        mode internal records only the intent; public (no authentication, needs a reason of 5 to 200 characters) and private (an authentication provider and roles or groups the plugin offers; none only with confirmNoGroups) publish one hostname (no wildcards, not already exposed, not WeManageIt's own or a status page domain, not under another tenant's domain) to the guest's port through the proxy plugin and record the intent in Network Paths once the guest is a Server. Anything but internal needs a browser session with a recent sign-in: API keys and AI clients are refused. Needs the Exposure Review right and write access to the guest's Server, held by the caller, and the proxy plugin's right. The guest's addresses come from its guest agent or cards first, the address registry last; none is 409. The guest's identity is recorded and checked before the intent is declared. If the plugin refuses, it is asked by hostname whether a resource exists: state unknown when one may be live. Change Calendar checked; one operation at a time per guest (409). Audited as proxmox.expose.create with before and after, and firewall.paths.intent.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/expose`` · requires administrator.
+        Body schema: ``ProxmoxExposeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/expose", {"id": id, "vmid": vmid}), None, body)
+
+    def change_how_proxmox_guest_s_app_is_exposed(self, id: str, vmid: str, exposure: str, body: Any) -> Any:
+        """Change how a Proxmox guest's app is exposed.
+
+        For a done or unknown exposure: a new mode, authentication, groups or target, checked as for exposing (rights for both the old and the new mode, recent sign-in, the plugin's options, the guest's identity, Change Calendar). Through the same plugin and connection the resource is updated in place (resourceId); becoming internal or moving to another proxy removes the old resource first and changes nothing when that fails (502, alert). Audited as proxmox.expose.change with before and after.
+
+        ``PUT /api/proxmox/{id}/guests/{vmid}/expose/{exposure}`` · requires administrator.
+        Body schema: ``ProxmoxExposeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/guests/{vmid}/expose/{exposure}", {"id": id, "vmid": vmid, "exposure": exposure}), None, body)
+
+    def take_proxmox_guest_s_app_down(self, id: str, vmid: str, exposure: str) -> Any:
+        """Take a Proxmox guest's app down.
+
+        The proxy plugin removes the resource (publish.remove); a request not applied yet is withdrawn. The same rights as exposing, a recent sign-in for anything but internal and the Change Calendar. A failed removal is 502, keeps the exposure and raises an alert. Audited as proxmox.expose.remove with before and after.
+
+        ``DELETE /api/proxmox/{id}/guests/{vmid}/expose/{exposure}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/guests/{vmid}/expose/{exposure}", {"id": id, "vmid": vmid, "exposure": exposure}), None, None)
+
+    def check_whether_proxy_s_tunnel_picked_up_exposure(self, id: str, vmid: str, exposure: str) -> Any:
+        """Check whether the proxy's tunnel picked up an exposure.
+
+        Asks the proxy plugin again; tunnel is picked-up, pending, recreate or unknown, with the plugin's note on what to do.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/expose/{exposure}/check`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/expose/{exposure}/check", {"id": id, "vmid": vmid, "exposure": exposure}), None, None)
+
+    def adopt_proxmox_guest(self, id: str, vmid: str, body: Any) -> Any:
+        """Adopt a Proxmox guest.
+
+        dryRun renders the script for the profile (secrets masked); without apply the checks run on the guest through the host agent, need a recent sign-in and bind nothing; apply runs the steps listed in only (all when empty) and needs confirm (the guest's name), a recent sign-in and the Change Calendar, and binds the guest to the profile once it succeeds. 409 while another operation on the guest is waiting or running. Audited as proxmox.provisioning.adopt.check or .apply.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/adopt`` · requires administrator.
+        Body schema: ``ProxmoxAdoptInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/adopt", {"id": id, "vmid": vmid}), None, body)
+
+    def list_proxmox_node_s_storage(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox node's storage.
+
+        Each storage the node sees, with its type, content kinds, used, free and total space, and whether it is shared or active.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/storage`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/storage", {"id": id, "node": node}), query, None)
+
+    def list_proxmox_storage_s_content(self, id: str, node: str, storage: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox storage's content.
+
+        ISO images, container templates, backups, snippets, import files and guest disks (not removable here); ?content= narrows to one kind.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/storage/{storage}/content`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/content", {"id": id, "node": node, "storage": storage}), query, None)
+
+    def download_file_to_proxmox_storage_from_u_r_l(self, id: str, node: str, storage: str, body: Any) -> Any:
+        """Download a file to Proxmox storage from a URL.
+
+        Proxmox fetches an https address (never a metadata or local address) and checks the publisher's checksum, which is required. Change Calendar checked; audited as proxmox.storage.download.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/storage/{storage}/download`` · requires administrator.
+        Body schema: ``ProxmoxDownloadInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/download", {"id": id, "node": node, "storage": storage}), None, body)
+
+    def upload_file_to_proxmox_storage(self, id: str, node: str, storage: str) -> Any:
+        """Upload a file to Proxmox storage.
+
+        The request body is the file (up to 64 GiB), streamed to Proxmox without Core keeping it; content, filename and the optional checksum and checksumAlgorithm come in the query.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/storage/{storage}/upload`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/upload", {"id": id, "node": node, "storage": storage}), None, None)
+
+    def delete_file_from_proxmox_storage(self, id: str, node: str, storage: str, body: Any) -> Any:
+        """Delete a file from Proxmox storage.
+
+        Typed confirmation of the file name and a recent sign-in. A backup or template a guest still uses is refused. Change Calendar checked; audited.
+
+        ``DELETE /api/proxmox/{id}/nodes/{node}/storage/{storage}/content`` · requires administrator.
+        Body schema: ``ProxmoxContentDelete`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/nodes/{node}/storage/{storage}/content", {"id": id, "node": node, "storage": storage}), None, body)
+
+    def list_proxmox_storage_definitions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox storage definitions.
+
+        The cluster's storage definitions with type, content, nodes and target; secrets are never returned.
+
+        ``GET /api/proxmox/{id}/storage-definitions`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/storage-definitions", {"id": id}), query, None)
+
+    def add_proxmox_storage_definition(self, id: str, body: Any) -> Any:
+        """Add a Proxmox storage definition.
+
+        Directory, NFS, CIFS, LVM-thin, ZFS or Proxmox Backup Server. Passwords go to Proxmox and are not kept by Core. Change Calendar checked; audited.
+
+        ``POST /api/proxmox/{id}/storage-definitions`` · requires administrator.
+        Body schema: ``ProxmoxStorageInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/storage-definitions", {"id": id}), None, body)
+
+    def remove_proxmox_storage_definition(self, id: str, storage: str, body: Any) -> Any:
+        """Remove a Proxmox storage definition.
+
+        Typed confirmation and a recent sign-in; refused while a guest's disk lives on it. Data on the storage is left as it is.
+
+        ``DELETE /api/proxmox/{id}/storage-definitions/{storage}`` · requires administrator.
+        Body schema: ``ProxmoxRemoveStorage`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/storage-definitions/{storage}", {"id": id, "storage": storage}), None, body)
+
+    def read_proxmox_node_s_network(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox node's network.
+
+        Bridges, bonds, VLANs and physical ports, with pending changes and which interface carries the management path.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/network`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/network", {"id": id, "node": node}), query, None)
+
+    def add_proxmox_node_interface(self, id: str, node: str, body: Any) -> Any:
+        """Add a Proxmox node interface.
+
+        A bridge, bond or VLAN, staged as a pending change until applied.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/network`` · requires administrator.
+        Body schema: ``ProxmoxInterfaceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/network", {"id": id, "node": node}), None, body)
+
+    def change_proxmox_node_interface(self, id: str, node: str, iface: str, body: Any) -> Any:
+        """Change a Proxmox node interface.
+
+        Staged as a pending change; options the form does not show are kept. Touching the management path needs the node name typed.
+
+        ``PUT /api/proxmox/{id}/nodes/{node}/network/{iface}`` · requires administrator.
+        Body schema: ``ProxmoxInterfaceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/nodes/{node}/network/{iface}", {"id": id, "node": node, "iface": iface}), None, body)
+
+    def remove_proxmox_node_interface(self, id: str, node: str, iface: str, body: Any) -> Any:
+        """Remove a Proxmox node interface.
+
+        Typed confirmation; staged until applied. Refused for the management path's interface.
+
+        ``DELETE /api/proxmox/{id}/nodes/{node}/network/{iface}`` · requires administrator.
+        Body schema: ``ProxmoxNetworkConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/nodes/{node}/network/{iface}", {"id": id, "node": node, "iface": iface}), None, body)
+
+    def apply_proxmox_node_s_pending_network_changes(self, id: str, node: str, body: Any) -> Any:
+        """Apply a Proxmox node's pending network changes.
+
+        Recent sign-in and Change Calendar; when a pending change touches the management path, the node name must be typed. Never raised by rights or delegation.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/network/apply`` · requires administrator.
+        Body schema: ``ProxmoxNetworkConfirm`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/network/apply", {"id": id, "node": node}), None, body)
+
+    def revert_proxmox_node_s_pending_network_changes(self, id: str, node: str) -> Any:
+        """Revert a Proxmox node's pending network changes.
+
+        Drops every pending change on the node.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/network/revert`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/network/revert", {"id": id, "node": node}), None, None)
+
+    def check_proxmox_node_s_outbound_n_a_t(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check a Proxmox node's outbound NAT.
+
+        IP forwarding and masquerade rules, read through the agent of the Server set for the node.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/nat`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/nat", {"id": id, "node": node}), query, None)
+
+    def read_proxmox_s_d_n(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Proxmox SDN.
+
+        Zones, VNets and subnets with their DHCP ranges and SNAT, and whether changes wait to be applied.
+
+        ``GET /api/proxmox/{id}/sdn`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/sdn", {"id": id}), query, None)
+
+    def create_proxmox_simple_zone_for_internal_guests(self, id: str, body: Any) -> Any:
+        """Create a Proxmox Simple zone for internal guests.
+
+        A Simple zone with one VNet and a subnet with SNAT and DHCP, so internal-only guests reach out. Staged until SDN is applied.
+
+        ``POST /api/proxmox/{id}/sdn/simple`` · requires administrator.
+        Body schema: ``ProxmoxSimpleNetwork`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/sdn/simple", {"id": id}), None, body)
+
+    def apply_proxmox_s_d_n(self, id: str, body: Any) -> Any:
+        """Apply Proxmox SDN.
+
+        Recent sign-in, typed confirmation and Change Calendar. Never raised by rights or delegation.
+
+        ``POST /api/proxmox/{id}/sdn/apply`` · requires administrator.
+        Body schema: ``ProxmoxNetworkConfirm`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/sdn/apply", {"id": id}), None, body)
+
+    def read_proxmox_firewall_level(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox firewall level.
+
+        ?scope=datacenter, node:<node>, guest:<vmid> or group:<name>: options, rules, security groups, IP sets and aliases, a digest, whether an agent guards changes and any change waiting for confirmation.
+
+        ``GET /api/proxmox/{id}/firewall`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/firewall", {"id": id}), query, None)
+
+    def change_proxmox_firewall(self, id: str, body: Any) -> Any:
+        """Change the Proxmox firewall.
+
+        Options, rules, security groups, IP sets and aliases, named against the level's digest (required). Datacenter, node and group changes are simulated first and refused when they would block a required allow rule (SSH and the web interface unless chosen; addMissing adds them), then run only with a node Server's agent, which restores the touched file unless Core opens new connections and confirms within the window; one such change at a time per cluster. Policy, enable, inbound DROP or REJECT, update and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.
+
+        ``POST /api/proxmox/{id}/firewall/change`` · requires administrator.
+        Body schema: ``ProxmoxFirewallChangeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/firewall/change", {"id": id}), None, body)
+
+    def list_proxmox_backup_jobs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox backup jobs.
+
+        The cluster's scheduled vzdump jobs: schedule, selection, mode, storage, retention and notes template.
+
+        ``GET /api/proxmox/{id}/backup-jobs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/backup-jobs", {"id": id}), query, None)
+
+    def create_proxmox_backup_job(self, id: str, body: Any) -> Any:
+        """Create a Proxmox backup job.
+
+        Change Calendar checked; audited as proxmox.backupjob.save.
+
+        ``POST /api/proxmox/{id}/backup-jobs`` · requires administrator.
+        Body schema: ``ProxmoxBackupJob`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/backup-jobs", {"id": id}), None, body)
+
+    def change_proxmox_backup_job(self, id: str, job: str, body: Any) -> Any:
+        """Change a Proxmox backup job.
+
+        Change Calendar checked.
+
+        ``PUT /api/proxmox/{id}/backup-jobs/{job}`` · requires administrator.
+        Body schema: ``ProxmoxBackupJob`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/backup-jobs/{job}", {"id": id, "job": job}), None, body)
+
+    def remove_proxmox_backup_job(self, id: str, job: str, body: Any) -> Any:
+        """Remove a Proxmox backup job.
+
+        Type the job's ID; needs a recent sign-in.
+
+        ``DELETE /api/proxmox/{id}/backup-jobs/{job}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/backup-jobs/{job}", {"id": id, "job": job}), None, body)
+
+    def run_proxmox_backup_job_now(self, id: str, job: str) -> Any:
+        """Run a Proxmox backup job now.
+
+        Runs vzdump on each node with the job's selection, as an execution with Proxmox's task logs.
+
+        ``POST /api/proxmox/{id}/backup-jobs/{job}/run`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/backup-jobs/{job}/run", {"id": id, "job": job}), None, None)
+
+    def read_proxmox_node_s_updates(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox node's updates.
+
+        Packages with updates, whether a reboot is needed after them, and when the list was refreshed.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/apt`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/apt", {"id": id, "node": node}), query, None)
+
+    def refresh_proxmox_node_s_package_lists(self, id: str, node: str) -> Any:
+        """Refresh a Proxmox node's package lists.
+
+        Starts apt update on the node.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/apt/refresh`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/apt/refresh", {"id": id, "node": node}), None, None)
+
+    def upgrade_proxmox_node(self, id: str, node: str, body: Any) -> Any:
+        """Upgrade a Proxmox node.
+
+        Type the node's name; needs a recent sign-in and the node's Server agent, which must run on that node. The host configuration is captured first; if that fails the upgrade stops unless withoutCapture is set. A dry run refuses removals of Proxmox packages and a Debian release change; the upgrade then runs in a detached unit, one node at a time per cluster, and resumes after a Core restart. A lost agent ends as outcome unknown.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/apt/upgrade`` · requires administrator.
+        Body schema: ``ProxmoxUpgradeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/apt/upgrade", {"id": id, "node": node}), None, body)
+
+    def list_proxmox_node_s_services(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox node's services.
+
+        The node's Proxmox services and their state.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/services`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/services", {"id": id, "node": node}), query, None)
+
+    def start_stop_or_restart_proxmox_node_service(self, id: str, node: str, service: str, action: str, body: Any) -> Any:
+        """Start, stop or restart a Proxmox node service.
+
+        Stopping or restarting a service the cluster needs (pve-cluster, corosync, pveproxy, pvedaemon, SSH, networking) needs the service typed and a recent sign-in.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/services/{service}/{action}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/services/{service}/{action}", {"id": id, "node": node, "service": service, "action": action}), None, body)
+
+    def read_proxmox_node_s_system_log(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox node's system log.
+
+        ?start, ?limit (up to 500) and ?since.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/syslog`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/syslog", {"id": id, "node": node}), query, None)
+
+    def list_proxmox_node_s_disks(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox node's disks.
+
+        Disks with health and wear, ZFS pools and LVM volume groups.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/disks`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/disks", {"id": id, "node": node}), query, None)
+
+    def read_proxmox_disk_s_s_m_a_r_t_data(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox disk's SMART data.
+
+        ?disk=/dev/sda.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/disks/smart`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/disks/smart", {"id": id, "node": node}), query, None)
+
+    def list_proxmox_node_s_certificates(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox node's certificates.
+
+        Subject, issuer, expiry, fingerprint and names.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/certificates`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/certificates", {"id": id, "node": node}), query, None)
+
+    def upload_proxmox_node_certificate(self, id: str, node: str, body: Any) -> Any:
+        """Upload a Proxmox node certificate.
+
+        The key goes to Proxmox and is not kept; needs a recent sign-in.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/certificates/custom`` · requires administrator.
+        Body schema: ``ProxmoxCertificateUpload`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/certificates/custom", {"id": id, "node": node}), None, body)
+
+    def order_proxmox_node_certificate_with_a_c_m_e(self, id: str, node: str) -> Any:
+        """Order a Proxmox node certificate with ACME.
+
+        Uses the ACME account and domains set on the node.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/certificates/acme`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/certificates/acme", {"id": id, "node": node}), None, None)
+
+    def read_proxmox_node_s_d_n_s_and_time(self, id: str, node: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox node's DNS and time.
+
+        Search domain, DNS servers and time zone.
+
+        ``GET /api/proxmox/{id}/nodes/{node}/system`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/nodes/{node}/system", {"id": id, "node": node}), query, None)
+
+    def change_proxmox_node_s_d_n_s_and_time(self, id: str, node: str, body: Any) -> Any:
+        """Change a Proxmox node's DNS and time.
+
+        Change Calendar checked.
+
+        ``PUT /api/proxmox/{id}/nodes/{node}/system`` · requires administrator.
+        Body schema: ``ProxmoxNodeSystem`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/nodes/{node}/system", {"id": id, "node": node}), None, body)
+
+    def reboot_or_shut_down_proxmox_node(self, id: str, node: str, body: Any) -> Any:
+        """Reboot or shut down a Proxmox node.
+
+        Type the node's name; needs a recent sign-in and the reboot gate of the Change Calendar. Refused while guests run (read live) unless force is set with a reason; even forced, refused while another node is offline or in maintenance, another reboot or power change waits or runs, or the cluster is below quorum. Recorded as an operation; HA guests are flagged.
+
+        ``POST /api/proxmox/{id}/nodes/{node}/power`` · requires administrator.
+        Body schema: ``ProxmoxNodePowerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/nodes/{node}/power", {"id": id, "node": node}), None, body)
+
+    def forget_proxmox_node_s_pinned_identity(self, id: str, node: str, body: Any) -> Any:
+        """Forget a Proxmox node's pinned identity.
+
+        After a reinstall: the next root command pins the node's machine ID again. Type the node's name; needs a recent sign-in.
+
+        ``DELETE /api/proxmox/{id}/nodes/{node}/identity`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/nodes/{node}/identity", {"id": id, "node": node}), None, body)
+
+    def read_proxmox_cluster_s_administration(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's administration.
+
+        HA groups and resources, replication jobs, pools, resource mappings, datacenter options and join information.
+
+        ``GET /api/proxmox/{id}/cluster-admin`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/cluster-admin", {"id": id}), query, None)
+
+    def add_proxmox_h_a_group_h_a_resource_replication_job_or_pool(self, id: str, kind: str, body: Any) -> Any:
+        """Add a Proxmox HA group, HA resource, replication job or pool.
+
+        kind is ha-group, ha-resource, replication or pool. Change Calendar checked.
+
+        ``POST /api/proxmox/{id}/cluster-admin/{kind}`` · requires administrator.
+        Body schema: ``ProxmoxClusterItem`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/cluster-admin/{kind}", {"id": id, "kind": kind}), None, body)
+
+    def remove_proxmox_h_a_group_h_a_resource_replication_job_or_pool(self, id: str, kind: str, name: str, body: Any) -> Any:
+        """Remove a Proxmox HA group, HA resource, replication job or pool.
+
+        Type the name; needs a recent sign-in.
+
+        ``DELETE /api/proxmox/{id}/cluster-admin/{kind}/{name}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/cluster-admin/{kind}/{name}", {"id": id, "kind": kind, "name": name}), None, body)
+
+    def change_proxmox_datacenter_options(self, id: str, body: Any) -> Any:
+        """Change Proxmox datacenter options.
+
+        Only the options listed in the documentation; needs a recent sign-in.
+
+        ``PUT /api/proxmox/{id}/cluster-admin/options`` · requires administrator.
+        Body schema: ``ProxmoxClusterOptions`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/cluster-admin/options", {"id": id}), None, body)
+
+    def read_proxmox_users_groups_roles_a_c_ls_realms_and_tokens(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Proxmox users, groups, roles, ACLs, realms and tokens.
+
+        Tokens are flagged when they never expire, have expired, belong to root, carry the user's full rights or hold a wide role.
+
+        ``GET /api/proxmox/{id}/access`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/access", {"id": id}), query, None)
+
+    def add_proxmox_user(self, id: str, body: Any) -> Any:
+        """Add a Proxmox user.
+
+        No password is set here; the user signs in through their realm.
+
+        ``POST /api/proxmox/{id}/access/users`` · requires administrator.
+        Body schema: ``ProxmoxUserInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/access/users", {"id": id}), None, body)
+
+    def change_proxmox_user(self, id: str, user: str, body: Any) -> Any:
+        """Change a Proxmox user.
+
+        Change Calendar checked.
+
+        ``PUT /api/proxmox/{id}/access/users/{user}`` · requires administrator.
+        Body schema: ``ProxmoxUserInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/access/users/{user}", {"id": id, "user": user}), None, body)
+
+    def remove_proxmox_user(self, id: str, user: str, body: Any) -> Any:
+        """Remove a Proxmox user.
+
+        Type the user's ID; needs a recent sign-in. WeManageIt's own user is refused.
+
+        ``DELETE /api/proxmox/{id}/access/users/{user}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/access/users/{user}", {"id": id, "user": user}), None, body)
+
+    def add_proxmox_group(self, id: str, body: Any) -> Any:
+        """Add a Proxmox group.
+
+        Change Calendar checked.
+
+        ``POST /api/proxmox/{id}/access/groups`` · requires administrator.
+        Body schema: ``ProxmoxGroupInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/access/groups", {"id": id}), None, body)
+
+    def remove_proxmox_group(self, id: str, group: str, body: Any) -> Any:
+        """Remove a Proxmox group.
+
+        Type the group's name; needs a recent sign-in.
+
+        ``DELETE /api/proxmox/{id}/access/groups/{group}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/access/groups/{group}", {"id": id, "group": group}), None, body)
+
+    def grant_or_remove_proxmox_permission(self, id: str, body: Any) -> Any:
+        """Grant or remove a Proxmox permission.
+
+        A role on a path for a user, group or token; needs a recent sign-in.
+
+        ``POST /api/proxmox/{id}/access/acl`` · requires administrator.
+        Body schema: ``ProxmoxACLChange`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/access/acl", {"id": id}), None, body)
+
+    def create_proxmox_a_p_i_token(self, id: str, user: str, body: Any) -> Any:
+        """Create a Proxmox API token.
+
+        The secret is shown once and never kept; needs a recent sign-in.
+
+        ``POST /api/proxmox/{id}/access/users/{user}/tokens`` · requires administrator.
+        Body schema: ``ProxmoxTokenInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/access/users/{user}/tokens", {"id": id, "user": user}), None, body)
+
+    def revoke_proxmox_a_p_i_token(self, id: str, user: str, token: str, body: Any) -> Any:
+        """Revoke a Proxmox API token.
+
+        Type the token's ID; needs a recent sign-in. WeManageIt's own token is refused.
+
+        ``DELETE /api/proxmox/{id}/access/users/{user}/tokens/{token}`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/access/users/{user}/tokens/{token}", {"id": id, "user": user, "token": token}), None, body)
+
+    def rotate_we_manage_it_s_proxmox_token(self, id: str, body: Any) -> Any:
+        """Rotate WeManageIt's Proxmox token.
+
+        Creates a new token with the old one's permissions, tests it, swaps the sealed secret and revokes the old token. Type the current token's ID; needs a recent sign-in.
+
+        ``POST /api/proxmox/{id}/rotate-token`` · requires administrator.
+        Body schema: ``ProxmoxRotateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/rotate-token", {"id": id}), None, body)
+
+    def read_proxmox_cluster_s_administration_settings(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's administration settings.
+
+        Host configuration capture, Git copy, restore drills, token rotation reminders and sign-in events.
+
+        ``GET /api/proxmox/{id}/admin-settings`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/admin-settings", {"id": id}), query, None)
+
+    def change_proxmox_cluster_s_administration_settings(self, id: str, body: Any) -> Any:
+        """Change a Proxmox cluster's administration settings.
+
+        Choosing a new Git repository, turning sign-in events off or keeping secrets in captures needs a recent sign-in. Every change is audited with its before and after, and kept in the history.
+
+        ``PUT /api/proxmox/{id}/admin-settings`` · requires administrator.
+        Body schema: ``ProxmoxAdminSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/admin-settings", {"id": id}), None, body)
+
+    def list_proxmox_cluster_s_settings_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Proxmox cluster's settings history.
+
+        The last 100 versions of the administration settings, newest first.
+
+        ``GET /api/proxmox/{id}/admin-settings/history`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/admin-settings/history", {"id": id}), query, None)
+
+    def read_proxmox_cluster_s_monitoring_settings(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's monitoring settings.
+
+        Metrics, how often the node checks run, the alerts (stopped guests, missing backups, pending updates, disk and ZFS health, certificates, template age), capacity limits and the cost rule. Never raised by permissions or rights.
+
+        ``GET /api/proxmox/{id}/monitor-settings`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/monitor-settings", {"id": id}), query, None)
+
+    def change_proxmox_cluster_s_monitoring_settings(self, id: str, body: Any) -> Any:
+        """Change a Proxmox cluster's monitoring settings.
+
+        Current version required (409). Turning an alert off needs a recent sign-in. Audited as proxmox.monitor.settings with the settings before and after. Never raised.
+
+        ``PUT /api/proxmox/{id}/monitor-settings`` · requires administrator.
+        Body schema: ``ProxmoxMonitorSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/proxmox/{id}/monitor-settings", {"id": id}), None, body)
+
+    def read_proxmox_cluster_s_node_checks(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's node checks.
+
+        Per node, from the last check: ZFS pools, disk health, certificate dates, pending updates with how long they have waited, and the parts that could not be read. Never raised.
+
+        ``GET /api/proxmox/{id}/node-facts`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/node-facts", {"id": id}), query, None)
+
+    def check_proxmox_cluster_s_nodes_now(self, id: str) -> Any:
+        """Check a Proxmox cluster's nodes now.
+
+        Reads every online node through the Proxmox API (no Server agent), keeps the facts, raises or resolves alerts, and answers them. A part that cannot be read keeps its previous facts and alerts. 429 within a minute of the last Check Now for the cluster; 502 when the cluster cannot be read. Never raised.
+
+        ``POST /api/proxmox/{id}/node-facts`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/node-facts", {"id": id}), None, None)
+
+    def read_proxmox_cluster_s_capacity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's capacity.
+
+        Per node and storage: allocation against capacity, overcommit past the limits and a forecast of when each fills, from hourly samples kept 35 days; right-sizing suggestions for running guests that use far less than they have (review only).
+
+        ``GET /api/proxmox/{id}/capacity`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/capacity", {"id": id}), query, None)
+
+    def check_whether_guest_fits_on_node(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check whether a guest fits on a node.
+
+        node, and cores, memory (MiB), disk (GiB) and storage, or vmid for a guest to migrate: the node after the change, whether it fits and the limits it would pass. Whole numbers up to 4096 cores, 64 TiB of memory and 1 PiB of disk (400). A migration reads the cluster afresh and counts the guest's disks on storage that is not shared; 404 for an unknown guest. Changes nothing.
+
+        ``GET /api/proxmox/{id}/fit`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/fit", {"id": id}), query, None)
+
+    def read_proxmox_cluster_s_costs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Proxmox cluster's costs.
+
+        month (2000-01 to this month, default this month): each node's cost from Costs split over its guests by the cost rule, with totals per group. Samples are kept 35 days: note says when a month has none or only part of them. format=csv downloads the guests (audited as proxmox.costs.export). Never raised.
+
+        ``GET /api/proxmox/{id}/costs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/costs", {"id": id}), query, None)
+
+    def list_proxmox_host_configuration_backups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Proxmox host configuration backups.
+
+        Encrypted captures per node, nodes not covered, drift against the live host and restore drills.
+
+        ``GET /api/proxmox/{id}/host-backups`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/host-backups", {"id": id}), query, None)
+
+    def capture_proxmox_node_s_configuration_now(self, id: str, node: str) -> Any:
+        """Capture a Proxmox node's configuration now.
+
+        Through the node's Server agent; kept encrypted, with a secret-free Git copy when a repository is set.
+
+        ``POST /api/proxmox/{id}/host-backups/{node}`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/host-backups/{node}", {"id": id, "node": node}), None, None)
+
+    def read_file_of_proxmox_host_configuration_backup(self, id: str, backup: str, body: Any) -> Any:
+        """Read a file of a Proxmox host configuration backup.
+
+        Administrator, recent sign-in and a written reason of at least 10 characters; audited. Without file, lists the files.
+
+        ``POST /api/proxmox/{id}/host-backups/{backup}/reveal`` · requires administrator.
+        Body schema: ``ProxmoxRevealInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/host-backups/{backup}/reveal", {"id": id, "backup": backup}), None, body)
+
+    def run_restore_drill_now(self, id: str, backup: str) -> Any:
+        """Run a restore drill now.
+
+        Restores a guest backup to a temporary guest, checks it and removes it.
+
+        ``POST /api/proxmox/{id}/host-backups/{backup}/drill`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/host-backups/{backup}/drill", {"id": id, "backup": backup}), None, None)
+
+    def draft_proxmox_node_rebuild_runbook(self, id: str, backup: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Draft a Proxmox node rebuild runbook.
+
+        Steps to reinstall and restore the node from the backup, for POST /api/runbooks.
+
+        ``GET /api/proxmox/{id}/host-backups/{backup}/runbook`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/host-backups/{backup}/runbook", {"id": id, "backup": backup}), query, None)
+
+    def read_proxmox_notification_webhook(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Proxmox notification webhook.
+
+        Whether the webhook is installed, the types it sends, deliveries, rejected requests and recent notifications.
+
+        ``GET /api/proxmox/{id}/notifications`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/notifications", {"id": id}), query, None)
+
+    def install_proxmox_notification_webhook(self, id: str, body: Any) -> Any:
+        """Install the Proxmox notification webhook.
+
+        Creates a webhook target and a matcher on the cluster that post to Core with a secret WeManageIt keeps sealed. Needs Core's address under Provisioning settings and a recent sign-in.
+
+        ``POST /api/proxmox/{id}/notifications`` · requires administrator.
+        Body schema: ``ProxmoxNotificationInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/notifications", {"id": id}), None, body)
+
+    def remove_proxmox_notification_webhook(self, id: str, body: Any) -> Any:
+        """Remove the Proxmox notification webhook.
+
+        Type the cluster's name; needs a recent sign-in.
+
+        ``DELETE /api/proxmox/{id}/notifications`` · requires administrator.
+        Body schema: ``ProxmoxConfirm`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/proxmox/{id}/notifications", {"id": id}), None, body)
+
+    def list_unmanaged_proxmox_guests(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List unmanaged Proxmox guests.
+
+        Guests (not templates) that no profile created or adopted.
+
+        ``GET /api/proxmox/{id}/unmanaged`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/proxmox/{id}/unmanaged", {"id": id}), query, None)
+
+    def reveal_proxmox_guest_s_break_glass_password(self, id: str, vmid: str, body: Any) -> Any:
+        """Reveal a Proxmox guest's break-glass password.
+
+        Needs an administrator, a recent sign-in and a written reason (10 characters or more); audited as proxmox.guest.breakglass.reveal with the reason. Never cached; 429 after 5 reveals an hour per person.
+
+        ``POST /api/proxmox/{id}/guests/{vmid}/break-glass`` · requires administrator.
+        Body schema: ``ProxmoxBreakGlassInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/proxmox/{id}/guests/{vmid}/break-glass", {"id": id, "vmid": vmid}), None, body)
 
     def check_pending_package_updates(self, id: str) -> Any:
         """Check pending package updates.
@@ -4017,6 +5330,63 @@ class Operations:
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", "/api/firewall/cloudflare/changes", None, body)
+
+    def read_network_paths(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Network Paths.
+
+        For each published service on a Server or Proxmox guest the caller may read: how it is reached (proxy, proxy with sign-in, mesh, direct, tunnel or internal), its declared intent, the sources that showed it, the configured layer (proxy routes and targets, host firewall engines and the Proxmox firewall in the firewall column, DNS records and CDN-proxied names), when each port last had inbound traffic (lastTraffic), mesh peers, routes and groups from mesh plugins, and findings (private_exposed, public_not_proxied, public_no_route, docker_bypass, class_mismatch, no_outbound, proxy_target_public, mesh_no_rules, mesh_route_unused, mesh_range_refused, egress_mismatch) with when an acceptance ends and whether the finding is stale. The firewall column gives the host firewall state with its report time (stale after a day) and the Proxmox firewall flag on the guest's cards only. Mesh plugins, last traffic and links between Servers are read by the background evaluation and stored (layersAt); a page view reads the stored layers. pluginRanges (administrators) lists each mesh plugin's reported ranges, those refused (public space, wider than /8 or /32, more than 32) and whether the set is approved: a plugin's ranges count as mesh only once approved. A proxy route counts only for sockets the outside cannot reach directly. Outbound paths: guests by bridge, bond, OVS, SDN VNet or masquerade, agents to Core, CDN-proxied names, links between Servers and mesh peers. Rows, guests and findings without a Server, and the settings beyond the ranges, are for administrators. format=csv or json downloads it (audited as firewall.paths.export). Changes nothing.
+
+        ``GET /api/firewall/paths`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/paths", query, None)
+
+    def read_network_paths_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Network Paths settings.
+
+        Mesh and more private ranges, whether open findings raise alerts (off until an administrator turns it on) and how many days an acceptance lasts (default 90).
+
+        ``GET /api/firewall/paths/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/firewall/paths/settings", query, None)
+
+    def change_network_paths_settings(self, body: Any) -> Any:
+        """Change Network Paths settings.
+
+        Current version required (409). At most 100 ranges; acceptances last 1 to 730 days. approvedMeshRanges approves, per mesh plugin, the exact set of ranges it reports (private, shared or unique local space only, no wider than /8 or /32, at most 32); a changed set needs approval again. Audited as firewall.paths.settings with before and after.
+
+        ``PUT /api/firewall/paths/settings`` · requires administrator.
+        Body schema: ``FirewallPathSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/firewall/paths/settings", None, body)
+
+    def declare_service_s_intended_path(self, body: Any) -> Any:
+        """Declare a service's intended path.
+
+        Needs the Exposure Review right and write access to the Server; tag intents are for administrators. scope is service (server/proto/port), server or tag; targets are kept in lower case; intent is public, private, mesh or internal, with a note of at most 200 characters. Declaring public against an administrator's tag intent needs a note of at least 5 characters. At most 2000 intents. Audited.
+
+        ``POST /api/firewall/paths/intents`` · requires any role.
+        Body schema: ``FirewallPathIntent`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/paths/intents", None, body)
+
+    def remove_declared_intent(self, id: str) -> Any:
+        """Remove a declared intent.
+
+        Needs the Exposure Review right and write access to the Server (administrators for tag intents). Audited.
+
+        ``DELETE /api/firewall/paths/intents/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/firewall/paths/intents/{id}", {"id": id}), None, None)
+
+    def accept_or_reopen_network_paths_finding(self, id: str, body: Any) -> Any:
+        """Accept or reopen a Network Paths finding.
+
+        Needs the Exposure Review right and write access to the Server; findings without a Server are for administrators. status accepted (with a reason of 5 to 500 characters) or open; a resolved finding is not found (404). An acceptance lasts the days set and ends when what the finding shows changes. Audited.
+
+        ``POST /api/firewall/paths/findings/{id}`` · requires any role.
+        Body schema: ``FirewallPathReview`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/firewall/paths/findings/{id}", {"id": id}), None, body)
 
     def read_exposure_map(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the exposure map.
@@ -4957,6 +6327,71 @@ class Operations:
         """
         return self.call("PUT", "/api/detections/retention", None, body)
 
+    def list_behaviour_findings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List behaviour findings.
+
+        Findings of the behaviour detectors (beaconing, DNS, scanning, outbound volume, sign-ins) on the Servers the reader may read, busiest severity first, without evidence; each detector with its setting, noise level, source and state in the last pass (unknown, off, warming, no_data or on); the warm-up days. Filters: status open (default), closed, false_positive or all; detector; severity; server; limit up to 500. Exclusions and detector groups are shown to administrators only. lastRun is the last pass on any Core (running while one is under way). Timing- and volume-only findings are medium at most unless other evidence agrees (capped).
+
+        ``GET /api/detections/behaviour`` · requires any role.
+        """
+        return self.call("GET", "/api/detections/behaviour", query, None)
+
+    def read_behaviour_detector_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the behaviour detector settings.
+
+        Window, baseline days, alert severity, each detector on or off for every Server or for environment groups, and the exclusion list.
+
+        ``GET /api/detections/behaviour/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/detections/behaviour/settings", query, None)
+
+    def save_behaviour_detector_settings(self, body: Any) -> Any:
+        """Save the behaviour detector settings.
+
+        windowHours 1-168; baselineDays 7-90 (detectors that need a baseline wait for half of it, at least 3 days); alertSeverity low, medium, high or none; detectors by name with groups (environment group IDs); excludeNetworks (addresses or CIDR ranges), excludeDomains, excludeServers and excludeUsers, 1,000 values at most; ranges shorter than /8 (IPv4) or /16 (IPv6) and whole public suffixes need confirmBroad true; groups must exist; falsePositiveDays 1-365 (default 60). Administrators in their own right only, not through delegation. Current version required (409). The next pass runs at once. Audited (detections.behaviour.settings) with before and after.
+
+        ``PUT /api/detections/behaviour/settings`` · requires administrator.
+        Body schema: ``BehaviourSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/detections/behaviour/settings", None, body)
+
+    def read_behaviour_finding(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a behaviour finding.
+
+        The finding with its evidence (at most 20 rows), when the reader may read its Server. Past the full-address period addresses (subject, peer, summary and key) are cut to their network and the evidence is dropped.
+
+        ``GET /api/detections/behaviour/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/detections/behaviour/{id}", {"id": id}), query, None)
+
+    def export_behaviour_finding(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a behaviour finding.
+
+        format json (default: the finding with schema_version, the same layout as wmi security hunt --format json) or csv (one row per evidence row, with a schema_version column). Audited (detections.behaviour.export).
+
+        ``GET /api/detections/behaviour/{id}/export`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/detections/behaviour/{id}/export", {"id": id}), query, None)
+
+    def review_behaviour_finding(self, id: str, body: Any) -> Any:
+        """Review a behaviour finding.
+
+        Close it as reviewed or as a false positive, with an optional note (500 characters), or open it again. A false positive stays closed when it is seen again for falsePositiveDays, or until its severity rises; a reviewed finding seen again later opens again and alerts. Needs the Detection Rules right (detections.manage) or an administrator; resolves its alert. Audited (detections.behaviour.review).
+
+        ``POST /api/detections/behaviour/{id}/close`` · requires any role.
+        Body schema: ``BehaviourReview`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/detections/behaviour/{id}/close", {"id": id}), None, body)
+
+    def replay_server_s_flows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Replay a Server's flows.
+
+        Read-only: who a Server talked to over time, in slots of 1 minute to 6 hours, at most 25 peers a slot (busiest first) and 20,000 rows. server (required, a Server the reader may read), from and to (RFC 3339; default the last 6 hours, at most 7 days; over a day reads the hourly roll-up), peer (one address). 404 for a Server the reader may not read. Takes one of the person's hunt slots (429 when none is free) and stops after 20 seconds (504).
+
+        ``GET /api/hunt/flow-replay`` · requires any role.
+        """
+        return self.call("GET", "/api/hunt/flow-replay", query, None)
+
     def read_file_integrity_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the File Integrity overview.
 
@@ -5571,7 +7006,7 @@ class Operations:
     def ask_for_crowd_sec_change(self, id: str, body: Any) -> Any:
         """Ask for a CrowdSec change.
 
-        Reviewed changes on this Server: allowlist-add and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.
+        Reviewed changes on this Server: allowlist-add (needs a comment; a range of /16 or wider, /32 for IPv6, needs acknowledgeBroad) and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first; refused while items are held), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.
 
         ``POST /api/environments/{id}/crowdsec/changes`` · requires administrator.
         Body schema: ``CrowdSecChangeInput`` in the OpenAPI contract.
@@ -5582,12 +7017,125 @@ class Operations:
     def add_crowd_sec_bouncer(self, id: str, body: Any) -> Any:
         """Add a CrowdSec bouncer.
 
-        Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited.
+        Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited. With sharedValue (and a recent browser sign-in) the key is saved straight into that secret Shared Value instead and not returned (stored true), for a stack or deployment that binds it; an existing Shared Value is replaced only with replaceSharedValue (409 otherwise). If saving fails, the key is returned once with a note.
 
         ``POST /api/environments/{id}/crowdsec/bouncers`` · requires administrator.
         Body schema: ``CrowdSecBouncerInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/environments/{id}/crowdsec/bouncers", {"id": id}), None, body)
+
+    def register_crowd_sec_machine_again(self, id: str, body: Any) -> Any:
+        """Register a CrowdSec machine again.
+
+        Registers a machine with the Local API on this Server after a recent browser sign-in (API keys and AI clients are refused), for re-registering after the Local API lost its database. Returns its credentials file this once: WeManageIt keeps no copy, and it is never logged or audited. sharedValue and replaceSharedValue save it into a secret Shared Value instead, as for bouncers.
+
+        ``POST /api/environments/{id}/crowdsec/machines`` · requires administrator.
+        Body schema: ``CrowdSecBouncerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/machines", {"id": id}), None, body)
+
+    def read_server_s_crowd_sec_configuration(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's CrowdSec configuration.
+
+        Administrators in their own right in a browser session only: API keys, AI clients and roles raised through delegation are refused (403). Read live through the agent and not kept: the hub catalog with installed versions, updates and local changes, the managed configuration files with every secret masked (comments dropped, aliases resolved, addresses with credentials, paths or queries and connection strings masked whatever their key, notification files as keys only; credential files are never read out and their fingerprints are not returned), AppSec, what each bouncer can enforce, connectivity of the Local and online APIs, held items and health findings.
+
+        ``GET /api/environments/{id}/crowdsec/config`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/crowdsec/config", {"id": id}), query, None)
+
+    def make_crowd_sec_plan(self, id: str, body: Any) -> Any:
+        """Make a CrowdSec plan.
+
+        Works out a change without making it: kind hub (install, upgrade or remove up to 50 items, with what cscli adds or removes with them and their effect on detection), template (add or remove an acquisition file WeManageIt owns, acquis.d/wmi-<name>.yaml, or a notification, notifications/wmi-<name>.yaml of type http or slack, as a masked diff; a notification names the secret Shared Values holding its https webhook address and Authorization header, read only when the plan runs and never part of the plan) or restore (a backup compared with CrowdSec now; database also replaces the Local API database). The plan is bound to its hash, to CrowdSec's state and to where CrowdSec runs, and expires after the settings' plan hours (4 by default). Held items cannot be upgraded, directly or through a collection. A database restore lists the bouncers and machines that would come back with their old keys (returning); removeReturning removes them again right after the restore. Audited.
+
+        ``POST /api/environments/{id}/crowdsec/plans`` · requires administrator.
+        Body schema: ``CrowdSecPlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/plans", {"id": id}), None, body)
+
+    def read_crowd_sec_plan(self, id: str, plan: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a CrowdSec plan.
+
+        The plan as it was reviewed, with its state: open, expired, applied or stale, and the request applying it.
+
+        ``GET /api/environments/{id}/crowdsec/plans/{plan}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/crowdsec/plans/{plan}", {"id": id, "plan": plan}), query, None)
+
+    def apply_crowd_sec_plan(self, id: str, plan: str, body: Any) -> Any:
+        """Apply a CrowdSec plan.
+
+        Needs a recent browser sign-in (API keys and AI clients are refused), the plan's hash (409 when it is not the plan reviewed), the Server's name typed back, forceTainted when the plan overwrites local changes, and the Change Calendar (kinds crowdsec.hub.upgrade for plans that only upgrade, crowdsec.hub.change, crowdsec.config.change, crowdsec.restore). The plan's hash is worked out again from what is stored. Only one plan runs per Server; a plan waiting for approval holds that place until it expires, and a run Core lost holds it until the agent reports that no change runs. When the approval comes, the plan's expiry and the Change Calendar are checked again. CrowdSec's state is read again: when it changed, the plan is stale (409) and a new one is needed. Waits for a second administrator when the settings ask. On the Server a backup is taken, CrowdSec tests its configuration before reloading, and a failed test or health check puts everything back. Audited.
+
+        ``POST /api/environments/{id}/crowdsec/plans/{plan}/apply`` · requires administrator.
+        Body schema: ``CrowdSecPlanApply`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/plans/{plan}/apply", {"id": id, "plan": plan}), None, body)
+
+    def cancel_crowd_sec_plan(self, id: str, plan: str) -> Any:
+        """Cancel a CrowdSec plan.
+
+        Cancels a plan that is open, waiting for approval or queued: its requester or an administrator. A running plan cannot be cancelled (409). Audited.
+
+        ``POST /api/environments/{id}/crowdsec/plans/{plan}/cancel`` · requires .
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/plans/{plan}/cancel", {"id": id, "plan": plan}), None, None)
+
+    def hold_crowd_sec_hub_item(self, id: str, body: Any) -> Any:
+        """Hold a CrowdSec hub item.
+
+        Browser session only. hold true keeps an item out of upgrades made from WeManageIt and out of hub update alerts for the settings' hold days (30 by default), and renews a hold; false lets it go. Update Hub leaves out held items and the collections that include one. CrowdSec's own automatic upgrades are not affected. Audited.
+
+        ``PUT /api/environments/{id}/crowdsec/hub/holds`` · requires administrator.
+        Body schema: ``CrowdSecHoldInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/crowdsec/hub/holds", {"id": id}), None, body)
+
+    def list_crowd_sec_registrations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List CrowdSec registrations.
+
+        Bouncers and machines this Server's Local API had in the last 90 days, those it no longer has first, for registering them again after a loss.
+
+        ``GET /api/environments/{id}/crowdsec/registrations`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/crowdsec/registrations", {"id": id}), query, None)
+
+    def list_crowd_sec_backups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List CrowdSec backups.
+
+        Backups of this Server's CrowdSec, newest first: what each holds and why it was taken. Contents stay sealed in the vault, bound to the Server and the tenant; nothing in them is returned.
+
+        ``GET /api/environments/{id}/crowdsec/backups`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/crowdsec/backups", {"id": id}), query, None)
+
+    def back_up_server_s_crowd_sec(self, id: str) -> Any:
+        """Back up a Server's CrowdSec.
+
+        Reads the configuration, hub list, decisions, allowlists, registration names and, unless the settings leave it out, the Local API database through the agent and seals them at once; a PostgreSQL Local API database is dumped with pg_dump where the host has it. With a Backup Repository in the settings, the sealed backup is also copied there (external: copied, or failed with externalError). Past the setting's count, a backup with a copy keeps only that copy (external: only) up to External Keep, and only once the copy was read back and matches; others are removed. A daily check marks copies gone from the repository (external: missing) and alerts. Audited.
+
+        ``POST /api/environments/{id}/crowdsec/backups`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/backups", {"id": id}), None, None)
+
+    def list_backup_repositories_for_crowd_sec_copies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Backup Repositories for CrowdSec copies.
+
+        The S3 Backup Repositories copies of CrowdSec backups can go to: name, provider and bucket.
+
+        ``GET /api/crowdsec/backup-repositories`` · requires administrator.
+        """
+        return self.call("GET", "/api/crowdsec/backup-repositories", query, None)
+
+    def list_secret_shared_values_for_crowd_sec_notifications(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List secret Shared Values for CrowdSec notifications.
+
+        Names of the secret Shared Values an administrator may allow for notification templates (settings notifyValues); never their values.
+
+        ``GET /api/crowdsec/notify-values`` · requires administrator.
+        """
+        return self.call("GET", "/api/crowdsec/notify-values", query, None)
 
     def read_fleet_s_crowd_sec(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the fleet's CrowdSec.
@@ -5706,7 +7254,7 @@ class Operations:
     def read_crowd_sec_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the CrowdSec settings.
 
-        How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes and the recent sign-in for fleet requests.
+        How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes, the recent sign-in for fleet requests, whether a second administrator approves configuration plans, and the backup schedule, count and contents, and the S3 Backup Repository backups are copied to (backupRepository, checked against the repositories) with how many copies are kept past the count (externalKeep, 1–1000).
 
         ``GET /api/crowdsec/settings`` · requires administrator.
         """
@@ -14393,7 +15941,7 @@ class Operations:
     def change_work_settings(self, body: Any) -> Any:
         """Change the Work settings.
 
-        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5). Current version required. Audited.
+        Administrators. createRole is the least role that creates projects; maxAttachmentMb 1 to 100; attachmentTypes are file extensions (pages, scripts and programs are never allowed); maxLevel is the highest issue type level (1 to 5); absenceVisibility is team (the person, administrators and people sharing a team see absence dates; the default) or everyone; importKeepDays (1 to 365, 14 by default) is how long imports keep their source data; panelPlugins are the plugin IDs granted a panel on Work issues (at most 50); aiInternalComments lets cloud AI models read internal comments in AI helpers (off by default: only local models see them). Current version required. Audited. pluginGrants names the plugins granted each other Work extension (fieldTypes, cardBadges, gadgets, requestForms), at most 50 each.
 
         ``PUT /api/work/settings`` · requires any role.
         Body schema: ``WorkSettingsInput`` in the OpenAPI contract.
@@ -14650,7 +16198,7 @@ class Operations:
     def add_custom_field(self, body: Any) -> Any:
         """Add a custom field.
 
-        Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited.
+        Administrators. type is text, longtext, number, date, datetime, select, multiselect, cascading, user, group, label, checkbox, url, version, asset, alert, runbook, money or duration and never changes. projectIds and typeIds are its context (empty: all). required fields need a value when an issue they apply to is created; default fills them. viewAccess browse or administer; editAccess edit or administer. Audited. Type plugin names a plugin field type in pluginType (plugin/type): values are text up to 255 characters, checked by the plugin when set by a person where it is granted field types and the project shows plugin extensions; no default.
 
         ``POST /api/work/fields`` · requires any role.
         Body schema: ``WorkFieldInput`` in the OpenAPI contract.
@@ -14727,7 +16275,7 @@ class Operations:
     def change_issue_s_status(self, issue: str, body: Any) -> Any:
         """Change an issue's status.
 
-        Transition permission. A status in the done category sets the resolution (done unless given); leaving it clears it. revision must be current. Audited.
+        Transition permission. transition is a transition's ID (GET .../transitions), or statusId picks the first usable transition to that status. Conditions decide who may use it; validators (required fields, linked and child issues, change freezes) must pass; actions run with the caller's rights; webhooks and Flows run shortly after, from a queue. A transition with an approval checks linked and child issues, then answers 202 with the pending change (WorkPending); it happens when someone approves it, as the caller is then, and only if the issue, its workflow version and the transition are unchanged. One change waits per issue (409 for another). A done status sets the resolution (done unless given); leaving it clears it. fields sets custom fields with it, comment adds an internal comment. 409 when the transition is not available or the issue changed.
 
         ``POST /api/work/issues/{issue}/transition`` · requires any role.
         Body schema: ``WorkTransitionInput`` in the OpenAPI contract.
@@ -14783,7 +16331,7 @@ class Operations:
     def edit_comment_2(self, id: str, body: Any) -> Any:
         """Edit a comment.
 
-        The author with comment permission, or a project administrator. Audited.
+        The author with comment permission, or a project administrator. An internal note on a request never becomes public by an edit (409): post a new public reply instead. Audited.
 
         ``PUT /api/work/comments/{id}`` · requires any role.
         Body schema: ``WorkCommentInput`` in the OpenAPI contract.
@@ -14984,6 +16532,1455 @@ class Operations:
         ``GET /api/work/issues/{issue}/infrastructure`` · requires any role.
         """
         return self.call("GET", self._path("/api/work/issues/{issue}/infrastructure", {"issue": issue}), query, None)
+
+    def list_issue_s_transitions(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's transitions.
+
+        Browse permission. The transitions the caller may use from the issue's status now (conditions applied), each with the fields a validator still needs (missing: system fields by name, custom fields as cf:<id>, and unavailable for a custom field the caller may not see), and the status changes waiting for an approval. A change whose approval expired or was withdrawn is closed first.
+
+        ``GET /api/work/issues/{issue}/transitions`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/transitions", {"issue": issue}), query, None)
+
+    def withdraw_waiting_status_change(self, id: str) -> Any:
+        """Withdraw a waiting status change.
+
+        The person who asked or a project administrator. Closes its approval.
+
+        ``POST /api/work/pending/{id}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/pending/{id}/cancel", {"id": id}), None, None)
+
+    def list_workflows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List workflows.
+
+        Administrators get every workflow with its published version, draft and use; others get the names and statuses of workflows not archived, for choosing a project's workflows.
+
+        ``GET /api/work/workflows`` · requires any role.
+        """
+        return self.call("GET", "/api/work/workflows", query, None)
+
+    def create_workflow(self, body: Any) -> Any:
+        """Create a workflow.
+
+        Administrators. copyFrom (a workflow ID) starts the draft from its published version; without it the draft has a to do, an in progress and a done status.
+
+        ``POST /api/work/workflows`` · requires administrator.
+        Body schema: ``WorkWorkflowInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/workflows", None, body)
+
+    def read_workflow(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a workflow.
+
+        Administrators. With its versions, the projects and issues using it, and the number of issues in each status.
+
+        ``GET /api/work/workflows/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/work/workflows/{id}", {"id": id}), query, None)
+
+    def change_workflow_s_name_or_archive_it(self, id: str, body: Any) -> Any:
+        """Change a workflow's name or archive it.
+
+        Administrators. version required, 409 when it changed. A workflow projects use is not archived.
+
+        ``PUT /api/work/workflows/{id}`` · requires administrator.
+        Body schema: ``WorkWorkflowInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/workflows/{id}", {"id": id}), None, body)
+
+    def save_workflow_s_draft(self, id: str, body: Any) -> Any:
+        """Save a workflow's draft.
+
+        Administrators. The definition: statuses, the first status (initial), and transitions (from statuses or global, to a status, conditions, validators, actions, approval). Checked against statuses, issue types, link types and fields; webhooks must be https. version required.
+
+        ``PUT /api/work/workflows/{id}/draft`` · requires administrator.
+        Body schema: ``WorkDraftInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/workflows/{id}/draft", {"id": id}), None, body)
+
+    def discard_workflow_s_draft(self, id: str) -> Any:
+        """Discard a workflow's draft.
+
+        Administrators. Only for a workflow already published.
+
+        ``POST /api/work/workflows/{id}/discard`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/work/workflows/{id}/discard", {"id": id}), None, None)
+
+    def publish_workflow_s_draft(self, id: str, body: Any) -> Any:
+        """Publish a workflow's draft.
+
+        Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history.
+
+        ``POST /api/work/workflows/{id}/publish`` · requires administrator.
+        Body schema: ``WorkPublishInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/workflows/{id}/publish", {"id": id}), None, body)
+
+    def simulate_path_through_workflow(self, id: str, body: Any) -> Any:
+        """Simulate a path through a workflow.
+
+        Administrators. path is 2 to 50 status IDs; each step says which transition leads there and what it checks. draft true walks the draft.
+
+        ``POST /api/work/workflows/{id}/simulate`` · requires administrator.
+        Body schema: ``WorkSimulateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/workflows/{id}/simulate", {"id": id}), None, body)
+
+    def export_workflow_as_y_a_m_l(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a workflow as YAML.
+
+        Administrators. Statuses, issue types and link types by name, so the file moves between organisations and instances. Webhook addresses and Flows are left out. draft=true exports the draft.
+
+        ``GET /api/work/workflows/{id}/yaml`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/work/workflows/{id}/yaml", {"id": id}), query, None)
+
+    def import_workflow_from_y_a_m_l(self, body: Any) -> Any:
+        """Import a workflow from YAML.
+
+        Administrators. A file from the YAML export (at most 1 MB; unknown keys refused) becomes a new workflow's draft, to review and publish; a workflow of the same name is refused (409). Names must match this organisation's statuses, issue types and link types. Webhook and Flow actions without their target are left out and listed in notes. check=true checks and writes nothing (200). Audited as creating and saving a workflow.
+
+        ``POST /api/work/workflows/import`` · requires administrator.
+        Body schema: ``WorkConfigYAML`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/workflows/import", None, body)
+
+    def export_project_s_configuration_as_y_a_m_l(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a project's configuration as YAML.
+
+        Project administrators. Its key, name, description, template, category, issue types, components and the workflow of each issue type, with those workflows included. People, rights, boards, issues and versions are not part of it.
+
+        ``GET /api/work/projects/{project}/config`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/config", {"project": project}), query, None)
+
+    def make_project_from_y_a_m_l(self, body: Any) -> Any:
+        """Make a project from YAML.
+
+        People who may create projects. key and name override the file's. Published workflows of the same name are used; the file's other workflows are made and published for the project, which needs an administrator (403). Each step goes through the same checks and audit as the screens; what could not be made is listed in notes. check=true checks and writes nothing (200).
+
+        ``POST /api/work/projects/import`` · requires any role.
+        Body schema: ``WorkConfigYAML`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/projects/import", None, body)
+
+    def draw_plugin_s_issue_panel(self, issue: str, plugin: str, body: Any) -> Any:
+        """Draw a plugin's issue panel.
+
+        Browse permission on the issue. Runs the plugin's workIssuePanel read handler (plugin API 13) for the caller with the issue's key, project, type, status, labels and summary, never its description, comments or fields; 404 when the plugin adds none; 403 unless an administrator granted the plugin a panel in Work Settings and the project shows plugin panels. Limited per person and plugin.
+
+        ``POST /api/work/issues/{issue}/plugin-panels/{plugin}`` · requires any role.
+        Body schema: ``WorkIssuePanelInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/plugin-panels/{plugin}", {"issue": issue, "plugin": plugin}), None, body)
+
+    def run_a_i_helper_on_issue(self, issue: str, body: Any) -> Any:
+        """Run an AI helper on an issue.
+
+        Browse permission on the issue; helper is summary or explain (AI explain capability), suggest (edit permission and the propose capability) or reply (comment permission and propose). The AI assistant's permissions, provider policy, redaction and budgets apply; 403 when AI is not allowed here, 502 when the provider fails. Internal comments are sent only to local models unless Work Settings allow cloud models. Nothing is changed: suggest returns an assignee and component for the person to apply, reply a draft. Limited per person. Audited as work.ai.<helper>.
+
+        ``POST /api/work/issues/{issue}/ai`` · requires any role.
+        Body schema: ``WorkAIHelperInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/ai", {"issue": issue}), None, body)
+
+    def list_possible_duplicates_of_issue(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List possible duplicates of an issue.
+
+        Browse permission on the issue. Up to 10 open issues in projects the caller may browse whose text is close to the issue's summary, by full-text rank; no AI model is used.
+
+        ``GET /api/work/issues/{issue}/duplicates`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/duplicates", {"issue": issue}), query, None)
+
+    def list_a_i_helpers_allowed_on_issue(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the AI helpers allowed on an issue.
+
+        Browse permission on the issue. The helpers the caller may run there (summary, suggest, reply, explain): their issue rights and the AI permission engine both allow them. No model is called; empty when AI is off or inside tenants.
+
+        ``GET /api/work/issues/{issue}/ai`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/ai", {"issue": issue}), query, None)
+
+    def say_whether_conversation_may_become_issue_draft(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Say whether a conversation may become an issue draft.
+
+        Browse permission on project (a key or ID). helpers holds thread when the caller may create issues there and the AI permission engine allows proposals.
+
+        ``GET /api/work/ai/thread`` · requires any role.
+        """
+        return self.call("GET", "/api/work/ai/thread", query, None)
+
+    def turn_conversation_into_issue_draft(self, body: Any) -> Any:
+        """Turn a conversation into an issue draft.
+
+        Create permission in the project. Sends the pasted conversation (at most 20,000 characters) to the AI assistant's provider under its permissions, redaction and budgets, and returns a summary and description to review; nothing is created. Limited per person. Audited as work.ai.thread.
+
+        ``POST /api/work/ai/thread`` · requires any role.
+        Body schema: ``WorkAIThreadInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/ai/thread", None, body)
+
+    def list_issue_s_plugin_panels(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's plugin panels.
+
+        Browse permission on the issue. The plugins granted a panel, or none when the project does not show plugin panels.
+
+        ``GET /api/work/issues/{issue}/plugin-panels`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/plugin-panels", {"issue": issue}), query, None)
+
+    def read_plugin_badges_for_board_cards(self, project: str, body: Any) -> Any:
+        """Read plugin badges for board cards.
+
+        Browse permission. keys are up to 200 issue keys of the project. Each plugin granted card badges (plugin API 16) is asked, for the caller, with each card's key, type, status, labels and summary only; badges are short plain text with a tone of neutral, info, success, warning or danger. None when the project does not show plugin extensions. Plugins are asked at once, within 10 seconds in all. Limited per person and plugin; problems names plugins that failed or ran out of time.
+
+        ``POST /api/work/projects/{project}/card-badges`` · requires any role.
+        Body schema: ``WorkCardBadgesInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/card-badges", {"project": project}), None, body)
+
+    def draw_plugin_gadget(self, id: str, gadget: str) -> Any:
+        """Draw a plugin gadget.
+
+        Anyone who may see the dashboard and browse the gadget's project. Runs the plugin's gadget read handler (plugin API 16) for the caller with the project key only. 409 unless an administrator granted the plugin gadgets and the project shows plugin extensions. Limited per person and plugin.
+
+        ``POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/dashboards/{id}/gadgets/{gadget}/plugin", {"id": id, "gadget": gadget}), None, None)
+
+    def upload_desk_s_portal_logo(self, project: str, body: Any) -> Any:
+        """Upload a desk's portal logo.
+
+        Project administrators. data is a base64 PNG or JPEG of at most 200 KB, 16 to 1024 pixels a side; it is stored re-encoded as PNG. Audited.
+
+        ``PUT /api/work/projects/{project}/desk/logo`` · requires any role.
+        Body schema: ``WorkDeskLogo`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/desk/logo", {"project": project}), None, body)
+
+    def remove_desk_s_portal_logo(self, project: str) -> Any:
+        """Remove a desk's portal logo.
+
+        Project administrators. Audited.
+
+        ``POST /api/work/projects/{project}/desk/logo/clear`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/desk/logo/clear", {"project": project}), None, None)
+
+    def read_project_s_chat_connector(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's chat connector.
+
+        Administrators. The chat Alerter the project's issue events post to, and which events.
+
+        ``GET /api/work/projects/{project}/chat`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/chat", {"project": project}), query, None)
+
+    def set_project_s_chat_connector(self, project: str, body: Any) -> Any:
+        """Set a project's chat connector.
+
+        Administrators. alerterId is an enabled chat Alerter (empty for none); events are created, transitioned, resolved, commented, updated and sla_breached. Posts carry the key, summary, status and who acted, with a link, never descriptions or comments; text people wrote is posted as plain text, addresses removed; at most 60 a minute a project. Audited.
+
+        ``PUT /api/work/projects/{project}/chat`` · requires any role.
+        Body schema: ``WorkChat`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/chat", {"project": project}), None, body)
+
+    def read_project_s_plugin_panel_switch(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's plugin panel switch.
+
+        Project administrators. mode is default (on when everyone signed in may browse the project, off for restricted projects), on or off; effective is what applies.
+
+        ``GET /api/work/projects/{project}/plugin-panels`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/plugin-panels", {"project": project}), query, None)
+
+    def set_project_s_plugin_panel_switch(self, project: str, body: Any) -> Any:
+        """Set a project's plugin panel switch.
+
+        Project administrators. mode is default, on or off. Audited.
+
+        ``PUT /api/work/projects/{project}/plugin-panels`` · requires any role.
+        Body schema: ``WorkPluginPanels`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/plugin-panels", {"project": project}), None, body)
+
+    def export_workflow_as_markdown(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a workflow as Markdown.
+
+        Administrators. text/markdown with its statuses and transitions, for docs. draft=true exports the draft. Webhook addresses show their host only.
+
+        ``GET /api/work/workflows/{id}/export`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/work/workflows/{id}/export", {"id": id}), query, None)
+
+    def read_project_s_workflows(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's workflows.
+
+        Browse permission. default, and the issue types with their own workflow.
+
+        ``GET /api/work/projects/{project}/workflows`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/workflows", {"project": project}), query, None)
+
+    def choose_project_s_workflows(self, project: str, body: Any) -> Any:
+        """Choose a project's workflows.
+
+        Project administrators. Published workflows only. The project's issues move onto them; an issue whose status a new workflow lacks goes to its first status.
+
+        ``PUT /api/work/projects/{project}/workflows`` · requires any role.
+        Body schema: ``WorkProjectWorkflows`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/workflows", {"project": project}), None, body)
+
+    def list_boards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List boards.
+
+        The boards of projects the caller may browse. project filters by key or ID; archived=true includes archived boards.
+
+        ``GET /api/work/boards`` · requires any role.
+        """
+        return self.call("GET", "/api/work/boards", query, None)
+
+    def create_board(self, body: Any) -> Any:
+        """Create a board.
+
+        Project administrators. kind is kanban or scrum. config is optional: columns default to the project's workflow statuses, in to do, in progress and done order.
+
+        ``POST /api/work/boards`` · requires any role.
+        Body schema: ``WorkBoardInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/boards", None, body)
+
+    def read_board(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board.
+
+        Browse permission on its project. canEdit and canPlan say whether the caller changes it and plans its sprints.
+
+        ``GET /api/work/boards/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}", {"id": id}), query, None)
+
+    def change_board(self, id: str, body: Any) -> Any:
+        """Change a board.
+
+        Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.
+
+        ``PUT /api/work/boards/{id}`` · requires any role.
+        Body schema: ``WorkBoardInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/boards/{id}", {"id": id}), None, body)
+
+    def read_board_s_cards(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board's cards.
+
+        Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint; a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
+
+        ``GET /api/work/boards/{id}/cards`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/cards", {"id": id}), query, None)
+
+    def move_card(self, id: str, body: Any) -> Any:
+        """Move a card.
+
+        Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+
+        ``POST /api/work/boards/{id}/move`` · requires any role.
+        Body schema: ``WorkMoveInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/boards/{id}/move", {"id": id}), None, body)
+
+    def list_board_s_sprints(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a board's sprints.
+
+        Browse permission. Active first, then future, then closed, with issue counts and estimate totals. state filters (future, active or closed).
+
+        ``GET /api/work/boards/{id}/sprints`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/sprints", {"id": id}), query, None)
+
+    def create_sprint(self, id: str, body: Any) -> Any:
+        """Create a sprint.
+
+        Manage Sprints permission (or project administrators), scrum boards only.
+
+        ``POST /api/work/boards/{id}/sprints`` · requires any role.
+        Body schema: ``WorkSprintInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/boards/{id}/sprints", {"id": id}), None, body)
+
+    def read_board_s_backlog(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board's backlog.
+
+        Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics with progress. epic and q filter.
+
+        ``GET /api/work/boards/{id}/backlog`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/backlog", {"id": id}), query, None)
+
+    def read_board_report(self, id: str, kind: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a board report.
+
+        Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).
+
+        ``GET /api/work/boards/{id}/reports/{kind}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/boards/{id}/reports/{kind}", {"id": id, "kind": kind}), query, None)
+
+    def read_sprint(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a sprint.
+
+        Browse permission. An active sprint comes with its report so far.
+
+        ``GET /api/work/sprints/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/sprints/{id}", {"id": id}), query, None)
+
+    def change_sprint(self, id: str, body: Any) -> Any:
+        """Change a sprint.
+
+        Manage Sprints permission. Name, goal, dates and capacity. version required, 409 when it changed.
+
+        ``PUT /api/work/sprints/{id}`` · requires any role.
+        Body schema: ``WorkSprintInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/sprints/{id}", {"id": id}), None, body)
+
+    def start_sprint(self, id: str, body: Any) -> Any:
+        """Start a sprint.
+
+        Manage Sprints permission. One active sprint per board. Dates default to today and two weeks; what it holds then is its commitment.
+
+        ``POST /api/work/sprints/{id}/start`` · requires any role.
+        Body schema: ``WorkSprintInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/sprints/{id}/start", {"id": id}), None, body)
+
+    def complete_sprint(self, id: str, body: Any) -> Any:
+        """Complete a sprint.
+
+        Manage Sprints permission. Issues not done go to the backlog, a new sprint (new) or a future sprint (its ID). The sprint keeps its report.
+
+        ``POST /api/work/sprints/{id}/complete`` · requires any role.
+        Body schema: ``WorkSprintComplete`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/sprints/{id}/complete", {"id": id}), None, body)
+
+    def add_issues_to_sprint_or_take_them_out(self, id: str, body: Any) -> Any:
+        """Add issues to a sprint or take them out.
+
+        Edit Issues for future sprints; Manage Sprints for adding to or taking out of an active sprint, where each change counts as scope change in its report. remove names only issues in this sprint (409 otherwise). Issues are named by key or ID. At most 500 issues at once.
+
+        ``POST /api/work/sprints/{id}/issues`` · requires any role.
+        Body schema: ``WorkSprintIssues`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/sprints/{id}/issues", {"id": id}), None, body)
+
+    def write_sprint_retrospective(self, id: str, body: Any) -> Any:
+        """Write a sprint retrospective.
+
+        Add Comments or Manage Sprints permission. Plain text, up to 20,000 characters each. version required.
+
+        ``PUT /api/work/sprints/{id}/retro`` · requires any role.
+        Body schema: ``WorkRetroInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/sprints/{id}/retro", {"id": id}), None, body)
+
+    def rank_issue(self, issue: str, body: Any) -> Any:
+        """Rank an issue.
+
+        Edit Issues. Moves the issue just before or just after another issue of its project (key or ID). 409 when ranking there is busy for a moment.
+
+        ``POST /api/work/issues/{issue}/rank`` · requires any role.
+        Body schema: ``WorkRankInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/rank", {"issue": issue}), None, body)
+
+    def search_issues_with_w_q_l(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search issues with WQL.
+
+        wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.
+
+        ``GET /api/work/search`` · requires any role.
+        """
+        return self.call("GET", "/api/work/search", query, None)
+
+    def search_issues_with_w_q_l_body(self, body: Any) -> Any:
+        """Search issues with WQL (body).
+
+        As GET, for long queries.
+
+        ``POST /api/work/search`` · requires any role.
+        Body schema: ``WorkSearchInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/search", None, body)
+
+    def export_search(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a search.
+
+        format csv or json, wql. At most 10,000 issues, audited. Cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).
+
+        ``GET /api/work/search/export`` · requires any role.
+        """
+        return self.call("GET", "/api/work/search/export", query, None)
+
+    def suggest_what_comes_next_in_query(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Suggest what comes next in a query.
+
+        q (the query) and pos (the cursor's byte offset). kind is field, operator, value, keyword or order; items replace from to to. Values are only those the caller may see.
+
+        ``GET /api/work/wql/suggest`` · requires any role.
+        """
+        return self.call("GET", "/api/work/wql/suggest", query, None)
+
+    def find_issues_for_ctrl_k(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find issues for Ctrl+K.
+
+        q (a key or words, two characters or more). At most 8 issues the caller may browse.
+
+        ``GET /api/work/quick`` · requires any role.
+        """
+        return self.call("GET", "/api/work/quick", query, None)
+
+    def change_issues_in_bulk(self, body: Any) -> Any:
+        """Change issues in bulk.
+
+        keys, or wql (its results). Priority, assignee and labels. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).
+
+        ``POST /api/work/bulk`` · requires any role.
+        Body schema: ``WorkBulkInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/bulk", None, body)
+
+    def read_project_s_notification_rules(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's notification rules.
+
+        Browse permission. Which events (created, commented, transitioned, resolved, updated) reach which people (assignee, reporter, watchers, lead), the defaults, whether the caller muted the project, and whether they may change the rules. Assignment and mentions always reach the person named; nobody hears of their own change; each notice goes through the person's own Notifications preferences as work.issue.<event>.
+
+        ``GET /api/work/projects/{project}/notifications`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/notifications", {"project": project}), query, None)
+
+    def change_project_s_notification_rules(self, project: str, body: Any) -> Any:
+        """Change a project's notification rules.
+
+        Project administrators. rules maps each event to the roles it reaches; events left out keep their defaults. Audited as work.project.notifications.
+
+        ``PUT /api/work/projects/{project}/notifications`` · requires any role.
+        Body schema: ``WorkNotifyRulesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/notifications", {"project": project}), None, body)
+
+    def read_project_s_alert_intake(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's alert intake.
+
+        Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
+
+        ``GET /api/work/projects/{project}/alert-intake`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/alert-intake", {"project": project}), query, None)
+
+    def change_project_s_alert_intake(self, project: str, body: Any) -> Any:
+        """Change a project's alert intake.
+
+        Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts and recovery runs they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
+
+        ``PUT /api/work/projects/{project}/alert-intake`` · requires any role.
+        Body schema: ``WorkAlertIntake`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/alert-intake", {"project": project}), None, body)
+
+    def list_project_s_webhooks(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a project's webhooks.
+
+        Project administrators. gitlab (GitLab events link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.
+
+        ``GET /api/work/projects/{project}/hooks`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/hooks", {"project": project}), query, None)
+
+    def add_webhook(self, project: str, body: Any) -> Any:
+        """Add a webhook.
+
+        Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
+
+        ``POST /api/work/projects/{project}/hooks`` · requires any role.
+        Body schema: ``WorkHookInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/hooks", {"project": project}), None, body)
+
+    def change_webhook(self, project: str, id: str, body: Any) -> Any:
+        """Change a webhook.
+
+        Project administrators. rotate makes a new secret, answered once. Audited.
+
+        ``PUT /api/work/projects/{project}/hooks/{id}`` · requires any role.
+        Body schema: ``WorkHookInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/hooks/{id}", {"project": project, "id": id}), None, body)
+
+    def remove_webhook(self, project: str, id: str) -> Any:
+        """Remove a webhook.
+
+        Project administrators. Audited as work.hook.delete.
+
+        ``DELETE /api/work/projects/{project}/hooks/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/projects/{project}/hooks/{id}", {"project": project, "id": id}), None, None)
+
+    def read_project_s_email_in(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's email in.
+
+        Project administrators. Whether mail is taken, the allowed senders (addresses or @domains), the authserv-ids whose Authentication-Results are trusted, whether mail without DKIM or DMARC is taken, and the issue type.
+
+        ``GET /api/work/projects/{project}/email-in`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/email-in", {"project": project}), query, None)
+
+    def change_project_s_email_in(self, project: str, body: Any) -> Any:
+        """Change a project's email in.
+
+        Project administrators. Turning it on needs at least one sender, an issue type and a trusted authserv-id unless allowUnauthenticated, which only instance administrators turn on. Audited as work.project.email.
+
+        ``PUT /api/work/projects/{project}/email-in`` · requires any role.
+        Body schema: ``WorkEmailIn`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/email-in", {"project": project}), None, body)
+
+    def take_email_into_project(self, project: str, body: Any) -> Any:
+        """Take an email into a project.
+
+        Project administrators; the Work Issue Flow node sends messages from an Email trigger. Acts as the caller; the sender is recorded as text, never as a person. Automatic, list and spam mail is skipped, senders must be allowed and DKIM or DMARC must pass for their domain in a trusted Authentication-Results unless turned off, 10 a minute per sender and 30 per project. A subject naming an issue ([OPS-12]) or a reply to its thread comments when the sender first wrote it, reported it or watches it; otherwise an issue is created. Quoted text is cut.
+
+        ``POST /api/work/projects/{project}/email`` · requires any role.
+        Body schema: ``WorkEmailMessage`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/email", {"project": project}), None, body)
+
+    def read_project_s_service_desk(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's service desk.
+
+        Browse permission. Whether the desk is on, its portal name and introduction, whether every customer account may use it, the public Docs space of its knowledge base and whether customers rate resolved requests.
+
+        ``GET /api/work/projects/{project}/desk`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/desk", {"project": project}), query, None)
+
+    def change_project_s_service_desk(self, project: str, body: Any) -> Any:
+        """Change a project's service desk.
+
+        Project administrators. knowledgeSpace must be a public Docs space: everything in it is shown to customers. customerQuotaMb (default 200, at most 102400) and deskQuotaMb (default 10240, at most 1048576) cap the files customers upload; requestsPerMinute (default 30, at most 10000) caps new requests on the desk from all customers; hideAgentNames shows staff replies as from Support. Zero takes the default. Audited as work.desk.update. onCallSchedule assigns new portal requests to whoever is on call on that schedule, when they may browse the project (otherwise they wait unassigned); a new one must exist and the caller must be staff; onCallNow is shown to project administrators only; accent is default, calm, warm or plain; footer is plain text up to 300 characters.
+
+        ``PUT /api/work/projects/{project}/desk`` · requires any role.
+        Body schema: ``WorkDesk`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/desk", {"project": project}), None, body)
+
+    def list_who_may_use_desk(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List who may use a desk.
+
+        Project administrators. People and organisations who may use the portal for this desk, besides those who may browse the project.
+
+        ``GET /api/work/projects/{project}/desk-access`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/desk-access", {"project": project}), query, None)
+
+    def set_who_may_use_desk(self, project: str, body: Any) -> Any:
+        """Set who may use a desk.
+
+        Project administrators. Replaces the list (kind user or org, principalId); at most 2000. Audited as work.desk.access.
+
+        ``PUT /api/work/projects/{project}/desk-access`` · requires any role.
+        Body schema: ``WorkDeskAccessList`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/desk-access", {"project": project}), None, body)
+
+    def list_desk_s_request_types(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a desk's request types.
+
+        Browse permission. Hidden ones too; the portal shows only the others.
+
+        ``GET /api/work/projects/{project}/request-types`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/request-types", {"project": project}), query, None)
+
+    def add_request_type(self, project: str, body: Any) -> Any:
+        """Add a request type.
+
+        Project administrators. typeId is one of the project's issue types. fields are custom fields of type text, longtext, url, number, date, select, multiselect or checkbox that apply to it, each with a label, help, required, hidden (takes its default) and showWhen (a field above it and the value that shows it). At most 100 a desk and 30 fields. Audited. pluginForm names a plugin request form (plugin/form) granted request forms in a project that shows plugin extensions; the portal adds its fields and the plugin checks the answers, which are added to the description as text.
+
+        ``POST /api/work/projects/{project}/request-types`` · requires any role.
+        Body schema: ``WorkRequestType`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/request-types", {"project": project}), None, body)
+
+    def change_request_type(self, project: str, id: str, body: Any) -> Any:
+        """Change a request type.
+
+        Project administrators. Audited.
+
+        ``PUT /api/work/projects/{project}/request-types/{id}`` · requires any role.
+        Body schema: ``WorkRequestType`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/request-types/{id}", {"project": project, "id": id}), None, body)
+
+    def remove_request_type(self, project: str, id: str) -> Any:
+        """Remove a request type.
+
+        Project administrators. 409 while requests use it: hide it instead. Audited.
+
+        ``DELETE /api/work/projects/{project}/request-types/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/projects/{project}/request-types/{id}", {"project": project, "id": id}), None, None)
+
+    def list_desk_s_queues(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a desk's queues.
+
+        Browse permission. Each queue is a WQL filter within the project; run it with Search, as the agent.
+
+        ``GET /api/work/projects/{project}/queues`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/queues", {"project": project}), query, None)
+
+    def add_queue(self, project: str, body: Any) -> Any:
+        """Add a queue.
+
+        Project administrators. wql must compile; columns from key, summary, status, priority, assignee, reporter, created, updated and sla. At most 100. Audited.
+
+        ``POST /api/work/projects/{project}/queues`` · requires any role.
+        Body schema: ``WorkQueue`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/queues", {"project": project}), None, body)
+
+    def change_queue(self, project: str, id: str, body: Any) -> Any:
+        """Change a queue.
+
+        Project administrators. Audited.
+
+        ``PUT /api/work/projects/{project}/queues/{id}`` · requires any role.
+        Body schema: ``WorkQueue`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/queues/{id}", {"project": project, "id": id}), None, body)
+
+    def remove_queue(self, project: str, id: str) -> Any:
+        """Remove a queue.
+
+        Project administrators. Audited.
+
+        ``DELETE /api/work/projects/{project}/queues/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/projects/{project}/queues/{id}", {"project": project, "id": id}), None, None)
+
+    def list_desk_s_s_l_as(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a desk's SLAs.
+
+        Browse permission.
+
+        ``GET /api/work/projects/{project}/slas`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/slas", {"project": project}), query, None)
+
+    def add_s_l_a(self, project: str, body: Any) -> Any:
+        """Add an SLA.
+
+        Project administrators. metric first_response (an agent's first public comment) or resolution; targetMinutes; warnPercent (default 75); match by request types and priorities (empty is all); a calendar for business time (none counts all time); pauseStatusIds stop the clock. At most 50. Audited.
+
+        ``POST /api/work/projects/{project}/slas`` · requires any role.
+        Body schema: ``WorkSLA`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/slas", {"project": project}), None, body)
+
+    def change_s_l_a(self, project: str, id: str, body: Any) -> Any:
+        """Change an SLA.
+
+        Project administrators. Running timers keep the time they counted. Audited.
+
+        ``PUT /api/work/projects/{project}/slas/{id}`` · requires any role.
+        Body schema: ``WorkSLA`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/slas/{id}", {"project": project, "id": id}), None, body)
+
+    def remove_s_l_a(self, project: str, id: str) -> Any:
+        """Remove an SLA.
+
+        Project administrators. Its timers go with it. Audited.
+
+        ``DELETE /api/work/projects/{project}/slas/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/projects/{project}/slas/{id}", {"project": project, "id": id}), None, None)
+
+    def read_s_l_a_states_of_issues(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read SLA states of issues.
+
+        Browse permission. issues is a comma-separated list of up to 200 keys of the project; the answer maps each key to its goals: running, paused, met or breached, with elapsed and remaining minutes.
+
+        ``GET /api/work/projects/{project}/sla-status`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/sla-status", {"project": project}), query, None)
+
+    def report_desk_s_s_l_as(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Report a desk's SLAs.
+
+        Browse permission. For requests raised in the last days (1 to 366, default 30): each goal's total, met, breached and open, and satisfaction ratings.
+
+        ``GET /api/work/projects/{project}/sla-report`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/sla-report", {"project": project}), query, None)
+
+    def read_knowledge_base_feedback(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read knowledge base feedback.
+
+        Browse permission. How many customers found each article helpful or not, at most 50.
+
+        ``GET /api/work/projects/{project}/kb-feedback`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/kb-feedback", {"project": project}), query, None)
+
+    def read_issue_s_s_l_as(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an issue's SLAs.
+
+        Browse permission.
+
+        ``GET /api/work/issues/{issue}/sla`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/sla", {"issue": issue}), query, None)
+
+    def read_request_s_customer(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a request's customer.
+
+        Browse permission. Who raised it, whether they are a customer account, their organisation and their other requests in the desk. The email address is masked unless the caller administers the project.
+
+        ``GET /api/work/issues/{issue}/customer`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/customer", {"issue": issue}), query, None)
+
+    def draft_article_from_request(self, issue: str) -> Any:
+        """Draft an article from a request.
+
+        Edit permission, a resolved request and a desk with a knowledge base. Saves a draft in the knowledge base space through Docs, as the caller (who must be able to add pages there), from the summary, the description and the public comments, never internal ones. Drafts wait under the space page Article Drafts From Requests, which a deny for everyone keeps from customers, public readers and exports until a space administrator moves a reviewed draft out to publish it.
+
+        ``POST /api/work/issues/{issue}/article`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/article", {"issue": issue}), None, None)
+
+    def show_file_on_portal(self, id: str, body: Any) -> Any:
+        """Show a file on the portal.
+
+        Edit permission. portal shows the file to the request's customers, or stops. Audited as work.attachment.portal.
+
+        ``PUT /api/work/attachments/{id}/portal`` · requires any role.
+        Body schema: ``WorkPortalFileInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/attachments/{id}/portal", {"id": id}), None, body)
+
+    def list_s_l_a_calendars(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List SLA calendars.
+
+        Staff (not customers). Working hours per weekday in a time zone, and holidays.
+
+        ``GET /api/work/sla-calendars`` · requires any role.
+        """
+        return self.call("GET", "/api/work/sla-calendars", query, None)
+
+    def add_s_l_a_calendar(self, body: Any) -> Any:
+        """Add an SLA calendar.
+
+        Instance administrators. timeZone such as America/Toronto; hours are a weekday (0 Sunday) with HH:MM start and end; holidays are dates. Audited.
+
+        ``POST /api/work/sla-calendars`` · requires any role.
+        Body schema: ``WorkSLACalendar`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/sla-calendars", None, body)
+
+    def change_s_l_a_calendar(self, id: str, body: Any) -> Any:
+        """Change an SLA calendar.
+
+        Instance administrators. Audited.
+
+        ``PUT /api/work/sla-calendars/{id}`` · requires any role.
+        Body schema: ``WorkSLACalendar`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/sla-calendars/{id}", {"id": id}), None, body)
+
+    def list_canned_responses(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List canned responses.
+
+        Staff. The caller's own, and those shared with desks they may browse; project narrows to one desk.
+
+        ``GET /api/work/canned`` · requires any role.
+        """
+        return self.call("GET", "/api/work/canned", query, None)
+
+    def add_canned_response(self, body: Any) -> Any:
+        """Add a canned response.
+
+        Staff. Shared ones belong to a desk the caller administers. At most 200 each.
+
+        ``POST /api/work/canned`` · requires any role.
+        Body schema: ``WorkCanned`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/canned", None, body)
+
+    def change_canned_response(self, id: str, body: Any) -> Any:
+        """Change a canned response.
+
+        The owner only.
+
+        ``PUT /api/work/canned/{id}`` · requires any role.
+        Body schema: ``WorkCanned`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/canned/{id}", {"id": id}), None, body)
+
+    def remove_canned_response(self, id: str) -> Any:
+        """Remove a canned response.
+
+        The owner only.
+
+        ``DELETE /api/work/canned/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/canned/{id}", {"id": id}), None, None)
+
+    def list_customers_organisations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List customers' organisations.
+
+        Instance administrators see every organisation; administrators of a desk only those on their desks' access lists.
+
+        ``GET /api/work/orgs`` · requires any role.
+        """
+        return self.call("GET", "/api/work/orgs", query, None)
+
+    def add_organisation(self, body: Any) -> Any:
+        """Add an organisation.
+
+        Instance administrators. Audited.
+
+        ``POST /api/work/orgs`` · requires any role.
+        Body schema: ``WorkOrg`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/orgs", None, body)
+
+    def add_person_to_organisation(self, id: str, user: str) -> Any:
+        """Add a person to an organisation.
+
+        Instance administrators. Members see the requests shared with the organisation. Audited.
+
+        ``PUT /api/work/orgs/{id}/members/{user}`` · requires any role.
+        """
+        return self.call("PUT", self._path("/api/work/orgs/{id}/members/{user}", {"id": id, "user": user}), None, None)
+
+    def remove_person_from_organisation(self, id: str, user: str) -> Any:
+        """Remove a person from an organisation.
+
+        Instance administrators. Audited.
+
+        ``DELETE /api/work/orgs/{id}/members/{user}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/orgs/{id}/members/{user}", {"id": id, "user": user}), None, None)
+
+    def list_customer_accounts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List customer accounts.
+
+        Instance administrators see every customer; administrators of a desk only those on their desks' access lists, directly or through an organisation, with addresses masked. q narrows by name. At most 200.
+
+        ``GET /api/work/customers`` · requires any role.
+        """
+        return self.call("GET", "/api/work/customers", query, None)
+
+    def read_work_timeline(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the work timeline.
+
+        Staff. Issues with a start or due date in the projects the caller may browse (projects narrows to keys, level to an issue level), overlapping from to to (YYYY-MM-DD, 1970 to 2200, at most 732 days), ordered by date, with progress from their children, the links that block them, and the releases of those projects. At most 2000 issues.
+
+        ``GET /api/work/timeline`` · requires any role.
+        """
+        return self.call("GET", "/api/work/timeline", query, None)
+
+    def reschedule_issue(self, issue: str, body: Any) -> Any:
+        """Reschedule an issue.
+
+        Edit permission. Sets the start and due dates (YYYY-MM-DD, empty clears); the start is never after the due date. Recorded in the issue's history and audited as work.issue.schedule.
+
+        ``PUT /api/work/issues/{issue}/schedule`` · requires any role.
+        Body schema: ``WorkScheduleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/issues/{issue}/schedule", {"issue": issue}), None, body)
+
+    def list_teams(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List teams.
+
+        Staff. Teams with their members and weekly hours; archived=true includes archived teams.
+
+        ``GET /api/work/teams`` · requires any role.
+        """
+        return self.call("GET", "/api/work/teams", query, None)
+
+    def add_team(self, body: Any) -> Any:
+        """Add a team.
+
+        Instance administrators. Members are people of the tenant with their hours a week (0 to 80). Audited as work.team.create.
+
+        ``POST /api/work/teams`` · requires any role.
+        Body schema: ``WorkTeamInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/teams", None, body)
+
+    def change_team(self, id: str, body: Any) -> Any:
+        """Change a team.
+
+        Instance administrators. Archive a team instead of removing it. Audited as work.team.update.
+
+        ``PUT /api/work/teams/{id}`` · requires any role.
+        Body schema: ``WorkTeamInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/teams/{id}", {"id": id}), None, body)
+
+    def read_team_s_capacity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a team's capacity.
+
+        Staff. Each member's hours between from and to, less absences, against the remaining estimates of open issues assigned to them; work the caller may not browse is left out. Members whose absences the caller may not see are shown without a name. Limited per person.
+
+        ``GET /api/work/teams/{id}/capacity`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/teams/{id}/capacity", {"id": id}), query, None)
+
+    def list_absences(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List absences.
+
+        Staff. Absences between from and to; user narrows to one person. Only absences the caller may see by the absenceVisibility setting are listed; notes are shown to the person and administrators only. Limited per person.
+
+        ``GET /api/work/absences`` · requires any role.
+        """
+        return self.call("GET", "/api/work/absences", query, None)
+
+    def add_absence(self, body: Any) -> Any:
+        """Add an absence.
+
+        The person themselves, or an instance administrator for anyone. At most 366 days. Audited as work.absence.create.
+
+        ``POST /api/work/absences`` · requires any role.
+        Body schema: ``WorkAbsenceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/absences", None, body)
+
+    def remove_absence(self, id: str) -> Any:
+        """Remove an absence.
+
+        The person or an instance administrator. The absence is kept, marked removed. Audited as work.absence.remove.
+
+        ``DELETE /api/work/absences/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/absences/{id}", {"id": id}), None, None)
+
+    def list_plans_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List plans.
+
+        Staff. Plans the caller owns, and shared plans that hold a project they may browse (administrators: every shared plan); a plan that is not shared is its owner's alone. archived=true includes archived ones. Limited per person.
+
+        ``GET /api/work/plans`` · requires any role.
+        """
+        return self.call("GET", "/api/work/plans", query, None)
+
+    def add_plan(self, body: Any) -> Any:
+        """Add a plan.
+
+        Staff who may browse every project named. A plan groups projects and teams; it never widens anyone's rights. At most 200 a person. Audited as work.plan.create.
+
+        ``POST /api/work/plans`` · requires any role.
+        Body schema: ``WorkPlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/plans", None, body)
+
+    def read_plan(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a plan.
+
+        Its owner, or, when shared, staff who may browse one of its projects: only those projects are shown. scenario applies a scenario's changes to the view; level and q narrow the issues.
+
+        ``GET /api/work/plans/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/plans/{id}", {"id": id}), query, None)
+
+    def change_plan_2(self, id: str, body: Any) -> Any:
+        """Change a plan.
+
+        Its owner or an instance administrator. Audited as work.plan.update.
+
+        ``PUT /api/work/plans/{id}`` · requires any role.
+        Body schema: ``WorkPlanInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/plans/{id}", {"id": id}), None, body)
+
+    def add_scenario(self, id: str, body: Any) -> Any:
+        """Add a scenario.
+
+        Its owner, or an instance administrator when the plan is shared. A scenario holds date moves to try without touching the issues; moves are set one issue at a time. At most 20 a plan, counted under a lock. Refused for archived plans (409). Audited.
+
+        ``POST /api/work/plans/{id}/scenarios`` · requires any role.
+        Body schema: ``WorkScenarioInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/plans/{id}/scenarios", {"id": id}), None, body)
+
+    def rename_scenario(self, id: str, scenario: str, body: Any) -> Any:
+        """Rename a scenario.
+
+        Its owner, or an instance administrator when the plan is shared. Only the name changes; the moves stay. Audited.
+
+        ``PUT /api/work/plans/{id}/scenarios/{scenario}`` · requires any role.
+        Body schema: ``WorkScenarioInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/plans/{id}/scenarios/{scenario}", {"id": id, "scenario": scenario}), None, body)
+
+    def move_issue_in_scenario(self, id: str, scenario: str, issue: str, body: Any) -> Any:
+        """Move an issue in a scenario.
+
+        Sets one issue's dates in the scenario (YYYY-MM-DD, 1970 to 2200); an empty side is left as the issue has it, and both empty removes the move. The issue must be in the plan's projects and browsable by the caller. Keeps the issue's revision, so applying later skips it if it changed. Audited.
+
+        ``PUT /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}`` · requires any role.
+        Body schema: ``WorkScenarioMove`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", {"id": id, "scenario": scenario, "issue": issue}), None, body)
+
+    def remove_issue_s_move_from_scenario(self, id: str, scenario: str, issue: str) -> Any:
+        """Remove an issue's move from a scenario.
+
+        As moving it. Audited.
+
+        ``DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", {"id": id, "scenario": scenario, "issue": issue}), None, None)
+
+    def archive_scenario(self, id: str, scenario: str) -> Any:
+        """Archive a scenario.
+
+        Its owner or an instance administrator. The scenario is archived, not erased. Audited.
+
+        ``DELETE /api/work/plans/{id}/scenarios/{scenario}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/plans/{id}/scenarios/{scenario}", {"id": id, "scenario": scenario}), None, None)
+
+    def apply_scenario_s_dates(self, id: str, scenario: str, body: Any) -> Any:
+        """Apply a scenario's dates.
+
+        confirm must be true (400 otherwise). Its owner, or an instance administrator when the plan is shared; refused for archived plans (409). Only the dates the scenario moved are written, as the caller, to issues they may edit (others are skipped). Issues changed since they were moved, or whose start would follow the due date, are left and listed as conflicted. Audited.
+
+        ``POST /api/work/plans/{id}/scenarios/{scenario}/apply`` · requires any role.
+        Body schema: ``WorkApplyInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/plans/{id}/scenarios/{scenario}/apply", {"id": id, "scenario": scenario}), None, body)
+
+    def list_imports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List imports.
+
+        Work administrators. The newest 100 imports of the organisation, without their mapping details.
+
+        ``GET /api/work/imports`` · requires any role.
+        """
+        return self.call("GET", "/api/work/imports", query, None)
+
+    def upload_export_to_import(self, body: Any) -> Any:
+        """Upload an export to import.
+
+        Work administrators. The body is the export file (at most 64 MB); source is jira_csv, jira_json, jira_xml, trello, linear_csv or github_json; project is the target project's key or ID; name labels the import. The rate and a transfer slot are taken before the body is read (429 when busy); the file is read in the background (state fetching, then ready, or failed with the reason), for at most five minutes; nothing is imported yet. Limited per person. Audited as work.import.create.
+
+        ``POST /api/work/imports/upload`` · requires any role.
+        Body schema: ``WorkImportFile`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/work/imports/upload", None, body)
+
+    def import_from_git_lab(self, body: Any) -> Any:
+        """Import from GitLab.
+
+        Work administrators. Reads a GitLab project's milestones, issues, notes, related merge requests and uploads through its API in the background, with a token that has read_api; the job is ready when the read finishes. The token is sealed while the import needs it and dropped when it is done or closed; it is never shown. Redirects are not followed; loopback, link-local, cloud metadata and Core's own addresses are always refused, and private ranges unless allowPrivate is set (audited). The remote's replies are reported as classes, never echoed. Audited.
+
+        ``POST /api/work/imports/gitlab`` · requires any role.
+        Body schema: ``WorkImportGitLabInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/work/imports/gitlab", None, body)
+
+    def find_where_imported_issue_went(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find where an imported issue went.
+
+        from is an old issue address or key. Returns the Work key of the newest import of it the caller may browse (404 otherwise). With go=1 it redirects the browser to the issue. Limited per person.
+
+        ``GET /api/work/imports/resolve`` · requires any role.
+        """
+        return self.call("GET", "/api/work/imports/resolve", query, None)
+
+    def read_import(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an import.
+
+        Work administrators. The state, progress, mapping and the report of the last check or run.
+
+        ``GET /api/work/imports/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/imports/{id}", {"id": id}), query, None)
+
+    def check_import_dry_run(self, id: str, body: Any) -> Any:
+        """Check an import (dry run).
+
+        Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Creates nothing.
+
+        ``POST /api/work/imports/{id}/check`` · requires any role.
+        Body schema: ``WorkImportMapping`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/imports/{id}/check", {"id": id}), None, body)
+
+    def run_import(self, id: str) -> Any:
+        """Run an import.
+
+        Work administrators, after a check. Creates the issues in the background as the caller, one transaction each, holding a lease and a heartbeat per item; running a stopped import again skips items already imported. Parents follow the hierarchy rules; skipped ones are reported. Attachments are copied afterwards, one at a time, under the Work Settings size limit. Imported comments are internal and written by the caller, marked with the source author. Audited as work.import.run and work.import.finish.
+
+        ``POST /api/work/imports/{id}/run`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/work/imports/{id}/run", {"id": id}), None, None)
+
+    def close_import(self, id: str) -> Any:
+        """Close an import.
+
+        Work administrators. Cancels an import (a running one stops at its next item), or drops a finished one's stored data and token; issues it made stay. Audited.
+
+        ``POST /api/work/imports/{id}/close`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/imports/{id}/close", {"id": id}), None, None)
+
+    def read_whether_you_have_calendar_address(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read whether you have a calendar address.
+
+        Staff. The address is the one the Change Calendar uses too.
+
+        ``GET /api/work/ical-token`` · requires any role.
+        """
+        return self.call("GET", "/api/work/ical-token", query, None)
+
+    def make_your_calendar_address(self) -> Any:
+        """Make your calendar address.
+
+        Staff, with or without the Change Calendar. Replaces the one you had for every calendar feed; the url is on the configured public address and is shown once. Audited.
+
+        ``POST /api/work/ical-token`` · requires any role.
+        """
+        return self.call("POST", "/api/work/ical-token", None, None)
+
+    def add_risk_to_plan(self, id: str, body: Any) -> Any:
+        """Add a risk to a plan.
+
+        Its owner or an instance administrator. Likelihood and impact are 1 to 5. Audited.
+
+        ``POST /api/work/plans/{id}/risks`` · requires any role.
+        Body schema: ``WorkRiskInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/plans/{id}/risks", {"id": id}), None, body)
+
+    def change_plan_s_risk(self, id: str, risk: str, body: Any) -> Any:
+        """Change a plan's risk.
+
+        Its owner or an instance administrator. Audited.
+
+        ``PUT /api/work/plans/{id}/risks/{risk}`` · requires any role.
+        Body schema: ``WorkRiskInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/plans/{id}/risks/{risk}", {"id": id, "risk": risk}), None, body)
+
+    def list_goals(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List goals.
+
+        Staff. Goals with the progress of the issues linked to them; only issues the caller may browse are named or counted. archived=true includes archived goals.
+
+        ``GET /api/work/goals`` · requires any role.
+        """
+        return self.call("GET", "/api/work/goals", query, None)
+
+    def add_goal(self, body: Any) -> Any:
+        """Add a goal.
+
+        Staff. Linked issues must be ones the caller may browse. At most 500 a person. Audited as work.goal.create.
+
+        ``POST /api/work/goals`` · requires any role.
+        Body schema: ``WorkGoalInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/goals", None, body)
+
+    def change_goal(self, id: str, body: Any) -> Any:
+        """Change a goal.
+
+        Its owner or an instance administrator; linking an issue needs browse permission on it. Audited as work.goal.update.
+
+        ``PUT /api/work/goals/{id}`` · requires any role.
+        Body schema: ``WorkGoalInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/goals/{id}", {"id": id}), None, body)
+
+    def read_work_calendar(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the work calendar.
+
+        Staff. Due dates, start dates, sprints and releases of the projects the caller may browse (projects narrows to keys), between from and to (at most 366 days).
+
+        ``GET /api/work/calendar`` · requires any role.
+        """
+        return self.call("GET", "/api/work/calendar", query, None)
+
+    def send_customer_new_set_up_link(self, id: str) -> Any:
+        """Send a customer a new set-up link.
+
+        Instance administrators. Mails a local customer a single-use link, valid for 72 hours, to choose their password; earlier links stop working. Needs the public URL and a mail server. Audited as work.customer.setup.
+
+        ``POST /api/work/customers/{id}/setup`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/customers/{id}/setup", {"id": id}), None, None)
+
+    def create_customer_account(self, body: Any) -> Any:
+        """Create a customer account.
+
+        Instance administrators. A customer account reaches only the portal (/support/) and its own account settings. sendSetup emails a link to choose a password. Audited as work.customer.create.
+
+        ``POST /api/work/customers`` · requires any role.
+        Body schema: ``WorkCustomerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/customers", None, body)
+
+    def read_version_s_release_notes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a version's release notes.
+
+        Browse permission. Markdown of the resolved issues with this fix version, grouped by issue type, at most 1,000; summaries are escaped as text.
+
+        ``GET /api/work/versions/{id}/notes`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/versions/{id}/notes", {"id": id}), query, None)
+
+    def mute_or_unmute_project(self, project: str, body: Any) -> Any:
+        """Mute or unmute a project.
+
+        Browse permission. muted stops the caller's activity notices from the project; assignment, mentions and transition notices still reach them. Audited.
+
+        ``PUT /api/work/projects/{project}/mute`` · requires any role.
+        Body schema: ``WorkMuteInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/mute", {"project": project}), None, body)
+
+    def list_saved_filters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List saved filters.
+
+        The caller's own filters and those shared with them (everyone, a group they are in, or them), each with the caller's subscription.
+
+        ``GET /api/work/filters`` · requires any role.
+        """
+        return self.call("GET", "/api/work/filters", query, None)
+
+    def save_filter(self, body: Any) -> Any:
+        """Save a filter.
+
+        name (unique per owner), description, wql and shares (kind everyone, group or user with id). At most 100 per person. Sharing a filter shares the query, never issues: results are computed for whoever runs it.
+
+        ``POST /api/work/filters`` · requires any role.
+        Body schema: ``WorkFilterInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/filters", None, body)
+
+    def read_saved_filter(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a saved filter.
+
+        The owner and those it is shared with; 404 for others.
+
+        ``GET /api/work/filters/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/filters/{id}", {"id": id}), query, None)
+
+    def change_saved_filter(self, id: str, body: Any) -> Any:
+        """Change a saved filter.
+
+        The owner only. version required, 409 when it changed. Subscriptions of people it is no longer shared with end.
+
+        ``PUT /api/work/filters/{id}`` · requires any role.
+        Body schema: ``WorkFilterInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/filters/{id}", {"id": id}), None, body)
+
+    def remove_saved_filter(self, id: str) -> Any:
+        """Remove a saved filter.
+
+        The owner only. Its subscriptions end.
+
+        ``DELETE /api/work/filters/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/filters/{id}", {"id": id}), None, None)
+
+    def subscribe_to_saved_filter(self, id: str, body: Any) -> Any:
+        """Subscribe to a saved filter.
+
+        every hour, day or week; onlyChanges sends only when the number of results changed. At most 20 per person. Each run is as the subscriber, with their rights at send time.
+
+        ``PUT /api/work/filters/{id}/subscription`` · requires any role.
+        Body schema: ``WorkSubscriptionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/filters/{id}/subscription", {"id": id}), None, body)
+
+    def unsubscribe_from_saved_filter(self, id: str) -> Any:
+        """Unsubscribe from a saved filter.
+
+        ``DELETE /api/work/filters/{id}/subscription`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/filters/{id}/subscription", {"id": id}), None, None)
+
+    def list_dashboards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List dashboards.
+
+        The caller's own dashboards and those shared with them.
+
+        ``GET /api/work/dashboards`` · requires any role.
+        """
+        return self.call("GET", "/api/work/dashboards", query, None)
+
+    def create_dashboard_2(self, body: Any) -> Any:
+        """Create a dashboard.
+
+        name, description, shares and gadgets (at most 20): stats, results, table, created-resolved, burndown, assigned, activity, sla or health. A gadget reads a saved filter (filterId) or its own wql. At most 50 per person.
+
+        ``POST /api/work/dashboards`` · requires any role.
+        Body schema: ``WorkDashboardInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/dashboards", None, body)
+
+    def read_dashboard_2(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a dashboard.
+
+        The owner and those it is shared with; 404 for others.
+
+        ``GET /api/work/dashboards/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/dashboards/{id}", {"id": id}), query, None)
+
+    def change_dashboard(self, id: str, body: Any) -> Any:
+        """Change a dashboard.
+
+        The owner only. version required, 409 when it changed.
+
+        ``PUT /api/work/dashboards/{id}`` · requires any role.
+        Body schema: ``WorkDashboardInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/dashboards/{id}", {"id": id}), None, body)
+
+    def remove_dashboard(self, id: str) -> Any:
+        """Remove a dashboard.
+
+        The owner only.
+
+        ``DELETE /api/work/dashboards/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/dashboards/{id}", {"id": id}), None, None)
+
+    def read_gadget_s_data(self, id: str, gadget: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a gadget's data.
+
+        Computed for the caller with their rights: a gadget whose saved filter they may not open shows a note instead. 240 a minute per person (429).
+
+        ``GET /api/work/dashboards/{id}/gadgets/{gadget}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/dashboards/{id}/gadgets/{gadget}", {"id": id, "gadget": gadget}), query, None)
 
     def list_runbook_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Runbook runs.
@@ -15271,6 +18268,15 @@ class Operations:
         ``GET /api/flows/languages`` · requires administrator.
         """
         return self.call("GET", "/api/flows/languages", query, None)
+
+    def list_work_automation_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Work automation rules.
+
+        Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.
+
+        ``GET /api/flows/work-rules`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/work-rules", query, None)
 
     def summarize_flow_insights(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Summarize Flow insights.
@@ -16412,6 +19418,34 @@ class Operations:
         ``POST /api/opentelemetry/test`` · requires administrator.
         """
         return self.call("POST", "/api/opentelemetry/test", None, None)
+
+    def read_performance_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read performance settings.
+
+        The performance layer on Valkey (docs/PERFORMANCE.md): whether it is on, how long answers from other systems are kept for pages per kind (proxmox, registry, versions, cloud, dns; seconds, 0 reads live), how often agents' last-seen times and usage samples are written to PostgreSQL in batches (0 writes each at once), whether live Server state is served from Valkey, and the cache's share of Valkey's memory.
+
+        ``GET /api/performance/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/performance/settings", query, None)
+
+    def change_performance_settings(self, body: Any) -> Any:
+        """Change performance settings.
+
+        Lifetimes 0–3600 seconds per kind, seenBatchSeconds 0–15, sampleBatchSeconds 0–60, cacheMemoryPercent 10–90, apiKeyPerMinute, webhookPerMinute and domainPerMinute 0–1000000 (0 is no limit), duplicateSeconds 0–600. Current version required (409 otherwise). Audited.
+
+        ``PUT /api/performance/settings`` · requires administrator.
+        Body schema: ``PerformanceSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/performance/settings", None, body)
+
+    def read_performance_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read performance status.
+
+        How Core reaches Valkey (password and TLS, whether the cache has its own instance; never the address or password), the cache Valkey's memory and policy, and this Core's counters since it started: cache hits and live reads per kind, refreshes, Valkey errors and refusals, values rejected for not opening under their key, last-seen times and samples batched or written at once, and the last batched write.
+
+        ``GET /api/performance/status`` · requires administrator.
+        """
+        return self.call("GET", "/api/performance/status", query, None)
 
     def read_prometheus_metrics_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Prometheus metrics settings.
@@ -18441,7 +21475,7 @@ class Operations:
         """
         return self.call("POST", self._path("/api/backup-servers/{id}/run", {"id": id}), None, None)
 
-    def list_imports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+    def list_imports_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List imports.
 
         The last 100 scans of Komodo or Portainer, newest first; items counts applied items.

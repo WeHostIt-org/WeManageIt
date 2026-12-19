@@ -112,6 +112,14 @@ func (m *Module) authSession(w http.ResponseWriter, r *http.Request, token strin
 		}
 		u.Role, elevated = "viewer", ""
 	}
+	// Customers reach the service desk portal and their own account only.
+	if kind == "customer" {
+		if !customerAllowed(r) {
+			platform.Error(w, 403, "Customers open the support portal only")
+			return r, false
+		}
+		u.Role, elevated = "viewer", ""
+	}
 	if idle && current {
 		_, _ = m.DB.Exec(ctx, `DELETE FROM sessions WHERE token_hash=$1`, digest(token))
 		platform.Error(w, 401, "Signed out after inactivity. Please sign in.")

@@ -32,6 +32,7 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 const schema = `
@@ -138,11 +139,11 @@ CREATE INDEX fw_flow_destinations_seen ON fw_flow_destinations(last_seen);
 INSERT INTO module_migrations VALUES('firewall',3);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite, schemaIDS, schemaInvestigate}
+var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite, schemaIDS, schemaInvestigate, schemaPaths, schemaPathsReview, schemaPathsLayers}
 
 // Sources are the event sources of the security event schema. netflow is
 // FW3's traffic sampler (new destinations).
-var Sources = []string{"fail2ban", "crowdsec", "pangolin", "cloudflare", "traefik", "host_fw", "ids", "netflow"}
+var Sources = []string{"fail2ban", "crowdsec", "pangolin", "cloudflare", "traefik", "host_fw", "ids", "netflow", "proxmox"}
 
 // Intervals and limits.
 const (
@@ -160,6 +161,11 @@ const (
 // Module is Firewall Management.
 type Module struct {
 	DB *pgxpool.Pool
+	// paths keeps Network Paths evaluations single-flight.
+	paths pathRun
+	// Perf, when set, keeps reverse DNS answers for a while
+	// (docs/PERFORMANCE.md).
+	Perf *perfcache.Layer
 	// State reads a Server's firewall through its agent.
 	State func(ctx context.Context, agent string, in agentprotocol.FirewallStateRequest) (agentprotocol.FirewallState, error)
 	// CanRead checks a person's read access to a Server.
@@ -194,6 +200,12 @@ type Module struct {
 	// Ingress is plugins' (Pangolin's) routes to workloads, keyed
 	// "<environment ID>/<container>".
 	Ingress func(ctx context.Context) (map[string]IngressRoute, error)
+	// GuestEgress lists the Proxmox guests and how they reach out, for
+	// Network Paths (paths.go); nil without the Proxmox module.
+	GuestEgress func(ctx context.Context) ([]GuestEgress, error)
+	// Mesh reads the mesh plugins' peers, routes and groups (plugin API
+	// 13), for Network Paths; nil or empty when no mesh is connected.
+	Mesh func(ctx context.Context) ([]MeshReport, error)
 	// CanExecute checks a person's execute access to a Server.
 	CanExecute func(ctx context.Context, userID, kind, id string) bool
 	// CanWrite checks a person's write access to a Server. A right opens its
@@ -340,6 +352,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/firewall/traffic/flows", m.trafficFlows)
 	// FW4: exposure map, findings and the external scan.
 	mux.HandleFunc("GET /api/firewall/exposure", m.exposureView)
+	m.registerPaths(mux)
 	mux.HandleFunc("GET /api/firewall/exposure/findings", m.listFindings)
 	mux.HandleFunc("PUT /api/firewall/exposure/findings/{id}", m.saveFinding)
 	mux.HandleFunc("GET /api/environments/{id}/firewall/expected", m.getExpected)

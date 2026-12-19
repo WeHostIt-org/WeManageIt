@@ -277,6 +277,9 @@ type Client struct {
 	seen      map[string]time.Time
 	seenMu    sync.Mutex // serialises writes of seen-tasks.json
 	artifacts map[string]string
+	// crowdsecBusy is held while a CrowdSec plan or backup changes or stops
+	// CrowdSec (crowdsecmanage.go): one at a time.
+	crowdsecBusy sync.Mutex
 	// trusted is when Core's authority and task key were last refreshed.
 	trusted time.Time
 	// obs collects metrics and logs once Core sends collection settings.
@@ -1421,6 +1424,23 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			result = c.crowdsecStatus(ctx)
 		default:
 			result = c.crowdsecAction(ctx, task)
+		}
+		var body []byte
+		if body, err = json.Marshal(result); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
+	case agentprotocol.CrowdSecConfigTask, agentprotocol.CrowdSecApplyTask, agentprotocol.CrowdSecBackupTask:
+		// CrowdSec hub and configuration management (crowdsecmanage.go):
+		// fixed programs and files only, masked reads, validated plans.
+		var result any
+		switch task.Kind {
+		case agentprotocol.CrowdSecConfigTask:
+			result = c.crowdsecConfig(ctx, task)
+		case agentprotocol.CrowdSecApplyTask:
+			result = c.crowdsecApply(ctx, task)
+		default:
+			result = c.crowdsecBackup(ctx, task)
 		}
 		var body []byte
 		if body, err = json.Marshal(result); err == nil {

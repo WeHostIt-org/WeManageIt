@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 // events streams changes as Server-Sent Events: "change" with a list of
@@ -17,6 +18,9 @@ import (
 // reconnects.
 func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
+	// The stream re-checks access for as long as it is open: always from
+	// PostgreSQL, never from kept permissions (docs/PERFORMANCE.md).
+	r = r.WithContext(perfcache.Fresh(r.Context()))
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		platform.Error(w, 500, "Streaming is not available")

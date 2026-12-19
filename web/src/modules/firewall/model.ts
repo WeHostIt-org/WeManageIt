@@ -466,6 +466,7 @@ export const engineLabels: Record<string, string> = {
   docker: "Docker",
   fail2ban: "Fail2ban",
   crowdsec: "CrowdSec",
+  "proxmox-firewall": "Proxmox VE Firewall",
 };
 export const engineLabel = (id: string) => engineLabels[id] ?? id;
 
@@ -478,6 +479,7 @@ export const sourceLabels: Record<string, string> = {
   traefik: "Traefik",
   ids: "Intrusion detection",
   netflow: "Traffic",
+  proxmox: "Proxmox sign-ins",
 };
 export const sourceLabel = (id: string) => sourceLabels[id] ?? id;
 

@@ -41,7 +41,7 @@ func (m *Module) Run(ctx context.Context) {
 			}
 		}
 	}()
-	var daily, minute time.Time
+	var daily, minute, paths time.Time
 	for {
 		m.readDue(ctx)
 		m.readProxyDue(ctx)
@@ -66,6 +66,12 @@ func (m *Module) Run(ctx context.Context) {
 			}
 			m.runDueSchedules(ctx)
 			minute = m.now()
+		}
+		if m.now().Sub(paths) >= 10*time.Minute {
+			// Network Paths reads its plugins and the traffic tables in the
+			// background (paths_layers.go), never on a page view.
+			m.kickPaths()
+			paths = m.now()
 		}
 		if m.now().Sub(daily) > time.Hour {
 			if s, err := m.Settings(ctx); err == nil {

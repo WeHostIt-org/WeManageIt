@@ -47,14 +47,17 @@ type secCase struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// security reads Security analytics: the detections overview, hits, rules,
+// security reads Security analytics (hunt runs offline; see security_hunt.go): the detections overview, hits, rules,
 // Cases, ATT&CK coverage, secret findings, the security digest and the
 // retention. It changes nothing: what it prints is what the API gives the
 // key's owner, of the Servers they can read, redacted as on the pages.
 func (c *CLI) security(ctx context.Context, args []string) error {
-	usage := errors.New("usage: wmi security overview [--json] | hits [--rule ID] [--severity S] [--server ID] [--status open|closed|false_positive] [--limit N] [--json] | hit ID [--json] | rules [--json] | cases [--status S] [--severity S] [--search TEXT] [--limit N] [--json] | case ID|NUMBER [--json] | coverage [--json] | secrets [--status open|resolved|false_positive|all] [--kind K] [--server ID] [--json] | digest [--days 7|30] [--format json|md|csv] | retention [--json]")
+	usage := errors.New("usage: wmi security overview [--json] | hits [--rule ID] [--severity S] [--server ID] [--status open|closed|false_positive] [--limit N] [--json] | hit ID [--json] | rules [--json] | cases [--status S] [--severity S] [--search TEXT] [--limit N] [--json] | case ID|NUMBER [--json] | coverage [--json] | secrets [--status open|resolved|false_positive|all] [--kind K] [--server ID] [--json] | digest [--days 7|30] [--format json|md|csv] | retention [--json] | hunt <path> [--format text|json|csv|html] [--out FILE] [--window 24h] [--detectors a,b|all]")
 	if len(args) == 0 {
 		return usage
+	}
+	if args[0] == "hunt" {
+		return c.securityHunt(args[1:])
 	}
 	fs := flag.NewFlagSet("security", flag.ContinueOnError)
 	fs.SetOutput(c.Stderr)

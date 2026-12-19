@@ -28,7 +28,7 @@ type Contribution struct {
 	Plugin string `json:"plugin"`
 	Name   string `json:"name"`
 	// Kind is containerPanel, identityTab, procedureStep, syncKind,
-	// containment, alert, flowStep or event.
+	// containment, alert, flowStep, event, publish or mesh.
 	Kind  string `json:"kind"`
 	ID    string `json:"id,omitempty"`
 	Label string `json:"label"`
@@ -110,6 +110,23 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		if c.IdentityTab != nil {
 			add("identityTab", "", c.IdentityTab.Label, nil)
 		}
+		if c.WorkIssuePanel != nil && p.Manifest.API >= 13 {
+			add("workIssuePanel", "", c.WorkIssuePanel.Label, nil)
+		}
+		if p.Manifest.API >= 16 {
+			for _, f := range c.WorkFieldTypes {
+				add("workFieldType", f.ID, f.Label, nil)
+			}
+			if c.WorkCardBadges != nil {
+				add("workCardBadges", "", c.WorkCardBadges.Label, nil)
+			}
+			for _, g := range c.WorkGadgets {
+				add("workGadget", g.ID, g.Label, nil)
+			}
+			for _, f := range c.WorkRequestForms {
+				add("workRequestForm", f.ID, f.Label, f.Fields)
+			}
+		}
 		for _, s := range c.ProcedureSteps {
 			add("procedureStep", "plugin:"+p.ID+":"+s.ID, s.Label, nil)
 		}
@@ -118,6 +135,12 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		}
 		if c.Containment != nil {
 			add("containment", "", c.Containment.Label, c.Containment.Fields)
+		}
+		if c.Publish != nil && p.Manifest.API >= 14 {
+			add("publish", "", c.Publish.Label, nil)
+		}
+		if c.Mesh != nil && p.Manifest.API >= 14 {
+			add("mesh", "", "Mesh peers, routes and groups", nil)
 		}
 		for _, a := range c.Alerts {
 			add("alert", AlertType(p.ID, a.Type), a.Label, nil)
@@ -149,16 +172,32 @@ func (m *Module) listContributions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if platform.CurrentUser(r).Role != "admin" {
-		// Others see only container panels, the one place they can use.
+		// Others see only container panels and Work extensions, the places
+		// they can use.
 		kept := []Contribution{}
 		for _, c := range out {
-			if c.Kind == "containerPanel" {
-				kept = append(kept, c)
+			if c.Kind == "containerPanel" || strings.HasPrefix(c.Kind, "work") {
+				kept = append(kept, publicContribution(c))
 			}
 		}
 		out = kept
 	}
 	platform.JSON(w, 200, out)
+}
+
+// publicContribution is what non-administrators see of a contribution:
+// connections by ID only, numbered rather than named, and no form
+// definitions (the support portal reads a desk's forms from its desk).
+func publicContribution(c Contribution) Contribution {
+	conns := make([]ConnectionRef, len(c.Connections))
+	for i, x := range c.Connections {
+		conns[i] = ConnectionRef{ID: x.ID, Name: fmt.Sprintf("Connection %d", i+1)}
+	}
+	c.Connections = conns
+	if c.Kind == "workRequestForm" {
+		c.Fields = nil
+	}
+	return c
 }
 
 // PanelInput is a contributed panel's input.
@@ -264,6 +303,19 @@ func (m *Module) panel(w http.ResponseWriter, r *http.Request, p *Installed, sou
 	platform.JSON(w, 200, res)
 }
 
+// WorkIssuePanel runs a plugin's Work issue panel for the person of r;
+// Work checks they may browse the issue first and gives the arguments.
+// It answers as containerPanel does: the handler's result, or 404 when
+// the plugin adds no issue panel.
+func (m *Module) WorkIssuePanel(w http.ResponseWriter, r *http.Request, plugin, conn string, args map[string]any) {
+	p, _, err := m.Plugin(r.Context(), plugin)
+	if err != nil || p.Manifest.API < 13 || p.Manifest.Contributes == nil || p.Manifest.Contributes.WorkIssuePanel == nil {
+		platform.Error(w, 404, "This plugin adds no issue panel")
+		return
+	}
+	m.panel(w, r, &p, p.Manifest.Contributes.WorkIssuePanel.Source, conn, args)
+}
+
 // background runs a handler for Core itself: no caller, no page.
 func (m *Module) runFor(ctx context.Context, p *Installed, conn, handler string, args map[string]any, out io.Writer) (json.RawMessage, error) {
 	res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, Log: out, ForCore: true}), p.ID, handler, args)
@@ -284,6 +336,11 @@ type Ingress struct {
 	Source string     `json:"source"`
 	AsOf   *time.Time `json:"asOf"`
 	Stale  bool       `json:"stale"`
+	// Target is the address the proxy sends to and Tunnel whether it
+	// reaches the workload through a tunnel agent (optional, for Network
+	// Paths).
+	Target string `json:"target,omitempty"`
+	Tunnel bool   `json:"tunnel,omitempty"`
 }
 
 var ingressRank = map[string]int{"unauthenticated": 3, "authenticated": 2, "private": 1}

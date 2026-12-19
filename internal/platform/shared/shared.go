@@ -30,10 +30,13 @@ const (
 	TopicLive = "live"
 	// TopicJobs wakes the execution dispatcher: an execution was queued.
 	TopicJobs = "jobs.wake"
+	// TopicStreams wakes live streams that follow a table (log tails):
+	// the message is the stream's name only, never what was written.
+	TopicStreams = "streams.wake"
 )
 
 // Topics are the topics a store's subscriber listens on.
-var Topics = []string{TopicLive, TopicJobs}
+var Topics = []string{TopicLive, TopicJobs, TopicStreams}
 
 type box struct{ s Store }
 
@@ -157,3 +160,38 @@ func Publish(ctx context.Context, topic, message string) bool {
 	defer cancel()
 	return s.Publish(ctx, topic, message) == nil
 }
+
+// Wake tells the streams following name, on every Core, that something new
+// was written: through the shared store when there is one, and on this
+// Core directly when there is none or publishing failed. A stream still
+// polls now and then, so a wake that is lost only delays it.
+func Wake(name string) {
+	if Current() != nil && Publish(context.Background(), TopicStreams, name) {
+		return
+	}
+	Deliver(TopicStreams, name)
+}
+
+// Waiter is a channel that hears Wake(name), and when messages may have
+// been missed, until stop is called. Wakes that arrive while one is
+// waiting are merged.
+func Waiter(name string) (wake <-chan struct{}, stop func()) {
+	ch := make(chan struct{}, 1)
+	poke := func() {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+	stopHandle := Handle(TopicStreams, func(message string) {
+		if message == name {
+			poke()
+		}
+	})
+	stopResync := OnResync(poke)
+	return ch, func() { stopHandle(); stopResync() }
+}
+
+// Shared reports whether a shared store is in use, so a stream may poll
+// less often and rely on wakes from other Cores.
+func Shared() bool { return Current() != nil }

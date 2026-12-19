@@ -2,8 +2,10 @@ package registries
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"wemanageit/internal/probe"
@@ -18,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 // Browsing and connection tests use the Docker Registry HTTP API v2 with its
@@ -285,14 +289,17 @@ func (m *Module) repositories(w http.ResponseWriter, r *http.Request) {
 		match := ecrAddress.FindStringSubmatch(c.Address)
 		out.Repositories, err = m.ecrRepositories(r.Context(), match[2], c.accessKey, c.secretKey)
 	default:
-		s := m.session(c)
-		err = s.pages(r.Context(), "/v2/_catalog?n=1000", "registry:catalog:*", func(b []byte) error {
-			var page struct {
-				Repositories []string `json:"repositories"`
-			}
-			err := json.Unmarshal(b, &page)
-			out.Repositories = append(out.Repositories, page.Repositories...)
-			return err
+		err = m.remember(r.Context(), perfcache.Registry, c, []string{"catalog"}, &out.Repositories, func(ctx context.Context) (any, error) {
+			list := []string{}
+			err := m.session(c).pages(ctx, "/v2/_catalog?n=1000", "registry:catalog:*", func(b []byte) error {
+				var page struct {
+					Repositories []string `json:"repositories"`
+				}
+				err := json.Unmarshal(b, &page)
+				list = append(list, page.Repositories...)
+				return err
+			})
+			return list, err
 		})
 		// Many hosted registries (GHCR, GitLab.com, Quay) do not list repositories.
 		if err != nil && c.Provider != "custom" {
@@ -384,14 +391,8 @@ func (m *Module) tags(w http.ResponseWriter, r *http.Request) {
 		image = strings.TrimPrefix(repo, "library/")
 	}
 	out := Tags{Repository: repo, Image: image, Tags: []string{}}
-	s := m.session(c)
-	err := s.pages(r.Context(), "/v2/"+repo+"/tags/list?n=1000", "repository:"+repo+":pull", func(b []byte) error {
-		var page struct {
-			Tags []string `json:"tags"`
-		}
-		err := json.Unmarshal(b, &page)
-		out.Tags = append(out.Tags, page.Tags...)
-		return err
+	err := m.remember(r.Context(), perfcache.Registry, c, []string{"tags", repo}, &out.Tags, func(ctx context.Context) (any, error) {
+		return m.listTags(ctx, c, repo)
 	})
 	if err != nil {
 		platform.Error(w, 502, err.Error())
@@ -457,7 +458,16 @@ func (m *Module) RemoteTags(ctx context.Context, environmentID, image string) ([
 		return nil, err
 	}
 	out := []string{}
-	err = m.session(c).pages(ctx, "/v2/"+repo+"/tags/list?n=1000", "repository:"+repo+":pull", func(b []byte) error {
+	err = m.remember(ctx, perfcache.Versions, c, []string{"tags", repo}, &out, func(ctx context.Context) (any, error) {
+		return m.listTags(ctx, c, repo)
+	})
+	return out, err
+}
+
+// listTags lists a repository's tags: at most 10 pages of 1000.
+func (m *Module) listTags(ctx context.Context, c *credential, repo string) ([]string, error) {
+	out := []string{}
+	err := m.session(c).pages(ctx, "/v2/"+repo+"/tags/list?n=1000", "repository:"+repo+":pull", func(b []byte) error {
 		var page struct {
 			Tags []string `json:"tags"`
 		}
@@ -466,6 +476,27 @@ func (m *Module) RemoteTags(ctx context.Context, environmentID, image string) ([
 		return err
 	})
 	return out, err
+}
+
+// remember answers a read of a registry from the cache for pages, or with
+// fn, whose answer is kept (docs/PERFORMANCE.md). The scope is the
+// credential (or anonymous access to its host); no secret is part of it.
+//
+// The parts start with the credential's version (its saved version, when
+// it was saved and a hash of the secret in use), so answers read with an
+// earlier secret, address or certificate are not served.
+func (m *Module) remember(ctx context.Context, kind perfcache.Kind, c *credential, parts []string, out any, fn func(context.Context) (any, error)) error {
+	raw, err := m.Perf.Remember(ctx, kind, cacheScope(c), append([]string{c.cacheVersion()}, parts...), func(ctx context.Context) ([]byte, error) {
+		v, err := fn(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(v)
+	})
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, out)
 }
 
 // RemoteDigest returns the digest the registry currently serves for an image
@@ -480,6 +511,15 @@ func (m *Module) RemoteDigest(ctx context.Context, environmentID, image string) 
 	if err != nil {
 		return "", err
 	}
+	var digest string
+	err = m.remember(ctx, perfcache.Versions, c, []string{"digest", repo, tag}, &digest, func(ctx context.Context) (any, error) {
+		return m.remoteDigest(ctx, c, host, repo, tag)
+	})
+	return digest, err
+}
+
+// remoteDigest asks the registry for the digest it serves for a tag.
+func (m *Module) remoteDigest(ctx context.Context, c *credential, host, repo, tag string) (string, error) {
 	s := m.session(c)
 	res, err := s.request(ctx, "HEAD", "/v2/"+repo+"/manifests/"+url.PathEscape(tag), "repository:"+repo+":pull", manifestTypes)
 	if err != nil {
@@ -497,4 +537,19 @@ func (m *Module) RemoteDigest(ctx context.Context, environmentID, image string) 
 		return "", fmt.Errorf("%s did not report a digest", host)
 	}
 	return digest, nil
+}
+
+// cacheScope is the performance layer's scope of a credential's answers:
+// the saved registry, or anonymous access to a host.
+func cacheScope(c *credential) string {
+	if c.ID != "" {
+		return "registry:" + c.ID
+	}
+	return "registry:@" + c.Address
+}
+
+// cacheVersion names what answers were read with, without holding it.
+func (c *credential) cacheVersion() string {
+	h := sha256.Sum256([]byte(strings.Join([]string{strconv.Itoa(c.Version), c.UpdatedAt.UTC().Format(time.RFC3339Nano), c.Address, c.Username, c.password, c.accessKey, c.secretKey, c.ca}, "\x00")))
+	return hex.EncodeToString(h[:8])
 }

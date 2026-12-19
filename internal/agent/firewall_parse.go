@@ -840,6 +840,9 @@ var (
 // parseFirewallLogLine reads a netfilter LOG line ("[UFW BLOCK] IN=eth0 OUT=
 // … SRC=… DST=… PROTO=TCP SPT=… DPT=22 …") with its syslog or RFC 3339
 // time stamp. year and loc complete syslog times, which have neither.
+// pveLogHead is the part of a Proxmox VE firewall log line before IN=.
+var pveLogHead = regexp.MustCompile(`^\s*\d+\s+\d+\s+(\S+)\s+(\d{2}/[A-Z][a-z]{2}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\s+(.*)$`)
+
 func parseFirewallLogLine(line string, year int, loc *time.Location) (agentprotocol.FirewallEvent, bool) {
 	var ev agentprotocol.FirewallEvent
 	in := strings.Index(line, "IN=")
@@ -869,6 +872,16 @@ func parseFirewallLogLine(line string, year int, loc *time.Location) (agentproto
 		ev.Rule = m[1]
 	} else if head != "" && len(head) <= 64 {
 		ev.Rule = head
+	}
+	// The Proxmox VE firewall's log: "<vmid> <level> <chain> <time> <rule>:".
+	if m := pveLogHead.FindStringSubmatch(line[:in]); m != nil {
+		if t, err := time.Parse("02/Jan/2006:15:04:05 -0700", m[2]); err == nil {
+			ev.At = t.UTC()
+		}
+		ev.Rule = strings.TrimSpace(m[1] + " " + strings.TrimSuffix(strings.TrimSpace(m[3]), ":"))
+		if len(ev.Rule) > 120 {
+			ev.Rule = ev.Rule[:120]
+		}
 	}
 	upper := strings.ToUpper(ev.Rule)
 	switch {

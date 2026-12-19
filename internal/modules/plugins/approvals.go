@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -74,7 +75,7 @@ var secretish = regexp.MustCompile(`(?i)(pass|secret|token|key|credential|privat
 
 // describeInput lists a call's input for the approver, without values
 // that look like secrets.
-func describeInput(args map[string]any) string {
+func describeInput(args map[string]any, hide []string) string {
 	keys := make([]string, 0, len(args))
 	for k := range args {
 		keys = append(keys, k)
@@ -83,7 +84,7 @@ func describeInput(args map[string]any) string {
 	var b strings.Builder
 	for _, k := range keys {
 		v := "••••"
-		if !secretish.MatchString(k) {
+		if !secretish.MatchString(k) && !slices.Contains(hide, k) {
 			raw, _ := json.Marshal(args[k])
 			v = string(raw)
 			if len(v) > 300 {
@@ -173,7 +174,7 @@ func (m *Module) requestApproval(w http.ResponseWriter, r *http.Request, p *Inst
 	if reason != "" {
 		fmt.Fprintf(&desc, "Why it needs approval: %s\n\n", truncate(reason, 500))
 	}
-	fmt.Fprintf(&desc, "Input (digest %s):\n%s\nApproving runs it as %s with exactly this input.", digest[:16], describeInput(in.Args), u.Username)
+	fmt.Fprintf(&desc, "Input (digest %s):\n%s\nApproving runs it as %s with exactly this input.", digest[:16], describeInput(in.Args, h.Approval.Hide), u.Username)
 	q.Description = desc.String()
 	scope := ""
 	if inv.Scope != nil {
@@ -275,6 +276,11 @@ func (m *Module) approvalResolved(ctx context.Context, a approvals.Approval) {
 
 // runApproved runs an approved call as its requester.
 func (m *Module) runApproved(ctx context.Context, q ApprovalRequest, plugin, sealed, approver string) {
+	if q.Handler == heldConnectionHandler {
+		// A guarded connection change (API 15, guardedfields.go).
+		m.applyHeldConnection(ctx, q, plugin, sealed, approver)
+		return
+	}
 	var h pluginkit.Handler
 	var args map[string]any
 	finish := func(state string, result json.RawMessage, msg, job string) {

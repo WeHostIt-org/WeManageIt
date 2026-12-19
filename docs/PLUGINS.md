@@ -285,7 +285,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4; `cloud`, `security` and `access` API 6; `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` API 9. `access` is deprecated: use `identity`. |
 | `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -456,10 +456,14 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | `identityTab` | A tab under Identity & Access | `source` (view) |
 | `procedureSteps` | Procedure steps `plugin:<id>:<step>` | `targets` (read, returns `[{ id, name }]`) and `run` (job, given `{ target }`) |
 | `syncKinds` | Resource Sync tables, such as `[[pangolin_blueprint]]` | `plan` (read), `apply` (job) and `release` (write) |
-| `exposure` | Ingress evidence for vulnerability priorities | `source` (read, returns `{ workloads, incomplete }`) |
+| `exposure` | Ingress evidence for vulnerability priorities and [Network Paths](NETWORK-PATHS.md) | `source` (read, returns `{ workloads, incomplete }`; a workload may add `target`, the address the proxy sends to, and `tunnel: true` when the proxy reaches it through a tunnel agent) |
+| `publish` (API 14) | A reverse proxy Core's **Expose** step publishes through ([Proxmox](PROXMOX.md#expose-through-the-proxy)), with its `label` and `right`, one of the plugin's rights that a person needs to publish | `options` (read, returns `{ authProviders, groups, targetModes, note }`, each a list of `{ id, label }`), `apply` (write, given `{ hostname, proto, port, exposure, authProvider, groups, targetMode, addresses, environmentId, guest }`, and `resourceId` when it updates a resource it made before; returns `{ resourceId, detail, tunnel: { state, note } }` with state `picked-up`, `pending`, `recreate` or `unknown`), `remove` (write, given `{ resourceId, hostname, guest }`, removes the resource; an error means it may still exist) and optionally `status` (read, given `{ resourceId, hostname }`, returns `{ exists, resourceId, tunnel }`; after a refused `apply` Core asks by hostname whether a resource was left). Core alone runs them, after its own checks and the right: calling them through `/api/plugins/{id}/call/{handler}` is refused |
+| `mesh` (API 14) | A mesh VPN's peers, routes and groups for [Network Paths](NETWORK-PATHS.md) | `source` (read, returns `{ ranges, peers: [{ id, name, address, rules }], routes: [{ id, network, peer, rules, lastUsed }], groups: [{ id, name, rules }] }`; `rules` is how many access rules name it). Ranges must be private, shared or unique local space no wider than `/8` or `/32`, at most 32, and count only once an administrator approves the set. Core alone runs it |
 | `containment` | A network-access mitigation for vulnerability exceptions, with its `fields` | `validate` (read), `apply` and `release` (write) |
 | `apps` (API 5) | Apps the plugin manages, such as Mailcow, so a release that fixes [vulnerability findings](VULNERABILITIES.md#apps-plugins-stacks-and-git) can be offered: `id`, `label`, the Compose `project` and `images` it runs (path patterns such as `mailcow*` and `ghcr.io/mailcow/*`), and optionally `update`, one of its `procedureSteps` | `releases` (read, given `{ environmentId, project, services }`, returns `{ version, releases: [{ version, date, security, url, notes, images: { service: reference } }] }`); `update`'s `run` is given `{ target, version, environmentId }` |
 | `images` (API 5) | The images the plugin's own deployment runs, `[{ service, reference }]`, so a newer catalog version that runs other images can fix their findings | |
+
+Installing or updating to a version that adds `publish` or `mesh` (API 14) lists it for consent, as `publish` and `mesh`, like the Work places of API 16.
 
 ### The handler context
 
@@ -1180,7 +1184,7 @@ Limits an administrator should know: Deno's deny list takes IPv4 ranges only, so
 }
 ```
 
-- **`rights`**: up to 16 rights of the plugin's own. Role templates offer each as `plugin:<plugin>:<id>`, labelled with the plugin's name. A plugin right covers no WeManageIt operation, only the plugin's handlers that name it. Like other rights for changing other systems, plugin rights are separated from administration: while separation of duties is on, an administrator who is not a super administrator needs the right granted too. Their tenancy scope is tenant-safe: a right only adds to what a person may already do with a connection they can use.
+- **`rights`**: up to 16 rights of the plugin's own (32 from API 15). Role templates offer each as `plugin:<plugin>:<id>`, labelled with the plugin's name. A plugin right covers no WeManageIt operation, only the plugin's handlers that name it. Like other rights for changing other systems, plugin rights are separated from administration: while separation of duties is on, an administrator who is not a super administrator needs the right granted too. Their tenancy scope is tenant-safe: a right only adds to what a person may already do with a connection they can use.
 - **`right`**: whoever calls the handler must hold that right, as well as the role the call needs on the connection. A workspace member with the right may call it on their workspace's connections, never on others.
 - **`enabledBy`**: a boolean connection field that must be on. It is off until someone who manages the connection turns it on (an instance administrator, or for a workspace's connection, that workspace's administrators), so each kind of action stays off on each connection until someone chooses it. Core reads it from the saved connection, which a plugin cannot change, and Activity records who turned it on.
 - **`change`**: Core asks the Change Calendar before the handler runs, with the action and the audited inputs as the label. A freeze or a change window refuses it. In an edition without the Change Calendar there is nothing to ask.
@@ -1269,11 +1273,12 @@ API 11 guards keep a handler from running from a Flow: a guarded handler named b
 ```
 
 - **`right`**, **`enabledBy`** and **`change`** on an operation mean what they mean on a handler, checked for the run's owner: whom the run acts as (who started it, or whoever last saved the Flow for its own triggers; see [Flows](FLOWS.md)). Core checks them before the operation asks for its Approval, so a run its owner could not do is refused before anyone is asked, and again when the handler runs, since a switch, a right or a freeze may change while the Approval waits. The Change Calendar hears `plugin.<plugin>.<node>.<operation>`.
-- A guarded operation must be `infra`, so someone approves every run (by default someone other than whoever started it, after a recent sign-in), and a trigger, webhook or poll never runs it by itself.
+- A guarded operation must be `infra`, so someone approves every run (by default someone other than whoever started it, signed in to the app as themselves), and a trigger, webhook or poll never runs it by itself.
 - It runs a `node` handler that nothing else names (no other operation, `optionsFrom` or trigger), since Core finds the guards by the handler, and its node takes only the plugin's own connection (`"types": ["connection"]`), whose switch Core reads. Its node handler is refused when run any other way.
 - The node handler's run is audited as `plugin.node` with the Flow, node and run; refusals are too.
 - The Change Calendar hears a Flow's change as an automation's, so a freeze on automatic changes holds it, as it holds WeManageIt's own Flow nodes.
 - An operation may name its own `approval` (`"required"`, or `{ "approvers": "admins" | "workspace-admins" | "group:<name>", "expires": "24h" }` without `when`), for a change the plugin's page sends only after another person approved it. A Flow then asks those approvers instead of the node's Approvers setting, and whoever started the run never approves it, whatever the node's Not Whoever Started setting says. A write operation with an `approval` is approved on every run too.
+- Who may approve: anyone who may answer the Flow's Approvals (the node's Approvers setting, or the operation's own `approval`), signed in to the app as themselves (see [Approvals](APPROVALS.md#rules-for-every-approval)). The approver does not need the plugin's right: the right is checked for the run's owner, whom the run acts as. Each guarded node asks for its own Approval, so a Flow with two guarded nodes asks twice.
 - An Approval of a plugin operation is bound to every item the node runs with, as evaluated when it asked: it names each of the first 20 items' parameters (a long or multi-line value is cut, with a hash of the whole) and a hash of all items' parameters and JSON. If the run resumes with anything different, the node stops instead of running. Each pass of a loop asks again.
 - An update that takes a `right`, `enabledBy`, `change` or `approval` off a Flow operation asks for more than the installed version (its grants name `unguarded:node:<node>/<operation>:right`, `:switch`, `:change` or `:approval`), so it is installed only after an administrator allows it, and the update review lists the check it drops.
 
@@ -1292,6 +1297,77 @@ A guarded action may also need more than its own right when its input decides wh
 - **`maintenance`**, an optional write handler, gets `{ "key", "on", "records": [{ "zone", "id", "name" }] }` and shows a maintenance page in front of those records, or takes it away.
 
 Core calls them only for records a published plan names, only in live runs (never in drills), only after the run's Approval and only for a run an administrator started. Core checks each record before asking for a change and saves its old value, so a revert puts it back in one step. A plugin should still refuse a change whose `from` no longer matches: Core's check and the change are separate calls.
+## Work issue panels (API 13)
+
+A plugin for API 13 may add a panel to [Work](WORK.md) issues:
+
+```json
+{
+  "api": 13,
+  "contributes": {
+    "workIssuePanel": { "label": "Deployments", "source": "issuePanel" }
+  }
+}
+```
+
+`source` is a read handler. Core runs it for the person looking at the issue, after checking they may browse it, with these arguments: `issueKey`, `projectKey`, `type`, `status`, `labels` and `summary`. It never receives the issue's description, comments, fields or attachments. It answers blocks as a container panel does, and its actions are handler calls, which need an administrator. Panels are drawn below the issue's links and files, once per connection.
+
+A panel shows only after an administrator adds the plugin to **Plugins With Issue Panels** in Work Settings, and only in projects whose plugin panel switch is on (by default, projects everyone signed in may browse). The install dialog says what the panel reads. Each person runs one plugin's panels at most 60 times a minute.
+
+## More rights, console ports and guarded settings (API 15)
+
+`"api": 15` adds five things.
+
+- **Up to 32 rights**, so a plugin can give each kind of change its own right (tag sync, templates, plans) instead of sharing one.
+- **Console ports per connection.** A console's `portsField` names a text field of the connection that lists, comma separated, which of the console's declared `ports` this connection may use. Core refuses any other port on a host other than the connection's own addresses, even one the plugin declares, and refuses to save a list naming a port the plugin does not declare. An administrator therefore opens only the ports each panel's nodes use.
+
+  ```json
+  "consoles": [{ "id": "server", "label": "Console", "open": "openConsole", "right": "console", "enabledBy": "allowConsole",
+                 "ports": [443, 8080, 8443], "portsField": "consolePorts" }]
+  ```
+
+- **Guarded settings.** A connection field's `guards` names write handlers whose behaviour the field decides, such as a field mapping that names the request a platform's terminate sends. Whoever may change the connection could otherwise point a mild action (suspend, without approval) at a destructive request. A change to such a field therefore needs what those actions need:
+  - the connection's name typed (**Type the Connection Name to Confirm**: an existing connection's saved name, not a new one) and a recent sign-in, always;
+  - another administrator's approval when one of the handlers it names needs an approval, given in the app with a recent sign-in like every plugin approval. Core keeps the change, sealed, opens an Approval that shows the field before and after, and saves exactly that change when someone else approves it. If the connection or the plugin changed meanwhile, or a check a save runs no longer passes for the person who asked, nothing is saved and the request says so. The approval is the strictest of the handlers' own: Core administrators when one of them asks for administrators, the groups they name, and the shortest wait; a workspace's administrators approve only when every one of those handlers allows them.
+
+  A change to an existing connection's guarded field is saved on its own: saving it together with another field, a switch or a new name is refused, so the approver sees the whole change. A secret typed again, which a new address needs, may go with it: the approval says it was set, never its value. A new connection's approval lists its other settings, secrets as set but not shown. Values are shown in full in a code block they cannot close; a change too large to show in full is refused. Changes to other fields save as before. A secret field cannot be guarded, since nobody could see what changes.
+
+- **The caller's own email.** A guarded write handler (one with a `right`) may set `"callerEmail": true` to get the calling person's own address in `ctx.caller.email`, such as for a test email that may go only to them. No other handler gets it, and installing or updating to a version that asks for it lists `caller-email:<handler>` for consent; the Marketplace's review says which actions get your address. It is given only for a person's own call from the page or the API, or a call approved for them, which uses the address of the person who asked; a Flow, a schedule, a hook or a run Core makes itself is refused. A person with no address on their account gets none. Core does not record whether an address was verified, so the address is whatever the account has.
+
+- **Inputs an approval hides.** A handler's `approval` may list `"hide": ["confirmEmail"]`: the approver sees those input values as dots, such as a typed confirmation that repeats a person's email. Each key must be a text field marked `"confirms": true` on an action or form of that handler, never an audited key, and never every input of an action, so the approver still sees what runs. The approval still binds the exact input by its digest, and values whose names look like secrets are hidden as before.
+
+## Work extensions (API 16)
+
+API 16 adds four more Work extension points. Each needs its own grant in Work Settings (**Plugins With Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**) and the project's plugin switch on, as issue panels do. Every handler is a read handler, runs for the person using it (request forms run for nobody, since customers are not staff: no `ctx.wmi`, and a read's time limit), and gets only what is listed here. Work extensions run only on an instance connection: the plugin's own, or its first configured named connection that no workspace owns; with none, they are refused. These handlers run only where Work shows them: the generic handler call route refuses them.
+
+```json
+{
+  "api": 16,
+  "contributes": {
+    "workFieldTypes": [{ "id": "serial", "label": "Serial Number", "validate": "checkSerial" }],
+    "workCardBadges": { "label": "Deploy State", "source": "badges" },
+    "workGadgets": [{ "id": "deploys", "label": "Deploys", "source": "deployGadget" }],
+    "workRequestForms": [{
+      "id": "access", "label": "Access Details", "validate": "checkAccess",
+      "fields": [{ "id": "team", "label": "Team", "type": "text", "required": true }]
+    }]
+  }
+}
+```
+
+| Extension | Handler gets | Handler answers |
+| --- | --- | --- |
+| Field type | `value`, `field`, `projectKey` | `{ valid, message }`; Work keeps the value as text (up to 255 characters) only when valid and shows `message` otherwise |
+| Card badges | `projectKey` and `cards`: up to 200 of `{ issueKey, type, status, labels, summary }` | `{ badges: { issueKey: { text, tone } } }`; text is cut to 20 characters, tone is neutral, info, success, warning or danger, and badges for cards not asked about are dropped |
+| Gadget | `projectKey` | Blocks, as a panel's; actions are not offered |
+| Request form | `values` (only the form's own fields), `requestType`, `projectKey` | `{ valid, message }`; the answers are added to the request's description as "Label: value" lines |
+
+Up to 10 field types, gadgets and request forms each; ids are lowercase letters, digits and hyphens; labels up to 40 characters. A request form has 1 to 20 fields of type text, textarea, number, select, boolean, email or url, without `optionsFrom`: customers never run a plugin's handlers. Field types, gadgets and request forms are named `plugin/id` where Work asks for them, such as `example-plugin/serial`. Each person runs one plugin's extension at most 60 times a minute.
+
+Installing or updating to a version that adds a Work place lists it for consent, one key each: `work-field-type:<id>`, `work-card-badges`, `work-gadget:<id>` and `work-request-form:<id>`. Consent lets the plugin offer it; an administrator still grants each in Work Settings.
+
+Other Work extension points from the plan are reached through existing plugin features: workflow actions and service desk automation run [Flows](FLOWS.md), whose steps and nodes plugins add (API 4 and 7).
+
 ## API
 | Route | Does |
 | --- | --- |
@@ -1310,6 +1386,8 @@ Core calls them only for records a published plan names, only in live runs (neve
 | `GET /api/plugins/legacy` | Settings from formerly built-in integrations (Pangolin, Proxmox Backup Server) waiting for their plugin |
 | `GET /api/plugins/contributions` | What installed plugins add outside their pages |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
+| `POST /api/work/issues/{issue}/plugin-panels/{plugin}` | A Work issue panel's blocks (API 13; browse permission on the issue) |
+| `POST /api/work/projects/{project}/card-badges`, `POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin` | Work card badges and a plugin gadget's blocks (API 16) |
 | `POST /hooks/plugins/{plugin}/{hook}/{conn}/{key}` | A plugin's public hook (no WeManageIt sign-in; WeManageIt checks the connection's hook key) |
 | `GET /api/plugins/{id}/sources` | Event sources per connection, with webhook addresses and states (API 4) |
 | `POST /api/plugins/{id}/sources/{source}/secret` | Make a webhook's secret, shown once (`{ connection }`; recent sign-in) |

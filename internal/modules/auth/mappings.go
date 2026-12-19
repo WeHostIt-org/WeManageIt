@@ -445,7 +445,7 @@ func (m *Module) applyMappings(ctx context.Context, tx pgx.Tx, userID, providerI
 	// Guests get nothing from role mappings; their groups are kept above
 	// for the apps that admit them.
 	var kind string
-	if err := tx.QueryRow(ctx, `SELECT kind FROM users WHERE id=$1`, userID).Scan(&kind); err == nil && (kind == "guest" || kind == "share") {
+	if err := tx.QueryRow(ctx, `SELECT kind FROM users WHERE id=$1`, userID).Scan(&kind); err == nil && limitedKind(kind) {
 		return Decision{Role: "viewer", Source: "default", Added: []string{}, Removed: []string{}, Reason: "Guest accounts and Share Users get no access from role mappings"}, nil
 	}
 	rules, err := m.mappings(ctx, tx, providerID)
@@ -1132,6 +1132,7 @@ func (m *Module) openClaims(sealed string) map[string]any {
 }
 
 func (m *Module) simulate(ctx context.Context, p Provider, rules []RoleMapping, s Subject) (Simulation, error) {
+	defer m.accessChanged(ctx)
 	sim := Simulation{Subject: EvaluateSubject(rules, p.ID, s, p.Policy.MaxRole), Affected: []Affected{}, Missing: []string{}}
 	for _, rule := range rules {
 		if rule.TargetName == "Missing workspace" {
@@ -1227,6 +1228,7 @@ func (m *Module) applyWith(ctx context.Context, tx pgx.Tx, userID string, p Prov
 // reconcileMappings applies a provider's saved rules now to every identity
 // with recorded, complete groups, and reports what changed.
 func (m *Module) reconcileMappings(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -1290,6 +1292,7 @@ func (m *Module) reconcileMappings(w http.ResponseWriter, r *http.Request) {
 // unreachable or silent provider cannot last indefinitely. Stale evidence
 // is recorded as stale, not as a verified removal.
 func (m *Module) expireEntitlements(ctx context.Context) (int, error) {
+	defer m.accessChanged(ctx)
 	rows, err := m.DB.Query(ctx, `SELECT p.id,p.name,p.policy FROM auth_providers p WHERE EXISTS(SELECT 1 FROM users u WHERE u.role_source='provider:'||p.id::text) OR EXISTS(SELECT 1 FROM auth_grants g WHERE g.provider_id=p.id)`)
 	if err != nil {
 		return 0, err

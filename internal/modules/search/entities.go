@@ -14,6 +14,7 @@ import (
 
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/search/query"
 )
@@ -142,6 +143,16 @@ func (m *Module) empty(ctx context.Context) bool {
 	return some
 }
 
+// markUnsettled says an answer must not be kept (docs/PERFORMANCE.md)
+// while the index is rebuilding or has changes queued: it may miss them.
+func (m *Module) markUnsettled(w http.ResponseWriter, ctx context.Context) {
+	settled := false
+	_ = m.read.QueryRow(ctx, `SELECT NOT rebuilding AND NOT EXISTS(SELECT 1 FROM search_outbox) FROM search_state`).Scan(&settled)
+	if !settled {
+		w.Header().Set(perfcache.NotKeptHeader, "1")
+	}
+}
+
 func (m *Module) rebuilding(ctx context.Context) bool {
 	var b bool
 	_ = m.read.QueryRow(ctx, `SELECT rebuilding FROM search_state`).Scan(&b)
@@ -179,6 +190,7 @@ func (m *Module) palette(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := SearchResults{Groups: []Group{}, Commands: []Command{}, Rebuilding: m.rebuilding(r.Context())}
+	m.markUnsettled(w, r.Context())
 	kinds := splitList(r.URL.Query().Get("kinds"))
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
@@ -271,6 +283,7 @@ func (m *Module) results(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := SearchPage{Hits: hits, Total: total, Rebuilding: m.rebuilding(ctx)}
+	m.markUnsettled(w, ctx)
 	if offset+len(hits) < total {
 		out.NextCursor = m.sealCursor(raw, cursor{Offset: offset + len(hits)})
 	}

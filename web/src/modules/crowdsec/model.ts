@@ -225,6 +225,22 @@ export type Settings = {
   };
   reviewChanges: boolean;
   stepUpFleet: boolean;
+  configApproval: boolean;
+  backupSchedule: boolean;
+  backupHours: number;
+  backupKeep: number;
+  backupDatabase: boolean;
+  backupLists: boolean;
+  backupFailAlert: number;
+  beforeChangeKeep: number;
+  /** backupRepository is an S3 Backup Repository copies go to ("" none). */
+  backupRepository: string;
+  externalKeep: number;
+  /** notifyValues are the secret Shared Values notification templates may
+   * name, each allowed by an administrator. */
+  notifyValues: string[];
+  holdDays: number;
+  planHours: number;
   version: number;
 };
 
@@ -268,6 +284,18 @@ export function isTarget(text: string): boolean {
   const n = Number(bits),
     v6 = addr.includes(":");
   return v6 ? n >= 16 && n <= 128 : n >= 8 && n <= 32;
+}
+
+/** broadRange reports a range so wide that allowing it needs a second
+ * look: a /16 or wider for IPv4, a /32 or wider for IPv6. An IPv4 range
+ * written in IPv6 form (::ffff:10.0.0.0/104) counts as the IPv4 range. */
+export function broadRange(text: string): boolean {
+  const m = /^(.+)\/(\d{1,3})$/.exec(text.trim());
+  if (!m || !isAddress(m[1])) return false;
+  const bits = Number(m[2]);
+  if (/^::ffff:\d{1,3}(\.\d{1,3}){3}$/i.test(m[1]))
+    return bits < 96 || bits - 96 <= 16;
+  return m[1].includes(":") ? bits <= 32 : bits <= 16;
 }
 
 /** originText names where a decision came from, in words. */
@@ -320,6 +348,7 @@ export function opText(op: string): string {
         "hub-upgrade": "Update the hub",
         "bouncer-delete": "Remove bouncer",
         "machine-delete": "Remove machine",
+        "plan-apply": "Apply plan",
       } as Record<string, string>
     )[op] ?? op
   );

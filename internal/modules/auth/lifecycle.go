@@ -168,6 +168,7 @@ func (m *Module) setOwner(w http.ResponseWriter, r *http.Request) {
 // stay, so the same provider subject can never sign in to a new account,
 // while personal data, credentials and memberships go.
 func (m *Module) deleteUser(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -496,6 +497,7 @@ func (m *Module) offboardOne(ctx context.Context, tx pgx.Tx, id string, in Offbo
 
 // offboard applies a reviewed offboarding: all accounts or none.
 func (m *Module) offboard(w http.ResponseWriter, r *http.Request) {
+	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}

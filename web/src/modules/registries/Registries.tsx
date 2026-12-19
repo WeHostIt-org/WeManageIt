@@ -1,7 +1,7 @@
 import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Download, PlugZap, Plus, Save, Search, Trash2 } from "lucide-react";
-import { api, message, type Environment } from "../../lib/api";
+import { api, apiFresh, message, type Environment } from "../../lib/api";
 import {
   Badge,
   Empty,
@@ -610,15 +610,23 @@ function Browser({
     [loading, setLoading] = useState(false),
     [pull, setPull] = useState(""),
     [job, setJob] = useState("");
+  // Listing again, or opening a repository again, reads the registry past
+  // the cache.
+  const [listed, setListed] = useState(false);
   async function listRepositories() {
     setLoading(true);
     setError("");
     try {
-      const r = await api<{
+      const path = "/registries/" + registry.id + "/repositories";
+      type Listing = {
         repositories: string[];
         browsable: boolean;
         message?: string;
-      }>("/registries/" + registry.id + "/repositories");
+      };
+      const r = listed
+        ? await apiFresh<Listing>(path)
+        : await api<Listing>(path);
+      setListed(true);
       setRepositories(r.repositories);
       setBrowsable(r.browsable);
       setHint(r.message || "");
@@ -629,14 +637,16 @@ function Browser({
     }
   }
   async function listTags(repo: string) {
+    const again = repo === repository;
     setRepository(repo);
     setTags(null);
     setError("");
     try {
+      const path = `/registries/${registry.id}/tags?repository=${encodeURIComponent(repo)}`;
       setTags(
-        await api<{ image: string; tags: string[] }>(
-          `/registries/${registry.id}/tags?repository=${encodeURIComponent(repo)}`,
-        ),
+        again
+          ? await apiFresh<{ image: string; tags: string[] }>(path)
+          : await api<{ image: string; tags: string[] }>(path),
       );
     } catch (e) {
       setError(message(e));
@@ -654,7 +664,11 @@ function Browser({
         </div>
         <button disabled={loading} onClick={() => void listRepositories()}>
           <Search size={16} />
-          {loading ? "Loading…" : "List Repositories"}
+          {loading
+            ? "Loading…"
+            : listed
+              ? "Refresh Repositories"
+              : "List Repositories"}
         </button>
       </div>
       <ErrorBox error={error} />

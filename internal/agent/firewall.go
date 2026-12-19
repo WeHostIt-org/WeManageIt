@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +42,8 @@ var firewallCommands = map[string][]string{
 	"firewalld-zones":   {"firewall-cmd", "--list-all-zones"},
 	"nft-version":       {"nft", "--version"},
 	"fail2ban-version":  {"fail2ban-client", "version"},
+	// Which Proxmox firewall runs: the nftables-based one or pve-firewall.
+	"proxmox-firewall-active": {"systemctl", "is-active", "proxmox-firewall"},
 }
 
 // fwRun runs a command from firewallCommands by name and returns its
@@ -128,7 +131,7 @@ func (c *Client) firewallState(ctx context.Context, task agentprotocol.Task) age
 		// Reading here would show the agent container's own firewall.
 		return unavailable("The agent does not share the host's network namespace; run it with network_mode: host (and pid: host) or as the native agent to read the host firewall")
 	}
-	h := hostSources{run: c.firewallRunner(), file: c.hostFile, binary: func(n string) bool { return hostBinary(c.config.HostRoot, n) }}
+	h := hostSources{run: c.firewallRunner(), file: c.hostFile, binary: func(n string) bool { return hostBinary(c.config.HostRoot, n) }, dir: c.hostDir}
 	if c.docker != nil {
 		h.published = func(ctx context.Context) []agentprotocol.PublishedPort { return c.publishedPorts(ctx) }
 	}
@@ -162,6 +165,8 @@ type hostSources struct {
 	file      func(rel string, max int64) (string, bool)
 	binary    func(name string) bool
 	published func(ctx context.Context) []agentprotocol.PublishedPort
+	// dir lists a directory below the host root (file names only).
+	dir func(rel string) []string
 }
 
 // readFirewall detects the engines and reads their state, read-only.
@@ -316,10 +321,20 @@ func readFirewall(ctx context.Context, h hostSources) agentprotocol.FirewallStat
 		}
 	}
 	add(cs)
+	readPVEFirewall(ctx, h, &res, add)
 	if len(res.Rules) > agentprotocol.MaxFirewallRules {
 		res.Rules, res.Truncated = res.Rules[:agentprotocol.MaxFirewallRules], true
 	}
 	res.Controlling, res.Conflicts = stackOf(engines, res.Published, backend, nftRules, iptRules)
+	if pve, ok := engines[agentprotocol.EngineProxmox]; ok && pve.State == agentprotocol.FirewallOK {
+		// The Proxmox firewall writes the host's chains itself.
+		if slices.Contains([]string{"", agentprotocol.EngineNftables, agentprotocol.EngineIptables, agentprotocol.EngineIp6tables, agentprotocol.EngineUFW}, res.Controlling) {
+			res.Controlling = agentprotocol.EngineProxmox
+		}
+		if u := engines[agentprotocol.EngineUFW]; u.State != agentprotocol.FirewallNotInstalled {
+			res.Conflicts = append(res.Conflicts, "UFW is installed beside the Proxmox VE firewall: both write the host's rules, and either can undo the other. Remove UFW from Proxmox hosts.")
+		}
+	}
 	res.Digest = firewallDigest(res)
 	return res
 }
@@ -370,7 +385,7 @@ func (c *Client) publishedPorts(ctx context.Context) []agentprotocol.PublishedPo
 
 // firewallLogFiles are where firewall log lines are looked for, in order.
 // journald's binary journal is not read.
-var firewallLogFiles = []string{"var/log/ufw.log", "var/log/kern.log", "var/log/messages", "var/log/syslog"}
+var firewallLogFiles = []string{"var/log/pve-firewall.log", "var/log/ufw.log", "var/log/kern.log", "var/log/messages", "var/log/syslog"}
 
 // firewallLogs reads firewall log lines written since cursor ("file|inode|
 // offset"), at most firewallLogRead bytes, and keeps at most max events,

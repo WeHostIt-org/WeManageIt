@@ -61,6 +61,7 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | [Check Change Calendar](flow-nodes/check-change-calendar.md) | Says whether a change to some Servers and Stacks may run now. | Its item, with `change` (the decision), on **allowed** or **blocked** |
 | [Query Observe](flow-nodes/query-observe.md) | A PromQL metrics query (range, or latest value only) or a LogQL logs query, over a time range such as `now-1h` to `now`. | One per series `{name, labels, points, value}`, or per log line |
 | [Write to Observe](flow-nodes/write-observe.md) | Writes a metric sample or a log line to Observe, labelled with a Server the run may change. | Its items, each with `observe.accepted` |
+| [Work Issue](flow-nodes/work-issue.md) | Create, Update, Transition, Comment, Link, Assign, Get, Search (WQL) or Bulk change Work issues, with the run actor's rights in each project. | The issue, one per found issue, or the bulk result |
 | [Search Inventory](flow-nodes/search-inventory.md) | Search assets (text, kinds, tag, other filters), Get one, its Relationships (to depth 4), or the Impact of an operation such as stop or reboot. | One per asset or relationship, or the impact |
 | [Run Plan](flow-nodes/run-plan.md) | Starts a plan of an infrastructure-as-code environment as the Flow's owner. Never applies. | `{run, link}` |
 | [Run Playbook](flow-nodes/run-playbook.md) | Starts a check (check mode) of an Ansible environment's playbook, optionally limited to hosts and tags; it connects to hosts only as the Check Login with Automatic Checks On Hosts. Never runs it for real. | `{run, link}` |
@@ -80,10 +81,11 @@ The nodes use these endpoints:
 - `POST /api/observe/query`
 - `/api/inventory`
 - `POST /api/iac/environments/{id}/plan`
+- `/api/work/issues`, `/api/work/search` and `POST /api/work/bulk`
 
 ## Notification Event Trigger
 
-A **[Notification Event](flow-nodes/notification-event.md)** trigger starts its Flow when a notification route's **Run Flow** step names it, with the event as the run's item ([Notifications](NOTIFICATIONS.md#run-flow)). The events below are notification events too, so a route can pick them, with their severity and subject, and start a Flow.
+A **[Notification Event](flow-nodes/notification-event.md)** trigger starts its Flow when a notification route's **Run Flow** step names it, with the event as the run's item ([Notifications](NOTIFICATIONS.md#run-flow)). The events below are notification events too, so a route can pick them, with their severity and subject, and start a Flow; Work events are the exception and only start Flows (see below).
 
 ## WeManageIt Event Trigger
 
@@ -97,6 +99,9 @@ A **[WeManageIt Event](flow-nodes/wemanageit-event.md)** trigger starts its Flow
 | Procedures | `procedure.succeeded`, `procedure.failed` |
 | Runbooks | `runbook.completed`, `runbook.failed`, `runbook.abandoned` (not test runs) |
 | Approvals | `approval.approved`, `approval.rejected` |
+| Work | `work.issue.created`, `work.issue.updated`, `work.issue.transitioned`, `work.issue.resolved`, `work.issue.commented`, `work.issue.sla_breached` (an open issue passed its due date, once per due date), `work.sprint.started`, `work.sprint.ended` |
+
+Work events carry the issue's `id`, `key`, `summary`, `status`, `statusCategory`, `priority`, `assignee`, `project`, `type`, `labels`, `components`, `dueDate`, `actor` and `link`, never comment or description text. The person the run acts as must be able to browse the issue. They are not notification events, so no notification route sends them to its audience: people get their own Work notices through their [notification preferences](NOTIFICATIONS.md) instead ([Work](WORK.md#notifications)). For scheduled rules, use a Schedule trigger with a Work Issue search.
 
 You can narrow which events start the Flow in three ways:
 - **Severity at most:** for incidents, where 1 is the most severe.

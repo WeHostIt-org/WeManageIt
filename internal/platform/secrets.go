@@ -143,6 +143,34 @@ func (v *Vault) SealFor(purpose, id, s string) string {
 	return sealedV2 + base64.StdEncoding.EncodeToString(v.aead.Seal(n, n, []byte(s), associated(purpose, id)))
 }
 
+// SealBytesFor is SealFor for bytes: no copy of the plain bytes as a
+// string, for large values such as backups. OpenBytesFor opens it.
+func (v *Vault) SealBytesFor(purpose, id string, b []byte) string {
+	n := make([]byte, v.aead.NonceSize(), v.aead.NonceSize()+len(b)+v.aead.Overhead())
+	if _, err := rand.Read(n); err != nil {
+		panic(err)
+	}
+	return sealedV2 + base64.StdEncoding.EncodeToString(v.aead.Seal(n, n, b, associated(purpose, id)))
+}
+
+// OpenBytesFor opens a value sealed by SealBytesFor (or SealFor) for the
+// same purpose and ID.
+func (v *Vault) OpenBytesFor(purpose, id, s string) ([]byte, error) {
+	if !strings.HasPrefix(s, sealedV2) {
+		return nil, errors.New("value is not bound to a purpose")
+	}
+	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(s, sealedV2))
+	n := v.aead.NonceSize()
+	if err != nil || len(b) < n {
+		return nil, errors.New("invalid encrypted value")
+	}
+	p, err := v.aead.Open(b[n:n], b[:n], b[n:], associated(purpose, id))
+	if err != nil {
+		return nil, errors.New("encrypted value does not belong here (wrong purpose or row) or the master key changed")
+	}
+	return p, nil
+}
+
 // OpenFor opens a value sealed by SealFor for the same purpose and ID. It
 // also opens a value sealed by Seal (no associated data) and reports it as
 // legacy, so the caller re-seals it with SealFor: that is the migration,

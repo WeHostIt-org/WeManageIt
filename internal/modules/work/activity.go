@@ -38,6 +38,8 @@ type Comment struct {
 	EditedAt   *time.Time `json:"editedAt"`
 	Reactions  []Reaction `json:"reactions"`
 	CanEdit    bool       `json:"canEdit"`
+	// Customer marks a comment a customer wrote (portal or email).
+	Customer bool `json:"customer"`
 }
 
 // Reaction counts one emoji on a comment.
@@ -91,6 +93,8 @@ type Attachment struct {
 	CreatedBy     string    `json:"createdBy"`
 	CreatedByName string    `json:"createdByName"`
 	CreatedAt     time.Time `json:"createdAt"`
+	// Portal files are shown to the request's customers on the portal.
+	Portal bool `json:"portal"`
 }
 
 // Link is a link between two issues, as the issue it is listed on reads it.
@@ -190,9 +194,31 @@ func noticesOf(list []mention) []Notice {
 	return out
 }
 
+// staffReply says whether a public reply on a request comes from its staff:
+// not from the reporter, and not from a customer (or other limited account).
+func staffReply(reporterID string, v Viewer) bool {
+	return !v.Limited && v.UserID != reporterID
+}
+
+// stampResponse is part of every public reply, whichever route adds it
+// (the issue view, the portal, email): a staff reply on a request is its
+// first response when it has none. The caller tells the customer after
+// the change commits.
+func stampResponse(ctx context.Context, tx pgx.Tx, issueID, reporterID string, v Viewer) error {
+	if !staffReply(reporterID, v) {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE work_issues SET first_response_at=now() WHERE tenant_id=$1 AND id::text=$2 AND request_type_id IS NOT NULL AND first_response_at IS NULL`, tenantOf(ctx), issueID)
+	return err
+}
+
 // mentions finds people named with @username in text, other than the
 // author. Whether each may see the issue is decided when the notice is sent.
+// Customers and other limited accounts never mention anyone.
 func (m *Module) mentions(ctx context.Context, text string, v Viewer, key, summary string) []mention {
+	if v.Limited {
+		return nil
+	}
 	var out []mention
 	seen := map[string]bool{}
 	for _, x := range mentionPattern.FindAllStringSubmatch(text, 50) {
@@ -205,7 +231,7 @@ func (m *Module) mentions(ctx context.Context, text string, v Viewer, key, summa
 		if m.DB.QueryRow(ctx, `SELECT u.id::text FROM users u WHERE lower(u.username)=lower($2) AND u.status='active' AND `+memberOf, tenantOf(ctx), name).Scan(&id) != nil || id == v.UserID {
 			continue
 		}
-		out = append(out, mention{Notice{UserID: id, Title: "Mentioned In " + key, Body: summary, Link: "#work/" + key}, name})
+		out = append(out, mention{Notice{UserID: id, Kind: "mentioned", ActorID: v.UserID, Title: "Mentioned In " + key, Body: summary, Link: "#work/" + key}, name})
 	}
 	return out
 }
@@ -213,7 +239,7 @@ func (m *Module) mentions(ctx context.Context, text string, v Viewer, key, summa
 // send delivers notices after the change has committed, each only to a
 // person who may browse the project at the time it is sent.
 func (m *Module) send(ctx context.Context, p projectRow, notices []Notice) {
-	if m.Inbox == nil || len(notices) == 0 {
+	if (m.Inbox == nil && m.Deliver == nil) || len(notices) == 0 {
 		return
 	}
 	rules, err := m.rules(ctx, m.DB, p.ID)
@@ -224,36 +250,54 @@ func (m *Module) send(ctx context.Context, p projectRow, notices []Notice) {
 	_ = m.DB.QueryRow(ctx, `SELECT lead_id FROM work_projects WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), p.ID).Scan(&lead)
 	done := map[string]bool{}
 	for _, n := range notices {
-		if done[n.UserID+n.Title] {
+		if done[n.UserID+n.Title] || (n.ActorID != "" && n.UserID == n.ActorID) {
 			continue
 		}
 		done[n.UserID+n.Title] = true
-		var role, name string
-		if m.DB.QueryRow(ctx, `SELECT role,username FROM users WHERE id::text=$1 AND status='active'`, n.UserID).Scan(&role, &name) != nil {
+		// A muted project still sends what names the person directly.
+		if n.Kind != "assigned" && n.Kind != "mentioned" && n.Kind != "notified" && m.muted(ctx, n.UserID, p.ID) {
 			continue
 		}
-		pv := m.viewerOf(ctx, platform.User{ID: n.UserID, Username: name, Role: role})
+		// The recipient as this tenant knows them: an active member with
+		// their tenant role.
+		pu, ok := m.principal(ctx, n.UserID)
+		if !ok {
+			continue
+		}
+		pv := m.viewerOf(ctx, pu)
 		if !Evaluate(pv, lead, rules[p.ID])["browse"] {
 			continue
 		}
-		if err := m.Inbox(ctx, n); err != nil {
+		if err := m.notify(ctx, n); err != nil {
 			slog.Warn("work: notice not sent", "error", err)
 		}
 	}
+}
+
+// notify hands one notice, already decided, to Notifications.
+func (m *Module) notify(ctx context.Context, n Notice) error {
+	if m.Deliver != nil {
+		return m.Deliver(ctx, n, noticeLevel(n.Kind))
+	}
+	if m.Inbox != nil {
+		return m.Inbox(ctx, n)
+	}
+	return nil
 }
 
 // Comments.
 
 func (m *Module) comments(ctx context.Context, v Viewer, can Can, issueID, only string) ([]Comment, error) {
 	t := tenantOf(ctx)
-	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,body,visibility,author_id,author_name,created_at,edited_at FROM work_comments
+	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,body,visibility,author_id,author_name,created_at,edited_at,
+ EXISTS(SELECT 1 FROM users u WHERE u.id::text=work_comments.author_id AND to_jsonb(u)->>'kind'='customer') FROM work_comments
  WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL AND ($3='' OR id::text=$3) ORDER BY created_at,id LIMIT 2000`, t, issueID, only)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Comment, error) {
 		var c Comment
-		err := row.Scan(&c.ID, &c.IssueID, &c.Body, &c.Visibility, &c.AuthorID, &c.AuthorName, &c.CreatedAt, &c.EditedAt)
+		err := row.Scan(&c.ID, &c.IssueID, &c.Body, &c.Visibility, &c.AuthorID, &c.AuthorName, &c.CreatedAt, &c.EditedAt, &c.Customer)
 		c.Reactions = []Reaction{}
 		c.CanEdit = (c.AuthorID == v.UserID && can["comment"]) || can["administer"]
 		return c, err
@@ -350,6 +394,11 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `UPDATE work_issues SET updated_at=now() WHERE tenant_id=$1 AND id::text=$2 RETURNING summary`, tenantOf(ctx), x.id).Scan(&summary); err != nil {
 			return err
 		}
+		if in.Visibility == "public" {
+			if err := stampResponse(ctx, tx, x.id, x.reporterID, v); err != nil {
+				return err
+			}
+		}
 		return platform.AuditTx(ctx, tx, r, "work.comment.create", x.key, "success", nil, map[string]string{"comment": id, "visibility": in.Visibility})
 	})
 	if err != nil {
@@ -357,6 +406,10 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.send(ctx, p, noticesOf(m.mentions(ctx, in.Body, v, x.key, summary)))
+	m.activity(ctx, p, x.id, "commented", v.UserID, v.Name)
+	if in.Visibility == "public" && staffReply(x.reporterID, v) {
+		m.tellCustomer(ctx, x.id, "New Reply", v.UserID)
+	}
 	list, err := m.comments(ctx, v, can, x.id, id)
 	if err != nil || len(list) == 0 {
 		fail(w, err, "Comment")
@@ -403,6 +456,18 @@ func (m *Module) editComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		// What customers have not seen never becomes visible to them by an
+		// edit: a public answer on a request is a new reply, which stamps
+		// the first response and tells the customer.
+		var was string
+		var request bool
+		if err := tx.QueryRow(ctx, `SELECT c.visibility,i.request_type_id IS NOT NULL FROM work_comments c JOIN work_issues i ON i.id=c.issue_id AND i.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.id::text=$2 FOR UPDATE OF c`,
+			tenantOf(ctx), c.ID).Scan(&was, &request); err != nil {
+			return err
+		}
+		if request && was != "public" && in.Visibility == "public" {
+			return refuse(409, "An internal note stays internal; post a new public reply to the customer instead")
+		}
 		if _, err := tx.Exec(ctx, `UPDATE work_comments SET body=$3,visibility=$4,edited_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, in.Body, in.Visibility); err != nil {
 			return err
 		}
@@ -654,7 +719,7 @@ func (m *Module) listAttachments(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,name,content_type,size,sha256,created_by,created_by_name,created_at FROM work_attachments
+	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,name,content_type,size,sha256,created_by,created_by_name,created_at,portal FROM work_attachments
  WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL ORDER BY created_at,id`, tenantOf(ctx), x.id)
 	if err != nil {
 		fail(w, err, "Attachments")
@@ -690,6 +755,13 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "You may not attach files in this project")
 		return
 	}
+	m.storeUpload(w, r, v, x, false)
+}
+
+// storeUpload stores the request body as a file on an issue the caller may
+// attach to; portal files are shown to the request's customers.
+func (m *Module) storeUpload(w http.ResponseWriter, r *http.Request, v Viewer, x issueRef, portal bool) {
+	ctx := r.Context()
 	s, err := m.settings(ctx)
 	if err != nil {
 		fail(w, err, "Attachment")
@@ -755,8 +827,13 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		if n >= 100 {
 			return refuse(409, "An issue holds at most 100 files")
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-			t, id, x.id, name, ctype, size, hex.EncodeToString(h.Sum(nil)), v.UserID, v.Name); err != nil {
+		if portal {
+			if err := m.portalQuota(ctx, tx, x.projectID, v.UserID, size); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name,portal) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			t, id, x.id, name, ctype, size, hex.EncodeToString(h.Sum(nil)), v.UserID, v.Name, portal); err != nil {
 			return err
 		}
 		if err := historyTx(ctx, tx, x.id, v, "attachment", "", name); err != nil {
@@ -768,7 +845,7 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Attachment")
 		return
 	}
-	platform.JSON(w, 201, Attachment{ID: id, IssueID: x.id, Name: name, ContentType: ctype, Size: int(size), SHA256: hex.EncodeToString(h.Sum(nil)), CreatedBy: v.UserID, CreatedByName: v.Name, CreatedAt: m.now()})
+	platform.JSON(w, 201, Attachment{ID: id, IssueID: x.id, Name: name, ContentType: ctype, Size: int(size), SHA256: hex.EncodeToString(h.Sum(nil)), CreatedBy: v.UserID, CreatedByName: v.Name, CreatedAt: m.now(), Portal: portal})
 }
 
 // chunkSize is how much of a file is read, stored and sent at a time.
@@ -846,12 +923,17 @@ func (m *Module) attachmentRow(r *http.Request) (Attachment, issueRef, projectRo
 // stored (sniffed) one, the browser may not guess another, and nothing in
 // it may run.
 func (m *Module) download(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
 	a, _, _, _, err := m.attachmentRow(r)
 	if err != nil {
 		fail(w, err, "Attachment")
 		return
 	}
+	m.sendFile(w, r, a)
+}
+
+// sendFile sends a stored file as a download.
+func (m *Module) sendFile(w http.ResponseWriter, r *http.Request, a Attachment) {
+	ctx := r.Context()
 	release, ok := m.transfers.take(platform.CurrentUser(r).ID)
 	if !ok {
 		platform.Error(w, 429, "Too many file transfers at once; try again shortly")
@@ -940,7 +1022,7 @@ func (m *Module) listLinks(w http.ResponseWriter, r *http.Request) {
  CASE WHEN l.source_id::text=$2 THEN lt.outward ELSE lt.inward END,`+rowColumns+` FROM work_links l JOIN work_link_types lt ON lt.id=l.type_id AND lt.tenant_id=l.tenant_id
  JOIN work_issues i ON i.tenant_id=l.tenant_id AND i.id=CASE WHEN l.source_id::text=$2 THEN l.target_id ELSE l.source_id END
  JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE l.tenant_id=$1 AND (l.source_id::text=$2 OR l.target_id::text=$2) AND i.project_id::text=ANY($3) AND i.deleted_at IS NULL ORDER BY 4,i.key`, t, x.id, ids)
+ WHERE l.tenant_id=$1 AND (l.source_id::text=$2 OR l.target_id::text=$2) AND i.project_id=ANY($3::uuid[]) AND i.deleted_at IS NULL ORDER BY 4,i.key`, t, x.id, ids)
 	if err != nil {
 		fail(w, err, "Links")
 		return
@@ -950,7 +1032,7 @@ func (m *Module) listLinks(w http.ResponseWriter, r *http.Request) {
 		var is IssueRow
 		err := row.Scan(&l.ID, &l.TypeID, &l.Direction, &l.Label, &is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel,
 			&is.StatusID, &is.StatusName, &is.StatusCategory, &is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID,
-			&is.CreatedAt, &is.UpdatedAt, &is.DeletedAt)
+			&is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt)
 		if is.Labels == nil {
 			is.Labels = []string{}
 		}
@@ -1408,6 +1490,11 @@ var errCall = errors.New("the answer was too large")
 // call runs a request through Core's API as the person making r: their
 // rights decide what it answers, as if they had asked themselves.
 func (m *Module) call(ctx context.Context, r *http.Request, method, p string) (int, []byte, error) {
+	return m.callJSON(ctx, r, method, p, nil)
+}
+
+// callJSON is call with a JSON body (nil for none).
+func (m *Module) callJSON(ctx context.Context, r *http.Request, method, p string, payload any) (int, []byte, error) {
 	if m.API == nil {
 		return 0, nil, errors.New("not wired")
 	}
@@ -1419,9 +1506,20 @@ func (m *Module) call(ctx context.Context, r *http.Request, method, p string) (i
 	}
 	c, cancel := context.WithTimeout(c, callTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(c, method, "http://core"+p, nil)
+	var body io.Reader
+	if payload != nil {
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return 0, nil, err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(c, method, "http://core"+p, body)
 	if err != nil {
 		return 0, nil, err
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	rec := &capped{header: http.Header{}, code: 200}
 	m.API.ServeHTTP(rec, req)

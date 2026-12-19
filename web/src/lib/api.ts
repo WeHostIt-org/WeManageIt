@@ -482,11 +482,20 @@ export function apiRead<T = unknown>(path: string) {
   return request<T>(path, "GET");
 }
 
+/** apiFresh is a GET that reads past Core's performance cache, for
+ * Refresh buttons: answers from other systems (Proxmox, registries, cloud
+ * providers) are read live and the cache keeps the new answer
+ * (docs/PERFORMANCE.md). */
+export async function apiFresh<T = unknown>(path: string): Promise<T> {
+  return (await request<T>(path, "GET", undefined, "", true)).data;
+}
+
 async function request<T>(
   path: string,
   method: string,
   body?: unknown,
   proof = "",
+  fresh = false,
 ): Promise<{ data: T; headers: Headers }> {
   // A Blob body (a file upload) is sent as it is; anything else as JSON.
   const raw = body instanceof Blob;
@@ -495,6 +504,7 @@ async function request<T>(
     "X-WMI-Request": "1",
   };
   if (proof) headers["X-WMI-Step-Up"] = proof;
+  if (fresh) headers["X-WMI-Refresh"] = "1";
   // The top bar and the clicked button show while this is in flight
   // (lib/loading.ts); background refreshes are left out there.
   // A step-up retry below is a request of its own.
@@ -540,7 +550,8 @@ async function request<T>(
       !path.startsWith("/me/step-up")
     ) {
       const next = await stepUp(data.operation || "", data.error || "");
-      if (next !== null) return request<T>(path, method, body, next || "");
+      if (next !== null)
+        return request<T>(path, method, body, next || "", fresh);
     }
     const requestId = requestIdOf(data, response.headers);
     if (

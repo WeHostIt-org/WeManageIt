@@ -149,7 +149,7 @@ func newHarness(t *testing.T) *harness {
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'`,
 		`CREATE TABLE IF NOT EXISTS iam_groups(id uuid PRIMARY KEY,name text NOT NULL,tenant_id bigint NOT NULL DEFAULT 1)`,
 		`CREATE TABLE IF NOT EXISTS iam_group_members(group_id uuid NOT NULL,user_id uuid NOT NULL,tenant_id bigint NOT NULL DEFAULT 1)`,
-		`CREATE TABLE IF NOT EXISTS tenant_members(tenant_id bigint NOT NULL,user_id uuid NOT NULL,removed_at timestamptz)`,
+		`CREATE TABLE IF NOT EXISTS tenant_members(tenant_id bigint NOT NULL,user_id uuid NOT NULL,role text NOT NULL DEFAULT 'operator',removed_at timestamptz)`,
 	} {
 		if _, err := db.Exec(ctx, sql); err != nil {
 			t.Fatal(err)
@@ -258,10 +258,15 @@ func TestIssueCore(t *testing.T) {
 		t.Fatalf("issue types %+v", types)
 	}
 	statuses := decode[[]Status](t, h.call(admin, "GET", "/api/work/statuses", nil, 200))
-	if len(statuses) != 3 {
+	var done Status
+	for _, s := range statuses {
+		if s.Name == "Done" {
+			done = s
+		}
+	}
+	if done.Category != "done" {
 		t.Fatalf("statuses %+v", statuses)
 	}
-	done := statuses[2]
 
 	// Viewers may not create projects by default; bad keys are refused.
 	h.call(viewer, "POST", "/api/work/projects", ProjectInput{Key: "VIEW", Name: "V", Template: "tasks"}, 403)

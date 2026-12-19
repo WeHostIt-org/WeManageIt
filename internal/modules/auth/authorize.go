@@ -15,6 +15,7 @@ import (
 
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -251,7 +252,82 @@ var noDelegation = map[string]bool{
 	"PUT /api/environments/{id}":          true,
 	"PUT /api/environments/{id}/security": true,
 	"PUT /api/proxmox/{id}":               true,
-	"PUT /api/proxmox-pbs/{id}":           true,
+	// Proxmox provisioning runs steps as root on new guests and holds
+	// their secrets.
+	"POST /api/proxmox/{id}/provision":                 true,
+	"POST /api/proxmox/{id}/templates":                 true,
+	"POST /api/proxmox/{id}/guests/{vmid}/adopt":       true,
+	"POST /api/proxmox/{id}/guests/{vmid}/break-glass": true,
+	"PUT /api/proxmox-provisioning/settings":           true,
+	"POST /api/proxmox-provisioning/steps":             true,
+	"PUT /api/proxmox-provisioning/steps/{step}":       true,
+	"POST /api/proxmox-provisioning/profiles":          true,
+	"PUT /api/proxmox-provisioning/profiles/{profile}": true,
+	"POST /api/proxmox-provisioning/import":            true,
+	"POST /api/proxmox-provisioning/bootstrap":         true,
+	"PUT /api/proxmox-pbs/{id}":                        true,
+}
+
+// raisedNever are the path prefixes and Proxmox guest suffixes no right,
+// permission or delegation raises anyone on, reads included: provisioning
+// runs steps as root on guests and holds their secrets, and a backup server
+// holds every guest's backups.
+var (
+	raisedNeverPrefixes = []string{"/api/proxmox-provisioning", "/api/proxmox-pbs", "/api/proxmox-guests"}
+	// Consoles are root shells; deleting, decommissioning, approving,
+	// rebooting a node and cleaning up orphans destroy what they reach.
+	raisedNeverSuffixes = []string{"/provision", "/provisions", "/templates", "/adopt", "/break-glass", "/onboarding", "/unmanaged", "/pbs-protection",
+		"/console", "/decommission", "/decision", "/reboot", "/orphans/cleanup",
+		// Snapshot clean-up and reviews remove snapshots; converting, moving
+		// disks and cloning rewrite storage; task logs can hold secrets.
+		"/snapshots/cleanup", "/snapshots/review", "/convert", "/disks/move", "/clone", "/tasks/log",
+		// Network apply, SDN and the firewall can cut every path to the
+		// cluster; storage definitions and uploads reach every node.
+		"/network/apply", "/sdn/apply", "/sdn/simple", "/firewall", "/firewall/change", "/storage-definitions", "/upload", "/download"}
+	// raisedNeverWithin are path parts never raised wherever they sit.
+	raisedNeverWithin = []string{"/storage-definitions/", "/firewall/"}
+	// raisedNeverDelete is deleting a Proxmox guest.
+	raisedNeverDelete = regexp.MustCompile(`^/api/proxmox/[^/]+/guests/[^/]+/?$`)
+	// raisedNeverCreate is creating a Proxmox guest.
+	raisedNeverCreate = regexp.MustCompile(`^/api/proxmox/[^/]+/guests/?$`)
+	// raisedNeverChange are changes (any method but GET) to a node's
+	// network (create, change, delete, revert) and deleting storage content.
+	raisedNeverChange = regexp.MustCompile(`^/api/proxmox/[^/]+/nodes/[^/]+/(network(/[^/]+)?|storage/[^/]+/content(/.*)?)/?$`)
+	// raisedNeverAdmin is the cluster's administration, reads included:
+	// backup jobs, HA, replication, pools, users, tokens and ACLs, host
+	// configuration backups (which hold secrets), the notification webhook,
+	// and each node's packages, services, logs, disks, certificates, system
+	// settings and power.
+	// Monitoring settings (which turn alerts off), the node checks and the
+	// costs (money) are never raised either.
+	raisedNeverAdmin = regexp.MustCompile(`^/api/proxmox/[^/]+/((access|rotate-token|admin-settings|backup-jobs|cluster-admin|host-backups|notifications|monitor-settings|node-facts|costs)|nodes/[^/]+/(apt|services|syslog|disks|certificates|system|power))(/.*)?$`)
+)
+
+// neverRaised reports a path under raisedNever. It reads the raw path and
+// the catalog's pattern, so an encoded or odd path cannot slip past.
+func neverRaised(p string) bool {
+	p = strings.TrimRight(strings.ToLower(p), "/")
+	for _, prefix := range raisedNeverPrefixes {
+		if strings.HasPrefix(p, prefix) {
+			return true
+		}
+	}
+	if strings.HasPrefix(p, "/api/proxmox/") {
+		if raisedNeverAdmin.MatchString(p) {
+			return true
+		}
+		for _, s := range raisedNeverSuffixes {
+			if strings.HasSuffix(p, s) {
+				return true
+			}
+		}
+		for _, s := range raisedNeverWithin {
+			if strings.Contains(p, s) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // serveAs runs the request as someone with role, recording why.
@@ -260,6 +336,11 @@ func (m *Module) serveAs(w http.ResponseWriter, r *http.Request, next http.Handl
 	if roleRank(role) > roleRank(u.Role) && ctx.Value(keyCapped{}) == nil {
 		if op, ok := findOperation(m.operations(), r.Method, r.URL.EscapedPath()); ok && noDelegation[op.Method+" "+op.Path] {
 			platform.Error(w, 403, "Changing a server's endpoint, credentials or security restrictions needs an administrator")
+			return
+		} else if neverRaised(r.URL.Path) || ok && neverRaised(op.Path) || r.Method == "DELETE" && (raisedNeverDelete.MatchString(strings.ToLower(r.URL.Path)) || ok && raisedNeverDelete.MatchString(op.Path)) ||
+			r.Method == "POST" && (raisedNeverCreate.MatchString(strings.ToLower(r.URL.Path)) || ok && raisedNeverCreate.MatchString(op.Path)) ||
+			r.Method != "GET" && r.Method != "HEAD" && (raisedNeverChange.MatchString(strings.ToLower(r.URL.Path)) || ok && raisedNeverChange.MatchString(op.Path)) {
+			platform.Error(w, 403, "This Proxmox action needs an administrator")
 			return
 		}
 		ctx = platform.WithDelegation(ctx, platform.Delegation{Grant: grant, Role: u.Role})
@@ -775,6 +856,66 @@ type effective struct {
 	Grants []SourcedGrant
 	// Rights maps each right to where it comes from.
 	Rights map[string][]string
+	// Until is when the first of the grants and role assignments it holds
+	// ends (zero when none does): a kept copy ends then too.
+	Until time.Time `json:",omitempty"`
+}
+
+// soonest moves e.Until to at when at is earlier.
+func (e *effective) soonest(at *time.Time) {
+	if at != nil && (e.Until.IsZero() || at.Before(e.Until)) {
+		e.Until = *at
+	}
+}
+
+// accessChanged ends every kept copy of people's permissions (and the
+// kept pages, which depend on them). Every function that commits a change
+// to access calls it after the commit, deferred, whoever its caller is: an
+// API request, a Flow node, the assistant, a single sign-on return, SCIM,
+// a leader loop. TestEveryAccessWriteEndsKeptCopies keeps it so.
+func (m *Module) accessChanged(ctx context.Context) {
+	if m.Perf != nil {
+		m.Perf.Bump(context.WithoutCancel(ctx), perfcache.AccessArea)
+		return
+	}
+	perfcache.AccessChanged(ctx)
+}
+
+// effectiveFor is a person's permissions: kept in Valkey while nothing
+// about anyone's permissions changed (perfcache.AccessArea) for at most
+// the permissions lifetime, and read from PostgreSQL otherwise. The kept
+// copy is per tenant and tenant role, and anything wrong with it reads
+// PostgreSQL.
+func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, error) {
+	if m.Perf == nil {
+		return m.effectiveLive(ctx, userID)
+	}
+	var live effective
+	var liveErr error
+	fromDB := false
+	raw, err := m.Perf.Computed(ctx, perfcache.Permissions, []string{perfcache.AccessArea}, []string{"effective", userID}, func(ctx context.Context) ([]byte, time.Time, error) {
+		fromDB = true
+		live, liveErr = m.effectiveLive(ctx, userID)
+		if liveErr != nil {
+			return nil, time.Time{}, liveErr
+		}
+		b, err := json.Marshal(live)
+		return b, live.Until, err
+	})
+	if fromDB {
+		return live, liveErr
+	}
+	var e effective
+	if err != nil || json.Unmarshal(raw, &e) != nil || e.UserID != userID || (!e.Until.IsZero() && !time.Now().Before(e.Until)) {
+		return m.effectiveLive(ctx, userID)
+	}
+	if e.Rights == nil {
+		e.Rights = map[string][]string{}
+	}
+	if e.Grants == nil {
+		e.Grants = []SourcedGrant{}
+	}
+	return e, nil
 }
 
 // SourcedGrant is a grant and where it comes from.
@@ -794,7 +935,7 @@ func (e effective) hasKind(kind string) bool {
 }
 
 // effectiveFor loads a person's grants and rights.
-func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, error) {
+func (m *Module) effectiveLive(ctx context.Context, userID string) (effective, error) {
 	e := effective{UserID: userID, Grants: []SourcedGrant{}, Rights: map[string][]string{}}
 	// Inside a tenant the person's tenant role brings its rights; the
 	// queries below then read only that tenant's groups and permissions.
@@ -831,6 +972,7 @@ func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, er
 		if rows.Scan(&principal, &g.Kind, &g.Target, &g.Level, &g.Specific, &g.ExpiresAt) == nil {
 			g.Source = names[principal] + " permission"
 			e.Grants = append(e.Grants, g)
+			e.soonest(g.ExpiresAt)
 		}
 	}
 	rows.Close()
@@ -849,6 +991,7 @@ func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, er
 			continue
 		}
 		source := "role " + role + " (" + names[principal] + ")"
+		e.soonest(expires)
 		for _, right := range rights {
 			e.Rights[right] = append(e.Rights[right], source)
 		}

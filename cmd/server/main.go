@@ -37,7 +37,7 @@ func protectFromSandboxes() {
 	if h := os.Getenv("DATABASE_HOST"); strings.HasPrefix(h, "/") {
 		list = append(list, h)
 	}
-	for _, k := range []string{"DATABASE_PASSWORD_FILE", "VALKEY_PASSWORD_FILE", "VALKEY_TLS_CA_FILE", "TLS_CERT_FILE", "TLS_KEY_FILE"} {
+	for _, k := range []string{"DATABASE_PASSWORD_FILE", "VALKEY_PASSWORD_FILE", "VALKEY_TLS_CA_FILE", "VALKEY_CACHE_PASSWORD_FILE", "VALKEY_CACHE_TLS_CA_FILE", "TLS_CERT_FILE", "TLS_KEY_FILE"} {
 		if f := os.Getenv(k); f != "" {
 			list = append(list, f)
 		}
@@ -122,6 +122,18 @@ func main() {
 	}
 	if err = connectValkey(valkeyOpts, 30*time.Second); err != nil {
 		fatal("Valkey is unreachable", "error", err)
+	}
+	// An optional separate Valkey for the performance layer's cache
+	// (docs/PERFORMANCE.md). One that does not answer at start only logs:
+	// the cache falls back to reading live.
+	valkeyCache, err := valkeyCacheOptions()
+	if err != nil {
+		fatal("The cache Valkey is not configured correctly", "error", err)
+	}
+	if valkeyCache != nil {
+		if err = connectValkey(*valkeyCache, 10*time.Second); err != nil {
+			slog.Warn("The cache Valkey does not answer; pages read live until it does", "error", err)
+		}
 	}
 	// No sandboxed script may see Core's data directory (the master key
 	// and database snapshots), its secrets, database socket or programs.
@@ -220,7 +232,7 @@ func main() {
 	if !ed.IsFull() {
 		slog.Info("Edition", "edition", ed.ID, "product", ed.Product)
 	}
-	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed, Valkey: &valkeyOpts, StartLeaderLater: true})
+	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed, Valkey: &valkeyOpts, ValkeyCache: valkeyCache, StartLeaderLater: true})
 	if err != nil {
 		fatal("Core startup failed", "error", err)
 	}
@@ -285,6 +297,10 @@ func main() {
 	go func() { defer close(valkeyDone); app.Addons.RunValkey(workerCtx) }()
 	// Every Core refreshes the Servers' state its pages look at.
 	go app.State.Run(workerCtx)
+	// Every Core writes what the performance layer batched, and once more
+	// as it stops (docs/PERFORMANCE.md).
+	perfDone := make(chan struct{})
+	go func() { defer close(perfDone); app.Performance.Run(workerCtx) }()
 	// Agent trust anchors added on another Core load within a minute.
 	if app.Has("agents") {
 		go app.Agents.RunAnchors(workerCtx)
@@ -408,6 +424,7 @@ func main() {
 	<-leaderDone
 	<-replicasDone
 	<-valkeyDone
+	<-perfDone
 	<-logsDone
 	<-otelDone
 	<-exportDone

@@ -188,7 +188,15 @@ Work (docs/WORK.md):
   work issue <KEY> [--json]   One issue
   work create --project KEY --type NAME --summary TEXT
   work comment <KEY> --body TEXT [--public]
-  work move <KEY> --status NAME [--resolution R]
+  work move <KEY> --status NAME|--transition ID [--resolution R]
+  work transitions <KEY> [--json]
+  work boards [--project KEY] [--json]
+  work sprints <BOARD-ID> [--state future|active|closed] [--json]
+  work rank <KEY> --before KEY|--after KEY
+  work search <WQL> [--filter ID] [--limit N] [--json]
+  work filters [--json]
+  work notes <VERSION-ID> [--json]
+  work mute|unmute <PROJECT>
 
 Firewall (read-only):
   firewall status [--json]    Every Server's firewall state and freshness
@@ -235,6 +243,11 @@ Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
   security coverage [--json]  ATT&CK techniques and the rules covering them
   security secrets [--status S] [--kind K] [--server ID] [--json]
                               Secret findings, masked (open ones by default)
+  security hunt <PATH> [--format text|json|csv|html] [--out FILE] [--window 24h]
+        [--detectors a,b|all] [--exclude ADDR,...] [--baseline-days N]
+                              Behaviour detectors over log files on disk, offline
+                              (Zeek, dnsmasq and Pi-hole, syslog, journal JSON,
+                              CloudTrail JSON); works without Core
   security digest [--days 7|30] [--format json|md|csv]
                               The security digest (Markdown by default)
   security retention [--json] How long each kind of data is kept (administrators)

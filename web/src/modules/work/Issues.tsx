@@ -27,6 +27,7 @@ import {
 } from "./model";
 import IssueView from "./IssueView";
 import { CustomInput, IssueTable, useCatalog, usePeople } from "./ui";
+import { ThreadDraft } from "./AIHelpers";
 import "./work.css";
 
 const pageSize = 50;
@@ -373,6 +374,14 @@ export function CreateIssue({
       onClose={onClose}
       wide
     >
+      {!parent && (
+        <ThreadDraft
+          project={form.projectId}
+          onDraft={(summary, description) =>
+            setForm((f) => ({ ...f, summary, description }))
+          }
+        />
+      )}
       <div className="work-form">
         <Field label="Project" required>
           <select

@@ -24,7 +24,7 @@ import (
 // run acts as it: a run never acts with rights its person has lost.
 func (m *Module) person(ctx context.Context, userID string) (platform.User, error) {
 	var u platform.User
-	err := m.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE id::text=$1 AND status='active' AND kind<>'share'`, userID).Scan(&u.ID, &u.Username, &u.Role)
+	err := m.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE id::text=$1 AND status='active' AND kind NOT IN ('share','customer')`, userID).Scan(&u.ID, &u.Username, &u.Role)
 	if err != nil {
 		return u, errors.New("The person this run acts as is no longer active")
 	}

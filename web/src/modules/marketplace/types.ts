@@ -36,6 +36,10 @@ export type Field = {
   optionsArgs?: Record<string, unknown>;
   when?: Record<string, Scalar | Scalar[]>;
   fields?: Field[];
+  // API 15: on a connection field, the write handlers whose guards a
+  // change to it needs (Core asks for the name typed and may hold it for
+  // an approval).
+  guards?: string[];
   min?: number;
   max?: number;
   language?: string;
@@ -232,6 +236,8 @@ export type Manifest = {
       right?: string;
       enabledBy?: string;
       change?: boolean;
+      // API 15: the action gets the caller's own email address.
+      callerEmail?: boolean;
     }
   >;
   // API 3: what the plugin may use in Core, what it runs on its own and
@@ -280,6 +286,7 @@ export type Contributes = {
   alerts?: { type: string; label: string }[] | null;
   containerPanel?: { label: string; source: string } | null;
   identityTab?: { label: string; source: string } | null;
+  workIssuePanel?: { label: string; source: string } | null;
   procedureSteps?:
     { id: string; label: string; targets: string; run: string }[] | null;
   syncKinds?:
@@ -334,6 +341,10 @@ export function contributionLabels(m: Manifest) {
   if (!c) return out;
   if (c.containerPanel)
     out.push(`Containers › ${c.containerPanel.label} on every container`);
+  if (c.workIssuePanel)
+    out.push(
+      `Work › ${c.workIssuePanel.label} on issues (reads issue keys, summaries, types, statuses and labels, once an administrator allows it)`,
+    );
   if (c.identityTab) out.push(`Identity & access › ${c.identityTab.label}`);
   for (const s of c.procedureSteps ?? [])
     out.push(`Procedures › step “${s.label}”`);
@@ -385,6 +396,7 @@ export type Contribution = {
   name: string;
   kind:
     | "containerPanel"
+    | "workIssuePanel"
     | "identityTab"
     | "procedureStep"
     | "syncKind"

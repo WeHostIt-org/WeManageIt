@@ -45,6 +45,20 @@ var EventTypes = []string{
 	"procedure.succeeded", "procedure.failed",
 	"runbook.completed", "runbook.failed", "runbook.abandoned",
 	"approval.approved", "approval.rejected",
+	"work.issue.created", "work.issue.updated", "work.issue.transitioned", "work.issue.resolved", "work.issue.commented",
+	"work.issue.sla_breached", "work.sprint.started", "work.sprint.ended",
+}
+
+// FlowOnlyEventTypes are the EventTypes that start Flows only and are
+// never notification events. Work's events would reach every audience of
+// a notification route, whoever may browse the issue, so a Flow (which
+// checks that its owner may) is their only route out; personal Work
+// notices go to one person through notify.Personal instead
+// (docs/WORK.md#notifications). Every other EventType but alerts' is in
+// the notification catalogue (TestNotifyInternalEvents).
+var FlowOnlyEventTypes = []string{
+	"work.issue.created", "work.issue.updated", "work.issue.transitioned", "work.issue.resolved", "work.issue.commented",
+	"work.issue.sla_breached", "work.sprint.started", "work.sprint.ended",
 }
 
 // maxEventChain is how many Flow runs an event chain may pass through.
@@ -61,6 +75,16 @@ func withChain(ctx context.Context, flows []string) context.Context {
 func chainOf(ctx context.Context) []string {
 	c, _ := ctx.Value(chainKey{}).([]string)
 	return c
+}
+
+// ChainOf is the chain of Flow runs that led to a call, for modules that
+// start Flows themselves (Work transitions).
+func ChainOf(ctx context.Context) []string { return slices.Clone(chainOf(ctx)) }
+
+// WithChain carries a chain to a run another module starts in process:
+// the run's own events and calls continue it (see run).
+func WithChain(ctx context.Context, chain []string) context.Context {
+	return withChain(ctx, slices.Clone(chain))
 }
 
 // eventTrigger is the WeManageIt Event trigger node.

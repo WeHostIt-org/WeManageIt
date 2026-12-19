@@ -67,6 +67,13 @@ func fixture(t *testing.T) (*Module, *http.ServeMux) {
 	if err != nil || !bytes.Equal(m.ca.Raw, reopened.ca.Raw) {
 		t.Fatal("CA persistence", err)
 	}
+	// The tenancy migration adds tenant_id to tenant-owned tables in a
+	// whole Core; agents and environments need it here.
+	for _, table := range []string{"agents", "environments"} {
+		if _, err := db.Exec(ctx, `ALTER TABLE `+table+` ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1`); err != nil {
+			t.Fatal(err)
+		}
+	}
 	mux := http.NewServeMux()
 	m.Register(mux, mux)
 	(&environments.Module{DB: db, Vault: vault}).Register(mux)

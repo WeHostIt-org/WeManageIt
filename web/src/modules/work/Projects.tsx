@@ -18,16 +18,31 @@ import {
   presets,
   templates,
   workApi,
+  planApi,
+  importApi,
   type Component,
+  type PluginPanelsSetting,
+  type Team,
   type IssueType,
   type Permission,
   type Principals,
   type Project,
+  type ProjectWorkflows,
   type Rule,
   type Rules,
   type Version,
+  type Workflow,
   type WorkSettings,
 } from "./model";
+import {
+  AlertIntakePanel,
+  EmailInPanel,
+  HooksPanel,
+  ChatPanel,
+  ProjectNotificationsPanel,
+  ReleaseNotesButton,
+} from "./ProjectIntegrations";
+import { ServiceDeskPanel } from "./ServiceDesk";
 import "./work.css";
 
 /** WorkProjects lists the projects the person may browse, creates projects
@@ -298,6 +313,15 @@ function ProjectDetail({
           { id: "rights", label: "Rights" },
           { id: "components", label: "Components" },
           { id: "versions", label: "Versions" },
+          { id: "workflows", label: "Workflows" },
+          { id: "notifications", label: "Notifications" },
+          { id: "desk", label: "Service Desk" },
+          ...(can(project, "administer")
+            ? [
+                { id: "automation", label: "Alert Intake" },
+                { id: "integrations", label: "Integrations" },
+              ]
+            : []),
         ]}
       >
         {tab === "details" && (
@@ -306,6 +330,24 @@ function ProjectDetail({
         {tab === "rights" && <ProjectRules project={project} />}
         {tab === "components" && <Components project={project} />}
         {tab === "versions" && <Versions project={project} />}
+        {tab === "workflows" && (
+          <ProjectWorkflowsPanel project={project} types={types} />
+        )}
+        {tab === "notifications" && (
+          <ProjectNotificationsPanel project={project} />
+        )}
+        {tab === "desk" && <ServiceDeskPanel project={project} types={types} />}
+        {tab === "automation" && (
+          <AlertIntakePanel project={project} types={types} />
+        )}
+        {tab === "integrations" && (
+          <>
+            <HooksPanel project={project} />
+            <ChatPanel project={project} />
+            <EmailInPanel project={project} types={types} />
+            <PluginPanelsSwitch project={project} />
+          </>
+        )}
       </Tabs>
     </div>
   );
@@ -439,6 +481,15 @@ function ProjectForm({
         ) : (
           <Button onClick={() => archive(false)}>Archive Project</Button>
         )}
+        <a
+          className="button"
+          href={
+            "/api/work/projects/" + encodeURIComponent(project.key) + "/config"
+          }
+          download={project.key.toLowerCase() + ".project.yaml"}
+        >
+          Export Configuration
+        </a>
         <Button className="primary" onClick={save}>
           Save Project
         </Button>
@@ -686,6 +737,29 @@ function Components({ project }: { project: Project }) {
       setError(message(e));
     }
   }
+  const [teams, setTeams] = useState<Team[]>([]);
+  useEffect(() => {
+    planApi
+      .teams()
+      .then(setTeams)
+      .catch(() => {});
+  }, []);
+  async function update(c: Component, change: Partial<Component>) {
+    setError("");
+    try {
+      await api("/work/components/" + c.id, "PUT", {
+        name: c.name,
+        description: c.description,
+        leadId: c.leadId,
+        teamId: c.teamId ?? "",
+        archived: c.archived,
+        ...change,
+      });
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   async function toggle(c: Component) {
     setError("");
     try {
@@ -693,6 +767,7 @@ function Components({ project }: { project: Project }) {
         name: c.name,
         description: c.description,
         leadId: c.leadId,
+        teamId: c.teamId ?? "",
         archived: !c.archived,
       });
       await load();
@@ -712,6 +787,20 @@ function Components({ project }: { project: Project }) {
             <li key={c.id}>
               <strong>{c.name}</strong>
               {c.archived && <Badge>Archived</Badge>}
+              {teams.length > 0 && (
+                <select
+                  aria-label={`Team for ${c.name}`}
+                  value={c.teamId ?? ""}
+                  onChange={(e) => update(c, { teamId: e.target.value })}
+                >
+                  <option value="">No Team</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button type="button" onClick={() => toggle(c)}>
                 {c.archived ? "Restore" : "Archive"}
               </button>
@@ -734,6 +823,129 @@ function Components({ project }: { project: Project }) {
         </div>
       </div>
       <ErrorBox error={error} />
+    </Panel>
+  );
+}
+
+/** ProjectWorkflowsPanel chooses the workflow the project's issues follow,
+ * with a different one for some issue types. */
+function ProjectWorkflowsPanel({
+  project,
+  types,
+}: {
+  project: Project;
+  types: IssueType[];
+}) {
+  const [current, setCurrent] = useState<ProjectWorkflows | null>(null);
+  const [form, setForm] = useState<ProjectWorkflows | null>(null);
+  const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const path = `/work/projects/${encodeURIComponent(project.key)}/workflows`;
+  useEffect(() => {
+    api<ProjectWorkflows>(path)
+      .then((w) => {
+        setCurrent(w);
+        setForm(w);
+      })
+      .catch((e) => setError(message(e)));
+    api<Workflow[]>("/work/workflows")
+      .then(setWorkflows)
+      .catch(() => {});
+  }, [project.key]);
+  const admin = can(project, "administer");
+  const usable = workflows.filter((w) => w.published > 0 && !w.archived);
+  const nameOf = (id: string) =>
+    workflows.find((w) => w.id === id)?.name ?? "Unknown workflow";
+  async function save() {
+    if (!form) return;
+    setError("");
+    setSaved(false);
+    try {
+      const w = await api<ProjectWorkflows>(path, "PUT", form);
+      setCurrent(w);
+      setForm(w);
+      setSaved(true);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  const typeOf = (id: string) =>
+    form?.types.find((t) => t.typeId === id)?.workflowId ?? "";
+  return (
+    <Panel title="Workflows">
+      <p className="help-text">
+        The statuses and transitions this project's issues follow. Changing a
+        workflow moves the issues onto it at once; an issue whose status the new
+        workflow lacks goes to its first status.
+      </p>
+      <ErrorBox error={error} />
+      {!form || !current ? (
+        !error && <LoadingPlaceholder label="Loading workflows" />
+      ) : !admin ? (
+        <Facts
+          items={[
+            ["Default", nameOf(current.default)],
+            ...current.types.map(
+              (t) =>
+                [
+                  types.find((x) => x.id === t.typeId)?.name ?? "A type",
+                  nameOf(t.workflowId),
+                ] as [string, string],
+            ),
+          ]}
+        />
+      ) : (
+        <>
+          <div className="work-form">
+            <Field label="Default Workflow">
+              <select
+                value={form.default}
+                onChange={(e) => setForm({ ...form, default: e.target.value })}
+              >
+                {usable.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {types
+              .filter((t) => !t.archived)
+              .map((t) => (
+                <Field key={t.id} label={t.name}>
+                  <select
+                    value={typeOf(t.id)}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        types: [
+                          ...form.types.filter((x) => x.typeId !== t.id),
+                          ...(e.target.value
+                            ? [{ typeId: t.id, workflowId: e.target.value }]
+                            : []),
+                        ],
+                      })
+                    }
+                  >
+                    <option value="">The Default Workflow</option>
+                    {usable.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ))}
+          </div>
+          <div className="form-actions">
+            {saved && <span role="status">Saved</span>}
+            <Button className="primary" onClick={save}>
+              Save Workflows
+            </Button>
+          </div>
+        </>
+      )}
     </Panel>
   );
 }
@@ -797,6 +1009,7 @@ function Versions({ project }: { project: Project }) {
               >
                 {v.archived ? "Restore" : "Archive"}
               </button>
+              <ReleaseNotesButton version={v} />
             </li>
           ))}
         </ul>
@@ -823,6 +1036,57 @@ function Versions({ project }: { project: Project }) {
         </div>
       </div>
       <ErrorBox error={error} />
+    </Panel>
+  );
+}
+
+/** PluginPanelsSwitch says whether the project's issues show the panels
+ * of plugins an administrator granted in Work Settings. */
+function PluginPanelsSwitch({ project }: { project: Project }) {
+  const [state, setState] = useState<PluginPanelsSetting | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    importApi
+      .pluginPanels(project.key)
+      .then(setState)
+      .catch((e) => setError(message(e)));
+  }, [project.key]);
+  return (
+    <Panel
+      title="Plugin Panels"
+      meta={state ? (state.effective ? "Shown" : "Hidden") : undefined}
+    >
+      <p className="help-text">
+        Plugins granted an issue panel in Work Settings read issue keys,
+        summaries, types, statuses and labels. By default they are shown when
+        everyone signed in may browse the project, and hidden in restricted
+        projects.
+      </p>
+      <ErrorBox error={error} />
+      {state && (
+        <Field label="Show Plugin Panels">
+          <select
+            value={state.mode}
+            onChange={async (e) => {
+              setError("");
+              try {
+                setState(
+                  await importApi.setPluginPanels(
+                    project.key,
+                    e.target.value as PluginPanelsSetting["mode"],
+                  ),
+                );
+              } catch (err) {
+                setError(message(err));
+              }
+            }}
+          >
+            <option value="default">Default (Only In Open Projects)</option>
+            <option value="on">Always</option>
+            <option value="off">Never</option>
+          </select>
+        </Field>
+      )}
     </Panel>
   );
 }

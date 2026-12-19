@@ -182,7 +182,10 @@ func (m *Module) tenantInbox(ctx context.Context, tx pgx.Tx, origin tenant.ID, e
 // inboxVisible says whether reach lets a person see an inbox item: an
 // alert about a server or resource they cannot read is left out, as on
 // the Alerts page.
-func inboxVisible(i InboxItem, reach platform.Reach) bool {
+func inboxVisible(i InboxItem, reach platform.Reach, admin bool) bool {
+	if i.AlertID != nil && !admin && AdminOnlyKinds[i.resourceKind] {
+		return false
+	}
 	if i.AlertID == nil || platform.Everything(reach) {
 		return true
 	}
@@ -250,7 +253,7 @@ func (m *Module) listInbox(w http.ResponseWriter, r *http.Request) {
 		if i.AlertID != nil && i.Type != "" {
 			t = "alert." + i.Type
 		}
-		return inboxVisible(i, reach) && !hidden.Silenced(t, i.Level)
+		return inboxVisible(i, reach, u.Role == "admin") && !hidden.Silenced(t, i.Level)
 	}
 	now := m.now()
 	from := ` FROM user_notifications n LEFT JOIN alerts a ON a.id=n.alert_id LEFT JOIN environments e ON e.id=a.environment_id WHERE n.user_id::text=$1 ` + ofTenant(r)

@@ -1,6 +1,14 @@
+import {
+  GuestSettingsPanel,
+  NewGuestDialog,
+  OrphansPanel,
+  SnapshotsPanel,
+  StartOrderPanel,
+  TasksPanel,
+} from "./ClusterManage";
 import { useEffect, useState, type FormEvent } from "react";
 import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { api, message } from "../../lib/api";
+import { api, apiFresh, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import {
   Badge,
@@ -22,7 +30,11 @@ import {
   Tabs,
 } from "../../components/workspace";
 import { GuestUpdates } from "./GuestUpdates";
+import { FirewallPanel, NetworkPanel, StoragePanel } from "./Infrastructure";
 import { GuestBackups } from "./GuestBackups";
+import { AdminPanel } from "./Admin";
+import { CapacityPanel, CostsPanel, MonitoringPanel } from "./Capacity";
+import { Provisioning } from "./provisioning/Provisioning";
 import { GuestPage, OperationsTable, useGuestOperations } from "./GuestPage";
 import {
   busyLabels,
@@ -78,6 +90,7 @@ export default function Proxmox({
   const [items, setItems] = useState<Integration[] | null>(null),
     [selected, setSelected] = useState(""),
     [inventory, setInventory] = useState<Inventory | null>(null),
+    [creating, setCreating] = useState(false),
     [overview, setOverview] = useState<Overview | null>(null),
     [editing, setEditing] = useState<Integration | null | undefined>(undefined),
     [busy, setBusy] = useState(false),
@@ -94,11 +107,13 @@ export default function Proxmox({
       setError(message(e));
     }
   }
-  async function loadCluster() {
+  // fresh reads past Core's cache of the cluster's answers, for Refresh.
+  async function loadCluster(fresh = false) {
     if (!selected) return;
+    const read = fresh ? apiFresh : api;
     const [inv, o] = await Promise.all([
-      api<Inventory>(`/proxmox/${selected}/inventory`).catch(() => null),
-      api<Overview>(`/proxmox/${selected}/status`).catch(() => null),
+      read<Inventory>(`/proxmox/${selected}/inventory`).catch(() => null),
+      read<Overview>(`/proxmox/${selected}/status`).catch(() => null),
     ]);
     setInventory(inv);
     setOverview(o);
@@ -131,7 +146,7 @@ export default function Proxmox({
     } finally {
       setBusy(false);
       void load();
-      void loadCluster();
+      void loadCluster(true);
     }
   }
   const ops = useGuestOperations(selected, () => void loadCluster());
@@ -296,9 +311,21 @@ export default function Proxmox({
               label: "Storage",
               badge: inventory.storage.length,
             },
+            { id: "network", label: "Network" },
+            { id: "firewall", label: "Firewall" },
             { id: "backups", label: "Backups" },
             { id: "updates", label: "Updates" },
+            { id: "provisioning", label: "Provisioning" },
+            { id: "tasks", label: "Tasks" },
+            { id: "snapshots", label: "Snapshots" },
+            { id: "start-order", label: "Start Order" },
+            { id: "orphans", label: "Orphans" },
             { id: "operations", label: "Operations" },
+            { id: "guest-settings", label: "Guest Settings" },
+            { id: "monitoring", label: "Monitoring" },
+            { id: "capacity", label: "Capacity" },
+            { id: "costs", label: "Costs" },
+            { id: "admin", label: "Administration" },
           ]}
           active={tab}
           onChange={setTab}
@@ -403,6 +430,11 @@ export default function Proxmox({
           )}
           {tab === "guests" && (
             <>
+              <div className="form-actions">
+                <button type="button" onClick={() => setCreating(true)}>
+                  New Guest
+                </button>
+              </div>
               <FilterBar
                 search={filters.search}
                 onSearch={(search) => set({ search })}
@@ -597,6 +629,23 @@ export default function Proxmox({
               </table>
             </TableWrap>
           )}
+          {tab === "storage" && (
+            <StoragePanel cluster={selected} inventory={inventory} />
+          )}
+          {tab === "network" && (
+            <NetworkPanel
+              cluster={selected}
+              clusterName={current.name}
+              nodes={inventory.nodes.map((n) => n.name)}
+            />
+          )}
+          {tab === "firewall" && (
+            <FirewallPanel
+              cluster={selected}
+              clusterName={current.name}
+              inventory={inventory}
+            />
+          )}
           {tab === "backups" && (
             <GuestBackups
               cluster={selected}
@@ -607,10 +656,49 @@ export default function Proxmox({
           {tab === "updates" && (
             <GuestUpdates cluster={selected} guests={inventory.guests} />
           )}
+          {tab === "provisioning" && (
+            <Provisioning cluster={selected} inventory={inventory} />
+          )}
           {tab === "operations" && <OperationsTable cluster={selected} />}
+          {tab === "tasks" && (
+            <TasksPanel
+              cluster={selected}
+              nodes={inventory.nodes.map((n) => n.name)}
+            />
+          )}
+          {tab === "snapshots" && (
+            <SnapshotsPanel cluster={selected} clusterName={current.name} />
+          )}
+          {tab === "start-order" && (
+            <StartOrderPanel cluster={selected} inventory={inventory} />
+          )}
+          {tab === "orphans" && (
+            <OrphansPanel cluster={selected} clusterName={current.name} />
+          )}
+          {tab === "guest-settings" && <GuestSettingsPanel />}
+          {tab === "monitoring" && <MonitoringPanel cluster={selected} />}
+          {tab === "capacity" && <CapacityPanel cluster={selected} />}
+          {tab === "costs" && <CostsPanel cluster={selected} />}
+          {tab === "admin" && (
+            <AdminPanel
+              cluster={selected}
+              clusterName={current.name}
+              inventory={inventory}
+            />
+          )}
         </Tabs>
       )}
       {ops.dialogs}
+      {creating && inventory && (
+        <NewGuestDialog
+          cluster={selected}
+          inventory={inventory}
+          onClose={() => {
+            setCreating(false);
+            void refresh();
+          }}
+        />
+      )}
       {editing !== undefined && (
         <Editor
           integration={editing}

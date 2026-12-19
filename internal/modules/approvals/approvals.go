@@ -179,6 +179,10 @@ type Kind struct {
 	// never approve, whatever a kind says.
 	Machine  string
 	Resolved func(ctx context.Context, a Approval)
+	// Hidden keeps an approval from someone who may not see what it is
+	// about, administrators included: they do not list, read or answer it. A kind with Hidden raises no approval Events for Flows,
+	// whose owners it cannot check.
+	Hidden func(ctx context.Context, a Approval, u platform.User) bool
 }
 
 // userDefined are the kinds whose approvals people configure themselves in
@@ -646,7 +650,7 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 		}
 		// AI requests belong to their person: they raise no Event that would
 		// tell other people about them.
-		if m.Answered != nil && out.Kind != "ai" {
+		if m.Answered != nil && out.Kind != "ai" && m.kinds[out.Kind].Hidden == nil {
 			go m.Answered(context.WithoutCancel(ctx), out)
 		}
 	}

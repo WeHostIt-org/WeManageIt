@@ -50,6 +50,10 @@ func TestInfrastructureOverview(t *testing.T) {
 	if _, err = agents.New(ctx, db, vault); err != nil {
 		t.Fatal(err)
 	}
+	// The tenancy migration adds tenant_id in a whole Core.
+	if _, err = db.Exec(ctx, `ALTER TABLE environments ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;ALTER TABLE agents ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1`); err != nil {
+		t.Fatal(err)
+	}
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(ctx, sql, args...); err != nil {

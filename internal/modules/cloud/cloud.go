@@ -24,6 +24,7 @@ import (
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
 )
 
 // Rights.
@@ -90,6 +91,9 @@ var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}
 type Module struct {
 	DB    *pgxpool.Pool
 	Vault *platform.Vault
+	// Perf, when set, keeps providers' read answers for pages for a while
+	// (docs/PERFORMANCE.md).
+	Perf *perfcache.Layer
 	// Client calls providers; tests replace it with their fake servers'.
 	Client *http.Client
 	// CanRead checks a person's read access to a Server.

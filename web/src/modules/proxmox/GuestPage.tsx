@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { FitCheck, GuestMetrics } from "./Capacity";
 import { Camera, MoveRight, RotateCcw, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -32,6 +33,13 @@ import {
 } from "./model";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { GuestOnboarding } from "./provisioning/Onboarding";
+import { GuestExpose } from "./Expose";
+import {
+  GuestConfigTab,
+  GuestConsoleTab,
+  useGuestManagement,
+} from "./GuestManage";
 
 type Detail = {
   guest: Guest;
@@ -216,6 +224,8 @@ export function GuestPage({
   }, [cluster, vmid]);
   useLive([`api:/proxmox/${cluster}`], load);
   const ops = useGuestOperations(cluster, () => void load());
+  const manage = useGuestManagement(cluster, () => void load());
+  const nodeNames = overview?.status?.nodes.map((n) => n.name) ?? [];
   const g = detail?.guest;
   const busy = overview?.busy[String(vmid)];
   const caps = overview?.status?.capabilities;
@@ -302,13 +312,59 @@ export function GuestPage({
             ))}
             <RowMenu
               label={`More actions for ${name}`}
-              actions={more.map((a) => ({
-                label: a.label,
-                danger: a.danger,
-                disabled: a.disabled,
-                reason: a.reason,
-                onSelect: () => run(a.action),
-              }))}
+              actions={[
+                ...more.map((a) => ({
+                  label: a.label,
+                  danger: a.danger,
+                  disabled: a.disabled,
+                  reason: a.reason,
+                  onSelect: () => run(a.action),
+                })),
+                ...(g
+                  ? [
+                      {
+                        label: g.template
+                          ? "New Guest From Template…"
+                          : "Clone…",
+                        disabled: !!busy,
+                        onSelect: () =>
+                          manage.open(
+                            "clone",
+                            g,
+                            nodeNames.length ? nodeNames : [g.node],
+                          ),
+                      },
+                      ...(g.template
+                        ? []
+                        : [
+                            {
+                              label: "Start Order…",
+                              onSelect: () => manage.open("start", g),
+                            },
+                            {
+                              label: "Convert to Template…",
+                              danger: true,
+                              disabled: !!busy || detail?.status !== "stopped",
+                              reason:
+                                detail?.status !== "stopped"
+                                  ? "Stop the Guest first"
+                                  : undefined,
+                              onSelect: () => manage.open("convert", g),
+                            },
+                          ]),
+                      {
+                        label: "Delete…",
+                        danger: true,
+                        disabled: !!busy || detail?.status === "running",
+                        reason:
+                          detail?.status === "running"
+                            ? "Stop the Guest first"
+                            : undefined,
+                        onSelect: () => manage.open("delete", g),
+                      },
+                    ]
+                  : []),
+              ]}
             />
             <button type="button" onClick={onBack}>
               Back
@@ -352,12 +408,21 @@ export function GuestPage({
             label={`${name} sections`}
             tabs={[
               { id: "summary", label: "Summary" },
+              { id: "configuration", label: "Configuration" },
+              ...(g.template ? [] : [{ id: "console", label: "Console" }]),
               {
                 id: "snapshots",
                 label: "Snapshots",
                 badge: detail.snapshots.length,
               },
               { id: "operations", label: "Operations" },
+              ...(g.template ? [] : [{ id: "metrics", label: "Metrics" }]),
+              ...(g.template
+                ? []
+                : [
+                    { id: "onboarding", label: "Onboarding" },
+                    { id: "exposure", label: "Exposure" },
+                  ]),
             ]}
             active={tab}
             onChange={setTab}
@@ -540,10 +605,38 @@ export function GuestPage({
             {tab === "operations" && (
               <OperationsTable cluster={cluster} vmid={vmid} />
             )}
+            {tab === "metrics" && (
+              <GuestMetrics cluster={cluster} vmid={vmid} />
+            )}
+            {tab === "configuration" && (
+              <GuestConfigTab
+                cluster={cluster}
+                guest={g}
+                running={detail.status === "running"}
+              />
+            )}
+            {tab === "console" && (
+              <GuestConsoleTab
+                cluster={cluster}
+                guest={g}
+                running={detail.status === "running"}
+              />
+            )}
+            {tab === "onboarding" && (
+              <GuestOnboarding
+                cluster={cluster}
+                vmid={vmid}
+                guestName={g.name}
+              />
+            )}
+            {tab === "exposure" && (
+              <GuestExpose cluster={cluster} vmid={vmid} guestName={g.name} />
+            )}
           </Tabs>
         </>
       )}
       {ops.dialogs}
+      {manage.dialogs}
     </>
   );
 }
@@ -763,6 +856,7 @@ function MigrateDialog({
               )}
               {check.ha && <li>Proxmox HA manages it and moves it.</li>}
             </ul>
+            <FitCheck cluster={cluster} node={target} vmid={guest.vmid} />
           </>
         )}
         <div className="form-actions">

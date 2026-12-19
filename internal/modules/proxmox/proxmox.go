@@ -4,16 +4,20 @@ package proxmox
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,6 +25,9 @@ import (
 
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/perfcache"
+	"wemanageit/internal/telemetry/ingest"
+	"wemanageit/internal/terminal"
 )
 
 const schema = `CREATE TABLE IF NOT EXISTS proxmox_integrations(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,url text NOT NULL,token_id text NOT NULL,
@@ -31,6 +38,9 @@ const schema = `CREATE TABLE IF NOT EXISTS proxmox_integrations(id uuid PRIMARY 
 type Module struct {
 	DB    *pgxpool.Pool
 	Vault *platform.Vault
+	// Perf, when set, keeps clusters' read answers for pages for a few
+	// seconds (docs/PERFORMANCE.md).
+	Perf *perfcache.Layer
 	// Guest updates: Jobs runs them; BackupGate judges a linked server's
 	// backups; PackageCheck, PackageUpgrade and Reachable act through the
 	// WeManageIt agent in a guest (its environment).
@@ -56,20 +66,74 @@ type Module struct {
 	// the Change Calendar; EventAlert raises or resolves an event's alert
 	// and FireEvent starts the triggers and Flows listening for it, both
 	// under the retired plugin's names so they keep working.
-	Relay      func(ctx context.Context, environmentID, method, target string, header http.Header, body []byte) (*http.Response, error)
-	Recent     func(w http.ResponseWriter, r *http.Request) bool
-	ChangeGate func(ctx context.Context, u platform.User, kind, label string) error
-	EventAlert func(ctx context.Context, key, kind, level, title, message string, raise bool) error
-	FireEvent  func(ctx context.Context, e PBSFired) (int, error)
+	Relay  func(ctx context.Context, environmentID, method, target string, header http.Header, body []byte) (*http.Response, error)
+	Recent func(w http.ResponseWriter, r *http.Request) bool
+	// ServerTerminalAllowed applies a Server's terminal restrictions to a
+	// console its agent opens.
+	ServerTerminalAllowed func(ctx context.Context, serverID string) error
+	ChangeGate            func(ctx context.Context, u platform.User, kind, label string) error
+	EventAlert            func(ctx context.Context, key, kind, level, title, message string, raise bool) error
+	FireEvent             func(ctx context.Context, e PBSFired) (int, error)
 	// PBSPollEvery is how often each backup server's health is read.
 	PBSPollEvery time.Duration
+	// Provisioning (provision.go, bootstrap.go, create.go). Hooks are the
+	// Core-side steps other modules offer, by key. HostRun runs a shell
+	// script as root through a Server's agent (Host Scripts) and HostAgent
+	// says whether a Server's agent can run them.
+	Hooks   map[string]StepHook
+	HostRun func(ctx context.Context, serverID, script string, timeoutSeconds int) (exit int, output string, err error)
+	// OpenTerminal makes a console a WeManageIt terminal session (the
+	// terminals module's Adopt); HostTerminal opens a command in a terminal
+	// through a Server's agent, as root on the host.
+	// DecommissionSources are what other Core modules register for the
+	// decommission checklist and the orphan scan. Plugins cannot register
+	// one yet: no plugin API reaches this list.
+	DecommissionSources []DecomSource
+	OpenTerminal        func(r *http.Request, name, via, serverID string, backend terminal.Session, check func(ctx context.Context) error) (any, error)
+	HostTerminal        func(ctx context.Context, serverID string, command []string, cols, rows int) (terminal.Session, error)
+	HostAgent           func(ctx context.Context, serverID string) bool
 	// CanExecute says whether a person may run things on a Server, for a
 	// backup server reached through its agent. ScopeOf and ExplicitScopes
 	// check an API key's scopes against a route the request did not come
 	// in on (the retired plugin's call route).
-	CanExecute     func(ctx context.Context, userID, kind, id string) bool
+	// GitCopy commits files (paths below dir) to a Git repository and
+	// returns the commit; SignIns hands Proxmox sign-in events to the
+	// firewall's security events.
+	GitCopy func(ctx context.Context, repositoryID, dir string, files map[string][]byte, message string) (string, error)
+	SignIns func(ctx context.Context, cluster string, events []SignInEvent) error
+	// CoreAddresses are Core's own addresses: sign-ins from them make no
+	// events.
+	CoreAddresses func(ctx context.Context) []netip.Addr
+	CanExecute    func(ctx context.Context, userID, kind, id string) bool
+	// ProbeTimeout bounds each new connection the firewall's dead-man
+	// switch opens to a node (5 seconds when 0).
+	ProbeTimeout   time.Duration
 	ScopeOf        func(method, path string) string
 	ExplicitScopes []string
+	// Phase 6 (metrics.go, monitor.go, capacity.go). History writes
+	// samples to Observe's metrics store; NodeCosts reads each node's
+	// monthly cost from the costs module (display currency, micro-units).
+	History   func(ctx context.Context, b ingest.Batch) error
+	NodeCosts func(ctx context.Context, cluster string, month time.Time) (costs map[string]int64, currency string, err error)
+	metrics   metricState
+	// Expose (expose.go): Publishers and PublishCall reach the reverse
+	// proxy plugins; HoldsRight checks a person's own rights; MayDeclare and
+	// DeclareIntent are Network Paths' intent checks and records.
+	Publishers    func(ctx context.Context) ([]Publisher, error)
+	PublishCall   func(ctx context.Context, plugin, conn, which string, args map[string]any) (json.RawMessage, error)
+	HoldsRight    func(ctx context.Context, userID, right string) bool
+	MayDeclare    func(ctx context.Context, u platform.User, env string) bool
+	DeclareIntent func(ctx context.Context, by, byID, env, proto string, port int, intent, note string, keep bool) error
+	// ActiveUser is a person as they are now (false when not active), for
+	// requests applied later; PublicURL is WeManageIt's own address, never
+	// a name to publish. exposeScan is when exposures were last checked
+	// against their guests (Unix seconds).
+	ActiveUser func(ctx context.Context, userID string) (platform.User, bool)
+	PublicURL  func(ctx context.Context) string
+	exposeScan atomic.Int64
+	// recheck spaces out Check Now on the node checks, per cluster.
+	recheck monitorState
+	monitor monitorState
 }
 
 // Integration is a Proxmox VE cluster WeManageIt reads with an API token.
@@ -121,26 +185,43 @@ type Node struct {
 // Guest is a virtual machine (qemu) or LXC container (lxc), its status and
 // use, and the storage volumes it lives on.
 type Guest struct {
-	VMID     int      `json:"vmid"`
-	Name     string   `json:"name"`
-	Type     string   `json:"type"`
-	Node     string   `json:"node"`
-	Status   string   `json:"status"`
-	Template bool     `json:"template"`
-	CPU      float64  `json:"cpu"`
-	MaxCPU   int      `json:"maxCpu"`
-	Mem      int64    `json:"mem"`
-	MaxMem   int64    `json:"maxMem"`
-	Disk     int64    `json:"disk"`
-	MaxDisk  int64    `json:"maxDisk"`
-	Uptime   int64    `json:"uptime"`
+	VMID     int     `json:"vmid"`
+	Name     string  `json:"name"`
+	Type     string  `json:"type"`
+	Node     string  `json:"node"`
+	Status   string  `json:"status"`
+	Template bool    `json:"template"`
+	CPU      float64 `json:"cpu"`
+	MaxCPU   int     `json:"maxCpu"`
+	Mem      int64   `json:"mem"`
+	MaxMem   int64   `json:"maxMem"`
+	Disk     int64   `json:"disk"`
+	MaxDisk  int64   `json:"maxDisk"`
+	Uptime   int64   `json:"uptime"`
+	// NetIn, NetOut, DiskRead and DiskWrite are Proxmox's byte counters
+	// since the guest started; metrics.go turns them into rates.
+	NetIn     int64 `json:"netIn,omitempty"`
+	NetOut    int64 `json:"netOut,omitempty"`
+	DiskRead  int64 `json:"diskRead,omitempty"`
+	DiskWrite int64 `json:"diskWrite,omitempty"`
+	// Created is a template's creation time (its meta ctime), for the
+	// template age alert.
+	Created  int64    `json:"created,omitempty"`
 	Tags     []string `json:"tags"`
 	Volumes  []Volume `json:"volumes"`
 	ConfigOK bool     `json:"configOk"`
+	// OnBoot and Startup are Proxmox's start-on-boot flag and its
+	// startup setting (order=,up=,down=), read with the configuration.
+	OnBoot  bool   `json:"onBoot,omitempty"`
+	Startup string `json:"startup,omitempty"`
 	// SMBIOSUUID (virtual machines) and MACs come from the guest's
 	// configuration, for the inventory's correlation.
 	SMBIOSUUID string   `json:"smbiosUuid,omitempty"`
 	MACs       []string `json:"macs,omitempty"`
+	// Bridges are the bridges its network cards use; NICFirewall says
+	// whether every card has the Proxmox firewall on (Network Paths).
+	Bridges     []string `json:"bridges,omitempty"`
+	NICFirewall bool     `json:"nicFirewall,omitempty"`
 }
 
 // guestMAC finds a NIC's address in a net<N> value such as
@@ -216,7 +297,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema+adminSchema+hostBackupSchema+signInSchema+pveHookSchema+nodeIdentitySchema+monitorSchema+exposeSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)
@@ -240,6 +321,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/proxmox/{id}/backups/restore", m.restoreArchive)
 	mux.HandleFunc("POST /api/proxmox/{id}/backups/verify", m.verifyArchive)
 	m.registerOperate(mux)
+	m.registerExpose(mux)
 	if m.Jobs != nil {
 		m.Jobs.Handle("proxmox.update", m.runUpdate)
 		for _, kind := range []string{"proxmox.backup", "proxmox.restore", "proxmox.verify"} {
@@ -373,6 +455,8 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the integration")
 		return
 	}
+	// Answers read with the previous token or address are not served.
+	m.Perf.Forget(r.Context(), perfcache.Proxmox, Scope(id))
 	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "proxmox.save", id, "success", map[string]any{"changes": changes}))
 	platform.JSON(w, 200, map[string]any{"id": id, "version": version})
 }
@@ -387,6 +471,12 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	forgetTransport("pve:" + r.PathValue("id"))
+	m.forgetGuests(r.Context(), r.PathValue("id"), 0)
+	// Per-process state about the cluster goes with it.
+	m.metrics.forget(r.PathValue("id"))
+	m.monitor.forget(r.PathValue("id"))
+	m.recheck.forget(r.PathValue("id"))
+	m.Perf.Forget(r.Context(), perfcache.Proxmox, Scope(r.PathValue("id")))
 	platform.Audit(m.DB, r, "proxmox.delete", r.PathValue("id"), "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
@@ -395,6 +485,22 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 type Client struct {
 	base, token string
 	http        *http.Client
+	// id is the integration; cache, when set, keeps its read answers for
+	// pages (docs/PERFORMANCE.md). version names the credential and address
+	// the client uses, so answers read with an earlier token are not
+	// served.
+	id, version string
+	cache       *perfcache.Layer
+}
+
+// Scope is the performance layer's scope of an integration's answers.
+func Scope(id string) string { return "pve:" + id }
+
+// credentialVersion names the token and address an answer was read with,
+// without holding them: a hash of the sealed secret and the rest.
+func credentialVersion(parts ...string) string {
+	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(h[:8])
 }
 
 // Connect makes a client for an integration.
@@ -408,7 +514,7 @@ func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error
 	if err != nil {
 		return nil, "", errors.New("Could not decrypt the token's secret")
 	}
-	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret,
+	return &Client{base: address, token: "PVEAPIToken=" + tokenID + "=" + secret, id: id, cache: m.Perf, version: credentialVersion(address, tokenID, sealed, fingerprint),
 		// Every connection passes the outbound address guard (transport.go):
 		// the address an administrator typed may be private, cloud
 		// metadata never.
@@ -418,28 +524,99 @@ func (m *Module) Connect(ctx context.Context, id string) (*Client, string, error
 // Delete removes something through an API path, reading the answer's
 // data (often a task's UPID) into out when it is not nil.
 func (c *Client) Delete(ctx context.Context, p string, out any) error {
-	return c.do(ctx, "DELETE", p, nil, out)
+	return c.change(ctx, "DELETE", p, nil, out)
 }
 
-// Get reads an API path (below /api2/json) into out's data.
+// Get reads an API path (below /api2/json) into out's data. A page's read
+// may be answered from the cache for a few seconds (docs/PERFORMANCE.md),
+// except a task's progress and what an operation needs current.
 func (c *Client) Get(ctx context.Context, p string, out any) error {
-	return c.do(ctx, "GET", p, nil, out)
+	if c.cache == nil || !cacheablePath(p) {
+		if c.cache == nil || !taskStatus(p) {
+			return c.do(ctx, "GET", p, nil, out)
+		}
+		// A task that finished changed the cluster (a guest started, a
+		// backup made): the next page reads it live.
+		var data json.RawMessage
+		if err := c.do(ctx, "GET", p, nil, &data); err != nil {
+			return err
+		}
+		var st struct {
+			Status string `json:"status"`
+		}
+		if json.Unmarshal(data, &st) == nil && st.Status == "stopped" {
+			c.cache.Forget(ctx, perfcache.Proxmox, Scope(c.id))
+		}
+		if out == nil {
+			return nil
+		}
+		return json.Unmarshal(data, out)
+	}
+	raw, err := c.cache.Remember(ctx, perfcache.Proxmox, Scope(c.id), []string{c.version, p}, func(ctx context.Context) ([]byte, error) {
+		var data json.RawMessage
+		if err := c.do(ctx, "GET", p, nil, &data); err != nil {
+			return nil, err
+		}
+		return data, nil
+	})
+	if err != nil || out == nil {
+		return err
+	}
+	return json.Unmarshal(raw, out)
+}
+
+// cacheablePath reports whether a read may be cached: not a task's status
+// or log, a guest agent command's status, the next free ID or a migration
+// check, which follow an operation as it runs.
+// taskStatus reports whether p reads a task's status.
+func taskStatus(p string) bool {
+	return strings.Contains(p, "/tasks/") && strings.HasSuffix(strings.SplitN(p, "?", 2)[0], "/status")
+}
+
+func cacheablePath(p string) bool {
+	for _, live := range []string{"/tasks/", "exec-status", "/cluster/nextid", "/migrate"} {
+		if strings.Contains(p, live) {
+			return false
+		}
+	}
+	return true
 }
 
 // Post changes something through an API path with form values, reading
 // the answer's data (often a task's UPID) into out when it is not nil.
 func (c *Client) Post(ctx context.Context, p string, form url.Values, out any) error {
-	return c.do(ctx, "POST", p, form, out)
+	return c.change(ctx, "POST", p, form, out)
+}
+
+// change sends a change and forgets the integration's cached answers, so
+// the next page shows what it did.
+func (c *Client) change(ctx context.Context, method, p string, form url.Values, out any) error {
+	err := c.do(ctx, method, p, form, out)
+	if c.cache != nil {
+		c.cache.Forget(ctx, perfcache.Proxmox, Scope(c.id))
+	}
+	return err
 }
 
 func (c *Client) do(ctx context.Context, method, p string, form url.Values, out any) error {
+	_, err := c.doFull(ctx, method, p, form, out)
+	return err
+}
+
+// GetChanges reads an API path like Get, and also the answer's changes
+// attribute: the diff Proxmox gives next to a node's pending network.
+func (c *Client) GetChanges(ctx context.Context, p string, out any) (string, error) {
+	return c.doFull(ctx, "GET", p, nil, out)
+}
+
+func (c *Client) doFull(ctx context.Context, method, p string, form url.Values, out any) (string, error) {
 	var body io.Reader
 	if form != nil {
 		body = strings.NewReader(form.Encode())
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api2/json"+p, body)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -447,28 +624,32 @@ func (c *Client) do(ctx context.Context, method, p string, form url.Values, out 
 	req.Header.Set("Authorization", c.token)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 32<<20))
 	switch {
 	case res.StatusCode == 401:
-		return errors.New("Proxmox refused the token; check its ID and secret")
+		return "", errors.New("Proxmox refused the token; check its ID and secret")
 	case res.StatusCode == 403 && method != "GET":
-		return fmt.Errorf("The token may not change %s; give it the update roles in docs/PROXMOX.md", p)
+		return "", fmt.Errorf("The token may not change %s; give it the update roles in docs/PROXMOX.md", p)
 	case res.StatusCode == 403:
-		return fmt.Errorf("The token may not read %s; give it the PVEAuditor role on /", p)
+		return "", fmt.Errorf("The token may not read %s; give it the PVEAuditor role on /", p)
 	case res.StatusCode != 200:
-		return fmt.Errorf("Proxmox answered %s for %s", res.Status, p)
+		return "", fmt.Errorf("Proxmox answered %s for %s", res.Status, p)
 	}
-	var envelope struct{ Data json.RawMessage }
+	var envelope struct {
+		Data    json.RawMessage
+		Changes any `json:"changes"`
+	}
 	if json.Unmarshal(raw, &envelope) != nil {
-		return errors.New("Proxmox answered in a form WeManageIt does not read")
+		return "", errors.New("Proxmox answered in a form WeManageIt does not read")
 	}
+	changes, _ := envelope.Changes.(string)
 	if out == nil {
-		return nil
+		return changes, nil
 	}
-	return json.Unmarshal(envelope.Data, out)
+	return changes, json.Unmarshal(envelope.Data, out)
 }
 
 // number reads Proxmox's numbers, which are sometimes strings.
@@ -513,6 +694,10 @@ func (c *Client) discoverWith(ctx context.Context, reuse func(*Guest) bool) (Inv
 		Disk     number `json:"disk"`
 		MaxDisk  number `json:"maxdisk"`
 		Uptime   number `json:"uptime"`
+		NetIn    number `json:"netin"`
+		NetOut   number `json:"netout"`
+		DiskRead number `json:"diskread"`
+		DiskWr   number `json:"diskwrite"`
 	}
 	if err := c.Get(ctx, "/cluster/resources", &resources); err != nil {
 		return inv, err
@@ -523,7 +708,8 @@ func (c *Client) discoverWith(ctx context.Context, reuse func(*Guest) bool) (Inv
 			inv.Nodes = append(inv.Nodes, Node{Name: r.Node, Status: r.Status, CPU: float64(r.CPU), MaxCPU: int(r.MaxCPU), Mem: int64(r.Mem), MaxMem: int64(r.MaxMem), Uptime: int64(r.Uptime)})
 		case "qemu", "lxc":
 			g := Guest{VMID: int(r.VMID), Name: r.Name, Type: r.Type, Node: r.Node, Status: r.Status, Template: r.Template == 1, CPU: float64(r.CPU), MaxCPU: int(r.MaxCPU),
-				Mem: int64(r.Mem), MaxMem: int64(r.MaxMem), Disk: int64(r.Disk), MaxDisk: int64(r.MaxDisk), Uptime: int64(r.Uptime), Tags: []string{}, Volumes: []Volume{}}
+				Mem: int64(r.Mem), MaxMem: int64(r.MaxMem), Disk: int64(r.Disk), MaxDisk: int64(r.MaxDisk), Uptime: int64(r.Uptime), Tags: []string{}, Volumes: []Volume{},
+				NetIn: int64(r.NetIn), NetOut: int64(r.NetOut), DiskRead: int64(r.DiskRead), DiskWrite: int64(r.DiskWr)}
 			for _, t := range strings.FieldsFunc(r.Tags, func(c rune) bool { return c == ';' || c == ',' || c == ' ' }) {
 				g.Tags = append(g.Tags, t)
 			}
@@ -560,6 +746,12 @@ func (c *Client) discoverWith(ctx context.Context, reuse func(*Guest) bool) (Inv
 		// The SMBIOS UUID and NIC addresses identify the guest to the
 		// inventory, which merges it with the server its agent reports.
 		g.SMBIOSUUID, g.MACs = guestIdentity(config)
+		g.OnBoot = fmt.Sprint(config["onboot"]) == "1"
+		g.Created = metaCreated(config)
+		g.Bridges, g.NICFirewall = guestBridges(config)
+		if s, ok := config["startup"].(string); ok && len(s) <= 200 {
+			g.Startup = s
+		}
 	}
 	for i := range inv.Storage {
 		s := &inv.Storage[i]

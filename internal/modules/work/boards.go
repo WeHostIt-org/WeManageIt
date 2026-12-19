@@ -1,0 +1,803 @@
+package work
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform"
+)
+
+// Board shows one project's issues in columns of statuses: a kanban board
+// shows the flow of work, a scrum board its active sprint (with a
+// backlog and sprints).
+type Board struct {
+	ID         string      `json:"id"`
+	ProjectID  string      `json:"projectId"`
+	ProjectKey string      `json:"projectKey"`
+	Name       string      `json:"name"`
+	Kind       string      `json:"kind"`
+	Config     BoardConfig `json:"config"`
+	Archived   bool        `json:"archived"`
+	Version    int         `json:"version"`
+	UpdatedAt  time.Time   `json:"updatedAt"`
+	// CanEdit and CanPlan say whether the caller changes the board and
+	// manages its sprints.
+	CanEdit bool `json:"canEdit"`
+	CanPlan bool `json:"canPlan"`
+}
+
+// BoardConfig is how a board looks.
+type BoardConfig struct {
+	Columns      []BoardColumn `json:"columns"`
+	Swimlane     string        `json:"swimlane"`
+	QuickFilters []QuickFilter `json:"quickFilters"`
+	CardFields   []string      `json:"cardFields"`
+	Estimation   string        `json:"estimation"`
+	DoneDays     int           `json:"doneDays"`
+	TypeIDs      []string      `json:"typeIds"`
+	// Filter is a WQL query the board's cards must also match.
+	Filter string `json:"filter"`
+	// Lanes are the swimlanes when swimlane is query: each card goes in
+	// the first lane whose WQL it matches, the rest in Everything Else.
+	Lanes []QueryLane `json:"lanes"`
+}
+
+// QueryLane is a swimlane holding the cards a WQL query matches.
+type QueryLane struct {
+	Name string `json:"name"`
+	WQL  string `json:"wql"`
+}
+
+// BoardColumn is a column: the statuses it holds and its work in progress
+// limits (0 is none). Limits warn; they do not refuse moves.
+type BoardColumn struct {
+	Name      string   `json:"name"`
+	StatusIDs []string `json:"statusIds"`
+	Min       int      `json:"min"`
+	Max       int      `json:"max"`
+}
+
+// QuickFilter narrows the board with one click: field is assignee (value
+// me, none or a person's ID), label, priority, type, component, epic (an
+// epic's ID) or updated (value a number of days).
+type QuickFilter struct {
+	Name  string `json:"name"`
+	Field string `json:"field"`
+	Value string `json:"value"`
+}
+
+// BoardInput creates or changes a board.
+type BoardInput struct {
+	ProjectID string       `json:"projectId"`
+	Name      string       `json:"name"`
+	Kind      string       `json:"kind"`
+	Config    *BoardConfig `json:"config"`
+	Archived  bool         `json:"archived"`
+	Version   int          `json:"version"`
+}
+
+// Card is an issue on a board.
+type Card struct {
+	ID               string    `json:"id"`
+	Key              string    `json:"key"`
+	Summary          string    `json:"summary"`
+	TypeID           string    `json:"typeId"`
+	TypeName         string    `json:"typeName"`
+	TypeIcon         string    `json:"typeIcon"`
+	StatusID         string    `json:"statusId"`
+	StatusCategory   string    `json:"statusCategory"`
+	Priority         string    `json:"priority"`
+	AssigneeID       string    `json:"assigneeId"`
+	AssigneeName     string    `json:"assigneeName"`
+	Labels           []string  `json:"labels"`
+	ComponentIDs     []string  `json:"componentIds"`
+	DueDate          *string   `json:"dueDate"`
+	StoryPoints      *float64  `json:"storyPoints"`
+	Size             string    `json:"size"`
+	OriginalEstimate *int      `json:"originalEstimate"`
+	EpicID           string    `json:"epicId"`
+	EpicKey          string    `json:"epicKey"`
+	EpicSummary      string    `json:"epicSummary"`
+	Rank             string    `json:"rank"`
+	Revision         int       `json:"revision"`
+	UpdatedAt        time.Time `json:"updatedAt"`
+	// Lane is the query swimlane the card is in (len(lanes) for
+	// Everything Else); 0 on other swimlanes.
+	Lane int `json:"lane" db:"-"`
+}
+
+// BoardView is a board with its cards in rank order. Columns count the
+// cards in them; Over says a limit is passed. A scrum board shows its
+// active sprint (Sprint nil when none has started).
+type BoardView struct {
+	Board     Board        `json:"board"`
+	Sprint    *Sprint      `json:"sprint"`
+	Columns   []ColumnView `json:"columns"`
+	Cards     []Card       `json:"cards"`
+	Truncated bool         `json:"truncated"`
+	// Me is the caller's ID, for quick filters on my issues.
+	Me string `json:"me"`
+	// Broken names a board filter or lane query that no longer works; the
+	// board loads without it. Only its administrators see why.
+	Broken []string `json:"broken"`
+}
+
+// ColumnView is a column with its count.
+type ColumnView struct {
+	BoardColumn
+	Count int  `json:"count"`
+	Over  bool `json:"over"`
+	Under bool `json:"under"`
+}
+
+// MoveInput moves a card to a column (by index), ranked before or after
+// another card. revision is the card's.
+type MoveInput struct {
+	Issue    string `json:"issue"`
+	Column   int    `json:"column"`
+	Before   string `json:"before"`
+	After    string `json:"after"`
+	Revision int    `json:"revision"`
+}
+
+// maxCards is the most cards a board shows.
+const maxCards = 5000
+
+var (
+	boardKinds    = []string{"kanban", "scrum"}
+	swimlanes     = []string{"none", "assignee", "epic", "priority", "query"}
+	cardFields    = []string{"type", "priority", "assignee", "labels", "dueDate", "estimate", "epic", "components"}
+	estimations   = []string{"points", "time", "size", "count"}
+	filterFields  = []string{"assignee", "label", "priority", "type", "component", "epic", "updated"}
+	defaultFields = []string{"type", "priority", "assignee", "estimate", "epic"}
+)
+
+const boardColumns = `b.id::text,b.project_id::text,p.key,b.name,b.kind,b.config,b.archived,b.version,b.updated_at`
+
+func scanBoard(row pgx.Row) (Board, error) {
+	var b Board
+	var raw []byte
+	err := row.Scan(&b.ID, &b.ProjectID, &b.ProjectKey, &b.Name, &b.Kind, &raw, &b.Archived, &b.Version, &b.UpdatedAt)
+	if err == nil {
+		_ = json.Unmarshal(raw, &b.Config)
+		b.Config = filled(b.Config, b.Kind)
+	}
+	return b, err
+}
+
+// filled gives a stored configuration the defaults it lacks.
+func filled(c BoardConfig, kind string) BoardConfig {
+	if c.Swimlane == "" {
+		c.Swimlane = "none"
+	}
+	if c.Estimation == "" {
+		c.Estimation = "points"
+		if kind == "kanban" {
+			c.Estimation = "count"
+		}
+	}
+	if c.CardFields == nil {
+		c.CardFields = slices.Clone(defaultFields)
+	}
+	if c.QuickFilters == nil {
+		c.QuickFilters = []QuickFilter{}
+	}
+	if c.Columns == nil {
+		c.Columns = []BoardColumn{}
+	}
+	if c.TypeIDs == nil {
+		c.TypeIDs = []string{}
+	}
+	if c.Lanes == nil {
+		c.Lanes = []QueryLane{}
+	}
+	if c.DoneDays == 0 {
+		c.DoneDays = 14
+	}
+	return c
+}
+
+// board finds a board in a project the caller may browse.
+func (m *Module) board(ctx context.Context, v Viewer, id string) (Board, projectRow, Can, error) {
+	if !uuidPattern.MatchString(id) {
+		return Board{}, projectRow{}, nil, errNotFound
+	}
+	b, err := scanBoard(m.DB.QueryRow(ctx, `SELECT `+boardColumns+` FROM work_boards b JOIN work_projects p ON p.id=b.project_id AND p.tenant_id=b.tenant_id
+ WHERE b.tenant_id=$1 AND b.id::text=$2`, tenantOf(ctx), id))
+	if err != nil {
+		return b, projectRow{}, nil, errNotFound
+	}
+	p, can, err := m.project(ctx, v, b.ProjectID)
+	if err != nil {
+		return b, p, nil, err
+	}
+	b.CanEdit, b.CanPlan = can["administer"], can["sprints"] && b.Kind == "scrum"
+	return b, p, can, nil
+}
+
+func (m *Module) listBoards(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := m.ensure(ctx); err != nil {
+		fail(w, err, "Boards")
+		return
+	}
+	v := m.viewer(r)
+	cans, _, err := m.browsable(ctx, v)
+	if err != nil {
+		fail(w, err, "Boards")
+		return
+	}
+	ids := make([]string, 0, len(cans))
+	for id := range cans {
+		ids = append(ids, id)
+	}
+	if ref := r.URL.Query().Get("project"); ref != "" {
+		p, _, err := m.project(ctx, v, ref)
+		if err != nil {
+			fail(w, err, "Project")
+			return
+		}
+		ids = []string{p.ID}
+	}
+	archived := r.URL.Query().Get("archived") == "true"
+	rows, err := m.DB.Query(ctx, `SELECT `+boardColumns+` FROM work_boards b JOIN work_projects p ON p.id=b.project_id AND p.tenant_id=b.tenant_id
+ WHERE b.tenant_id=$1 AND b.project_id=ANY($2::uuid[]) AND b.archived=$3 ORDER BY p.key,lower(b.name) LIMIT 500`, tenantOf(ctx), ids, archived)
+	if err != nil {
+		fail(w, err, "Boards")
+		return
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Board, error) { return scanBoard(row) })
+	if err != nil {
+		fail(w, err, "Boards")
+		return
+	}
+	for i := range list {
+		c := cans[list[i].ProjectID]
+		list[i].CanEdit, list[i].CanPlan = c["administer"], c["sprints"] && list[i].Kind == "scrum"
+	}
+	if list == nil {
+		list = []Board{}
+	}
+	platform.JSON(w, 200, list)
+}
+
+func (m *Module) getBoard(w http.ResponseWriter, r *http.Request) {
+	b, _, _, err := m.board(r.Context(), m.viewer(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	platform.JSON(w, 200, b)
+}
+
+// defaultColumns are a column per status of the project's default
+// workflow, in its order.
+func (m *Module) defaultColumns(ctx context.Context, projectID string) ([]BoardColumn, error) {
+	wf, err := workflowOf(ctx, m.DB, projectID, "")
+	if err != nil {
+		return nil, err
+	}
+	def, err := definition(ctx, m.DB, wf)
+	if err != nil {
+		return nil, err
+	}
+	statuses, err := m.statuses(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cols := []BoardColumn{}
+	for _, id := range normalized(def).Statuses {
+		if i := slices.IndexFunc(statuses, func(s Status) bool { return s.ID == id }); i >= 0 {
+			cols = append(cols, BoardColumn{Name: statuses[i].Name, StatusIDs: []string{id}})
+		}
+	}
+	return cols, nil
+}
+
+// checkConfig checks a board's configuration against the tenant's
+// statuses, issue types and the project's components.
+func (m *Module) checkConfig(ctx context.Context, c BoardConfig, kind string) (BoardConfig, error) {
+	c = filled(c, kind)
+	if len(c.Columns) == 0 || len(c.Columns) > 20 {
+		return c, refuse(400, "A board has 1 to 20 columns")
+	}
+	statuses, err := m.statuses(ctx)
+	if err != nil {
+		return c, err
+	}
+	seen := map[string]bool{}
+	for i := range c.Columns {
+		col := &c.Columns[i]
+		if col.Name, err = line(col.Name, 60, "Column name"); err != nil || col.Name == "" {
+			return c, refuse(400, "Every column has a name of at most 60 characters")
+		}
+		if len(col.StatusIDs) > 20 {
+			return c, refuse(400, "A column holds at most 20 statuses")
+		}
+		for _, s := range col.StatusIDs {
+			if !slices.ContainsFunc(statuses, func(x Status) bool { return x.ID == s }) {
+				return c, refuse(400, "A column names a status that does not exist")
+			}
+			if seen[s] {
+				return c, refuse(400, "A status belongs to one column only")
+			}
+			seen[s] = true
+		}
+		if col.StatusIDs == nil {
+			col.StatusIDs = []string{}
+		}
+		if col.Min < 0 || col.Max < 0 || col.Min > 1000 || col.Max > 1000 || (col.Max > 0 && col.Min > col.Max) {
+			return c, refuse(400, "Column limits are 0 to 1000, the least no more than the most")
+		}
+	}
+	if !slices.Contains(swimlanes, c.Swimlane) {
+		return c, refuse(400, "swimlane is "+strings.Join(swimlanes, ", "))
+	}
+	if !slices.Contains(estimations, c.Estimation) {
+		return c, refuse(400, "estimation is "+strings.Join(estimations, ", "))
+	}
+	c.CardFields = unique(c.CardFields)
+	for _, f := range c.CardFields {
+		if !slices.Contains(cardFields, f) {
+			return c, refuse(400, "cardFields are "+strings.Join(cardFields, ", "))
+		}
+	}
+	if len(c.QuickFilters) > 20 {
+		return c, refuse(400, "A board has at most 20 quick filters")
+	}
+	for i := range c.QuickFilters {
+		q := &c.QuickFilters[i]
+		if q.Name, err = line(q.Name, 40, "Quick filter name"); err != nil || q.Name == "" {
+			return c, refuse(400, "Every quick filter has a name of at most 40 characters")
+		}
+		if !slices.Contains(filterFields, q.Field) {
+			return c, refuse(400, "A quick filter's field is "+strings.Join(filterFields, ", "))
+		}
+		if q.Value, err = line(q.Value, 100, "Quick filter value"); err != nil {
+			return c, err
+		}
+	}
+	if c.Filter = strings.TrimSpace(c.Filter); c.Filter != "" {
+		if _, err := ParseWQL(c.Filter); err != nil {
+			return c, refuse(400, "The board filter does not parse: "+err.Error())
+		}
+	}
+	if len(c.Lanes) > 10 {
+		return c, refuse(400, "A board has at most 10 query swimlanes")
+	}
+	for i := range c.Lanes {
+		l := &c.Lanes[i]
+		if l.Name, err = line(l.Name, 40, "Swimlane name"); err != nil || l.Name == "" {
+			return c, refuse(400, "Every query swimlane has a name of at most 40 characters")
+		}
+		if _, err := ParseWQL(l.WQL); err != nil || strings.TrimSpace(l.WQL) == "" {
+			return c, refuse(400, "Swimlane "+l.Name+"'s query does not parse")
+		}
+	}
+	if c.Swimlane == "query" && len(c.Lanes) == 0 {
+		return c, refuse(400, "Query swimlanes need at least one swimlane")
+	}
+	if c.Lanes == nil {
+		c.Lanes = []QueryLane{}
+	}
+	if c.DoneDays < 1 || c.DoneDays > 365 {
+		return c, refuse(400, "doneDays is 1 to 365")
+	}
+	types, err := m.issueTypes(ctx)
+	if err != nil {
+		return c, err
+	}
+	c.TypeIDs = unique(c.TypeIDs)
+	for _, id := range c.TypeIDs {
+		if !slices.ContainsFunc(types, func(t IssueType) bool { return t.ID == id }) {
+			return c, refuse(400, "typeIds names an issue type that does not exist")
+		}
+	}
+	return c, nil
+}
+
+func (m *Module) createBoard(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := m.ensure(ctx); err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	v := m.viewer(r)
+	var in BoardInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	p, can, err := m.project(ctx, v, in.ProjectID)
+	if err != nil {
+		fail(w, err, "Project")
+		return
+	}
+	if !can["administer"] {
+		platform.Error(w, 403, "Only project administrators create boards")
+		return
+	}
+	if p.ArchivedAt != nil {
+		platform.Error(w, 409, "The project is archived; restore it first")
+		return
+	}
+	if !slices.Contains(boardKinds, in.Kind) {
+		platform.Error(w, 400, "kind is kanban or scrum")
+		return
+	}
+	if in.Name, err = line(in.Name, 80, "Name"); err != nil || in.Name == "" {
+		platform.Error(w, 400, "Name is required and at most 80 characters")
+		return
+	}
+	cfg := BoardConfig{}
+	if in.Config != nil {
+		cfg = *in.Config
+	}
+	if len(cfg.Columns) == 0 {
+		if cfg.Columns, err = m.defaultColumns(ctx, p.ID); err != nil {
+			fail(w, err, "Board")
+			return
+		}
+	}
+	if cfg, err = m.checkConfig(ctx, cfg, in.Kind); err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	var n int
+	if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM work_boards WHERE tenant_id=$1 AND project_id::text=$2`, tenantOf(ctx), p.ID).Scan(&n); err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	if n >= 100 {
+		platform.Error(w, 409, "A project has at most 100 boards")
+		return
+	}
+	id := platform.ID()
+	raw, _ := json.Marshal(cfg)
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_boards(tenant_id,id,project_id,name,kind,config,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+			tenantOf(ctx), id, p.ID, in.Name, in.Kind, raw, v.Name); err != nil {
+			if isUnique(err) {
+				return refuse(409, "The project has a board with that name")
+			}
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.board.create", p.Key+"/"+in.Name, "success", nil, map[string]string{"kind": in.Kind})
+	})
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	b, _, _, err := m.board(ctx, v, id)
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	platform.JSON(w, 201, b)
+}
+
+func (m *Module) updateBoard(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	b, p, can, err := m.board(ctx, v, r.PathValue("id"))
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	if !can["administer"] {
+		platform.Error(w, 403, "Only project administrators change boards")
+		return
+	}
+	var in BoardInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.Name, err = line(in.Name, 80, "Name"); err != nil || in.Name == "" {
+		platform.Error(w, 400, "Name is required and at most 80 characters")
+		return
+	}
+	cfg := b.Config
+	if in.Config != nil {
+		if cfg, err = m.checkConfig(ctx, *in.Config, b.Kind); err != nil {
+			fail(w, err, "Board")
+			return
+		}
+	}
+	if p.ArchivedAt != nil && !in.Archived {
+		platform.Error(w, 409, "The project is archived; restore it first")
+		return
+	}
+	raw, _ := json.Marshal(cfg)
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE work_boards SET name=$4,config=$5,archived=$6,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$3`,
+			tenantOf(ctx), b.ID, in.Version, in.Name, raw, in.Archived)
+		if err != nil {
+			if isUnique(err) {
+				return refuse(409, "The project has a board with that name")
+			}
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return refuse(409, "Someone changed this board; reload it and try again")
+		}
+		return platform.AuditTx(ctx, tx, r, "work.board.update", p.Key+"/"+in.Name, "success", map[string]any{"name": b.Name, "archived": b.Archived}, map[string]any{"name": in.Name, "archived": in.Archived})
+	})
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	b, _, _, err = m.board(ctx, v, b.ID)
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	platform.JSON(w, 200, b)
+}
+
+// cards reads a board's cards: a scrum board's active sprint, or a kanban
+// board's issues in its columns' statuses, without done ones older than
+// doneDays.
+func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	b, p, bcan, err := m.board(ctx, m.viewer(r), r.PathValue("id"))
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	out := BoardView{Board: b, Cards: []Card{}, Me: platform.CurrentUser(r).ID}
+	t := tenantOf(ctx)
+	var statusIDs []string
+	for _, c := range b.Config.Columns {
+		statusIDs = append(statusIDs, c.StatusIDs...)
+	}
+	args := []any{t, p.ID, statusIDs}
+	cond := `i.tenant_id=$1 AND i.project_id=$2::uuid AND i.deleted_at IS NULL AND i.status_id=ANY($3::uuid[]) AND t.level>=-1`
+	if len(b.Config.TypeIDs) > 0 {
+		args = append(args, b.Config.TypeIDs)
+		cond += ` AND i.type_id=ANY($4::uuid[])`
+	}
+	if b.Kind == "scrum" {
+		sprints, err := m.sprints(ctx, b, "active")
+		if err != nil {
+			fail(w, err, "Board")
+			return
+		}
+		if len(sprints) == 0 {
+			out.Columns = columnViews(b.Config.Columns, nil)
+			platform.JSON(w, 200, out)
+			return
+		}
+		out.Sprint = &sprints[0]
+		args = append(args, out.Sprint.ID)
+		cond += ` AND i.sprint_id=$` + itoa(len(args)) + `::uuid`
+	} else {
+		args = append(args, b.Config.DoneDays)
+		cond += ` AND (s.category<>'done' OR i.resolved_at IS NULL OR i.resolved_at > now()-make_interval(days=>$` + itoa(len(args)) + `))`
+	}
+	args = append(args, maxCards+1)
+	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.key,i.summary,i.type_id::text,t.name,t.icon,i.status_id::text,s.category,i.priority,i.assignee_id,i.assignee_name,i.labels,
+ COALESCE((SELECT array_agg(x::text) FROM unnest(i.component_ids) x),'{}'),to_char(i.due_date,'YYYY-MM-DD'),i.story_points::float8,i.size,i.original_estimate,
+ COALESCE(e.id::text,''),COALESCE(e.key,''),COALESCE(e.summary,''),i.rank,i.revision,i.updated_at`+rowJoins+`
+ LEFT JOIN work_issues e ON e.id=i.parent_id AND e.tenant_id=i.tenant_id AND e.deleted_at IS NULL
+ WHERE `+cond+` ORDER BY i.rank COLLATE "C",i.number LIMIT $`+itoa(len(args)), args...)
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	cards, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Card])
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	var broken []string
+	if cards, broken, err = m.queryCards(ctx, r, b.Config, cards); err != nil {
+		failWQL(w, err)
+		return
+	}
+	out.Broken = []string{}
+	if bcan["administer"] {
+		out.Broken = broken
+	}
+	if len(cards) > maxCards {
+		cards, out.Truncated = cards[:maxCards], true
+	}
+	for i := range cards {
+		if cards[i].Labels == nil {
+			cards[i].Labels = []string{}
+		}
+	}
+	if cards != nil {
+		out.Cards = cards
+	}
+	out.Columns = columnViews(b.Config.Columns, out.Cards)
+	platform.JSON(w, 200, out)
+}
+
+// queryCards applies a board's WQL filter and query swimlanes, each run
+// for the person looking, over the cards already read.
+//
+// A filter or lane whose query no longer compiles (a field or value gone)
+// is skipped and named in broken, so the board still loads.
+func (m *Module) queryCards(ctx context.Context, r *http.Request, c BoardConfig, cards []Card) ([]Card, []string, error) {
+	lanes := c.Swimlane == "query" && len(c.Lanes) > 0
+	if (c.Filter == "" && !lanes) || len(cards) == 0 {
+		return cards, nil, nil
+	}
+	s, err := m.scopeOf(ctx, r, m.viewer(r))
+	if err != nil {
+		return nil, nil, err
+	}
+	var broken []string
+	ids := make([]string, len(cards))
+	for i, x := range cards {
+		ids[i] = x.ID
+	}
+	matching := func(wql string) (map[string]bool, error) {
+		q, err := m.run(ctx, s, wql)
+		if err != nil {
+			return nil, err
+		}
+		args := append(append([]any{}, q.args...), ids)
+		var got []string
+		err = m.readQuery(ctx, func(db querier) error {
+			rows, err := db.Query(ctx, `SELECT i.id::text`+rowJoins+` WHERE `+q.where+` AND i.id=ANY($`+itoa(len(args))+`::uuid[])`, args...)
+			if err != nil {
+				return err
+			}
+			got, err = pgx.CollectRows(rows, pgx.RowTo[string])
+			return err
+		})
+		set := make(map[string]bool, len(got))
+		for _, id := range got {
+			set[id] = true
+		}
+		return set, err
+	}
+	var we *WQLError
+	if c.Filter != "" {
+		keep, err := matching(c.Filter)
+		switch {
+		case errors.As(err, &we):
+			broken = append(broken, "Board Filter: "+we.Message)
+		case err != nil:
+			return nil, nil, err
+		default:
+			cards = slices.DeleteFunc(cards, func(x Card) bool { return !keep[x.ID] })
+		}
+	}
+	if lanes {
+		for i := range cards {
+			cards[i].Lane = len(c.Lanes)
+		}
+		for li := len(c.Lanes) - 1; li >= 0; li-- {
+			in, err := matching(c.Lanes[li].WQL)
+			if errors.As(err, &we) {
+				broken = append(broken, "Lane "+c.Lanes[li].Name+": "+we.Message)
+				continue
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+			for i := range cards {
+				if in[cards[i].ID] {
+					cards[i].Lane = li
+				}
+			}
+		}
+	}
+	return cards, broken, nil
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
+
+func columnViews(cols []BoardColumn, cards []Card) []ColumnView {
+	out := make([]ColumnView, len(cols))
+	for i, c := range cols {
+		out[i].BoardColumn = c
+		for _, card := range cards {
+			if slices.Contains(c.StatusIDs, card.StatusID) {
+				out[i].Count++
+			}
+		}
+		out[i].Over = c.Max > 0 && out[i].Count > c.Max
+		out[i].Under = c.Min > 0 && out[i].Count < c.Min
+	}
+	return out
+}
+
+// moveCard moves a card to a column through the first transition the
+// person may use to one of its statuses, then ranks it. A transition that
+// needs more (an approval, fields) is used from the issue instead. A card
+// someone else moved meanwhile answers 409.
+func (m *Module) moveCard(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	b, p, can, err := m.board(ctx, v, r.PathValue("id"))
+	if err != nil {
+		fail(w, err, "Board")
+		return
+	}
+	var in MoveInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if b.Archived {
+		platform.Error(w, 409, "The board is archived")
+		return
+	}
+	if in.Column < 0 || in.Column >= len(b.Config.Columns) {
+		platform.Error(w, 400, "column is a column's position on the board")
+		return
+	}
+	x, xp, xcan, err := m.issue(ctx, v, in.Issue)
+	if err != nil || xp.ID != p.ID {
+		fail(w, errNotFound, "Issue")
+		return
+	}
+	if err := writable(x, p); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
+	col := b.Config.Columns[in.Column]
+	moved := false
+	if !slices.Contains(col.StatusIDs, x.statusID) {
+		if !xcan["transition"] {
+			platform.Error(w, 403, "You may not change the status of issues in this project")
+			return
+		}
+		s, err := readState(ctx, m.DB, x.id)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		_, def, err := m.issueWorkflow(ctx, v, x, s)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		usableNow := usable(def, x.statusID, s, v, xcan, p.LeadID)
+		var tr *Transition
+		for _, status := range col.StatusIDs {
+			if i := slices.IndexFunc(usableNow, func(t Transition) bool { return t.To == status }); i >= 0 {
+				tr = &usableNow[i]
+				break
+			}
+		}
+		if tr == nil {
+			platform.Error(w, 409, "No transition you may use leads from this card's status to "+col.Name)
+			return
+		}
+		if tr.Approval != nil || len(missing(*tr, s)) > 0 {
+			platform.Error(w, 409, tr.Name+" needs more than a move: open "+x.key+" to use it")
+			return
+		}
+		after, err := m.apply(ctx, r, v, xcan, x, p, *tr, TransitionInput{Transition: tr.ID, Revision: in.Revision}, nil, "", m.chainOf(ctx))
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		m.runAfter(ctx, x, p, after)
+		moved = true
+	} else if in.Revision != 0 && in.Revision != x.revision {
+		platform.Error(w, 409, "Someone changed this issue; reload it and try again")
+		return
+	}
+	if in.Before != "" || in.After != "" {
+		if !can["edit"] {
+			if !moved {
+				platform.Error(w, 403, "You may not rank issues in this project")
+				return
+			}
+		} else if err := m.rank(ctx, r, x, p, RankInput{Before: in.Before, After: in.After}); err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+	}
+	w.WriteHeader(204)
+}

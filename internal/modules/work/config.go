@@ -2,6 +2,7 @@ package work
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
@@ -14,13 +15,28 @@ import (
 
 // Settings are the tenant's Work settings.
 type Settings struct {
-	CreateRole      string    `json:"createRole"`
-	MaxAttachmentMb int       `json:"maxAttachmentMb"`
-	AttachmentTypes []string  `json:"attachmentTypes"`
-	MaxLevel        int       `json:"maxLevel"`
-	Version         int       `json:"version"`
-	UpdatedBy       string    `json:"updatedBy"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	CreateRole      string   `json:"createRole"`
+	MaxAttachmentMb int      `json:"maxAttachmentMb"`
+	AttachmentTypes []string `json:"attachmentTypes"`
+	MaxLevel        int      `json:"maxLevel"`
+	// AbsenceVisibility says who sees the dates of a person's absences:
+	// team (the person, administrators and people sharing a team with
+	// them) or everyone. Notes stay private either way.
+	AbsenceVisibility string `json:"absenceVisibility"`
+	// AIInternalComments lets cloud models read internal comments in AI
+	// helpers; off, only local models see them.
+	AIInternalComments bool `json:"aiInternalComments"`
+	// ImportKeepDays is how long an import keeps its source data (1 to
+	// 365 days; 14 by default).
+	ImportKeepDays int `json:"importKeepDays"`
+	// PanelPlugins are the plugins granted a panel on Work issues.
+	PanelPlugins []string `json:"panelPlugins"`
+	// PluginGrants are the plugins granted each other Work extension
+	// (plugin API 16).
+	PluginGrants PluginGrants `json:"pluginGrants"`
+	Version      int          `json:"version"`
+	UpdatedBy    string       `json:"updatedBy"`
+	UpdatedAt    time.Time    `json:"updatedAt"`
 	// What the caller may do.
 	CanCreateProjects bool `json:"canCreateProjects"`
 	CanAdminister     bool `json:"canAdminister"`
@@ -32,7 +48,18 @@ type SettingsInput struct {
 	MaxAttachmentMb int      `json:"maxAttachmentMb"`
 	AttachmentTypes []string `json:"attachmentTypes"`
 	MaxLevel        int      `json:"maxLevel"`
-	Version         int      `json:"version"`
+	// AbsenceVisibility is team (the default) or everyone.
+	AbsenceVisibility string `json:"absenceVisibility"`
+	// AIInternalComments lets cloud models read internal comments.
+	AIInternalComments bool `json:"aiInternalComments"`
+	// ImportKeepDays is 1 to 365; 0 keeps 14.
+	ImportKeepDays int `json:"importKeepDays"`
+	// PanelPlugins are plugin IDs granted a Work issue panel, and
+	// PluginGrants those granted each other Work extension; left out, the
+	// stored lists stay as they are.
+	PanelPlugins []string      `json:"panelPlugins"`
+	PluginGrants *PluginGrants `json:"pluginGrants"`
+	Version      int           `json:"version"`
 }
 
 // IssueType is a kind of issue at a level of the hierarchy: -1 for
@@ -144,8 +171,11 @@ func (m *Module) ensure(ctx context.Context) error {
 			return err
 		}
 		var done bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_settings WHERE tenant_id=$1)`, t).Scan(&done); err != nil || done {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_settings WHERE tenant_id=$1)`, t).Scan(&done); err != nil {
 			return err
+		}
+		if done {
+			return seedWorkflows(ctx, tx, t)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO work_settings(tenant_id,id) VALUES($1,$2)`, t, platform.ID()); err != nil {
 			return err
@@ -175,7 +205,7 @@ func (m *Module) ensure(ctx context.Context) error {
 				return err
 			}
 		}
-		return nil
+		return seedWorkflows(ctx, tx, t)
 	})
 	if err == nil {
 		m.seeded.Store(t, true)
@@ -188,8 +218,11 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 		return Settings{}, err
 	}
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
-		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+	var grants []byte
+	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,absence_visibility,ai_internal_comments,import_keep_days,panel_plugins,plugin_grants,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
+		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.AbsenceVisibility, &s.AIInternalComments, &s.ImportKeepDays, &s.PanelPlugins, &grants, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+	_ = json.Unmarshal(grants, &s.PluginGrants)
+	s.PluginGrants, _ = s.PluginGrants.clean()
 	return s, err
 }
 
@@ -227,6 +260,47 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "maxLevel must be between 1 and 5")
 		return
 	}
+	if in.AbsenceVisibility == "" {
+		in.AbsenceVisibility = "team"
+	}
+	if in.AbsenceVisibility != "team" && in.AbsenceVisibility != "everyone" {
+		platform.Error(w, 400, "absenceVisibility must be team or everyone")
+		return
+	}
+	if in.ImportKeepDays == 0 {
+		in.ImportKeepDays = 14
+	}
+	if in.ImportKeepDays < 1 || in.ImportKeepDays > 365 {
+		platform.Error(w, 400, "importKeepDays must be between 1 and 365")
+		return
+	}
+	plugins := []string{}
+	for _, id := range in.PanelPlugins {
+		if !pluginIDPattern.MatchString(id) {
+			platform.Error(w, 400, "panelPlugins holds a plugin ID that is not valid")
+			return
+		}
+		if !slices.Contains(plugins, id) {
+			plugins = append(plugins, id)
+		}
+	}
+	if len(plugins) > 50 {
+		platform.Error(w, 400, "At most 50 plugins have issue panels")
+		return
+	}
+	var panels []string // nil keeps the stored list
+	if in.PanelPlugins != nil {
+		panels = plugins
+	}
+	var grantsJSON []byte // nil keeps the stored grants
+	if in.PluginGrants != nil {
+		grants, err := in.PluginGrants.clean()
+		if err != nil {
+			fail(w, err, "Settings")
+			return
+		}
+		grantsJSON, _ = json.Marshal(grants)
+	}
 	types := []string{}
 	for _, t := range in.AttachmentTypes {
 		t = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(t), "."))
@@ -258,8 +332,8 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		if top > in.MaxLevel {
 			return refuse(409, "An issue type uses a higher level; archive it or lower its level first")
 		}
-		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,version=version+1,updated_by=$6,updated_at=now()
- WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version)
+		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,absence_visibility=$8,ai_internal_comments=$9,import_keep_days=$10,panel_plugins=COALESCE($11,panel_plugins),plugin_grants=COALESCE($12::jsonb,plugin_grants),version=version+1,updated_by=$6,updated_at=now()
+ WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version, in.AbsenceVisibility, in.AIInternalComments, in.ImportKeepDays, panels, grantsJSON)
 		if err != nil {
 			return err
 		}

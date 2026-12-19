@@ -79,6 +79,7 @@ import {
   type View,
 } from "./types";
 import AppearsIn from "./AppearsIn";
+import { changedGuarded, heldMessage } from "./guarded";
 import { areaTitle, type WorkspaceArea } from "../../lib/workspaces";
 import "./marketplace.css";
 
@@ -463,7 +464,9 @@ function Setup({
     ),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
-    [result, setResult] = useState<string>("");
+    [result, setResult] = useState<string>(""),
+    [confirmed, setConfirmed] = useState("");
+  const guarded = changedGuarded(fields, values, plugin.values);
   async function save(e: FormEvent) {
     e.preventDefault();
     const gap = missing(fields, values, plugin.saved);
@@ -472,10 +475,20 @@ function Setup({
     setError(null);
     setResult("");
     try {
-      await api(`/plugins/${encodeURIComponent(plugin.id)}/connection`, "PUT", {
-        values,
-        revision: plugin.revision,
-      });
+      const res = await api(
+        `/plugins/${encodeURIComponent(plugin.id)}/connection`,
+        "PUT",
+        {
+          values,
+          revision: plugin.revision,
+          ...(guarded.length > 0 ? { confirmed } : {}),
+        },
+      );
+      const held = heldMessage(res);
+      if (held) {
+        setResult(`${held}.`);
+        return;
+      }
       const t = await api<{ ok: boolean; error?: string }>(
         `/plugins/${encodeURIComponent(plugin.id)}/connection/test`,
         "POST",
@@ -509,6 +522,15 @@ function Setup({
           onChange={setValues}
           saved={plugin.saved}
         />
+        {guarded.length > 0 && (
+          <GuardedConfirm
+            id="plugin-connection-confirm"
+            name={m.name}
+            fields={guarded}
+            value={confirmed}
+            onChange={setConfirmed}
+          />
+        )}
         {error !== null && <Failure error={error} />}
         {result && <Status tone="good">{result}</Status>}
         <div className="plugin-setup-actions">
@@ -548,7 +570,10 @@ function NamedSetup({
       initial(fields, connection?.values),
     ),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState<unknown>(null);
+    [error, setError] = useState<unknown>(null),
+    [confirmed, setConfirmed] = useState(""),
+    [held, setHeld] = useState("");
+  const guarded = changedGuarded(fields, values, connection?.values);
   async function save(e: FormEvent) {
     e.preventDefault();
     const gap = missing(fields, values, connection?.saved);
@@ -556,12 +581,23 @@ function NamedSetup({
     if (gap) return setError(new Error(`${gap.label} is required`));
     setBusy(true);
     setError(null);
+    setHeld("");
     try {
       const saved = await api<{ id: string }>(
         connection ? `${base}/${connection.id}` : base,
         connection ? "PUT" : "POST",
-        { name, values, revision: connection?.revision ?? 0 },
+        {
+          name,
+          values,
+          revision: connection?.revision ?? 0,
+          ...(guarded.length > 0 ? { confirmed } : {}),
+        },
       );
+      const wait = heldMessage(saved);
+      if (wait) {
+        setHeld(`${wait}.`);
+        return;
+      }
       const t = await api<{ ok: boolean; error?: string }>(
         `${base}/${saved.id}/test`,
         "POST",
@@ -626,7 +662,17 @@ function NamedSetup({
           onChange={setValues}
           saved={connection?.saved}
         />
+        {guarded.length > 0 && (
+          <GuardedConfirm
+            id="plugin-named-connection-confirm"
+            name={connection?.name ?? (name.trim() || "the connection's name")}
+            fields={guarded}
+            value={confirmed}
+            onChange={setConfirmed}
+          />
+        )}
         {error !== null && <Failure error={error} />}
+        {held && <Status tone="good">{held}</Status>}
         <div className="plugin-dialog-actions">
           {connection && (
             <Button
@@ -1678,5 +1724,41 @@ function FormView({ plugin, view }: { plugin: Installed; view: View }) {
         />
       )}
     </Panel>
+  );
+}
+
+// GuardedConfirm asks for the connection's name before a change to fields
+// that steer guarded actions (plugin API 15) is saved.
+function GuardedConfirm({
+  id,
+  name,
+  fields,
+  value,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  fields: string[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>Type the Connection Name to Confirm</label>
+      <input
+        id={id}
+        value={value}
+        autoComplete="off"
+        required
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <p className="help-text muted small">
+        {fields.join(", ")} decide what guarded actions send, so changing{" "}
+        {fields.length === 1 ? "it" : "them"} needs {name} typed and a recent
+        sign-in. Save the change on its own, without other settings or a new
+        name. When one of those actions needs an approval, the change waits for
+        another administrator.
+      </p>
+    </div>
   );
 }

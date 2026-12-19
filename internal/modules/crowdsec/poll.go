@@ -51,8 +51,10 @@ func (m *Module) eligible() string {
 }
 
 // Run reads due Servers and Local APIs every minute, and prunes and
-// truncates history daily, until ctx ends. Only the leading Core runs it.
+// truncates history daily, until ctx ends; scheduled backups run in a
+// loop of their own. Only the leading Core runs it.
 func (m *Module) Run(ctx context.Context) {
+	go m.backupLoop(ctx)
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	var pruned time.Time
@@ -74,11 +76,16 @@ func (m *Module) Run(ctx context.Context) {
 	}
 }
 
-// interrupted fails requests whose Core stopped before they finished.
+// interrupted fails requests whose Core stopped before they finished. A
+// plan run is given its own, longer time; one Core lost is marked
+// unsettled, so the Server's one-plan lock holds until the agent reports
+// that no change runs there (readConfig).
 func (m *Module) interrupted(ctx context.Context) {
 	tag, err := m.DB.Exec(ctx, `UPDATE crowdsec_requests SET state='failed',finished_at=$1,
- message='Interrupted: WeManageIt stopped before it finished; check CrowdSec and ask again'
- WHERE state IN ('queued','running') AND COALESCE(started_at,created_at) < $2`, m.now(), m.now().Add(-requestTimeout-time.Minute))
+ message='Interrupted: WeManageIt stopped before it finished; check CrowdSec and ask again',
+ params=CASE WHEN op='plan-apply' THEN params || '{"unsettled":true}'::jsonb ELSE params END
+ WHERE state IN ('queued','running') AND COALESCE(started_at,created_at) < CASE WHEN op='plan-apply' THEN $3::timestamptz ELSE $2::timestamptz END`,
+		m.now(), m.now().Add(-requestTimeout-time.Minute), m.now().Add(-planRunTimeout-time.Minute))
 	if err == nil && tag.RowsAffected() > 0 {
 		_ = live.Publish(ctx, m.DB, "/crowdsec/requests")
 	}
@@ -167,6 +174,9 @@ func (m *Module) apply(ctx context.Context, t target, st agentprotocol.CrowdSecS
 			return err
 		}
 		if err = replaceServer(ctx, tx, t.ID, st); err != nil {
+			return err
+		}
+		if err = markSeen(ctx, tx, t.ID, st, now); err != nil {
 			return err
 		}
 	case agentprotocol.CrowdSecNotInstalled, agentprotocol.CrowdSecUnavailable:
