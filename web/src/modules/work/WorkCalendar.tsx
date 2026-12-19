@@ -150,7 +150,7 @@ export default function WorkCalendar() {
         description="Due dates, sprints and releases of the projects you may browse."
         action={<Button onClick={() => setSubscribing(true)}>Subscribe</Button>}
       />
-      <div className="work-filters">
+      <div className="work-toolbar">
         <div className="work-actions">
           <button type="button" onClick={() => shift(-1)}>
             Previous Month

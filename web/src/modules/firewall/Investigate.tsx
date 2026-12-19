@@ -2059,7 +2059,11 @@ export function AlertsTab() {
       {list.length === 0 ? (
         <Empty
           title="No Open Alerts"
-          action={<a href="#Alerts">Go to Alerts</a>}
+          action={
+            <a className="button" href="#Alerts">
+              Go to Alerts
+            </a>
+          }
         >
           No firewall, CrowdSec or Fail2ban alert is open.
         </Empty>
@@ -2067,7 +2071,11 @@ export function AlertsTab() {
         <Panel
           title="Open Alerts"
           meta={`${list.length.toLocaleString()} open`}
-          action={<a href="#Alerts">Acknowledge in Alerts</a>}
+          action={
+            <a className="button" href="#Alerts">
+              Acknowledge in Alerts
+            </a>
+          }
         >
           <MetricStrip
             label="Open alerts by level"

@@ -1300,7 +1300,7 @@ function ImportDialog({
       {changes && (
         <section aria-label="Steps This Import Replaces">
           {changes.length === 0 ? (
-            <p className="help-text">No saved step changes.</p>
+            <p className="muted">No saved step changes.</p>
           ) : (
             changes.map((c) => (
               <div key={c.step}>

@@ -338,7 +338,7 @@ export default function Inspector({
         <div className="panel inspector-confirm">
           <Field
             helpDoc="workspaces"
-            label="Move to workspace"
+            label="Move to Workspace"
             hint={
               item.kind === "procedure" || item.kind === "flow"
                 ? "Its Schedules move with it. Folders stay behind."

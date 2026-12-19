@@ -765,7 +765,7 @@ export function DocsSettingsPage() {
             />
             Refuse Uploads the Scanner Has Not Checked
           </label>
-          <div className="docs-form">
+          <div className="docs-form docs-form-wide">
             <Field
               label="Who May Download Files Not Scanned"
               hint="Files kept while the scanner was down or too large for it."

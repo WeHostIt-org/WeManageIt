@@ -23,7 +23,8 @@
 }
 .work-form {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  /* Wide enough that a label stays on one line, its "?" beside it. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   gap: var(--space-4) var(--gap);
 }
 .work-form .work-wide {
@@ -324,6 +325,22 @@
 .work-toolbar > .field {
   flex: 1 1 12rem;
   min-width: 0;
+}
+/* Radio pairs and month steps in a toolbar sit on the line of the
+   controls beside them, centred on a control's height. */
+.work-toolbar > .work-radios {
+  flex: none;
+  align-self: stretch;
+  align-items: flex-end;
+  padding-bottom: var(--space-10);
+}
+.work-toolbar > .work-actions {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* A filter's select is as wide as its choices need, not the whole row. */
+.work-toolbar > .field {
+  max-width: 24rem;
 }
 .work-chips,
 .work-bulk {

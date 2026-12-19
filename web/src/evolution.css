@@ -593,7 +593,8 @@ td {
 /* Facts */
 .facts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  /* Wide enough that a short sentence of a value stays on a line or two. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
   gap: var(--space-16) var(--space-20);
   margin: 0;
 }
@@ -3747,4 +3748,244 @@ input[type="file"]::file-selector-button {
 }
 .performance-panel .performance-grid {
   grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+}
+
+/* Layout polish (December 2026). Shared fixes for faults that showed on
+   many pages at once; a page rule that sets its own value still wins. */
+
+/* A field or check in a row of controls (a toolbar, a filter row, a search
+   form) lines up with the buttons beside it: its margin, meant for a
+   stacked form, would lift its control off the row's line. */
+:where(
+    .toolbar,
+    .work-toolbar,
+    .work-filters,
+    .work-inline-form,
+    .work-step,
+    .docs-search-form,
+    .docs-inline,
+    .docs-rule,
+    .ai-layer,
+    .ai-save,
+    .px-filters,
+    .inc-filters,
+    .ox-filters,
+    .notify-filters,
+    .recovery-report-bar,
+    .rc-pit,
+    .plugin-table-filters,
+    .plugin-filter-form,
+    .quick-default-form,
+    .settings-bar,
+    .pd-controls,
+    .identity-rule,
+    .identity-condition,
+    .remote-command-rule,
+    .teleport-rule,
+    .flow-input-row,
+    .schema-list-row,
+    .kube-inline-form,
+    .wv-address,
+    .site-member-add,
+    .bao-share,
+    .ox-source,
+    .fs-head,
+    .chat-form,
+    .workspace-search,
+    .workspace-filters,
+    .inline-form,
+    .invite-form,
+    .schedule-builder,
+    .stack-link-row,
+    .instance-bulk,
+    .aci-toolbar
+  )
+  > :is(.field, .check) {
+  margin-block: 0;
+}
+/* A toolbar that holds a labelled field lines its controls up on their
+   bottom edge, so a button sits level with the select beside it, not with
+   its label. */
+.toolbar:has(> .field) {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+/* Form grids: every control in a row of fields starts on one line, however
+   many lines a label wraps to and whatever hint stands under a neighbour.
+   Each item spans four rows of the grid (label, control, error, hint) and a
+   field shares them (subgrid); its label sits at the foot of its row. The
+   rows have no gap: each item's bottom margin spaces one row from the next,
+   and the last row's stands in for the grid's own margin. */
+:is(
+  .form-grid,
+  .docs-form,
+  .work-form,
+  .identity-form-grid,
+  .ai-models,
+  .px-form,
+  .iac-form-row
+):has(> .field) {
+  row-gap: 0;
+  margin-bottom: 0;
+}
+:is(
+    .form-grid,
+    .docs-form,
+    .work-form,
+    .identity-form-grid,
+    .ai-models,
+    .px-form,
+    .iac-form-row
+  ):has(> .field):last-child {
+  margin-bottom: calc(-1 * var(--gap));
+}
+:is(
+    .form-grid,
+    .docs-form,
+    .work-form,
+    .identity-form-grid,
+    .ai-models,
+    .px-form,
+    .iac-form-row
+  ):has(> .field)
+  > :not(.form-actions) {
+  grid-row: span 4;
+  align-self: start;
+  margin-block: 0 var(--gap);
+}
+:is(
+    .form-grid,
+    .docs-form,
+    .work-form,
+    .identity-form-grid,
+    .ai-models,
+    .px-form,
+    .iac-form-row
+  ):has(> .field)
+  > .field:not(:has(> :nth-child(5))) {
+  display: grid;
+  grid-template-rows: subgrid;
+  align-self: stretch;
+  align-content: start;
+  gap: 0;
+}
+:is(
+    .form-grid,
+    .docs-form,
+    .work-form,
+    .identity-form-grid,
+    .ai-models,
+    .px-form,
+    .iac-form-row
+  )
+  > .field
+  > :first-child {
+  align-self: end;
+}
+:is(
+    .form-grid,
+    .docs-form,
+    .work-form,
+    .identity-form-grid,
+    .ai-models,
+    .px-form,
+    .iac-form-row
+  )
+  > .field:not(:has(> :nth-child(5)))
+  > *
+  + * {
+  margin-top: var(--space-8);
+}
+
+/* A field label's "?" (HelpTip beside, Field) runs on after the label's
+   last word, in the flow of its line: however the label wraps, the "?"
+   stays joined to that word (the word joiner at its start) and never
+   floats to the far edge of the column. */
+.field-label-row {
+  display: block;
+}
+.field-label-row > label {
+  display: inline;
+}
+.field-label-row > .help-tip.help-tip-beside {
+  position: static;
+  display: inline;
+}
+
+/* A link drawn as a button has the type of the buttons beside it. */
+a.button:not(.primary) {
+  font-weight: inherit;
+}
+
+/* Buttons under a list of facts keep a gap from it. */
+.facts + :is(.toolbar, .button-row) {
+  margin-top: var(--space-16);
+}
+
+/* Groups of options: a fieldset never forces its box wider than the space
+   it has (the browser's default is its content's width), and one with no
+   class of its own is only a group: no border, padding or inset legend. */
+fieldset {
+  min-width: 0;
+}
+:where(
+  fieldset:not([class]),
+  fieldset.ai-helper-group,
+  fieldset.runtime-host,
+  fieldset.check-list,
+  fieldset.ox-rows,
+  fieldset.stack-command
+) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:where(
+    fieldset:not([class]),
+    fieldset.ai-helper-group,
+    fieldset.runtime-host,
+    fieldset.check-list,
+    fieldset.ox-rows,
+    fieldset.stack-command
+  )
+  > :where(legend) {
+  padding: 0;
+  margin-bottom: var(--space-8);
+  font-weight: 600;
+}
+/* A list of terms and values with no style of its own reads as the facts
+   lists do: no browser indent, the term quieter than its value. */
+:where(dl) {
+  margin: 0;
+}
+:where(dd) {
+  margin-inline-start: 0;
+}
+:where(dl:not([class]), dl.network-facts, dl.pbs-facts, dl.dg-action-args)
+  > :where(dt) {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+:where(dl:not([class]), dl.network-facts, dl.pbs-facts, dl.dg-action-args)
+  > :where(dd) {
+  margin: var(--space-2) 0 var(--space-8);
+}
+
+/* A live status line with nothing to say takes no room in a stack of
+   blocks; it stays in the page, so what it says later is still read out. */
+p:is([role="status"], [aria-live]):empty {
+  position: absolute;
+}
+
+/* A page that is a plain section stacks its blocks with the page gap, so
+   cards never touch (the AI pages). */
+:where(section.page) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+}
+:where(section.page) > :not(h2, h3, h4) {
+  margin-block: 0;
 }

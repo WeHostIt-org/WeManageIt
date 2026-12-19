@@ -309,7 +309,7 @@ function ReportBody({ report }: { report: WorkReport }) {
       {report.series.length === 0 &&
         report.categories.length === 0 &&
         !report.sprint && (
-          <p className="help-text">Nothing to chart for this choice yet.</p>
+          <p className="muted">Nothing to chart for this choice yet.</p>
         )}
     </>
   );

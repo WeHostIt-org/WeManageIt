@@ -95,7 +95,7 @@ export function MailServer() {
       {notice && <p role="status">{notice}</p>}
       <form ref={errs.formRef} onSubmit={save}>
         <div className="form-grid">
-          <Field label="SMTP host" {...errs.field("host")}>
+          <Field label="SMTP Host" {...errs.field("host")}>
             <input
               value={mail.host}
               onChange={(e) => set({ host: e.target.value })}
@@ -121,7 +121,7 @@ export function MailServer() {
               <option value="none">None (local relay)</option>
             </select>
           </Field>
-          <Field label="SMTP username" {...errs.field("username")}>
+          <Field label="SMTP Username" {...errs.field("username")}>
             <input
               value={mail.username}
               onChange={(e) => set({ username: e.target.value })}
@@ -129,7 +129,7 @@ export function MailServer() {
             />
           </Field>
           <Field
-            label="SMTP password"
+            label="SMTP Password"
             {...errs.field("password")}
             hint={
               mail.hasPassword

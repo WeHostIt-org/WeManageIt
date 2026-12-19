@@ -239,7 +239,12 @@ export default function WorkFilters() {
         !error && !problem && <LoadingPlaceholder label="Searching" />
       ) : (
         <>
-          <p className="work-note" role="status">
+          {/* With no results the empty state below says so; the line stays
+              for screen readers only. */}
+          <p
+            className={page.total === 0 ? "sr-only" : "work-note"}
+            role="status"
+          >
             {page.total === 0
               ? "No issues match."
               : `Issues ${offset + 1} to ${offset + page.items.length} of ${page.total}.`}

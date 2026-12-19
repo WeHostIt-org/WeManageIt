@@ -106,13 +106,13 @@ try {
     "00000000-0000-4000-8000-000000000001",
   );
   await nav(page, "Workspace Settings").click();
-  await page.getByLabel("New workspace name").fill("Platform Operations");
+  await page.getByLabel("New Workspace Name").fill("Platform Operations");
   await page.getByRole("button", { name: "Create workspace" }).first().click();
   await expect(page.getByLabel("Automation workspace")).toHaveValue(/.+/);
   await expect(
     page.getByRole("heading", { name: "Workspace settings" }),
   ).toBeVisible();
-  await expect(page.getByLabel(fieldLabel("Workspace name"))).toHaveValue(
+  await expect(page.getByLabel(fieldLabel("Workspace Name"))).toHaveValue(
     "Platform Operations",
   );
 
@@ -142,7 +142,7 @@ try {
   // A folder, then filing the Action in it from its details.
   await nav(page, "Folders").click();
   await page.getByRole("button", { name: "New folder" }).first().click();
-  await page.getByLabel("Folder name").fill("Maintenance");
+  await page.getByLabel("Folder Name").fill("Maintenance");
   await page.getByRole("button", { name: "Save folder" }).click();
   await expect(page.getByRole("table", { name: "Folders" })).toContainText(
     "Maintenance",
@@ -161,7 +161,7 @@ try {
   await page.getByLabel(fieldLabel("Folder")).selectOption("");
 
   // Content search finds the line in the script.
-  await page.getByLabel("Search content").fill("listenvironments");
+  await page.getByLabel("Search Content").fill("listenvironments");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const results = page.getByRole("region", { name: "Search results" });
   await expect(results).toContainText(/1 item match/i);
@@ -170,7 +170,7 @@ try {
 
   // Invite the viewer.
   await nav(page, "Workspace Settings").click();
-  await page.getByLabel("Invite by user name").fill("ws-viewer");
+  await page.getByLabel("Invite by User Name").fill("ws-viewer");
   await page.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(
     page.getByRole("list", { name: "Pending invitations" }),
@@ -206,7 +206,7 @@ try {
   await expect(nav(viewer.page, "Scripts")).toHaveCount(0);
   await nav(viewer.page, "Workspace Settings").click();
   await expect(
-    viewer.page.getByLabel(fieldLabel("Workspace name")),
+    viewer.page.getByLabel(fieldLabel("Workspace Name")),
   ).toBeDisabled();
   await expect(
     viewer.page.getByRole("table", { name: "Workspace members" }),

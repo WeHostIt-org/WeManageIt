@@ -158,7 +158,7 @@ try {
   // Unsaved changes: a tab, Back and the palette ask; Stay keeps them and
   // the address, Discard goes.
   await page.goto(base + "/#settings/notifications");
-  const host = page.getByLabel(fieldLabel("SMTP host"));
+  const host = page.getByLabel(fieldLabel("SMTP Host"));
   await host.fill("smtp.example.org");
   await expect(tab("Notifications")).toContainText("unsaved changes");
   await tab("Security").click();
@@ -188,7 +188,7 @@ try {
   await expect.poll(() => hash()).toBe("#settings/security");
   await tab("Notifications").click();
   await expect(prompt()).toBeHidden();
-  await expect(page.getByLabel(fieldLabel("SMTP host"))).toHaveValue("");
+  await expect(page.getByLabel(fieldLabel("SMTP Host"))).toHaveValue("");
 
   // The palette opens a category's card.
   await page.keyboard.press("Control+k");
@@ -201,12 +201,12 @@ try {
   // Live: a clean card takes another administrator's change; a card being
   // edited keeps the input and offers Reload.
   await page.goto(base + "/#settings/general");
-  const name = page.getByLabel(fieldLabel("Workspace name"));
+  const name = page.getByLabel(fieldLabel("Workspace Name"));
   await expect(name).toHaveValue(/.+/);
   const current = await request("/settings");
   await request("/settings", "PUT", { ...current, instanceName: "Live One" });
   await expect(name).toHaveValue("Live One", { timeout: 20000 });
-  await page.getByLabel("Refresh interval (seconds)").fill("42");
+  await page.getByLabel("Refresh Interval (Seconds)").fill("42");
   await request("/settings", "PUT", { ...current, instanceName: "Live Two" });
   await expect(page.getByText(/Updated elsewhere/)).toBeVisible({
     timeout: 20000,
@@ -218,7 +218,7 @@ try {
   await expect(page.getByText(/Updated elsewhere/)).toBeHidden();
   // Saving Container Access keeps the name another card set.
   await tab("People & Access").click();
-  await page.getByLabel("Who can read logs").selectOption("admin");
+  await page.getByLabel("Who Can Read Logs").selectOption("admin");
   await page
     .getByRole("region", { name: "Container access" })
     .getByRole("button", { name: "Save Settings" })

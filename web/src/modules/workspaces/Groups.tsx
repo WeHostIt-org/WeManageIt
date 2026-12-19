@@ -123,7 +123,7 @@ export default function Groups({
         >
           <form onSubmit={save}>
             <ErrorBox error={error} />
-            <Field label="Group name">
+            <Field label="Group Name">
               <input
                 required
                 maxLength={80}

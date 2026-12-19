@@ -57,8 +57,8 @@ Lines from libraries Core uses that write plain log lines get the level their wo
 
 | Setting | Choices | Default |
 |---|---|---|
-| Who can read logs | viewers and above, operators and above, administrators | operators and above |
-| Who can inspect containers | viewers and above, operators and above, administrators | administrators |
+| Who Can Read Logs | viewers and above, operators and above, administrators | operators and above |
+| Who Can Inspect Containers | viewers and above, operators and above, administrators | administrators |
 | Never reveal environment values in inspections | on or off | off: administrators may reveal |
 
 The server enforces these settings for container logs, Compose service logs and inspections, whether through the browser, the API or API keys. Changes are audited. On top of the role, a [resource permission](PERMISSIONS.md#resource-permissions) with the specific **Logs** or **Inspect** permission lets someone read one server's or stack's logs or inspections; such a request never reveals masked values. In resource mode, these permissions are required.

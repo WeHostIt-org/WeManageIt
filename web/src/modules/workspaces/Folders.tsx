@@ -53,7 +53,7 @@ function FolderForm({
     <Modal title={folder ? "Edit Folder" : "New Folder"} onClose={onClose}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
-        <Field label="Folder name">
+        <Field label="Folder Name">
           <input
             value={name}
             required

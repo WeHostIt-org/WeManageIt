@@ -87,7 +87,7 @@ export function InstanceConfig() {
         </button>
       </div>
       <Field
-        label="Apply a configuration"
+        label="Apply a Configuration"
         hint="Paste a document; Plan shows what would change, field by field."
       >
         <textarea

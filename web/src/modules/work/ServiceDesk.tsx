@@ -8,6 +8,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   Badge,
+  Empty,
   ErrorBox,
   Field,
   Modal,
@@ -581,7 +582,7 @@ function RequestTypes({
       {!list ? (
         <LoadingPlaceholder label="Loading request types" />
       ) : list.length === 0 ? (
-        <p className="help-text">No request types yet.</p>
+        <p className="muted">No request types yet.</p>
       ) : (
         <ul className="work-list">
           {list.map((t) => (
@@ -968,7 +969,7 @@ function SLAs({ project, admin }: { project: Project; admin: boolean }) {
       {!list ? (
         <LoadingPlaceholder label="Loading SLAs" />
       ) : list.length === 0 ? (
-        <p className="help-text">No SLAs yet.</p>
+        <p className="muted">No SLAs yet.</p>
       ) : (
         <ul className="work-list">
           {list.map((s) => (
@@ -1249,7 +1250,7 @@ function QueuesEditor({
           ))}
         </ul>
       ) : (
-        list && <p className="help-text">No queues yet.</p>
+        list && <p className="muted">No queues yet.</p>
       )}
       <ErrorBox error={error} />
       {editing && (
@@ -1342,7 +1343,7 @@ function DeskReport({ project }: { project: Project }) {
         {report && (
           <>
             {report.goals.length === 0 ? (
-              <p className="help-text">No SLAs yet.</p>
+              <p className="muted">No SLAs yet.</p>
             ) : (
               <ul className="work-list">
                 {report.goals.map((g) => (
@@ -1368,7 +1369,7 @@ function DeskReport({ project }: { project: Project }) {
       </Panel>
       <Panel title="Article Feedback">
         {feedback.length === 0 ? (
-          <p className="help-text">No feedback on articles yet.</p>
+          <p className="muted">No feedback on articles yet.</p>
         ) : (
           <ul className="work-list">
             {feedback.map((f) => (
@@ -1595,10 +1596,10 @@ export default function WorkQueues() {
       {!desks ? (
         <LoadingPlaceholder label="Loading desks" />
       ) : desks.length === 0 ? (
-        <p className="help-text">
+        <Empty title="No Service Desks">
           No service desk is open to you. A project administrator turns one on
           in the project's Service Desk tab.
-        </p>
+        </Empty>
       ) : (
         <>
           <div className="work-filters">
@@ -1636,7 +1637,7 @@ export default function WorkQueues() {
             {!rows ? (
               <LoadingPlaceholder label="Loading requests" />
             ) : rows.length === 0 ? (
-              <p className="help-text">Nothing in this queue.</p>
+              <p className="muted">Nothing in this queue.</p>
             ) : (
               <ul className="work-queue-rows">
                 {rows.map((r) => (
@@ -1756,7 +1757,7 @@ export function SLACalendars({ admin }: { admin: boolean }) {
           ))}
         </ul>
       ) : (
-        list && <p className="help-text">No calendars yet.</p>
+        list && <p className="muted">No calendars yet.</p>
       )}
       <ErrorBox error={error} />
       {e && (
@@ -1925,9 +1926,7 @@ export function CustomersPanel({ admin }: { admin: boolean }) {
         {orgs?.map((o) => (
           <fieldset key={o.id} className="work-checks">
             <legend>{o.name}</legend>
-            {o.members.length === 0 && (
-              <p className="help-text">No members yet.</p>
-            )}
+            {o.members.length === 0 && <p className="muted">No members yet.</p>}
             <ul className="work-list">
               {o.members.map((m) => (
                 <li key={m.userId}>
@@ -2024,7 +2023,7 @@ export function CustomersPanel({ admin }: { admin: boolean }) {
         </p>
 
         {customers.length === 0 ? (
-          <p className="help-text">No customers yet.</p>
+          <p className="muted">No customers yet.</p>
         ) : (
           <ul className="work-list">
             {customers.map((c) => (
@@ -2197,7 +2196,7 @@ export function CannedResponses() {
           ))}
         </ul>
       ) : (
-        list && <p className="help-text">No canned responses yet.</p>
+        list && <p className="muted">No canned responses yet.</p>
       )}
       <ErrorBox error={error} />
       {editing && (

@@ -216,7 +216,7 @@ export default function WorkspaceHome({
       <Invitations invitations={invitations} onAnswered={onAnswered} />
       <ErrorBox error={error} />
       <form className="workspace-search" onSubmit={search} role="search">
-        <Field label="Search content">
+        <Field label="Search Content">
           <input
             type="search"
             value={query}

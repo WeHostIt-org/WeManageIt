@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Clock, Search as SearchIcon, Tag, X } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Empty, ErrorBox, Field, SectionTitle } from "../../components/ui";
@@ -92,6 +92,7 @@ async function byMeaning(term: string, space: string): Promise<SearchResult[]> {
 /** DocsSearchPage searches every space the person may read, by words,
  * space and tags, and keeps their recent searches. */
 export default function DocsSearchPage() {
+  const wordsId = useId();
   const [q, setQ] = useState("");
   const [space, setSpace] = useState("");
   const [tags, setTags] = useState<string[]>([]);
@@ -227,17 +228,20 @@ export default function DocsSearchPage() {
           void run(q, space, tags, true);
         }}
       >
-        <label className="docs-search-box">
-          <SearchIcon size={16} aria-hidden="true" />
-          <span className="sr-only">Search Words</span>
-          <input
-            type="search"
-            value={q}
-            maxLength={200}
-            placeholder="Words, “a phrase”, or -word to leave out"
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </label>
+        <div className="field">
+          <label htmlFor={wordsId}>Search Words</label>
+          <div className="docs-search-box">
+            <SearchIcon size={16} aria-hidden="true" />
+            <input
+              id={wordsId}
+              type="search"
+              value={q}
+              maxLength={200}
+              placeholder="Words, “a phrase”, or -word to leave out"
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        </div>
         <Field label="Space">
           <select value={space} onChange={(e) => setSpace(e.target.value)}>
             <option value="">All Spaces</option>

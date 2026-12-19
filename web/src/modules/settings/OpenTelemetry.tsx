@@ -177,7 +177,7 @@ export function OpenTelemetry() {
       <form ref={errs.formRef} onSubmit={submit}>
         <div className="form-grid">
           <Field
-            label="Collector endpoint"
+            label="Collector Endpoint"
             {...errs.field("endpoint")}
             hint="Its OTLP/HTTP address, such as https://otel.example.org:4318."
           >
@@ -188,7 +188,7 @@ export function OpenTelemetry() {
             />
           </Field>
           <Field
-            label="Service name"
+            label="Service Name"
             {...errs.field("service")}
             hint="service.name on every span and log."
           >
@@ -199,7 +199,7 @@ export function OpenTelemetry() {
           </Field>
           <Field
             helpDoc="settings.opentelemetry"
-            label="Sample traces (%)"
+            label="Sample Traces (%)"
             {...errs.field("ratio")}
             hint="Of traces Core starts. A caller's sampled trace is always followed."
           >

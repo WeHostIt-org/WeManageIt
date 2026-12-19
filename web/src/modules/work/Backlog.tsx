@@ -327,7 +327,7 @@ export default function WorkBacklog() {
                 })}
                 <Panel title="Backlog" meta={`${data.backlog.total} issues`}>
                   {data.backlog.items.length === 0 ? (
-                    <p className="help-text">Nothing waits in the backlog.</p>
+                    <p className="muted">Nothing waits in the backlog.</p>
                   ) : (
                     list(data.backlog.items, "")
                   )}
@@ -371,7 +371,7 @@ export default function WorkBacklog() {
               </div>
               <Panel title="Epics" className="work-backlog-epics">
                 {data.epics.length === 0 ? (
-                  <p className="help-text">No open epics.</p>
+                  <p className="muted">No open epics.</p>
                 ) : (
                   <ul className="work-backlog-list">
                     <li>
