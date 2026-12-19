@@ -6707,7 +6707,7 @@ export interface Operations {
    * Names of the secret Shared Values an administrator may allow for notification templates (settings notifyValues); never their values.
    * `GET /api/crowdsec/notify-values` · requires administrator.
    */
-  listSecretSharedValuesForCrowdSecNotifications(query?: Query): Promise<string[]>;
+  listSecretSharedValuesForCrowdSecNotifications(query?: Query): Promise<Names>;
   /**
    * Read the fleet's CrowdSec.
    * Servers whose CrowdSec was read (only those the caller may read) and CrowdSec connections, active decisions by scope, type and origin, alerts in 24 hours with their top scenarios, countries and networks, bouncers and machines, and new decisions per hour over 7 days. plugins lists installed plugins that look like CrowdSec ones.

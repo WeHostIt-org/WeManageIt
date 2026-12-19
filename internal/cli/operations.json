@@ -10370,7 +10370,7 @@
     "Note": "Names of the secret Shared Values an administrator may allow for notification templates (settings notifyValues); never their values.",
     "Access": "admin",
     "Input": "",
-    "Output": "string[]",
+    "Output": "Names",
     "Params": [],
     "Status": 200
   },

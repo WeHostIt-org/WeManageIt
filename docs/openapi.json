@@ -273631,10 +273631,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/string"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/Names"
                 }
               }
             },
