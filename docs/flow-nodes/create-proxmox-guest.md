@@ -22,6 +22,7 @@ Create Proxmox Guest is an [infrastructure node](../FLOWS-WMI-NODES.md#approvals
 | Start it (`start`) | Start the guest once it is made. | on |
 | Wait until it finishes (`wait`) | Follow the creation to its end. Off carries on once it is queued. | on |
 | Wait for approval (seconds) (`approvalTimeout`) | How long the Approval waits, from 60 seconds to 30 days. There is no Approvers or Not whoever started the run setting: see above. | `86400` (24 hours) |
+| Require Recent Sign-In (`requireRecentSignIn`) | Always on and locked: the approver signs in again before approving, as for every node that changes infrastructure. | on, locked |
 
 Every parameter is evaluated for each input item, so one run can create a guest per item.
 

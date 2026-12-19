@@ -42,6 +42,7 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | Approvers | workspace admins | The groups who may approve. |
 | Wait for approval | 24 hours | A minute to 30 days. |
 | Not whoever started the run | on | When on, the person who started the run can't approve it. |
+| Require Recent Sign-In | on, locked | The approver signs in again within five minutes, or confirms it's them, before approving. These nodes change infrastructure, so it cannot be turned off; Flows saved before it existed ask for it too. |
 
 **There is no way to turn the Approval off:** test runs from the Builder ask too. Pinned data stands in for a node in test runs, so a pinned infrastructure node does nothing and asks nothing.
 

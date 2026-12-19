@@ -15,6 +15,7 @@ The node is in the Builder's WeManageIt group; its type is still `core.approval`
 | Groups who may respond (`groups`) | The groups whose members may respond, as a list or names separated by commas. | none |
 | Only signed-in members (`requireAuth`) | Only signed-in members may respond; the link alone is not enough. | off |
 | Not whoever started the run (`disallowSelf`) | The person who started the run may not respond. | off |
+| Require Recent Sign-In (`requireRecentSignIn`) | The approver must have signed in within the last five minutes, or confirm it's them, before approving. On, only signed-in members may respond, so the resume link cannot answer it. | off |
 
 Each parameter can use expressions, evaluated for the first input item, such as a title of `Grant {{ $json.system }} to {{ $json.name }}`.
 
