@@ -59,6 +59,10 @@ import {
   switchesTraffic,
   variablesIn,
   waitCandidates,
+  probeHelp,
+  probeLabels,
+  verifyRestores,
+  type Probe,
   type Catalog,
   type CatalogEntry,
   type Change,
@@ -1375,6 +1379,12 @@ function StepEditor({
   });
   const f = stepFields[s.type];
   const set = (patch: Partial<Step>) => setS({ ...s, ...patch });
+  // A Proxmox backup verification names a cluster and guest, not a Server
+  // or backup policy.
+  const proxmoxProbe = s.type === "verify" && s.probe === "proxmox-backup";
+  const probes = (
+    catalog?.probes ?? (Object.keys(probeLabels) as Probe[])
+  ).filter(Boolean);
   const problems = stepProblems(s);
   // A new step can wait for the steps of its stage and the earlier ones.
   const candidates = draft.stages.some((st) =>
@@ -1430,6 +1440,54 @@ function StepEditor({
             onChange={(e) => set({ title: e.target.value })}
           />
         </Field>
+        {s.type === "verify" && (
+          <Field
+            label="Verifies"
+            required
+            hint={s.probe ? probeHelp[s.probe] : undefined}
+            keepHint
+          >
+            <select
+              value={s.probe ?? ""}
+              onChange={(e) => set({ probe: e.target.value as Probe })}
+            >
+              <option value="">Choose</option>
+              {probes.map((p) => (
+                <option key={p} value={p}>
+                  {probeLabels[p]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {proxmoxProbe && (
+          <>
+            <RefSelect
+              label="Proxmox Cluster"
+              value={s.cluster}
+              list={catalog?.proxmoxClusters}
+              plan={plan}
+              kind="proxmox-cluster"
+              required
+              hint="Only administrators verify Proxmox backups. The cluster needs a storage for restore drills."
+              onChange={(v) => set({ cluster: v })}
+            />
+            <Field label="Guest ID" required>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={100}
+                max={999999999}
+                value={s.vmid ?? ""}
+                onChange={(e) =>
+                  set({
+                    vmid: e.target.value ? Number(e.target.value) : undefined,
+                  })
+                }
+              />
+            </Field>
+          </>
+        )}
         {f.includes("service") && (
           <RefSelect
             label="Service"
@@ -1440,14 +1498,16 @@ function StepEditor({
             onChange={(v) => set({ service: v })}
           />
         )}
-        {f.includes("target") && (
+        {f.includes("target") && !proxmoxProbe && (
           <RefSelect
-            label="Target Server"
+            label={
+              s.type === "verify" ? "Restore Test Server" : "Target Server"
+            }
             value={s.target}
             list={catalog?.servers}
             plan={plan}
             kind="server"
-            required={s.type === "restore"}
+            required={s.type === "restore" || verifyRestores(s)}
             onChange={(v) => set({ target: v })}
           />
         )}
@@ -1462,7 +1522,7 @@ function StepEditor({
             onChange={(v) => set({ item: v })}
           />
         )}
-        {f.includes("backup") && (
+        {f.includes("backup") && !proxmoxProbe && (
           <RefSelect
             label="Backup Policy"
             value={s.backup}
@@ -1472,6 +1532,19 @@ function StepEditor({
             required
             onChange={(v) => set({ backup: v })}
           />
+        )}
+        {s.type === "verify" && !proxmoxProbe && (
+          <Field
+            label="Database Path"
+            required
+            hint="Where the database is in the backup, such as /srv/app/app.db. Only this path is restored, into a temporary directory that the test removes."
+          >
+            <input
+              maxLength={1000}
+              value={s.path ?? ""}
+              onChange={(e) => set({ path: e.target.value })}
+            />
+          </Field>
         )}
         {f.includes("credential") && (
           <RefSelect

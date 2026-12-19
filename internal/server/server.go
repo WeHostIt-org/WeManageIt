@@ -128,6 +128,7 @@ import (
 	"wemanageit/internal/vulnscan"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/statecache"
@@ -294,8 +295,46 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	return NewWithOptions(db, vault, setupToken, webDir, secure, Options{})
 }
 
-// NewWithOptions is New with options.
+// NewWithOptions is New with options. A Core starting while another one
+// is serving can deadlock with that Core's work in a module's setup DDL
+// (ALTER TABLE takes an exclusive lock even when there is nothing to
+// change); PostgreSQL rolls that module's transaction back, and the whole
+// construction runs again. That is safe to repeat: each module prepares its
+// tables in its own transaction, idempotently, as on every start, and
+// background work starts only with StartLeader.
 func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool, opts Options) (*App, error) {
+	return retryDeadlock(setupAttempts, func(undo *[]func()) (*App, error) {
+		return newWithOptions(db, vault, setupToken, webDir, secure, opts, undo)
+	})
+}
+
+// setupAttempts is how often the construction runs before a deadlock is
+// returned.
+const setupAttempts = 5
+
+// retryDeadlock runs build again, up to attempts times in all, while it
+// fails with a deadlock (SQLSTATE 40P01). What a failed attempt opened
+// and added to undo (Valkey pools and the like) is closed, newest first,
+// before the next.
+func retryDeadlock[T any](attempts int, build func(undo *[]func()) (T, error)) (T, error) {
+	for i := 1; ; i++ {
+		var undo []func()
+		v, err := build(&undo)
+		if err != nil {
+			for k := len(undo) - 1; k >= 0; k-- {
+				undo[k]()
+			}
+		}
+		var pgErr *pgconn.PgError
+		if err == nil || i >= attempts || !errors.As(err, &pgErr) || pgErr.Code != "40P01" {
+			return v, err
+		}
+		slog.Warn("module setup deadlocked with another Core's work, retrying", "attempt", i, "error", err)
+		time.Sleep(time.Duration(i) * 200 * time.Millisecond)
+	}
+}
+
+func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool, opts Options, undo *[]func()) (*App, error) {
 	// leader is the background work only the active Core runs.
 	var leader []func(ctx context.Context) error
 	// Editions: every module below is built (its migrations run) whatever
@@ -350,6 +389,20 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	perf, perfConnection, err := newPerfLayer(migrationCtx, db, vault, opts, performanceModule.Settings)
 	if err != nil {
 		return nil, err
+	}
+	if perf != nil {
+		// A construction that fails later closes the layer's pools.
+		*undo = append(*undo, func() {
+			pools := []any{perf.Data}
+			if perf.Separate {
+				pools = append(pools, perf.Cache)
+			}
+			for _, p := range pools {
+				if c, ok := p.(interface{ Close() error }); ok {
+					_ = c.Close()
+				}
+			}
+		})
 	}
 	performanceModule.Layer, performanceModule.Connection = perf, perfConnection
 	// Rate limits beyond sign-in and repeated deliveries, counted for every
@@ -905,6 +958,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	pluginModule.Host.Resolve = alertModule.Resolve
 	pluginModule.Host.RestorePlan = func(ctx context.Context, id string) (any, error) { return policyModule.Plan(ctx, id) }
+	pluginModule.Host.BackupState = func(ctx context.Context, servers []string) (any, error) {
+		return backuppolicies.CoverageOf(ctx, policyModule, servers)
+	}
 	pluginModule.Host.RunRestore = func(ctx context.Context, id, digest, confirm string, out io.Writer) (any, error) {
 		return policyModule.RunPlanNow(ctx, id, digest, confirm, out)
 	}
@@ -1549,6 +1605,24 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	searchModule.Legacy = resourceModule.Search
 	searchModule.RegisterTextSource(softwareModule.TextSource(a.CanReadPath))
 	searchModule.Annotate(softwareModule.Annotate, "sbom")
+	searchModule.RunPluginOn = func(ctx context.Context, plugin, connection, handler string, args map[string]any) (json.RawMessage, error) {
+		res, err := pluginModule.RunOn(ctx, plugin, connection, handler, args)
+		if err == nil && res.Error != "" {
+			err = errors.New(res.Error)
+		}
+		return res.Result, err
+	}
+	searchModule.PluginConnections = func(ctx context.Context, plugin string) []search.PluginConnection {
+		list, err := pluginModule.InstanceConnections(ctx, plugin)
+		if err != nil {
+			return nil
+		}
+		out := make([]search.PluginConnection, 0, len(list))
+		for _, c := range list {
+			out = append(out, search.PluginConnection{ID: c.ID, Name: c.Name})
+		}
+		return out
+	}
 	searchModule.RunPlugin = func(ctx context.Context, plugin, handler string, args map[string]any) (json.RawMessage, error) {
 		res, err := pluginModule.Run(ctx, plugin, handler, args)
 		if err == nil && res.Error != "" {
@@ -1698,6 +1772,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.PrincipalsChecked, a.Permits, agentModule.Jump
+	remoteModule.Wake = agentModule.WakeOnLAN
 	// Break-glass needs a recent sign-in in a browser or desktop session.
 	remoteModule.StepUp = a.Recent
 	remoteModule.Resources, remoteModule.Service = connModule, connModule
@@ -2077,6 +2152,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// approved change happens as its requester, as they are now.
 	workModule.OpenApproval, workModule.CloseApproval, workModule.ApprovalByID = approvalModule.Open, approvalModule.Close, approvalModule.ByID
 	workModule.ActiveUser = a.ActiveUser
+	workModule.StepUp = a.Recent
 	// A transition's Flow carries the chain of Flows that led to it.
 	workModule.FlowChain, workModule.WithFlowChain = flows.ChainOf, flows.WithChain
 	approvalModule.RegisterKind(work.ApprovalKind, approvals.Kind{Permit: workModule.PermitApproval, Resolved: workModule.ApprovalResolved, Hidden: workModule.ApprovalHidden})
@@ -2217,6 +2293,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// API 4 plugins: their events start plugin triggers, and Flows run
 	// their steps.
 	triggerModule.PluginEvent = pluginModule.CheckEvent
+	pluginModule.Host.FlowTemplates = func(ctx context.Context, plugin, name, actor string, files map[string][]byte) []string {
+		list := make([]flows.PluginTemplate, 0, len(files))
+		for id, raw := range files {
+			list = append(list, flows.PluginTemplate{ID: id, File: raw})
+		}
+		return flowModule.SyncPluginTemplates(ctx, plugin, name, actor, list)
+	}
+	pluginModule.Host.DropFlowTemplates = flowModule.ArchivePluginTemplates
 	pluginModule.Host.Fire = func(ctx context.Context, e plugins.FiredEvent) (int, error) {
 		raw, _ := json.Marshal(e)
 		payload := map[string]any{}
@@ -2338,6 +2422,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			}
 			return id, nil
 		}
+		aiModule.RemoveOllama = func(r *http.Request, installation string) (string, error) {
+			return addonModule.UninstallFor(r, "ollama", installation)
+		}
 		aiModule.ServerAddresses = aiServerAddresses(db, agentModule)
 	}
 	mcpModule.Register(route("mcp", private))
@@ -2379,6 +2466,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// The File Share hostname gets its certificate as status domains do.
 	fileshareModule.CoreNames = certificateModule.CoreNames
 	docsModule.CoreNames = certificateModule.CoreNames
+	docsModule.CoreURL = actionModule.PublicURL
 	// Comments, mentions, watched pages and the owners' digest reach the
 	// people's inboxes (docs/DOCS-WORKSPACE.md).
 	docsModule.Inbox = func(ctx context.Context, tx pgx.Tx, userID, title, body, link string) error {
@@ -2399,6 +2487,23 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		uptimeModule.HostTaken = docsModule.HostVerified
 		fileshareModule.HostTaken = docsModule.HostVerified
 	}
+	// Route Through (WMI-2308): plugins that contribute siteRoute (API 17)
+	// route a site's proved host name to WeManageIt; Docs names none.
+	docsModule.Routers = func(ctx context.Context) ([]docs.SiteRouter, error) {
+		list, err := pluginModule.SiteRouters(ctx)
+		out := make([]docs.SiteRouter, 0, len(list))
+		for _, r := range list {
+			out = append(out, docs.SiteRouter{ID: r.ID, Name: r.Name, Label: r.Label})
+		}
+		return out, err
+	}
+	docsModule.RouteApply = func(ctx context.Context, router, key, host, target string) (string, string, error) {
+		made, err := pluginModule.SiteRouteApply(ctx, router, key, host, target)
+		return made.ID, made.Note, err
+	}
+	docsModule.RouteRemove = pluginModule.SiteRouteRemove
+	docsModule.DefaultTarget = actionModule.PublicURL
+	docsModule.StepUp = a.Recent
 	fileshareModule.SetHostname = func(host string) {
 		names := []certificates.Name{}
 		if host != "" {
@@ -2471,6 +2576,16 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	remoteModule.Calendar = changeModule
 	changeSources{db: db, queue: queue, auth: a, approvals: approvalModule, alerts: alertModule, incidents: incidentModule, runbooks: runbookModule,
 		schedules: scheduleModule, uptime: uptimeModule, compliance: complianceModule}.wire(changeModule)
+	// Open Work change requests with a date are planned changes.
+	changeModule.Planned = append(changeModule.Planned, func(ctx context.Context, from, to time.Time) ([]changes.Planned, error) {
+		list, err := workModule.PlannedChanges(ctx, from, to)
+		out := []changes.Planned{}
+		for _, x := range list {
+			out = append(out, changes.Planned{ID: "work-change:" + x.ID, Source: "work", Class: changes.Other, Kind: "work.change",
+				Label: "Change " + x.Key + ": " + x.Summary, At: x.At, Link: "#work/" + x.Key})
+		}
+		return out, err
+	})
 	// Work versions with a release date are planned releases.
 	changeModule.Planned = append(changeModule.Planned, func(ctx context.Context, from, to time.Time) ([]changes.Planned, error) {
 		list, err := workModule.PlannedReleases(ctx, from, to)
@@ -2558,6 +2673,20 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 				out = append(out, crowdsec.ExternalRepository{ID: r.ID, Name: r.Name, Provider: r.Provider, Bucket: r.Bucket})
 			}
 			return out, err
+		}
+	}
+	if has("changes") {
+		// Background route changes for Docs public sites wait during a
+		// freeze of automatic changes (docs.site.route).
+		docsModule.RouteGate = func(ctx context.Context, u platform.User, kind, label string) error {
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Actor: u, Origin: "automation"})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
 		}
 	}
 	crowdsecModule.NeverBan, crowdsecModule.SaveNeverBan = fail2banModule.NeverBan, fail2banModule.SaveNeverBan
@@ -2999,6 +3128,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	proxmoxModule.PublishCall = pluginModule.Publish
 	proxmoxModule.HoldsRight = a.UserHoldsRight
 	proxmoxModule.ActiveUser, proxmoxModule.PublicURL = a.ActiveUser, actionModule.PublicURL
+	proxmoxModule.WithdrawIntent = firewallModule.WithdrawIntent
 	proxmoxModule.MayDeclare, proxmoxModule.DeclareIntent = firewallModule.MayDeclare, firewallModule.DeclareIntent
 	firewallModule.Mesh = func(ctx context.Context) ([]firewall.MeshReport, error) {
 		list, err := pluginModule.Mesh(ctx)
@@ -3209,8 +3339,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
 	wireRecoveryReports(recoveryModule, complianceModule, actionModule.PublicURL, has)
+	// The AI Knowledge store indexes recovery plans with their last four
+	// quarters; each search opens the plan again as the person.
+	aiModule.RecoveryDocs = func(ctx context.Context) ([][3]string, error) {
+		docs, err := recoveryModule.KnowledgeDocs(ctx)
+		out := make([][3]string, len(docs))
+		for i, d := range docs {
+			out[i] = [3]string{d.Ref, d.Title, d.Body}
+		}
+		return out, err
+	}
+	aiModule.RecoveryDoc = func(ctx context.Context, ref string) ([3]string, bool) {
+		d, ok := recoveryModule.KnowledgeDoc(ctx, ref)
+		return [3]string{d.Ref, d.Title, d.Body}, ok
+	}
 	recoveryRunSources{db: db, auth: a, queue: queue, items: runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule},
-		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, has: has}.wire(recoveryModule)
+		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, proxmox: proxmoxModule, cloud: cloudModule, has: has}.wire(recoveryModule)
 	// Cutover steps need the plugins that switch traffic; an edition without
 	// plugins (WeRecoverIt) offers neither cutover nor maintenance steps.
 	if has("plugins") {
@@ -3246,7 +3390,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return alertModule.SendThrough(ctx, a, n)
 	}
-	wireWorkIntake(db, workModule, a, alertModule, recoveryModule)
+	wireWorkIntake(db, workModule, a, alertModule, recoveryModule, secAnalytics)
 	recoveryModule.Register(route("recovery", private))
 	lead("recovery", func(ctx context.Context) error {
 		recoveryModule.Start(ctx)
@@ -3396,16 +3540,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		out := make([]tenancy.NodeContainer, len(list))
 		for i, c := range list {
-			out[i] = tenancy.NodeContainer{Name: c.Name, Labels: c.Labels}
+			out[i] = tenancy.NodeContainer{ID: c.ID, Name: c.Name, State: c.State, Labels: c.Labels}
 		}
 		return out, nil
 	}
+	tenancyModule.StopContainer = agentModule.StopContainer
 	tenancyModule.TenantContainers = func(ctx context.Context, id string) (any, error) {
 		return agentModule.TenantContainers(ctx, id)
 	}
 	// A tenant's writes on its own containers and Stacks reach agents only
 	// through the agents module's gate, as the tenant (TN5).
 	tenancyModule.TenantDocker = agentModule.TenantDocker
+	tenancyModule.TenantDisk = agentModule.TenantDisk
 	tenancyModule.TenantCompose = agentModule.TenantCompose
 	tenancyModule.Seal, tenancyModule.Open = vault.Seal, vault.Open
 	tenancyModule.ChangeAllowed = func(ctx context.Context, kind, server, label string) error {

@@ -452,7 +452,7 @@ func (m *Module) queueRemoval(ctx context.Context, u platform.User, cluster stri
 // the scheduled clean-up. Several Core replicas claim each hour once.
 func (m *Module) SweepSnapshots(ctx context.Context) {
 	s, err := m.guestSettings(ctx)
-	if err != nil || !s.OldAlert && s.ChainAlert == 0 && !s.Cleanup && !s.OrphanAlert {
+	if err != nil || !s.OldAlert && s.ChainAlert == 0 && !s.Cleanup && !s.OrphanAlert && s.SnapshotShare == 0 {
 		if err == nil {
 			m.resolveSnapshotAlerts(ctx)
 		}
@@ -484,6 +484,7 @@ func (m *Module) SweepSnapshots(ctx context.Context) {
 
 func (m *Module) sweepCluster(ctx context.Context, id, name string, s GuestSettings) {
 	m.orphanAlert(ctx, id, name)
+	m.snapshotSpaceAlert(ctx, id, name, s.SnapshotShare)
 	if s.OldAlert || s.ChainAlert > 0 {
 		list, err := m.collectSnapshots(ctx, id, s)
 		if err == nil {
@@ -526,7 +527,7 @@ func (m *Module) sweepCluster(ctx context.Context, id, name string, s GuestSetti
 	}
 }
 
-// resolveSnapshotAlerts closes the snapshot alerts once both are off.
+// resolveSnapshotAlerts closes the snapshot alerts once all are off.
 func (m *Module) resolveSnapshotAlerts(ctx context.Context) {
 	if m.OpenAlerts == nil || m.Alert == nil {
 		return

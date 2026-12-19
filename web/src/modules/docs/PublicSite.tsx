@@ -7,6 +7,7 @@ import { Button } from "../../components/Button";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago } from "../../components/workspace";
 import type { Space } from "./model";
+import { SiteRoutePanel } from "./SiteRoute";
 
 export type PublicSite = {
   configured: boolean;
@@ -22,7 +23,7 @@ export type PublicSite = {
   hostToken?: string;
   hostError?: string;
   checkedAt?: string;
-  gate: "none" | "password";
+  gate: "none" | "password" | "signin";
   passwordSet: boolean;
   path: string;
   url: string;
@@ -285,6 +286,13 @@ export function PublicSiteDialog({
             <Button onClick={() => verify()}>Verify Host Name</Button>
           </div>
         )}
+        {site.configured && site.hostname && (
+          <SiteRoutePanel
+            base={base}
+            hostVerified={site.hostState === "verified"}
+            hostname={site.hostname}
+          />
+        )}
       </fieldset>
       <fieldset className="docs-restricted">
         <legend>Access</legend>
@@ -295,8 +303,16 @@ export function PublicSiteDialog({
           >
             <option value="none">Anyone</option>
             <option value="password">Anyone With the Password</option>
+            <option value="signin">People Signed In to WeManageIt</option>
           </select>
         </Field>
+        {form.gate === "signin" && (
+          <p className="muted">
+            Readers sign in to WeManageIt, with single sign-on where it is set
+            up, and stay in for 12 hours. On the site&apos;s own host name they
+            are sent to WeManageIt&apos;s public address to sign in.
+          </p>
+        )}
         {form.gate === "password" && (
           <Field
             label={site.passwordSet ? "New Password" : "Password"}

@@ -68,6 +68,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Git | `core.git` | Core | Clones or pulls a repository, reads its files, or commits and pushes items' files, over HTTPS or SSH. | [git.md](git.md) |
 | Run Action | `wmi.action` | WeManageIt | Runs an Action with inputs; an Action that makes changes asks for an Approval on every run. | [run-action.md](run-action.md) |
 | Run Procedure | `wmi.procedure` | WeManageIt | Runs a Procedure and waits for it, after an Approval. | [run-procedure.md](run-procedure.md) |
+| Create Proxmox Guest | `wmi.proxmox.guest` | WeManageIt | Plans and creates a Proxmox guest, internal only, after an Approval of that guest. | [create-proxmox-guest.md](create-proxmox-guest.md) |
 | Stack | `wmi.stack` | WeManageIt | Deploys, pulls, starts, stops or takes down a Stack after an Approval, or reads its status. | [stack.md](stack.md) |
 | Run Command on Server | `wmi.server.command` | WeManageIt | Runs a one-line command on agent-managed Servers, after an Approval. | [run-command-on-server.md](run-command-on-server.md) |
 | Incident | `wmi.incident` | WeManageIt | Creates, updates, moves along, reads or lists incidents. | [incident.md](incident.md) |

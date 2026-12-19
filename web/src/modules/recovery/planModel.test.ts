@@ -13,6 +13,7 @@ import {
   removeStep,
   stepProblems,
   variablesIn,
+  verifyRestores,
   waitCandidates,
   type Definition,
   type Step,
@@ -210,4 +211,56 @@ test("cutover steps keep only what they switch and are always destructive", () =
   assert.equal(m.records?.[0].to, undefined);
   assert.equal(m.records?.[0].ttl, undefined);
   assert.ok(stepProblems({ ...m, provider: "" }).length === 1);
+});
+
+test("verify steps keep only what their probe needs", () => {
+  const pve: Step = {
+    id: "v",
+    type: "verify",
+    title: "Verify",
+    probe: "proxmox-backup",
+    cluster: "c1",
+    vmid: 120,
+    target: "s1",
+    backup: "p1",
+    path: "/x",
+  };
+  const clean = cleanStep(pve);
+  assert(
+    clean.cluster === "c1" &&
+      clean.vmid === 120 &&
+      !clean.target &&
+      !clean.backup &&
+      !clean.path,
+    "a Proxmox probe keeps the cluster and guest only",
+  );
+  assert(stepProblems(clean).length === 0, "a Proxmox probe is complete");
+  assert(!verifyRestores(clean), "a Proxmox probe restores no policy backup");
+  const db: Step = {
+    id: "d",
+    type: "verify",
+    title: "Probe",
+    probe: "sqlite",
+    target: "s1",
+    backup: "p1",
+    path: " /srv/app/app.db ",
+    cluster: "c1",
+  };
+  const cdb = cleanStep(db);
+  assert(
+    cdb.path === "/srv/app/app.db" && !cdb.cluster && verifyRestores(cdb),
+    "a database probe keeps its path",
+  );
+  assert(
+    stepProblems({ ...cdb, path: "/srv/../etc" }).length === 1,
+    "a climbing path is refused",
+  );
+  assert(
+    stepProblems({ ...cdb, probe: "" }).length === 1,
+    "a verify step needs a probe",
+  );
+  assert(
+    stepProblems({ ...pve, vmid: 5 }).length === 1,
+    "a guest ID is 100 or more",
+  );
 });

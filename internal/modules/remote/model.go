@@ -51,7 +51,10 @@ type Connection struct {
 	RDPSecurity  string   `json:"rdpSecurity,omitempty"`
 	Certificate  string   `json:"certificate,omitempty"`
 	Fingerprints []string `json:"fingerprints,omitempty"`
-	Favourite    bool     `json:"favourite"`
+	// WakeMAC is the network card a Wake sends a Wake-on-LAN packet for,
+	// through the server's agent; empty when the connection has none.
+	WakeMAC   string `json:"wakeMac,omitempty"`
+	Favourite bool   `json:"favourite"`
 	// Launchable says this version can launch the protocol; Reason says
 	// why not.
 	// Jump says whether the server's agent allows jumps to hosts behind
@@ -113,6 +116,8 @@ type ConnectionInput struct {
 	RDPSecurity  string   `json:"rdpSecurity"`
 	Certificate  string   `json:"certificate"`
 	Fingerprints []string `json:"fingerprints"`
+	// WakeMAC is the host's MAC address for Wake-on-LAN, or empty.
+	WakeMAC string `json:"wakeMac"`
 }
 
 // FolderInput saves a folder.
@@ -257,6 +262,9 @@ func (m *Module) validate(ctx context.Context, in *ConnectionInput) error {
 	if err := checkRDPSecurity(in); err != nil {
 		return err
 	}
+	if in.WakeMAC, err = checkWakeMAC(in.WakeMAC); err != nil {
+		return err
+	}
 	in.Login, in.Workspace, in.Credential = strings.TrimSpace(in.Login), strings.TrimSpace(in.Workspace), strings.TrimSpace(in.Credential)
 	if in.Login != "" && !unixLogin.MatchString(in.Login) {
 		return errors.New("Use a Unix login: lowercase letters, digits, hyphens and underscores, starting with a letter or underscore")
@@ -272,6 +280,9 @@ func (m *Module) validate(ctx context.Context, in *ConnectionInput) error {
 		return errors.New("Choose an agent-managed server")
 	}
 	in.Host = strings.TrimSpace(in.Host)
+	if in.Host == "" && in.WakeMAC != "" {
+		return errors.New("Wake-on-LAN wakes a host behind the server; the server itself cannot be woken through its own agent")
+	}
 	if in.Host == "" {
 		// The server itself: its agent shell, or an SSH Login.
 		if in.Protocol != "ssh" {
@@ -416,7 +427,7 @@ func ancestors(folders map[string]Folder, id string) []string {
 }
 
 const connectionColumns = `c.id::text,c.name,COALESCE(c.folder_id::text,''),c.protocol,c.environment_id,c.host,c.port,c.login,c.workspace_id,c.credential_id,
- COALESCE((SELECT r.name FROM connection_resources r WHERE r.id::text=c.credential_id AND r.workspace_id::text=c.workspace_id%s),''),c.tags,c.description,c.recording,c.created_by,c.created_at,c.updated_at,c.rdp_security,c.certificate,c.fingerprints`
+ COALESCE((SELECT r.name FROM connection_resources r WHERE r.id::text=c.credential_id AND r.workspace_id::text=c.workspace_id%s),''),c.tags,c.description,c.recording,c.created_by,c.created_at,c.updated_at,c.rdp_security,c.certificate,c.fingerprints,c.wake_mac`
 
 // columns are connectionColumns, with the Credential's name looked up in
 // the connection's own tenant.
@@ -432,7 +443,7 @@ func scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
 	var created, updated time.Time
 	err := row.Scan(&c.ID, &c.Name, &c.FolderID, &c.Protocol, &c.EnvironmentID, &c.Host, &c.Port, &c.Login, &c.Workspace, &c.Credential,
-		&c.CredentialName, &c.Tags, &c.Description, &c.Recording, &c.CreatedBy, &created, &updated, &c.RDPSecurity, &c.Certificate, &c.Fingerprints)
+		&c.CredentialName, &c.Tags, &c.Description, &c.Recording, &c.CreatedBy, &created, &updated, &c.RDPSecurity, &c.Certificate, &c.Fingerprints, &c.WakeMAC)
 	c.Source, c.CreatedAt, c.UpdatedAt = "saved", &created, &updated
 	return c, err
 }

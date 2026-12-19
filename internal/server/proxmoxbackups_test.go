@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"wemanageit/internal/platform"
 )
 
 // TestProxmoxBackups backs a virtual machine up with vzdump (consistency
@@ -23,6 +25,8 @@ func TestProxmoxBackups(t *testing.T) {
 	actions := []string{}
 	created := map[string]bool{}
 	descriptions := map[string]string{}
+	// puts are the temporary guests' configuration changes.
+	puts := map[string]map[string]string{}
 	// taken makes the next restore POST fail as if the ID were taken
 	// meanwhile; foreign makes the restored guest lose its mark.
 	taken, foreign := false, false
@@ -63,6 +67,7 @@ func TestProxmoxBackups(t *testing.T) {
 			}
 			if r.Method == "PUT" {
 				descriptions[id] = r.PostForm.Get("description")
+				puts[id] = map[string]string{"onboot": r.PostForm.Get("onboot"), "net0": r.PostForm.Get("net0")}
 				data(w, nil)
 				return true
 			}
@@ -125,6 +130,14 @@ func TestProxmoxBackups(t *testing.T) {
 			t.Fatalf("verify %s lacks %q:\n%s", state, want, output)
 		}
 	}
+	// The temporary guest is set apart in the same change as its mark: no
+	// start on boot, its network link down (security review, stage 8).
+	mu.Lock()
+	got := puts["990000"]
+	mu.Unlock()
+	if got["onboot"] != "0" || got["net0"] != "virtio=AA:BB,bridge=vmbr0,link_down=1" {
+		t.Fatalf("temporary guest not set apart: %v", got)
+	}
 	// Regression: a restore Proxmox refused (the ID was taken meanwhile)
 	// removes nothing, and a restored guest that lost its mark is left in
 	// place.
@@ -151,6 +164,34 @@ func TestProxmoxBackups(t *testing.T) {
 		t.Fatalf("verified %+v", l.Archives)
 	}
 
+	// A recovery plan's verify step (WMI-1487): the guest's newest backup,
+	// to the cluster's drill storage, as an administrator only.
+	var adminID string
+	f.db.QueryRow(f.ctx, `SELECT id::text FROM users WHERE username='backup-admin'`).Scan(&adminID)
+	admin := platform.User{ID: adminID, Username: "backup-admin", Role: "admin"}
+	if _, _, err := f.app.Proxmox.VerifyGuestBackup(f.ctx, admin, id, 100); err == nil || !strings.Contains(err.Error(), "storage for restore drills") {
+		t.Fatalf("without a drill storage: %v", err)
+	}
+	if _, err := f.db.Exec(f.ctx, `INSERT INTO proxmox_admin_settings(integration_id,settings) VALUES($1,'{"drillStorage":"local-lvm"}')`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.app.Proxmox.VerifyGuestBackup(f.ctx, platform.User{ID: adminID, Username: "op", Role: "operator"}, id, 100); err == nil {
+		t.Fatal("an operator verified a Proxmox backup")
+	}
+	if _, _, err := f.app.Proxmox.VerifyGuestBackup(f.ctx, admin, id, 4242); err == nil || !strings.Contains(err.Error(), "No backup of guest 4242") {
+		t.Fatalf("a guest without backups: %v", err)
+	}
+	record, job, err := f.app.Proxmox.VerifyGuestBackup(f.ctx, admin, id, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state, output := f.wait([]byte(`{"id":"` + job + `"}`)); state != "succeeded" || !strings.Contains(output, "Removed the temporary guest 990000.") {
+		t.Fatalf("plan verify %s:\n%s", state, output)
+	}
+	if status, got, evidence, leftover, ok := f.app.Proxmox.VerifyOutcome(f.ctx, record); !ok || status != "succeeded" || got != volid || leftover || !strings.Contains(evidence, "Verified.") {
+		t.Fatalf("outcome %s %s %v %q", status, got, leftover, evidence)
+	}
+
 	// Restore: never over a running guest; as a new guest it takes the
 	// next free ID.
 	f.call("POST", "/api/proxmox/"+id+"/backups/restore", map[string]any{"volid": volid, "node": "pve1", "storage": "local-lvm", "overwrite": true}, 400)
@@ -167,6 +208,8 @@ func TestProxmoxBackups(t *testing.T) {
 		"delete 990000 purge=1&destroy-unreferenced-disks=1",
 		"refused 990000",
 		"restore " + volid + " as 990000 on local-lvm unique=1",
+		"restore " + volid + " as 990000 on local-lvm unique=1",
+		"delete 990000 purge=1&destroy-unreferenced-disks=1",
 		"restore " + volid + " as 9001 on local-lvm unique=1",
 	}
 	if strings.Join(actions, "\n") != strings.Join(want, "\n") {

@@ -145,7 +145,7 @@ func (m *Manifest) api10Problems(conn map[string]Field, bad func(string, ...any)
 		if !validAuthPath(a.Path) {
 			bad("connection auth %d: path starts and ends with /, such as /api/client/, without dot segments, a query or spaces", i+1)
 		}
-		if a.Type == "session" {
+		if a.Type == "session" || a.Type == "form-login" {
 			bad("connection auth %d: a session covers its whole host, so it takes no path", i+1)
 		}
 	}

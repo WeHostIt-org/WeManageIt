@@ -44,11 +44,16 @@ type Module struct {
 	// (first start, or just after a restore).
 	Legacy http.HandlerFunc
 	// RunPlugin calls a plugin's read handler, for live search types.
-	RunPlugin  PluginRun
-	plugins    pluginTypes
-	annotators []Annotator
-	flags      map[string]bool
-	resting    map[string]time.Time
+	RunPlugin PluginRun
+	// RunPluginOn runs a read handler on one named connection, and
+	// PluginConnections lists a plugin's instance connections, for live
+	// types searched per connection (plugin API 17).
+	RunPluginOn       func(ctx context.Context, plugin, connection, handler string, args map[string]any) (json.RawMessage, error)
+	PluginConnections func(ctx context.Context, plugin string) []PluginConnection
+	plugins           pluginTypes
+	annotators        []Annotator
+	flags             map[string]bool
+	resting           map[string]time.Time
 	// Explain logs entity search plans, for benchmarks.
 	Explain bool
 	// Unlimited turns the per-person rate limit off, for tests.

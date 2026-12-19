@@ -303,6 +303,8 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
           target={run.drillTarget ?? ""}
           cleanup={run.cleanup ?? ""}
           leftovers={run.leftovers ?? []}
+          cost={run.drillCost}
+          currency={run.drillCurrency}
         />
       )}
       <section

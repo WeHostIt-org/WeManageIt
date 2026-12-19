@@ -255,6 +255,7 @@ export const pageAreas = {
   "AI usage": "Artificial intelligence",
   "AI evaluations": "Artificial intelligence",
   "AI local models": "Artificial intelligence",
+  "AI knowledge": "Artificial intelligence",
   // Infrastructure as code (docs/IAC.md): plans of repositories' OpenTofu
   // or Terraform configuration, run on runners and never applied (IC1).
   "IaC overview": "Infrastructure as code",
@@ -338,6 +339,7 @@ const navNames: Partial<Record<Page, string>> = {
   "AI usage": "Usage",
   "AI evaluations": "Evaluations",
   "AI local models": "Local Models",
+  "AI knowledge": "Knowledge",
   "IaC overview": "Overview",
   "IaC projects": "Projects",
   "IaC runs": "Runs",
@@ -451,6 +453,12 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "AI permissions": ["ai access", "capabilities", "presets", "what ai may do"],
   "AI usage": ["tokens", "ai cost", "ai limits", "model prices"],
   "AI evaluations": ["evals", "test cases", "ai judge"],
+  "AI knowledge": [
+    "knowledge store",
+    "embeddings",
+    "search by meaning",
+    "index again",
+  ],
   "AI local models": [
     "ollama",
     "vllm",
@@ -1076,18 +1084,29 @@ function routeFromLocation(): Page | null {
 
 // pluginFromLocation reads an installed plugin's page link,
 // #plugin/<id>/<tab>, optionally ?detail=<row key> to open one row's
-// detail (plugin API 5).
+// detail (plugin API 5), and ?connection=<id> to choose a connection
+// (plugin API 17).
 export function pluginFromLocation(): {
   id: string;
   tab: string;
   detail?: string;
+  connection?: string;
 } | null {
   if (!location.hash.startsWith("#plugin/")) return null;
   try {
     const [path, search = ""] = location.hash.slice(1).split("?");
     const [, id, tab] = path.split("/").map(decodeURIComponent);
-    const detail = new URLSearchParams(search).get("detail") ?? undefined;
-    return id ? { id, tab: tab ?? "", ...(detail ? { detail } : {}) } : null;
+    const params = new URLSearchParams(search),
+      detail = params.get("detail") ?? undefined,
+      connection = params.get("connection") ?? undefined;
+    return id
+      ? {
+          id,
+          tab: tab ?? "",
+          ...(detail ? { detail } : {}),
+          ...(connection ? { connection } : {}),
+        }
+      : null;
   } catch {
     return null;
   }

@@ -115,7 +115,7 @@ func check(d Definition, env string, pc planContext, suggest bool) Validation {
 					v.add("warning", st.ID, s.ID, "The target Server's state is unknown: %s", f.Why)
 				}
 			}
-			if s.Type == StepRestore && pc.fresh {
+			if s.RestoresBackup() && pc.fresh {
 				known, copied, tested := policyCopies(services, s.Backup, s.Service)
 				_, serviceKnown := services[s.Service]
 				switch {

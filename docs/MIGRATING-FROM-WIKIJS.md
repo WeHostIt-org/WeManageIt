@@ -17,7 +17,7 @@ Create the spaces first. You need to administer a space to import into it.
 
 | Source | Use it when | What it brings |
 | --- | --- | --- |
-| Wiki.js API | The wiki is still running and you have an administrator's API key. | Pages, titles, tags, authors, publication state, uploads, and which pages guests may read. |
+| Wiki.js API | The wiki is still running and you have an administrator's API key. | Pages, titles, tags, authors, publication state, uploads, which pages guests may read, and, with **Bring Earlier Versions**, each new page's earlier versions. |
 | Git Repository | The wiki uses Git storage and that repository is in WeManageIt's Git integration. | Pages, titles, tags, publication state and uploads kept in the repository. |
 | Archive | You have a copy of the Git storage folder or a Markdown export. | The same as Git Repository. |
 
@@ -27,7 +27,7 @@ For the API, store the key as a [Credential](CREDENTIALS.md) of the Bearer Token
 
 ## 3. Preview
 
-Open the space, choose **Import Pages**, then **New Import**. Pick the source, the folder that holds the wiki (empty when it is at the top) and the language (such as `en`) when the wiki has several. **Read Source** reads it in the background. Then check the preview:
+Open the space, choose **Import Pages**, then **New Import**. Pick the source, the folder that holds the wiki (empty when it is at the top) and the language (such as `en`) when the wiki has several. For the API, tick **Bring Earlier Versions** to give each new page its history from the wiki (the newest 25 versions; versions that look like they hold a secret are left out). Do it on the first import: pages that exist already get no earlier versions. **Read Source** reads it in the background. Then check the preview:
 
 - **To Create** and **To Update**: what the import will write.
 - **Private**: pages that will be for the space's administrators only.

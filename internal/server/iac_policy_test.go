@@ -127,7 +127,10 @@ func TestInfrastructurePolicies(t *testing.T) {
 		t.Fatalf("run %s did not finish", run)
 		return runView{}
 	}
-	type result struct{ Name, Source, Outcome string }
+	type result struct {
+		Name, Source, Outcome string
+		Messages              []string
+	}
 	results := func(run string) map[string]string {
 		var list []result
 		f.decode(f.call(f.admin, "GET", "/api/iac/runs/"+run+"/policies", nil, 200), &list)
@@ -137,8 +140,30 @@ func TestInfrastructurePolicies(t *testing.T) {
 		}
 		return out
 	}
+	// plan plans staging. Each policy runs in a child process with 2
+	// seconds to compile and evaluate; a busy runner can take longer, or
+	// stop the process, which fails the policy closed. No plan here
+	// expects an error, so one with an error plans again.
+	plan := func() runView {
+		t.Helper()
+		for attempt := 1; ; attempt++ {
+			p := wait(id(f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/plan", map[string]string{}, 202)))
+			var list []result
+			f.decode(f.call(f.admin, "GET", "/api/iac/runs/"+p.ID+"/policies", nil, 200), &list)
+			slow := false
+			for _, r := range list {
+				if r.Outcome == "error" {
+					slow = true
+				}
+			}
+			if !slow || attempt == 3 {
+				return p
+			}
+			t.Logf("plan %d: a policy could not be evaluated (%+v), planning again", attempt, list)
+		}
+	}
 
-	p1 := wait(id(f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/plan", map[string]string{}, 202)))
+	p1 := plan()
 	if p1.State != "planned" {
 		t.Fatalf("plan %+v", p1)
 	}
@@ -183,9 +208,11 @@ func TestInfrastructurePolicies(t *testing.T) {
 	gitCmd(source, "commit", "-m", "policy")
 	gitCmd(source, "push", bare, "main")
 	f.call(f.admin, "POST", "/api/iac/waivers", waiver, 201)
-	p2 := wait(id(f.call(f.admin, "POST", "/api/iac/environments/"+staging+"/plan", map[string]string{}, 202)))
+	p2 := plan()
 	if got := results(p2.ID); got["repository:db.rego"] != "fail" || got["admin:No edge replace"] != "waived" {
-		t.Fatalf("repository results %v", got)
+		var list []result
+		f.decode(f.call(f.admin, "GET", "/api/iac/runs/"+p2.ID+"/policies", nil, 200), &list)
+		t.Fatalf("repository results %v (%+v)", got, list)
 	}
 	if b := f.call(f.admin, "POST", "/api/iac/runs/"+p2.ID+"/apply", map[string]any{"confirm": "staging"}, 400); !strings.Contains(string(b), "db.rego") {
 		t.Fatalf("repository policy did not block %s", b)

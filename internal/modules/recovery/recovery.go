@@ -133,6 +133,22 @@ type Module struct {
 	// policy: such a Server holds production data and is never a drill
 	// target.
 	BackupSource func(ctx context.Context, serverID string) bool
+	// Ephemeral reaches Cloud for cloud drill targets, and Sandbox a Docker
+	// host for Docker drill targets (WMI-1483); nil where not served, and
+	// such targets cannot be saved or drilled.
+	Ephemeral EphemeralServers
+	Sandbox   SandboxFunc
+	// Reach tries the endpoints from a drill's Server and answers those a
+	// connection opened to, and how many it tried; PeerAddresses are the
+	// addresses Servers' agents connect from. PolicyRepositories lists a
+	// backup policy's repositories, and ProductionOptions the credentials
+	// and repositories an administrator may mark production-only (WMI-1484).
+	Reach              func(ctx context.Context, serverID string, endpoints []ReachEndpoint) (reachable []ReachEndpoint, checked int, err error)
+	PeerAddresses      func(ctx context.Context, serverIDs []string) map[string]string
+	PolicyRepositories func(ctx context.Context, policyID string) []string
+	ProductionOptions  func(ctx context.Context) ProductionOptionLists
+	// SnapshotRepository is the repository a backup snapshot is in.
+	SnapshotRepository func(ctx context.Context, snapshot string) string
 
 	// Cutover (RO5) reaches the DNS and route providers that plugins offer;
 	// nil where none is served, and cutover and maintenance steps cannot
@@ -208,6 +224,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/recovery/runs/{id}/steps/{step}/skip", noAI(m.skipStep))
 	mux.HandleFunc("POST /api/recovery/runs/{id}/steps/{step}/retry", noAI(m.retryStep))
 	mux.HandleFunc("POST /api/recovery/runs/{id}/steps/{step}/decide", noAI(m.decideStep))
+	mux.HandleFunc("GET /api/recovery/production-credentials", noAI(m.getProductionCredentials))
+	mux.HandleFunc("PUT /api/recovery/production-credentials", noAI(m.putProductionCredentials))
 	mux.HandleFunc("GET /api/recovery/drill-targets", m.listDrillTargets)
 	mux.HandleFunc("POST /api/recovery/drill-targets", noAI(m.saveDrillTarget))
 	mux.HandleFunc("PUT /api/recovery/drill-targets/{id}", noAI(m.saveDrillTarget))

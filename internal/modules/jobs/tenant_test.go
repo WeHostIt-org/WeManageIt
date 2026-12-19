@@ -38,8 +38,16 @@ func TestExecutionsRunAsTheirTenant(t *testing.T) {
 		}
 		return nil
 	})
-	runWorker(t, m)
 	ctx := context.Background()
+	// The platform's tenants table, as much of it as the worker reads:
+	// tenant 9 is archived (stage 8).
+	if _, err := m.DB.Exec(ctx, `CREATE TABLE IF NOT EXISTS tenants(id bigint PRIMARY KEY,status text NOT NULL DEFAULT 'active')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO tenants(id,status) VALUES(1,'active'),(7,'active'),(8,'active'),(9,'archived') ON CONFLICT (id) DO UPDATE SET status=excluded.status`); err != nil {
+		t.Fatal(err)
+	}
+	runWorker(t, m)
 	platformJob, err := m.Enqueue(ctx, u, "tenant-probe", "platform", "Platform", map[string]string{"Name": "platform"})
 	if err != nil {
 		t.Fatal(err)
@@ -52,8 +60,20 @@ func TestExecutionsRunAsTheirTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	archivedJob, err := m.Enqueue(tenant.With(ctx, 9), u, "tenant-probe", "tenant-9", "Tenant", map[string]string{"Name": "tenant-9"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, id := range []string{platformJob.ID, tenantJob.ID, otherJob.ID} {
 		waitJob(t, m, id, "succeeded")
+	}
+	// An archived tenant's execution fails without its handler running.
+	waitJob(t, m, archivedJob.ID, "failed")
+	mu.Lock()
+	_, ran := seen["tenant-9"]
+	mu.Unlock()
+	if ran {
+		t.Error("an archived tenant's execution ran")
 	}
 	mu.Lock()
 	childID := children["child-7"]

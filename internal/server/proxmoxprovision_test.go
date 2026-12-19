@@ -1,18 +1,23 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"path"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"wemanageit/internal/platform"
 )
 
 // TestProxmoxProvisioning builds a profile from the Step Library, renders
@@ -48,6 +53,12 @@ func TestProxmoxProvisioning(t *testing.T) {
 		switch {
 		case p == "/cluster/nextid":
 			data(w, `"120"`)
+		case p == "/cluster/backup/backup-nightly" && r.Method == "GET":
+			data(w, `{"id":"backup-nightly","vmid":"100,101","storage":"pbs","schedule":"02:00","digest":"0123456789abcdef0123456789abcdef01234567"}`)
+		case p == "/cluster/backup/backup-all" && r.Method == "GET":
+			data(w, `{"id":"backup-all","all":1,"storage":"pbs"}`)
+		case p == "/cluster/backup/backup-nightly" && r.Method == "PUT":
+			data(w, `null`)
 		case r.Method == "POST" && (strings.HasSuffix(p, "/clone") || strings.HasSuffix(p, "/status/start")):
 			tasks++
 			data(w, fmt.Sprintf(`"UPID:pve1:task%d:"`, tasks))
@@ -173,6 +184,23 @@ func TestProxmoxProvisioning(t *testing.T) {
 		dryCreate[k] = v
 	}
 	f.decode(f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision", dryCreate, 200), &plan)
+	// A backup job that lists guests gets the new one; one for every guest
+	// covers it already; an unknown one is refused before anything is made.
+	for job, want := range map[string]string{"backup-nightly": "Add the guest to backup job backup-nightly", "backup-all": "backs up every guest"} {
+		withJob := map[string]any{"backupJob": job}
+		for k, v := range dryCreate {
+			withJob[k] = v
+		}
+		var jp struct{ Actions []string }
+		f.decode(f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision", withJob, 200), &jp)
+		if !strings.Contains(strings.Join(jp.Actions, "\n"), want) {
+			t.Fatalf("%s: %v", job, jp.Actions)
+		}
+		if job == "backup-all" {
+			withJob["backupJob"] = "backup-gone"
+			f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision", withJob, 400)
+		}
+	}
 	// The gateway must be inside the network.
 	badGateway := map[string]any{"gateway": "10.0.1.1"}
 	for k, v := range dryCreate {
@@ -189,8 +217,79 @@ func TestProxmoxProvisioning(t *testing.T) {
 		t.Fatalf("a dry run changed Proxmox: %v", calls)
 	}
 	mu.Unlock()
+	// Stage 8: the plan route answers the same plan, creates nothing and is
+	// for administrators.
+	var plan2 struct {
+		Name, Address, Fingerprint string
+		Summary                    []string
+	}
+	f.decode(f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision/plan", create, 200), &plan2)
+	if plan2.Name != plan.Name || plan2.Address != plan.Address || len(plan2.Fingerprint) != 64 || !strings.Contains(strings.Join(plan2.Summary, "\n"), "Address: 10.0.0.100/24") {
+		t.Fatalf("plan route %+v, dry run %+v", plan2, plan)
+	}
+	f.call(f.operator, "POST", "/api/proxmox/"+cluster+"/provision/plan", create, 403)
+	// A Flow's call is the in-process API with the person in its context: no
+	// session, so no recent sign-in. Without the Approval mark it is refused
+	// for that; with it, a non-internal Expose is still refused.
+	flowCall := func(ctx context.Context, body map[string]any) (int, string) {
+		b, _ := json.Marshal(body)
+		req := httptest.NewRequest("POST", "/api/proxmox/"+cluster+"/provision", bytes.NewReader(b)).WithContext(ctx)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		f.app.Flows.WMI.API.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	var adminID string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT id::text FROM users WHERE username='inc-admin'`).Scan(&adminID)
+	asAdmin := platform.WithFlowRun(platform.WithUser(f.ctx, platform.User{ID: adminID, Username: "inc-admin", Role: "admin"}), "flow-1")
+	withConfirm := map[string]any{"confirm": "qemu-pve1"}
+	for k, v := range create {
+		withConfirm[k] = v
+	}
+	if code, _ := flowCall(asAdmin, withConfirm); code != 403 {
+		t.Fatalf("a Flow without an Approval created a guest: %d", code)
+	}
+	exposed := map[string]any{"expose": map[string]any{"mode": "public", "plugin": "example.proxy", "hostname": "x.example.com", "port": 80, "note": "A public test site"}}
+	for k, v := range withConfirm {
+		exposed[k] = v
+	}
+	// Stage 8 review M1: the approver must be another active administrator.
+	var second struct{ ID string }
+	f.decode(f.call(admin, "POST", "/api/users", map[string]string{"username": "inc-admin2", "password": "inc-admin2-password", "role": "admin"}, 201), &second)
+	var operatorID string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT id::text FROM users WHERE username='inc-operator'`).Scan(&operatorID)
+	stepBy := func(id, fp string) context.Context {
+		return platform.WithApprovedStep(asAdmin, platform.ApprovedStepInfo{By: "approver", ByID: id, Fingerprint: fp})
+	}
+	if code, body := flowCall(stepBy(second.ID, plan2.Fingerprint), exposed); code != 403 || !strings.Contains(body, "internal only") {
+		t.Fatalf("a Flow published a guest: %d %s", code, body)
+	}
+	for who, id := range map[string]string{"the run's own person": adminID, "an operator": operatorID, "nobody": "0b7c6f1e-2a4d-4e8f-9c1a-3d5e7f9a1b2c"} {
+		if code, body := flowCall(stepBy(id, plan2.Fingerprint), withConfirm); code != 403 || !strings.Contains(body, "approved") {
+			t.Fatalf("approved by %s: %d %s", who, code, body)
+		}
+	}
+	// M2: the Approval covers the plan it showed; any other plan refuses.
+	bigger := map[string]any{"cores": 4}
+	for k, v := range withConfirm {
+		if k != "cores" {
+			bigger[k] = v
+		}
+	}
+	if code, body := flowCall(stepBy(second.ID, plan2.Fingerprint), bigger); code != 409 || !strings.Contains(body, "changed since it was approved") {
+		t.Fatalf("a changed plan ran: %d %s", code, body)
+	}
+	if code, _ := flowCall(stepBy(second.ID, strings.Repeat("0", 64)), withConfirm); code != 409 {
+		t.Fatalf("another fingerprint ran: %d", code)
+	}
+	mu.Lock()
+	if len(calls) != 0 {
+		t.Fatalf("planning changed Proxmox: %v", calls)
+	}
+	mu.Unlock()
 	f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision", create, 400)
 	create["confirm"] = "qemu-pve1"
+	create["backupJob"] = "backup-nightly"
 	var job struct{ ID string }
 	f.decode(f.call(admin, "POST", "/api/proxmox/"+cluster+"/provision", create, 202), &job)
 	if j := waitJob(t, f.call, admin, job.ID); j.State != "succeeded" {
@@ -200,10 +299,18 @@ func TestProxmoxProvisioning(t *testing.T) {
 	joined := strings.Join(calls, "\n")
 	mu.Unlock()
 	for _, want := range []string{"POST /nodes/pve1/qemu/9000/clone ", "newid=120", "POST /nodes/pve1/qemu/120/config ", "ipconfig0=ip%3D10.0.0.100%2F24%2Cgw%3D10.0.0.1",
-		"net0=virtio%2Cbridge%3Dvmbr1", "nameserver=10.0.0.2", "PUT /nodes/pve1/qemu/120/resize ", "POST /nodes/pve1/qemu/120/status/start "} {
+		"net0=virtio%2Cbridge%3Dvmbr1", "nameserver=10.0.0.2", "PUT /nodes/pve1/qemu/120/resize ", "POST /nodes/pve1/qemu/120/status/start ",
+		"PUT /cluster/backup/backup-nightly digest=0123456789abcdef0123456789abcdef01234567&vmid=100%2C101%2C120"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("Proxmox was not asked %q:\n%s", want, joined)
 		}
+	}
+	// Stage 8 review L2: the backup job change is audited with before and
+	// after, as its own form's.
+	var jobAudit string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT details::text FROM audit WHERE action='proxmox.backupjob.save' ORDER BY id DESC LIMIT 1`).Scan(&jobAudit)
+	if !strings.Contains(jobAudit, `"before"`) || !strings.Contains(jobAudit, "120") {
+		t.Fatalf("backup job audit %q", jobAudit)
 	}
 	var addresses struct {
 		Addresses []struct {

@@ -35,7 +35,8 @@ type limits struct {
 	// BuiltinState refuses override files that set a backend or cloud
 	// block: Core's own override keeps the state with WeManageIt.
 	BuiltinState bool
-	// Playbook: an Ansible project, which has no dependency lock file.
+	// Playbook: an Ansible or Pulumi project, which has no Terraform
+	// dependency lock file.
 	Playbook bool
 }
 
@@ -564,6 +565,29 @@ rm -f /wmi/env
 ( sleep "$WMI_TIMEOUT"; echo "The plan reached its time limit inside the container."; kill -KILL -1 ) &
 mkdir -p /work/.wmi-out "$TF_DATA_DIR" "$HOME"
 cd "/work/$WMI_PATH" || { echo "The project folder is not in the commit."; exit 3; }
+if [ "${WMI_MODE:-plan}" = "scan" ]; then
+  # A configuration scan, in its own container from the scanner's image,
+  # with the commit only: no variables, no Credentials, no network. Core's
+  # own configuration takes the place of any in the repository, so it
+  # cannot load plugins or checks, or ignore findings. The scanner's exit
+  # status only says it found something: its findings file is the result.
+  # The copy Core gave it holds no scanner configuration or ignore files
+  # and no inline suppressions; the scanner runs from an empty folder of
+  # Core's, with no plugins, and is given the project folder.
+  echo "WMI_STEP scan $WMI_SCANNER"
+  rm -f /work/.wmi-out/scan.json
+  dir="/work/$WMI_PATH"
+  mkdir -p /tmp/wmi-scan/plugins && cd /tmp/wmi-scan || exit 3
+  export HOME=/tmp/wmi-scan TFLINT_PLUGIN_DIR=/tmp/wmi-scan/plugins
+  case "$WMI_SCANNER" in
+  tflint) tflint --chdir="$dir" --config=/wmi/tflint.hcl --format=json --no-color > /work/.wmi-out/scan.json ;;
+  checkov) checkov --config-file /wmi/checkov.yaml --directory "$dir" --output json --skip-download > /work/.wmi-out/scan.json ;;
+  trivy) trivy config --config /wmi/trivy.yaml --ignorefile /wmi/trivyignore --format json --quiet --skip-check-update --show-suppressed --output /work/.wmi-out/scan.json "$dir" ;;
+  *) echo "Unknown scanner."; exit 3 ;;
+  esac
+  [ -s /work/.wmi-out/scan.json ] || { echo "The scanner wrote no findings."; exit 15; }
+  exit 0
+fi
 if [ "$WMI_TOOL" = "ansible" ]; then
   : > /work/.wmi-out/plan.bin
   : > /work/.wmi-out/plan.json
@@ -612,6 +636,40 @@ if [ "$WMI_TOOL" = "ansible" ]; then
     echo "WMI_PLAYBOOK_EXIT $code"
     exit 0 ;;
   esac
+fi
+if [ "$WMI_TOOL" = "pulumi" ]; then
+  # Pulumi: the stack is the environment's, in the backend its settings
+  # name. A preview saves its plan (an update plan, so the apply does
+  # exactly what was previewed) and writes its JSON; an apply runs that
+  # plan only.
+  # Plugins run from Pulumi's home, so it is on the run's disk (which
+  # allows programs and is bounded), not the noexec /tmp; plugins the
+  # image ships are kept.
+  shipped=""
+  for d in "${PULUMI_HOME:-}" /root/.pulumi /home/pulumi/.pulumi; do
+    if [ -n "$d" ] && [ -d "$d/plugins" ]; then shipped="$d/plugins"; break; fi
+  done
+  export PULUMI_SKIP_UPDATE_CHECK=true PULUMI_EXPERIMENTAL=true PULUMI_SKIP_CONFIRMATIONS=true PULUMI_HOME=/work/.wmi-pulumi
+  mkdir -p "$PULUMI_HOME/plugins"
+  if [ -n "$shipped" ]; then
+    for p in "$shipped"/*; do [ -e "$p" ] && ln -s "$p" "$PULUMI_HOME/plugins/"; done
+  fi
+  set -- --non-interactive --color never --stack "$WMI_WORKSPACE"
+  if [ "${WMI_MODE:-plan}" = "apply" ]; then
+    echo "WMI_STEP apply"
+    pulumi up "$@" --yes --skip-preview --plan /work/.wmi-in/plan.bin
+    code=$?
+    pulumi stack output "$@" --json > /work/.wmi-out/outputs.json 2>/dev/null || true
+    [ "$code" = 0 ] || exit 14
+    echo "WMI_APPLY_DONE"
+    exit 0
+  fi
+  echo "WMI_STEP preview"
+  rm -f /work/.wmi-out/plan.json /work/.wmi-out/plan.bin
+  pulumi preview "$@" --save-plan /work/.wmi-out/plan.bin || exit 12
+  [ -s /work/.wmi-out/plan.bin ] || { echo "Pulumi saved no plan."; exit 12; }
+  echo "WMI_PLAN_EXIT 0"
+  exit 0
 fi
 if [ "${WMI_MODE:-plan}" = "show" ]; then
   # A fresh container that runs no repository code: it reads the sealed

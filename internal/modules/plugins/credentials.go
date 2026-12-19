@@ -13,7 +13,10 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -248,6 +251,14 @@ func (m *Module) authorizeRequest(ctx context.Context, e *egressFor, req *http.R
 			return true, err
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
+	case "form-login":
+		s, err := m.formSession(ctx, e, i, a, values, fresh)
+		if err != nil {
+			return true, err
+		}
+		for _, c := range s.Cookies {
+			req.AddCookie(&http.Cookie{Name: c.Name, Value: c.Value})
+		}
 	case "session":
 		if e.Login {
 			// The login handler signs in itself.
@@ -266,7 +277,7 @@ func (m *Module) authorizeRequest(ctx context.Context, e *egressFor, req *http.R
 			req.AddCookie(&http.Cookie{Name: c.Name, Value: c.Value})
 		}
 	}
-	return a.Type == "oauth2-client-credentials" || a.Type == "session", nil
+	return a.Type == "oauth2-client-credentials" || a.Type == "session" || a.Type == "form-login", nil
 }
 
 // cached reads a sealed token or session that has not expired.
@@ -458,6 +469,15 @@ func (m *Module) coreRequest(ctx context.Context, e *egressFor, pin, method, tar
 	if err == nil && renewable && res.StatusCode == http.StatusUnauthorized {
 		res.Body.Close()
 		res, _, err = send(true)
+		// A form login whose new session is refused at once is not tried
+		// again for a while: each try would send the service the password.
+		if i, a := e.Plugin.Manifest.AuthForRequest(u.Host, pluginkit.CredentialPath(u), e.Values); a != nil && a.Type == "form-login" && err == nil {
+			if res.StatusCode == http.StatusUnauthorized {
+				m.formRefused(ctx, e, i)
+			} else {
+				formLogins.worked(formKey(e, i))
+			}
+		}
 	}
 	return res, err
 }
@@ -494,4 +514,264 @@ func (m *Module) sessionBase(ctx context.Context, inv invocation, host string) (
 	}
 	s, err := m.session(ctx, e, i, a, false)
 	return s.BaseURL, err
+}
+
+// formLogins tracks form logins per plugin, connection and auth entry,
+// on this Core: one sign-in at a time, and a growing pause after a new
+// session the service refused at once (API 17 review).
+var formLogins = &formLoginState{locks: map[string]*sync.Mutex{}, last: map[string]time.Time{}, failed: map[string]formFailure{}}
+
+type formFailure struct {
+	until time.Time
+	wait  time.Duration
+}
+
+type formLoginState struct {
+	mu     sync.Mutex
+	locks  map[string]*sync.Mutex
+	last   map[string]time.Time
+	failed map[string]formFailure
+}
+
+// Form login backoff: the first pause, and the longest.
+const (
+	formBackoffFirst = 5 * time.Minute
+	formBackoffMax   = 6 * time.Hour
+	// formRecent is how long a new session counts as just made: a request
+	// that wants a fresh one uses it rather than signing in again.
+	formRecent = 30 * time.Second
+)
+
+func formKey(e *egressFor, i int) string {
+	return e.Plugin.ID + "\x00" + e.Connection + "\x00" + strconv.Itoa(i)
+}
+
+func (f *formLoginState) lock(key string) *sync.Mutex {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	l, ok := f.locks[key]
+	if !ok {
+		l = &sync.Mutex{}
+		f.locks[key] = l
+	}
+	return l
+}
+
+// pausedUntil is when signing in may be tried again, zero when it may now.
+func (f *formLoginState) pausedUntil(key string, now time.Time) time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if x, ok := f.failed[key]; ok && now.Before(x.until) {
+		return x.until
+	}
+	return time.Time{}
+}
+
+func (f *formLoginState) signedIn(key string, now time.Time) {
+	f.mu.Lock()
+	f.last[key] = now
+	f.mu.Unlock()
+}
+
+func (f *formLoginState) recent(key string, now time.Time) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return now.Sub(f.last[key]) < formRecent
+}
+
+// refused records a refused new session, doubling the pause each time.
+func (f *formLoginState) refused(key string, now time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	wait := formBackoffFirst
+	if x, ok := f.failed[key]; ok {
+		wait = min(x.wait*2, formBackoffMax)
+	}
+	f.failed[key] = formFailure{until: now.Add(wait), wait: wait}
+	delete(f.last, key)
+}
+
+func (f *formLoginState) worked(key string) {
+	f.mu.Lock()
+	delete(f.failed, key)
+	f.mu.Unlock()
+}
+
+// formRefused forgets a form login's session the service refused and
+// pauses signing in.
+func (m *Module) formRefused(ctx context.Context, e *egressFor, i int) {
+	formLogins.refused(formKey(e, i), time.Now())
+	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM plugin_sessions WHERE plugin=$1 AND connection=$2 AND auth=$3`, e.Plugin.ID, e.Connection, i)
+}
+
+// loginPin is the certificate pin the plugin's egress gives the login
+// form's host, so the password goes only where the connection's requests
+// go.
+func loginPin(e *egressFor, u *url.URL) string {
+	for _, r := range e.Plugin.Manifest.Routes(e.Values) {
+		if r.Pin != "" && (strings.EqualFold(r.Host, u.Host) || strings.EqualFold(r.Host, u.Hostname())) {
+			return r.Pin
+		}
+	}
+	return ""
+}
+
+// formSession returns a form-login entry's session cookies, signing in
+// with its form when none is kept (API 17). One sign-in runs at a time per
+// plugin, connection and entry; after the service refused a new session,
+// signing in pauses (5 minutes, doubling to 6 hours). The service's answer
+// is never shown: only its HTTP status.
+func (m *Module) formSession(ctx context.Context, e *egressFor, i int, a *pluginkit.Auth, values map[string]string, fresh bool) (heldSession, error) {
+	var s heldSession
+	if !fresh && m.cached(ctx, e, i, &s) {
+		return s, nil
+	}
+	key := formKey(e, i)
+	l := formLogins.lock(key)
+	l.Lock()
+	defer l.Unlock()
+	now := time.Now()
+	// Another request may have signed in while this one waited.
+	if (!fresh || formLogins.recent(key, now)) && m.cached(ctx, e, i, &s) {
+		return s, nil
+	}
+	if until := formLogins.pausedUntil(key, now); !until.IsZero() {
+		return heldSession{}, fmt.Errorf("Signing in failed: the service refused the last new session, so WeManageIt signs in again after %s UTC", until.UTC().Format("15:04"))
+	}
+	s, err := m.formSignIn(ctx, e, a, values)
+	if err != nil {
+		return heldSession{}, err
+	}
+	formLogins.signedIn(key, time.Now())
+	m.keep(ctx, e, i, s, time.Duration(s.ExpiresIn)*time.Second)
+	return s, nil
+}
+
+// formSignIn sends the login form and reads the session from the answer.
+func (m *Module) formSignIn(ctx context.Context, e *egressFor, a *pluginkit.Auth, values map[string]string) (heldSession, error) {
+	var s heldSession
+	f := a.Form
+	if f == nil {
+		return s, errors.New("The connection's form login is incomplete")
+	}
+	target := pluginkit.Expand(f.URL, values)
+	u, err := url.Parse(target)
+	if err != nil || u.Host == "" {
+		return s, errors.New("The connection's login address is not valid")
+	}
+	if err := e.Plugin.Manifest.CheckAuthScheme(a, u.Scheme, values); err != nil {
+		return s, err
+	}
+	if want := pluginkit.URLHost(pluginkit.Expand(a.Host, values)); want == "" || !strings.EqualFold(u.Host, want) && !strings.EqualFold(u.Hostname(), want) {
+		return s, errors.New("The connection's login address is not on its host")
+	}
+	pin := loginPin(e, u)
+	if pin != "" && u.Scheme != "https" {
+		return s, errors.New("A pinned host is reached over https")
+	}
+	client, err := egressClient(pin, e.Private && e.named(u.Host), u.Host)
+	if err != nil {
+		return s, err
+	}
+	// With a success cookie, the value it had before signing in (an
+	// anonymous session) does not count as signed in.
+	before := ""
+	var sent []*http.Cookie
+	if f.Success != nil && f.Success.Cookie != "" {
+		req, err := http.NewRequestWithContext(ctx, "GET", target, nil)
+		if err != nil {
+			return s, errors.New("The connection's login address is not valid")
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			return s, fmt.Errorf("Could not reach the login form: %v", scrub(err))
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
+		res.Body.Close()
+		for _, c := range res.Cookies() {
+			if slices.Contains(f.Cookies, c.Name) && c.Value != "" {
+				sent = append(sent, &http.Cookie{Name: c.Name, Value: c.Value})
+				if c.Name == f.Success.Cookie {
+					before = c.Value
+				}
+			}
+		}
+	}
+	body := map[string]string{}
+	for k, v := range f.Body {
+		body[k] = pluginkit.Expand(v, values)
+	}
+	var payload []byte
+	contentType := "application/x-www-form-urlencoded"
+	if f.BodyType == "json" {
+		payload, _ = json.Marshal(body)
+		contentType = "application/json"
+	} else {
+		form := url.Values{}
+		for k, v := range body {
+			form.Set(k, v)
+		}
+		payload = []byte(form.Encode())
+	}
+	method := f.Method
+	if method == "" {
+		method = "POST"
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(payload))
+	if err != nil {
+		return s, errors.New("The connection's login address is not valid")
+	}
+	req.Header.Set("Content-Type", contentType)
+	for _, c := range sent {
+		req.AddCookie(c)
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return s, fmt.Errorf("Could not reach the login form: %v", scrub(err))
+	}
+	defer res.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
+	ttl := time.Hour
+	if d, err := time.ParseDuration(a.TTL); err == nil {
+		ttl = d
+	}
+	now := time.Now()
+	changed := false
+	for _, c := range res.Cookies() {
+		if !slices.Contains(f.Cookies, c.Name) || c.Value == "" || c.MaxAge < 0 {
+			continue
+		}
+		// A cookie that has already expired is the service clearing it.
+		if c.MaxAge == 0 && !c.Expires.IsZero() && !c.Expires.After(now) {
+			continue
+		}
+		s.Cookies = append(s.Cookies, struct {
+			Name  string `json:"name"`
+			Value string `json:"value"`
+		}{c.Name, c.Value})
+		if f.Success != nil && c.Name == f.Success.Cookie && c.Value != before {
+			changed = true
+		}
+		if c.MaxAge > 0 && time.Duration(c.MaxAge)*time.Second < ttl {
+			ttl = time.Duration(c.MaxAge) * time.Second
+		} else if c.MaxAge == 0 && !c.Expires.IsZero() && c.Expires.Sub(now) < ttl {
+			ttl = c.Expires.Sub(now)
+		}
+	}
+	ok := res.StatusCode >= 200 && res.StatusCode < 300
+	if f.Success != nil {
+		ok = (len(f.Success.Status) == 0 && ok) || slices.Contains(f.Success.Status, res.StatusCode)
+		if f.Success.Cookie != "" && !changed {
+			ok = false
+		}
+	}
+	if !ok || len(s.Cookies) == 0 {
+		return heldSession{}, fmt.Errorf("Signing in with the login form failed (HTTP %d): the service did not accept it or set no session cookie", res.StatusCode)
+	}
+	ttl -= 30 * time.Second
+	if ttl < time.Minute {
+		ttl = time.Minute
+	}
+	s.ExpiresIn = ttl.Seconds()
+	return s, nil
 }

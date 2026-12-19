@@ -566,7 +566,7 @@ func TestBillingSuspension(t *testing.T) {
 
 // TestBillingSuspensionBrakes: turning automatic suspension on restarts the
 // grace period instead of suspending long-overdue tenants at once, and no
-// more than autoSuspendDailyCap tenants are suspended automatically in 24
+// more than defaultBrake tenants are suspended automatically in 24
 // hours, whatever the billing system says, with one alert to platform
 // staff.
 func TestBillingSuspensionBrakes(t *testing.T) {
@@ -618,8 +618,8 @@ func TestBillingSuspensionBrakes(t *testing.T) {
 	exec(`UPDATE tenant_billing_links SET overdue_since=overdue_since+make_interval(secs=>tenant_id)`)
 	later := time.Now().Add(15 * 24 * time.Hour)
 	once(later)
-	if n := suspended(); n != autoSuspendDailyCap {
-		t.Fatalf("%d tenants suspended in one round, want the cap of %d", n, autoSuspendDailyCap)
+	if n := suspended(); n != defaultBrake {
+		t.Fatalf("%d tenants suspended in one round, want the cap of %d", n, defaultBrake)
 	}
 	if n := count(t, db, `SELECT count(*) FROM tenants WHERE status='suspended' AND id IN (2,3)`); n != 2 {
 		t.Fatal("the brake did not suspend the longest overdue first")
@@ -629,18 +629,18 @@ func TestBillingSuspensionBrakes(t *testing.T) {
 	}
 	once(later.Add(time.Hour))
 	once(later.Add(2 * time.Hour))
-	if n := suspended(); n != autoSuspendDailyCap || len(alerts) != 11 {
+	if n := suspended(); n != defaultBrake || len(alerts) != 11 {
 		t.Fatalf("within the day: %d suspended, %d alerts", suspended(), len(alerts))
 	}
 	// A day later the next ten.
 	once(later.Add(25 * time.Hour))
-	if n := suspended(); n != 2*autoSuspendDailyCap {
-		t.Fatalf("a day later %d suspended, want %d", n, 2*autoSuspendDailyCap)
+	if n := suspended(); n != 2*defaultBrake {
+		t.Fatalf("a day later %d suspended, want %d", n, 2*defaultBrake)
 	}
 	// Turned off: nothing more, however long.
 	exec(`UPDATE tenant_billing_settings SET auto_suspend=false`)
 	once(later.Add(60 * 24 * time.Hour))
-	if n := suspended(); n != 2*autoSuspendDailyCap {
+	if n := suspended(); n != 2*defaultBrake {
 		t.Fatalf("off: %d suspended", n)
 	}
 }
@@ -671,7 +671,7 @@ func TestUsageExport(t *testing.T) {
 		t.Helper()
 		f, _ := time.Parse(time.DateOnly, from)
 		to2, _ := time.Parse(time.DateOnly, to)
-		out, err := m.usageExport(httptest.NewRequest("GET", "/", nil), f, to2, only, 0, exportPage)
+		out, err := m.usageExport(context.Background(), f, to2, only, 0, exportPage)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -740,7 +740,7 @@ func TestUsageExport(t *testing.T) {
 		t.Helper()
 		f, _ := time.Parse(time.DateOnly, "2026-11-01")
 		to, _ := time.Parse(time.DateOnly, "2026-11-30")
-		out, err := m.usageExport(httptest.NewRequest("GET", "/", nil), f, to, 0, after, limit)
+		out, err := m.usageExport(context.Background(), f, to, 0, after, limit)
 		if err != nil {
 			t.Fatal(err)
 		}

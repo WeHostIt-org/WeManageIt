@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"wemanageit/internal/version"
 )
@@ -301,6 +302,8 @@ func Sign(r *http.Request, body []byte, certificate string, key ed25519.PrivateK
 	r.Header.Set("X-WMI-Time", strconv.FormatInt(time.Now().Unix(), 10))
 	r.Header.Set("X-WMI-Nonce", base64.RawURLEncoding.EncodeToString(nonce))
 	r.Header.Set("X-WMI-Signature", base64.StdEncoding.EncodeToString(ed25519.Sign(key, Message(r, body))))
+	infoMu.RLock()
+	defer infoMu.RUnlock()
 	// Core shows which version runs where.
 	r.Header.Set("X-WMI-Agent-Version", version.Version)
 	r.Header.Set("X-WMI-Agent-Platform", runtime.GOOS+"/"+runtime.GOARCH)
@@ -405,6 +408,22 @@ type NativeUpgrade struct {
 // one; Image is the container's image reference. The agent sets them at
 // start.
 var Container, Image string
+
+// infoMu guards what the agent reports about itself (Container, Image,
+// Install, Restrictions, Options, Tenancy) between the agent setting it
+// and Sign reading it.
+var infoMu sync.RWMutex
+
+// SetInfo sets one of the values the agent reports about itself. A value
+// that stays the same is not written again, so the agents tests run in
+// one process, which all find the same, never race on it.
+func SetInfo(p *string, v string) {
+	infoMu.Lock()
+	defer infoMu.Unlock()
+	if *p != v {
+		*p = v
+	}
+}
 
 // Checkin is an asynchronous agent's periodic report. Snapshot holds the raw
 // responses for SnapshotPaths ("docker:" or "kubernetes:" prefixed) and

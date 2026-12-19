@@ -156,6 +156,10 @@ func failbackStep(s Step, saved CutoverState) (Step, string) {
 		return n, "Step " + s.Title + ": became a manual step to undo by hand"
 	case StepWait:
 		n.Type, n.Minutes, n.TimeoutMinutes = StepWait, s.Minutes, 0
+	case StepVerify:
+		// Verifying a backup changes nothing, so failback verifies again.
+		n.Type, n.Instructions, n.Retries = StepVerify, s.Instructions, s.Retries
+		n.Probe, n.Path, n.Cluster, n.VMID, n.Backup, n.Target = s.Probe, s.Path, s.Cluster, s.VMID, s.Backup, s.Target
 	case StepManual, StepApproval, StepNotify, StepCheck:
 		n.Type, n.Instructions = s.Type, s.Instructions
 		if s.Type == StepCheck {

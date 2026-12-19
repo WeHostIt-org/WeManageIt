@@ -829,7 +829,7 @@
         {
           "file": "AI-ASSISTANT.md",
           "label": "AI assistant",
-          "pages": ["AI assistant"]
+          "pages": ["AI assistant", "AI knowledge"]
         },
         {
           "file": "AI-LOCAL-MODELS.md",

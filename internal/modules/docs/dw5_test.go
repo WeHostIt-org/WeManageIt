@@ -133,8 +133,27 @@ func TestPublicSites(t *testing.T) {
 			t.Errorf("site page lacks %q", want)
 		}
 	}
-	if got := get(t, srv, "core.example", "/pub/docs/handbook/_files/"+clean.ID+"/a.png"); got.Code != 200 || got.Body.Len() == 0 {
-		t.Fatalf("clean file: %d", got.Code)
+	if got := get(t, srv, "core.example", "/pub/docs/handbook/_files/"+clean.ID+"/a.png"); got.Code != 200 || got.Body.Len() == 0 || got.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("clean file: %d %s", got.Code, got.Header().Get("Cache-Control"))
+	}
+	// Behind a password, files stay out of shared caches as pages do.
+	{
+		cur := decode[PublicSite](t, h.call(root, "GET", "/api/docs/spaces/"+s.ID+"/site", nil, 200))
+		gated := map[string]any{"enabled": true, "slug": "handbook", "title": "Handbook", "accent": "teal", "gate": "password", "password": "correct horse battery", "version": cur.Version}
+		h.call(root, "PUT", "/api/docs/spaces/"+s.ID+"/site", gated, 200)
+		req := httptest.NewRequest("POST", "/pub/docs/handbook/_gate", strings.NewReader(url.Values{"password": {"correct horse battery"}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Host = "core.example"
+		in := httptest.NewRecorder()
+		srv.ServeHTTP(in, req)
+		if len(in.Result().Cookies()) != 1 {
+			t.Fatalf("gate: %d", in.Code)
+		}
+		if got := get(t, srv, "core.example", "/pub/docs/handbook/_files/"+clean.ID+"/a.png", in.Result().Cookies()[0]); got.Code != 200 || got.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("gated file: %d %s", got.Code, got.Header().Get("Cache-Control"))
+		}
+		cur = decode[PublicSite](t, h.call(root, "GET", "/api/docs/spaces/"+s.ID+"/site", nil, 200))
+		h.call(root, "PUT", "/api/docs/spaces/"+s.ID+"/site", map[string]any{"enabled": true, "slug": "handbook", "title": "Handbook", "accent": "teal", "gate": "none", "version": cur.Version}, 200)
 	}
 	for _, id := range []string{unchecked.ID, onOther.ID} {
 		if got := get(t, srv, "core.example", "/pub/docs/handbook/_files/"+id+"/x.png"); got.Code != 404 {

@@ -204,6 +204,47 @@ var gateSpec = []ParamSpec{
 	{Name: "approvers", Label: "Approvers", Type: "list", Description: "Groups who may approve each run; empty is workspace admins."},
 	{Name: "approvalTimeout", Label: "Wait for approval (seconds)", Type: "number", Default: 24 * 3600},
 	{Name: "approverNotStarter", Label: "Not whoever started the run", Type: "boolean", Default: true},
+	stepUpSpec,
+}
+
+// stepUpSpec is the Require Recent Sign-In switch of approval nodes: the
+// approver signs in again before approving (the Approval's step_up).
+var stepUpSpec = ParamSpec{Name: "requireRecentSignIn", Label: "Require Recent Sign-In", Type: "boolean", Default: false}
+
+// lockedStepUp is the switch on a node that changes infrastructure: always
+// on, shown locked.
+var lockedStepUp = ParamSpec{Name: "requireRecentSignIn", Label: "Require Recent Sign-In", Type: "boolean", Default: true, Locked: true,
+	Description: "Require Recent Sign-In (always on: this node changes infrastructure)"}
+
+// forcedStepUp are the nodes that start, stop, delete, restore or deploy
+// things: their approvers always sign in recently, whatever the Flow
+// saved (Flows saved before the switch existed ask for it too).
+// SSH and SFTP run commands and change files on any host they reach.
+var forcedStepUp = map[string]bool{"wmi.action": true, "wmi.procedure": true, "wmi.stack": true, "wmi.server.command": true, "wmi.proxmox.guest": true,
+	"core.ssh": true, "core.sftp": true}
+
+// withForcedGate is withGate for a node in forcedStepUp.
+func withForcedGate(params ...ParamSpec) []ParamSpec { return lockGate(withGate(params...)) }
+
+// lockGate shows the switch of a forced node locked on.
+func lockGate(params []ParamSpec) []ParamSpec {
+	out := slices.Clone(params)
+	for i := range out {
+		if out[i].Name == stepUpSpec.Name {
+			out[i] = lockedStepUp
+		}
+	}
+	return out
+}
+
+// wantsStepUp reports whether a node's Approval asks for a recent
+// sign-in: a forced node always, another when its switch is on.
+func wantsStepUp(n *Node) bool {
+	if forcedStepUp[n.Type] {
+		return true
+	}
+	v, _ := n.Parameters[stepUpSpec.Name].(bool)
+	return v
 }
 
 func checkGate(n *Node, problem func(string, ...any)) {
@@ -212,9 +253,9 @@ func checkGate(n *Node, problem func(string, ...any)) {
 	}
 }
 
-// approved is who approved a gated run.
+// approved is who approved a gated run (name and account).
 type approved struct {
-	By, At string
+	By, ByID, At string
 }
 
 // gate checks that u may do ops and that the change calendar allows them,
@@ -236,6 +277,9 @@ type gateRule struct {
 	Timeout time.Duration
 	// Pass is the node's pass in a loop: a later pass asks again.
 	Pass int
+	// StepUp asks the approver for a recent sign-in: for a node whose
+	// Approval stands in for the person's own (Create Proxmox Guest).
+	StepUp bool
 }
 
 func (r *graphRun) gateWith(ctx context.Context, c *NodeCall, u platform.User, what string, ops []gateOp, rule gateRule) (approved, error) {
@@ -323,7 +367,7 @@ func (r *graphRun) gateWith(ctx context.Context, c *NodeCall, u platform.User, w
 	a, err := r.m.Approvals.Open(ctx, approvals.Request{
 		WorkspaceID: r.p.WorkspaceID, Kind: "flow", RunID: r.id, Key: key, SourceID: r.p.FlowID, SourceName: r.p.Name,
 		Title: what, Description: desc, RequireAuth: true, DisallowSelf: notStarter,
-		Groups: groups, Roles: roles, Timeout: time.Duration(timeout) * time.Second, StartedBy: u,
+		Groups: groups, Roles: roles, Timeout: time.Duration(timeout) * time.Second, StartedBy: u, StepUp: rule.StepUp || wantsStepUp(c.Node),
 	})
 	if err != nil {
 		return approved{}, err
@@ -341,7 +385,7 @@ func (r *graphRun) gateWith(ctx context.Context, c *NodeCall, u platform.User, w
 	case "approved":
 		r.note(c.Path, "approved by "+a.Responder)
 		r.logf("%s: approved by %s.", c.Node.Name, a.Responder)
-		return approved{By: a.Responder, At: time.Now().UTC().Format(time.RFC3339)}, nil
+		return approved{By: a.Responder, ByID: a.ResponderID, At: time.Now().UTC().Format(time.RFC3339)}, nil
 	}
 	return approved{}, errors.New(a.Failure())
 }

@@ -123,14 +123,17 @@ type Module struct {
 	PublishCall   func(ctx context.Context, plugin, conn, which string, args map[string]any) (json.RawMessage, error)
 	HoldsRight    func(ctx context.Context, userID, right string) bool
 	MayDeclare    func(ctx context.Context, u platform.User, env string) bool
-	DeclareIntent func(ctx context.Context, by, byID, env, proto string, port int, intent, note string, keep bool) error
+	DeclareIntent func(ctx context.Context, by, byID, env, proto string, port int, intent, note string, keep bool) (bool, error)
 	// ActiveUser is a person as they are now (false when not active), for
 	// requests applied later; PublicURL is WeManageIt's own address, never
 	// a name to publish. exposeScan is when exposures were last checked
 	// against their guests (Unix seconds).
 	ActiveUser func(ctx context.Context, userID string) (platform.User, bool)
-	PublicURL  func(ctx context.Context) string
-	exposeScan atomic.Int64
+	// WithdrawIntent removes an intent an exposure declared, when it still
+	// says what it declared (Network Paths).
+	WithdrawIntent func(ctx context.Context, by, byID, env, proto string, port int, intent, note, declaredBy string) (bool, error)
+	PublicURL      func(ctx context.Context) string
+	exposeScan     atomic.Int64
 	// recheck spaces out Check Now on the node checks, per cluster.
 	recheck monitorState
 	monitor monitorState
@@ -297,7 +300,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.proxmox.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema+adminSchema+hostBackupSchema+signInSchema+pveHookSchema+nodeIdentitySchema+monitorSchema+exposeSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+updateSchema+backupSchema+operateSchema+pbsSchema+provisionSchema+bootstrapSchema+addressSchema+createSchema+guestSchema+startSchema+firewallSchema+adminSchema+hostBackupSchema+signInSchema+pveHookSchema+nodeIdentitySchema+monitorSchema+exposeSchema+snapshotSpaceSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Vault: vault}, tx.Commit(ctx)

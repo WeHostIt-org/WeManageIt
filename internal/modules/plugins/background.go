@@ -105,7 +105,7 @@ func (m *Module) runJob(ctx context.Context, raw json.RawMessage, out io.Writer)
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return err
 	}
-	inv := invocation{Connection: in.Connection, Caller: in.Caller, Log: out, Scope: in.Scope, WorkspaceRole: in.WorkspaceRole}
+	inv := invocation{Connection: in.Connection, Caller: in.Caller, Log: out, Scope: in.Scope, WorkspaceRole: in.WorkspaceRole, Background: "job"}
 	if err := m.guardJob(ctx, in, &inv); err != nil {
 		return err
 	}
@@ -278,7 +278,7 @@ func (m *Module) background(ctx context.Context, running *sync.Map, p *Installed
 	go func() {
 		defer running.Delete(key)
 		var logs strings.Builder
-		res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, Log: &logs}), p.ID, handler, nil)
+		res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, Log: &logs, Background: "schedule"}), p.ID, handler, nil)
 		msg := ""
 		switch {
 		case err != nil:

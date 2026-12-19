@@ -55,11 +55,23 @@ func TestApprovalsNeedAPerson(t *testing.T) {
 	if seen.CanRespond {
 		t.Error("an API key was told it may answer")
 	}
+	// Rejecting needs a person too (WMI-3040), for every kind, but no
+	// recent sign-in.
+	if status, data := f.send(key.Key, "POST", "/api/approvals/"+gate.ID+"/reject", map[string]any{"message": "no"}); status != 403 || !strings.Contains(string(data), "API keys") {
+		t.Fatalf("an administrator's API key rejected: %d %s", status, data)
+	}
+	change0 := open(approvals.Request{Kind: "change", Key: "request", Title: "Change During Freeze", Roles: []string{"admin"}, StartedBy: user("vic")})
+	if status, data := f.send(key.Key, "POST", "/api/approvals/"+change0.ID+"/reject", map[string]any{}); status != 403 {
+		t.Fatalf("an API key rejected a change approval: %d %s", status, data)
+	}
+	f.call("root", "POST", "/api/approvals/"+change0.ID+"/reject", map[string]any{"message": "not now"}, 200)
 	f.call("root", "POST", "/api/approvals/"+gate.ID+"/approve", map[string]any{}, 200)
 	// An open workflow or Flow approval stays open to keys: its link would
 	// answer it anyway.
 	openGate := open(approvals.Request{Kind: "flow", Title: "Open"})
 	f.call(key.Key, "POST", "/api/approvals/"+openGate.ID+"/approve", map[string]any{}, 200)
+	openReject := open(approvals.Request{Kind: "flow", Key: "open-reject", Title: "Open"})
+	f.call(key.Key, "POST", "/api/approvals/"+openReject.ID+"/reject", map[string]any{}, 200)
 
 	// A role raised for one request does not answer for the person. (No
 	// route raises approving today; Core's in-process calls carry raises.)

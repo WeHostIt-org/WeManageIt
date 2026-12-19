@@ -438,13 +438,23 @@ func (m *Module) transition(w http.ResponseWriter, r *http.Request, id tenant.ID
 		platform.Error(w, 500, "Could not change the tenant")
 		return
 	}
+	// A linked tenant's billing system hears of it (webhooks.go).
+	if err := queueStatus(r.Context(), tx, id, "staff"); err != nil {
+		platform.Error(w, 500, "Could not change the tenant")
+		return
+	}
 	t, err := m.tenantByID(r.Context(), tx, id)
 	if err != nil || tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not change the tenant")
 		return
 	}
-	// An archived tenant's domains stop mapping (domains.go).
+	// An archived tenant's domains stop mapping (domains.go), and its
+	// containers are stopped (archive.go; its Flows no longer start).
 	m.refreshDomains(r.Context())
+	if to == "archived" {
+		m.stopArchivedSoon(r.Context(), id)
+	}
+	m.deliverSoon(r.Context())
 	platform.JSON(w, 200, t)
 }
 
@@ -494,7 +504,8 @@ func (m *Module) ResumeTenant(w http.ResponseWriter, r *http.Request) {
 }
 
 // archiveTenant closes a tenant for good: nobody can enter it again, its
-// invitations and support access end and its sessions are released. No
+// invitations and support access end and its sessions are released, its
+// containers are stopped and its Flows no longer run (archive.go). No
 // data is deleted. The tenant row and its slug stay, so the slug is never
 // given to another tenant; retainUntil records how long the operator
 // promised to keep its data (purging it is a separate step, phase TN7).

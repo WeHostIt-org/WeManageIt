@@ -729,6 +729,7 @@ func (m *Module) caseFromHit(ctx context.Context, tx pgx.Tx, r *ruleRun, h *hit,
 		if err = activity(ctx, tx, caseID, "detections", now, "Opened by the rule "+r.Name); err != nil {
 			return err
 		}
+		h.opened = caseID
 	}
 	return addItem(ctx, tx, caseID, "detections", now, detectionItem(Detection{ID: detectionID, RuleName: r.Name, Severity: r.Severity, Source: r.c.def.Source,
 		EnvironmentID: h.Env, Server: h.Server, Group: h.Group, Count: h.Count, FirstAt: h.First, LastAt: h.Last, Samples: samples}))

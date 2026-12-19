@@ -95,6 +95,33 @@ export interface Context<Connection = Record<string, unknown>> {
   logs: { write(lines: LogLine[]): Promise<{ written: number }> };
   metrics: { write(samples: MetricSample[]): Promise<{ written: number }> };
   session: { baseUrl(host: string): Promise<string> };
+  // API 17
+  /** Host backups.read: backup coverage of the servers named (every server when none, at most 200). */
+  backups: { state(servers?: string[]): Promise<BackupCoverage> };
+}
+
+/** Backup coverage (API 17, host backups.read), trimmed for plugins: no
+ * mount points, images, uncovered paths or agent errors. Kept five minutes. */
+export interface BackupCoverage {
+  servers: {
+    id: string;
+    name: string;
+    /** "inventory-unavailable" when its containers could not be listed. */
+    error?: "inventory-unavailable";
+    resources: {
+      kind: "host" | "volume" | "container";
+      name: string;
+      status: "protected" | "unverified" | "stale" | "unprotected" | "stateless";
+      /** "" when protected. */
+      reason: "" | "no-policy" | "never-copied" | "copy-stale" | "not-restore-tested" | "no-data" | "mount-not-covered";
+      policies: string[];
+      lastCopy: string | null;
+      lastVerified: string | null;
+    }[];
+  }[];
+  totals: Record<string, number>;
+  staleHours: number;
+  verifyDays: number;
 }
 
 /** What an assets collection returns (contributes.assets). */
@@ -120,6 +147,15 @@ export interface ImportScan {
   report?: string;
 }
 
+/** What a site route's apply handler gets (contributes.siteRoute, API 17): to Core only. */
+export interface SiteRouteInput { key: string; host: string; target: string }
+
+/** What a site route's apply handler returns: id goes back to remove, note is shown. */
+export interface SiteRouteMade { id: string; note?: string }
+
+/** What a site route's remove handler gets. */
+export interface SiteRouteRemoval { key: string; host: string; id: string }
+
 // ---- Plugin API 7: nodes (docs/design/plugin-api-7.md) ----
 
 /** Item is what Flow nodes pass along: a JSON object and the input item it came from. */
@@ -138,6 +174,9 @@ export interface NodeInput<P = Record<string, unknown>> {
   /** The node's Credential's or connection's values that are not secret, such as a URL or region. */
   credential: Record<string, unknown>;
   continueOnFail: boolean;
+  /** The node's On Error setting (API 17): with "errorOutput" throw, and
+   * WeManageIt sends the items down the node's error output. */
+  onError?: "" | "stop" | "continue" | "errorOutput";
 }
 
 /** NodeContext is ctx for node handlers: API 6's Context. Requests to the Credential's hosts go through Core, which adds the secret. */

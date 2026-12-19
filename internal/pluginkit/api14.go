@@ -64,11 +64,17 @@ func (m *Manifest) api14Problems(handler func(where, name, mode string), bad fun
 	}
 }
 
-// CoreContribution says which API 14 contribution a handler serves
-// ("publish" or "mesh"), or "": such a handler runs only when Core itself
+// CoreContribution says which contribution a handler serves ("publish"
+// or "mesh" of API 14, "siteRoute" of API 17, "cutover" of API 12), or "": such a handler runs only when Core itself
 // runs it for that contribution.
 func (m *Manifest) CoreContribution(handler string) string {
+	if m.siteRouteHandler(handler) {
+		return "siteRoute"
+	}
 	c := m.Contributes
+	if x := cutoverOf(m); x != nil && handler != "" && (handler == x.Records || handler == x.Apply || handler == x.Maintenance) {
+		return "cutover"
+	}
 	if c == nil || handler == "" || m.API < 14 {
 		return ""
 	}
@@ -97,4 +103,12 @@ func (m *Manifest) grants14() []string {
 		out = append(out, "mesh")
 	}
 	return out
+}
+
+// cutoverOf is the manifest's cutover contribution (API 12), or nil.
+func cutoverOf(m *Manifest) *Cutover {
+	if m.API < 12 || m.Contributes == nil {
+		return nil
+	}
+	return m.Contributes.Cutover
 }

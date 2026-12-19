@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { Button } from "../../components/Button";
@@ -22,6 +22,11 @@ import {
 import { DocsMarkdown } from "../docs/render";
 import { IssuePanels } from "../marketplace/Contributions";
 import { AIHelpers, draftText } from "./AIHelpers";
+
+// The Start Run dialog of Runbooks, loaded when someone starts a run.
+const StartRun = lazy(() =>
+  import("../runbooks/Panels").then((m) => ({ default: m.StartRun })),
+);
 import {
   can,
   deskApi,
@@ -56,6 +61,8 @@ import {
 } from "./model";
 import { CreateIssue } from "./Issues";
 import { CannedPicker, RequestPanel } from "./ServiceDesk";
+import { ChangeReviewPanel } from "./ChangeReview";
+import { MajorIncidentPanel } from "./MajorIncident";
 import {
   CustomInput,
   customText,
@@ -360,6 +367,8 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
             />
           </Panel>
           <RequestPanel issue={issue} />
+          <ChangeReviewPanel issue={issue} writable={writable} />
+          <MajorIncidentPanel issue={issue} writable={writable} />
           <Links issue={issue} writable={writable} />
           <Attachments issue={issue} writable={writable} />
           <InfrastructurePanel issue={issue} writable={writable} />
@@ -1494,6 +1503,9 @@ function InfrastructurePanel({
     url: "",
   });
   const [error, setError] = useState("");
+  const [starting, setStarting] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const base = `/work/issues/${enc(issue.key)}`;
   const load = () =>
     api<Infrastructure>(base + "/infrastructure")
@@ -1538,6 +1550,13 @@ function InfrastructurePanel({
           )}
         </span>
       )}
+      {r.kind === "runbook" && r.available && (
+        <Button
+          onClick={() => setStarting({ id: r.ref, name: r.title || r.ref })}
+        >
+          Start Run
+        </Button>
+      )}
       {editable && (
         <Button onClick={() => remove(r.kind, r.ref)}>Remove</Button>
       )}
@@ -1553,6 +1572,11 @@ function InfrastructurePanel({
       0;
   return (
     <Panel title="Infrastructure">
+      {starting && (
+        <Suspense fallback={null}>
+          <StartRun runbook={starting} onClose={() => setStarting(null)} />
+        </Suspense>
+      )}
       {!infra ? (
         !error && <LoadingPlaceholder label="Loading" />
       ) : empty ? (

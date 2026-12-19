@@ -760,7 +760,9 @@ function ArchiveTenant({
         <div className="tenancy-banner state-surface state-bad">
           <StateIcon state="bad" /> This cannot be undone. Nobody can enter the
           tenant again, its invitations are revoked, support access ends and its
-          members leave it. Nothing is deleted.
+          members leave it. Its Flows stop running and its containers are
+          stopped on every server. Nothing is deleted: its Flows, containers,
+          volumes and Stacks are kept.
         </div>
         <ErrorBox error={errs.error} stay />
         <Field label="Keep its data for (days)" {...errs.field("days")}>

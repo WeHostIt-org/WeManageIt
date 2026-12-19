@@ -1093,6 +1093,19 @@ a.docs-tag-link:hover {
   gap: var(--space-8);
   justify-items: start;
 }
+/* WMI-2308: Route Through, under the host name. */
+.docs-site-route {
+  display: grid;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--edge);
+}
+.docs-site-route-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
 .docs-site-record {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

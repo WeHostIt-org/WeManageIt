@@ -34,7 +34,7 @@ import (
 // AlertIntake is a project's rules for opening issues from alerts.
 type AlertIntake struct {
 	Enabled bool `json:"enabled"`
-	// Sources are alert and recovery.
+	// Sources are alert, recovery and case (security cases).
 	Sources []string `json:"sources"`
 	// MinLevel is info, warning or critical.
 	MinLevel string `json:"minLevel"`
@@ -53,11 +53,11 @@ type AlertIntake struct {
 
 // Signal is an alert or recovery run change that may open an issue.
 type Signal struct {
-	// Source is alert or recovery.
+	// Source is alert, recovery or case.
 	Source string
 	// Key is the fingerprint: an alert's key, or recovery:<run>.
 	Key string
-	// Event is open, escalate or resolve.
+	// Event is open, escalate, status (a case's new status) or resolve.
 	Event        string
 	Type, Level  string
 	Title, Body  string
@@ -69,6 +69,9 @@ type Signal struct {
 	EnvironmentID, ResourceKind, ResourceID string
 	// RunID is a recovery run's, for the acting person's read check.
 	RunID string
+	// CaseID is a security case's, for the acting person's read check;
+	// Status is its status after a status event.
+	CaseID, Status string
 }
 
 // AlertRef is what decides whether a person may read an alert.
@@ -98,8 +101,8 @@ func checkIntake(in AlertIntake) (AlertIntake, error) {
 		in.Sources = []string{"alert"}
 	}
 	for _, s := range in.Sources {
-		if s != "alert" && s != "recovery" {
-			return in, refuse(400, "sources are alert and recovery")
+		if s != "alert" && s != "recovery" && s != "case" {
+			return in, refuse(400, "sources are alert, recovery and case")
 		}
 	}
 	if len(in.Types) > 50 || len(in.Labels) > 10 {
@@ -241,7 +244,7 @@ func (m *Module) Intake(ctx context.Context, s Signal) {
 	ids, _ := pgx.CollectRows(rows, pgx.RowTo[string])
 	for _, id := range ids {
 		in := m.intakeOf(ctx, m.DB, id)
-		if !slices.Contains(in.Sources, s.Source) || (s.Source == "alert" && intakeLevels[s.Level] < intakeLevels[in.MinLevel]) ||
+		if !slices.Contains(in.Sources, s.Source) || (s.Source != "recovery" && intakeLevels[s.Level] < intakeLevels[in.MinLevel]) ||
 			(len(in.Types) > 0 && s.Source == "alert" && !slices.Contains(in.Types, s.Type)) {
 			continue
 		}
@@ -271,6 +274,14 @@ func (m *Module) mayRead(ctx context.Context, actorID string, s Signal) bool {
 		}
 		r, _ := http.NewRequestWithContext(platform.WithUser(platform.WithoutFlowRun(ctx), u), "GET", "http://core/api/recovery", nil)
 		code, _, err := m.callJSON(r.Context(), r, "GET", "/api/recovery/runs/"+url.PathEscape(s.RunID), nil)
+		return err == nil && code == 200
+	case "case":
+		// The Cases page's own visibility: Servers, assignment, sharing.
+		if !uuidPattern.MatchString(s.CaseID) {
+			return false
+		}
+		r, _ := http.NewRequestWithContext(platform.WithUser(platform.WithoutFlowRun(ctx), u), "GET", "http://core/api/cases", nil)
+		code, _, err := m.callJSON(r.Context(), r, "GET", "/api/cases/"+url.PathEscape(s.CaseID), nil)
 		return err == nil && code == 200
 	}
 	return false
@@ -318,7 +329,11 @@ func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake
 	title := Cut(strings.TrimSpace(s.Title), 200)
 	switch {
 	case linkID != 0 && s.Event == "resolve":
-		if err := call("POST", "/api/work/issues/"+issue+"/comments", map[string]any{"body": "The alert resolved: " + title, "visibility": "internal"}, nil); err != nil {
+		said := "The alert resolved: "
+		if s.Source == "case" {
+			said = "The security case was closed: "
+		}
+		if err := call("POST", "/api/work/issues/"+issue+"/comments", map[string]any{"body": said + title, "visibility": "internal"}, nil); err != nil {
 			return err
 		}
 		if in.ResolveTransition != "" {
@@ -328,6 +343,15 @@ func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake
 		}
 		_, err := m.DB.Exec(ctx, `UPDATE work_alert_links SET resolved_at=now(),updated_at=now() WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), linkID)
 		return err
+	case linkID != 0 && s.Event == "status":
+		_, _ = m.DB.Exec(ctx, `UPDATE work_alert_links SET updated_at=now() WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), linkID)
+		return call("POST", "/api/work/issues/"+issue+"/comments", map[string]any{"body": "The security case is now " + caseStatusName(s.Status) + ": " + title, "visibility": "internal"}, nil)
+	case linkID != 0 && s.Event == "severity":
+		_, _ = m.DB.Exec(ctx, `UPDATE work_alert_links SET updated_at=now() WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), linkID)
+		return call("POST", "/api/work/issues/"+issue+"/comments", map[string]any{"body": "The security case's severity changed (" + s.Level + "): " + title, "visibility": "internal"}, nil)
+	case s.Event == "status", s.Event == "severity":
+		// Changes to a case with no open issue open nothing.
+		return nil
 	case linkID != 0:
 		what := map[string]string{"escalate": "The alert escalated", "open": "The alert fired again"}[s.Event]
 		if what == "" {
@@ -340,7 +364,7 @@ func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake
 	}
 	// A new issue, with the alert's context as plain text.
 	var b strings.Builder
-	fmt.Fprintf(&b, "Opened from %s %s.\n\n", map[string]string{"alert": "the alert", "recovery": "the recovery run"}[s.Source], "`"+Cut(strings.ReplaceAll(s.Key, "`", "'"), 200)+"`")
+	fmt.Fprintf(&b, "Opened from %s %s.\n\n", map[string]string{"alert": "the alert", "recovery": "the recovery run", "case": "the security case"}[s.Source], "`"+Cut(strings.ReplaceAll(s.Key, "`", "'"), 200)+"`")
 	if s.Level != "" {
 		fmt.Fprintf(&b, "- Level: %s\n", s.Level)
 	}
@@ -398,6 +422,16 @@ func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake
 	}
 	if s.Source == "alert" && s.AlertID != "" {
 		_ = call("POST", "/api/work/issues/"+created.ID+"/refs", map[string]any{"kind": "alert", "ref": s.AlertID}, nil)
+		// The Server the alert is about, as its inventory asset, when the
+		// acting person may read it.
+		if s.EnvironmentID != "" && len(s.EnvironmentID) <= 64 {
+			var asset struct {
+				ID string `json:"id"`
+			}
+			if call("GET", "/api/inventory/lookup?key="+url.QueryEscape("environment:"+s.EnvironmentID), nil, &asset) == nil && asset.ID != "" {
+				_ = call("POST", "/api/work/issues/"+created.ID+"/refs", map[string]any{"kind": "asset", "ref": asset.ID}, nil)
+			}
+		}
 	}
 	_, err := m.DB.Exec(ctx, `UPDATE work_alert_links SET issue_id=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), claim, created.ID)
 	return err
@@ -415,4 +449,19 @@ func (m *Module) capNote(ctx context.Context, projectID, actorID string) {
 	_ = m.DB.QueryRow(ctx, `SELECT key FROM work_projects WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), projectID).Scan(&key)
 	_ = m.notify(ctx, Notice{UserID: actorID, Kind: "intake", Title: "Alert Intake Paused: " + key,
 		Body: fmt.Sprintf("More than %d alerts a minute reached %s; the rest of this minute's were not opened as issues.", intakePerMinute, key), Link: "#Work%20projects"})
+}
+
+// caseStatusName is a security case status in words.
+func caseStatusName(s string) string {
+	switch s {
+	case "new":
+		return "New"
+	case "investigating":
+		return "Investigating"
+	case "contained":
+		return "Contained"
+	case "closed":
+		return "Closed"
+	}
+	return Cut(s, 40)
 }

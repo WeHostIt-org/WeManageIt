@@ -489,6 +489,12 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
               <header>
                 <h3>Resource Changes</h3>
               </header>
+              {(run.summary.deferred ?? 0) > 0 && (
+                <p className="iac-warning" role="note">
+                  <strong>Values Decided at Apply.</strong> Changes marked so
+                  have values the saved plan does not bind.
+                </p>
+              )}
               {run.truncated && (
                 <p className="help-text">
                   The plan has more changes than are kept; the first 1,000 are
@@ -505,7 +511,23 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
                         </Badge>
                         <code>{c.address}</code>
                         {c.importing && <Badge tone="neutral">Import</Badge>}
+                        {c.unknown && (
+                          <Badge tone="warn">Values Decided at Apply</Badge>
+                        )}
                       </summary>
+                      {(c.operations?.length ||
+                        c.options?.length ||
+                        c.reason) && (
+                        <p className="help-text">
+                          {c.operations?.length
+                            ? `Operations: ${c.operations.join(", ")}. `
+                            : ""}
+                          {c.options?.length
+                            ? `Options: ${c.options.join(", ")}. `
+                            : ""}
+                          {c.reason ?? ""}
+                        </p>
+                      )}
                       <div className="iac-values">
                         <div>
                           <h4>Before</h4>
@@ -739,6 +761,13 @@ function ApplyDialog({
             </p>
           </>
         )}
+        {(run.summary.deferred ?? 0) > 0 && (
+          <p className="iac-warning" role="alert">
+            <strong>Values Decided at Apply.</strong> {run.summary.deferred}{" "}
+            {run.summary.deferred === 1 ? "change has" : "changes have"} values
+            the saved plan does not bind: they are decided when the update runs.
+          </p>
+        )}
         {run.autoscaleWarning && (
           <p className="iac-warning" role="alert">
             <strong>{run.autoscaleWarning}.</strong> Check the plan's changes
@@ -858,8 +887,8 @@ function PolicySection({ run }: { run: Run }) {
         <p className="iac-unknown" role="note">
           Failing policies block the apply. Change the configuration and plan
           again, or ask an administrator to waive a failing policy of theirs for
-          this environment on IaC Policies. Repository policies are never
-          waived.
+          this environment on IaC Policies. Repository policies and
+          configuration scans are never waived.
         </p>
       )}
       <ul className="iac-changes">
@@ -869,7 +898,11 @@ function PolicySection({ run }: { run: Run }) {
             <li key={r.source + r.name}>
               <Badge tone={t}>{l}</Badge> <strong>{r.name}</strong>{" "}
               <small className="iac-sub">
-                {r.source === "repository" ? "Repository" : "Administrator"}
+                {r.source === "repository"
+                  ? "Repository"
+                  : r.source === "scanner"
+                    ? "Configuration Scan"
+                    : "Administrator"}
                 {r.waivedUntil &&
                   ` · Waived until ${formatDateTime(r.waivedUntil)}`}
               </small>

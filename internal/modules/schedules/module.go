@@ -21,8 +21,11 @@ import (
 )
 
 type Schedule struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	// archived is set by the poller when the Schedule's tenant is
+	// archived: the occurrence is skipped.
+	archived bool
+	ID       string `json:"id"`
+	Name     string `json:"name"`
 	// A Schedule runs a Procedure, a Flow or an Action; the others are
 	// empty.
 	ProcedureID string `json:"procedureId"`

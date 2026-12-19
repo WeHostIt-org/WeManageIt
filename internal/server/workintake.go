@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/recovery"
+	"wemanageit/internal/modules/secanalytics"
 	"wemanageit/internal/modules/work"
 	"wemanageit/internal/platform/tenant"
 )
@@ -20,7 +22,7 @@ import (
 // change has committed. A signal goes to projects of the tenant it was
 // raised in, on Work's bounded intake queue; Work then checks that the
 // acting person may read it.
-func wireWorkIntake(db *pgxpool.Pool, w *work.Module, a *auth.Module, alertModule *alerts.Module, recoveryModule *recovery.Module) {
+func wireWorkIntake(db *pgxpool.Pool, w *work.Module, a *auth.Module, alertModule *alerts.Module, recoveryModule *recovery.Module, cases *secanalytics.Module) {
 	w.CanReadAlert = func(ctx context.Context, userID string, ref work.AlertRef) bool {
 		u, ok := a.ActiveUser(ctx, userID)
 		if !ok {
@@ -46,6 +48,22 @@ func wireWorkIntake(db *pgxpool.Pool, w *work.Module, a *auth.Module, alertModul
 			origin := tenant.With(context.WithoutCancel(ctx), alerts.Origin(ctx))
 			w.QueueIntake(func() { intakeAlert(origin, db, w, id, event) })
 			return nil
+		}
+	}
+	if cases != nil {
+		previous := cases.OnCase
+		cases.OnCase = func(ctx context.Context, c secanalytics.CaseChange) {
+			if previous != nil {
+				previous(ctx, c)
+			}
+			level := map[string]string{"critical": "critical", "high": "critical", "medium": "warning"}[c.Severity]
+			if level == "" {
+				level = "info"
+			}
+			s := work.Signal{Source: "case", Key: "case:" + c.ID, Event: c.Event, Level: level, Type: "security_case",
+				Title: fmt.Sprintf("CASE-%d %s", c.Number, c.Title), Body: c.Summary, CaseID: c.ID, Status: c.Status,
+				Link: "#Cases?case=" + strconv.FormatInt(c.Number, 10)}
+			w.QueueIntake(func() { w.Intake(ctx, s) })
 		}
 	}
 	if recoveryModule != nil {

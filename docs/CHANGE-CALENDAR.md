@@ -16,7 +16,7 @@ Every execution WeManageIt starts passes one gate, whatever started it: a person
 | Restores | Backup restores and recoveries, Proxmox and Kubernetes restores, CrowdSec restores |
 | Automation | Actions, Procedures, Flows, Pipelines, edge jobs, container exec |
 | Runbooks | Runbook steps marked as making a change, done by hand |
-| Other | Proxmox operations, CrowdSec plans that install or remove hub items or change its configuration, and anything new not yet classified |
+| Other | Proxmox operations, CrowdSec plans that install or remove hub items or change its configuration, routes plugins make for Docs public sites (`docs.site.route`, [Route Through](DOCS-WORKSPACE.md#route-through)), and anything new not yet classified |
 
 Freeze windows and rules on **Updates** therefore also hold CrowdSec hub upgrades (the **Update Hub** request and plans that only upgrade hub items); CrowdSec plans that install or remove items are **Other**.
 
@@ -75,7 +75,7 @@ Starting a Runbook run is refused only by blocking freezes. A step done by hand 
 The calendar has **Month**, **Week**, **Day** and **Agenda** views, filtered by class, and shows:
 
 - past changes from the ledger, with who made them and whether they were allowed, warned, approved, overridden, blocked, deferred or skipped, linked to their execution or Runbook run;
-- planned changes: Schedules, package and remediation runs waiting for a window, waiting GitOps automations, open Runbook runs and [Work](WORK.md#releases) versions due for release (administrators only), each with what a freeze will do to it;
+- planned changes: Schedules, package and remediation runs waiting for a window, waiting GitOps automations, open Runbook runs, [Work](WORK.md#releases) versions due for release and open Work [change requests](WORK.md#problems-and-changes) with a date (both for administrators only), each with what a freeze will do to it;
 - freeze occurrences, and the maintenance and allow windows of package updates, Proxmox updates, vulnerability remediation, GitOps automation and planned maintenance;
 - change requests and overrides.
 

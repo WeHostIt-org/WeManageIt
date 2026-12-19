@@ -87,6 +87,9 @@ type ParamSpec struct {
 	DependsOn   []string `json:"dependsOn,omitempty"`
 	Advanced    bool     `json:"advanced,omitempty"`
 	Placeholder string   `json:"placeholder,omitempty"`
+	// Locked keeps the parameter at its Default: shown, never changed
+	// (Require Recent Sign-In on nodes that change infrastructure).
+	Locked bool `json:"locked,omitempty"`
 }
 
 // show is ShowWhen for one value list.
@@ -788,6 +791,7 @@ func (approvalNode) Spec() NodeSpec {
 			{Name: "groups", Label: "Groups who may respond", Type: "list"},
 			{Name: "requireAuth", Label: "Only signed-in members", Type: "boolean"},
 			{Name: "disallowSelf", Label: "Not whoever started the run", Type: "boolean"},
+			stepUpSpec,
 		}}
 }
 func (approvalNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }

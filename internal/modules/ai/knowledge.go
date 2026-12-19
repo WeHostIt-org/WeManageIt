@@ -251,8 +251,22 @@ func (m *Module) knowledgeItems(ctx context.Context) ([]knowledgeItem, error) {
  WHERE tenant_id=$1 ORDER BY number DESC LIMIT 5000`); err != nil {
 		return nil, fmt.Errorf("incidents: %w", err)
 	}
+	if m.RecoveryDocs != nil {
+		docs, err := m.RecoveryDocs(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("recovery plans: %w", err)
+		}
+		for _, d := range docs {
+			out = append(out, knowledgeItem{source: "recovery", ref: d[0], title: d[1], body: d[2]})
+		}
+	}
 	return out, nil
 }
+
+// schemaV13 lets the Knowledge store hold recovery plans (WMI-1492).
+const schemaV13 = `ALTER TABLE ai_knowledge DROP CONSTRAINT IF EXISTS ai_knowledge_source_check;
+ALTER TABLE ai_knowledge ADD CONSTRAINT ai_knowledge_source_check CHECK(source IN ('docs','runbook','incident','recovery'));
+INSERT INTO module_migrations VALUES('ai',13);`
 
 // KnowledgeState is the store's indexing status.
 type KnowledgeState struct {
@@ -430,6 +444,8 @@ func knowledgePath(source, ref string) string {
 		return "/api/docs/pages/" + esc(ref)
 	case "runbook":
 		return "/api/runbooks/" + esc(ref)
+	case "recovery":
+		return "/api/recovery/plans/" + esc(ref)
 	}
 	return "/api/incidents/" + esc(ref)
 }
@@ -540,7 +556,7 @@ func (m *Module) knowledgeSearchHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var sources []string
 	for _, s := range strings.Split(r.URL.Query().Get("sources"), ",") {
-		if s == "docs" || s == "runbook" || s == "incident" {
+		if s == "docs" || s == "runbook" || s == "incident" || s == "recovery" {
 			sources = append(sources, s)
 		}
 	}

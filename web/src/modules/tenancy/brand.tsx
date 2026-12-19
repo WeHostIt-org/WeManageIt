@@ -18,12 +18,13 @@ import {
   Globe,
   ImageUp,
   RefreshCw,
+  ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { confirmAction } from "../../components/ConfirmDialog";
-import { Empty, ErrorBox, Field } from "../../components/ui";
+import { Empty, ErrorBox, Field, StateIcon } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import { formatDateTime } from "../../lib/datetime";
 import { accentProblem, minAccentContrast, worstContrast } from "./contrast";
@@ -116,7 +117,7 @@ function AccentField({
     <div className="tenancy-accent">
       <Field
         label={label}
-        hint={`#rrggbb, or empty for Graphite's own. Needs ${minAccentContrast}:1 on every ${theme} background.`}
+        hint={`The colour of links: #rrggbb, or empty for Graphite's own. Needs ${minAccentContrast}:1 on every ${theme} background.`}
         keepHint
         error={problem || undefined}
       >
@@ -482,6 +483,28 @@ export function DomainsPanel({
       await load();
     }
   }
+  async function approve(d: TenantDomain) {
+    if (
+      !(await confirmAction({
+        title: `Approve “${d.domain}”?`,
+        body: `${d.needsApproval} Once approved and verified, sign-in there opens this tenant. Check that the name is not meant to pass for your own address or another organisation's.`,
+        confirmLabel: "Approve Domain",
+      }))
+    )
+      return;
+    setBusy(d.id);
+    setNotice("");
+    try {
+      await api<TenantDomain>(`${base}/domains/${d.id}/approve`, "POST");
+      setError("");
+      setNotice(`${d.domain} is approved.`);
+      await load();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy("");
+    }
+  }
   async function remove(d: TenantDomain) {
     if (
       !(await confirmAction({
@@ -514,6 +537,11 @@ export function DomainsPanel({
         {platform
           ? "The tenant's own sign-in addresses. Route each verified domain to Core in your reverse proxy, with TLS, passing the Host header unchanged. Withhold the Domains section to stop the tenant connecting any."
           : "Your own address for these pages, such as panel.example.com. Add it, publish the TXT record shown, then verify. Your provider routes it to WeManageIt with TLS; ask them before you point the domain itself here."}
+      </p>
+      <p className="help-text">
+        {platform
+          ? "Only the tenant's members sign in there: platform staff and support access are refused, people in several tenants need a second factor, and nobody changes their password or second factors there. The TXT record is checked every day; a domain whose record has been missing for 7 days is disconnected. Internationalised names and names that look like your own address wait for your approval."
+          : "Only your tenant's members sign in there. People who are also in other tenants need a second factor, and passwords and second factors are changed at the main address. Keep the TXT record: it is checked every day, and a domain whose record has been missing for 7 days is disconnected."}
       </p>
       <ErrorBox error={error} />
       {notice && (
@@ -558,6 +586,28 @@ export function DomainsPanel({
                   {domainLabel[d.status]}
                 </Status>
               </div>
+              {d.needsApproval && !d.approvedAt && d.status !== "removed" && (
+                <div className="tenancy-banner state-surface state-warn">
+                  <StateIcon state="warn" />{" "}
+                  {platform
+                    ? `Waits for your approval. ${d.needsApproval}`
+                    : `Waits for your provider's approval. ${d.needsApproval}`}
+                </div>
+              )}
+              {d.status === "verified" && d.failingSince && (
+                <div className="tenancy-banner state-surface state-bad">
+                  <StateIcon state="bad" /> The daily check has failed since{" "}
+                  {formatDateTime(d.failingSince)}: {d.checkError} Put the
+                  record back, or the domain is disconnected 7 days after the
+                  first failure.
+                </div>
+              )}
+              {d.status === "verified" && d.failingSince && (
+                <>
+                  <CopyValue label="Record name" value={d.recordName} />
+                  <CopyValue label="Record value" value={d.recordValue} />
+                </>
+              )}
               {d.status === "pending" && (
                 <>
                   <p className="help-text">
@@ -580,6 +630,11 @@ export function DomainsPanel({
                 {d.verifiedAt
                   ? ". Verified " + formatDateTime(d.verifiedAt)
                   : ""}
+                {d.approvedAt
+                  ? ". Approved " +
+                    formatDateTime(d.approvedAt) +
+                    (d.approvedBy ? " by " + d.approvedBy : "")
+                  : ""}
                 {d.removedAt
                   ? ". Removed " +
                     formatDateTime(d.removedAt) +
@@ -589,6 +644,16 @@ export function DomainsPanel({
               </p>
               {!readOnly && d.status !== "removed" && (
                 <div className="tenancy-actions">
+                  {platform && d.needsApproval && !d.approvedAt && (
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={!!busy}
+                      onClick={() => void approve(d)}
+                    >
+                      <ShieldCheck size={16} aria-hidden="true" /> Approve
+                    </button>
+                  )}
                   {!platform && d.status === "pending" && (
                     <button
                       type="button"

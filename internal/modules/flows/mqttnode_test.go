@@ -3,6 +3,7 @@ package flows
 import (
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -122,18 +123,34 @@ func TestMQTTTLS(t *testing.T) {
 
 func TestMQTTTrigger(t *testing.T) {
 	srv, f := mqttBroker(t, nil)
+	// A broker that takes the session over before it has read the last
+	// connection's acknowledgement sends that message again, marked as a
+	// duplicate: QoS 1 is at least once, so such a copy is skipped.
+	seen := map[string]bool{}
+	fresh := func(tl *testListener) map[string]any {
+		t.Helper()
+		for {
+			it := tl.next()
+			k := fmt.Sprint(it["topic"], " ", it["payload"])
+			if it["duplicate"] == true && seen[k] {
+				continue
+			}
+			seen[k] = true
+			return it
+		}
+	}
 	params := map[string]any{"topics": []any{"sensors/+/temp", "alerts/#"}, "qos": "1"}
 	tl := startListener(t, f, "trigger.mqtt", params)
 	tl.ready()
 	if err := srv.Publish("sensors/k1/temp", []byte(`{"c":21.5}`), false, 1); err != nil {
 		t.Fatal(err)
 	}
-	it := tl.next()
+	it := fresh(tl)
 	if it["topic"] != "sensors/k1/temp" || it["payload"].(map[string]any)["c"] != 21.5 || it["retained"] != false {
 		t.Fatalf("a message: %v", it)
 	}
 	srv.Publish("alerts/disk/full", []byte("90%"), false, 1)
-	if it := tl.next(); it["topic"] != "alerts/disk/full" || it["payload"] != "90%" {
+	if it := fresh(tl); it["topic"] != "alerts/disk/full" || it["payload"] != "90%" {
 		t.Fatalf("a second filter: %v", it)
 	}
 	srv.Publish("other", []byte("x"), false, 1)
@@ -145,7 +162,7 @@ func TestMQTTTrigger(t *testing.T) {
 	// while the trigger is away arrives when it is back.
 	srv.Publish("alerts/away", []byte("queued"), false, 1)
 	tl = startListener(t, f, "trigger.mqtt", params)
-	if it := tl.next(); it["topic"] != "alerts/away" {
+	if it := fresh(tl); it["topic"] != "alerts/away" {
 		t.Fatalf("after reconnecting: %v", it)
 	}
 	tl.stop()
@@ -158,7 +175,7 @@ func TestMQTTTrigger(t *testing.T) {
 		t.Fatalf("ended with %v", err)
 	}
 	tl = startListener(t, f, "trigger.mqtt", params)
-	if it := tl.next(); it["topic"] != "alerts/retry" || it["payload"] != "again" {
+	if it := fresh(tl); it["topic"] != "alerts/retry" || it["payload"] != "again" {
 		t.Fatalf("again: %v", it)
 	}
 	tl.stop()
@@ -167,7 +184,7 @@ func TestMQTTTrigger(t *testing.T) {
 	tl.ready()
 	srv.Publish("sensors/k2/temp", []byte("old"), false, 1)
 	srv.Publish("alerts/new", []byte("new"), false, 1)
-	if it := tl.next(); it["topic"] != "alerts/new" {
+	if it := fresh(tl); it["topic"] != "alerts/new" {
 		t.Fatalf("after an edit: %v", it)
 	}
 	tl.none(200 * time.Millisecond)

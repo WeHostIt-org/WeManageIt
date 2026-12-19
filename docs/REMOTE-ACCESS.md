@@ -132,14 +132,25 @@ A connection to a host needs the Server's agent to allow jumps:
 
 The agent never reaches the server itself (loopback, its interface addresses and its Docker gateways), link-local and cloud metadata addresses or multicast through a jump, and it checks every address a host name resolves to. Core refuses the same addresses when a connection is saved: `localhost`, loopback, link-local, metadata and multicast addresses, IPv4-compatible and IPv4-translated IPv6 forms, and anything that is not a plain host name or IP address. Names, logins and tags may not hold control characters, and logins must be plain Unix user names, so nothing typed into the catalogue can become a command, an option or part of a URL.
 
+## Wake On LAN
+
+A connection to a host behind a Server can wake that host when it is asleep or off:
+
+- An administrator enters the host's **Wake-On-LAN MAC Address** in the connection (six pairs of hex digits, such as `00:11:22:aa:bb:cc`). Only a host's own address is accepted: multicast, broadcast and all-zero addresses are refused, and a connection to the Server itself takes none.
+- **Wake Host** in the connection's menu (or `wmi remote wake <connection>`) asks the Server's agent to send a magic packet for that address. It needs what opening the connection needs at that moment: Connect access or an approved access request, the policies' hours and a recent sign-in where a policy asks for one. A connection you cannot see is not found.
+- The agent needs **Jump Connections** (`-jump`), like any connection to a host behind it. It sends the packet to UDP port 9 on the broadcast address of each private IPv4 network it is on, and to `255.255.255.255`; Core cannot name any other address, so the packet never leaves the Server's own networks. The host must be on one of those networks, with Wake-on-LAN turned on in its firmware and network card.
+- One Wake per connection every 30 seconds, and at most 10 a minute through one server's agent over all its connections. Each Wake is audited as `remote.connection.wake` with the networks the packet went to.
+- The packet is sent without an answer: open the connection once the host has had time to start.
+
 ## Sessions
 
 **Remote Access → Remote Sessions** lists sessions: every launched connection, and other terminals while recording covers them. Administrators see all of them; everyone else sees their own and the sessions of connections they hold **Watch** access to. **Live** and **Ended** filter the list.
 
 - **Watch** opens a live session read only: you see the recent output and what happens next, and nothing you type reaches the host. Administrators and people with Watch access can watch. Each watch is recorded in the audit trail, and it ends when your Watch access goes. When the session's owner lets you type, the button reads **Join And Type** (see [Typing together](#typing-together)).
+- **Watching a desktop** (RDP and VNC) joins the running desktop at the graphical gateway as a read-only viewer: guacd sends the whole screen first, then what changes, and its read-only setting ignores the watcher's keyboard and mouse. Core passes nothing from the watcher's page but frame acknowledgements, and a watcher gets no clipboard, files or sound, whatever the owner may use. No Credential is sent for a watcher. A gateway that does not offer the read-only setting is not joined: the watch is refused. The watch ends with the session, and the same watch limits (4 watchers a session, 3 per person, 32 a Core) and audit apply.
 - **Teleport sessions** (administrators of the main organisation): when [Teleport](TELEPORT.md) clusters are connected, their sessions from the clusters' audit logs are listed below Core's own, with **Open In Teleport** for the recording. Teleport applies its own access, recording and limits to them; Core does not import Teleport recordings, which are in Teleport's own format.
 - Watchers see output **masked** like a recording, so they see what a replay would show and no more. Masking needs a little output after a secret to be sure of it, so the watch runs a moment behind the terminal: usually under half a second, and up to 10 seconds after a long word or a value that looks like the start of a secret, when nothing follows it.
-- Watching has its own limits, apart from people's own terminals: up to 4 watchers on a session, 3 watches at once per person and 32 on a Core. A watcher that falls behind is disconnected and can reconnect; it never slows the session.
+- Watching has its own limits, apart from people's own terminals, for terminals and desktops alike: up to 4 watchers on a session, 3 watches at once per person and 32 on a Core. A watcher that falls behind is disconnected and can reconnect; it never slows the session.
 - **End Session** (administrators, by their own role) ends a live session at once, with an optional reason that is kept with the session and in the audit trail.
 - **Replay** opens the session's recording, when there is one and you may watch it.
 
@@ -305,7 +316,7 @@ Break-glass does not pass recording, the Terminal permission, the Server's own r
 
 ## Audit
 
-Each launch writes `remote.connection.launch` with the connection, Server, protocol, host, login, the terminal it opened and its outcome. Refusals are recorded too, with the reason, including those refused before the connection is looked up, and the entry names the user the Credential logged in as. When a host cannot be reached, people who are not administrators see only that it failed; the reason is in the audit entry. The terminal itself also writes its usual `terminal.create` entry. Changes to the catalogue write `remote.connection.create`, `remote.connection.update`, `remote.connection.delete`, `remote.folder.*`, `remote.access.grant` and `remote.access.revoke`.
+Each launch writes `remote.connection.launch` with the connection, Server, protocol, host, login, the terminal it opened and its outcome. Refusals are recorded too, with the reason, including those refused before the connection is looked up, and the entry names the user the Credential logged in as. When a host cannot be reached, people who are not administrators see only that it failed; the reason is in the audit entry. The terminal itself also writes its usual `terminal.create` entry. Changes to the catalogue write `remote.connection.create`, `remote.connection.update`, `remote.connection.delete`, `remote.folder.*`, `remote.access.grant` and `remote.access.revoke`; a [Wake](#wake-on-lan) writes `remote.connection.wake`.
 
 Sessions and recordings write:
 
@@ -336,6 +347,7 @@ AI clients cannot open, change or share connections, and never open or join a se
 | Save a connection (administrators) | `POST /api/remote/connections`, `PUT /api/remote/connections/{id}` |
 | Remove a connection (administrators) | `DELETE /api/remote/connections/{id}` |
 | Favourite | `PUT` or `DELETE /api/remote/connections/{id}/favourite` |
+| Wake a connection's host | `POST /api/remote/connections/{id}/wake` |
 | Folders (administrators) | `POST /api/remote/folders`, `PUT` and `DELETE /api/remote/folders/{id}` |
 | Connect access (administrators) | `GET` and `POST /api/remote/access`, `DELETE /api/remote/access/{id}` |
 | Open a connection | `POST /api/terminals` with `connectionId`, `environmentId` and `target: "server"` |
@@ -366,12 +378,13 @@ The full contract is in [openapi.json](openapi.json).
 - Command rules see typed keys only (see [Command rules](#command-rules)).
 - Port forwards run from the CLI; the browser cannot carry them, and the desktop app does not yet.
 - Teleport recordings replay in Teleport; Core lists Teleport sessions but does not import their recordings.
-- Wake-on-LAN is not available: waking a Server needs the agent to send the packet, which it cannot yet.
+- Wake-on-LAN wakes hosts behind a Server only, not a Server itself (its agent is not running while it sleeps), and only on IPv4 networks. Sending the packet was tested against a stand-in for the network; waking a real machine has not been checked yet.
 - With several Cores, a session another Core runs is listed but cannot be watched or ended from the active Core.
-- Graphical sessions cannot be watched live yet, and only one tab shows a desktop: it cannot be shared, reattached or handed to another person.
+- Only one tab controls a desktop: it cannot be shared for typing, reattached or handed to another person; others can only watch it. Watching a desktop was tested against a stand-in for guacd; joining a real guacd read only has not been checked yet.
 - Through the relay, guacd sees the desktop's certificate under the relay's address, so **Verify** fails for most desktops: pin their certificates or trust them on first use.
 - The guacd add-on's own outbound traffic is limited by its internal network only: other processes on Core's server can reach guacd's address, and services on Core's server that listen on every address are reachable from guacd through the network's gateway. Firewall them if that matters.
-- Several monitors are not supported: a desktop is one screen.
+- Several monitors are not supported: a desktop is one screen. The gateway, guacd 1.6.0, has no setting or instruction for more than one RDP monitor, so this waits for a guacd release that has one.
+- Port forwards for web admin pages do not open in a browser tab: Core would have to serve the forwarded page under its own address, where the page's scripts could act with your WeManageIt sign-in. Use `wmi remote forward` and open the page from your own computer.
 - The browser draws the common Guacamole instructions (images, rectangles, copies and the cursor); rare drawing such as arcs and gradients is left out.
 - Each part of a long desktop recording replays from a blank screen until the desktop redraws it.
 - Terminal sessions have no clipboard or file channel, so the clipboard and file transfer rights apply to graphical sessions only.

@@ -320,6 +320,20 @@ func TestInfrastructureCode(t *testing.T) {
 	f.call(f.admin, "POST", "/api/iac/projects/"+project.ID+"/webhook/confirm", nil, 200)
 	json.Unmarshal(deliver("Push Hook", hook.Secret, push, 202), &queued)
 	wait(queued.RunIDs[0])
+	// Stage 8: an archived tenant's project takes no pushes; the answer is
+	// the one for a webhook that does not exist.
+	if _, err := f.app.Jobs.DB.Exec(f.ctx, `INSERT INTO tenants(id,slug,name,status) VALUES(91,'iac-archived','Archived','archived') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.app.Jobs.DB.Exec(f.ctx, `UPDATE iac_projects SET tenant_id=91 WHERE id=$1`, project.ID); err != nil {
+		t.Fatal(err)
+	}
+	if b := deliver("Push Hook", hook.Secret, push, 404); !bytes.Contains(b, []byte("Webhook unavailable")) {
+		t.Fatalf("an archived tenant's webhook: %s", b)
+	}
+	if _, err := f.app.Jobs.DB.Exec(f.ctx, `UPDATE iac_projects SET tenant_id=1 WHERE id=$1`, project.ID); err != nil {
+		t.Fatal(err)
+	}
 
 	// Reap: a run a restart interrupted ends failed and its container goes.
 	leftover := id(must(engine.Client().Call(f.ctx, "POST", "/containers/create?name=left", map[string]any{})))

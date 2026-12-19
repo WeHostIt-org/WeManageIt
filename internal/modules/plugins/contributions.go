@@ -28,7 +28,7 @@ type Contribution struct {
 	Plugin string `json:"plugin"`
 	Name   string `json:"name"`
 	// Kind is containerPanel, identityTab, procedureStep, syncKind,
-	// containment, alert, flowStep, event, publish or mesh.
+	// containment, alert, flowStep, event, publish, mesh or siteRoute.
 	Kind  string `json:"kind"`
 	ID    string `json:"id,omitempty"`
 	Label string `json:"label"`
@@ -141,6 +141,9 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		}
 		if c.Mesh != nil && p.Manifest.API >= 14 {
 			add("mesh", "", "Mesh peers, routes and groups", nil)
+		}
+		if c.SiteRoute != nil && p.Manifest.API >= 17 {
+			add("siteRoute", "", c.SiteRoute.Label, nil)
 		}
 		for _, a := range c.Alerts {
 			add("alert", AlertType(p.ID, a.Type), a.Label, nil)

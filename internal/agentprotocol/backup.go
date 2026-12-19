@@ -61,7 +61,28 @@ type Backup struct {
 	// machine-restore (and machine-test) actions' input.
 	ContainerRestore *BackupContainerRestore `json:",omitempty"`
 	MachineRestore   *BackupMachineRestore   `json:",omitempty"`
+	// Probes are database integrity probes a restore-test runs on the
+	// restored data, after reading it back; each answers as a check
+	// (BackupCheckRun) named ProbeCheckName.
+	Probes []BackupProbe `json:",omitempty"`
 }
+
+// BackupProbe is a built-in database integrity probe on restored data:
+// Engine is sqlite (a database file), postgres-dump (a pg_dump archive,
+// plain, custom or directory format), mysql-dump (a mysqldump or
+// mariadb-dump file, plain or gzip) or postgres-data (a PostgreSQL data
+// directory); Path is where it is in the snapshot. A probe only reads:
+// it never starts a database server and runs no command a policy chose.
+type BackupProbe struct {
+	Engine string `json:"engine"`
+	Path   string `json:"path"`
+}
+
+// ProbeEngines are the database integrity probes an agent knows.
+var ProbeEngines = []string{"sqlite", "postgres-dump", "mysql-dump", "postgres-data"}
+
+// ProbeCheckName names a probe's answer among a restore test's checks.
+func ProbeCheckName(p BackupProbe) string { return "Database probe " + p.Engine + " " + p.Path }
 
 // BackupCopy copies snapshots from another repository into the first
 // destination: all of them, or the listed IDs.

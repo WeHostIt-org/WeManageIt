@@ -46,10 +46,22 @@ func TestSchedulesFireAsTheirTenant(t *testing.T) {
 		}
 		return id
 	}
+	// The platform's tenants table, as much of it as the poller reads:
+	// tenant 9 is archived (stage 8).
+	if _, err := m.DB.Exec(ctx, `CREATE TABLE IF NOT EXISTS tenants(id bigint PRIMARY KEY,status text NOT NULL DEFAULT 'active')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO tenants(id,status) VALUES(1,'active'),(7,'active'),(9,'archived') ON CONFLICT (id) DO UPDATE SET status=excluded.status`); err != nil {
+		t.Fatal(err)
+	}
 	plain := add(t, m, h, u, p, "once", now.Add(-time.Minute))
 	checked := add(t, m, h, u, procedure(), "once", now.Add(-time.Minute))
 	platformOwned := add(t, m, h, u, procedure(), "once", now.Add(-time.Minute))
+	archived := add(t, m, h, u, procedure(), "once", now.Add(-time.Minute))
 	if _, err := m.DB.Exec(ctx, `UPDATE schedules SET tenant_id=7 WHERE id=ANY($1::uuid[])`, []string{plain, checked}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec(ctx, `UPDATE schedules SET tenant_id=9 WHERE id=$1`, archived); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.DB.Exec(ctx, `UPDATE schedules SET check_action_id=$2 WHERE id=$1`, checked, platform.ID()); err != nil {
@@ -83,6 +95,15 @@ func TestSchedulesFireAsTheirTenant(t *testing.T) {
 	}
 	if got := jobsOf(platformOwned); got[1] != 1 || len(got) != 1 {
 		t.Errorf("the platform's Schedule queued executions of tenants %v, want one of the platform", got)
+	}
+	// An archived tenant's Schedule does not fire: its occurrence is
+	// recorded as skipped and nothing is queued.
+	if got := jobsOf(archived); len(got) != 0 {
+		t.Errorf("an archived tenant's Schedule queued executions: %v", got)
+	}
+	var outcome string
+	if err := m.DB.QueryRow(ctx, `SELECT outcome FROM schedule_occurrences WHERE schedule_id=$1`, archived).Scan(&outcome); err != nil || outcome != "skipped" {
+		t.Errorf("an archived tenant's occurrence: %q %v", outcome, err)
 	}
 	mu.Lock()
 	defer mu.Unlock()

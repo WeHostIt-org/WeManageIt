@@ -310,13 +310,18 @@ func (m *Module) serveSite(w http.ResponseWriter, r *http.Request, s siteRow, ba
 		return
 	}
 	ctx := tenant.With(platform.WithoutDelegation(r.Context()), tenant.ID(s.t))
-	gated := s.Gate == "password"
+	gated := s.Gate == "password" || s.Gate == "signin"
 	if gated && !m.gateOpen(r, s) {
-		if path == "_gate" {
+		switch {
+		case s.Gate == "signin" && path == "_ticket":
+			m.ticket(w, r.WithContext(ctx), s, base)
+		case s.Gate == "signin":
+			writeSitePage(w, r, s, base, nil, "Sign In Required", m.signinPage(ctx, s, base, path), 401, "", false)
+		case path == "_gate":
 			m.gate(w, r, s, base)
-			return
+		default:
+			writeSitePage(w, r, s, base, nil, "Password Required", gateForm(base, ""), 401, "", false)
 		}
-		writeSitePage(w, r, s, base, nil, "Password Required", gateForm(base, ""), 401, "", false)
 		return
 	}
 	// The space as anyone may read it.
@@ -607,7 +612,12 @@ func (m *Module) siteFile(ctx context.Context, w http.ResponseWriter, s siteRow,
 		w.Header().Set("Content-Disposition", "inline")
 	}
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.Header().Set("Cache-Control", "no-cache")
+	// Files of a gated site stay out of shared caches, as its pages do.
+	if s.Gate == "password" || s.Gate == "signin" {
+		w.Header().Set("Cache-Control", "private, no-store")
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
 	_, _ = w.Write(data)
 }
 
@@ -767,7 +777,7 @@ func writeSitePage(w http.ResponseWriter, r *http.Request, s siteRow, base strin
 	sum := sha256.Sum256([]byte(css))
 	siteHeaders(w, "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-	gated := s.Gate == "password"
+	gated := s.Gate == "password" || s.Gate == "signin"
 	if gated {
 		w.Header().Set("Cache-Control", "private, no-store")
 	} else if w.Header().Get("Cache-Control") == "" || w.Header().Get("Cache-Control") == "no-store" {

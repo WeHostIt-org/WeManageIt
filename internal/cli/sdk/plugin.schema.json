@@ -18,7 +18,7 @@
     "keywords": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9]([a-z0-9 .&+-]*[a-z0-9+])?$" }, "description": "Other words people search the Marketplace for, such as ssl (API 9)." },
     "license": { "type": "string" },
     "homepage": { "type": "string", "format": "uri" },
-    "api": { "type": "integer", "minimum": 1, "maximum": 16, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9; connection auth path and url field private need 10; rights and the handler guards right, enabledBy, change, audit and bulk need 11; consoles need 12; contributes.workIssuePanel needs 13; contributes.publish and contributes.mesh need 14; more than 16 rights, a console's portsField, a connection field's guards, a handler's callerEmail and an approval's hide need 15; contributes.workFieldTypes, workCardBadges, workGadgets and workRequestForms need 16." },
+    "api": { "type": "integer", "minimum": 1, "maximum": 17, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9; connection auth path and url field private need 10; rights and the handler guards right, enabledBy, change, audit and bulk need 11; consoles need 12; contributes.workIssuePanel needs 13; contributes.publish and contributes.mesh need 14; more than 16 rights, a console's portsField, a connection field's guards, a handler's callerEmail and an approval's hide need 15; contributes.workFieldTypes, workCardBadges, workGadgets and workRequestForms need 16; contributes.flowTemplates, contributes.siteRoute, host backups.read, the formLogin credential type and wider tables with live search need 17." },
     "consoles": {
       "type": "array",
       "maxItems": 4,
@@ -114,7 +114,29 @@
       "required": ["type"],
       "properties": {
         "host": { "type": "string" },
-        "type": { "enum": ["bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt", "aws-sigv4", "azure-shared-key", "snowflake-jwt", "oauth2-client-credentials", "session"] },
+        "type": { "enum": ["bearer", "header", "basic", "query", "body", "token-exchange", "hmac", "jwt", "aws-sigv4", "azure-shared-key", "snowflake-jwt", "oauth2-client-credentials", "session", "form-login"] },
+        "form": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "body", "cookies"],
+          "description": "form-login (API 17): the login form WeManageIt posts, and the cookies it keeps.",
+          "properties": {
+            "url": { "type": "string", "description": "The entry's host followed by a path, such as {url}/admin." },
+            "method": { "enum": ["POST", "PUT"] },
+            "bodyType": { "enum": ["form", "json"] },
+            "body": { "type": "object", "additionalProperties": { "type": "string" } },
+            "cookies": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string" } },
+            "success": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "What counts as signed in. Without it only a 2xx answer counts.",
+              "properties": {
+                "status": { "type": "array", "maxItems": 10, "items": { "type": "integer", "minimum": 200, "maximum": 399 } },
+                "cookie": { "type": "string", "description": "One of cookies, which the answer must set to a new value." }
+              }
+            }
+          }
+        },
         "token": { "type": "string" },
         "name": { "type": "string", "description": "A header name (letters, digits and hyphens) or a query parameter name (underscores too)." },
         "value": { "type": "string" },

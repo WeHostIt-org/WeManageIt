@@ -21,6 +21,7 @@ import (
 // (workload.LabelsUntrusted) or be Core's own mark, read with the name.
 var labelReaders = map[string]string{
 	"agent/crowdsecmanage.go:crowdsecImage":                     "CrowdSec management: a tenant's container is never taken for CrowdSec (the agent refuses before reading wemanageit.crowdsec)",
+	"agent/drillsandbox.go:ours":                                "Recovery drill sandboxes: a tenant's network or container is never taken for a drill's, so a drill never removes it",
 	"agent/preview.go:previewRequest":                           "Website previews: a container with untrusted labels is never a preview (the agent refuses before reading the port)",
 	"modules/containers/values.go:readBindings":                 "Shared bindings: ignored and dropped on a tenant's container, so no shared value resolves into it on recreate",
 	"modules/iac/reap.go:reapByLabel":                           "IaC run containers left behind: a tenant's container is never removed as a run's, whatever its labels",
@@ -32,9 +33,12 @@ var labelReaders = map[string]string{
 	"agent/tenantpolicy.go:othersPorts":                         "The tenant label, Core's mark, read with the name: whose running containers hold a host port",
 	"agent/tenantpolicy.go:tenantOwns":                          "The tenant label, Core's mark, read with the name: whether an object is the tenant's",
 	"agent/tenantpolicy.go:tenantProjectOwned":                  "The tenant label, Core's mark, read with the name: whether every container of a Compose project is the tenant's",
+	"agent/tenantnet.go:tenantNetworks":                         "The tenant label, Core's mark, read with the name (workload.OwnerOf): which networks the tenant network fence covers as a tenant's (every network's subnet is fenced off from tenants whatever its labels). A platform network that claims the label is not fenced as a tenant's, which leaves the platform's own network as it was",
+	"modules/agents/tenantwork.go:TenantDisk":                   "The tenant label, Core's mark, read with the name (workload.OwnerOf): whose containers and volumes count against a tenant's disk cap",
 	"modules/agents/tenantwork.go:othersPorts":                  "The tenant label, Core's mark, read with the name: Core's port clash check",
 	"modules/agents/tenantwork.go:TenantContainers":             "The tenant label, Core's mark, read with the name (workload.OwnerOf): a tenant's own containers, filtered again after the agent's list",
 	"agent/observe_containers.go:owner":                         "The tenant label, Core's mark, read with the name (workload.OwnerOf): the owner stamped on a container's logs and metrics",
+	"tenancy/archive.go:StopArchivedWork":                       "The tenant label, Core's mark, read with the name (workload.OwnerOf): which running containers belong to an archived tenant and are stopped",
 	"tenancy/nodes.go:nodeTenants":                              "The tenant label: which tenants have containers on a server before an offer changes. The label alone counts here, which errs toward refusing a dedication or asking for confirmation, never toward allowing one",
 	"tenancy/workloads.go:ownContainers":                        "The tenant label, Core's mark, read with the name (workload.OwnerOf): which containers a tenant may start, stop, remove and count against its caps",
 	"tenancy/workloads.go:ownNetworks":                          "The tenant label, Core's mark, read with the name (workload.OwnerOf): which networks count against a tenant's eight on a server",

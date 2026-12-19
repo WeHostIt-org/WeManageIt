@@ -139,6 +139,9 @@ export type Run = Omit<RunSummary, "steps"> & {
   recordProblem?: string;
   // Drills only.
   drillTarget?: string;
+  // What a cloud drill's server cost, a decimal in drillCurrency.
+  drillCost?: string;
+  drillCurrency?: string;
   cleanup?: Cleanup;
   leftovers?: string[];
   results?: DrillResult[];

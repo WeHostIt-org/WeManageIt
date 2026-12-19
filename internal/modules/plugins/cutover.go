@@ -126,7 +126,7 @@ func (m *Module) CutoverRecords(ctx context.Context, provider string) ([]Cutover
 	if err != nil {
 		return nil, err
 	}
-	raw, err := m.runFor(ctx, p, conn, p.Manifest.Contributes.Cutover.Records, map[string]any{}, nil)
+	raw, err := m.runContribution(ctx, p, conn, p.Manifest.Contributes.Cutover.Records, "cutover", map[string]any{})
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +162,7 @@ func (m *Module) CutoverApply(ctx context.Context, provider, key string, changes
 	if err != nil {
 		return nil, err
 	}
-	raw, err := m.runFor(ctx, p, conn, p.Manifest.Contributes.Cutover.Apply, map[string]any{"key": key, "changes": changes}, nil)
+	raw, err := m.runContribution(ctx, p, conn, p.Manifest.Contributes.Cutover.Apply, "cutover", map[string]any{"key": key, "changes": changes})
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +194,7 @@ func (m *Module) CutoverMaintenance(ctx context.Context, provider, key string, o
 	for _, r := range records {
 		refs = append(refs, map[string]string{"zone": r.Zone, "id": r.ID, "name": r.Name})
 	}
-	_, err = m.runFor(ctx, p, conn, h, map[string]any{"key": key, "on": on, "records": refs}, nil)
+	_, err = m.runContribution(ctx, p, conn, h, "cutover", map[string]any{"key": key, "on": on, "records": refs})
 	return err
 }
 

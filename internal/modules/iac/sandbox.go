@@ -47,8 +47,11 @@ type containerSpec struct {
 	// Step is "" (one container: an Ansible check), "plan" (the plan
 	// file only: its JSON is never taken from where repository code ran)
 	// or "show" (a fresh container that turns the sealed plan file into
-	// JSON and the cost estimate, running no repository code).
-	Step string
+	// JSON and the cost estimate, running no repository code) or "scan"
+	// (a configuration scan by Scanner: only its findings come back, as
+	// Files["scan"]).
+	Step    string
+	Scanner string
 }
 
 // runLabel marks a run's container with the run's ID, so containers are
@@ -231,7 +234,7 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 	if err := checkNetwork(ctx, e, s.Network, out); err != nil {
 		return res, err
 	}
-	b, err := e.Call(ctx, "POST", "/containers/create?name="+url.QueryEscape("wmi-iac-"+shortID(s.RunID)+map[bool]string{true: "-show"}[s.Step == "show"]), containerConfig(s))
+	b, err := e.Call(ctx, "POST", "/containers/create?name="+url.QueryEscape("wmi-iac-"+shortID(s.RunID)+map[bool]string{true: "-show"}[s.Step == "show"]+map[bool]string{true: "-scan-" + s.Scanner}[s.Step == "scan"]), containerConfig(s))
 	if err != nil {
 		return res, fmt.Errorf("Could not create the run's container: %w", err)
 	}
@@ -333,6 +336,14 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 	}
 	if waited.StatusCode != 0 {
 		return res, exitError(waited.StatusCode)
+	}
+	if s.Step == "scan" {
+		b, err := readFile(ctx, e, &stream, c.ID, "/work/.wmi-out/scan.json", maxScanFile)
+		if err != nil {
+			return res, err
+		}
+		res.Files = map[string][]byte{"scan": b}
+		return res, nil
 	}
 	if s.Step != "show" {
 		if res.Plan, err = readFile(ctx, e, &stream, c.ID, "/work/.wmi-out/plan.bin", maxPlanFile); err != nil {

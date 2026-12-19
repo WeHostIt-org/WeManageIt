@@ -10,6 +10,11 @@
   color: var(--muted);
   margin: 0;
 }
+.work-timeline {
+  margin: var(--space-8) 0;
+  padding-left: var(--space-16);
+  overflow-wrap: anywhere;
+}
 .work-actions {
   display: flex;
   flex-wrap: wrap;

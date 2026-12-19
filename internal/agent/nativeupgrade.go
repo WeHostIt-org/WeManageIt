@@ -72,7 +72,7 @@ func (c *Client) identifyInstall() {
 	}
 	raw, err := os.ReadFile("/proc/self/cgroup")
 	if err == nil && systemdUnit(string(raw)) != "" {
-		agentprotocol.Install = "systemd"
+		agentprotocol.SetInfo(&agentprotocol.Install, "systemd")
 	}
 }
 

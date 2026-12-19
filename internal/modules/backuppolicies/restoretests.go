@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,6 +53,29 @@ type RestoreTestRun struct {
 	// Plain runs the test without the policy's variables and check hooks:
 	// a recovery drill on a target an administrator did not allow them on.
 	Plain bool `json:"plain,omitempty"`
+	// Probes are database integrity probes run on the restored data (a
+	// recovery plan's verify step); each must answer, or the test fails.
+	Probes []agentprotocol.BackupProbe `json:"probes,omitempty"`
+}
+
+// maxProbes bounds the database probes of one restore test.
+const maxProbes = 16
+
+// checkProbes validates database probes: a known engine and a clean
+// absolute path in the snapshot.
+func checkProbes(probes []agentprotocol.BackupProbe) error {
+	if len(probes) > maxProbes {
+		return fmt.Errorf("Probe up to %d databases in one restore test", maxProbes)
+	}
+	for _, p := range probes {
+		if !slices.Contains(agentprotocol.ProbeEngines, p.Engine) {
+			return errors.New("Choose a database probe: " + strings.Join(agentprotocol.ProbeEngines, ", "))
+		}
+		if !strings.HasPrefix(p.Path, "/") || path.Clean(p.Path) != p.Path || p.Path == "/" || !clean(p.Path) || len(p.Path) > 1000 {
+			return errors.New("Give the database's path in the backup as an absolute path, such as /srv/app/app.db")
+		}
+	}
+	return nil
 }
 
 // RestoreTest is a recorded restore test: passed only when the data came
@@ -100,6 +124,9 @@ func (m *Module) PrepareRestoreTest(ctx context.Context, in RestoreTestRun) (job
 		if !strings.HasPrefix(p, "/") || path.Clean(p) != p || !clean(p) {
 			return jobs.Prepared{}, errors.New("Choose paths in the snapshot as absolute paths, such as /srv/app")
 		}
+	}
+	if err := checkProbes(in.Probes); err != nil {
+		return jobs.Prepared{}, err
 	}
 	env, server, err := m.browseServer(ctx, in.EnvironmentID, host)
 	if err != nil {
@@ -177,7 +204,8 @@ func (m *Module) restoreTest(ctx context.Context, raw json.RawMessage, out io.Wr
 	}
 	// The policy's recovery checks run on the restored data, with its
 	// variables.
-	spec := agentprotocol.Backup{Name: "restore-test", Destinations: []agentprotocol.BackupDestination{dest}, Restore: &agentprotocol.BackupRestore{Snapshot: snapshot, Paths: in.Paths}}
+	spec := agentprotocol.Backup{Name: "restore-test", Destinations: []agentprotocol.BackupDestination{dest}, Restore: &agentprotocol.BackupRestore{Snapshot: snapshot, Paths: in.Paths},
+		Probes: in.Probes}
 	if policyID != nil && !in.Plain {
 		if p, env, err := m.Get(ctx, *policyID); err == nil {
 			spec.Name, spec.Env = p.Name, env
@@ -198,6 +226,7 @@ func (m *Module) restoreTest(ctx context.Context, raw json.RawMessage, out io.Wr
 	if res.Checks == nil {
 		res.Checks = []agentprotocol.BackupCheckRun{}
 	}
+	unanswered(&res, in.Probes)
 	problems, _ := json.Marshal(res.Problems)
 	checks, _ := json.Marshal(res.Checks)
 	var evidence any
@@ -220,6 +249,24 @@ func (m *Module) restoreTest(ctx context.Context, raw json.RawMessage, out io.Wr
 		return errors.New("The restore test failed: " + res.Error)
 	}
 	return nil
+}
+
+// unanswered fails a passed restore test in which a database probe gave
+// no answer: an agent too old to know probes ignores them, and a test that
+// did not probe must not count as one that did.
+func unanswered(res *agentprotocol.BackupRestoreTestResult, probes []agentprotocol.BackupProbe) {
+	for _, p := range probes {
+		name := agentprotocol.ProbeCheckName(p)
+		if slices.ContainsFunc(res.Checks, func(c agentprotocol.BackupCheckRun) bool { return c.Name == name }) {
+			continue
+		}
+		res.Checks = append(res.Checks, agentprotocol.BackupCheckRun{Name: name, Status: "failed", ExitCode: -1, Error: "The Server's agent did not run this probe; upgrade it"})
+		res.Problems = append(res.Problems, name+": the Server's agent did not run it; upgrade it")
+		res.ProblemCount++
+		if res.Status == "passed" {
+			res.Status, res.Error = "failed", name+": the Server's agent did not run it; upgrade it"
+		}
+	}
 }
 
 // restoreTestOutcome reads what the agent answered. Lost without a result

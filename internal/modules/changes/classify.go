@@ -79,6 +79,8 @@ var kinds = map[string]string{
 	"crowdsec.hub.upgrade": Updates,
 	"crowdsec.hub.":        Other,
 	"crowdsec.config.":     Other,
+	// Docs public sites: routes a plugin makes for a site's host name.
+	"docs.site.route": Other,
 	// Remediation
 	"vulnerability.remediate": Remediation,
 	"compliance.remediate":    Remediation,

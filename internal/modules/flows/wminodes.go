@@ -149,7 +149,7 @@ type procedureNode struct{}
 func (procedureNode) Spec() NodeSpec {
 	return NodeSpec{Type: "wmi.procedure", Version: 1, Title: "Run Procedure", Group: "wmi", Mode: "once", Docs: "flow-nodes/run-procedure.md",
 		Description: "Runs a Procedure and waits for it to finish; asks for an Approval on every run.",
-		Parameters: withGate(
+		Parameters: withForcedGate(
 			ParamSpec{Name: "procedure", Label: "Procedure", Type: "procedure", Required: true},
 			ParamSpec{Name: "wait", Label: "Wait until it finishes", Type: "boolean", Default: true},
 		)}
@@ -250,7 +250,7 @@ type stackNode struct{}
 func (stackNode) Spec() NodeSpec {
 	return NodeSpec{Type: "wmi.stack", Version: 1, Title: "Stack", Group: "wmi", Mode: "once", Docs: "flow-nodes/stack.md",
 		Description: "Deploys, pulls, starts, stops or takes down a Stack, or reads its status. Changes ask for an Approval on every run.",
-		Parameters: withGate(
+		Parameters: withForcedGate(
 			ParamSpec{Name: "operation", Label: "Operation", Type: "options", Options: stackOperations, Required: true, Default: "status"},
 			ParamSpec{Name: "stack", Label: "Stack", Type: "stack", Required: true},
 			ParamSpec{Name: "services", Label: "Services", Type: "list", Description: "Only these services; empty is all."},
@@ -404,7 +404,7 @@ type commandNode struct{}
 func (commandNode) Spec() NodeSpec {
 	return NodeSpec{Type: "wmi.server.command", Version: 1, Title: "Run Command on Server", Group: "wmi", Mode: "once", Docs: "flow-nodes/run-command-on-server.md",
 		Description: "Runs a one-line command on agent-managed Servers, through a terminal session; asks for an Approval on every run. One item per Server.",
-		Parameters: withGate(
+		Parameters: withForcedGate(
 			ParamSpec{Name: "servers", Label: "Servers", Type: "servers", Required: true},
 			ParamSpec{Name: "command", Label: "Command", Type: "string", Required: true},
 			ParamSpec{Name: "shell", Label: "Shell", Type: "string", Description: "Empty is the terminal settings' default."},
