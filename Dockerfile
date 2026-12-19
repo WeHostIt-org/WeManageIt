@@ -27,9 +27,9 @@ COPY docs/*.md /src/docs/
 COPY docs/flow-nodes/ /src/docs/flow-nodes/
 # tsc -b checks the unit tests too; this one shares its cases with the server.
 COPY internal/modules/flows/testdata/changed.json /src/internal/modules/flows/testdata/
-# The bundle needs about 1.5 GB; a fixed heap makes Node collect garbage
+# The bundle needs over 2 GB; a fixed heap makes Node collect garbage
 # before it grows to whatever the build host would allow.
-RUN NODE_OPTIONS=--max-old-space-size=2048 npm run build
+RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server
 # EDITION is the edition Core runs when WMI_EDITION is not set
