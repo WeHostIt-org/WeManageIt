@@ -16,7 +16,7 @@ Every execution WeManageIt starts passes one gate, whatever started it: a person
 | Restores | Backup restores and recoveries, Proxmox and Kubernetes restores, CrowdSec restores |
 | Automation | Actions, Procedures, Flows, Pipelines, edge jobs, container exec |
 | Runbooks | Runbook steps marked as making a change, done by hand |
-| Other | Proxmox operations, CrowdSec plans that install or remove hub items or change its configuration, and anything new not yet classified |
+| Other | Proxmox operations, CrowdSec plans that install or remove hub items or change its configuration, routes plugins make for Docs public sites (`docs.site.route`, [Route Through](DOCS-WORKSPACE.md#route-through)), and anything new not yet classified |
 
 Freeze windows and rules on **Updates** therefore also hold CrowdSec hub upgrades (the **Update Hub** request and plans that only upgrade hub items); CrowdSec plans that install or remove items are **Other**.
 

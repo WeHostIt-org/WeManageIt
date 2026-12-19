@@ -383,6 +383,7 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 	if strings.HasPrefix(p.Source, "upload:") {
 		_, _ = m.DB.Exec(ctx, `DELETE FROM plugin_uploads WHERE id::text=$1`, strings.TrimPrefix(p.Source, "upload:"))
 	}
+	m.syncFlowTemplates(ctx, b, p.Actor, out)
 	if b.Manifest.API >= 3 && b.Manifest.Install != "" {
 		m.afterInstall(ctx, b.Manifest, p.Actor, out)
 	}

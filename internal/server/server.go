@@ -958,6 +958,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	pluginModule.Host.Resolve = alertModule.Resolve
 	pluginModule.Host.RestorePlan = func(ctx context.Context, id string) (any, error) { return policyModule.Plan(ctx, id) }
+	pluginModule.Host.BackupState = func(ctx context.Context, servers []string) (any, error) {
+		return backuppolicies.CoverageOf(ctx, policyModule, servers)
+	}
 	pluginModule.Host.RunRestore = func(ctx context.Context, id, digest, confirm string, out io.Writer) (any, error) {
 		return policyModule.RunPlanNow(ctx, id, digest, confirm, out)
 	}
@@ -1602,6 +1605,24 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	searchModule.Legacy = resourceModule.Search
 	searchModule.RegisterTextSource(softwareModule.TextSource(a.CanReadPath))
 	searchModule.Annotate(softwareModule.Annotate, "sbom")
+	searchModule.RunPluginOn = func(ctx context.Context, plugin, connection, handler string, args map[string]any) (json.RawMessage, error) {
+		res, err := pluginModule.RunOn(ctx, plugin, connection, handler, args)
+		if err == nil && res.Error != "" {
+			err = errors.New(res.Error)
+		}
+		return res.Result, err
+	}
+	searchModule.PluginConnections = func(ctx context.Context, plugin string) []search.PluginConnection {
+		list, err := pluginModule.InstanceConnections(ctx, plugin)
+		if err != nil {
+			return nil
+		}
+		out := make([]search.PluginConnection, 0, len(list))
+		for _, c := range list {
+			out = append(out, search.PluginConnection{ID: c.ID, Name: c.Name})
+		}
+		return out
+	}
 	searchModule.RunPlugin = func(ctx context.Context, plugin, handler string, args map[string]any) (json.RawMessage, error) {
 		res, err := pluginModule.Run(ctx, plugin, handler, args)
 		if err == nil && res.Error != "" {
@@ -2270,6 +2291,14 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// API 4 plugins: their events start plugin triggers, and Flows run
 	// their steps.
 	triggerModule.PluginEvent = pluginModule.CheckEvent
+	pluginModule.Host.FlowTemplates = func(ctx context.Context, plugin, name, actor string, files map[string][]byte) []string {
+		list := make([]flows.PluginTemplate, 0, len(files))
+		for id, raw := range files {
+			list = append(list, flows.PluginTemplate{ID: id, File: raw})
+		}
+		return flowModule.SyncPluginTemplates(ctx, plugin, name, actor, list)
+	}
+	pluginModule.Host.DropFlowTemplates = flowModule.ArchivePluginTemplates
 	pluginModule.Host.Fire = func(ctx context.Context, e plugins.FiredEvent) (int, error) {
 		raw, _ := json.Marshal(e)
 		payload := map[string]any{}
@@ -2452,6 +2481,23 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		uptimeModule.HostTaken = docsModule.HostVerified
 		fileshareModule.HostTaken = docsModule.HostVerified
 	}
+	// Route Through (WMI-2308): plugins that contribute siteRoute (API 17)
+	// route a site's proved host name to WeManageIt; Docs names none.
+	docsModule.Routers = func(ctx context.Context) ([]docs.SiteRouter, error) {
+		list, err := pluginModule.SiteRouters(ctx)
+		out := make([]docs.SiteRouter, 0, len(list))
+		for _, r := range list {
+			out = append(out, docs.SiteRouter{ID: r.ID, Name: r.Name, Label: r.Label})
+		}
+		return out, err
+	}
+	docsModule.RouteApply = func(ctx context.Context, router, key, host, target string) (string, string, error) {
+		made, err := pluginModule.SiteRouteApply(ctx, router, key, host, target)
+		return made.ID, made.Note, err
+	}
+	docsModule.RouteRemove = pluginModule.SiteRouteRemove
+	docsModule.DefaultTarget = actionModule.PublicURL
+	docsModule.StepUp = a.Recent
 	fileshareModule.SetHostname = func(host string) {
 		names := []certificates.Name{}
 		if host != "" {
@@ -2611,6 +2657,20 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 				out = append(out, crowdsec.ExternalRepository{ID: r.ID, Name: r.Name, Provider: r.Provider, Bucket: r.Bucket})
 			}
 			return out, err
+		}
+	}
+	if has("changes") {
+		// Background route changes for Docs public sites wait during a
+		// freeze of automatic changes (docs.site.route).
+		docsModule.RouteGate = func(ctx context.Context, u platform.User, kind, label string) error {
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Actor: u, Origin: "automation"})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
 		}
 	}
 	crowdsecModule.NeverBan, crowdsecModule.SaveNeverBan = fail2banModule.NeverBan, fail2banModule.SaveNeverBan

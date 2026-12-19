@@ -234,7 +234,7 @@ func (m *Module) poll(ctx context.Context, running *sync.Map, p *Installed, conn
 		// API 6 (item 50): a poll returning more: true runs again at once
 		// with its new cursor, up to 10 times per tick.
 		for round := 0; round < 10; round++ {
-			res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, Log: &logs}), p.ID, s.Poll, args)
+			res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, Log: &logs, Background: "poll"}), p.ID, s.Poll, args)
 			var out sourceResult
 			switch {
 			case err != nil:

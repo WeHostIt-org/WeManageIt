@@ -547,6 +547,19 @@ type Module struct {
 	// (comments, mentions, watched pages and the owners' digest). Nil
 	// sends none.
 	Inbox func(ctx context.Context, tx pgx.Tx, userID, title, body, link string) error
+	// Routers lists the plugin connections that can route a site's own
+	// host name; RouteApply and RouteRemove run them (siteroute.go).
+	// DefaultTarget is Core's public address, offered as the target. Nil
+	// turns Route Through off.
+	Routers       func(ctx context.Context) ([]SiteRouter, error)
+	RouteApply    func(ctx context.Context, router, key, host, target string) (id, note string, err error)
+	RouteRemove   func(ctx context.Context, router, key, host, id string) error
+	DefaultTarget func(ctx context.Context) string
+	// RouteGate asks the Change Calendar whether a background route change
+	// may happen now (nil: no calendar); StepUp requires a recent sign-in
+	// (Forget Route), answering the request when not.
+	RouteGate func(ctx context.Context, actor platform.User, kind, label string) error
+	StepUp    func(w http.ResponseWriter, r *http.Request) bool
 }
 
 // New prepares the module's tables.
@@ -709,6 +722,12 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	// Docs schema 10 and 11 (the sign-in gate, WMI-2307) come here when
+	// that work is combined; see siteroute.go. Then schema 12, routes for
+	// sites' own host names (siteroute.go, WMI-2308).
+	if err = migrateRoutes(ctx, tx); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -794,6 +813,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/docs/spaces/{space}/git", m.putGitSync)
 	mux.HandleFunc("POST /api/docs/spaces/{space}/git/sync", m.syncNow)
 	mux.HandleFunc("GET /api/docs/spaces/{space}/export", m.exportSpace)
+	m.registerRoutes(mux)
 }
 
 // tenantOf is the caller's tenant, which every query names.

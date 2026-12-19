@@ -320,6 +320,9 @@ func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 	}
 	m.forgetNodes()
 	m.unregisterAssets(context.WithoutCancel(r.Context()), id, "*")
+	if m.Host.DropFlowTemplates != nil {
+		_ = m.Host.DropFlowTemplates(context.WithoutCancel(r.Context()), id, platform.CurrentUser(r).Username)
+	}
 	platform.Audit(m.DB, r, "plugin.uninstall", id, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

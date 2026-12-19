@@ -1519,8 +1519,13 @@ export default function App() {
   // openPlugin opens an installed plugin's page: in inArea, else in the
   // current area when its sidebar lists the plugin, else in the plugin's
   // own area (pluginOpensIn).
-  function openPlugin(id: string, tab = "", inArea?: WorkspaceArea) {
-    guarded(() => openPluginNow(id, tab, inArea));
+  function openPlugin(
+    id: string,
+    tab = "",
+    inArea?: WorkspaceArea,
+    connection?: string,
+  ) {
+    guarded(() => openPluginNow(id, tab, inArea, connection));
   }
   // placedArea is the area a plugin's page shows in after hash navigation:
   // the one its history entry keeps, else as pluginOpensIn says.
@@ -1535,7 +1540,12 @@ export default function App() {
       available,
     );
   }
-  function openPluginNow(id: string, tab: string, inArea?: WorkspaceArea) {
+  function openPluginNow(
+    id: string,
+    tab: string,
+    inArea?: WorkspaceArea,
+    connection?: string,
+  ) {
     setWiki(null);
     setDetail(null);
     setPage("Plugin");
@@ -1547,8 +1557,10 @@ export default function App() {
         placing.current.available,
       );
     setArea(shown);
-    setPluginRoute({ id, tab });
-    const hash = pluginHash(id, tab);
+    setPluginRoute({ id, tab, ...(connection ? { connection } : {}) });
+    const hash =
+      pluginHash(id, tab) +
+      (connection ? "?connection=" + encodeURIComponent(connection) : "");
     if (location.hash !== hash)
       history.pushState({ pluginArea: shown }, "", hash);
     else history.replaceState({ pluginArea: shown }, "", hash);
@@ -1722,7 +1734,12 @@ export default function App() {
     }
     // A plugin's own types (plugin:<id>:<type>) open its page at a tab.
     if (h.type.startsWith("plugin:"))
-      return openPlugin(nav.plugin || h.type.split(":")[1], nav.tab ?? "");
+      return openPlugin(
+        nav.plugin || h.type.split(":")[1],
+        nav.tab ?? "",
+        undefined,
+        nav.connection,
+      );
     if (itemPages[h.type]) {
       if (nav.workspaceId) setWorkspaceId(nav.workspaceId);
       if (h.type === "action") setOpenAction(h.id);
@@ -3277,6 +3294,7 @@ export default function App() {
                     id={pluginRoute.id}
                     tab={pluginRoute.tab}
                     detail={pluginRoute.detail}
+                    connection={pluginRoute.connection}
                     area={area}
                     onTab={(tab) => {
                       history.replaceState(

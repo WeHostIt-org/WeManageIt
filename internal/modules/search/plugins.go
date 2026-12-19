@@ -289,9 +289,17 @@ func (m *Module) PluginRemove(ctx context.Context, plugin, typ string, ids []str
 // types use it.
 type PluginRun func(ctx context.Context, plugin, handler string, args map[string]any) (json.RawMessage, error)
 
+// PluginConnection is one of a plugin's instance connections, for live
+// types searched per connection (plugin API 17).
+type PluginConnection struct{ ID, Name string }
+
+// maxLiveConnections bounds the connections a live type is searched on.
+const maxLiveConnections = 10
+
 // liveHits asks live plugin types for palette hits, 300 ms at most, for
 // administrators (live results cannot be checked against the index). A
-// type that keeps timing out rests for five minutes.
+// type that keeps timing out rests for five minutes; a type searched per
+// connection rests on that connection only (restKey).
 func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 	// Plugins' live types answer from the plugin, which knows no tenant.
 	if s.InTenant() {
@@ -303,7 +311,7 @@ func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 	m.plugins.mu.Lock()
 	var list []pluginType
 	for _, pt := range m.plugins.live {
-		if until, ok := m.resting[pluginTypeName(pt.plugin, pt.def.Type)]; !ok || time.Now().After(until) {
+		if pt.def.PerConnection || m.awake(restKey(pt, "")) {
 			list = append(list, pt)
 		}
 	}
@@ -313,17 +321,54 @@ func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 	defer cancel()
+	// A type searched per connection (plugin API 17) runs once on each of
+	// its plugin's instance connections, up to maxLiveConnections.
+	type target struct {
+		pt   pluginType
+		conn PluginConnection
+	}
+	var targets []target
+	for _, pt := range list {
+		if !pt.def.PerConnection {
+			targets = append(targets, target{pt: pt})
+			continue
+		}
+		if m.PluginConnections == nil || m.RunPluginOn == nil {
+			continue
+		}
+		n := 0
+		for _, c := range m.PluginConnections(ctx, pt.plugin) {
+			if n >= maxLiveConnections {
+				break
+			}
+			m.plugins.mu.Lock()
+			ok := m.awake(restKey(pt, c.ID))
+			m.plugins.mu.Unlock()
+			if ok {
+				targets = append(targets, target{pt, c})
+				n++
+			}
+		}
+	}
 	var mu sync.Mutex
 	var out []Group
 	var wg sync.WaitGroup
-	for _, pt := range list {
+	for _, tg := range targets {
+		pt := tg.pt
 		wg.Go(func() {
-			res, err := m.RunPlugin(ctx, pt.plugin, pt.def.Handler, map[string]any{"query": raw, "limit": perGroup})
+			args := map[string]any{"query": raw, "limit": perGroup}
+			var res json.RawMessage
+			var err error
+			if tg.conn.ID != "" {
+				res, err = m.RunPluginOn(ctx, pt.plugin, tg.conn.ID, pt.def.Handler, args)
+			} else {
+				res, err = m.RunPlugin(ctx, pt.plugin, pt.def.Handler, args)
+			}
 			full := pluginTypeName(pt.plugin, pt.def.Type)
 			if err != nil {
 				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 					m.plugins.mu.Lock()
-					m.resting[full] = time.Now().Add(5 * time.Minute)
+					m.resting[restKey(pt, tg.conn.ID)] = time.Now().Add(5 * time.Minute)
 					m.plugins.mu.Unlock()
 				}
 				return
@@ -336,13 +381,17 @@ func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 				}
 				docs = wrapped.Results
 			}
-			g := Group{Type: full, Label: pt.name + ": " + pt.def.Label + " (live)", Icon: pt.def.Icon, Hits: []Hit{}}
+			label := pt.name + ": " + pt.def.Label + " (live)"
+			if tg.conn.ID != "" {
+				label = pt.name + " (" + tg.conn.Name + "): " + pt.def.Label + " (live)"
+			}
+			g := Group{Type: full, Label: label, Icon: pt.def.Icon, Hits: []Hit{}}
 			for i, d := range docs {
 				if i >= perGroup || d.ID == "" || d.Name == "" {
 					break
 				}
 				g.Hits = append(g.Hits, Hit{Type: full, ID: d.ID, Name: truncate(d.Name, 200), body: d.Body, Context: []Ref{}, Source: "plugin:" + pt.plugin,
-					Nav: Navigation{Plugin: pt.plugin, Tab: strings.ReplaceAll(pt.def.Link, "{id}", d.ID)}})
+					Nav: Navigation{Plugin: pt.plugin, Tab: strings.ReplaceAll(pt.def.Link, "{id}", d.ID), Connection: tg.conn.ID}})
 			}
 			if len(g.Hits) > 0 {
 				mu.Lock()
@@ -353,4 +402,19 @@ func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 	}
 	wg.Wait()
 	return out
+}
+
+// restKey names what rests after timing out: a live type, or a live type
+// on one connection.
+func restKey(pt pluginType, connection string) string {
+	if connection == "" {
+		return pluginTypeName(pt.plugin, pt.def.Type)
+	}
+	return pluginTypeName(pt.plugin, pt.def.Type) + "\x00" + connection
+}
+
+// awake reports whether key is not resting; m.plugins.mu is held.
+func (m *Module) awake(key string) bool {
+	until, ok := m.resting[key]
+	return !ok || time.Now().After(until)
 }

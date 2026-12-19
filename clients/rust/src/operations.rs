@@ -16614,6 +16614,37 @@ impl Client {
         self.call("PUT", &crate::path("/api/docs/pages/{id}/watch", &[("id", id)]), &[], None).await
     }
 
+    /// Read how a public site's host name is routed.
+    ///
+    /// Administrators who are also the space's administrators. via is the plugin connection (plugin API 17 siteRoute) chosen to route the site's own host name, target where it sends readers, routers the instance connections that can; state none, applying, made, failed or waiting (a change freeze), with host, note and error of the last try.
+    ///
+    /// `GET /api/docs/spaces/{space}/site/route` · requires any role.
+    pub async fn read_how_public_site_s_host_name_is_routed(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/site/route", &[("space", space)]), query, None).await
+    }
+
+    /// Choose how a public site's host name is routed.
+    ///
+    /// Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path whose host is a name or an IP address and not the site's own host name, empty for Core's public address. The background work makes the route once the host name is verified, for an online site of a Public space, changes it when the target changes, and takes it away when that stops or the choice changes; each change asks the Change Calendar (kind docs.site.route) and is audited as docs.site.route.apply or docs.site.route.remove. Audited.
+    ///
+    /// `PUT /api/docs/spaces/{space}/site/route` · requires any role.
+    ///
+    /// Body schema: `DocsSiteRouteInput` in the OpenAPI contract.
+    pub async fn choose_how_public_site_s_host_name_is_routed<B: Serialize + ?Sized>(&self, space: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/spaces/{space}/site/route", &[("space", space)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Forget a public site's route.
+    ///
+    /// Administrators who are also the space's administrators, with a recent sign-in; 409 when version is not the one read. Core stops keeping the route it made or attempted and clears the choice; what the plugin made may still exist at the provider, which notice says. Audited as docs.site.route.forget.
+    ///
+    /// `POST /api/docs/spaces/{space}/site/route/forget` · requires any role.
+    ///
+    /// Body schema: `DocsSiteRouteForget` in the OpenAPI contract.
+    pub async fn forget_public_site_s_route<B: Serialize + ?Sized>(&self, space: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/spaces/{space}/site/route/forget", &[("space", space)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Stop watching a page.
     ///
     /// Always allowed for one's own watch. Audited.

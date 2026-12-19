@@ -128,6 +128,8 @@ export type View = {
   requires?: string;
   // API 12: the declared console a console section shows.
   console?: string;
+  // API 17: a table with rows from every connection of the plugin.
+  connections?: "all";
 };
 
 // Tab is one tab of a plugin's page; requires names a capability (API 5).
@@ -299,6 +301,10 @@ export type Contributes = {
       }[]
     | null;
   exposure?: { source: string } | null;
+  /** API 12: DNS or route cutover for recovery plans. */
+  cutover?: { label: string } | null;
+  /** API 17: routes for Docs public sites' own host names. */
+  siteRoute?: { label: string; apply: string; remove: string } | null;
   containment?: {
     label: string;
     fields: Field[] | null;
@@ -355,6 +361,14 @@ export function contributionLabels(m: Manifest) {
     out.push(`Vulnerabilities › mitigation “${c.containment.label}”`);
   for (const a of c.alerts ?? []) out.push(`Alerts › ${a.label}`);
   for (const s of c.flowSteps ?? []) out.push(`Flows › step “${s.label}”`);
+  if (c.cutover)
+    out.push(
+      `Recovery › DNS or route cutover “${c.cutover.label}” (records an administrator chooses in a plan)`,
+    );
+  if (c.siteRoute)
+    out.push(
+      `Docs › public sites (${c.siteRoute.label}): makes and removes the route for a site's verified host name, when an administrator chooses this connection`,
+    );
   return out;
 }
 
@@ -388,6 +402,8 @@ export type NamedConnection = {
   testedAt: string | null;
   testOk: boolean | null;
   testError: string;
+  // workspace owns the connection; absent for an instance connection.
+  workspace?: string;
 };
 
 // Contribution is a place an installed plugin adds to outside its page.

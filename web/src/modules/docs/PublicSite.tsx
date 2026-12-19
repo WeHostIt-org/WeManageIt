@@ -7,6 +7,7 @@ import { Button } from "../../components/Button";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago } from "../../components/workspace";
 import type { Space } from "./model";
+import { SiteRoutePanel } from "./SiteRoute";
 
 export type PublicSite = {
   configured: boolean;
@@ -284,6 +285,13 @@ export function PublicSiteDialog({
             )}
             <Button onClick={() => verify()}>Verify Host Name</Button>
           </div>
+        )}
+        {site.configured && site.hostname && (
+          <SiteRoutePanel
+            base={base}
+            hostVerified={site.hostState === "verified"}
+            hostname={site.hostname}
+          />
         )}
       </fieldset>
       <fieldset className="docs-restricted">

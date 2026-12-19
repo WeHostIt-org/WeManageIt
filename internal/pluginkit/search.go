@@ -29,6 +29,10 @@ type SearchType struct {
 	// Mode is "indexed" (the default) or "live".
 	Mode    string `json:"mode,omitempty"`
 	Handler string `json:"handler,omitempty"`
+	// PerConnection runs a live type's handler on each instance connection
+	// of a plugin with several connections, naming the connection in each
+	// hit and its link (API 17).
+	PerConnection bool `json:"perConnection,omitempty"`
 }
 
 // SearchField is a field the query language accepts for the type.

@@ -12,6 +12,8 @@ export type Navigation = {
   workspaceId?: string;
   plugin?: string;
   tab?: string;
+  // connection is the plugin connection a live hit came from (API 17).
+  connection?: string;
   link?: string;
 };
 // A span is [start, end) in UTF-16 code units, as JavaScript strings count.

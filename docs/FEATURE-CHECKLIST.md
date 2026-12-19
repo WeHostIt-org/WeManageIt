@@ -13,8 +13,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 438 | 19 |
 | Automation | 274 | 70 |
-| Git, GitOps and integrations | 188 | 51 |
-| Backup & recovery | 135 | 8 |
+| Git, GitOps and integrations | 192 | 51 |
+| Backup & recovery | 136 | 7 |
 | Security & access | 246 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 193 | 59 |
+| Platform | 194 | 58 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1617** | **313** |
+| **Total** | **1623** | **311** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1215,6 +1215,10 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2903 — Plugin operations in Flows ask for one Approval per guarded node, answered by anyone who may approve the Flow's Approvals without needing the plugin's right, never by whoever started the run.
 - [x] WMI-2904 — A guarded plugin action may ask for the calling person's own email address, with consent at install, so a test email goes only to them.
 - [x] WMI-2905 — A plugin action's approval can hide chosen inputs, such as a typed email, from the approver while still binding the exact input.
+- [x] WMI-2910 — Plugins may ship Flow templates (plugin API 17): they join the default workspace's template library archived and marked as from a plugin, are archived again when an update changes them and when the plugin is uninstalled, and nothing runs until someone makes a Flow of one.
+- [x] WMI-2911 — Plugins may read backup coverage of servers (which hosts, volumes and containers are protected, with last copy and restore test) with consent at install, for administrators and background work, never for a workspace's connection.
+- [x] WMI-2912 — A form-login credential type: Core signs in with a login form, keeps only the named session cookies sealed, sends them to the connection's host and signs in again when they expire or are refused.
+- [x] WMI-2913 — Plugin tables can show rows from every connection with a Connection column, actions and details running on each row's connection, and live search runs on each connection with links that open the right one.
 
 #### Pterodactyl plugin
 
@@ -2530,7 +2534,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Recovery: RO5**
 
-- [ ] WMI-1488 — DNS and route cutover steps through the Cloudflare and Pangolin plugins with pre-checks, TTL guidance and rollback, plus a maintenance page step.
+- [x] WMI-1488 — DNS and route cutover steps through the Cloudflare and Pangolin plugins with pre-checks, TTL guidance and rollback, plus a maintenance page step.
 
 **Recovery: RO6**
 
@@ -2848,7 +2852,7 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2305 — Requests limited per client, conditional requests, and rendered pages cached by revision and rendered again after any publish, unpublish or rights change.
 - [x] WMI-2306 — Files only from published pages and only when the malware scanner found them clean; pages in the trash, pages with a deny and spaces no longer public are never served.
 - [ ] WMI-2307 — Single sign-on gate for a public site.
-- [ ] WMI-2308 — Reverse proxy route made automatically for a site's own host name.
+- [x] WMI-2308 — Reverse proxy route made automatically for a site's own host name.
 - [x] WMI-2309 — A site's host name is served only once verified, for an online site of a Public space; a claim blocks no other site until verified and expires after a week; tenant domains, status pages, File Sharing and website previews keep their names and never take a verified one; verified names are checked again daily.
 - [x] WMI-2310 — Site search reads only the text readers see; addresses and navigation use only published pages' address parts as published; only files the published revision shows are served; search results are never indexed.
 **Docs: DW6**

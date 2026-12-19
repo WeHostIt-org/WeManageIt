@@ -38,6 +38,8 @@ export type FlowTemplate = {
   description: string;
   category: string;
   builtIn: boolean;
+  // plugin is the plugin that shipped it (plugin API 17).
+  plugin?: string;
   fill?: string[];
   graph: Graph;
   needs: TemplateNeed[];
@@ -301,6 +303,7 @@ export function TemplateGallery({
                 </span>
                 <span className="tpl-badges">
                   {t.category && <Badge>{t.category}</Badge>}
+                  {t.plugin && <Badge>From Plugin</Badge>}
                   {t.archivedAt && <Badge tone="warn">Archived</Badge>}
                   {t.needs.map((n) => (
                     <Badge
@@ -334,6 +337,12 @@ export function TemplateGallery({
               </div>
               <h3>{current.name}</h3>
               <p className="muted small">{current.description}</p>
+              {current.plugin && current.archivedAt && (
+                <p className="help-text">
+                  A plugin shipped this template. It stays archived until a
+                  developer of this workspace restores it.
+                </p>
+              )}
               <dl className="tpl-facts">
                 <dt>Nodes</dt>
                 <dd>

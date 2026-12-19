@@ -144,7 +144,7 @@ Integrations always lists every installed plugin. A plugin can also appear in on
 - **Charts** (API 4) draw a line chart over time or a bar chart per category, with **Show data** for the numbers.
 - **Row details** (API 4): in a table whose first column is a link, choosing a row opens it in a dialog, such as a client with its services and invoices, or a ticket with its thread and a reply form. Replying or another action there refreshes the dialog.
 - **Downloads** (API 4): an action can hand over a file, such as an invoice PDF or a ticket's attachment.
-- **Events** (API 4): a tab lists where the plugin's events come from, each webhook's address and secret, and the latest events with what WeManageIt did about them (see [Events](#events)).
+- **Events** (API 4): a tab lists where the plugin's events come from, each webhook's address and secret, and the latest events with their **Outcome**, what WeManageIt did about them (see [Events](#events)). On a phone each source and event is a card.
 
 Every call to a handler that changes things is recorded in Activity as `plugin.call` with its outcome, and so is every file a handler hands over. Saving a connection, installing, uninstalling and catalog changes are recorded too.
 
@@ -440,7 +440,7 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | Field | |
 | --- | --- |
 | `connection.multiple` | Several named connections, such as one per organization. The page gets a connection picker; handlers get the chosen one as `ctx.connection` and `ctx.connectionId`; schedules, start-up handlers and hooks run per connection. |
-| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only); API 6 adds `search`, `logs` and `metrics`. |
+| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only); API 6 adds `search`, `logs` and `metrics`; API 17 adds `backups.read`. |
 | `schedules` | `[{ "handler", "every" }]`: run a read or job handler every 1 minute to 24 hours, per connection. One instance claims each run. |
 | `startup` | A handler run when Core starts, per connection, such as one marking interrupted work. |
 | `install` | A handler run after each install or update, before there is a connection, as part of the install's Execution. Its `{ "message" }` is logged; a failure is reported and the plugin stays installed. |
@@ -1296,7 +1296,7 @@ A guarded action may also need more than its own right when its input decides wh
 - **`apply`**, a write handler, gets `{ "key", "changes": [{ "zone", "id", "type", "name", "from", "to", "ttl" }] }` and changes exactly those records, each only while it still holds `from` (a `ttl` of 0 keeps the record's own). It answers `{ "results": [{ "zone", "id", "ok", "content", "ttl", "error" }] }`; Core matches each result to its change by zone and ID, and a change without a matching result counts as refused. `key` is the same when Core sends the same changes again for the same step attempt, and differs for other changes, a later attempt or a revert, so a plugin can answer each once.
 - **`maintenance`**, an optional write handler, gets `{ "key", "on", "records": [{ "zone", "id", "name" }] }` and shows a maintenance page in front of those records, or takes it away.
 
-Core calls them only for records a published plan names, only in live runs (never in drills), only after the run's Approval and only for a run an administrator started. Core checks each record before asking for a change and saves its old value, so a revert puts it back in one step. A plugin should still refuse a change whose `from` no longer matches: Core's check and the change are separate calls.
+Only Core runs them, for Recovery: the plugin's page, nodes, Flows, hooks, MCP and the call route cannot (`only WeManageIt runs it`). Core calls them only for records a published plan names, only in live runs (never in drills), only after the run's Approval and only for a run an administrator started. Core checks each record before asking for a change and saves its old value, so a revert puts it back in one step. A plugin should still refuse a change whose `from` no longer matches: Core's check and the change are separate calls.
 ## Work issue panels (API 13)
 
 A plugin for API 13 may add a panel to [Work](WORK.md) issues:
@@ -1367,6 +1367,76 @@ Up to 10 field types, gadgets and request forms each; ids are lowercase letters,
 Installing or updating to a version that adds a Work place lists it for consent, one key each: `work-field-type:<id>`, `work-card-badges`, `work-gadget:<id>` and `work-request-form:<id>`. Consent lets the plugin offer it; an administrator still grants each in Work Settings.
 
 Other Work extension points from the plan are reached through existing plugin features: workflow actions and service desk automation run [Flows](FLOWS.md), whose steps and nodes plugins add (API 4 and 7).
+
+## Flow templates, backup state, form login and wider tables (API 17)
+
+API 17 adds what game panels and similar services needed from Core. Everything earlier APIs give stays as it was.
+
+### Flow templates a plugin ships
+
+`contributes.flowTemplates` lists up to 16 templates, each an `id` (lowercase letters, digits and dashes) and a `file` in the bundle: a `.json` file up to 256 KB in the form the Builder copies nodes in (`{"kind": "wemanageit/flow-nodes", "name", "description", "fill", "nodes", "edges"}`).
+
+```json
+{
+  "api": 17,
+  "contributes": {
+    "flowTemplates": [{ "id": "safe-update", "file": "templates/safe-update.json" }]
+  }
+}
+```
+
+Installing or updating the plugin adds them to the default workspace's template library **archived**, marked **From Plugin** ([Flows Builder](FLOWS-BUILDER.md#start-from-a-template-or-an-import)): none is offered until a developer of that workspace restores it. An update that changes a template's name, description or graph replaces it and archives it again; a template the new version no longer ships is archived. Uninstalling archives them all. Nothing is deleted, the library keeps no credentials from a template file, and nothing runs until someone makes a Flow of a template, saves it and turns it on. A file that is not a valid template is skipped and named in the install log. Each template is listed for consent (`flow-template:<id>`).
+
+### A node's error output
+
+A node handler's input also has `onError`, the node's **On Error** setting. When it is `errorOutput`, the handler should throw for a failed item, as it does with **Stop**: WeManageIt then sends the items down the node's error output, so a Flow can roll back (`continueOnFail` is still true for older handlers).
+
+### Backup state a plugin reads
+
+Host `backups.read` lets a plugin read backup coverage with `ctx.backups.state(servers?)`: for each server (every server when none is named, at most 200), its host, Docker volumes and containers, each with its status (`protected`, `unverified`, `stale`, `unprotected` or `stateless`), a reason code, the policies that cover it and when it was last copied and last passed a restore test, judged as the [backup coverage report](BACKUP-POLICIES.md#coverage) does by default (copied within 48 hours, restore-tested within 30 days). It never gives what a copy holds, a repository's address or credentials, or keys.
+
+- It runs for an administrator calling the plugin, or for background work Core runs with nobody calling (a poll, a schedule, a queued job) on an instance connection. A workspace's connection, a person who is not an administrator, a hook, a Work request form, an event webhook, a login, and a console or contribution run are refused.
+- Plugins get a trimmed answer: per resource its kind, name, status, policies, last copy, last passed restore test and a reason code (`no-policy`, `never-copied`, `copy-stale`, `not-restore-tested`, `no-data` or `mount-not-covered`; empty when protected). Mount points, images, uncovered paths and agent errors are left out; a server whose containers could not be listed has `error: "inventory-unavailable"`. Only the servers named are read, and an answer is kept for five minutes.
+- A game panel plugin can show, beside each game server, whether the server's data is backed up, without its own copy of the backup schedule.
+
+### Form login
+
+A Core-held credential (`connection.auth`) of type `form-login` signs in with a login form, for services whose administration pages use a session cookie, such as Vaultwarden's admin page:
+
+```json
+"auth": [{ "host": "{url}", "type": "form-login", "ttl": "20m",
+  "form": { "url": "{url}/admin", "body": { "token": "{adminToken}" }, "cookies": ["VW_ADMIN"] } }]
+```
+
+- `form.url` is the entry's host followed by a path. `method` is `POST` (the default) or `PUT`; `bodyType` is `form` (the default) or `json`. `body` has 1 to 10 fields, templates over the connection's fields, and names at least one secret field. Fields it names are held by Core, as other Core-held credentials are: handlers never see them.
+- `cookies` names the 1 to 10 cookies that make up the session. Core keeps only those, and signing in failed unless the service set at least one that has not already expired. Core never follows the login's redirect.
+- By default only a 2xx answer counts as signed in. A service that answers a good sign-in with a redirect needs `success`: `"status": [302]` lists the statuses that count, and `"cookie": "VW_ADMIN"` (one of `cookies`) must be set by the answer with a value other than the one it had before; for that, Core reads the form's address first and sends the cookies it got back with the form.
+- Core signs in once at a time per connection and entry. When the service refuses a session Core has only just made, Core does not sign in again for 5 minutes, then 10, doubling to 6 hours, and requests fail with "Signing in failed" meanwhile, so a wrong setting does not send the password over and over. A request that works again ends the pause. Each Core keeps its own pause.
+- The login form goes to its host with that host's certificate pin, when the plugin's egress pins it.
+- Core keeps the session sealed until the shorter of `ttl` (1m to 24h, 1h by default) and the cookie's own lifetime, adds the cookies to every request to that host (over the scheme and port typed, as every Core-held credential), and signs in again after a 401. A failed sign-in names the HTTP status only, never the service's answer.
+- Like `session`, it covers the whole host and takes no `path`.
+
+### Tables across connections and live search per connection
+
+For a plugin with several connections (`connection.multiple`):
+
+- A table section with `"connections": "all"` shows rows from every instance connection that is set up (the first 10; the table says when there are more), with a **Connection** column after the first. Row actions and the row's detail run on the row's own connection; toolbar actions on the connection chosen at the top. A connection that cannot be read is named above the table and its rows are missing. Such a table is not paged by its source.
+- A live search type with `"perConnection": true` runs its handler on each instance connection (up to 10) for administrators' searches. A connection whose search keeps timing out rests for five minutes on its own; the others are still searched. Each connection's hits show as their own group, named `Plugin (Connection): Type (live)`, and open the plugin's page on that connection (`#plugin/<id>/<tab>?connection=<connection>`).
+
+### Routes for Docs public sites
+
+`contributes.siteRoute` lets the plugin make the reverse proxy route or DNS record that sends a Docs public site's own host name to WeManageIt ([Route Through](DOCS-WORKSPACE.md#route-through)). Core names no provider: each instance connection of a plugin that contributes it is offered under **Route Through**.
+
+```json
+"contributes": { "siteRoute": { "label": "Proxied DNS record", "apply": "siteRouteApply", "remove": "siteRouteRemove" } }
+```
+
+- **`label`** (1 to 40 characters) names what the plugin makes, beside the connection's name.
+- **`apply`**, a write handler, gets `{ "key", "host", "target" }`: `key` is stable for the site and host name (`docs-site:<space>:<host>`), `host` the verified host name in lowercase, `target` the `http` or `https` address with no path to send readers to. It makes the route, or changes the one it made for the same `key`, and answers `{ "id", "note" }`: `id` (1 to 200 characters) is what `remove` gets back, `note` (up to 300 characters, optional) is shown to the administrator.
+- **`remove`**, a write handler, gets `{ "key", "host", "id" }` and takes away what `apply` made. `id` is empty after an `apply` that failed, possibly part-way: the plugin then finds what it made by `key`, and answers without error when it made nothing. A route that is already gone is not an error.
+- A plugin should refuse to take over or remove a route it did not make, and say so: Core shows the error and tries again after 15 minutes.
+
+Only Core runs them: the plugin's page, nodes, Flows and the call route cannot (`only WeManageIt runs it`), so they may not need step-up or approval. Core calls them only on instance connections, never a workspace's own, only for a site whose space is Public and online and whose host name is verified, and only when an instance administrator who administers the space chose the connection. Core removes the old route before it makes a new one, records the host name and connection before each `apply`, gives each call 30 seconds, asks the Change Calendar first (kind `docs.site.route`) and audits each call. The plugin is listed for consent with `site-route`.
 
 ## API
 | Route | Does |
