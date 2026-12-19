@@ -186,10 +186,10 @@ Each run reads as you, so only sections you may read (and nothing once your acco
 
 ## Knowledge Store
 
-The Knowledge store indexes Docs pages, published Runbooks and incidents into passages that helpers (and semantic Docs search, `GET /api/ai/knowledge/search?sources=docs`) can find by meaning. It is off until an administrator turns on **Index Docs, Runbooks and incidents in the Knowledge store** in **AI Policy**, then chooses **Index Again** on **Artificial Intelligence → Knowledge** (administrators) to build it; that page shows the status, the embedder and how many passages each source holds.
+The Knowledge store indexes Docs pages, published Runbooks, incidents and published [recovery plans](RECOVERY.md#recovery-in-the-knowledge-store) into passages that helpers (and semantic Docs search, `GET /api/ai/knowledge/search?sources=docs`) can find by meaning. It is off until an administrator turns on **Index Docs, Runbooks and incidents in the Knowledge store** in **AI Policy**, then chooses **Index Again** on **Artificial Intelligence → Knowledge** (administrators) to build it; that page shows the status, the embedder and how many passages each source holds.
 
 - Embeddings are local by default: the built-in embedder hashes words into vectors inside Core, so nothing leaves it. An administrator may choose an Ollama or OpenAI-compatible provider on their own network instead; providers outside it are not offered.
-- Retrieval is permission-aware: each passage found is opened again as you, and left out if you may not open its Docs page, Runbook or incident.
+- Retrieval is permission-aware: each passage found is opened again as you, and left out if you may not open its Docs page, Runbook, incident or recovery plan.
 - Each passage is checked against its item as it is now: a passage of a page edited, moved or deleted since it was indexed, or of a space made restricted since, is not used. The store follows these changes by itself every five minutes.
 - Each passage is decided at its item's page by the rules (Docs pages need **Read Users and Personal Data** at the Spaces page, which no preset grants, Runbooks **Read Configuration**, incidents **Read State**), and masked for secrets, for every provider.
 - Passages from restricted Docs spaces never go to a cloud model.

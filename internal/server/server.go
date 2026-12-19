@@ -3213,6 +3213,20 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
 	wireRecoveryReports(recoveryModule, complianceModule, actionModule.PublicURL, has)
+	// The AI Knowledge store indexes recovery plans with their last four
+	// quarters; each search opens the plan again as the person.
+	aiModule.RecoveryDocs = func(ctx context.Context) ([][3]string, error) {
+		docs, err := recoveryModule.KnowledgeDocs(ctx)
+		out := make([][3]string, len(docs))
+		for i, d := range docs {
+			out[i] = [3]string{d.Ref, d.Title, d.Body}
+		}
+		return out, err
+	}
+	aiModule.RecoveryDoc = func(ctx context.Context, ref string) ([3]string, bool) {
+		d, ok := recoveryModule.KnowledgeDoc(ctx, ref)
+		return [3]string{d.Ref, d.Title, d.Body}, ok
+	}
 	recoveryRunSources{db: db, auth: a, queue: queue, items: runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule},
 		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, has: has}.wire(recoveryModule)
 	// Cutover steps need the plugins that switch traffic; an edition without

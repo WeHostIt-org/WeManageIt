@@ -214644,7 +214644,7 @@
     },
     "/api/ai/knowledge": {
       "get": {
-        "description": "Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident).",
+        "description": "Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident, recovery).",
         "operationId": "get_api_ai_knowledge",
         "parameters": [],
         "responses": {
@@ -214766,7 +214766,7 @@
     },
     "/api/ai/knowledge/reindex": {
       "post": {
-        "description": "Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks and incidents and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.",
+        "description": "Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks, incidents and published recovery plans (with their last four quarters) and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.",
         "operationId": "post_api_ai_knowledge_reindex",
         "parameters": [
           {
@@ -214907,7 +214907,7 @@
     },
     "/api/ai/knowledge/search": {
       "get": {
-        "description": "q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.",
+        "description": "q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident, recovery). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.",
         "operationId": "get_api_ai_knowledge_search",
         "parameters": [],
         "responses": {

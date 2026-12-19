@@ -1501,6 +1501,7 @@ Lives in the plugins repository.
 **Recovery: RO6**
 
 - [x] WMI-1490 — Quarterly reports of drills, measured RTO and RPO, gaps and trend, with PDF export for auditors.
+- [x] WMI-1492 — Recovery plans and quarterly reports in the AI Knowledge store: each published plan with its steps and its last four quarters' drills and runs, opened again as the person who searches, without cutover values.
 - [x] WMI-2500 — `wmi recovery` CLI and MCP read tools for readiness, plans, runs, drill results and the quarterly report.
 - [x] WMI-2501 — A quarterly recovery report recorded as a Compliance control's evidence, and plan documentation linked to Docs workspace pages.
 - [x] WMI-2502 — Each run's record sealed in the audit trail when it ends and with each person's action.
@@ -2531,7 +2532,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Recovery: RO6**
 
 - [ ] WMI-1491 — Recovery readiness, runs and the quarterly report in the desktop app.
-- [ ] WMI-1492 — Recovery plans and quarterly reports in the AI Knowledge store.
 
 ### Security & access
 

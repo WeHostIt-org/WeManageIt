@@ -543,6 +543,14 @@ clears the mark. AI clients cannot record it. Editions without Compliance (WeRec
 From the command line, `wmi recovery report` prints the report and `wmi recovery report --format pdf --out FILE` saves
 the PDF (see [CLI](CLI.md#recovery)). AI clients read it with the `wmi_recovery_report` tool (see [MCP](MCP.md)).
 
+## Recovery in the Knowledge store
+
+With the AI [Knowledge store](AI-ASSISTANT.md#knowledge-store) on, each published plan that is not archived is indexed as one item: its name and description, its stages with each step's title and type, its documentation titles, and, for each of the last four quarters, how many drills and live runs ended and how many succeeded, with how the last one ended (the figures the [quarterly report](#quarterly-report) counts for that plan). Cutover and maintenance steps come without their records, values or variables, as everywhere AI reads plans.
+
+- A passage reaches a person only when they may read the plan (`GET /api/recovery/plans/{id}` as them) and the AI rules allow reading state at **Backup & Recovery → Recovery**.
+- A plan published again, archived or with a new run changes its item, so its old passages are not used and the store indexes it again within five minutes.
+- Search them with `sources=recovery` (`GET /api/ai/knowledge/search`); helpers that use the Knowledge store find them too.
+
 ## Rights and visibility
 
 | Right | Gives |

@@ -8380,7 +8380,7 @@ impl Client {
 
     /// Read the Knowledge store's status.
     ///
-    /// Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident).
+    /// Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident, recovery).
     ///
     /// `GET /api/ai/knowledge` · requires administrator.
     pub async fn read_knowledge_store_s_status(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -8389,7 +8389,7 @@ impl Client {
 
     /// Index the Knowledge store again.
     ///
-    /// Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks and incidents and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.
+    /// Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks, incidents and published recovery plans (with their last four quarters) and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.
     ///
     /// `POST /api/ai/knowledge/reindex` · requires administrator.
     /// Returns the queued execution; see [`Client::wait_for_job`].
@@ -8399,7 +8399,7 @@ impl Client {
 
     /// Search the Knowledge store by meaning.
     ///
-    /// q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.
+    /// q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident, recovery). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.
     ///
     /// `GET /api/ai/knowledge/search` · requires any role.
     pub async fn search_knowledge_store_by_meaning(&self, query: &[(&str, &str)]) -> Result<Value> {
