@@ -3914,15 +3914,47 @@ a.button:not(.primary) {
 fieldset {
   min-width: 0;
 }
-fieldset:not([class]) {
+:where(
+  fieldset:not([class]),
+  fieldset.ai-helper-group,
+  fieldset.runtime-host,
+  fieldset.check-list,
+  fieldset.ox-rows,
+  fieldset.stack-command
+) {
   margin: 0;
   padding: 0;
   border: 0;
 }
-fieldset:not([class]) > legend {
+:where(
+    fieldset:not([class]),
+    fieldset.ai-helper-group,
+    fieldset.runtime-host,
+    fieldset.check-list,
+    fieldset.ox-rows,
+    fieldset.stack-command
+  )
+  > :where(legend) {
   padding: 0;
   margin-bottom: var(--space-8);
   font-weight: 600;
+}
+/* A list of terms and values with no style of its own reads as the facts
+   lists do: no browser indent, the term quieter than its value. */
+:where(dl) {
+  margin: 0;
+}
+:where(dd) {
+  margin-inline-start: 0;
+}
+:where(dl:not([class]), dl.network-facts, dl.pbs-facts, dl.dg-action-args)
+  > :where(dt) {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+:where(dl:not([class]), dl.network-facts, dl.pbs-facts, dl.dg-action-args)
+  > :where(dd) {
+  margin: var(--space-2) 0 var(--space-8);
 }
 
 /* A live status line with nothing to say takes no room in a stack of
