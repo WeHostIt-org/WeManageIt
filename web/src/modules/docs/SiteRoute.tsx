@@ -15,29 +15,54 @@ export type SiteRouting = {
   via: string;
   target: string;
   defaultTarget: string;
-  state: "none" | "made" | "failed";
+  state: "none" | "applying" | "made" | "failed" | "waiting";
   host: string;
   note: string;
   error: string;
   at: string | null;
   routers: SiteRouter[];
   version: number;
+  notice?: string;
 };
 
-/** routeTargetProblem says what is wrong with a target, or "". */
-export function routeTargetProblem(target: string): string {
+const routeLabels =
+  /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+const ipv4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+
+/** routeTargetProblem says what is wrong with a target, or "", as Core
+ * checks it: empty uses Core's public address (defaultTarget), when it
+ * has one. */
+export function routeTargetProblem(
+  target: string,
+  defaultTarget = "",
+  siteHost = "",
+): string {
   const t = target.trim().replace(/\/$/, "");
-  if (!t) return "Give the address the route sends readers to.";
-  let u: URL;
-  try {
-    u = new URL(t);
-  } catch {
+  if (!t)
+    return defaultTarget
+      ? ""
+      : "Give the address the route sends readers to: WeManageIt has no public address set.";
+  const raw = t.match(/^(https?):\/\/([^/?#]*)(.*)$/i);
+  if (!raw)
     return "Give an http or https address, such as https://wmi.example.com.";
-  }
-  if ((u.protocol !== "https:" && u.protocol !== "http:") || !u.hostname)
-    return "Give an http or https address, such as https://wmi.example.com.";
-  if (u.username || u.password || u.search || u.hash || u.pathname !== "/")
+  if (raw[3] !== "")
     return "Give the address without a path, such as https://wmi.example.com.";
+  const authority = raw[2];
+  if (authority.includes("@"))
+    return "Give an http or https address, such as https://wmi.example.com.";
+  const m = authority.match(/^(\[[0-9a-fA-F:.]+\]|[^:]*)(?::(.*))?$/);
+  const host = (m?.[1] ?? "").toLowerCase();
+  const port = m?.[2];
+  if (port !== undefined) {
+    const n = Number(port);
+    if (!/^[1-9]\d{0,4}$/.test(port) || n > 65535)
+      return "The port is a number from 1 to 65535.";
+  }
+  const isIP = host.startsWith("[") || ipv4.test(host);
+  if (!isIP && (host.length > 253 || !routeLabels.test(host)))
+    return "The host is a name of letters, digits and hyphens, or an IP address.";
+  if (siteHost && host === siteHost.toLowerCase())
+    return "That is the site's own host name; give WeManageIt's address instead.";
   return "";
 }
 
@@ -45,7 +70,8 @@ export function routeTargetProblem(target: string): string {
 export function routeStatus(r: SiteRouting, hostVerified: boolean): string {
   if (!r.via) return "";
   if (r.state === "made" && r.host) return `Route made for ${r.host}.`;
-  if (r.state === "failed") return r.error;
+  if (r.state === "failed" || r.state === "waiting") return r.error;
+  if (r.state === "applying") return `Making the route for ${r.host}.`;
   if (!hostVerified)
     return "The route is made once the host name is verified and the site is online.";
   return "The route is made in the background within a minute.";
@@ -56,19 +82,22 @@ export function routeStatus(r: SiteRouting, hostVerified: boolean): string {
 export function SiteRoutePanel({
   base,
   hostVerified,
+  hostname = "",
 }: {
   base: string;
   hostVerified: boolean;
+  hostname?: string;
 }) {
   const [route, setRoute] = useState<SiteRouting | null>(null);
   const [via, setVia] = useState("");
   const [target, setTarget] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
   function take(r: SiteRouting) {
     setRoute(r);
     setVia(r.via);
-    setTarget(r.target || r.defaultTarget || window.location.origin);
+    setTarget(r.target);
   }
   useEffect(() => {
     api<SiteRouting>(`${base}/route`)
@@ -78,13 +107,16 @@ export function SiteRoutePanel({
   if (!route) return null;
   async function save() {
     if (!route) return;
-    const problem = via ? routeTargetProblem(target) : "";
+    const problem = via
+      ? routeTargetProblem(target, route.defaultTarget, hostname)
+      : "";
     if (problem) {
       setError(problem);
       return;
     }
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       take(
         await api<SiteRouting>(`${base}/route`, "PUT", {
@@ -93,6 +125,22 @@ export function SiteRoutePanel({
           version: route.version,
         }),
       );
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function forget() {
+    if (!route) return;
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api<SiteRouting>(`${base}/route/forget`, "POST", {
+        version: route.version,
+      });
+      take(r);
+      setNotice(r.notice ?? "");
     } catch (e) {
       setError(message(e));
     } finally {
@@ -127,11 +175,12 @@ export function SiteRoutePanel({
           {via && (
             <Field
               label="Send Readers To"
-              hint="This server's address as the proxy or DNS host reaches it, such as https://wmi.example.com."
+              hint="This server's address as the proxy or DNS host reaches it, such as https://wmi.example.com. Leave it empty for the server's public address."
             >
               <input
                 value={target}
                 maxLength={300}
+                placeholder={route.defaultTarget}
                 onChange={(e) => setTarget(e.target.value)}
               />
             </Field>
@@ -150,9 +199,24 @@ export function SiteRoutePanel({
           {route.state === "made" && route.note && (
             <p className="docs-muted">{route.note}</p>
           )}
-          <Button onClick={() => void save()} disabled={busy}>
-            Save Route
-          </Button>
+          {notice && <p className="help-text">{notice}</p>}
+          <div className="docs-site-route-actions">
+            <Button onClick={() => void save()} disabled={busy}>
+              Save Route
+            </Button>
+            {route.host && (
+              <Button onClick={() => void forget()} disabled={busy}>
+                Forget Route
+              </Button>
+            )}
+          </div>
+          {route.host && (
+            <p className="help-text">
+              Forget Route stops WeManageIt keeping the route for {route.host}{" "}
+              and clears the choice, for when removing it keeps failing. What
+              the plugin made may still exist; remove it there yourself.
+            </p>
+          )}
         </>
       )}
     </div>

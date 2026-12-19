@@ -101,9 +101,11 @@ func TestSiteRoute(t *testing.T) {
 	}
 	pass()
 	failApply = false
-	// Changing the choice tries again at once, through the new connection.
+	// Changing the choice tries again at once, through the new connection,
+	// after asking the first to remove what its failed attempt may have
+	// left (no id: the plugin finds it by key).
 	got = decode[SiteRouting](t, h.call(root, "PUT", base+"/route", map[string]any{"via": "dev.example.router|b", "target": "https://wmi.example.com", "version": got.Version}, 200))
-	pass("apply dev.example.router|b docs.example.com https://wmi.example.com " + key)
+	pass("remove dev.example.router|a docs.example.com ", "apply dev.example.router|b docs.example.com https://wmi.example.com "+key)
 	// Moving to another connection takes the route away from the first.
 	h.call(root, "PUT", base+"/route", map[string]any{"via": "dev.example.router|a", "target": "https://wmi.example.com", "version": got.Version}, 200)
 	pass("remove dev.example.router|b docs.example.com r-docs.example.com",

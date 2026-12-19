@@ -23465,6 +23465,14 @@ pub struct DocsSettingsJobs {
     pub unscanned: i64,
 }
 
+/// `DocsSiteRouteForget` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsSiteRouteForget {
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
 /// `DocsSiteRouteInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -23491,6 +23499,8 @@ pub struct DocsSiteRouting {
     pub host: ::std::string::String,
     #[serde(rename = "note")]
     pub note: ::std::string::String,
+    #[serde(rename = "notice")]
+    pub notice: ::std::string::String,
     #[serde(rename = "routers", skip_serializing_if = "::std::option::Option::is_none")]
     pub routers: ::std::option::Option<::std::vec::Vec<DocsSiteRoutingRoutersItem>>,
     #[serde(rename = "state")]

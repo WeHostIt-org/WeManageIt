@@ -1101,8 +1101,10 @@ a.docs-tag-link:hover {
   padding-top: var(--space-16);
   border-top: 1px solid var(--edge);
 }
-.docs-site-route > button {
-  justify-self: start;
+.docs-site-route-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
 }
 .docs-site-record {
   display: grid;

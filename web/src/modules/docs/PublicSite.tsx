@@ -290,6 +290,7 @@ export function PublicSiteDialog({
           <SiteRoutePanel
             base={base}
             hostVerified={site.hostState === "verified"}
+            hostname={site.hostname}
           />
         )}
       </fieldset>

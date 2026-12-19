@@ -555,6 +555,11 @@ type Module struct {
 	RouteApply    func(ctx context.Context, router, key, host, target string) (id, note string, err error)
 	RouteRemove   func(ctx context.Context, router, key, host, id string) error
 	DefaultTarget func(ctx context.Context) string
+	// RouteGate asks the Change Calendar whether a background route change
+	// may happen now (nil: no calendar); StepUp requires a recent sign-in
+	// (Forget Route), answering the request when not.
+	RouteGate func(ctx context.Context, actor platform.User, kind, label string) error
+	StepUp    func(w http.ResponseWriter, r *http.Request) bool
 }
 
 // New prepares the module's tables.

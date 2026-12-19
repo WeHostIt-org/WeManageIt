@@ -4,9 +4,11 @@ package pluginkit
 // contribution that names them: the source or validator of a Work place
 // (issue panels and the Work extensions), which Core runs after Work's
 // checks of who may see that place and with only the arguments Work
-// gives, the publish and mesh handlers of API 14 and the siteRoute
-// handlers of API 17 (CoreContribution), which Core runs after its own
-// checks (plugins/publish.go, plugins/siteroute.go). The generic
+// gives, the cutover handlers of API 12 (Recovery runs them for a
+// published plan's approved live run), the publish and mesh handlers of
+// API 14 and the siteRoute handlers of API 17 (CoreContribution), which
+// Core runs after its own checks (plugins/cutover.go, plugins/publish.go,
+// plugins/siteroute.go). The generic
 // handler call route refuses every one of them, so none can be reached
 // around those checks. Other Core-only handlers belong in this one list.
 //
@@ -34,6 +36,11 @@ func (m *Manifest) ContributionHandlers() map[string]bool {
 		if c.Mesh != nil {
 			add(c.Mesh.Source)
 		}
+	}
+	if m.API >= 12 && c.Cutover != nil {
+		add(c.Cutover.Records)
+		add(c.Cutover.Apply)
+		add(c.Cutover.Maintenance)
 	}
 	if m.API >= 17 && c.SiteRoute != nil {
 		add(c.SiteRoute.Apply)

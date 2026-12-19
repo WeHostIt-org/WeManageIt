@@ -530,8 +530,9 @@ export type DocsSearchResult = { pageId: string; path: string; snippet: string; 
 export type DocsServiceInput = { assetId: string; };
 export type DocsSettings = { autosaveSeconds: number; canCreateSpaces: boolean; canManage: boolean; canSetScanner: boolean; createRole: string; defaultVisibility: string; fileTypes: string[] | null; jobs: { files: number; links: number; search: number; unscanned: number; } | null; maxFileMb: number; maxImageMb: number; maxImageWidth: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; optimiseImages: boolean; scannerAddress: string; scannerInstalled: boolean; scannerMaxMb: number; scannerRequired: boolean; searchLanguage: string; svgImages: boolean; tocMinHeadings: number; unscannedDownload: string; updatedAt: string; updatedBy: string; version: number; };
 export type DocsSettingsInput = { autosaveSeconds: number; createRole: string; defaultVisibility: string; fileTypes: string[] | null; maxFileMb: number; maxImageMb: number; maxImageWidth: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; optimiseImages?: boolean; scannerAddress?: string; scannerMaxMb?: number; scannerRequired?: boolean; searchLanguage: string; svgImages?: boolean; tocMinHeadings: number; unscannedDownload?: string; version: number; };
+export type DocsSiteRouteForget = { version?: number; };
 export type DocsSiteRouteInput = { target?: string; version?: number; via?: string; };
-export type DocsSiteRouting = { at: string | null; defaultTarget: string; error: string; host: string; note: string; routers: ({ id: string; label: string; name: string; })[] | null; state: string; target: string; version: number; via: string; };
+export type DocsSiteRouting = { at: string | null; defaultTarget: string; error: string; host: string; note: string; notice: string; routers: ({ id: string; label: string; name: string; })[] | null; state: string; target: string; version: number; via: string; };
 export type DocsSpace = { access: string; createdAt: string; createdBy: string; deletedAt: string | null; deletedBy: string; description: string; homePageId: string; icon: string; id: string; key: string; name: string; ownerId: string; ownerName: string; pages: number; updatedAt: string; version: number; visibility: string; };
 export type DocsSpaceInput = { description?: string; homePageId?: string; icon?: string; key?: string; name: string; ownerId?: string; version?: number; visibility?: string; };
 export type DocsTagCount = { count: number; tag: string; };
@@ -12291,16 +12292,22 @@ export interface Operations {
   watchPage(id: string): Promise<unknown>;
   /**
    * Read how a public site's host name is routed.
-   * Administrators who are also the space's administrators. via is the plugin connection (plugin API 17 siteRoute) chosen to route the site's own host name, target where it sends readers, routers the instance connections that can; state none, made or failed, with host, note and error of the last try.
+   * Administrators who are also the space's administrators. via is the plugin connection (plugin API 17 siteRoute) chosen to route the site's own host name, target where it sends readers, routers the instance connections that can; state none, applying, made, failed or waiting (a change freeze), with host, note and error of the last try.
    * `GET /api/docs/spaces/{space}/site/route` · requires any role.
    */
   readHowPublicSiteSHostNameIsRouted(space: string, query?: Query): Promise<DocsSiteRouting>;
   /**
    * Choose how a public site's host name is routed.
-   * Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path. The background work makes the route once the host name is verified, for an online site of a Public space, and takes it away when that stops or the choice changes. Audited.
+   * Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path whose host is a name or an IP address and not the site's own host name, empty for Core's public address. The background work makes the route once the host name is verified, for an online site of a Public space, changes it when the target changes, and takes it away when that stops or the choice changes; each change asks the Change Calendar (kind docs.site.route) and is audited as docs.site.route.apply or docs.site.route.remove. Audited.
    * `PUT /api/docs/spaces/{space}/site/route` · requires any role.
    */
   chooseHowPublicSiteSHostNameIsRouted(space: string, body: DocsSiteRouteInput): Promise<DocsSiteRouting>;
+  /**
+   * Forget a public site's route.
+   * Administrators who are also the space's administrators, with a recent sign-in; 409 when version is not the one read. Core stops keeping the route it made or attempted and clears the choice; what the plugin made may still exist at the provider, which notice says. Audited as docs.site.route.forget.
+   * `POST /api/docs/spaces/{space}/site/route/forget` · requires any role.
+   */
+  forgetPublicSiteSRoute(space: string, body: DocsSiteRouteForget): Promise<DocsSiteRouting>;
   /**
    * Stop watching a page.
    * Always allowed for one's own watch. Audited.
@@ -19288,6 +19295,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   forgetComposeStack: ["DELETE","/api/stacks/{id}",["id"],false],
   forgetEnvironment: ["DELETE","/api/environments/{id}",["id"],false],
   forgetProxmoxNodeSPinnedIdentity: ["DELETE","/api/proxmox/{id}/nodes/{node}/identity",["id","node"],true],
+  forgetPublicSiteSRoute: ["POST","/api/docs/spaces/{space}/site/route/forget",["space"],true],
   forkWorkspace: ["POST","/api/workspaces/{id}/fork",["id"],true],
   generateAppSTypes: ["POST","/api/apps/types",[],true],
   generateCertificate: ["POST","/api/tls/generate",[],true],

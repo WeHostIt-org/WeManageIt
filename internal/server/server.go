@@ -2444,6 +2444,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	docsModule.RouteRemove = pluginModule.SiteRouteRemove
 	docsModule.DefaultTarget = actionModule.PublicURL
+	docsModule.StepUp = a.Recent
 	fileshareModule.SetHostname = func(host string) {
 		names := []certificates.Name{}
 		if host != "" {
@@ -2603,6 +2604,20 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 				out = append(out, crowdsec.ExternalRepository{ID: r.ID, Name: r.Name, Provider: r.Provider, Bucket: r.Bucket})
 			}
 			return out, err
+		}
+	}
+	if has("changes") {
+		// Background route changes for Docs public sites wait during a
+		// freeze of automatic changes (docs.site.route).
+		docsModule.RouteGate = func(ctx context.Context, u platform.User, kind, label string) error {
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Actor: u, Origin: "automation"})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
 		}
 	}
 	crowdsecModule.NeverBan, crowdsecModule.SaveNeverBan = fail2banModule.NeverBan, fail2banModule.SaveNeverBan

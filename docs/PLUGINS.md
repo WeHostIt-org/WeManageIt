@@ -1296,7 +1296,7 @@ A guarded action may also need more than its own right when its input decides wh
 - **`apply`**, a write handler, gets `{ "key", "changes": [{ "zone", "id", "type", "name", "from", "to", "ttl" }] }` and changes exactly those records, each only while it still holds `from` (a `ttl` of 0 keeps the record's own). It answers `{ "results": [{ "zone", "id", "ok", "content", "ttl", "error" }] }`; Core matches each result to its change by zone and ID, and a change without a matching result counts as refused. `key` is the same when Core sends the same changes again for the same step attempt, and differs for other changes, a later attempt or a revert, so a plugin can answer each once.
 - **`maintenance`**, an optional write handler, gets `{ "key", "on", "records": [{ "zone", "id", "name" }] }` and shows a maintenance page in front of those records, or takes it away.
 
-Core calls them only for records a published plan names, only in live runs (never in drills), only after the run's Approval and only for a run an administrator started. Core checks each record before asking for a change and saves its old value, so a revert puts it back in one step. A plugin should still refuse a change whose `from` no longer matches: Core's check and the change are separate calls.
+Only Core runs them, for Recovery: the plugin's page, nodes, Flows, hooks, MCP and the call route cannot (`only WeManageIt runs it`). Core calls them only for records a published plan names, only in live runs (never in drills), only after the run's Approval and only for a run an administrator started. Core checks each record before asking for a change and saves its old value, so a revert puts it back in one step. A plugin should still refuse a change whose `from` no longer matches: Core's check and the change are separate calls.
 ## Work issue panels (API 13)
 
 A plugin for API 13 may add a panel to [Work](WORK.md) issues:
@@ -1433,10 +1433,10 @@ For a plugin with several connections (`connection.multiple`):
 
 - **`label`** (1 to 40 characters) names what the plugin makes, beside the connection's name.
 - **`apply`**, a write handler, gets `{ "key", "host", "target" }`: `key` is stable for the site and host name (`docs-site:<space>:<host>`), `host` the verified host name in lowercase, `target` the `http` or `https` address with no path to send readers to. It makes the route, or changes the one it made for the same `key`, and answers `{ "id", "note" }`: `id` (1 to 200 characters) is what `remove` gets back, `note` (up to 300 characters, optional) is shown to the administrator.
-- **`remove`**, a write handler, gets `{ "key", "host", "id" }` and takes away what `apply` made. A route that is already gone is not an error.
+- **`remove`**, a write handler, gets `{ "key", "host", "id" }` and takes away what `apply` made. `id` is empty after an `apply` that failed, possibly part-way: the plugin then finds what it made by `key`, and answers without error when it made nothing. A route that is already gone is not an error.
 - A plugin should refuse to take over or remove a route it did not make, and say so: Core shows the error and tries again after 15 minutes.
 
-Only Core runs them: the plugin's page, nodes, Flows and the call route cannot (`only WeManageIt runs it`), so they may not need step-up or approval. Core calls them only on instance connections, never a workspace's own, only for a site whose space is Public and online and whose host name is verified, and only when an instance administrator who administers the space chose the connection. Core removes the old route before it makes a new one. The plugin is listed for consent with `site-route`.
+Only Core runs them: the plugin's page, nodes, Flows and the call route cannot (`only WeManageIt runs it`), so they may not need step-up or approval. Core calls them only on instance connections, never a workspace's own, only for a site whose space is Public and online and whose host name is verified, and only when an instance administrator who administers the space chose the connection. Core removes the old route before it makes a new one, records the host name and connection before each `apply`, gives each call 30 seconds, asks the Change Calendar first (kind `docs.site.route`) and audits each call. The plugin is listed for consent with `site-route`.
 
 ## API
 | Route | Does |

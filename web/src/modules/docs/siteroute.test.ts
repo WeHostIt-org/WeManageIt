@@ -26,8 +26,43 @@ test("a route target is an http or https address without a path", () => {
     "https://wmi.example.com/docs",
     "https://user@wmi.example.com",
     "https://wmi.example.com?x=1",
+    "https://wmi_x.example.com",
+    "https://wmi.example.com:0",
+    "https://wmi.example.com:65536",
+    "https://wmi.example.com:",
   ])
     assert.ok(routeTargetProblem(bad) !== "", bad);
+});
+
+test("review L3: an empty target uses the public address, and never the site's own name", () => {
+  assert.equal(routeTargetProblem("", "https://wmi.example.com"), "");
+  assert.ok(routeTargetProblem("", "") !== "");
+  assert.equal(routeTargetProblem("https://[2001:db8::1]:8443"), "");
+  assert.ok(
+    routeTargetProblem(
+      "https://Docs.example.com",
+      "https://wmi.example.com",
+      "docs.example.com",
+    ) !== "",
+  );
+});
+
+test("review L1 and L2: attempts and freezes are shown", () => {
+  assert.equal(
+    routeStatus({ ...base, state: "applying", host: "docs.example.com" }, true),
+    "Making the route for docs.example.com.",
+  );
+  assert.equal(
+    routeStatus(
+      {
+        ...base,
+        state: "waiting",
+        error: "Waiting for the Change Calendar: freeze",
+      },
+      true,
+    ),
+    "Waiting for the Change Calendar: freeze",
+  );
 });
 
 test("the route panel says what happens next", () => {

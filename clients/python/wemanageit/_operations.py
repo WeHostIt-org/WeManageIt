@@ -15913,7 +15913,7 @@ class Operations:
     def read_how_public_site_s_host_name_is_routed(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read how a public site's host name is routed.
 
-        Administrators who are also the space's administrators. via is the plugin connection (plugin API 17 siteRoute) chosen to route the site's own host name, target where it sends readers, routers the instance connections that can; state none, made or failed, with host, note and error of the last try.
+        Administrators who are also the space's administrators. via is the plugin connection (plugin API 17 siteRoute) chosen to route the site's own host name, target where it sends readers, routers the instance connections that can; state none, applying, made, failed or waiting (a change freeze), with host, note and error of the last try.
 
         ``GET /api/docs/spaces/{space}/site/route`` · requires any role.
         """
@@ -15922,12 +15922,22 @@ class Operations:
     def choose_how_public_site_s_host_name_is_routed(self, space: str, body: Any) -> Any:
         """Choose how a public site's host name is routed.
 
-        Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path. The background work makes the route once the host name is verified, for an online site of a Public space, and takes it away when that stops or the choice changes. Audited.
+        Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path whose host is a name or an IP address and not the site's own host name, empty for Core's public address. The background work makes the route once the host name is verified, for an online site of a Public space, changes it when the target changes, and takes it away when that stops or the choice changes; each change asks the Change Calendar (kind docs.site.route) and is audited as docs.site.route.apply or docs.site.route.remove. Audited.
 
         ``PUT /api/docs/spaces/{space}/site/route`` · requires any role.
         Body schema: ``DocsSiteRouteInput`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/docs/spaces/{space}/site/route", {"space": space}), None, body)
+
+    def forget_public_site_s_route(self, space: str, body: Any) -> Any:
+        """Forget a public site's route.
+
+        Administrators who are also the space's administrators, with a recent sign-in; 409 when version is not the one read. Core stops keeping the route it made or attempted and clears the choice; what the plugin made may still exist at the provider, which notice says. Audited as docs.site.route.forget.
+
+        ``POST /api/docs/spaces/{space}/site/route/forget`` · requires any role.
+        Body schema: ``DocsSiteRouteForget`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/spaces/{space}/site/route/forget", {"space": space}), None, body)
 
     def stop_watching_page(self, id: str) -> Any:
         """Stop watching a page.

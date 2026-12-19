@@ -88,7 +88,7 @@ func (m *Module) Run(ctx context.Context) {
 
 // Drain does batches until nothing is left (rescans: those due).
 func (m *Module) Drain(ctx context.Context) error {
-	for _, step := range []func(context.Context) (int, error){m.linkBatch, m.searchBatch, m.fileBatch, m.rescanBatch, m.importBatch, m.gitBatch, m.siteBatch, m.routeBatch, m.digestBatch, m.noticeBatch} {
+	for _, step := range []func(context.Context) (int, error){m.linkBatch, m.searchBatch, m.fileBatch, m.rescanBatch, m.importBatch, m.gitBatch, m.siteBatch, m.digestBatch, m.noticeBatch, m.routeBatch} {
 		for {
 			if ctx.Err() != nil {
 				return ctx.Err()

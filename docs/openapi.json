@@ -47038,6 +47038,15 @@
         ],
         "type": "object"
       },
+      "DocsSiteRouteForget": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "DocsSiteRouteInput": {
         "additionalProperties": false,
         "properties": {
@@ -47077,6 +47086,9 @@
             "type": "string"
           },
           "note": {
+            "type": "string"
+          },
+          "notice": {
             "type": "string"
           },
           "routers": {
@@ -295113,7 +295125,7 @@
     },
     "/api/docs/spaces/{space}/site/route": {
       "get": {
-        "description": "Administrators who are also the space's administrators. via is the plugin connection (plugin API 17 siteRoute) chosen to route the site's own host name, target where it sends readers, routers the instance connections that can; state none, made or failed, with host, note and error of the last try.",
+        "description": "Administrators who are also the space's administrators. via is the plugin connection (plugin API 17 siteRoute) chosen to route the site's own host name, target where it sends readers, routers the instance connections that can; state none, applying, made, failed or waiting (a change freeze), with host, note and error of the last try.",
         "operationId": "get_api_docs_spaces_space_site_route",
         "parameters": [
           {
@@ -295243,7 +295255,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path. The background work makes the route once the host name is verified, for an online site of a Public space, and takes it away when that stops or the choice changes. Audited.",
+        "description": "Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path whose host is a name or an IP address and not the site's own host name, empty for Core's public address. The background work makes the route once the host name is verified, for an online site of a Public space, changes it when the target changes, and takes it away when that stops or the choice changes; each change asks the Change Calendar (kind docs.site.route) and is audited as docs.site.route.apply or docs.site.route.remove. Audited.",
         "operationId": "put_api_docs_spaces_space_site_route",
         "parameters": [
           {
@@ -295387,6 +295399,158 @@
           }
         ],
         "summary": "Choose how a public site's host name is routed",
+        "tags": [
+          "docs"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/docs/spaces/{space}/site/route/forget": {
+      "post": {
+        "description": "Administrators who are also the space's administrators, with a recent sign-in; 409 when version is not the one read. Core stops keeping the route it made or attempted and clears the choice; what the plugin made may still exist at the provider, which notice says. Audited as docs.site.route.forget.",
+        "operationId": "post_api_docs_spaces_space_site_route_forget",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocsSiteRouteForget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocsSiteRouting"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Forget a public site's route",
         "tags": [
           "docs"
         ],
