@@ -3898,6 +3898,21 @@ input[type="file"]::file-selector-button {
   margin-top: var(--space-8);
 }
 
+/* A field label's "?" (HelpTip beside, Field) runs on after the label's
+   last word, in the flow of its line: however the label wraps, the "?"
+   stays joined to that word (the word joiner at its start) and never
+   floats to the far edge of the column. */
+.field-label-row {
+  display: block;
+}
+.field-label-row > label {
+  display: inline;
+}
+.field-label-row > .help-tip.help-tip-beside {
+  position: static;
+  display: inline;
+}
+
 /* A link drawn as a button has the type of the buttons beside it. */
 a.button:not(.primary) {
   font-weight: inherit;

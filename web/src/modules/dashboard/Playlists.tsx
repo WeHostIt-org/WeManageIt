@@ -93,7 +93,7 @@ export function Playlists({ canEdit = true }: { canEdit?: boolean }) {
         />
       )}
       {list && !list.length && !editing && (
-        <p className="help-text">No playlists yet.</p>
+        <p className="muted">No playlists yet.</p>
       )}
       <ul className="dg-playlist-list">
         {list?.map((p) => (

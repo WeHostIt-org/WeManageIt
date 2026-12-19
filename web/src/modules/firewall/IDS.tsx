@@ -965,7 +965,7 @@ function RuleSetDialog({
         <fieldset>
           <legend>Bound to These Servers</legend>
           {servers.length === 0 && (
-            <p className="help-text">No agent-managed Servers.</p>
+            <p className="muted">No agent-managed Servers.</p>
           )}
           {servers.map((s) => (
             <label className="check" key={s.id}>

@@ -812,7 +812,7 @@ function Fields({ admin }: { admin: boolean }) {
       </p>
       <ErrorBox error={error} />
       {list && list.length === 0 && (
-        <p className="help-text">No custom fields yet.</p>
+        <p className="muted">No custom fields yet.</p>
       )}
       {list && list.length > 0 && (
         <TableWrap label="Custom fields">

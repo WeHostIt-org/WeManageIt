@@ -545,7 +545,7 @@ function PolicyDialog({
               </label>
             ))}
           </div>
-          <p className="help-text">No protocol ticked allows every protocol.</p>
+          <p className="muted">No protocol ticked allows every protocol.</p>
           {check("clipboard", "Allow Clipboard")}
           {p.clipboard && num("clipboardKb", "Clipboard Limit (KB)", 1024)}
           {check("fileTransfer", "Allow File Transfer")}
