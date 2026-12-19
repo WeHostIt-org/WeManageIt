@@ -347,10 +347,26 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 		t.Fatalf("a shared intent went with one of its exposures (%+v)", e2)
 	}
 	f.decode(f.call(admin, "POST", base, map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "w3.example.com", "port": 9300, "authProvider": "sso", "groups": []string{"ops"}}, 200), &e2)
-	db.Exec(ctx, `UPDATE fw_path_intents SET note='Kept by hand',updated_by='someone' WHERE target=$1`, strings.ToLower(f.env)+"/tcp/9300")
+	// On a busy database the live call can leave the intent waiting, and
+	// Core's own loop records it a moment later: wait until it has, so
+	// that record does not overwrite the change below.
+	for deadline := time.Now().Add(time.Minute); ; {
+		var state, intent string
+		db.QueryRow(ctx, `SELECT state,intent FROM proxmox_exposures WHERE id::text=$1`, e2.ID).Scan(&state, &intent)
+		if state == "done" && intent == "recorded" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("w3.example.com stayed %s, intent %s", state, intent)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if tag, err := db.Exec(ctx, `UPDATE fw_path_intents SET note='Kept by hand',updated_by='someone' WHERE scope='service' AND target=$1`, strings.ToLower(f.env)+"/tcp/9300"); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("changing the intent by hand: %v %v", tag, err)
+	}
 	f.decode(f.call(admin, "DELETE", base+"/"+e2.ID, nil, 200), &e2)
-	if intentOf("service", strings.ToLower(f.env)+"/tcp/9300") != "private" {
-		t.Fatal("an intent someone changed was withdrawn")
+	if i := intentOf("service", strings.ToLower(f.env)+"/tcp/9300"); i != "private" {
+		t.Fatalf("an intent someone changed was withdrawn (%q, %+v)", i, e2)
 	}
 	f.decode(f.call(admin, "DELETE", base+"/"+e.ID, nil, 200), &e)
 	if e.Intent != "withdrawn" || intentOf("service", strings.ToLower(f.env)+"/tcp/9100") != "" {
