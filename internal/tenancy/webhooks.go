@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
-	"wemanageit/internal/probe"
 )
 
 // Outbound billing webhooks (stage 8, docs/BILLING-INTEGRATION.md
@@ -38,7 +38,7 @@ import (
 // tries. Each is signed like an inbound signal (X-WMI-Billing-Timestamp
 // and X-WMI-Billing-Signature, HMAC-SHA256 of "<timestamp>.<body>") under
 // a secret of its own, made by Core, shown once and kept sealed. Requests
-// go through the outbound address guard (probe.GuardedDialer): never to
+// go through the outbound address guard (netguard.GuardedDialer): never to
 // loopback, private, link-local or metadata addresses, whatever the name
 // resolves to, and never following a redirect. Bodies hold ids, statuses
 // and numbers: no names, addresses, prices or totals.
@@ -81,7 +81,7 @@ const (
 var webhookClient = &http.Client{
 	Timeout: webhookTimeout,
 	Transport: &http.Transport{
-		DialContext:           probe.GuardedDialer(false, webhookTimeout).DialContext,
+		DialContext:           netguard.GuardedDialer(false, webhookTimeout).DialContext,
 		TLSHandshakeTimeout:   webhookTimeout,
 		ResponseHeaderTimeout: webhookTimeout,
 		MaxIdleConnsPerHost:   2,
