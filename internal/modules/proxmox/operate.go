@@ -1266,6 +1266,13 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 				return err
 			}
 		}
+		if o.Action == "destroy" {
+			// Its exposures go first, so no proxy keeps routing to its
+			// address once Proxmox frees it for another guest; its Server
+			// is read before its links are forgotten.
+			note("Removing the exposures of %s before it is deleted.", name)
+			m.OrphanGuestExposures(context.WithoutCancel(ctx), integration, o.VMID, m.servers(ctx, integration)[strconv.Itoa(o.VMID)].ID, "The guest was deleted through WeManageIt")
+		}
 		upid, done, err := m.runGuestChange(ctx, c, g, o.Action, o.Target, options, note)
 		if err != nil || done {
 			return err
@@ -1279,9 +1286,6 @@ func (m *Module) runOperation(ctx context.Context, raw json.RawMessage, out io.W
 			if items, ok := options["decommission"]; ok {
 				m.removeItems(ctx, integration, items, note)
 			}
-			// Its exposures are marked now, not by the next orphan scan;
-			// its Server is read before its links are forgotten.
-			m.OrphanGuestExposures(context.WithoutCancel(ctx), integration, o.VMID, m.servers(ctx, integration)[strconv.Itoa(o.VMID)].ID, "The guest was deleted through WeManageIt")
 			m.forgetGuests(ctx, integration, o.VMID)
 		}
 		if start, _ := options["start"].(bool); start && o.Action == "create" {

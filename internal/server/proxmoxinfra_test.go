@@ -384,13 +384,19 @@ func TestProxmoxInfrastructure(t *testing.T) {
 	if j := joined(); !regexp.MustCompile(`PUT /nodes/pve1/qemu/100/firewall/rules/0 .*delete=`).MatchString(j) || !strings.Contains(j, "dport=8080") {
 		t.Fatalf("rule edit calls:\n%s", j)
 	}
+	// Stage 8 review L3: the rule change is audited with before and after.
+	var ruleAudit string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT details::text FROM audit WHERE action='proxmox.firewall.update-rule' ORDER BY id DESC LIMIT 1`).Scan(&ruleAudit)
+	if !strings.Contains(ruleAudit, `"before"`) || !strings.Contains(ruleAudit, `"after"`) || !strings.Contains(ruleAudit, "8080") {
+		t.Fatalf("rule edit audit %s", ruleAudit)
+	}
 	edit["pos"] = 9
 	f.decode(f.call(admin, "GET", base+"/firewall?scope=guest:100", nil, 200), &lvl)
 	edit["digest"] = lvl.Digest
 	f.call(admin, "POST", base+"/firewall/change", edit, 404)
 	for _, c := range []map[string]any{
 		{"op": "add-ipset", "name": "admins", "comment": "Admins"},
-		{"op": "add-ipset-entry", "name": "admins", "value": "!10.0.0.9"},
+		{"op": "add-ipset-entry", "name": "admins", "value": "!10.0.0.9", "confirm": "100"},
 		{"op": "add-alias", "name": "db", "value": "10.0.0.30"},
 		{"op": "update-alias", "name": "web", "value": "10.0.0.21", "confirm": "100"},
 	} {
@@ -402,6 +408,14 @@ func TestProxmoxInfrastructure(t *testing.T) {
 		}
 	}
 	f.decode(f.call(admin, "GET", base+"/firewall?scope=guest:100", nil, 200), &lvl)
+	// L4: an exception entry (!) takes an address out like a removal: typed.
+	f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "guest:100", "op": "add-ipset-entry", "name": "admins", "value": "!10.0.0.8", "digest": lvl.Digest}, 400)
+	// L3: the alias change is audited with its old and new address.
+	var aliasAudit string
+	f.app.Proxmox.DB.QueryRow(f.ctx, `SELECT details::text FROM audit WHERE action='proxmox.firewall.update-alias' ORDER BY id DESC LIMIT 1`).Scan(&aliasAudit)
+	if !strings.Contains(aliasAudit, `"before"`) || !strings.Contains(aliasAudit, "10.0.0.21") {
+		t.Fatalf("alias audit %s", aliasAudit)
+	}
 	f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "guest:100", "op": "update-alias", "name": "web", "value": "10.0.0.22", "digest": lvl.Digest}, 400)
 	f.call(admin, "POST", base+"/firewall/change", map[string]any{"scope": "guest:100", "op": "update-alias", "name": "nope", "value": "10.0.0.22", "digest": lvl.Digest, "confirm": "100"}, 404)
 	if j := joined(); !strings.Contains(j, "POST /nodes/pve1/qemu/100/firewall/ipset/admins") || !strings.Contains(j, "nomatch=1") || !strings.Contains(j, "PUT /nodes/pve1/qemu/100/firewall/aliases/web") {

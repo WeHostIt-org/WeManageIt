@@ -303,7 +303,9 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 // tables in its own transaction, idempotently, as on every start, and
 // background work starts only with StartLeader.
 func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool, opts Options) (*App, error) {
-	return retryDeadlock(setupAttempts, func() (*App, error) { return newWithOptions(db, vault, setupToken, webDir, secure, opts) })
+	return retryDeadlock(setupAttempts, func(undo *[]func()) (*App, error) {
+		return newWithOptions(db, vault, setupToken, webDir, secure, opts, undo)
+	})
 }
 
 // setupAttempts is how often the construction runs before a deadlock is
@@ -311,10 +313,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 const setupAttempts = 5
 
 // retryDeadlock runs build again, up to attempts times in all, while it
-// fails with a deadlock (SQLSTATE 40P01).
-func retryDeadlock[T any](attempts int, build func() (T, error)) (T, error) {
+// fails with a deadlock (SQLSTATE 40P01). What a failed attempt opened
+// and added to undo (Valkey pools and the like) is closed, newest first,
+// before the next.
+func retryDeadlock[T any](attempts int, build func(undo *[]func()) (T, error)) (T, error) {
 	for i := 1; ; i++ {
-		v, err := build()
+		var undo []func()
+		v, err := build(&undo)
+		if err != nil {
+			for k := len(undo) - 1; k >= 0; k-- {
+				undo[k]()
+			}
+		}
 		var pgErr *pgconn.PgError
 		if err == nil || i >= attempts || !errors.As(err, &pgErr) || pgErr.Code != "40P01" {
 			return v, err
@@ -324,7 +334,7 @@ func retryDeadlock[T any](attempts int, build func() (T, error)) (T, error) {
 	}
 }
 
-func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool, opts Options) (*App, error) {
+func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool, opts Options, undo *[]func()) (*App, error) {
 	// leader is the background work only the active Core runs.
 	var leader []func(ctx context.Context) error
 	// Editions: every module below is built (its migrations run) whatever
@@ -379,6 +389,20 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	perf, perfConnection, err := newPerfLayer(migrationCtx, db, vault, opts, performanceModule.Settings)
 	if err != nil {
 		return nil, err
+	}
+	if perf != nil {
+		// A construction that fails later closes the layer's pools.
+		*undo = append(*undo, func() {
+			pools := []any{perf.Data}
+			if perf.Separate {
+				pools = append(pools, perf.Cache)
+			}
+			for _, p := range pools {
+				if c, ok := p.(interface{ Close() error }); ok {
+					_ = c.Close()
+				}
+			}
+		})
 	}
 	performanceModule.Layer, performanceModule.Connection = perf, perfConnection
 	// Rate limits beyond sign-in and repeated deliveries, counted for every

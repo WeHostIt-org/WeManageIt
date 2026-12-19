@@ -115,7 +115,7 @@ The **Networks** tab is the address registry. A network has a CIDR, a gateway, D
 4. Virtual machines: write the cloud-init user-data as a snippet through the node's agent (sent base64-encoded, so nothing in it reaches the shell), which runs the bootstrap on first boot. The snippet is deleted and `cicustom` cleared once the bootstrap reports it finished. Without snippet storage or a node agent, run the bootstrap through the QEMU guest agent once the guest is up (the template needs it).
 5. Containers: run the bootstrap with `pct exec` through the node's agent.
 6. Start the guest. With the **WeManageIt agent** step in the profile, the guest enrols as a Server, and the cluster's inventory links it to the guest by itself; there is nothing to link by hand.
-7. With a **Backup Job**, add the guest's ID to that job's list of guests. A job for every guest covers it already, and a job for a pool is left alone with a warning to add the guest to the pool in Proxmox. The plan says which; a job that cannot take the guest is reported in the execution and the guest is kept. To back up its files through WeManageIt too, add the Server to a backup policy as for any Server.
+7. With a **Backup Job**, add the guest's ID to that job's list of guests (passing the Change Calendar when the creation is asked for, audited as `proxmox.backupjob.save` with the list before and after). A job for every guest covers it already, and a job for a pool is left alone with a warning to add the guest to the pool in Proxmox. The plan says which; a job that cannot take the guest is reported in the execution and the guest is kept. To back up its files through WeManageIt too, add the Server to a backup policy as for any Server.
 
 Template builds and creates on a cluster run one at a time, so two never take the same guest ID. **Recent Creations** lists each request and its execution. A lost agent task ends as outcome unknown, never as a success.
 
@@ -148,7 +148,7 @@ Each guest has an **Onboarding** tab: its profile and version, and each step's l
 
 Everything on the tab is in the API (`/api/proxmox-provisioning/…`, `POST /api/proxmox/<cluster>/provision`, `…/templates`, `…/guests/<vmid>/onboarding`, `…/adopt`), so scripts can provision too; `POST /api/proxmox/<cluster>/provision/plan` answers the plan and never creates anything. See the [API reference](API.md).
 
-- **Flows**: the [Create Proxmox Guest](flow-nodes/create-proxmox-guest.md) node plans the guest, asks for an Approval that names it, its node and address, then creates it as the person the run acts as. That Approval stands in for the recent sign-in, and the Change Calendar is asked before and when it runs. A Flow creates guests internal only: publishing one through a proxy is done from its page.
+- **Flows**: the [Create Proxmox Guest](flow-nodes/create-proxmox-guest.md) node plans the guest, asks an administrator other than whoever started the run to approve its whole plan with a recent sign-in, then creates it as the person the run acts as. That Approval stands in for the recent sign-in; Core re-plans and refuses any difference from what was approved, and the Change Calendar is asked before and when it runs. A Flow creates guests internal only: publishing one through a proxy is done from its page.
 - **MCP**: AI clients get read tools only, `wmi_proxmox_plan_guest` (the plan, creating nothing) and `wmi_proxmox_list_provisions` (recent creations), in the **Proxmox** domain. No AI tool creates a guest ([MCP](MCP.md)).
 
 ## Verification

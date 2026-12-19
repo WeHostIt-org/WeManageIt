@@ -13475,6 +13475,9 @@
           "state": {
             "type": "string"
           },
+          "stepUp": {
+            "type": "boolean"
+          },
           "title": {
             "type": "string"
           },
@@ -139638,6 +139641,9 @@
           "address": {
             "type": "string"
           },
+          "fingerprint": {
+            "type": "string"
+          },
           "gateway": {
             "type": "string"
           },
@@ -139659,6 +139665,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "nameTaken": {
+            "type": "boolean"
           },
           "node": {
             "type": "string"
@@ -139702,6 +139711,19 @@
                     }
                   },
                   "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
                 },
                 "type": "array"
               },

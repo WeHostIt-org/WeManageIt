@@ -541,9 +541,12 @@ func (m *Module) DeclareIntent(ctx context.Context, by, byID, env, proto string,
 // WithdrawIntent removes an intent another module's step declared, for a
 // service (env/proto/port) or a whole Server (port 0), when it still says
 // what that step declared: an intent someone changed since is theirs and
-// stays. It reports whether one was removed. The caller checked the
-// person's rights. Audited as firewall.paths.intent.remove, by the person.
-func (m *Module) WithdrawIntent(ctx context.Context, by, byID, env, proto string, port int, intent string) (bool, error) {
+// stays: only a row whose intent, note and updated_by are still exactly
+// what declaredBy declared with note goes. It reports whether one was
+// removed. The caller checked the person's rights, and that nothing else
+// it knows of still declares the same. Audited as
+// firewall.paths.intent.remove, by the person.
+func (m *Module) WithdrawIntent(ctx context.Context, by, byID, env, proto string, port int, intent, note, declaredBy string) (bool, error) {
 	if !intents[intent] || !uuidLike(env) {
 		return false, errors.New("Invalid intent")
 	}
@@ -555,7 +558,8 @@ func (m *Module) WithdrawIntent(ctx context.Context, by, byID, env, proto string
 		scope, target = "service", serviceTarget(strings.ToLower(env), proto, port)
 	}
 	var before Intent
-	err := m.DB.QueryRow(ctx, `DELETE FROM fw_path_intents WHERE scope=$1 AND target=$2 AND intent=$3 RETURNING scope,target,intent,note`, scope, target, intent).
+	err := m.DB.QueryRow(ctx, `DELETE FROM fw_path_intents WHERE scope=$1 AND target=$2 AND intent=$3 AND note=$4 AND updated_by=$5 RETURNING scope,target,intent,note`,
+		scope, target, intent, clip(strings.TrimSpace(note), 200), declaredBy).
 		Scan(&before.Scope, &before.Target, &before.Intent, &before.Note)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil

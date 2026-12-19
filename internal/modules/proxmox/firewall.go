@@ -697,6 +697,8 @@ func (m *Module) firewallChange(w http.ResponseWriter, r *http.Request) {
 		rulesPath = base
 	}
 	enabling := false
+	// wasThen and isNow are what an update changes, for its audit entry.
+	var wasThen, isNow any
 	switch in.Op {
 	case "options":
 		f, err := optionsForm(in.Options, s)
@@ -741,6 +743,7 @@ func (m *Module) firewallChange(w http.ResponseWriter, r *http.Request) {
 			}
 			steps = append(steps, fwStep{"PUT", rulesPath + "/" + strconv.Itoa(in.Pos), f})
 			label = fmt.Sprintf("Change firewall rule %d of %s", in.Pos, s)
+			wasThen, isNow = lvl.Rules[slices.IndexFunc(lvl.Rules, func(x FirewallRuleView) bool { return x.Pos == in.Pos })], in.Rule
 			needsRecent = true
 		}
 	case "delete-rule":
@@ -802,7 +805,10 @@ func (m *Module) firewallChange(w http.ResponseWriter, r *http.Request) {
 			if in.Op == "add-ipset-entry" {
 				form := withComment(url.Values{"cidr": {cidr}})
 				if nomatch {
+					// An exception takes an address out of every rule that
+					// names the set, like removing an entry.
 					form.Set("nomatch", "1")
+					needsRecent = true
 				}
 				steps = append(steps, fwStep{"POST", base + "/ipset/" + url.PathEscape(in.Name), form})
 			} else {
@@ -826,6 +832,8 @@ func (m *Module) firewallChange(w http.ResponseWriter, r *http.Request) {
 			// changing it is checked like a removal.
 			steps = append(steps, fwStep{"PUT", base + "/aliases/" + url.PathEscape(in.Name), withComment(url.Values{"cidr": {v}})})
 			needsRecent = true
+			wasThen = lvl.Aliases[slices.IndexFunc(lvl.Aliases, func(a FirewallAlias) bool { return a.Name == in.Name })]
+			isNow = FirewallAlias{Name: in.Name, CIDR: v, Comment: strings.TrimSpace(in.Comment)}
 		case "delete-alias":
 			steps = append(steps, fwStep{"DELETE", base + "/aliases/" + url.PathEscape(in.Name), nil})
 			needsRecent = true
@@ -943,7 +951,7 @@ func (m *Module) firewallChange(w http.ResponseWriter, r *http.Request) {
 	}
 	j, err := m.Jobs.Enqueue(platform.WithChangeChecked(ctx), u, "proxmox.firewall-change", "proxmox-firewall:"+cluster, label, job)
 	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "proxmox.firewall."+in.Op, cluster+"/"+s.String(), map[bool]string{true: "success", false: "failure"}[err == nil],
-		map[string]any{"change": job.Change, "steps": len(steps), "guarded": s.guarded()}))
+		map[string]any{"change": job.Change, "steps": len(steps), "guarded": s.guarded(), "before": wasThen, "after": isNow}))
 	jobs.Accepted(w, j, err)
 }
 

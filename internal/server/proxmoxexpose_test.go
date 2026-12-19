@@ -337,6 +337,21 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 	if e.Intent != "recorded" || intentOf("service", strings.ToLower(f.env)+"/tcp/9100") != "private" {
 		t.Fatalf("w.example.com %+v", e)
 	}
+	// Stage 8 review M3: while another live exposure declares the same
+	// service, removing one leaves the intent; and an intent someone
+	// changed since is theirs and stays.
+	var e2 proxmox.Exposure
+	f.decode(f.call(admin, "POST", base, map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "w2.example.com", "port": 9100, "authProvider": "sso", "groups": []string{"ops"}}, 200), &e2)
+	f.decode(f.call(admin, "DELETE", base+"/"+e2.ID, nil, 200), &e2)
+	if intentOf("service", strings.ToLower(f.env)+"/tcp/9100") != "private" {
+		t.Fatalf("a shared intent went with one of its exposures (%+v)", e2)
+	}
+	f.decode(f.call(admin, "POST", base, map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "w3.example.com", "port": 9300, "authProvider": "sso", "groups": []string{"ops"}}, 200), &e2)
+	db.Exec(ctx, `UPDATE fw_path_intents SET note='Kept by hand',updated_by='someone' WHERE target=$1`, strings.ToLower(f.env)+"/tcp/9300")
+	f.decode(f.call(admin, "DELETE", base+"/"+e2.ID, nil, 200), &e2)
+	if intentOf("service", strings.ToLower(f.env)+"/tcp/9300") != "private" {
+		t.Fatal("an intent someone changed was withdrawn")
+	}
 	f.decode(f.call(admin, "DELETE", base+"/"+e.ID, nil, 200), &e)
 	if e.Intent != "withdrawn" || intentOf("service", strings.ToLower(f.env)+"/tcp/9100") != "" {
 		t.Fatalf("removed but intent %q (%+v)", intentOf("service", strings.ToLower(f.env)+"/tcp/9100"), e)

@@ -2,6 +2,7 @@ package flows
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -25,8 +26,8 @@ func init() { registerNode(proxmoxGuestNode{}) }
 
 func (proxmoxGuestNode) Spec() NodeSpec {
 	return NodeSpec{Type: "wmi.proxmox.guest", Version: 1, Title: "Create Proxmox Guest", Group: "wmi", Mode: "once", Docs: "flow-nodes/create-proxmox-guest.md",
-		Description: "Creates a Proxmox virtual machine or container from a profile or template, internal only; asks for an Approval of the planned guest on every run.",
-		Parameters: withGate(
+		Description: "Creates a Proxmox virtual machine or container from a profile or template, internal only; every run asks an administrator other than whoever started it, with a recent sign-in, to approve the planned guest.",
+		Parameters: append([]ParamSpec{
 			ParamSpec{Name: "cluster", Label: "Cluster", Type: "string", Required: true, Description: "The Proxmox cluster, by name or ID."},
 			ParamSpec{Name: "kind", Label: "Kind", Type: "options", Options: []string{"qemu", "lxc"}, Required: true, Default: "qemu"},
 			ParamSpec{Name: "profile", Label: "Profile", Type: "string", Description: "A provisioning profile's ID; empty creates the guest without one."},
@@ -46,7 +47,7 @@ func (proxmoxGuestNode) Spec() NodeSpec {
 			ParamSpec{Name: "address", Label: "Static Address", Type: "string"},
 			ParamSpec{Name: "start", Label: "Start it", Type: "boolean", Default: true},
 			ParamSpec{Name: "wait", Label: "Wait until it finishes", Type: "boolean", Default: true},
-		)}
+		}, gateSpec[1])}
 }
 
 func (proxmoxGuestNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }
@@ -67,12 +68,39 @@ type proxmoxCluster struct {
 }
 
 type proxmoxPlan struct {
-	Name     string   `json:"name"`
-	Node     string   `json:"node"`
-	Address  string   `json:"address"`
-	Actions  []string `json:"actions"`
-	Missing  []string `json:"missing"`
-	Warnings []string `json:"warnings"`
+	Name        string   `json:"name"`
+	Node        string   `json:"node"`
+	Address     string   `json:"address"`
+	Actions     []string `json:"actions"`
+	Missing     []string `json:"missing"`
+	Warnings    []string `json:"warnings"`
+	NameTaken   bool     `json:"nameTaken"`
+	Summary     []string `json:"summary"`
+	Fingerprint string   `json:"fingerprint"`
+}
+
+// usable refuses a plan the node may not ask to approve.
+func (p proxmoxPlan) usable() error {
+	switch {
+	case len(p.Missing) > 0:
+		return fmt.Errorf("the guest's profile needs values the node does not give: %s", strings.Join(p.Missing, ", "))
+	case p.NameTaken:
+		return fmt.Errorf("another guest is already named %s; give the node another name", p.Name)
+	case p.Fingerprint == "":
+		return errors.New("this Core does not bind a creation to its plan; update it")
+	}
+	return nil
+}
+
+// proxmoxGuestGate is the fixed Approval of a creation, whatever the
+// node's settings: an administrator who did not start the run, signed
+// in recently.
+var proxmoxGuestGate = gateRule{Fixed: true, Roles: []string{"admin"}, StepUp: true}
+
+// proxmoxPlanLabel is what the Approval shows of one guest: its whole
+// plan, which the fingerprint the creation checks covers.
+func proxmoxPlanLabel(cluster string, p proxmoxPlan) string {
+	return fmt.Sprintf("Create Proxmox guest %s on cluster %s: %s. Actions: %s.", p.Name, cluster, strings.Join(p.Summary, "; "), strings.Join(p.Actions, "; "))
 }
 
 // proxmoxCreateInput is the create wizard's request from a node's
@@ -127,14 +155,11 @@ func (proxmoxGuestNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) 
 		if err := r.api(ctx, u, http.MethodPost, pathOf("api", "proxmox", cl.ID, "provision", "plan"), in, &plan); err != nil {
 			return nil, fmt.Errorf("planning the guest: %w", err)
 		}
-		if len(plan.Missing) > 0 {
-			return nil, fmt.Errorf("the guest's profile needs values the node does not give: %s", strings.Join(plan.Missing, ", "))
+		if err := plan.usable(); err != nil {
+			return nil, err
 		}
 		list[i] = planned{cl, in, plan}
-		label := fmt.Sprintf("Create Proxmox guest %s on %s (%s)", plan.Name, firstOf(plan.Node, str(in["node"])), cl.Name)
-		if plan.Address != "" {
-			label += ", address " + plan.Address
-		}
+		label := proxmoxPlanLabel(cl.Name, plan)
 		ops = append(ops, gateOp{Label: label, Method: http.MethodPost, Path: pathOf("api", "proxmox", cl.ID, "provision"),
 			Change: &changeCheck{Kind: "proxmox.provisioning.create", Resource: "proxmox:" + cl.ID, Label: label}})
 	}
@@ -142,7 +167,7 @@ func (proxmoxGuestNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) 
 	if len(list) > 1 {
 		what = fmt.Sprintf("Create %d Proxmox guests", len(list))
 	}
-	by, err := r.gate(ctx, c, u, what, ops)
+	by, err := r.gateWith(ctx, c, u, what, ops, proxmoxGuestGate)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +183,8 @@ func (proxmoxGuestNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) 
 			var j jobs.Job
 			// The Approval of this very guest stands in for the recent
 			// sign-in a run cannot give.
-			if err := r.api(platform.WithApprovedStep(ctx, orName(by.By, "an approver")), u, http.MethodPost, pathOf("api", "proxmox", t.cluster.ID, "provision"), body, &j); err != nil {
+			step := platform.ApprovedStepInfo{By: by.By, ByID: by.ByID, Fingerprint: t.plan.Fingerprint}
+			if err := r.api(platform.WithApprovedStep(ctx, step), u, http.MethodPost, pathOf("api", "proxmox", t.cluster.ID, "provision"), body, &j); err != nil {
 				return "", nil, err
 			}
 			r.logf("%s: queued %s [%s].", c.Node.Name, j.Label, j.ID)

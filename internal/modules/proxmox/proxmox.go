@@ -131,7 +131,7 @@ type Module struct {
 	ActiveUser func(ctx context.Context, userID string) (platform.User, bool)
 	// WithdrawIntent removes an intent an exposure declared, when it still
 	// says what it declared (Network Paths).
-	WithdrawIntent func(ctx context.Context, by, byID, env, proto string, port int, intent string) (bool, error)
+	WithdrawIntent func(ctx context.Context, by, byID, env, proto string, port int, intent, note, declaredBy string) (bool, error)
 	PublicURL      func(ctx context.Context) string
 	exposeScan     atomic.Int64
 	// recheck spaces out Check Now on the node checks, per cluster.

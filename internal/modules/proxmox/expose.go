@@ -1391,8 +1391,8 @@ func (m *Module) retireOrphan(ctx context.Context, x exposureRow, env string) {
 }
 
 // withdrawIntent withdraws the Network Paths intent an exposure recorded,
-// in the name of by, when it still says what the
-// exposure declared.
+// in the name of by, when it still says exactly what the exposure
+// declared and no other live exposure of the guest declares the same.
 func (m *Module) withdrawIntent(ctx context.Context, x exposureRow, env, by, byID string) bool {
 	if x.Intent != "recorded" || env == "" || m.WithdrawIntent == nil {
 		return false
@@ -1401,11 +1401,27 @@ func (m *Module) withdrawIntent(ctx context.Context, x exposureRow, env, by, byI
 	if x.Mode == "internal" {
 		port = 0
 	}
-	done, err := m.WithdrawIntent(ctx, by, byID, env, x.Proto, port, x.Mode)
+	if m.intentShared(ctx, x) {
+		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET intent='withdrawn' WHERE id::text=$1`, x.ID)
+		return false
+	}
+	done, err := m.WithdrawIntent(ctx, by, byID, env, x.Proto, port, x.Mode, firstNonEmpty(x.Note, "Expose step"), x.CreatedBy)
 	if err == nil {
 		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET intent='withdrawn' WHERE id::text=$1`, x.ID)
 	}
 	return done
+}
+
+// intentShared reports whether another live exposure of the same guest
+// (waiting, applying, done or unknown) declares the same intent: the same
+// mode for the whole Server when internal, else the same protocol and
+// port. Its intent stays while that one does.
+func (m *Module) intentShared(ctx context.Context, x exposureRow) bool {
+	var shared bool
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM proxmox_exposures WHERE integration_id::text=$1 AND vmid=$2 AND id::text<>$3
+ AND state IN ('waiting','applying','done','unknown') AND mode=$4 AND (mode='internal' OR (proto=$5 AND port=$6)))`,
+		x.cluster, x.VMID, x.ID, x.Mode, x.Proto, x.Port).Scan(&shared)
+	return shared
 }
 
 // exposureMode sums up a guest's exposures for its onboarding: public if

@@ -212,9 +212,9 @@ func checkGate(n *Node, problem func(string, ...any)) {
 	}
 }
 
-// approved is who approved a gated run.
+// approved is who approved a gated run (name and account).
 type approved struct {
-	By, At string
+	By, ByID, At string
 }
 
 // gate checks that u may do ops and that the change calendar allows them,
@@ -236,6 +236,9 @@ type gateRule struct {
 	Timeout time.Duration
 	// Pass is the node's pass in a loop: a later pass asks again.
 	Pass int
+	// StepUp asks the approver for a recent sign-in: for a node whose
+	// Approval stands in for the person's own (Create Proxmox Guest).
+	StepUp bool
 }
 
 func (r *graphRun) gateWith(ctx context.Context, c *NodeCall, u platform.User, what string, ops []gateOp, rule gateRule) (approved, error) {
@@ -323,7 +326,7 @@ func (r *graphRun) gateWith(ctx context.Context, c *NodeCall, u platform.User, w
 	a, err := r.m.Approvals.Open(ctx, approvals.Request{
 		WorkspaceID: r.p.WorkspaceID, Kind: "flow", RunID: r.id, Key: key, SourceID: r.p.FlowID, SourceName: r.p.Name,
 		Title: what, Description: desc, RequireAuth: true, DisallowSelf: notStarter,
-		Groups: groups, Roles: roles, Timeout: time.Duration(timeout) * time.Second, StartedBy: u,
+		Groups: groups, Roles: roles, Timeout: time.Duration(timeout) * time.Second, StartedBy: u, StepUp: rule.StepUp,
 	})
 	if err != nil {
 		return approved{}, err
@@ -341,7 +344,7 @@ func (r *graphRun) gateWith(ctx context.Context, c *NodeCall, u platform.User, w
 	case "approved":
 		r.note(c.Path, "approved by "+a.Responder)
 		r.logf("%s: approved by %s.", c.Node.Name, a.Responder)
-		return approved{By: a.Responder, At: time.Now().UTC().Format(time.RFC3339)}, nil
+		return approved{By: a.Responder, ByID: a.ResponderID, At: time.Now().UTC().Format(time.RFC3339)}, nil
 	}
 	return approved{}, errors.New(a.Failure())
 }

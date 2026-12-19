@@ -102,6 +102,14 @@ func TestStepUpIsTheDefault(t *testing.T) {
 			t.Errorf("%s: step-up %v, want %v", kind, got, w)
 		}
 	}
+	// A Flow step that stands in for a recent sign-in asks for one.
+	if !m.needsStepUp(Approval{Kind: "flow", StepUp: true}) {
+		t.Error("a step-up Flow approval needs no recent sign-in")
+	}
+	// Its link never answers it.
+	if (Approval{Kind: "flow", StepUp: true, RequireAuth: true, Roles: []string{"admin"}, DisallowSelf: true}).tokenAnswers() {
+		t.Error("a link answers a step-up Flow approval")
+	}
 }
 
 func TestNotBrowser(t *testing.T) {
