@@ -56,7 +56,7 @@ export function TypedConfirm({
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit}>
         {children}
-        <Field label={`Type ${name} to confirm`}>
+        <Field label={`Type ${name} to Confirm`}>
           <input
             value={typed}
             autoComplete="off"
@@ -1729,7 +1729,7 @@ function EnableDialog({
             back unless WeManageIt still reaches the cluster afterwards.
           </p>
         )}
-        <Field label={`Type ${confirm} to confirm`}>
+        <Field label={`Type ${confirm} to Confirm`}>
           <input
             value={typed}
             autoComplete="off"
@@ -1926,7 +1926,7 @@ function RuleDialog({
                 ? "A changed rule can cut off SSH, the web interface or a Guest that runs Core or a proxy. It is checked against the allow rules first and needs a recent sign-in."
                 : `An inbound ${rule.action} rule can cut off SSH, the web interface or a Guest that runs Core or a proxy. It is checked against the allow rules first and needs a recent sign-in.`}
             </p>
-            <Field label={`Type ${confirm} to confirm`}>
+            <Field label={`Type ${confirm} to Confirm`}>
               <input value={typed} onChange={(e) => setTyped(e.target.value)} />
             </Field>
           </>
@@ -1960,6 +1960,7 @@ type SetChange = {
     | "delete-alias";
   name?: string;
   value?: string;
+  comment?: string;
 };
 
 // GroupsPanel lists the datacenter's security groups: each opens as a
@@ -2160,6 +2161,7 @@ function SetsPanel({
                               op: "update-alias",
                               name: a.name,
                               value: a.cidr,
+                              comment: a.comment,
                             }),
                         },
                         {
@@ -2226,7 +2228,7 @@ function SetChangeDialog({
     editingAlias;
   const [name, setName] = useState(""),
     [value, setValue] = useState(change.value ?? ""),
-    [comment, setComment] = useState(""),
+    [comment, setComment] = useState(change.comment ?? ""),
     [typed, setTyped] = useState(""),
     [error, setError] = useState("");
   const title = setTitles[change.op];
@@ -2301,7 +2303,7 @@ function SetChangeDialog({
           </Field>
         )}
         {typing && (
-          <Field label={`Type ${confirm} to confirm`}>
+          <Field label={`Type ${confirm} to Confirm`}>
             <input
               value={typed}
               autoComplete="off"

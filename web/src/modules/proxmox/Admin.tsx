@@ -2708,7 +2708,7 @@ export function NotificationsOverview({
         !data.installed
           ? "Webhook not installed"
           : errors || warnings
-            ? `${errors} errors, ${warnings} warnings in 24 h`
+            ? `${errors} ${errors === 1 ? "error" : "errors"}, ${warnings} ${warnings === 1 ? "warning" : "warnings"} in 24 h`
             : "None in 24 h need attention"
       }
       action={
