@@ -182,6 +182,10 @@ type Module struct {
 	// InstallOllama installs the Ollama add-on on a Server as the request's
 	// administrator and answers the installation's ID.
 	InstallOllama func(ctx context.Context, r *http.Request, environmentID, name string, values map[string]string) (string, error)
+	// RemoveOllama takes back an installation InstallOllama made, when the
+	// model server could not be registered, so no add-on is left that
+	// nothing lists.
+	RemoveOllama func(r *http.Request, installation string) error
 	// ServerAddresses says whether a Server is the host Core runs on and
 	// which addresses WeManageIt knows it has (its agent's connection, the
 	// interface addresses it reported, its Docker endpoint's address).

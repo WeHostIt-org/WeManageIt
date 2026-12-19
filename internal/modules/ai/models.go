@@ -1221,7 +1221,26 @@ func (m *Module) deployModelServer(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := m.insertModelServer(ctx, u.Username, srv, in.EnvironmentID, installation, in.Models)
 	if err != nil {
-		platform.Error(w, StatusOf(err), err.Error())
+		// Another deployment took the name or the last place meanwhile:
+		// the add-on just installed is removed again, not left running
+		// with no model server to show it.
+		removed := "not removed: no way to remove it here"
+		if m.RemoveOllama != nil {
+			if rerr := m.RemoveOllama(r, installation); rerr != nil {
+				removed = "not removed: " + rerr.Error()
+			} else {
+				removed = "removed"
+			}
+		}
+		_ = platform.AuditTx(context.WithoutCancel(ctx), m.DB, r, "ai.models.deploy", "ai/model-servers", "failure", nil, map[string]any{"environment": in.EnvironmentID,
+			"installation": installation, "addon": removed, "reason": err.Error()})
+		msg := err.Error()
+		if removed != "removed" {
+			msg += ". The Ollama add-on that was installed is still there (" + installation + "): remove it in Add-ons"
+		} else {
+			msg += ". The Ollama add-on that was installed has been removed again"
+		}
+		platform.Error(w, StatusOf(err), msg)
 		return
 	}
 	_ = platform.AuditTx(ctx, m.DB, r, "ai.models.deploy", "ai/model-servers/"+id, "success", nil, map[string]any{"environment": in.EnvironmentID,

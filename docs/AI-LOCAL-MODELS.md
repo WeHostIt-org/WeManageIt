@@ -67,7 +67,7 @@ vLLM, LM Studio and llama.cpp load the models they were started with, so their m
 | Keep Models Loaded For | 5 minutes, 1 hour or always |
 | Models To Pull | Up to 5 models, pulled one after another once Ollama answers |
 
-Before anything is installed, WeManageIt checks the name is free, the 20-server limit and the address. Deploying needs an administrator and a fresh sign-in check (step-up). It is recorded as `ai.models.deploy` and the add-on install as `addon.install`. The model server keeps the Server and the add-on installation it came from; removing the model server here leaves the add-on installed.
+Before anything is installed, WeManageIt checks the name is free, the 20-server limit and the address. Deploying needs an administrator and a fresh sign-in check (step-up). It is recorded as `ai.models.deploy` and the add-on install as `addon.install`. The model server keeps the Server and the add-on installation it came from; removing the model server here leaves the add-on installed. If the model server cannot be added after the add-on is installed (another deployment took the name or the last place meanwhile), the add-on is removed again, the deployment is recorded as a failed `ai.models.deploy`, and the message says so; if removing it fails too, the message names the installation to remove in Add-ons.
 
 To use a GPU, the Server needs an NVIDIA driver and the NVIDIA Container Toolkit, with Docker's `nvidia` runtime configured.
 
