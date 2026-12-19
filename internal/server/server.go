@@ -128,6 +128,7 @@ import (
 	"wemanageit/internal/vulnscan"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/statecache"
@@ -294,8 +295,36 @@ func New(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, sec
 	return NewWithOptions(db, vault, setupToken, webDir, secure, Options{})
 }
 
-// NewWithOptions is New with options.
+// NewWithOptions is New with options. A Core starting while another one
+// is serving can deadlock with that Core's work in a module's setup DDL
+// (ALTER TABLE takes an exclusive lock even when there is nothing to
+// change); PostgreSQL rolls that module's transaction back, and the whole
+// construction runs again. That is safe to repeat: each module prepares its
+// tables in its own transaction, idempotently, as on every start, and
+// background work starts only with StartLeader.
 func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool, opts Options) (*App, error) {
+	return retryDeadlock(setupAttempts, func() (*App, error) { return newWithOptions(db, vault, setupToken, webDir, secure, opts) })
+}
+
+// setupAttempts is how often the construction runs before a deadlock is
+// returned.
+const setupAttempts = 5
+
+// retryDeadlock runs build again, up to attempts times in all, while it
+// fails with a deadlock (SQLSTATE 40P01).
+func retryDeadlock[T any](attempts int, build func() (T, error)) (T, error) {
+	for i := 1; ; i++ {
+		v, err := build()
+		var pgErr *pgconn.PgError
+		if err == nil || i >= attempts || !errors.As(err, &pgErr) || pgErr.Code != "40P01" {
+			return v, err
+		}
+		slog.Warn("module setup deadlocked with another Core's work, retrying", "attempt", i, "error", err)
+		time.Sleep(time.Duration(i) * 200 * time.Millisecond)
+	}
+}
+
+func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir string, secure bool, opts Options) (*App, error) {
 	// leader is the background work only the active Core runs.
 	var leader []func(ctx context.Context) error
 	// Editions: every module below is built (its migrations run) whatever

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 192 | 59 |
+| Platform | 193 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1607** | **317** |
+| **Total** | **1608** | **317** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2004,6 +2004,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [High availability](HIGH-AVAILABILITY.md)
 
 - [x] WMI-1034 — Scale server replicas independently of workers: Core runs as several replicas on one database (`WMI_HA=on`), one active and the others hot standbys that forward requests to it, while worker groups scale executions on their own; Settings lists the replicas with their role, version and heartbeat.
+- [x] WMI-2970 — A Core that starts while another one serves retries its modules' table setup when it deadlocks with that Core's work, instead of failing to start.
 - [x] WMI-1035 — Configure high availability with PostgreSQL replication and failover: a standby takes over within seconds through a PostgreSQL advisory lock when the active Core stops, and an active Core that loses its lock connection on a database failover steps down; multi-host `DATABASE_URL` with `target_session_attrs=read-write`, managed and operator-run PostgreSQL clusters documented; mismatched master keys refused.
 
 #### Quick Access
