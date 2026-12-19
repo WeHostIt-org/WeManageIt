@@ -92,36 +92,38 @@ func (m *Module) KnowledgeDoc(ctx context.Context, id string) (KnowledgeDoc, boo
 	return KnowledgeDoc{Ref: id, Title: name, Body: b.String()}, true
 }
 
-// knowledgeQuarters sums the plan's runs and drills that ended in each of
-// the last four quarters, newest first, as the quarterly report counts
-// them.
+// knowledgeQuarters sums the plan's runs and drills by quarter, for the
+// quarter of its last finished run and the three before, newest first, as
+// the quarterly report counts them, in one query. The window follows the
+// plan's last run, not the calendar, so the text (and the passages made
+// from it) changes only when the plan runs, never all at once when a new
+// quarter starts.
 func (m *Module) knowledgeQuarters(ctx context.Context, t int64, id string) string {
-	now := m.now().UTC()
-	q := (int(now.Month())-1)/3 + 1
-	from := time.Date(now.Year(), time.Month((q-1)*3+1), 1, 0, 0, 0, 0, time.UTC)
+	rows, err := m.DB.Query(ctx, `WITH last AS (SELECT date_trunc('quarter', max(finished_at) AT TIME ZONE 'UTC') AS q FROM recovery_runs WHERE tenant_id=$1 AND plan_id::text=$2 AND finished_at IS NOT NULL)
+SELECT to_char(date_trunc('quarter', r.finished_at AT TIME ZONE 'UTC'),'YYYY-"Q"Q'),
+ count(*) FILTER (WHERE r.kind='drill'), count(*) FILTER (WHERE r.kind='drill' AND r.state='succeeded'),
+ count(*) FILTER (WHERE r.kind<>'drill'), count(*) FILTER (WHERE r.kind<>'drill' AND r.state='succeeded'),
+ (array_agg(r.state ORDER BY r.finished_at DESC))[1], max(r.finished_at)
+FROM recovery_runs r, last WHERE r.tenant_id=$1 AND r.plan_id::text=$2 AND r.finished_at IS NOT NULL
+ AND r.finished_at AT TIME ZONE 'UTC' >= last.q - interval '9 months'
+GROUP BY 1 ORDER BY 1 DESC`, t, id)
+	if err != nil {
+		return ""
+	}
+	defer rows.Close()
 	var b strings.Builder
-	for i := 0; i < 4; i++ {
-		to := from.AddDate(0, 3, 0)
+	for rows.Next() {
+		var label, last string
 		var drills, drillsOK, runs, runsOK int
-		var last string
-		var lastAt *time.Time
-		_ = m.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE kind='drill'), count(*) FILTER (WHERE kind='drill' AND state='succeeded'),
- count(*) FILTER (WHERE kind<>'drill'), count(*) FILTER (WHERE kind<>'drill' AND state='succeeded'),
- COALESCE((array_agg(state ORDER BY finished_at DESC))[1],''), max(finished_at)
- FROM recovery_runs WHERE tenant_id=$1 AND plan_id::text=$2 AND finished_at>=$3 AND finished_at<$4`, t, id, from, to).
-			Scan(&drills, &drillsOK, &runs, &runsOK, &last, &lastAt)
-		label := fmt.Sprintf("%d-Q%d", from.Year(), (int(from.Month())-1)/3+1)
-		if drills+runs == 0 {
-			fmt.Fprintf(&b, "\n%s: no runs or drills.", label)
-		} else {
-			fmt.Fprintf(&b, "\n%s: %d drills (%d succeeded), %d live runs (%d succeeded); the last ended %s",
-				label, drills, drillsOK, runs, runsOK, runStateWords(last))
-			if lastAt != nil {
-				fmt.Fprintf(&b, " on %s", lastAt.UTC().Format("2006-01-02"))
-			}
-			b.WriteString(".")
+		var lastAt time.Time
+		if rows.Scan(&label, &drills, &drillsOK, &runs, &runsOK, &last, &lastAt) != nil {
+			return b.String()
 		}
-		from = from.AddDate(0, -3, 0)
+		fmt.Fprintf(&b, "\n%s: %d drills (%d succeeded), %d live runs (%d succeeded); the last ended %s on %s.",
+			label, drills, drillsOK, runs, runsOK, runStateWords(last), lastAt.UTC().Format("2006-01-02"))
+	}
+	if b.Len() == 0 {
+		return "\nNo runs or drills have ended yet."
 	}
 	return b.String()
 }

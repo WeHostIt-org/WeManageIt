@@ -2,17 +2,26 @@ package remote
 
 import (
 	"errors"
+	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
 
-// wakeEvery is the shortest time between two Wakes of one connection.
-const wakeEvery = "30 seconds"
+// wakeEvery is the shortest time between two Wakes of one connection;
+// wakesPerAgent the most Wakes one server's agent sends in a minute, over
+// all its connections.
+const (
+	wakeEvery     = "30 seconds"
+	wakesPerAgent = 10
+)
 
 // checkWakeMAC normalizes a Wake-on-LAN MAC address: empty, or a unicast,
 // non-zero six-byte address, written lower case with colons. The agent
@@ -40,10 +49,11 @@ func checkWakeMAC(s string) (string, error) {
 // access or an approved request, the policies' hours, a recent sign-in
 // where a policy asks), so it is never a way around them; a connection the
 // person may not see is not found. One Wake per connection every 30
-// seconds, kept in the database; every Wake is audited.
+// seconds and at most wakesPerAgent a minute through one agent, kept in
+// the database; every Wake is audited.
 func (m *Module) wake(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	u := platform.CurrentUser(r)
+	u := person(r)
 	t, err := m.Resolve(ctx, u, r.PathValue("id"))
 	var re *terminals.RemoteError
 	if errors.As(err, &re) {
@@ -77,14 +87,39 @@ func (m *Module) wake(w http.ResponseWriter, r *http.Request) {
 	if t.StepUp && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE remote_connections SET woken_at=now() WHERE id::text=$1 AND tenant_id=$2
+	// Both bounds in one transaction, under a lock per agent, so Wakes of
+	// different connections cannot pass the agent's bound together.
+	refusal := ""
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.remote.wake:' || $1::bigint || ':' || $2::text))`, int64(tenant.Of(ctx)), c.EnvironmentID); err != nil {
+			return err
+		}
+		var recent int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM remote_connections WHERE tenant_id=$1 AND environment_id=$2 AND woken_at > now() - interval '1 minute'`,
+			int64(tenant.Of(ctx)), c.EnvironmentID).Scan(&recent); err != nil {
+			return err
+		}
+		if recent >= wakesPerAgent {
+			refusal = fmt.Sprintf("This server's agent sent %d Wakes in the last minute; try again shortly", wakesPerAgent)
+			return nil
+		}
+		tag, err := tx.Exec(ctx, `UPDATE remote_connections SET woken_at=now() WHERE id::text=$1 AND tenant_id=$2
  AND (woken_at IS NULL OR woken_at < now() - interval '`+wakeEvery+`')`, c.ID, int64(tenant.Of(ctx)))
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			refusal = "This host was woken in the last 30 seconds; give it time to start"
+		}
+		return nil
+	})
 	if err != nil {
+		slog.Error("remote wake", "error", err)
 		platform.Error(w, 500, "Could not wake the host")
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		platform.Error(w, 429, "This host was woken in the last 30 seconds; give it time to start")
+	if refusal != "" {
+		platform.Error(w, 429, refusal)
 		return
 	}
 	sent, err := m.Wake(ctx, c.EnvironmentID, c.WakeMAC)

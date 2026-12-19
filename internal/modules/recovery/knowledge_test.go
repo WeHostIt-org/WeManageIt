@@ -34,10 +34,16 @@ func TestKnowledgeDocs(t *testing.T) {
 		t.Fatalf("docs %+v %v", docs, err)
 	}
 	body := docs[0].Body
-	for _, want := range []string{"Recovery plan Shop.", "Stage Servers:", "- Restore alpha (restore)", "2026-Q4: 1 drills (1 succeeded), 0 live runs (0 succeeded); the last ended succeeded on 2026-12-16.", "2026-Q1: no runs or drills."} {
+	for _, want := range []string{"Recovery plan Shop.", "Stage Servers:", "- Restore alpha (restore)", "2026-Q4: 1 drills (1 succeeded), 0 live runs (0 succeeded); the last ended succeeded on 2026-12-16."} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body lacks %q:\n%s", want, body)
 		}
+	}
+	// The text follows the plan's runs, not the calendar: a new quarter
+	// changes nothing until the plan runs.
+	d.clock = d.clock.AddDate(0, 6, 0)
+	if again, _ := d.m.KnowledgeDoc(ctx, plan.ID); again.Body != body {
+		t.Fatalf("text changed with the calendar:\n%s\n%s", body, again.Body)
 	}
 	if _, ok := d.m.KnowledgeDoc(tenant.With(context.Background(), tenant.ID(7)), plan.ID); ok {
 		t.Fatal("another tenant read the plan")

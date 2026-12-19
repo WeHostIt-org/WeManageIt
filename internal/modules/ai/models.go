@@ -1224,21 +1224,23 @@ func (m *Module) deployModelServer(w http.ResponseWriter, r *http.Request) {
 		// Another deployment took the name or the last place meanwhile:
 		// the add-on just installed is removed again, not left running
 		// with no model server to show it.
-		removed := "not removed: no way to remove it here"
+		// Removal runs as a job; the audit entry names it.
+		removed, job := "not removed: no way to remove it here", ""
 		if m.RemoveOllama != nil {
-			if rerr := m.RemoveOllama(r, installation); rerr != nil {
+			var rerr error
+			if job, rerr = m.RemoveOllama(r, installation); rerr != nil {
 				removed = "not removed: " + rerr.Error()
 			} else {
-				removed = "removed"
+				removed = "removal queued"
 			}
 		}
 		_ = platform.AuditTx(context.WithoutCancel(ctx), m.DB, r, "ai.models.deploy", "ai/model-servers", "failure", nil, map[string]any{"environment": in.EnvironmentID,
-			"installation": installation, "addon": removed, "reason": err.Error()})
+			"installation": installation, "addon": removed, "removalJob": job, "reason": err.Error()})
 		msg := err.Error()
-		if removed != "removed" {
+		if removed != "removal queued" {
 			msg += ". The Ollama add-on that was installed is still there (" + installation + "): remove it in Add-ons"
 		} else {
-			msg += ". The Ollama add-on that was installed has been removed again"
+			msg += ". Removal of the Ollama add-on that was installed is queued; Add-ons shows when it is gone"
 		}
 		platform.Error(w, StatusOf(err), msg)
 		return

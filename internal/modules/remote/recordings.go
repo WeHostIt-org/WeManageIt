@@ -389,13 +389,13 @@ func (m *Module) watchSession(w http.ResponseWriter, r *http.Request) {
 		if graphical {
 			// A desktop is watched by joining it read only at the gateway,
 			// which sends the whole screen first.
-			d, err := m.watchDesktop(context.WithoutCancel(ctx), s.TerminalID)
+			d, release, err := m.watchDesktop(context.WithoutCancel(ctx), s.TerminalID)
 			if err != nil {
 				m.watchDone(who.ID)
 				return terminals.WatchFeed{}, err
 			}
 			var once sync.Once
-			return terminals.WatchFeed{Desktop: d, Stop: func() { once.Do(func() { d.Close(); m.watchDone(who.ID) }) }}, nil
+			return terminals.WatchFeed{Desktop: d, Stop: func() { once.Do(func() { d.Close(); release(); m.watchDone(who.ID) }) }}, nil
 		}
 		f, err := rec.watch(who.ID)
 		if err != nil {

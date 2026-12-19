@@ -259,6 +259,12 @@ func (m *Module) itemNow(ctx context.Context, source, ref string) (knowledgeItem
 // changed (saved, moved, a space's visibility changed) are indexed again
 // and items that are gone are removed, at most knowledgeSyncItems a pass.
 func (m *Module) syncKnowledge(ctx context.Context) {
+	// One at a time per tenant on this Core: searches that find stale
+	// passages while one runs do not start more.
+	if _, busy := m.knowledgeSyncs.LoadOrStore(tid(ctx), true); busy {
+		return
+	}
+	defer m.knowledgeSyncs.Delete(tid(ctx))
 	p, err := m.policy(ctx, nil)
 	if err != nil || !p.Knowledge || p.KillSwitch {
 		return

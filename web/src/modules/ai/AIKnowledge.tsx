@@ -15,7 +15,7 @@ export default function AIKnowledge({
         helpDoc="ai.assistant"
         eyebrow="Artificial Intelligence"
         title="AI Knowledge"
-        description="The passages the assistant searches by meaning: Docs pages, Runbooks and incidents, each checked again as the person asking."
+        description="The passages the assistant searches by meaning: Docs pages, Runbooks, incidents and recovery plans, each checked again as the person asking."
       />
       <p className="muted">
         The Knowledge store is turned on and off in{" "}

@@ -7281,7 +7281,7 @@ export interface Operations {
   indexKnowledgeStoreAgain(): Promise<Job>;
   /**
    * Search the Knowledge store by meaning.
-   * q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident, recovery). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.
+   * q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident, recovery). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook, incident or recovery plan; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.
    * `GET /api/ai/knowledge/search` · requires any role.
    */
   searchKnowledgeStoreByMeaning(query?: Query): Promise<AIKnowledgeHit[]>;
@@ -17924,7 +17924,7 @@ export interface Operations {
   removeRemoteConnectionFromYourFavourites(id: string): Promise<OK>;
   /**
    * Wake a remote connection's host with Wake-on-LAN.
-   * Sends a magic packet for the connection's wakeMac through its server's agent (which needs -jump) to the broadcast addresses of the server's private networks. Needs what opening the connection needs now; 404 for a connection the caller may not see, 409 without a MAC address, 429 within 30 seconds of the last Wake. Audited as remote.connection.wake.
+   * Sends a magic packet for the connection's wakeMac through its server's agent (which needs -jump) to the broadcast addresses of the server's private networks. Needs what opening the connection needs now; 404 for a connection the caller may not see, 409 without a MAC address, 429 within 30 seconds of the last Wake or after 10 Wakes in a minute through the same agent. Audited as remote.connection.wake.
    * `POST /api/remote/connections/{id}/wake` · requires any role.
    */
   wakeRemoteConnectionSHostWithWakeOnLAN(id: string): Promise<Job>;

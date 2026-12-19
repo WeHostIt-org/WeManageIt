@@ -185,12 +185,15 @@ type Module struct {
 	// RemoveOllama takes back an installation InstallOllama made, when the
 	// model server could not be registered, so no add-on is left that
 	// nothing lists.
-	RemoveOllama func(r *http.Request, installation string) error
+	RemoveOllama func(r *http.Request, installation string) (string, error)
 	// RecoveryDocs and RecoveryDoc give the Knowledge store the tenant's
 	// recovery plans with their last four quarters (recovery.Module), as
 	// reference, title and text; nil leaves recovery out.
 	RecoveryDocs func(ctx context.Context) ([][3]string, error)
-	RecoveryDoc  func(ctx context.Context, ref string) ([3]string, bool)
+	// knowledgeSyncs holds the tenants whose Knowledge store is being
+	// brought in step now, so one runs per tenant at a time.
+	knowledgeSyncs sync.Map
+	RecoveryDoc    func(ctx context.Context, ref string) ([3]string, bool)
 	// ServerAddresses says whether a Server is the host Core runs on and
 	// which addresses WeManageIt knows it has (its agent's connection, the
 	// interface addresses it reported, its Docker endpoint's address).

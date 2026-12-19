@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -229,6 +230,10 @@ func Join(ctx context.Context, conn net.Conn, cfg JoinConfig) (*Session, error) 
 	}
 	if args.Opcode != "args" {
 		return nil, fmt.Errorf("guac: the gateway answered %q instead of its arguments", clean(args.Opcode, 32))
+	}
+	// A gateway that cannot join read only is not joined at all.
+	if !slices.Contains(args.Args, "read-only") {
+		return nil, errors.New("guac: the gateway cannot join a desktop read only")
 	}
 	w, h := cfg.Width, cfg.Height
 	if w < 320 || w > 8192 || h < 200 || h > 8192 {

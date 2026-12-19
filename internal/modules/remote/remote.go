@@ -135,7 +135,7 @@ type Module struct {
 	live     map[string]*recording
 	watchers map[string]int
 	// desktops are the graphical sessions this Core runs, for watchers.
-	desktops map[string]liveDesktop
+	desktops map[string]*liveDesktop
 }
 
 func (m *Module) coreID() string {

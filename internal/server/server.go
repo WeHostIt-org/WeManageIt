@@ -2339,7 +2339,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			}
 			return id, nil
 		}
-		aiModule.RemoveOllama = func(r *http.Request, installation string) error {
+		aiModule.RemoveOllama = func(r *http.Request, installation string) (string, error) {
 			return addonModule.UninstallFor(r, "ollama", installation)
 		}
 		aiModule.ServerAddresses = aiServerAddresses(db, agentModule)

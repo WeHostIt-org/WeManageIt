@@ -22,6 +22,19 @@ func TestJoinReadOnly(t *testing.T) {
 	if _, err := Join(ctx, nil, JoinConfig{ID: "rdp"}); err == nil {
 		t.Fatal("joined a protocol name")
 	}
+	// A gateway without read-only is never joined.
+	{
+		a, b := net.Pipe()
+		g := &fakeGuacd{conn: b}
+		go g.serve(t, []string{"VERSION_1_5_0", "hostname", "password"}, New("ready", "$abc"))
+		if _, err := Join(ctx, a, JoinConfig{ID: "$abc", AttachWithin: 2 * time.Second}); err == nil || !strings.Contains(err.Error(), "read only") {
+			t.Fatalf("joined without read-only: %v", err)
+		}
+		if len(g.sent("connect")) != 0 {
+			t.Fatal("connected without read-only")
+		}
+		a.Close()
+	}
 	a, b := net.Pipe()
 	g := &fakeGuacd{conn: b}
 	go g.serve(t, []string{"VERSION_1_5_0", "hostname", "username", "password", "read-only"}, New("ready", "$abc"))

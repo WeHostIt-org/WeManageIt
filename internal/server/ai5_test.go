@@ -243,9 +243,9 @@ func TestAILocalModels(t *testing.T) {
 	// Another deployment takes the name while this one installs: the add-on
 	// it installed is removed again, and the failure is audited.
 	removed := []string{}
-	f.app.AI.RemoveOllama = func(r *http.Request, installation string) error {
+	f.app.AI.RemoveOllama = func(r *http.Request, installation string) (string, error) {
 		removed = append(removed, installation)
-		return nil
+		return "job-7", nil
 	}
 	f.app.AI.InstallOllama = func(ctx context.Context, r *http.Request, env, name string, v map[string]string) (string, error) {
 		installs++
@@ -253,11 +253,11 @@ func TestAILocalModels(t *testing.T) {
 		return "installation-2", nil
 	}
 	if code, body := rawCall(f, f.admin, "POST", "/api/ai/model-servers/deploy", map[string]any{"environmentId": f.env, "name": "Raced box", "bindAddress": "127.0.0.1", "port": 11501}); code != 409 ||
-		!strings.Contains(string(body), "removed again") || len(removed) != 1 || removed[0] != "installation-2" {
+		!strings.Contains(string(body), "Removal of the Ollama add-on that was installed is queued") || len(removed) != 1 || removed[0] != "installation-2" {
 		t.Fatalf("raced deploy: %d %s, removed %v", code, body, removed)
 	}
 	var failed int
-	if err := f.app.Changes.DB.QueryRow(f.ctx, `SELECT count(*) FROM audit WHERE action='ai.models.deploy' AND outcome='failure'`).Scan(&failed); err != nil || failed != 1 {
+	if err := f.app.Changes.DB.QueryRow(f.ctx, `SELECT count(*) FROM audit WHERE action='ai.models.deploy' AND outcome='failure' AND details::text LIKE '%job-7%'`).Scan(&failed); err != nil || failed != 1 {
 		t.Fatalf("failed deploys audited %d %v", failed, err)
 	}
 
