@@ -30,6 +30,9 @@ type Definition struct {
 	Initial     string       `json:"initial"`
 	Statuses    []string     `json:"statuses"`
 	Transitions []Transition `json:"transitions"`
+	// ReviewBySomeoneElse refuses a post-implementation review recorded
+	// by the issue's assignee (by default the implementer may record it).
+	ReviewBySomeoneElse bool `json:"reviewBySomeoneElse,omitempty"`
 }
 
 // Transition moves an issue from one of its statuses (or from any status,
@@ -197,7 +200,7 @@ var TemplateWorkflows = map[string]string{"software": "scrum", "kanban": "kanban
 // Step types, by where they go.
 var (
 	conditionTypes = []string{"who", "field"}
-	validatorTypes = []string{"required", "links", "children", "freeze"}
+	validatorTypes = []string{"required", "links", "children", "freeze", "review"}
 	actionTypes    = []string{"set_field", "assign", "clear_resolution", "comment", "create_linked", "notify", "webhook", "flow"}
 	whoRoles       = []string{"assignee", "reporter", "lead", "admin"}
 	fieldOps       = []string{"eq", "neq", "set", "empty"}
@@ -222,6 +225,10 @@ type builtinWorkflow struct {
 	statuses               [][2]string
 	transitions            []builtinTransition
 }
+
+// laterBuiltins are added to every tenant once, by seedServiceManagement,
+// rather than with the first workflows.
+var laterBuiltins = map[string]bool{"problem": true}
 
 func globals(names ...string) []builtinTransition {
 	out := []builtinTransition{}
@@ -260,8 +267,21 @@ var builtins = []builtinWorkflow{
 			{name: "Start Implementing", from: []string{"Scheduled"}, to: "Implementing", edit: func(t *Transition) {
 				t.Validators = []Step{{Type: "freeze", Class: "other"}}
 			}},
-			{name: "Verify", from: []string{"Implementing"}, to: "Verifying"}, {name: "Close", from: []string{"Verifying"}, to: "Closed"},
-			{name: "Cancel", global: true, to: "Closed"}}},
+			{name: "Verify", from: []string{"Implementing"}, to: "Verifying"},
+			{name: "Close", from: []string{"Verifying"}, to: "Closed", edit: func(t *Transition) {
+				t.Validators = []Step{{Type: "review"}}
+			}},
+			{name: "Cancel", from: []string{"Draft", "Awaiting Approval", "Scheduled"}, to: "Closed"},
+			// A change that was started is closed only with its review.
+			{name: "Back Out", from: []string{"Implementing", "Verifying"}, to: "Closed", edit: func(t *Transition) {
+				t.Validators = []Step{{Type: "review"}}
+			}}}},
+	{"problem", "Problem", "A problem is investigated, recorded as a known error with its workaround, then resolved by a change.",
+		[][2]string{{"Open", "todo"}, {"Investigating", "in_progress"}, {"Known Error", "in_progress"}, {"Resolved", "done"}, {"Closed", "done"}},
+		[]builtinTransition{{name: "Investigate", from: []string{"Open"}, to: "Investigating"},
+			{name: "Record Known Error", from: []string{"Investigating"}, to: "Known Error"},
+			{name: "Resolve", from: []string{"Investigating", "Known Error"}, to: "Resolved"},
+			{name: "Close", from: []string{"Resolved"}, to: "Closed"}, {name: "Reopen", from: []string{"Resolved", "Closed"}, to: "Investigating"}}},
 	{"service-request", "Service Request", "Requests wait for support or for the customer until resolved.",
 		[][2]string{{"Waiting for Support", "todo"}, {"In Progress", "in_progress"}, {"Waiting for Customer", "in_progress"}, {"Resolved", "done"}, {"Closed", "done"}},
 		[]builtinTransition{{name: "Start Work", from: []string{"Waiting for Support"}, to: "In Progress"},
@@ -297,15 +317,29 @@ func seedWorkflows(ctx context.Context, tx pgx.Tx, t int64) error {
 	}
 	position := len(ids)
 	for _, b := range builtins {
+		if laterBuiltins[b.key] {
+			continue
+		}
+		if err := seedBuiltin(ctx, tx, t, b, ids, &position); err != nil {
+			return err
+		}
+	}
+	return seedAssignments(ctx, tx, t)
+}
+
+// seedBuiltin adds one built-in workflow, with the statuses it needs
+// (statuses of the same name are shared).
+func seedBuiltin(ctx context.Context, tx pgx.Tx, t int64, b builtinWorkflow, ids map[string]string, position *int) error {
+	{
 		def := Definition{Statuses: []string{}, Transitions: []Transition{}}
 		for _, s := range b.statuses {
 			id, ok := ids[strings.ToLower(s[0])]
 			if !ok {
 				id = platform.ID()
-				if _, err := tx.Exec(ctx, `INSERT INTO work_statuses(tenant_id,id,name,category,position) VALUES($1,$2,$3,$4,$5)`, t, id, s[0], s[1], position); err != nil {
+				if _, err := tx.Exec(ctx, `INSERT INTO work_statuses(tenant_id,id,name,category,position) VALUES($1,$2,$3,$4,$5)`, t, id, s[0], s[1], *position); err != nil {
 					return err
 				}
-				position++
+				*position++
 				ids[strings.ToLower(s[0])] = id
 			}
 			def.Statuses = append(def.Statuses, id)
@@ -333,13 +367,19 @@ func seedWorkflows(ctx context.Context, tx pgx.Tx, t int64) error {
 			return err
 		}
 	}
+	return nil
+}
+
+// seedAssignments gives projects and issues made before workflows their
+// template's workflow.
+func seedAssignments(ctx context.Context, tx pgx.Tx, t int64) error {
 	// Projects made before workflows get their template's.
 	if _, err := tx.Exec(ctx, `INSERT INTO work_workflow_assignments(tenant_id,id,project_id,workflow_id)
  SELECT p.tenant_id,gen_random_uuid(),p.id,w.id FROM work_projects p JOIN work_workflows w ON w.tenant_id=p.tenant_id AND w.builtin=CASE p.template WHEN 'software' THEN 'scrum' WHEN 'kanban' THEN 'kanban' WHEN 'incident' THEN 'incident' ELSE 'simple' END
  WHERE p.tenant_id=$1`, t); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE work_issues i SET workflow_id=a.workflow_id FROM work_workflow_assignments a WHERE a.tenant_id=i.tenant_id AND a.project_id=i.project_id AND a.type_id IS NULL
+	if _, err := tx.Exec(ctx, `UPDATE work_issues i SET workflow_id=a.workflow_id FROM work_workflow_assignments a WHERE a.tenant_id=i.tenant_id AND a.project_id=i.project_id AND a.type_id IS NULL
  AND i.tenant_id=$1 AND i.workflow_id IS NULL`, t); err != nil {
 		return err
 	}
@@ -902,6 +942,8 @@ func (m *Module) checkStep(ctx context.Context, s *Step, types []string, statuse
 		return category()
 	case "children":
 		return category()
+	case "review":
+		// A change's post-implementation review must be recorded.
 	case "freeze":
 		if s.Class == "" {
 			s.Class = "other"
@@ -1032,6 +1074,34 @@ func (m *Module) discardDraft(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, wf)
 }
 
+// publishFreeze asks the Change Calendar, as the person, whether the
+// workflow may change now. An edition without the Change Calendar does
+// not stop it; a calendar that cannot be asked does.
+func (m *Module) publishFreeze(ctx context.Context, r *http.Request, wf Workflow) error {
+	if m.API == nil {
+		return nil
+	}
+	code, body, err := m.callJSON(ctx, r, "POST", "/api/changes/check", map[string]any{"class": "other", "resource": "work-workflow:" + wf.ID, "label": "Work workflow " + wf.Name})
+	if err == nil && code == 404 {
+		return nil
+	}
+	if err != nil || code != 200 {
+		return refuse(409, "The Change Calendar could not be checked; try again later")
+	}
+	var d struct{ Outcome, Reason string }
+	if json.Unmarshal(body, &d) != nil {
+		return refuse(409, "The Change Calendar could not be checked; try again later")
+	}
+	if d.Outcome == "block" || d.Outcome == "approval" || d.Outcome == "defer" {
+		reason := Cut(d.Reason, 300)
+		if reason == "" {
+			reason = "a change freeze is on"
+		}
+		return refuse(409, "Not now: "+reason)
+	}
+	return nil
+}
+
 // publish makes the draft the published version and moves the issues of
 // statuses it drops, in one transaction.
 func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
@@ -1069,6 +1139,16 @@ func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Every status is mapped to one of the new version's statuses")
 			return
 		}
+	}
+	// Publishing changes how every issue on the workflow moves: it asks
+	// for a recent sign-in, and waits out change freezes (a freeze that
+	// would need an approval refuses it too).
+	if m.StepUp != nil && !m.StepUp(w, r) {
+		return
+	}
+	if err := m.publishFreeze(ctx, r, wf); err != nil {
+		fail(w, err, "Workflow")
+		return
 	}
 	raw, _ := json.Marshal(def)
 	moved := 0

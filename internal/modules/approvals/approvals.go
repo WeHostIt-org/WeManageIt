@@ -64,10 +64,12 @@ type Approval struct {
 	Message   string         `json:"message,omitempty"`
 	Responder string         `json:"responder,omitempty"`
 	// ResponderID is the account that answered ("" for a resume link).
-	ResponderID string     `json:"-"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	ExpiresAt   time.Time  `json:"expiresAt"`
-	ResolvedAt  *time.Time `json:"resolvedAt,omitempty"`
+	ResponderID string `json:"-"`
+	// StepUp: approving it needs a recent sign-in (Request.StepUp).
+	StepUp     bool       `json:"stepUp,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	ExpiresAt  time.Time  `json:"expiresAt"`
+	ResolvedAt *time.Time `json:"resolvedAt,omitempty"`
 	// CanRespond reports whether the caller may approve or reject it.
 	CanRespond bool `json:"canRespond"`
 	// Why says why the caller may not respond.
@@ -126,6 +128,9 @@ type Request struct {
 	Roles                         []string
 	Timeout                       time.Duration
 	StartedBy                     platform.User
+	// StepUp asks the approver for a recent sign-in whatever the kind: for
+	// a Flow step whose Approval stands in for the person's own sign-in.
+	StepUp bool
 }
 
 type Module struct {
@@ -193,7 +198,7 @@ func userDefined(kind string) bool { return kind == "workflow" || kind == "flow"
 // needsStepUp reports whether approving a needs a recent sign-in.
 func (m *Module) needsStepUp(a Approval) bool {
 	k := m.kinds[a.Kind]
-	if k.StepUp {
+	if k.StepUp || a.StepUp {
 		return true
 	}
 	return !userDefined(a.Kind) && k.NoStepUp == ""
@@ -264,6 +269,12 @@ INSERT INTO module_migrations VALUES('approvals',4);`); err != nil {
 	if _, err = tx.Exec(ctx, `ALTER TABLE approvals ADD COLUMN IF NOT EXISTS responder_id text NOT NULL DEFAULT ''`); err != nil {
 		return nil, err
 	}
+	// An approval a run opens may ask for a recent sign-in whatever its
+	// kind (a Flow step that stands in for the person's own, see
+	// Request.StepUp).
+	if _, err = tx.Exec(ctx, `ALTER TABLE approvals ADD COLUMN IF NOT EXISTS step_up boolean NOT NULL DEFAULT false`); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -291,14 +302,14 @@ func separatedRight(a Approval) (string, string) {
 // expired.
 const columns = `id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,
  COALESCE(started_by::text,''),started_by_name,CASE WHEN state='waiting' AND expires_at<now() THEN 'expired' ELSE state END,
- response,message,responder,created_at,expires_at,resolved_at,roles,approvers IS NOT NULL,COALESCE(approvers::text[],'{}'),responder_id`
+ response,message,responder,created_at,expires_at,resolved_at,roles,approvers IS NOT NULL,COALESCE(approvers::text[],'{}'),responder_id,step_up`
 
 func scan(row pgx.Row) (Approval, error) {
 	var a Approval
 	var form, resp []byte
 	err := row.Scan(&a.ID, &a.WorkspaceID, &a.Kind, &a.RunID, &a.Key, &a.SourceID, &a.SourceName, &a.Title, &a.Description, &form, &a.RequireAuth,
 		&a.DisallowSelf, &a.Groups, &a.startedID, &a.StartedBy, &a.State, &resp, &a.Message, &a.Responder, &a.CreatedAt, &a.ExpiresAt, &a.ResolvedAt, &a.Roles,
-		&a.snapshot, &a.approvers, &a.ResponderID)
+		&a.snapshot, &a.approvers, &a.ResponderID, &a.StepUp)
 	if len(form) > 0 && string(form) != "null" {
 		a.Form = form
 	}
@@ -365,12 +376,12 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	}
 	// Who may answer is decided now: joining a group later does not make
 	// someone an approver of an approval already waiting.
-	_, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles,approvers)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,now()+make_interval(secs => $16),$17,
+	_, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles,step_up,approvers)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,now()+make_interval(secs => $16),$17,$18,
  ARRAY(SELECT DISTINCT unnest(g.members) FROM workspace_groups g WHERE g.workspace_id=$2 AND lower(g.name)=ANY(SELECT lower(x) FROM unnest($13::text[]) x)))
  ON CONFLICT (kind,run_id,key) DO NOTHING`,
 		platform.ID(), q.WorkspaceID, q.Kind, q.RunID, q.Key, q.SourceID, q.SourceName, q.Title, q.Description, form, q.RequireAuth, q.DisallowSelf,
-		q.Groups, started, q.StartedBy.Username, q.Timeout.Seconds(), q.Roles)
+		q.Groups, started, q.StartedBy.Username, q.Timeout.Seconds(), q.Roles, q.StepUp)
 	if err != nil {
 		return Approval{}, err
 	}

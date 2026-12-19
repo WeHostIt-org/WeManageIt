@@ -99,7 +99,7 @@ X-WMI-Billing-Signature: v1=<signature>
 | `id` | Your unique ID for this signal, 8 to 100 letters, digits, dots, colons, underscores and hyphens. Use the billing system's event ID |
 | `link` | The tenant's link ID |
 | `customer`, `subscription` | The references stored for the tenant, exactly (`""` when it has no subscription reference) |
-| `status` | `current` (paid up) or `overdue` |
+| `status` | `current` (paid up), `overdue` or `cancelled` (the subscription ended or lapsed) |
 | `occurredAt` | When it happened in the billing system (RFC 3339), within the last 400 days |
 
 No other field is accepted, and no field may appear twice. The body is at most 8 KB. Like every request to the API that changes something, it carries `X-WMI-Request: 1` (403 without it).
@@ -142,6 +142,7 @@ WeManageIt's own test checks this example (`TestSignBilling`), so it stays corre
 | 401 | `{"error": ...}` | Bad signature, or a timestamp missing, stale or in the future |
 | 404 | `{"error": "Unknown billing reference"}` | The link, customer or subscription does not match what is stored. Also 404 while signals are off |
 | 409 | `{"error": ...}` | This `id` was used for a different body |
+| 403 | `{"error": "This address may not send billing signals"}` | The sender's address is not on the allow-list (see below) |
 | 413 | | The body is over 8 KB |
 | 429 | | More than 60 signals a minute from one address or 300 in all; retry after `Retry-After` seconds |
 
@@ -151,15 +152,35 @@ Retry 5xx, 429 and network errors with the same `id` and body (sign again with a
 
 - **Overdue** starts the grace period when WeManageIt receives it. Nothing else happens yet.
 - With **Automatic Suspension** on, a tenant still overdue when the grace period ends (14 days unless changed, 1 to 90) is suspended: read-only for its members, with its servers, Stacks and executions still running. Its members see the reason "Payment overdue since" and the date. Platform staff get an alert. Nothing is ever deleted.
+- **Cancelled** is treated exactly like overdue: the same grace period, then the same read-only suspension, never a deletion. Its members see "Subscription cancelled or unpaid since" and the date. Going from overdue to cancelled, or back, keeps the grace period running from when it began. A cancelled subscription never changes the tenant's plan: plan changes stay with platform staff.
 - **Current** ends the overdue period and resumes the tenant if billing suspended it. A suspension that platform staff made for another reason stays.
 - **Turning Automatic Suspension on** (or shortening the grace period while it is on) restarts every grace period from that moment, so no tenant is suspended the day you turn it on. Each tenant's **Billing** tab shows when it would be.
-- **At most 10 tenants a day** are suspended automatically. If more are due, the rest wait and platform staff get a critical alert, "Automatic Suspension Held Back": a billing system that suddenly marks many tenants overdue is more likely broken or compromised than right.
+- **At most 10 tenants a day** are suspended automatically, unless you change the **Brake** in **Edit Settings** (1 to 1000 tenants in any 24 hours). If more are due, the rest wait and platform staff get a critical alert, "Automatic Suspension Held Back": a billing system that suddenly marks many tenants overdue is more likely broken or compromised than right. Keep the brake low.
 
 Whoever holds the signing secret can mark every linked tenant overdue. Keep the secret in the billing system's secret store only. If it may have leaked, turn **Billing Signals** off at once (signals then answer 404), make a new secret while they are off (the leaked one then stops working at once, with no 24-hour overlap), give it to the billing system, and turn signals on again.
+
+**Accept Signals From** in **Edit Settings** limits which addresses may send signals: IP addresses or ranges such as `192.0.2.0/24`, one per line, at most 50. Empty accepts signed signals from any address. Behind a reverse proxy, WeManageIt reads the sender's address from the proxy only when the proxy is listed in Trusted Proxies (Settings), so set that first. A refused address is counted with the other refusals.
 
 A signal cannot change references, plans or anything but the billing status, and cannot reach a tenant except through the link the platform gave it.
 
 Platform staff can always step in from the tenant's **Billing** tab: **Hold** postpones automatic suspension for 1 to 90 days and resumes a tenant billing suspended; **Mark Current** ends the overdue period. **Resume** on the tenant resumes it as before and is not undone in the same overdue period. Each needs a reason and is recorded in the platform's and the tenant's Activity.
+
+## 4. Receive webhooks
+
+WeManageIt can also tell the billing system what changed on its side, so it learns of suspensions, resumptions and overrides it did not cause, and of each month's usage without asking for it.
+
+In **Tenants**, open **Billing**, choose **Make Webhook Secret** in **Billing Webhook** and copy it into the receiver: it is shown once and kept sealed. Then choose **Edit Webhook**, give an `https` address of the billing system and turn on **Send Webhooks**. **Rotate Webhook Secret** makes a new one, used at once.
+
+Each event is a `POST` of JSON to that address, signed exactly like a signal (the same two headers and the same HMAC-SHA256 of `t`, a full stop and the body) but with the webhook secret, and with `X-WMI-Billing-Event` holding the event's ID. Check the signature and the timestamp before you trust an event, and use its `id` to ignore repeats: an event may arrive more than once.
+
+| Type | When | Fields |
+| --- | --- | --- |
+| `billing.status` | A linked tenant's billing status (`current`, `overdue`, `cancelled`) or its own status (`active`, `suspended`, `archived`) changes, by a signal, an override, automatic suspension or platform staff | `id`, `type`, `occurredAt`, `tenantId`, `link`, `customerRef`, `subscriptionRef`, `billingStatus`, `tenantStatus`, `billingSuspended`, `cause` (`signal`, `override`, `automatic` or `staff`) |
+| `usage.period` | A calendar month (UTC) closed, from 01:00 on the next month's first day; one event per tenant with usage in it | `id`, `type`, `occurredAt`, `period` (`YYYY-MM`), `from`, `to`, and `tenant`: the tenant's entry of the usage export for that month |
+
+Events hold IDs, statuses and numbers only, never names, addresses or money. Months that closed before you turned the webhook on are not sent; read them from the usage export.
+
+Answer `2xx` once you have the event. Anything else, or no answer within 10 seconds, is tried again with each usage round, waiting 15 minutes, then twice as long each time up to 6 hours, 10 tries in all; then the event is given up and platform staff are alerted. Redirects are not followed. WeManageIt never sends to loopback, private, link-local or cloud metadata addresses, whatever the name resolves to. The **Billing Webhook** panel shows how many events wait, the last error, how many were given up in 30 days and when the last one was delivered.
 
 ## Checking it works
 

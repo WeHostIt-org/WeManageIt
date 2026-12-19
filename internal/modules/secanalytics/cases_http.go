@@ -295,6 +295,7 @@ func (m *Module) createCase(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not open the Case")
 		return
 	}
+	m.caseChanged(ctx, id, "open")
 	// The opener sees it through sharing, an administrator through role.
 	out, err := m.readCase(ctx, v, id)
 	if err != nil {
@@ -477,6 +478,11 @@ func (m *Module) updateCase(w http.ResponseWriter, r *http.Request) {
 	if err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not save the Case")
 		return
+	}
+	if ev := statusEvent(c.Status, next.Status); ev != "" {
+		m.caseChanged(ctx, c.ID, ev)
+	} else if c.Severity != next.Severity {
+		m.caseChanged(ctx, c.ID, "severity")
 	}
 	m.respondCase(w, r, v, c.ID, 200)
 }
@@ -817,6 +823,9 @@ func (m *Module) mergeCase(w http.ResponseWriter, r *http.Request) {
 	if err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not merge the Cases")
 		return
+	}
+	if from.Status != "closed" {
+		m.caseChanged(ctx, from.ID, "resolve")
 	}
 	m.respondCase(w, r, v, into.ID, 200)
 }

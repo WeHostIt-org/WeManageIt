@@ -1166,10 +1166,16 @@ func (r *graphRun) approve(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	timeout, _ := num(p["timeout"])
 	requireAuth, _ := p["requireAuth"].(bool)
 	disallowSelf, _ := p["disallowSelf"].(bool)
+	// A recent sign-in needs a signed-in approver: the resume link never
+	// answers such an approval.
+	stepUp, _ := p["requireRecentSignIn"].(bool)
+	if stepUp {
+		requireAuth = true
+	}
 	a, err := r.m.Approvals.Open(ctx, approvals.Request{
 		WorkspaceID: r.p.WorkspaceID, Kind: "flow", RunID: r.id, Key: c.Path, SourceID: r.p.FlowID, SourceName: r.p.Name,
 		Title: title, Description: str(p["description"]), Form: form, RequireAuth: requireAuth, DisallowSelf: disallowSelf,
-		Groups: groups, Timeout: time.Duration(timeout) * time.Second, StartedBy: r.actor,
+		Groups: groups, Timeout: time.Duration(timeout) * time.Second, StartedBy: r.actor, StepUp: stepUp,
 	})
 	if err != nil {
 		return nil, err

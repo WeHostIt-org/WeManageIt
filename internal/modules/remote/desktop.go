@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"wemanageit/internal/guac"
@@ -23,12 +24,76 @@ import (
 type desktop struct {
 	*guac.Session
 	rl *relay
+	// forget takes it out of the module's live desktops.
+	forget func()
 }
 
 func (d *desktop) Close() error {
 	err := d.Session.Close()
 	d.rl.Close()
+	if d.forget != nil {
+		d.forget()
+	}
 	return err
+}
+
+// liveDesktop is what a watcher needs to join a graphical session this
+// Core runs: the gateway it runs on and guacd's connection ID.
+type liveDesktop struct {
+	set      GatewaySettings
+	gw       Gateway
+	id       string
+	width    int
+	height   int
+	timezone string
+	// watchers is how many watch it now, at most maxWatchersPerSession
+	// (under liveMu).
+	watchers int
+}
+
+// watchDesktop joins a live graphical session read only, for a watcher,
+// within the watchers a session may have; release gives the place back
+// once the watch ends.
+// The watch ends when the session does (guacd drops joined users then).
+func (m *Module) watchDesktop(ctx context.Context, terminalID string) (s *guac.Session, release func(), err error) {
+	m.liveMu.Lock()
+	ld, ok := m.desktops[terminalID]
+	if !ok || ld.id == "" {
+		m.liveMu.Unlock()
+		return nil, nil, errors.New("The session has ended")
+	}
+	if ld.watchers >= maxWatchersPerSession {
+		m.liveMu.Unlock()
+		return nil, nil, &terminals.RemoteError{Status: 429, Message: "This session has as many watchers as it may"}
+	}
+	ld.watchers++
+	d := *ld
+	m.liveMu.Unlock()
+	var once sync.Once
+	rel := func() {
+		once.Do(func() {
+			m.liveMu.Lock()
+			ld.watchers--
+			m.liveMu.Unlock()
+		})
+	}
+	defer func() {
+		if err != nil {
+			rel()
+		}
+	}()
+	conn, err := dialGateway(ctx, d.set, d.gw)
+	if err != nil {
+		return nil, nil, errors.New("Could not reach the graphical gateway")
+	}
+	jctx, cancel := context.WithTimeout(ctx, openWithin)
+	defer cancel()
+	s, err = guac.Join(jctx, conn, guac.JoinConfig{ID: d.id, Width: d.width, Height: d.height, Timezone: d.timezone, AttachWithin: attachWithin})
+	if err != nil {
+		conn.Close()
+		return nil, nil, errors.New(strings.TrimPrefix(err.Error(), "guac: "))
+	}
+	return s, rel, nil
 }
 
 var _ terminal.Session = (*desktop)(nil)
@@ -128,7 +193,18 @@ func (m *Module) openDesktop(ctx context.Context, u platform.User, t *terminals.
 		return nil, errors.New(strings.TrimPrefix(err.Error(), "guac: "))
 	}
 	rl.handshakeDone()
-	return &desktop{Session: s, rl: rl}, nil
+	m.liveMu.Lock()
+	if m.desktops == nil {
+		m.desktops = map[string]*liveDesktop{}
+	}
+	m.desktops[terminalID] = &liveDesktop{set: set, gw: gw, id: s.ID, width: t.Width, height: t.Height}
+	m.liveMu.Unlock()
+	forget := func() {
+		m.liveMu.Lock()
+		delete(m.desktops, terminalID)
+		m.liveMu.Unlock()
+	}
+	return &desktop{Session: s, rl: rl, forget: forget}, nil
 }
 
 // openWithin bounds the Guacamole handshake.

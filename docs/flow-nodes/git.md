@@ -23,7 +23,7 @@ The node works over HTTPS, with a Basic Auth or Bearer Token Credential or none 
 | Author name (`authorName`) | With `commit`. Empty is the user the run acts as. | none |
 | Author email (`authorEmail`) | With `commit`. | none |
 | Timeout (seconds) (`timeout`) | How long the whole operation may take, 1 to 900. | `120` |
-| Approvers, Wait for approval, Not whoever started the run | The Approval's settings, as for [SSH](ssh.md#parameters). | |
+| Approvers, Wait for approval, Not whoever started the run, Require Recent Sign-In | The Approval's settings, as for [SSH](ssh.md#parameters). | |
 
 **Repository**, **Branch** and the other settings are read once per run, from the first item. **File path** and **Content** are evaluated for each item.
 

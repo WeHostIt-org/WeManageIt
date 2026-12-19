@@ -66,7 +66,8 @@ export function EventsPanel({
         }
       >
         <p className="plugin-events-intro">
-          {plugin.manifest.name} reports {declared.length} kinds of event.
+          {plugin.manifest.name} reports {declared.length}{" "}
+          {declared.length === 1 ? "kind" : "kinds"} of event.
           <HelpTip as="span" doc="marketplace">
             {declared.some((e) => e.alert) &&
               " Some raise alerts, which reach your Alerters."}{" "}
@@ -139,13 +140,17 @@ export function EventsPanel({
                       )}
                       {s.rejected > 0 && (
                         <div>
+                          {/* One span, so the words wrap as a line beside
+                              the icon instead of one flex item per word. */}
                           <Status tone="warn">
-                            {s.rejected} rejected
-                            {s.lastRejectedAt && (
-                              <>
-                                , last <Ago at={s.lastRejectedAt} />
-                              </>
-                            )}
+                            <span>
+                              {s.rejected} rejected
+                              {s.lastRejectedAt && (
+                                <>
+                                  , last <Ago at={s.lastRejectedAt} />
+                                </>
+                              )}
+                            </span>
                           </Status>
                         </div>
                       )}
@@ -189,7 +194,7 @@ export function EventsPanel({
                 <tr>
                   <th scope="col">Event</th>
                   <th scope="col">What</th>
-                  <th scope="col">What WeManageIt did</th>
+                  <th scope="col">Outcome</th>
                   <th scope="col">When</th>
                 </tr>
               </thead>
@@ -198,7 +203,12 @@ export function EventsPanel({
                   <tr key={e.id}>
                     <th scope="row">
                       {e.label}
-                      {e.resolve && <Status tone="good">Cleared</Status>}
+                      {e.resolve && (
+                        <>
+                          {" "}
+                          <Status tone="good">Cleared</Status>
+                        </>
+                      )}
                     </th>
                     <td>{e.title}</td>
                     <td>{e.outcome}</td>

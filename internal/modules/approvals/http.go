@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -205,6 +206,21 @@ func (m *Module) reject(w http.ResponseWriter, r *http.Request) {
 	}
 	var in RejectInput
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	// Rejecting needs a person too, as approving does (an API key, a run
+	// or plugin token or an AI client is refused wherever it could not
+	// approve), but no recent sign-in: saying no starts nothing.
+	if ok, why := m.permit(r.Context(), a, workspaces.Caller(r.Context())); !ok {
+		status := 403
+		if a.State != "waiting" {
+			status = 409
+		}
+		platform.Error(w, status, why)
+		return
+	}
+	if why := m.machineRefusal(r.Context(), a, m.isPerson(r.Context(), notBrowser(r))); why != "" {
+		platform.Error(w, 403, strings.Replace(why, "cannot approve this", "cannot answer this", 1))
 		return
 	}
 	m.answer(w, r, a, false, nil, in.Message)

@@ -63,8 +63,13 @@ const text = (v: unknown) =>
 // AdminPanel is the cluster's administration: backup jobs, nodes, the
 // cluster, access, host configuration backups, notifications and their
 // settings. Everything here needs an administrator.
-export function AdminPanel({ cluster, clusterName, inventory }: Props) {
-  const [tab, setTab] = useState("backup-jobs");
+export function AdminPanel({
+  cluster,
+  clusterName,
+  inventory,
+  section = "backup-jobs",
+}: Props & { section?: string }) {
+  const [tab, setTab] = useState(section);
   const props = { cluster, clusterName, inventory };
   return (
     <Tabs
@@ -2662,6 +2667,80 @@ function SettingsSection({ cluster, inventory }: Props) {
             </tbody>
           </table>
         </div>
+      )}
+    </Panel>
+  );
+}
+
+const severityTone = (s: string) =>
+  s === "error" ? "bad" : s === "warning" ? "warn" : "neutral";
+
+// NotificationsOverview shows the cluster's latest Proxmox notifications on
+// the Overview: how many warnings and errors came in the last day and the
+// five latest. Notifications are read by administrators only, so for
+// anyone else it shows nothing.
+export function NotificationsOverview({
+  cluster,
+  onOpen,
+}: {
+  cluster: string;
+  onOpen: () => void;
+}) {
+  const [data, setData] = useState<NotificationStatus | null>(null);
+  useEffect(() => {
+    setData(null);
+    api<NotificationStatus>(`/proxmox/${cluster}/notifications`)
+      .then(setData)
+      .catch(() => setData(null));
+  }, [cluster]);
+  if (!data) return null;
+  const day = Date.now() - 24 * 3600 * 1000;
+  const lastDay = data.recent.filter(
+    (n) => new Date(n.receivedAt).getTime() >= day,
+  );
+  const errors = lastDay.filter((n) => n.severity === "error").length,
+    warnings = lastDay.filter((n) => n.severity === "warning").length;
+  return (
+    <Panel
+      title="Notifications"
+      flush
+      meta={
+        !data.installed
+          ? "Webhook not installed"
+          : errors || warnings
+            ? `${errors} ${errors === 1 ? "error" : "errors"}, ${warnings} ${warnings === 1 ? "warning" : "warnings"} in 24 h`
+            : "None in 24 h need attention"
+      }
+      action={
+        <button type="button" onClick={onOpen}>
+          {data.installed ? "All Notifications" : "Install Webhook"}
+        </button>
+      }
+    >
+      {!data.installed && data.recent.length === 0 ? (
+        <p className="px-note">
+          Install the notification webhook under Administration, Notifications,
+          so backup, replication, fencing and update notices from Proxmox show
+          here and raise alerts.
+        </p>
+      ) : (
+        <ul className="px-list px-notices" aria-label="Latest notifications">
+          {data.recent.slice(0, 5).map((n) => (
+            <li key={n.id}>
+              <Status tone={severityTone(n.severity)}>
+                {n.severity.charAt(0).toUpperCase() + n.severity.slice(1)}
+              </Status>{" "}
+              <strong className="px-wrap">{n.title}</strong>{" "}
+              <small>
+                {notificationKindLabels[n.kind] ?? n.kind} ·{" "}
+                <Ago at={n.receivedAt} />
+              </small>
+            </li>
+          ))}
+          {data.recent.length === 0 && (
+            <li className="muted">No notifications yet.</li>
+          )}
+        </ul>
       )}
     </Panel>
   );

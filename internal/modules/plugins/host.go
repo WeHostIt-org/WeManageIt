@@ -85,6 +85,10 @@ type invocation struct {
 	Scope                           *Scope
 	// Purpose names why Core itself runs a handler (item 35).
 	Purpose string
+	// Background names the background work Core runs a handler for with
+	// nobody calling: "schedule", "poll" or "job" (API 17: backupState.read
+	// is for those and administrators only).
+	Background string
 	// Login runs a session's login handler, which alone sees the fields
 	// Core holds (credentials.go).
 	Login bool
@@ -206,6 +210,14 @@ type Host struct {
 	// once that session is signed out, revoked or expired.
 	Session      func(r *http.Request) string
 	SessionAlive func(r *http.Request) func(ctx context.Context) error
+	// BackupState reads backup coverage for the given servers (all when
+	// none), for host backups.read (API 17).
+	BackupState func(ctx context.Context, servers []string) (any, error)
+	// API 17 (api17.go). FlowTemplates brings a plugin's shipped Flow
+	// templates into the template library, archived, and returns what was
+	// skipped; DropFlowTemplates archives them when it is uninstalled.
+	FlowTemplates     func(ctx context.Context, plugin, pluginName, actor string, files map[string][]byte) []string
+	DropFlowTemplates func(ctx context.Context, plugin, actor string) error
 }
 
 // hostCall is one request from a handler.
@@ -512,6 +524,8 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 			return m.Host.RunRestore(ctx, c.str(0), c.str(1), c.str(2), w)
 		}
 		return nil, fmt.Errorf("%s is unavailable", c.Fn)
+	case "backupState.read":
+		return m.backupState(ctx, inv, c, need)
 	case "legacy.tables", "legacy.rows", "legacy.unseal", "legacy.connection":
 		if err := need("legacy"); err != nil {
 			return nil, err

@@ -18,6 +18,7 @@ The node logs in with an [SSH Credential](../CREDENTIALS.md#ssh-credentials), wh
 | Approvers (`approvers`) | The groups who may approve each run. Empty is the workspace admins. | none |
 | Wait for approval (seconds) (`approvalTimeout`) | How long the Approval waits, from 60 seconds to 30 days. | `86400` (24 hours) |
 | Not whoever started the run (`approverNotStarter`) | The person the run acts as may not approve it. | on |
+| Require Recent Sign-In (`requireRecentSignIn`) | The approver signs in again before approving; the resume link no longer answers it. Always on and locked: SSH runs commands on any host it reaches. | on, locked |
 
 The parameters are evaluated for each input item, so one run can send different commands, or the same command to different hosts.
 

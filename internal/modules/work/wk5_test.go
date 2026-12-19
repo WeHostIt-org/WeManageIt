@@ -27,6 +27,25 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	ctxP := tenant.With(context.Background(), tenant.Platform)
 	api := http.NewServeMux()
 	h.m.Register(api)
+	// The Server env-1 is inventory asset asset-9, for whoever asks.
+	api.HandleFunc("GET /api/inventory/lookup", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("key") != "environment:env-1" {
+			w.WriteHeader(404)
+			return
+		}
+		w.Write([]byte(`{"id":"asset-9","name":"web-1"}`))
+	})
+	// Only the first security case is visible to the acting person.
+	api.HandleFunc("GET /api/cases/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("id") != "11111111-1111-4111-8111-111111111111" {
+			w.WriteHeader(404)
+			return
+		}
+		w.Write([]byte(`{"id":"11111111-1111-4111-8111-111111111111"}`))
+	})
+	api.HandleFunc("GET /api/inventory/assets/asset-9", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"id":"asset-9","name":"web-1"}`))
+	})
 	h.m.API = api
 	vault, err := platform.NewVault([]byte(strings.Repeat("k", 32)))
 	if err != nil {
@@ -120,7 +139,7 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	in.ActorID = op.id
 	h.call(op, "PUT", "/api/work/projects/OPS/alert-intake", in, 403)
 	h.call(admin, "PUT", "/api/work/projects/OPS/alert-intake", in, 200)
-	sig := Signal{Source: "alert", Key: "disk:web-1", Event: "open", Level: "critical", Type: "server_usage", Title: "Disk full on web-1", Body: "<script>x</script> 98%", AlertID: "41"}
+	sig := Signal{Source: "alert", Key: "disk:web-1", Event: "open", Level: "critical", Type: "server_usage", Title: "Disk full on web-1", Body: "<script>x</script> 98%", AlertID: "41", EnvironmentID: "env-1"}
 	h.m.Intake(ctxP, sig)
 	sig.Event = "escalate"
 	h.m.Intake(ctxP, sig)
@@ -140,6 +159,11 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	if alertIssue.Priority != "highest" || alertIssue.ReporterID != op.id || !strings.Contains(alertIssue.Description, "```") {
 		t.Fatalf("alert issue: %+v", alertIssue)
 	}
+	// The alert's Server is linked as its inventory asset.
+	var assets int
+	if err := h.m.DB.QueryRow(ctxP, `SELECT count(*) FROM work_refs WHERE issue_id::text=$1 AND kind='asset' AND ref='asset-9'`, alertIssue.ID).Scan(&assets); err != nil || assets != 1 {
+		t.Fatalf("asset linked %d %v", assets, err)
+	}
 	sig.Event = "resolve"
 	h.m.Intake(ctxP, sig)
 	var resolved int
@@ -151,6 +175,48 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	_ = h.m.DB.QueryRow(ctxP, `SELECT count(*) FROM work_comments WHERE issue_id::text=$1`, alertIssue.ID).Scan(&comments)
 	if comments != 2 {
 		t.Fatalf("%d comments on the alert issue", comments)
+	}
+
+	// Security cases: one issue per case, only for cases the acting person
+	// may open, with status changes and closing posted back.
+	in.Sources = []string{"alert", "case"}
+	h.call(admin, "PUT", "/api/work/projects/OPS/alert-intake", in, 200)
+	seen, hidden := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	caseSig := func(id, event, status string) Signal {
+		return Signal{Source: "case", Key: "case:" + id, Event: event, Level: "critical", Title: "CASE-7 Odd sign-ins", Body: "<b>x</b>", CaseID: id, Status: status, Link: "#Cases?case=7"}
+	}
+	h.m.Intake(ctxP, caseSig(hidden, "open", "new"))
+	h.m.Intake(ctxP, Signal{Source: "case", Key: "case:" + seen, Event: "open", Level: "info", Title: "Low", CaseID: seen})
+	var caseIssues int
+	_ = h.m.DB.QueryRow(ctxP, `SELECT count(*) FROM work_alert_links WHERE fingerprint LIKE 'case:%'`).Scan(&caseIssues)
+	if caseIssues != 0 {
+		t.Fatalf("intake opened %d issues for a hidden or low case", caseIssues)
+	}
+	// A raised severity with no open issue opens none.
+	h.m.Intake(ctxP, Signal{Source: "case", Key: "case:" + seen, Event: "severity", Level: "critical", Title: "Raised", CaseID: seen})
+	_ = h.m.DB.QueryRow(ctxP, `SELECT count(*) FROM work_alert_links WHERE fingerprint LIKE 'case:%'`).Scan(&caseIssues)
+	if caseIssues != 0 {
+		t.Fatal("a severity change opened an issue")
+	}
+	h.m.Intake(ctxP, caseSig(seen, "open", "new"))
+	h.m.Intake(ctxP, caseSig(seen, "status", "investigating"))
+	h.m.Intake(ctxP, caseSig(seen, "severity", "investigating"))
+	h.m.Intake(ctxP, caseSig(seen, "resolve", "closed"))
+	var caseIssue string
+	var caseResolved bool
+	if err := h.m.DB.QueryRow(ctxP, `SELECT issue_id::text,resolved_at IS NOT NULL FROM work_alert_links WHERE fingerprint=$1`, "case:"+seen).Scan(&caseIssue, &caseResolved); err != nil || !caseResolved {
+		t.Fatalf("case link %v %v", caseResolved, err)
+	}
+	var said []string
+	crows, _ := h.m.DB.Query(ctxP, `SELECT body FROM work_comments WHERE issue_id::text=$1 ORDER BY created_at`, caseIssue)
+	for crows.Next() {
+		var b string
+		_ = crows.Scan(&b)
+		said = append(said, b)
+	}
+	crows.Close()
+	if len(said) != 3 || !strings.Contains(said[0], "now Investigating") || !strings.Contains(said[1], "severity changed (critical)") || !strings.Contains(said[2], "security case was closed") {
+		t.Fatalf("case comments %q", said)
 	}
 
 	// Webhooks: only administrators; secrets shown once.

@@ -705,3 +705,30 @@ func (m *Module) InstallFor(r *http.Request, id, environmentID, name string, ent
 	platform.Audit(m.DB, r, "addon.install", a.ID+"/"+d.ID, d.State)
 	return d.ID, nil
 }
+
+// UninstallFor removes an installation InstallFor made, as the request's
+// administrator, with the same audit as the Add-ons page: AI Local Models
+// takes back an Ollama it installed when it could not register it. It
+// returns the removal's job: removal runs in the background.
+func (m *Module) UninstallFor(r *http.Request, id, installation string) (string, error) {
+	if platform.CurrentUser(r).Role != "admin" {
+		return "", &inputError{"Only administrators remove add-ons"}
+	}
+	a, ok := m.find(id)
+	if !ok {
+		return "", &inputError{"Add-on not found"}
+	}
+	ctx := context.WithoutCancel(r.Context())
+	d, err := m.Templates.Deployment(ctx, installation)
+	if err != nil || d.TemplateID != "addon:"+a.ID {
+		return "", &inputError{"Installation not found"}
+	}
+	if d, err = m.Templates.RemoveDeployment(ctx, platform.CurrentUser(r), d); err != nil {
+		return "", err
+	}
+	if removed := m.Removed[a.ID]; removed != nil {
+		removed(ctx, d.ID)
+	}
+	platform.Audit(m.DB, r, "addon.uninstall", a.ID+"/"+d.ID, "success")
+	return d.JobID, nil
+}

@@ -42,6 +42,23 @@ func (m *Module) RunUsage(ctx context.Context) {
 		if err := m.BillingOnce(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "Tenancy: billing was not checked this round", "error", err)
 		}
+		// Outbound billing webhooks (webhooks.go): a closed month's usage,
+		// and events still waiting.
+		if err := m.QueuePeriods(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "Tenancy: the usage period was not queued for the billing webhook this round", "error", err)
+		}
+		if err := m.DeliverEvents(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "Tenancy: billing webhook events were not sent this round", "error", err)
+		}
+		// Verified tenant domains are checked again once a day
+		// (domaincheck.go).
+		if err := m.RecheckDomains(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "Tenancy: tenant domains were not checked again this round", "error", err)
+		}
+		// Archived tenants' containers stay stopped (archive.go).
+		if _, err := m.StopArchivedWork(ctx, 0); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "Tenancy: archived tenants' work was not checked this round", "error", err)
+		}
 		t.Reset(MeterEvery)
 	}
 }

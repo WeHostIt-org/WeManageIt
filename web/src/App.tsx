@@ -71,6 +71,7 @@ import {
   X,
   Code2,
   Cpu,
+  Library,
   Gauge,
   Zap,
   PackageOpen,
@@ -200,6 +201,7 @@ import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { setReportingSignedIn } from "./lib/report";
 import { takeConsentReturn } from "./modules/ai/access";
+import { takeSiteSignInReturn } from "./modules/docs/siteTicket";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
 import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
@@ -524,6 +526,7 @@ const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
 const AIUsagePage = lazy(() => import("./modules/ai/AIUsagePage"));
 const AIEvaluations = lazy(() => import("./modules/ai/AIEvaluations"));
 const AILocalModels = lazy(() => import("./modules/ai/AILocalModels"));
+const AIKnowledge = lazy(() => import("./modules/ai/AIKnowledge"));
 const IacOverview = lazy(() => import("./modules/iac/IacOverview"));
 const IacProjects = lazy(() => import("./modules/iac/IacProjects"));
 const IacRuns = lazy(() => import("./modules/iac/IacRuns"));
@@ -1270,7 +1273,7 @@ export default function App() {
   // An AI client's consent page sent the person here to sign in: back to it.
   useEffect(() => {
     if (!user) return;
-    const back = takeConsentReturn();
+    const back = takeConsentReturn() || takeSiteSignInReturn();
     if (back) location.assign(back);
   }, [user]);
   useEffect(() => {
@@ -1519,8 +1522,13 @@ export default function App() {
   // openPlugin opens an installed plugin's page: in inArea, else in the
   // current area when its sidebar lists the plugin, else in the plugin's
   // own area (pluginOpensIn).
-  function openPlugin(id: string, tab = "", inArea?: WorkspaceArea) {
-    guarded(() => openPluginNow(id, tab, inArea));
+  function openPlugin(
+    id: string,
+    tab = "",
+    inArea?: WorkspaceArea,
+    connection?: string,
+  ) {
+    guarded(() => openPluginNow(id, tab, inArea, connection));
   }
   // placedArea is the area a plugin's page shows in after hash navigation:
   // the one its history entry keeps, else as pluginOpensIn says.
@@ -1535,7 +1543,12 @@ export default function App() {
       available,
     );
   }
-  function openPluginNow(id: string, tab: string, inArea?: WorkspaceArea) {
+  function openPluginNow(
+    id: string,
+    tab: string,
+    inArea?: WorkspaceArea,
+    connection?: string,
+  ) {
     setWiki(null);
     setDetail(null);
     setPage("Plugin");
@@ -1547,8 +1560,10 @@ export default function App() {
         placing.current.available,
       );
     setArea(shown);
-    setPluginRoute({ id, tab });
-    const hash = pluginHash(id, tab);
+    setPluginRoute({ id, tab, ...(connection ? { connection } : {}) });
+    const hash =
+      pluginHash(id, tab) +
+      (connection ? "?connection=" + encodeURIComponent(connection) : "");
     if (location.hash !== hash)
       history.pushState({ pluginArea: shown }, "", hash);
     else history.replaceState({ pluginArea: shown }, "", hash);
@@ -1722,7 +1737,12 @@ export default function App() {
     }
     // A plugin's own types (plugin:<id>:<type>) open its page at a tab.
     if (h.type.startsWith("plugin:"))
-      return openPlugin(nav.plugin || h.type.split(":")[1], nav.tab ?? "");
+      return openPlugin(
+        nav.plugin || h.type.split(":")[1],
+        nav.tab ?? "",
+        undefined,
+        nav.connection,
+      );
     if (itemPages[h.type]) {
       if (nav.workspaceId) setWorkspaceId(nav.workspaceId);
       if (h.type === "action") setOpenAction(h.id);
@@ -2319,6 +2339,7 @@ export default function App() {
       ? ([
           ["AI policy", SlidersHorizontal],
           ["AI local models", Cpu],
+          ["AI knowledge", Library],
         ] as [Page, typeof Server][])
       : []),
     ...(admin || automation.length > 0
@@ -2998,6 +3019,9 @@ export default function App() {
                 {page === "AI local models" && admin && (
                   <AILocalModels admin={admin} />
                 )}
+                {page === "AI knowledge" && admin && (
+                  <AIKnowledge onOpen={go} />
+                )}
                 {page === "AI permissions" && <AIPermissions admin={admin} />}
                 {page === "AI usage" && (
                   <AIUsagePage workspace={workspace} admin={admin} />
@@ -3277,6 +3301,7 @@ export default function App() {
                     id={pluginRoute.id}
                     tab={pluginRoute.tab}
                     detail={pluginRoute.detail}
+                    connection={pluginRoute.connection}
                     area={area}
                     onTab={(tab) => {
                       history.replaceState(

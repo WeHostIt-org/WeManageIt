@@ -33,7 +33,8 @@ func (c *Client) identifyContainer() {
 	id := selfupgrade.OwnContainer()
 	c.inContainer = id != "" || inContainerHint()
 	if id == "" {
-		agentprotocol.Container, agentprotocol.Image = "none", ""
+		agentprotocol.SetInfo(&agentprotocol.Container, "none")
+		agentprotocol.SetInfo(&agentprotocol.Image, "")
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -54,6 +55,7 @@ func (c *Client) identifyContainer() {
 	if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&in) != nil {
 		return
 	}
-	agentprotocol.Container, agentprotocol.Image = id, in.Config.Image
+	agentprotocol.SetInfo(&agentprotocol.Container, id)
+	agentprotocol.SetInfo(&agentprotocol.Image, in.Config.Image)
 	c.ownName = strings.TrimPrefix(in.Name, "/")
 }

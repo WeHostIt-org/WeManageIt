@@ -63,6 +63,10 @@ func (s *stream) transfer() bool { return s.kind == "clipboard" || s.kind == "fi
 type filter struct {
 	rights Rights
 	audit  func(Transfer)
+	// readOnly drops everything a watcher's browser sends but the
+	// housekeeping guacd needs: frame acknowledgements, answers to its
+	// image streams, keep-alives and leaving.
+	readOnly bool
 
 	mu   sync.Mutex
 	up   map[string]*stream // streams the browser opened, by index
@@ -90,6 +94,10 @@ var fromBrowserPass = map[string]bool{
 	"key": true, "mouse": true, "touch": true, "sync": true, "nop": true, "disconnect": true,
 }
 
+// readOnlyPass are the opcodes a watcher's browser may send; ack still
+// passes only for streams guacd opened.
+var readOnlyPass = map[string]bool{"sync": true, "nop": true, "disconnect": true, "ack": true}
+
 // fromDesktopPass are the drawing and housekeeping opcodes guacd may send
 // as they are; a recording keeps them.
 var fromDesktopPass = map[string]bool{
@@ -107,6 +115,9 @@ var browserOpeners = map[string]int{"clipboard": 0, "file": 0, "put": 1, "audio"
 // fromBrowser filters one instruction from the browser. out goes to guacd;
 // reply goes back to the browser.
 func (f *filter) fromBrowser(ins Instruction, raw []byte) (out, reply []byte) {
+	if f.readOnly && !readOnlyPass[ins.Opcode] {
+		return nil, nil
+	}
 	if fromBrowserPass[ins.Opcode] {
 		return raw, nil
 	}

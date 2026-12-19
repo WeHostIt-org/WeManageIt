@@ -118,15 +118,28 @@ func TestAIHelpers(t *testing.T) {
 	// Docs page text is read.personal at the Spaces page, off in every preset.
 	f.call(f.admin, "PUT", "/api/ai/permissions/rules", map[string]any{"layer": "instance", "reason": "Test", "version": rulesVersion(t, f),
 		"changes": []map[string]string{{"node": "docs/spaces", "capability": "read.personal", "effect": "allow"}}}, 200)
+	// A published recovery plan is indexed with its quarters.
+	var rplan struct {
+		ID      string
+		Version int
+	}
+	f.decode(f.call(f.admin, "POST", "/api/recovery/plans", map[string]any{"name": "Shop failover", "definition": map[string]any{"stages": []map[string]any{{"id": "s1", "name": "Database",
+		"steps": []map[string]any{{"id": "promote", "type": "manual", "title": "Promote the shop replica", "instructions": "Promote the replica in the other region"}}}}}}, 201), &rplan)
+	f.call(f.admin, "POST", "/api/recovery/plans/"+rplan.ID+"/publish", map[string]any{"version": rplan.Version}, 200)
 	f.app.AI.KnowledgeSync = true
 	f.call(f.admin, "POST", "/api/ai/knowledge/reindex", nil, 202)
 	var st struct {
-		State  string
-		Stored map[string]int
+		State, Error string
+		Stored       map[string]int
 	}
 	f.decode(f.call(f.admin, "GET", "/api/ai/knowledge", nil, 200), &st)
-	if st.State != "done" || st.Stored["docs"] == 0 {
+	if st.State != "done" || st.Stored["docs"] == 0 || st.Stored["recovery"] == 0 {
 		t.Fatalf("index: %+v", st)
+	}
+	var rhits []map[string]any
+	f.decode(f.call(f.admin, "GET", "/api/ai/knowledge/search?q=promote+shop+replica+failover&sources=recovery", nil, 200), &rhits)
+	if len(rhits) == 0 || rhits[0]["title"] != "Shop failover" || rhits[0]["source"] != "recovery" {
+		t.Fatalf("recovery search: %+v", rhits)
 	}
 	f.call(f.operator, "GET", "/api/ai/knowledge", nil, 403)
 	var hits []map[string]any

@@ -319,6 +319,94 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 	if e.Mode != "internal" || e.State != "done" || count("remove", "app.example.com") != 1 {
 		t.Fatalf("to internal %+v", e)
 	}
+	// Stage 8: the service intent it declared goes with it; the choice
+	// someone made for the whole Server stays.
+	intentOf := func(scope, target string) string {
+		var i string
+		db.QueryRow(ctx, `SELECT intent FROM fw_path_intents WHERE scope=$1 AND target=$2`, scope, target).Scan(&i)
+		return i
+	}
+	if i := intentOf("service", strings.ToLower(f.env)+"/tcp/8080"); i != "" {
+		t.Fatalf("old service intent %q stayed", i)
+	}
+	if i := intentOf("server", strings.ToLower(f.env)); i != "mesh" {
+		t.Fatalf("server intent %q", i)
+	}
+	// Removing an exposure withdraws the intent it recorded.
+	f.decode(f.call(admin, "POST", base, map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "w.example.com", "port": 9100, "authProvider": "sso", "groups": []string{"ops"}}, 200), &e)
+	if e.Intent != "recorded" || intentOf("service", strings.ToLower(f.env)+"/tcp/9100") != "private" {
+		t.Fatalf("w.example.com %+v", e)
+	}
+	// Stage 8 review M3: while another live exposure declares the same
+	// service, removing one leaves the intent; and an intent someone
+	// changed since is theirs and stays.
+	var e2 proxmox.Exposure
+	f.decode(f.call(admin, "POST", base, map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "w2.example.com", "port": 9100, "authProvider": "sso", "groups": []string{"ops"}}, 200), &e2)
+	f.decode(f.call(admin, "DELETE", base+"/"+e2.ID, nil, 200), &e2)
+	if intentOf("service", strings.ToLower(f.env)+"/tcp/9100") != "private" {
+		t.Fatalf("a shared intent went with one of its exposures (%+v)", e2)
+	}
+	f.decode(f.call(admin, "POST", base, map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "w3.example.com", "port": 9300, "authProvider": "sso", "groups": []string{"ops"}}, 200), &e2)
+	// On a busy database the live call can leave the intent waiting, and
+	// Core's own loop records it a moment later: wait until it has, so
+	// that record does not overwrite the change below.
+	for deadline := time.Now().Add(time.Minute); ; {
+		var state, intent string
+		db.QueryRow(ctx, `SELECT state,intent FROM proxmox_exposures WHERE id::text=$1`, e2.ID).Scan(&state, &intent)
+		if state == "done" && intent == "recorded" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("w3.example.com stayed %s, intent %s", state, intent)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if tag, err := db.Exec(ctx, `UPDATE fw_path_intents SET note='Kept by hand',updated_by='someone' WHERE scope='service' AND target=$1`, strings.ToLower(f.env)+"/tcp/9300"); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("changing the intent by hand: %v %v", tag, err)
+	}
+	f.decode(f.call(admin, "DELETE", base+"/"+e2.ID, nil, 200), &e2)
+	if i := intentOf("service", strings.ToLower(f.env)+"/tcp/9300"); i != "private" {
+		t.Fatalf("an intent someone changed was withdrawn (%q, %+v)", i, e2)
+	}
+	// An intent that waited is recorded by Core's loop under the guest's
+	// operation lock, and never over one someone declared in the meantime.
+	waitingIntent := func(host string, port int) string {
+		var id string
+		if err := db.QueryRow(ctx, `INSERT INTO proxmox_exposures(id,integration_id,vmid,guest,mode,plugin,connection,hostname,proto,port,auth_provider,groups,state,intent,created_by,created_by_id,expires_at)
+ VALUES(gen_random_uuid(),$1,100,'web','private','example.proxy','',$2,'tcp',$3,'sso','["ops"]','done','waiting','inc-admin',$4,now()+interval '1 day') RETURNING id::text`, cluster, host, port, adminID).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	exposureIntent := func(id string) string {
+		var i string
+		db.QueryRow(ctx, `SELECT intent FROM proxmox_exposures WHERE id::text=$1`, id).Scan(&i)
+		return i
+	}
+	w4 := waitingIntent("w4.example.com", 9400)
+	db.Exec(ctx, `INSERT INTO proxmox_operations(id,integration_id,node,vmid,type,guest,action,status,requested_by,created_at)
+ VALUES(gen_random_uuid(),$1,'pve1',100,'qemu','web','power','running','admin',now())`, cluster)
+	f.app.Proxmox.ExposeDue(ctx)
+	if i := intentOf("service", strings.ToLower(f.env)+"/tcp/9400"); i != "" || exposureIntent(w4) != "waiting" {
+		t.Fatalf("an intent was recorded past the guest's lock: %q, %s", i, exposureIntent(w4))
+	}
+	db.Exec(ctx, `UPDATE proxmox_operations SET status='succeeded' WHERE vmid=100 AND action='power' AND status='running'`)
+	f.app.Proxmox.ExposeDue(ctx)
+	if i := intentOf("service", strings.ToLower(f.env)+"/tcp/9400"); i != "private" || exposureIntent(w4) != "recorded" {
+		t.Fatalf("the waiting intent: %q, %s", i, exposureIntent(w4))
+	}
+	w5 := waitingIntent("w5.example.com", 9500)
+	db.Exec(ctx, `INSERT INTO fw_path_intents(id,scope,target,intent,note,updated_by,updated_at) VALUES(gen_random_uuid(),'service',$1,'public','Declared meanwhile','someone',now())`, strings.ToLower(f.env)+"/tcp/9500")
+	f.app.Proxmox.ExposeDue(ctx)
+	var declaredBy string
+	db.QueryRow(ctx, `SELECT updated_by FROM fw_path_intents WHERE scope='service' AND target=$1`, strings.ToLower(f.env)+"/tcp/9500").Scan(&declaredBy)
+	if i := intentOf("service", strings.ToLower(f.env)+"/tcp/9500"); i != "public" || declaredBy != "someone" || exposureIntent(w5) != "kept" {
+		t.Fatalf("an intent declared meanwhile was replaced: %q by %q, %s", i, declaredBy, exposureIntent(w5))
+	}
+	f.decode(f.call(admin, "DELETE", base+"/"+e.ID, nil, 200), &e)
+	if e.Intent != "withdrawn" || intentOf("service", strings.ToLower(f.env)+"/tcp/9100") != "" {
+		t.Fatalf("removed but intent %q (%+v)", intentOf("service", strings.ToLower(f.env)+"/tcp/9100"), e)
+	}
 	var changes int
 	db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='proxmox.expose.change' AND outcome='success'`).Scan(&changes)
 	if changes != 2 {
@@ -339,6 +427,13 @@ func TestProxmoxExposeRoutes(t *testing.T) {
 		t.Fatalf("replaced guest's exposure %s (%s)", s, d)
 	}
 	setPVE(func() { ctime = "1700000000" })
+	// Stage 8: deleting the guest through WeManageIt marks its exposures
+	// at once and withdraws their intents, without the orphan scan.
+	f.decode(f.call(admin, "POST", base, map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "del.example.com", "port": 9200, "authProvider": "sso", "groups": []string{"ops"}}, 200), &e)
+	f.app.Proxmox.OrphanGuestExposures(ctx, cluster, 100, f.env, "The guest was deleted through WeManageIt")
+	if s, d := stateOf(e.ID); s != "removed" || !strings.Contains(d, "deleted through WeManageIt") || count("remove", "del.example.com") != 1 || intentOf("service", strings.ToLower(f.env)+"/tcp/9200") != "" {
+		t.Fatalf("deleted guest %s (%s)", s, d)
+	}
 	f.decode(f.call(admin, "POST", base, map[string]any{"mode": "private", "plugin": "example.proxy", "connection": "", "hostname": "gone.example.com", "port": 9000, "authProvider": "sso", "groups": []string{"ops"}}, 200), &e)
 	goneID := e.ID
 	setFail(false, true, false)

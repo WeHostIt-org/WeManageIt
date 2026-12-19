@@ -8,14 +8,17 @@
     "console:shell:port:22",
     "egress:api.example.com",
     "egress:{url}",
+    "flow-template:safe-update",
     "hook:inbound",
     "hook:inbound:authorization",
     "hook:inbound:host:alerts",
     "host:alerts",
     "host:audit",
+    "host:backups.read",
     "mesh",
     "operation:servers.read",
     "publish",
+    "site-route",
     "unguarded:loose:change",
     "unguarded:loose:right",
     "unguarded:loose:switch",
@@ -32,22 +35,57 @@
     "summary": "Every kind of grant Core and the web both list.",
     "category": "cloud",
     "license": "MIT",
-    "api": 16,
-    "permissions": { "operations": ["servers.read"] },
-    "host": ["alerts", "audit"],
+    "api": 17,
+    "permissions": {
+      "operations": ["servers.read"]
+    },
+    "host": ["alerts", "audit", "backups.read"],
     "egress": ["{url}", "api.example.com"],
-    "hooks": [{ "id": "inbound", "authorization": true, "host": ["alerts"] }],
-    "rights": [{ "id": "power", "label": "Power" }],
+    "hooks": [
+      {
+        "id": "inbound",
+        "authorization": true,
+        "host": ["alerts"]
+      }
+    ],
+    "rights": [
+      {
+        "id": "power",
+        "label": "Power"
+      }
+    ],
     "connection": {
       "fields": [
-        { "id": "url", "label": "Address", "type": "url" },
-        { "id": "allowPower", "label": "Allow Power", "type": "boolean" }
+        {
+          "id": "url",
+          "label": "Address",
+          "type": "url"
+        },
+        {
+          "id": "allowPower",
+          "label": "Allow Power",
+          "type": "boolean"
+        }
       ],
-      "auth": [{ "host": "{url}", "type": "session", "login": "login" }]
+      "auth": [
+        {
+          "host": "{url}",
+          "type": "session",
+          "login": "login"
+        }
+      ]
     },
     "handlers": {
-      "login": { "file": "h.ts", "export": "login", "mode": "read" },
-      "view": { "file": "h.ts", "export": "view", "mode": "read" },
+      "login": {
+        "file": "h.ts",
+        "export": "login",
+        "mode": "read"
+      },
+      "view": {
+        "file": "h.ts",
+        "export": "view",
+        "mode": "read"
+      },
       "power": {
         "file": "h.ts",
         "export": "power",
@@ -55,10 +93,16 @@
         "right": "power",
         "enabledBy": "allowPower",
         "change": true,
-        "approval": { "approvers": "admins" },
+        "approval": {
+          "approvers": "admins"
+        },
         "callerEmail": true
       },
-      "loose": { "file": "h.ts", "export": "loose", "mode": "write" }
+      "loose": {
+        "file": "h.ts",
+        "export": "loose",
+        "mode": "write"
+      }
     },
     "contributes": {
       "publish": {
@@ -68,20 +112,53 @@
         "apply": "power",
         "remove": "power"
       },
-      "mesh": { "source": "view" },
+      "mesh": {
+        "source": "view"
+      },
       "workFieldTypes": [
-        { "id": "serial", "label": "Serial", "validate": "view" }
+        {
+          "id": "serial",
+          "label": "Serial",
+          "validate": "view"
+        }
       ],
-      "workCardBadges": { "label": "Deploy State", "source": "view" },
+      "workCardBadges": {
+        "label": "Deploy State",
+        "source": "view"
+      },
       "workGadgets": [
-        { "id": "deploys", "label": "Deploys", "source": "view" }
+        {
+          "id": "deploys",
+          "label": "Deploys",
+          "source": "view"
+        }
       ],
       "workRequestForms": [
-        { "id": "access", "label": "Access", "validate": "view" }
-      ]
+        {
+          "id": "access",
+          "label": "Access",
+          "validate": "view"
+        }
+      ],
+      "flowTemplates": [
+        {
+          "id": "safe-update",
+          "file": "templates/safe-update.json"
+        }
+      ],
+      "siteRoute": {
+        "label": "Proxy Route",
+        "apply": "power",
+        "remove": "loose"
+      }
     },
     "consoles": [
-      { "id": "shell", "label": "Shell", "open": "view", "ports": [22] }
+      {
+        "id": "shell",
+        "label": "Shell",
+        "open": "view",
+        "ports": [22]
+      }
     ]
   }
 }

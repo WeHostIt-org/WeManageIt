@@ -53,9 +53,9 @@ var Templates = map[string][]string{
 	"software": {"Initiative", "Epic", "Story", "Task", "Bug", "Sub-task"},
 	"kanban":   {"Epic", "Task", "Bug", "Sub-task"},
 	"tasks":    {"Task", "Sub-task"},
-	"incident": {"Incident", "Task", "Sub-task"},
+	"incident": {"Incident", "Problem", "Change", "Task", "Sub-task"},
 	// servicedesk turns the service desk on (desk.go).
-	"servicedesk": {"Task", "Incident", "Sub-task"},
+	"servicedesk": {"Task", "Incident", "Problem", "Change", "Sub-task"},
 }
 
 // Rules are a project's rights with the fingerprint to send when changing
@@ -299,6 +299,10 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 		// The template's built-in workflow, or the tenant's first one.
 		if _, err := tx.Exec(ctx, `INSERT INTO work_workflow_assignments(tenant_id,id,project_id,workflow_id)
  SELECT $1,$2,$3,id FROM work_workflows WHERE tenant_id=$1 AND published>0 ORDER BY archived,builtin<>$4,created_at LIMIT 1`, tenantOf(ctx), platform.ID(), id, TemplateWorkflows[in.Template]); err != nil {
+			return err
+		}
+		// Problems and changes follow their own built-in workflows.
+		if err := assignTypeWorkflows(ctx, tx, id); err != nil {
 			return err
 		}
 		// The creator administers the project they made, also when they

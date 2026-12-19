@@ -103,6 +103,11 @@ func (c *Client) tenantTask(ctx context.Context, task agentprotocol.Task) (agent
 			return task, &workload.Refused{What: "host port " + strconv.Itoa(p.Port) + "/" + p.Proto + ", which is in use on this server"}
 		}
 	}
+	// The fence covers every tenant network before any tenant work runs
+	// (tenantnet.go); a network this task creates is covered after it.
+	if err := c.tenantFence(ctx); err != nil {
+		return task, err
+	}
 	return task, nil
 }
 

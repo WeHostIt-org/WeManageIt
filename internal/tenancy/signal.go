@@ -176,12 +176,20 @@ func (m *Module) BillingSignal(w http.ResponseWriter, r *http.Request) {
 	var on bool
 	var sealed, previous string
 	var previousOK bool
-	if err := m.DB.QueryRow(ctx, `SELECT signals,secret,previous_secret,COALESCE(previous_until>now(),false) FROM tenant_billing_settings`).Scan(&on, &sealed, &previous, &previousOK); err != nil {
+	var sources []string
+	if err := m.DB.QueryRow(ctx, `SELECT signals,secret,previous_secret,COALESCE(previous_until>now(),false),signal_sources FROM tenant_billing_settings`).Scan(&on, &sealed, &previous, &previousOK, &sources); err != nil {
 		platform.Error(w, 503, "Database unavailable")
 		return
 	}
 	if !on || sealed == "" || m.Open == nil {
 		platform.Error(w, 404, "Not found")
+		return
+	}
+	// The source allow-list (stage 8): the client address as Core reads it
+	// behind its trusted proxies, which LimitKey refreshed above.
+	if !sourceAllowed(sources, platform.ClientIP(r)) {
+		m.refuseSignal(ctx, "source")
+		platform.Error(w, 403, "This address may not send billing signals")
 		return
 	}
 	ts, tsOK := signalTimestamp(r.Header)
@@ -221,8 +229,8 @@ func (m *Module) BillingSignal(w http.ResponseWriter, r *http.Request) {
 	case !signalIDPattern.MatchString(in.ID):
 		platform.Error(w, 400, "id is 8 to 100 letters, digits, dots, colons, underscores and hyphens")
 		return
-	case in.Status != "current" && in.Status != "overdue":
-		platform.Error(w, 400, "status is current or overdue")
+	case in.Status != "current" && in.Status != "overdue" && in.Status != "cancelled":
+		platform.Error(w, 400, "status is current, overdue or cancelled")
 		return
 	case in.OccurredAt.IsZero() || in.OccurredAt.After(time.Now().Add(signalSkew)) || in.OccurredAt.Before(time.Now().AddDate(0, 0, -usageRetention)):
 		platform.Error(w, 400, "occurredAt is a time (RFC 3339) within the last 400 days")
@@ -336,10 +344,13 @@ func (m *Module) applySignal(ctx context.Context, in SignalBody, digest string) 
 	}
 	if outcome == "applied" {
 		switch in.Status {
-		case "overdue":
+		case "overdue", "cancelled":
 			// The grace period starts when Core hears of it, whatever the
-			// sender says, so a signal cannot shorten it.
-			_, err = tx.Exec(ctx, `UPDATE tenant_billing_links SET status='overdue',overdue_since=now(),version=version+1,updated_at=now(),updated_by='Billing signal' WHERE tenant_id=$1`, id)
+			// sender says, so a signal cannot shorten it. Cancelled is
+			// treated as overdue (stage 8): the same grace period, then the
+			// same read-only suspension, never a deletion; going between
+			// the two keeps the period running from when it began.
+			_, err = tx.Exec(ctx, `UPDATE tenant_billing_links SET status=$2,overdue_since=COALESCE(overdue_since,now()),version=version+1,updated_at=now(),updated_by='Billing signal' WHERE tenant_id=$1`, id, in.Status)
 		case "current":
 			_, err = tx.Exec(ctx, `UPDATE tenant_billing_links SET status='current',overdue_since=NULL,version=version+1,updated_at=now(),updated_by='Billing signal' WHERE tenant_id=$1`, id)
 			if err == nil {
@@ -363,6 +374,9 @@ func (m *Module) applySignal(ctx context.Context, in SignalBody, digest string) 
 		if err := entry(ctx, tx, t, te); err != nil {
 			return SignalResult{}, 0, err
 		}
+		if err := queueStatus(ctx, tx, t, "signal"); err != nil {
+			return SignalResult{}, 0, err
+		}
 	}
 	var now string
 	if err := tx.QueryRow(ctx, `SELECT status FROM tenant_billing_links WHERE tenant_id=$1`, id).Scan(&now); err != nil {
@@ -373,6 +387,9 @@ func (m *Module) applySignal(ctx context.Context, in SignalBody, digest string) 
 	}
 	if resumed {
 		m.refreshDomains(ctx)
+	}
+	if outcome == "applied" {
+		m.deliverSoon(ctx)
 	}
 	return SignalResult{Outcome: outcome, Status: now}, 200, nil
 }

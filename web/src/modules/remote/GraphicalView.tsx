@@ -20,15 +20,22 @@ const maxUpload = 512 << 20;
  * sessions) and sends mouse and keyboard input to it. The clipboard and
  * files go both ways only as the access policies allow: Core refuses the
  * rest and says so here. Nothing from the desktop is downloaded by itself:
- * a file the desktop sends waits for Save. */
+ * a file the desktop sends waits for Save. With readOnly (watching another
+ * person's session) the page sends nothing but frame acknowledgements, and
+ * offers no clipboard or files. */
 export default function GraphicalView({
   id,
   name,
   onState,
+  path,
+  readOnly = false,
 }: {
   id: string;
   name: string;
   onState: (state: ConnectionState, detail?: string) => void;
+  /** The WebSocket path; the session's own attach when empty. */
+  path?: string;
+  readOnly?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
     frame = useRef<HTMLDivElement>(null),
@@ -90,7 +97,7 @@ export default function GraphicalView({
     };
     const scheme = location.protocol === "https:" ? "wss" : "ws";
     const socket = new WebSocket(
-      `${scheme}://${location.host}/api/terminals/${encodeURIComponent(id)}/attach`,
+      `${scheme}://${location.host}${path || `/api/terminals/${encodeURIComponent(id)}/attach`}`,
       "wmi.terminal.v1",
     );
     socket.binaryType = "arraybuffer";
@@ -102,6 +109,7 @@ export default function GraphicalView({
       latest.current("connected");
       // The first instruction tells Core the desktop is shown here.
       send(encode("nop"));
+      if (readOnly) return;
       const w = Math.floor(outer.clientWidth),
         h = Math.floor(Math.max(outer.clientHeight, 480));
       if (w >= 320) send(encode("size", w, h, 96));
@@ -166,12 +174,14 @@ export default function GraphicalView({
     const keydown = key(true),
       keyup = key(false);
     const menu = (e: Event) => e.preventDefault();
-    root.addEventListener("pointermove", point);
-    root.addEventListener("pointerdown", point);
-    root.addEventListener("pointerup", point);
-    root.addEventListener("wheel", wheel, { passive: false });
-    root.addEventListener("keydown", keydown);
-    root.addEventListener("keyup", keyup);
+    if (!readOnly) {
+      root.addEventListener("pointermove", point);
+      root.addEventListener("pointerdown", point);
+      root.addEventListener("pointerup", point);
+      root.addEventListener("wheel", wheel, { passive: false });
+      root.addEventListener("keydown", keydown);
+      root.addEventListener("keyup", keyup);
+    }
     root.addEventListener("contextmenu", menu);
     let timer = 0;
     const observer = new ResizeObserver(() => {
@@ -180,7 +190,7 @@ export default function GraphicalView({
       timer = window.setTimeout(() => {
         const w = Math.floor(outer.clientWidth);
         // Core drops this unless the policies let the desktop resize.
-        if (w >= 320)
+        if (w >= 320 && !readOnly)
           send(
             encode(
               "size",
@@ -207,7 +217,7 @@ export default function GraphicalView({
       socketRef.current = null;
       display.dispose();
     };
-  }, [id]);
+  }, [id, path, readOnly]);
   useEffect(
     () => () => {
       for (const u of urls.current) URL.revokeObjectURL(u);
@@ -266,10 +276,12 @@ export default function GraphicalView({
   return (
     <div className="graphical">
       <div className="graphical-tools">
-        <button onClick={() => setPanel((p) => !p)} aria-expanded={panel}>
-          <ClipboardCopy size={16} aria-hidden="true" />
-          Clipboard And Files
-        </button>
+        {!readOnly && (
+          <button onClick={() => setPanel((p) => !p)} aria-expanded={panel}>
+            <ClipboardCopy size={16} aria-hidden="true" />
+            Clipboard And Files
+          </button>
+        )}
         {scale < 1 && (
           <span className="muted">Shown at {Math.round(scale * 100)}%</span>
         )}
@@ -279,7 +291,7 @@ export default function GraphicalView({
           </span>
         )}
       </div>
-      {panel && (
+      {panel && !readOnly && (
         <div className="graphical-panel">
           <label>
             <span>From The Desktop</span>
@@ -336,9 +348,11 @@ export default function GraphicalView({
           tabIndex={0}
           role="application"
           aria-label={
-            "Desktop of " +
-            name +
-            ". Keyboard input goes to the desktop while it has focus; press Ctrl+Alt+Shift to leave it."
+            readOnly
+              ? "Desktop of " + name + ", watched read only"
+              : "Desktop of " +
+                name +
+                ". Keyboard input goes to the desktop while it has focus; press Ctrl+Alt+Shift to leave it."
           }
           data-testid="graphical"
         />

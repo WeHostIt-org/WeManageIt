@@ -137,6 +137,10 @@ A Fail2ban ban offers the jails the chosen Server actually runs, as the Fail2ban
 runs no jails, or they could not be read, the dialog says so and you choose another Server or CrowdSec.
 Isolating a Server, rotating a secret or disabling a user are not offered: Firewall Management is read-only.
 
+## Work issues
+
+A Work project's **Alert Intake** can open an issue for each new Case (**Security Cases** as a source; see [Work](WORK.md#alert-intake)). The issue holds the Case's number, title and summary as plain text and links to the Case; evidence stays here. Status and severity changes and closing are posted to the issue as comments. A change to a Case that has no open issue opens none: only a new Case does. Intake takes only the Cases its acting person may open here, as **Who sees what** describes.
+
 ## Editions
 
 Cases are in the full WeManageIt and in [WeSecureIt](WESECUREIT.md). WeSecureIt has no Incidents, so Cases there do

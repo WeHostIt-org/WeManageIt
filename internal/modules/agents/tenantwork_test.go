@@ -66,6 +66,13 @@ func newTenantHarness(t *testing.T) *tenantHarness {
 	if _, err := m.DB.Exec(ctx, `INSERT INTO tenant_nodes(environment_id,mode,tenant_id) VALUES($1,'shared',NULL),($2,'dedicated',7),($3,'shared',NULL)`, h.shared.ID, h.dedicated.ID, h.old.ID); err != nil {
 		t.Fatal(err)
 	}
+	// The platform's tenants table, as much of it as the gate reads.
+	if _, err := m.DB.Exec(ctx, `CREATE TABLE IF NOT EXISTS tenants(id bigint PRIMARY KEY,status text NOT NULL DEFAULT 'active')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO tenants(id) VALUES(1),(7),(8) ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
 	return h
 }
 
@@ -192,6 +199,22 @@ func TestTenantWorkServers(t *testing.T) {
 		t.Fatalf("task not prepared for the tenant: %+v", p.task)
 	}
 	p.cancel()
+	// An archived tenant's work is refused whatever asks for it, on every
+	// server, before anything is queued.
+	if _, err := m.DB.Exec(context.Background(), `UPDATE tenants SET status='archived' WHERE id=7`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{h.dedicated.ID, h.shared.ID} {
+		if _, err := m.start(as(tenantA), id, list); !errors.Is(err, errArchived) {
+			t.Fatalf("an archived tenant's task was not refused: %v", err)
+		}
+		if err := m.TenantNode(context.Background(), id, tenantA); !errors.Is(err, errArchived) {
+			t.Fatalf("the tenant gate let an archived tenant through: %v", err)
+		}
+	}
+	if m.pending() != 0 {
+		t.Fatal("an archived tenant's task reached an agent")
+	}
 }
 
 // TestTenantWorkDelivered: an allowed tenant task reaches the agent signed

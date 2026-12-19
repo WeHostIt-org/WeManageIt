@@ -50,6 +50,7 @@ const ChatPage = lazy(() =>
 );
 const AppHost = lazy(() => import("./modules/apps/AppHost"));
 const OAuthConsent = lazy(() => import("./modules/ai/OAuthConsent"));
+const SiteSignIn = lazy(() => import("./modules/docs/SiteSignIn"));
 applyAppearance();
 // Uncaught errors are reported to Core while someone is signed in.
 installErrorReporting();
@@ -80,6 +81,8 @@ createRoot(document.getElementById("root")!).render(
           <AppHost />
         ) : location.pathname === "/oauth/consent" ? (
           <OAuthConsent />
+        ) : location.pathname === "/site-sign-in" ? (
+          <SiteSignIn />
         ) : (
           <App />
         )}

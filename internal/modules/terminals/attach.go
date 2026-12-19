@@ -249,10 +249,6 @@ func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check 
 	s.mu.Lock()
 	graphical := s.info.Graphical != ""
 	s.mu.Unlock()
-	if graphical {
-		platform.Error(w, 409, "Watching graphical sessions is not available yet; end the session or replay its recording")
-		return
-	}
 	f, err := feed()
 	if err != nil {
 		var re *RemoteError
@@ -264,6 +260,10 @@ func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check 
 		return
 	}
 	defer f.Stop()
+	if graphical != (f.Desktop != nil) {
+		platform.Error(w, 409, "The session cannot be watched this way")
+		return
+	}
 	if err := started(); err != nil {
 		platform.Error(w, 500, "Could not record the watch in the audit trail")
 		return
@@ -287,6 +287,13 @@ func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check 
 			cancel()
 		}})
 	defer forget()
+	if graphical {
+		watchDesktop(ctx, cancel, conn, f.Desktop)
+		if ended(s) {
+			m.sendExit(context.Background(), conn, s)
+		}
+		return
+	}
 	if len(f.Backlog) > 0 && conn.Write(ctx, websocket.MessageBinary, f.Backlog) != nil {
 		return
 	}

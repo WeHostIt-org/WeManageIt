@@ -654,6 +654,8 @@ export type Definition = {
   initial: string;
   statuses: string[];
   transitions: WorkflowTransition[];
+  /** reviewBySomeoneElse refuses a post-implementation review by the assignee. */
+  reviewBySomeoneElse?: boolean;
 };
 
 export type WorkflowVersion = {

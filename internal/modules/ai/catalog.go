@@ -216,6 +216,7 @@ var pages = []Node{
 	{"ai/ai-usage", "AI usage"},
 	{"ai/ai-evaluations", "AI evaluations"},
 	{"ai/ai-local-models", "AI local models"},
+	{"ai/ai-knowledge", "AI knowledge"},
 	{"iac/iac-overview", "IaC overview"},
 	{"iac/iac-projects", "IaC projects"},
 	{"iac/iac-runs", "IaC runs"},

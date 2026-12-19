@@ -699,7 +699,10 @@ func (r *graphRun) pluginHandler(ctx context.Context, c *NodeCall, t apiNode, o 
 		input := map[string]any{"items": batch, "operation": o.ID,
 			"node":      map[string]any{"type": t.spec.Type, "operation": o.ID, "name": c.Node.Name},
 			"execution": map[string]any{"id": r.id, "flow": r.p.FlowID}, "credential": use.fields,
-			"continueOnFail": c.Node.Settings.OnError == "continue" || c.Node.Settings.OnError == "errorOutput"}
+			"continueOnFail": c.Node.Settings.OnError == "continue" || c.Node.Settings.OnError == "errorOutput",
+			// onError (plugin API 17) lets a handler throw for "errorOutput", so
+			// the items take the node's error output.
+			"onError": c.Node.Settings.OnError}
 		raw, err := r.m.Plugins.RunNode(ctx, use.access, o.Handler, input)
 		if err != nil {
 			return nil, err

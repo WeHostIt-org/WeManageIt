@@ -314,15 +314,16 @@
   overflow-wrap: anywhere;
 }
 
-/* Branding (TN6). A tenant's accents stand in for Graphite's on its own
-   pages and on its domain's sign-in page, each in its own theme; Core and
-   the Branding tab check each reaches 4.5:1 on every background of that
-   theme (modules/tenancy/contrast.ts). Buttons keep Graphite's colours. */
-:root:not([data-theme="dark"]) [data-accent-light] {
-  --cyan: var(--tenant-accent-light);
+/* Branding (TN6). A tenant's accents colour links only (stage 8), on its
+   own pages and on its domain's sign-in page, each in its own theme; Core
+   and the Branding tab check each reaches 4.5:1 on every background of that
+   theme (modules/tenancy/contrast.ts). Focus rings, checked controls, tabs
+   and buttons keep Graphite's colours. */
+:root:not([data-theme="dark"]) [data-accent-light] a:not(.button) {
+  color: var(--tenant-accent-light);
 }
-:root[data-theme="dark"] [data-accent-dark] {
-  --cyan: var(--tenant-accent-dark);
+:root[data-theme="dark"] [data-accent-dark] a:not(.button) {
+  color: var(--tenant-accent-dark);
 }
 .tenancy-marks {
   display: flex;
@@ -496,4 +497,11 @@
 }
 .billing-actions .help-text {
   margin: 0 0 var(--space-8);
+}
+/* The share fields of a shared server (stage 8): two columns where there
+   is room, one on phones. */
+.tenancy-share-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 0 var(--space-16);
 }

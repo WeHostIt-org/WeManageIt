@@ -108,7 +108,7 @@ The **Infrastructure** panel shows what the issue is about, live and as you are 
 
 - **Inventory assets** with their current health. An asset you may not read shows as not available.
 - **Alerts** linked to the issue, and open alerts on its linked assets.
-- **Runbooks**, **deployments** and **development items** (branches, commits, merge requests and pipelines), with a title and an address.
+- **Runbooks**, **deployments** and **development items** (branches, commits, merge requests and pipelines), with a title and an address. **Start Run** on a Runbook you may run starts a run of its published version, with your own access, and opens it. Development items and deployments come in by themselves from **GitLab Events** (see [Webhooks](#webhooks)).
 
 Assets, alerts and Runbooks are checked as you when you add them: you can only link what you can see.
 
@@ -147,13 +147,13 @@ Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**
 **Editing a workflow** (administrators, under **Work Settings**, **Workflows**). Choose **Edit Draft**: the draft holds your changes while issues keep following the published version. Add statuses, choose the one issues start in, and add transitions. Each transition goes from some statuses (or from any status) to one status and may have:
 
 - **Conditions**, which decide who sees it: the assignee, the reporter, the project lead or project administrators, or a field's value. A condition on a field only project administrators may see still decides for everyone, without telling anyone else why; the editor warns you.
-- **Validators**, checked when it is used: required fields, linked issues done, child issues done, and no change freeze in [Change Calendar](CHANGE-CALENDAR.md).
+- **Validators**, checked when it is used: required fields, linked issues done, child issues done, no change freeze in [Change Calendar](CHANGE-CALENDAR.md), and a change's [post-implementation review](#problems-and-changes) recorded.
 - **Actions**, run after it, with the rights of the person using it: set a field, assign, clear the resolution, add a comment, create a linked issue, notify people, call a webhook (https and public addresses only) or run a [Flow](FLOWS.md). Webhooks and Flows run shortly after the change, from a queue: at most 60 a minute and 1,000 waiting per tenant. A Flow runs only if the person using the transition may run it themself, and never when a Flow led to the change or three Flows already did. A failed or skipped webhook or Flow is noted in the issue's history; the status change stands.
 - **An approval**: who may approve, for how long, and whether the person asking may approve their own change. Approving it follows the [Approvals](APPROVALS.md) rules: a person signed in to the web app or the desktop client, with their own role and a recent sign-in; API keys, tokens and AI clients cannot approve.
 
 The **Diagram** lays the statuses out in to do, in progress and done columns; choose a status (or Tab to it and press Enter) to see its transitions. The **Text** view shows the same as lists. **Simulate** walks a path of statuses and says which transition each step uses and what it checks.
 
-**Publishing.** Save the draft, then **Publish**. The draft becomes the next version for every issue on the workflow at once. When the version drops statuses that still hold issues, choose where those issues go (at most 10,000 at once); each move is in the issue's history. Approvals waiting on an older version close as failed when answered. **Versions** lists what was published, when, by whom and how many issues moved. **Download Markdown** and **Download Image** export the workflow for documents; webhook addresses show only their host.
+**Publishing.** Save the draft, then **Publish**. Publishing asks for a recent sign-in and checks the [Change Calendar](CHANGE-CALENDAR.md) first: during a freeze that blocks other changes, or one that would need an approval, it is refused with the freeze's reason; publish once the freeze ends. The draft becomes the next version for every issue on the workflow at once. When the version drops statuses that still hold issues, choose where those issues go (at most 10,000 at once); each move is in the issue's history. Approvals waiting on an older version close as failed when answered. **Versions** lists what was published, when, by whom and how many issues moved. **Download Markdown** and **Download Image** export the workflow for documents; webhook addresses show only their host.
 
 ## Boards
 
@@ -285,18 +285,19 @@ The **Work Issue** node creates, updates, moves, comments on, links, assigns, re
 
 ## Alert Intake
 
-A project's **Alert Intake** tab opens an issue for each alert, and for each recovery run that needs someone:
+A project's **Alert Intake** tab opens an issue for each alert, for each recovery run that needs someone, and for each security case:
 
-- **Alerts** and **Recovery Runs** choose the sources; **Lowest Alert Level** and **Alert Types** narrow the alerts. Security detections are alerts, so they can be chosen by type.
-- One alert is one issue: a repeat or an escalation comments on the open issue instead of opening another. The issue holds the alert's title, level and text (as a code block) and links to the alert.
+- **Alerts**, **Recovery Runs** and **Security Cases** choose the sources; **Lowest Alert Level** narrows alerts and cases (a case's severity counts as critical when high or critical, warning when medium, info when low) and **Alert Types** narrows the alerts. Security detections are alerts, so they can be chosen by type.
+- One alert is one issue: a repeat or an escalation comments on the open issue instead of opening another. The issue holds the alert's title, level and text (as a code block) and links to the alert and, when the alert is about a Server the acting person may read in Inventory, to that Server's inventory asset.
 - **Act As** is the person whose rights are used; they must be able to create issues here. It is you, unless you are an instance administrator, who may choose someone else. Only alerts and recovery runs that person may read are taken (alerts about Servers, stacks, swarms and monitors they can reach; account security and quota alerts only for instance administrators), and only from the tenant the project is in.
 - Everyone who may browse the project sees what the acting person sees in these issues, so only instance administrators set up alert intake.
 - What intake does is recorded as the acting person "via work.intake:<project>" in the audit log and the issue history. At most 20 issues open a minute per project; past that the acting person gets one note a minute. An issue that went to the trash lets the next alert open a new one. The issue is assigned to whoever is on call in **Assign From On-Call Schedule**, or left unassigned.
-- When the alert resolves or the recovery run ends, the issue gets a comment and, if **When Resolved, Use Transition** names one the person may use, moves on.
+- A security case is taken only when the acting person may open it on the Cases page (its Servers, its assignment or its sharing list), and the issue links to the case, not its evidence. A change of the case's status adds a comment to the issue; a closed or merged case counts as resolved.
+- When the alert resolves, the recovery run ends or the security case closes, the issue gets a comment and, if **When Resolved, Use Transition** names one the person may use, moves on.
 
 ## Chat
 
-An instance administrator can post a project's issue events to a chat channel on the project's **Integrations** tab. Posts go through an Alerter set up under [Alerts](ALERTS.md) (Slack, Teams, Mattermost and the other chat kinds), so there is no separate chat set-up. Choose the Alerter and the events: created, status changed, resolved, commented, updated and past due. Only chat Alerters are offered. A post names the issue, its summary and status and who acted, with a link; it never carries descriptions or comment text. Text people wrote is posted as plain text: link, emphasis and code characters are replaced by look-alikes, web addresses are removed and mention characters are neutralised. A project posts at most 60 times a minute; posts are sent after the change is saved and a failed post is logged.
+An instance administrator can post a project's issue events to a chat channel on the project's **Integrations** tab. Posts go through an Alerter set up under [Alerts](ALERTS.md) (Slack, Teams, Mattermost and the other chat kinds), so there is no separate chat set-up. Choose the Alerter and the events: created, status changed, resolved, commented, updated, past due and major incidents (see [Major Incidents](#major-incidents)). Only chat Alerters are offered. A post names the issue, its summary and status and who acted, with a link; it never carries descriptions or comment text. Text people wrote is posted as plain text: link, emphasis and code characters are replaced by look-alikes, web addresses are removed and mention characters are neutralised. A project posts at most 60 times a minute; posts are sent after the change is saved and a failed post is logged.
 
 ## Webhooks
 
@@ -403,6 +404,26 @@ Each desk's portal pages can carry its own look, set on the **Service Desk** tab
 - **Portal Footer**: plain text under the desk's pages, such as opening hours.
 - **Portal Logo**: a PNG or JPEG of at most 200 KB, 16 to 1024 pixels a side. It is stored re-encoded as PNG and shown only to people who may use the desk.
 
+### Problems and Changes
+
+Work keeps problem records and change requests beside incidents. Every organisation gets, once, the **Problem** and **Change** issue types, the **Causes** (causes / is caused by) and **Fixes** (fixes / is fixed by) link types and the built-in **Problem** workflow. Names already in use are left alone, and what an administrator later renames, archives or removes stays so.
+
+- **Problems.** A problem is the underlying cause of one or more incidents. Link it to them with **Causes** (the problem causes the incident), and to the change that removes it with **Fixes**. The Problem workflow goes Open, Investigating, Known Error (the cause is known and a workaround is recorded), Resolved and Closed.
+- **Change requests.** A change request is an issue of the **Change** type, or one that follows the built-in **Change** workflow or a copy of it. The Change workflow goes Draft, Awaiting Approval, Scheduled, Implementing, Verifying and Closed: **Approve** goes through [Approvals](APPROVALS.md), and **Start Implementing** is refused during a change freeze in the [Change Calendar](CHANGE-CALENDAR.md). **Cancel** closes a change that has not started (Draft, Awaiting Approval or Scheduled); a change that is Implementing or Verifying is closed by **Close** or **Back Out**, both only once its review is recorded. An open change request with a start date (or, without one, a due date) shows on the Change Calendar as a planned change on that day, for administrators.
+- **Post-Implementation Review.** A change request shows a **Post-Implementation Review** panel. People who may edit the issue record its **Outcome** (Successful, Successful With Issues, Failed or Backed Out) and **Notes**; recording it again replaces it. By default this may be the person who implemented the change. To have someone else review it, tick **Review by Someone Else** under **Reviews** in the workflow's editor: the issue's assignee is then refused. It is kept in the issue's history and audited (`work.issue.review`); AI clients cannot record one. The workflow validator **Post-Implementation Review Recorded** refuses a transition until the review is recorded: the built-in Change workflow's **Close** and **Back Out** have it in organisations that start using Work from now on; elsewhere, add it to the Close transition of your Change workflow.
+- **New projects.** Projects made from the **Incident** and **Service Desk** templates offer the Problem and Change types, with the Problem and Change workflows for them.
+
+### Major Incidents
+
+An incident (an issue of the **Incident** type, or one following the built-in Incident workflow or a copy of it) shows a **Major Incident** panel. People who may edit the issue can **Declare Major Incident**; AI clients cannot.
+
+- **Commander and timeline.** Declaring names a **Commander**: you, or a person who may see the project. **Add to Timeline** adds a note; **New Commander** hands over command to another such person. The timeline holds up to 200 entries, each with its time and who added it; after that, end the major incident and continue in the postmortem (ending always fits).
+- **Status page.** Tick **Status Pages** when declaring to open a pinned incident on them. Its **Public Title** and **Public Message** are asked for (the issue's summary is never used, as it may be internal), and before anything is published a confirmation names the pages and shows the exact public text. **Update Status Page** posts Investigating, Identified or Monitoring with a public update. Status page changes are made as you, with your own rights to post status incidents: without them the declaration or update is refused and nothing is published or saved. An update keeps the incident's pages and title as they are on the status page now, so changes made there are kept.
+- **War room.** When the project's [Chat](#chat) posts **Major Incidents**, the declaration, a change of commander, each status page update and the end are posted to its chat Alerter, as critical. Plain timeline notes are not posted. WeManageIt does not create channels: use the channel the Alerter posts to.
+- **Ending.** **End Major Incident** resolves the status page incident (with the **Public Resolution Message**). When that incident was already resolved or removed on the status page, the end still goes ahead and the timeline says so. With a **Postmortem Space**, a postmortem page is started there as you once the end is saved: the timeline as plain text, with headings for the impact, the root cause and what changes now. Everyone who may read that space sees the whole timeline, with every note and who wrote it. If the page cannot be written, the end stands and the timeline says why. Anyone who may edit the issue may end it; when it is not the commander, the timeline and the audit entry say so. The issue itself keeps its status: move it on its workflow as usual. A major incident can be declared again later; its earlier timeline is kept.
+- **Records.** Declaring and ending show in the issue's history; every action is audited as `work.issue.major`. A person takes at most 20 major-incident actions a minute. While one action waits on the status page or Docs, others on the same incident are refused for up to two minutes.
+
+Changes to the status page and Docs are made outside WeManageIt's own save, and the save follows. If that save fails after the status page incident was opened, the incident stays: close it on the status page.
 ## Planning
 
 ### Dates

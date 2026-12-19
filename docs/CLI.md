@@ -232,11 +232,13 @@ wmi remote files "Orders files" get /var/log/app.log -o app.log
 wmi remote files "Orders files" put ./fix.sql /tmp/fix.sql [--overwrite]
 wmi remote files "Orders files" mkdir /tmp/upload
 wmi remote forward "Orders DB" --listen 127.0.0.1:15432
+wmi remote wake "Office desktop"
 wmi remote teleport --live                          # platform administrators
 ```
 
 - **`wmi remote files`** opens an [SFTP files session](REMOTE-ACCESS.md#files) for each command and closes it after, with the same access, policies, limits, scan and audit as the browser.
 - **`wmi remote forward`** opens a [port forward](REMOTE-ACCESS.md#port-forwards), which needs an approved access request (`wmi access request`), and listens on a loopback IP address only (`127.0.0.1` or `[::1]`, not a name); each program that connects gets its own connection through Core. Ctrl+C ends it.
+- **`wmi remote wake`** sends a [Wake-on-LAN](REMOTE-ACCESS.md#wake-on-lan) packet for the connection's host through its Server's agent.
 - **`wmi remote share`** and **`unshare`** choose who may type in your live terminal session ([Typing together](REMOTE-ACCESS.md#typing-together)).
 
 - **`wmi recordings export`** saves a recording as asciicast v2. Like a replay in the browser it is checked as it streams and recorded in the audit trail; an export that ends early or does not match is not saved. The file is what a host printed: open it in a terminal player, not a browser.

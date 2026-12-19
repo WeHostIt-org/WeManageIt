@@ -19,6 +19,16 @@
   padding-inline-start: var(--space-20);
   overflow-wrap: anywhere;
 }
+.px-notices {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-12) var(--space-16);
+  display: grid;
+  gap: var(--space-8);
+}
+.px-notices small {
+  color: var(--muted);
+}
 .px-graph {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

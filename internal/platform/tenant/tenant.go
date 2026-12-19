@@ -31,6 +31,13 @@ const Platform ID = 1
 // current_setting('app.tenant_id', true).
 const Setting = "app.tenant_id"
 
+// ArchivedQuery reads whether tenant $1 is archived (stage 8,
+// docs/TENANTS.md "Archive"): an archived tenant's work does not run,
+// whatever starts it. Run it as the platform; a failed read counts as
+// archived, so work errs toward not running. The platform is never
+// archived.
+const ArchivedQuery = `SELECT COALESCE((SELECT status='archived' FROM tenants WHERE id=$1 AND id<>1),false)`
+
 // String is the ID in decimal, as the setting holds it.
 func (id ID) String() string { return strconv.FormatInt(int64(id), 10) }
 

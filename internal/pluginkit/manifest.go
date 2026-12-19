@@ -42,7 +42,10 @@ import (
 // guarded action that asks, and inputs an approval hides (see api15.go).
 // API 16 adds Work field types, card badges, gadgets and request forms (see
 // api16.go).
-const API = 16
+// API 17 adds Flow templates a plugin ships, backup state a plugin reads,
+// a form-login credential type and wider tables searched per connection
+// (see api17.go).
+const API = 17
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -238,6 +241,10 @@ type Tab struct {
 	Sections []View `json:"sections"`
 	// Requires names a capability flag, or !flag, the tab needs (API 5).
 	Requires string `json:"requires,omitempty"`
+	// Connections `all` shows a table's rows from every connection of a
+	// plugin with several, with a Connection column; row actions and
+	// details use the row's connection (API 17).
+	Connections string `json:"connections,omitempty"`
 }
 
 // View is a section Core draws: a table or facts filled by a read handler,
@@ -286,6 +293,10 @@ type View struct {
 	Danger   bool   `json:"danger,omitempty"`
 	Confirm  string `json:"confirm,omitempty"`
 	Requires string `json:"requires,omitempty"`
+	// Connections `all` shows a table's rows from every connection of a
+	// plugin with several, with a Connection column; row actions and
+	// details use the row's connection (API 17).
+	Connections string `json:"connections,omitempty"`
 	// ConfirmText is what a form asks the person to type, such as
 	// "{name}" (API 6).
 	ConfirmText string `json:"confirmText,omitempty"`
@@ -541,6 +552,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 		switch v.Type {
 		case "table":
 			handler(w, v.Source, "read")
+			m.wideTableProblems(w, v, bad)
 			if len(v.Columns) == 0 {
 				bad("%s: a table needs columns", w)
 			}
@@ -637,6 +649,9 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 		bad("contributes.workIssuePanel needs api 13")
 	}
 	m.api16Problems(handler, fields, bad)
+	m.api17Problems(files, bad)
+	m.siteRouteProblems(handler, bad)
+	m.searchProblems17(bad)
 	sort.Strings(out)
 	return out
 }

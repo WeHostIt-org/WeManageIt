@@ -52,6 +52,9 @@ type Module struct {
 	// as the platform (nodes.go); the server sets it from the agents
 	// module.
 	NodeContainers func(ctx context.Context, id string) ([]NodeContainer, error)
+	// StopContainer stops one container on a server, asked of its agent as
+	// the platform: an archived tenant's work (archive.go).
+	StopContainer func(ctx context.Context, server, id string) error
 	// TenantContainers lists the containers of the context's tenant on a
 	// server, asked of its agent as the tenant (servers.go); the server sets
 	// it from the agents module. Its error is "Server not found" for a
@@ -62,7 +65,12 @@ type Module struct {
 	// context's tenant (workloads.go); the server sets both from the agents
 	// module, whose one gate prepares and checks every tenant task against
 	// the workload policy, and the agent checks it again.
-	TenantDocker  func(ctx context.Context, server, method, path string, body []byte) (int, []byte, error)
+	TenantDocker func(ctx context.Context, server, method, path string, body []byte) (int, []byte, error)
+	// TenantDisk is the disk tenant t's containers (writable layers) and
+	// volumes take on server, as its Docker measures it (stage 8).
+	TenantDisk func(ctx context.Context, server string, t tenant.ID) (int64, error)
+	// disk caches TenantDisk readings for diskFresh (caps.go).
+	disk          diskCache
 	TenantCompose func(ctx context.Context, server, action, project, definition string) (string, error)
 	// ChangeAllowed asks the Change Calendar whether a tenant's change on a
 	// server may happen now; its error is the refusal the tenant sees.

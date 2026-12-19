@@ -38,6 +38,7 @@ import { formatTime } from "./replay";
 import "./remote.css";
 
 const TerminalView = lazy(() => import("../terminals/TerminalView"));
+const GraphicalView = lazy(() => import("./GraphicalView"));
 
 type Filter = "" | "live" | "ended";
 
@@ -261,13 +262,23 @@ export default function RemoteSessions({
             </button>
           </div>
           <Suspense fallback={<p className="muted">Loading terminal…</p>}>
-            <TerminalView
-              id={watching.terminalId}
-              attempt={0}
-              path={watchPath(watching.id)}
-              readOnly={!watching.canType}
-              onState={(state) => setWatchState(state)}
-            />
+            {watching.protocol === "rdp" || watching.protocol === "vnc" ? (
+              <GraphicalView
+                id={watching.terminalId}
+                name={watching.name}
+                path={watchPath(watching.id)}
+                readOnly
+                onState={(state) => setWatchState(state)}
+              />
+            ) : (
+              <TerminalView
+                id={watching.terminalId}
+                attempt={0}
+                path={watchPath(watching.id)}
+                readOnly={!watching.canType}
+                onState={(state) => setWatchState(state)}
+              />
+            )}
           </Suspense>
         </section>
       )}

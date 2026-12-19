@@ -106,7 +106,7 @@ CREATE TABLE ai_user_settings(
 INSERT INTO module_migrations VALUES('ai',1);`
 
 // migrations are applied in order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12, schemaV13}
 
 // schemaV2 adds Allow In Tenants: whether tenants' work may use a provider
 // the platform enabled (off by default, docs/AI.md#tenants).
@@ -182,6 +182,18 @@ type Module struct {
 	// InstallOllama installs the Ollama add-on on a Server as the request's
 	// administrator and answers the installation's ID.
 	InstallOllama func(ctx context.Context, r *http.Request, environmentID, name string, values map[string]string) (string, error)
+	// RemoveOllama takes back an installation InstallOllama made, when the
+	// model server could not be registered, so no add-on is left that
+	// nothing lists.
+	RemoveOllama func(r *http.Request, installation string) (string, error)
+	// RecoveryDocs and RecoveryDoc give the Knowledge store the tenant's
+	// recovery plans with their last four quarters (recovery.Module), as
+	// reference, title and text; nil leaves recovery out.
+	RecoveryDocs func(ctx context.Context) ([][3]string, error)
+	// knowledgeSyncs holds the tenants whose Knowledge store is being
+	// brought in step now, so one runs per tenant at a time.
+	knowledgeSyncs sync.Map
+	RecoveryDoc    func(ctx context.Context, ref string) ([3]string, bool)
 	// ServerAddresses says whether a Server is the host Core runs on and
 	// which addresses WeManageIt knows it has (its agent's connection, the
 	// interface addresses it reported, its Docker endpoint's address).

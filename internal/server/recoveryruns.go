@@ -19,8 +19,10 @@ import (
 	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/modules/backuppolicies"
 	"wemanageit/internal/modules/changes"
+	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/notify"
+	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/modules/workspaces"
@@ -41,6 +43,8 @@ type recoveryRunSources struct {
 	notify    *notify.Module
 	changes   *changes.Module
 	runbooks  *runbooks.Module
+	proxmox   *proxmox.Module
+	cloud     *cloud.Module
 	has       func(string) bool
 }
 
@@ -132,6 +136,9 @@ func (s recoveryRunSources) wire(m *recovery.Module) {
 	}
 	if s.notify != nil && s.has("notify") {
 		m.Executors[recovery.StepNotify] = notifyExecutor{s: s}
+	}
+	if s.policies != nil && s.has("backuppolicies") || s.proxmox != nil && s.has("proxmox") {
+		m.Executors[recovery.StepVerify] = verifyExecutor{s: s}
 	}
 	s.wireDrills(m)
 }

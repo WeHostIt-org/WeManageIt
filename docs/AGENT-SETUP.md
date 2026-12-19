@@ -71,6 +71,12 @@ Differences from the systemd service:
   (`cap_add: [NET_ADMIN]`). The native agent running as root has both.
 - Firewall [traffic sampling](FIREWALL.md#traffic) needs the same, and byte counts need
   `net.netfilter.nf_conntrack_acct=1` on the host. Noting names from DNS answers also needs `cap_add: [NET_RAW]`.
+- [Tenant](TENANTS.md) work needs `-host-root`, the host's network namespace (`network_mode: host`, and `pid: host` so the
+  agent can confirm it) and `cap_add: [NET_ADMIN]`, because the agent fences tenant networks with the host's nftables. An
+  agent in its own network namespace, or one that cannot tell, does not report the tenant policy and gets no tenant work:
+  there its fence would load into the agent's own namespace and fence nothing. The native agent running as root has all
+  three. Where the host has the conntrack tool, the agent also forgets a tenant subnet's tracked connections the first
+  time it fences it.
 - `-terminal` opens shells inside the agent container, not on the host. Use the systemd service for host shells.
 - Host Scripts (`-host-scripts`) are refused in a container, where they would run inside the agent's container. Use the systemd service.
 
@@ -255,6 +261,7 @@ SSH Logins (Terminals through step-ca's short-lived SSH certificates) and reachi
 
 - `-jump-ports 22,2222` (`WMI_JUMP_PORTS`) lists the ports a jump may reach. The default is 22 only.
 - `-jump-networks 10.20.0.0/16` (`WMI_JUMP_NETWORKS`) limits jumps to these networks. Without it, only private addresses are allowed (10/8, 172.16/12, 192.168/16, 100.64/10 and fc00::/7); a public address needs a network here that names it.
+- -jump also lets the agent send [Wake-on-LAN](REMOTE-ACCESS.md#wake-on-lan) packets for a connection's host, to the broadcast addresses of its own private IPv4 networks only.
 
 Turn them on in **Change Agent Options** (**Jump Connections**, with **Jump Ports** and **Jump Networks**), which writes the command to run on the server, or with the installer: `install.sh --update-options --jump --jump-ports 22,2222 --jump-networks 10.20.0.0/16` (and the server's other options). In a container, add `-jump`, `-jump-ports=...` and `-jump-networks=...` to `compose.yaml`. The agent does not report its jump ports and networks, so enter them again whenever you change its options.
 

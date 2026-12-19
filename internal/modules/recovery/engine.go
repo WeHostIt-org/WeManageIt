@@ -127,7 +127,7 @@ const workGiveUp = 24 * time.Hour
 
 // executionWork are the step types whose work is an execution or agent
 // task; Runbook runs and Approvals wait on people, who have no such bound.
-var executionWork = map[string]bool{StepAction: true, StepProcedure: true, StepFlow: true, StepRestore: true}
+var executionWork = map[string]bool{StepAction: true, StepProcedure: true, StepFlow: true, StepRestore: true, StepVerify: true}
 
 // Outcome is where a step's work stands.
 type Outcome struct {
@@ -429,11 +429,27 @@ type runRow struct {
 	DrillServer string
 	ScheduleID  string
 	StartedAt   *time.Time
-	def         Definition
+	// DrillEnv is what a cloud or Docker drill target made for the drill
+	// (the ephemeral server's Cloud ID, or the sandbox's name), and
+	// DrillEnvState where it stands.
+	DrillEnv      string
+	DrillEnvState string
+	// DrillReach is what the drill's network isolation check showed: ok,
+	// off (not checked, as the target says), or empty before it ran.
+	DrillReach string
+	// DrillCost is what a cloud drill's server cost so far, in micros of
+	// DrillCurrency.
+	DrillCost     int64
+	DrillCurrency string
+	// DrillEnvKind and DrillEnvConn are what the drill made for itself
+	// (cloud or docker) and on which Cloud connection, as it started.
+	DrillEnvKind string
+	DrillEnvConn string
+	def          Definition
 }
 
 const runRowColumns = `id::text,plan_id::text,plan_name,plan_version,state,mode,definition,definition_hash,vals,refs,started_by,started_by_id,started_role,COALESCE(approval_id::text,''),
- kind,COALESCE(drill_target::text,''),drill_server,COALESCE(schedule_id::text,''),started_at`
+ kind,COALESCE(drill_target::text,''),drill_server,COALESCE(schedule_id::text,''),started_at,drill_env,drill_env_state,drill_reach,drill_cost,drill_currency,drill_env_kind,drill_env_conn`
 
 func (r runRow) rollback() bool { return r.Mode == modeRollback }
 
@@ -441,7 +457,7 @@ func scanRunRow(row pgx.Row) (runRow, error) {
 	var r runRow
 	var vals []byte
 	if err := row.Scan(&r.ID, &r.PlanID, &r.PlanName, &r.PlanVersion, &r.State, &r.Mode, &r.Raw, &r.Hash, &vals, &r.Refs, &r.StartedBy, &r.StartedByID, &r.StartedRole, &r.ApprovalID,
-		&r.Kind, &r.DrillTarget, &r.DrillServer, &r.ScheduleID, &r.StartedAt); err != nil {
+		&r.Kind, &r.DrillTarget, &r.DrillServer, &r.ScheduleID, &r.StartedAt, &r.DrillEnv, &r.DrillEnvState, &r.DrillReach, &r.DrillCost, &r.DrillCurrency, &r.DrillEnvKind, &r.DrillEnvConn); err != nil {
 		return r, err
 	}
 	_ = json.Unmarshal(vals, &r.Values)
@@ -727,6 +743,12 @@ func (m *Module) facts(ctx context.Context, t int64) (Facts, error) {
 // inside tenants.
 func (m *Module) Tick(ctx context.Context) error {
 	t := int64(tenant.Platform)
+	// Recovery is closed inside tenants, so the engine runs the platform's
+	// runs only; an archived tenant's runs and drills would never advance
+	// (stage 8), should the engine run tenants' runs.
+	if platform.TenantArchived(ctx, m.DB, tenant.ID(t)) {
+		return nil
+	}
 	ctx = context.WithValue(ctx, passKey{}, &pass{runners: map[string]runnerNow{}})
 	rows, err := m.DB.Query(ctx, `SELECT id::text FROM recovery_runs WHERE tenant_id=$1 AND state = ANY($2) ORDER BY updated_at LIMIT $3`, t, activeRunStates, runsPerTick)
 	if err != nil {
@@ -781,7 +803,21 @@ func (m *Module) advance(ctx context.Context, t int64, id string) error {
 		return m.finishRun(ctx, t, run, activeRunStates, runFailed, problem)
 	}
 	if run.Kind == kindDrill {
+		// A cloud or Docker drill first makes what it runs on, and waits.
+		done, problem := m.prepareDrill(ctx, t, &run)
+		if problem != "" {
+			_, _ = m.DB.Exec(ctx, `UPDATE recovery_runs SET drill_env_state=CASE WHEN drill_env='' AND drill_env_state='preparing' THEN 'failed' ELSE drill_env_state END WHERE tenant_id=$1 AND id::text=$2`, t, run.ID)
+			return m.finishRun(ctx, t, run, activeRunStates, runFailed, "The drill stopped: "+problem)
+		}
+		if !done {
+			return nil
+		}
 		if problem := m.drillProblem(ctx, t, run); problem != "" {
+			return m.finishRun(ctx, t, run, activeRunStates, runFailed, "The drill stopped: "+problem)
+		}
+		// Before its first step, the drill shows its Server cannot reach
+		// production.
+		if problem := m.checkReach(ctx, t, &run); problem != "" {
 			return m.finishRun(ctx, t, run, activeRunStates, runFailed, "The drill stopped: "+problem)
 		}
 	}
@@ -1171,7 +1207,7 @@ func (m *Module) work(ctx context.Context, t int64, run runRow, s Step, u platfo
 		// A drill acts on its isolated target only, never on the Servers the
 		// plan names.
 		w.Drill, w.Server = true, run.DrillServer
-		if tg, err := m.loadDrillTarget(ctx, m.DB, t, run.DrillTarget); err == nil && tg.ServerID == run.DrillServer {
+		if tg, err := m.loadDrillTarget(ctx, m.DB, t, run.DrillTarget); err == nil && (tg.ServerID == run.DrillServer || tg.Kind == TargetCloud) {
 			w.DrillPolicyEnv = tg.PolicyEnv
 		}
 	} else if w.Server == "" && s.Service != "" {
@@ -1188,7 +1224,8 @@ func (m *Module) work(ctx context.Context, t int64, run runRow, s Step, u platfo
 		if st, err := m.settings(ctx, m.DB, t); err == nil {
 			w.Groups = st.ApprovalGroups
 		}
-	case StepRestore:
+	}
+	if s.RestoresBackup() {
 		_ = m.DB.QueryRow(ctx, `SELECT snapshot,snapshot_label FROM recovery_run_steps WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`, t, run.ID, s.ID).Scan(&w.Snapshot, &w.SnapshotLabel)
 	}
 	return w
@@ -1286,9 +1323,9 @@ func (m *Module) begin(ctx context.Context, t int64, run runRow, s Step, owner s
 			m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "Nothing to check: the step names no Server, and no service with a Server"}, stStarting)
 			return
 		}
-	case StepRestore:
-		if w.Snapshot == "" {
-			m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "No backup was chosen for this restore when the run started, so nothing was restored"}, stStarting)
+	case StepRestore, StepVerify:
+		if s.RestoresBackup() && w.Snapshot == "" {
+			m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "No backup was chosen for this step when the run started, so nothing was restored"}, stStarting)
 			return
 		}
 	}

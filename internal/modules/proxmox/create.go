@@ -2,7 +2,9 @@ package proxmox
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -61,6 +64,7 @@ CREATE TABLE IF NOT EXISTS proxmox_templates (
 
 func (m *Module) registerCreate(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/proxmox/{id}/provision", m.provision)
+	mux.HandleFunc("POST /api/proxmox/{id}/provision/plan", m.planProvision)
 	mux.HandleFunc("GET /api/proxmox/{id}/provisions", m.listProvisions)
 	mux.HandleFunc("GET /api/proxmox/{id}/templates", m.listTemplates)
 	mux.HandleFunc("POST /api/proxmox/{id}/templates", m.buildTemplate)
@@ -104,6 +108,9 @@ type CreateInput struct {
 	// Expose publishes an app of the new guest through a proxy plugin once
 	// it exists (expose.go). Without it the guest is internal only.
 	Expose *ExposeInput `json:"expose,omitempty"`
+	// BackupJob is a Proxmox backup job (Backups tab) the new guest is
+	// added to once it exists; empty adds it to none.
+	BackupJob string `json:"backupJob,omitempty"`
 }
 
 // CreatePlan is what the wizard will do, shown before anything is made.
@@ -118,6 +125,59 @@ type CreatePlan struct {
 	Steps    []DryRunStep `json:"steps"`
 	Missing  []string     `json:"missing"`
 	Warnings []string     `json:"warnings"`
+	// NameTaken: another guest already has the name.
+	NameTaken bool `json:"nameTaken,omitempty"`
+	// Summary is the request as it will run, one setting a line, and
+	// Fingerprint a digest of it and Actions: what a Flow's Approval shows
+	// and binds (sealPlan).
+	Summary     []string `json:"summary"`
+	Fingerprint string   `json:"fingerprint"`
+}
+
+// sealPlan writes the normalised request into the plan's Summary and
+// fingerprints it with the actions, once both are final: an Approval of a
+// Flow's creation covers exactly that, and the creation re-plans and
+// compares (provision).
+func sealPlan(in CreateInput, p *CreatePlan) {
+	yes := map[bool]string{true: "yes", false: "no"}
+	none := func(s string) string {
+		if strings.TrimSpace(s) == "" {
+			return "none"
+		}
+		return s
+	}
+	source := fmt.Sprintf("Template: %d", in.Template)
+	if in.Kind == "lxc" {
+		source = "Container template: " + none(in.OSTemplate)
+	}
+	vlan := "none"
+	if in.VLAN > 0 {
+		vlan = strconv.Itoa(in.VLAN)
+	}
+	disk := "the template's"
+	if in.DiskGiB > 0 {
+		disk = fmt.Sprintf("%d GiB", in.DiskGiB)
+	}
+	cloudInit := "none"
+	if strings.TrimSpace(in.CloudInit) != "" {
+		sum := sha256.Sum256([]byte(in.CloudInit))
+		cloudInit = "sha256 " + hex.EncodeToString(sum[:8])
+	}
+	tags := slices.Clone(in.Tags)
+	slices.Sort(tags)
+	p.Summary = []string{
+		"Name: " + p.Name, "Kind: " + in.Kind, source, "Profile: " + none(in.Profile), "Node: " + in.Node, "Storage: " + in.Storage,
+		"Bridge: " + in.Bridge + ", VLAN " + vlan, fmt.Sprintf("Size: %d cores, %d MiB memory, disk %s", in.Cores, in.MemoryMiB, disk),
+		"Tags: " + none(strings.Join(tags, ", ")), "Start: " + yes[in.Start || in.Profile != ""], "Address: " + none(p.Address) + " (" + in.IPMode + ")",
+		"Gateway: " + none(p.Gateway), fmt.Sprintf("SSH keys: %d, overrides: %d, extra cloud-init: %s", len(in.SSHKeys), len(in.Overrides), cloudInit),
+		"Backup job: " + none(in.BackupJob),
+	}
+	h := sha256.New()
+	for _, l := range append(slices.Clone(p.Summary), p.Actions...) {
+		h.Write([]byte(l))
+		h.Write([]byte{0})
+	}
+	p.Fingerprint = hex.EncodeToString(h.Sum(nil))
 }
 
 var (
@@ -254,6 +314,7 @@ func (m *Module) plan(ctx context.Context, cluster string, in *CreateInput) (Cre
 	for _, g := range inv.Guests {
 		if g.Name == name {
 			p.Warnings = append(p.Warnings, "Another guest is already named "+name)
+			p.NameTaken = true
 		}
 	}
 	p.Name = name
@@ -290,7 +351,87 @@ func (m *Module) plan(ctx context.Context, cluster string, in *CreateInput) (Cre
 	if in.Start || in.Profile != "" {
 		p.Actions = append(p.Actions, "Start the guest")
 	}
+	if in.BackupJob != "" {
+		sel, err := m.backupSelection(ctx, cluster, in.BackupJob)
+		if err != nil {
+			return bad(err.Error())
+		}
+		switch {
+		case sel.All:
+			p.Actions = append(p.Actions, "Backup job "+in.BackupJob+" backs up every guest, so it covers this one")
+		case sel.Pool != "":
+			p.Warnings = append(p.Warnings, "Backup job "+in.BackupJob+" backs up pool "+sel.Pool+": add the guest to that pool in Proxmox")
+		default:
+			p.Actions = append(p.Actions, "Add the guest to backup job "+in.BackupJob)
+		}
+	}
 	return p, net, nil
+}
+
+// backupSelection is which guests a cluster's backup job backs up.
+type backupSelection struct {
+	All   bool
+	Pool  string
+	VMIDs []int
+	// Digest is the job file's digest, when Proxmox gives one: a change
+	// passes it, so one made in between is refused.
+	Digest string
+}
+
+// backupSelection reads a backup job's guest selection.
+func (m *Module) backupSelection(ctx context.Context, cluster, job string) (backupSelection, error) {
+	if !backupJobID.MatchString(job) {
+		return backupSelection{}, errors.New("Choose a backup job of the cluster")
+	}
+	c, _, err := m.Connect(ctx, cluster)
+	if err != nil {
+		return backupSelection{}, err
+	}
+	var v map[string]any
+	if err := c.Get(ctx, "/cluster/backup/"+url.PathEscape(job), &v); err != nil || v == nil {
+		return backupSelection{}, errors.New("Backup job " + job + " was not found on the cluster")
+	}
+	pool, _ := v["pool"].(string)
+	digest, _ := v["digest"].(string)
+	if !pveDigest.MatchString(digest) {
+		digest = ""
+	}
+	return backupSelection{All: fmt.Sprint(v["all"]) == "1", Pool: clean(pool, 128), VMIDs: intList(fmt.Sprint(v["vmid"])), Digest: digest}, nil
+}
+
+// pveDigest is what a Proxmox configuration digest looks like.
+var pveDigest = regexp.MustCompile(`^[0-9a-f]{40,64}$`)
+
+// addToBackupJob adds a new guest to a backup job that lists its guests;
+// a job for every guest or a pool is left as it is. The change is audited
+// as proxmox.backupjob.save in the name of whoever asked for the guest;
+// the provision passed the Change Calendar for it before it queued.
+func (m *Module) addToBackupJob(ctx context.Context, c *Client, cluster, job string, vmid int, by string) (string, error) {
+	sel, err := m.backupSelection(ctx, cluster, job)
+	switch {
+	case err != nil:
+		return "", err
+	case sel.All:
+		return "Backup job " + job + " backs up every guest, so it covers this one.", nil
+	case sel.Pool != "":
+		return "Backup job " + job + " backs up pool " + sel.Pool + ": add the guest to that pool in Proxmox.", nil
+	case slices.Contains(sel.VMIDs, vmid):
+		return "The guest is already in backup job " + job + ".", nil
+	}
+	f := url.Values{}
+	after := append(slices.Clone(sel.VMIDs), vmid)
+	f.Set("vmid", joinInts(after))
+	if sel.Digest != "" {
+		f.Set("digest", sel.Digest)
+	}
+	err = c.Put(ctx, "/cluster/backup/"+url.PathEscape(job), f, nil)
+	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: by, Action: "proxmox.backupjob.save", Resource: cluster + "/" + job,
+		Outcome: map[bool]string{true: "success", false: "failure"}[err == nil],
+		Details: map[string]any{"before": map[string]any{"vmids": sel.VMIDs}, "after": map[string]any{"vmids": after}, "reason": fmt.Sprintf("guest %d created", vmid)}})
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Added the guest (%d) to backup job %s.", vmid, job), nil
 }
 
 func parseIP(s string) net.IP { return net.ParseIP(strings.TrimSpace(s)) }
@@ -303,6 +444,50 @@ type provisionJob struct {
 	Provision string `json:"provision"`
 }
 
+// planProvision answers what the create wizard would do, and creates
+// nothing: the dry run on a route of its own, which MCP's read tool
+// wmi_proxmox_plan_guest calls. An Expose request is checked as when it is
+// made, without asking for a recent sign-in.
+func (m *Module) planProvision(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in CreateInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	ctx, cluster, u := r.Context(), r.PathValue("id"), platform.CurrentUser(r)
+	p, _, err := m.plan(ctx, cluster, &in)
+	if err != nil {
+		var pe *provisionError
+		if errors.As(err, &pe) {
+			platform.Error(w, pe.status, pe.msg)
+		} else {
+			platform.Error(w, 500, "Could not plan the guest")
+		}
+		return
+	}
+	expose := ExposeInput{Mode: "internal"}
+	if in.Expose != nil {
+		expose = *in.Expose
+	}
+	if msg := cleanExpose(&expose); msg != "" {
+		platform.Error(w, 400, msg)
+		return
+	}
+	if expose.Mode != "internal" {
+		if status, msg := m.checkRequest(ctx, u, expose, "", ""); status != 0 {
+			platform.Error(w, status, msg)
+			return
+		}
+		p.Actions = append(p.Actions, fmt.Sprintf("Publish %s to port %d through %s (%s), then record the intent in Network Paths", expose.Hostname, expose.Port, expose.Plugin, expose.Mode))
+	} else {
+		p.Actions = append(p.Actions, "Record the guest as internal only in Network Paths")
+	}
+	sealPlan(in, &p)
+	platform.JSON(w, 200, p)
+}
+
 func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
@@ -312,6 +497,14 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, cluster, u := r.Context(), r.PathValue("id"), platform.CurrentUser(r)
+	// A Flow's Create Proxmox Guest step runs once someone approved that
+	// very creation, which stands in for the recent sign-in a run cannot
+	// give. It creates guests internal only: publishing one is a person's.
+	step, fromStep := platform.ApprovedStep(ctx)
+	if fromStep && in.Expose != nil && in.Expose.Mode != "" && in.Expose.Mode != "internal" {
+		platform.Error(w, 403, "A Flow creates guests internal only; expose one from its page")
+		return
+	}
 	p, network, err := m.plan(ctx, cluster, &in)
 	if err != nil {
 		var pe *provisionError
@@ -345,6 +538,7 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 		p.Actions = append(p.Actions, fmt.Sprintf("Publish %s to port %d through %s (%s), then record the intent in Network Paths", expose.Hostname, expose.Port, expose.Plugin, expose.Mode))
 	}
 	in.Expose = &expose
+	sealPlan(in, &p)
 	if in.DryRun {
 		platform.JSON(w, 200, p)
 		return
@@ -353,7 +547,27 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Type "+p.Name+" to confirm")
 		return
 	}
-	if m.Recent != nil && !m.Recent(w, r) {
+	if fromStep {
+		// The Approval covers exactly the plan it showed: re-planned now,
+		// any difference (the address included) refuses. Its approver must
+		// still be an active administrator who is not the run's person.
+		if step.Fingerprint != p.Fingerprint {
+			platform.Error(w, 409, "The guest's plan changed since it was approved; run the Flow again")
+			return
+		}
+		if p.NameTaken {
+			platform.Error(w, 409, "Another guest is already named "+p.Name)
+			return
+		}
+		approver, ok := platform.User{}, false
+		if m.ActiveUser != nil {
+			approver, ok = m.ActiveUser(ctx, step.ByID)
+		}
+		if !ok || approver.Role != "admin" || approver.ID == u.ID {
+			platform.Error(w, 403, "Whoever approved this creation may no longer create guests")
+			return
+		}
+	} else if m.Recent != nil && !m.Recent(w, r) {
 		return
 	}
 	if m.Jobs == nil {
@@ -364,6 +578,13 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 		if err := m.ChangeGate(ctx, u, "proxmox.provisioning.create", "Create "+p.Name+" on "+in.Node); err != nil {
 			platform.Error(w, 409, err.Error())
 			return
+		}
+		// Adding it to a backup job changes that job, as its own form does.
+		if in.BackupJob != "" {
+			if err := m.ChangeGate(ctx, u, "proxmox.backupjob.save", "Add "+p.Name+" to backup job "+in.BackupJob); err != nil {
+				platform.Error(w, 409, err.Error())
+				return
+			}
 		}
 	}
 	id := platform.ID()
@@ -434,7 +655,12 @@ func (m *Module) provision(w http.ResponseWriter, r *http.Request) {
 	if err != nil && addressID != nil {
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM proxmox_addresses WHERE id=$1`, addressID)
 	}
-	platform.Audit(m.DB, r, "proxmox.provisioning.create", cluster+"/"+p.Name, map[bool]string{true: "success", false: "failed"}[err == nil])
+	details := map[string]any{"name": p.Name, "node": in.Node, "address": p.Address, "fingerprint": p.Fingerprint}
+	if fromStep {
+		// A Flow's creation names who approved it.
+		details["approvedBy"], details["approvedById"] = step.By, step.ByID
+	}
+	_ = platform.AuditTx(context.WithoutCancel(ctx), m.DB, r, "proxmox.provisioning.create", cluster+"/"+p.Name, map[bool]string{true: "success", false: "failed"}[err == nil], nil, details)
 	jobs.Accepted(w, j, err)
 }
 
@@ -723,6 +949,15 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			return err
 		}
 		note("%s started.", in.Name)
+	}
+	if in.BackupJob != "" {
+		// The guest exists either way: a job that cannot take it is reported,
+		// and the creation still succeeds.
+		if msg, err := m.addToBackupJob(ctx, c, cluster, in.BackupJob, vmid, requestedBy); err != nil {
+			note("Could not add the guest to backup job %s: %s. Add it on the Backups tab.", in.BackupJob, err.Error())
+		} else {
+			note("%s", msg)
+		}
 	}
 	if fetch == "" {
 		if in.Profile != "" {

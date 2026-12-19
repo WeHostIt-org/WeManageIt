@@ -11,20 +11,20 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 430 | 23 |
-| Automation | 274 | 70 |
-| Git, GitOps and integrations | 188 | 51 |
-| Backup & recovery | 134 | 8 |
-| Security & access | 246 | 31 |
+| Infrastructure | 438 | 19 |
+| Automation | 276 | 70 |
+| Git, GitOps and integrations | 194 | 49 |
+| Backup & recovery | 142 | 2 |
+| Security & access | 248 | 29 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 192 | 59 |
-| Artificial intelligence | 83 | 2 |
-| **Total** | **1607** | **317** |
+| Platform | 229 | 45 |
+| Artificial intelligence | 84 | 1 |
+| **Total** | **1671** | **288** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -627,6 +627,14 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2646 — Expose through the proxy on each Proxmox guest and in the create wizard: internal only by default, private behind the proxy's sign-in and groups, or public with a reason, published through a connected reverse proxy plugin with the rights of Proxmox, Network Paths and the proxy checked, the tunnel pickup shown, and the intent recorded in Network Paths.
 - [x] WMI-2647 — An outbound path per provisioning profile, with a Network Paths finding when a guest's way out differs from its profile.
 - [x] WMI-2652 — Change or remove a Proxmox guest's exposure: the proxy updates its resource in place or removes it, failed removals alert, exposures follow the guest's identity and are removed when the guest is gone, and queued requests expire after configurable hours.
+- [x] WMI-2975 — Removing a Proxmox guest's exposure withdraws the Network Paths intent it recorded, and deleting a guest through WeManageIt marks and removes its exposures at once instead of waiting for the orphan scan.
+- [x] WMI-2627 — Alert when a guest's snapshots use a large share of a storage: a percentage under Guest Settings, measured on ZFS and LVM-thin storage by each node Server's agent without changing anything.
+- [x] WMI-2616 — Add a guest made by the create wizard to a Proxmox backup job as part of the creation (a job for every guest covers it already; a pool job gets a warning); its Server is linked by the inventory once it enrols.
+- [x] WMI-2617 — Declare a new guest's exposure through the proxy at creation, or mark it internal only.
+- [x] WMI-2618 — A Flow step (Create Proxmox Guest, after an Approval, internal only) and MCP read tools (plan a guest, list creations) for Proxmox provisioning.
+- [x] WMI-2971 — Proxmox firewall screens for editing a rule (every field, typed confirmation), security groups (add, open as a level, delete when empty), IP sets (add, entries in and out, delete) and aliases (add, change address with typed confirmation, delete) at the datacenter and each guest.
+- [x] WMI-2972 — MTU and VLAN-aware fields on the Proxmox node network form, with both shown in the interface list.
+- [x] WMI-2973 — Proxmox notifications on the cluster's Overview for administrators: errors and warnings of the last 24 hours, the five latest, and a way to the full list or to install the webhook.
 
 ### Automation
 
@@ -813,6 +821,8 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0760 — Require approvers to authenticate.
 - [x] WMI-0761 — Disallow self-approval.
 - [x] WMI-0762 — Restrict approvals to specified groups.
+- [x] WMI-3040 — Rejecting an approval needs a person in the app with their own role, as approving does, for every kind (API keys, run and plugin tokens and AI clients refused wherever they could not approve); no recent sign-in, and the requester may still withdraw.
+- [x] WMI-3041 — Require Recent Sign-In on Flow approval nodes, off by default; Run Action, Run Procedure, Stack, Run Command on Server and Create Proxmox Guest force it on and show it locked.
 
 #### Change Calendar
 
@@ -1207,6 +1217,10 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2903 — Plugin operations in Flows ask for one Approval per guarded node, answered by anyone who may approve the Flow's Approvals without needing the plugin's right, never by whoever started the run.
 - [x] WMI-2904 — A guarded plugin action may ask for the calling person's own email address, with consent at install, so a test email goes only to them.
 - [x] WMI-2905 — A plugin action's approval can hide chosen inputs, such as a typed email, from the approver while still binding the exact input.
+- [x] WMI-2910 — Plugins may ship Flow templates (plugin API 17): they join the default workspace's template library archived and marked as from a plugin, are archived again when an update changes them and when the plugin is uninstalled, and nothing runs until someone makes a Flow of one.
+- [x] WMI-2911 — Plugins may read backup coverage of servers (which hosts, volumes and containers are protected, with last copy and restore test) with consent at install, for administrators and background work, never for a workspace's connection.
+- [x] WMI-2912 — A form-login credential type: Core signs in with a login form, keeps only the named session cookies sealed, sends them to the connection's host and signs in again when they expire or are refused.
+- [x] WMI-2913 — Plugin tables can show rows from every connection with a Connection column, actions and details running on each row's connection, and live search runs on each connection with links that open the right one.
 
 #### Pterodactyl plugin
 
@@ -1440,6 +1454,7 @@ Lives in the plugins repository.
 - [x] WMI-2600 — Proxmox Backup Server built into the Proxmox area again, on Backup & Recovery → Proxmox Backup Server: every operation of the retired plugin under its name (datastores, snapshots, file downloads, jobs, tasks, remotes, traffic control, tape, access, notifications, certificates, subscription, the server and an API console), read-only until Allow changes, typed confirmation for what removes something, a recent sign-in for access, remotes, power and the console, the Change Calendar, and Activity as `proxmox.pbs.<operation>`.
 - [x] WMI-2601 — The retired plugin's connections and the servers saved before it carried over under the same IDs when Core starts, with their token, fingerprint, Allow changes, agent, webhook secret and the events already seen; nothing of the plugin is deleted, and a page notice and `/api/proxmox-pbs-migration` say what waits.
 - [x] WMI-2602 — The retired plugin's Flow steps, events, Plugin event triggers, alert names and webhook address keep working once the plugin is removed, answered by Core.
+- [x] WMI-2974 — The official catalog retires the Proxmox Backup Server plugin (Retired: Built into Core): listed only while installed, no new installs, its last version kept for updates and uninstalling, its source moved aside rather than deleted.
 - [x] WMI-2603 — Proxmox Backup Server health every five minutes (failed jobs and backups, full or unavailable datastores, expiring certificate) and its notifications webhook, each condition alerting once and resolving when it clears.
 - [x] WMI-2604 — Which guests a cluster's linked Proxmox Backup Servers protect, with their snapshot count and latest backup, on the cluster's Backups tab.
 - [x] WMI-2605 — The WeRecoverIt edition includes Proxmox Backup Server and Proxmox VE's vzdump backups.
@@ -1483,6 +1498,11 @@ Lives in the plugins repository.
 **Recovery: RO4**
 
 - [x] WMI-1486 — Measured RTO and RPO compared with objectives, with failed drills raising tasks (a `recovery_drill_failed` alert).
+- [x] WMI-1487 — Proxmox Backup Server restore verification and database integrity probes as standard verify steps. A plan's **Verify** step: a Proxmox guest's newest backup (Proxmox Backup Server datastores included) restored to a temporary guest in the drill storage and removed, or an SQLite, PostgreSQL dump, MySQL dump or PostgreSQL data directory probe in a restore test.
+- [x] WMI-1483 — Drill targets on an ephemeral cloud server or an isolated Docker network on a chosen host. **Drills Run On** chooses a Server set apart, an ephemeral cloud server (asked of Cloud for each drill as the person it runs as, through the connection's rails, the Change Calendar and Cloud's Approvals, destroyed when the drill ends) or a Docker host (an internal network and a locked-down sandbox container from an image already on the host, made for each drill and removed after it). Drills wait for their server or sandbox for **Minutes to Prepare**, need a recent sign-in on these targets and run one at a time per target. Built to Cloud's and Docker's documented interfaces, tested against stand-ins.
+- [x] WMI-1484 — Drill isolation at the network level from production dependencies, and production-only credentials refused in drills. Before a drill's first step, its Server's agent tries TCP connections (IP addresses only, nothing sent) to the plan's Servers on the target's ports and to listed production endpoints; any that opens, or none that can be tried, stops the drill. **Production-Only Credentials** (administrators, recent sign-in, audited) marks credentials and backup repositories a drill may never use or hand to its target. Built to documented interfaces, tested against stand-ins.
+- [x] WMI-1485 — A cost cap for drills on paid targets. Cloud drill targets need a cap per drill and per calendar month; a drill whose estimate (catalog hourly price for every hour it may prepare and run) passes either, or whose price is unknown, is refused, and one whose server's cost so far reaches either stops and its server is destroyed. Each drill records its cost; the target shows the month's total. Built to documented interfaces, tested against stand-ins.
+- [x] WMI-3042 — Recovery drill hardening. A drill's cloud server or Docker sandbox is removed even when step cleanup gives up, with removal retried past the hour, a critical alert naming the server and its cost, and the teardown exempt from the Change Calendar, the hourly destroy cap and a pause (audited). One drill per target, counting one still removing what it made. Each run records what it made and finds an unrecorded server by name. Proxmox verify guests are kept from booting and from the network. Production-only lists cover Proxmox integrations, Cloud connections and the chosen backup's own repository. SSH and SFTP Flow approvals always need a recent sign-in. Database probes are bounded and open SQLite read-only and immutable. Sandboxes run unprivileged. Weakening a drill target needs a recent sign-in.
 - [x] WMI-2020 — Drill targets: a Server set apart by the drill tag of the Recovery settings, never deleted, only turned off.
 - [x] WMI-2021 — Drill isolation shown when a drill starts and again before every step and engine pass: the target carries the drill tag, runs no service Recovery protects, has no objectives and is named by no step; a drill is refused or stops when it cannot be shown.
 - [x] WMI-2022 — Drills act on their target only: restores run as restore tests into a temporary directory there, checks check the target, and notify steps are not sent.
@@ -1501,6 +1521,7 @@ Lives in the plugins repository.
 **Recovery: RO6**
 
 - [x] WMI-1490 — Quarterly reports of drills, measured RTO and RPO, gaps and trend, with PDF export for auditors.
+- [x] WMI-1492 — Recovery plans and quarterly reports in the AI Knowledge store: each published plan with its steps and its last four quarters' drills and runs, opened again as the person who searches, without cutover values.
 - [x] WMI-2500 — `wmi recovery` CLI and MCP read tools for readiness, plans, runs, drill results and the quarterly report.
 - [x] WMI-2501 — A quarterly recovery report recorded as a Compliance control's evidence, and plan documentation linked to Docs workspace pages.
 - [x] WMI-2502 — Each run's record sealed in the audit trail when it ends and with each person's action.
@@ -1806,6 +1827,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1612 — Temporary, approved port forwarding for databases and admin interfaces, reachable only by the requester through Core, from the CLI.
 - [x] WMI-1613 — Teleport sessions shown on the Sessions page for platform administrators, opening in Teleport's player; importing Teleport recordings is not feasible, as they stay in Teleport's own format and storage.
 - [x] WMI-1614 — `wmi remote` CLI (sessions, end, shared typing, files, forwards, Teleport) and MCP read tools for sessions and requests; no MCP tool opens, joins or ends a session or reads a recording's content, and no setting enables it.
+- [x] WMI-1610 — Wake-on-LAN through an agent on the same network: a connection's MAC address, Wake Host and `wmi remote wake` with the same access as opening it, the packet sent by an agent with -jump to its own private networks' broadcast addresses only, one Wake every 30 seconds, audited.
+- [x] WMI-2143 — Watching a live graphical session read only, like a terminal: the watcher joins the running desktop at the gateway with guacd's read-only setting and no Credential, Core passes only frame acknowledgements from the watcher, and the same Watch access, limits and audit apply.
 - [x] WMI-2382 — Access policies can close connections while a change freeze covers their Server, ending open sessions; break-glass still opens them.
 - [x] WMI-2383 — AI act tool to ask for Remote Access, approved by the person and then answered by the connection's approvers; never break-glass.
 - [x] WMI-2384 — Remote Access edition mapping and the licences of what it runs, in the editions guide.
@@ -2004,6 +2027,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [High availability](HIGH-AVAILABILITY.md)
 
 - [x] WMI-1034 — Scale server replicas independently of workers: Core runs as several replicas on one database (`WMI_HA=on`), one active and the others hot standbys that forward requests to it, while worker groups scale executions on their own; Settings lists the replicas with their role, version and heartbeat.
+- [x] WMI-2970 — A Core that starts while another one serves retries its modules' table setup when it deadlocks with that Core's work, instead of failing to start.
 - [x] WMI-1035 — Configure high availability with PostgreSQL replication and failover: a standby takes over within seconds through a PostgreSQL advisory lock when the active Core stops, and an active Core that loses its lock connection on a database failover steps down; multi-host `DATABASE_URL` with `target_session_attrs=read-write`, managed and operator-run PostgreSQL clusters documented; mismatched master keys refused.
 
 #### Quick Access
@@ -2058,6 +2082,27 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1726 — Another tenant's IDs return 404, and errors never name other tenants.
 - [x] WMI-1728 — Daily metering per tenant and a usage API for billing.
 - [x] WMI-1730 — Tenant usage page and a platform view of the top consumers.
+- [x] WMI-2950 — Servers offered to tenants are dedicated to one tenant by default; sharing a server between tenants needs an explicit Share Between Tenants choice.
+- [x] WMI-2951 — Network fence for tenant work: the agent drops traffic from tenant networks to the server itself, private ranges and link-local and cloud metadata addresses, loaded before every tenant task, after it and every minute, and refuses tenant work when it cannot.
+- [x] WMI-2952 — Bounded log rotation on every tenant container and Compose service (three files of 10 MB unless the tenant chooses up to ten of 100 MB), and a per-server disk cap for a tenant's containers and volumes.
+- [x] WMI-2953 — Archiving a tenant stops its work and keeps its data: its Flows no longer run whatever triggers them, and its running containers are stopped on every server it ever used, again on each usage round, under the Change Calendar.
+- [x] WMI-2954 — Tenant domains for members only: platform staff and support access refused there, a second factor required for people in several tenants, and password and second factor changes refused there.
+- [x] WMI-2955 — Daily re-check of every verified tenant domain's TXT record, with an alert on the first failure and the domain disconnected after 7 days of failures.
+- [x] WMI-2956 — Internationalised tenant domains and names that look like the platform's own address wait for the platform's approval before they map.
+- [x] WMI-2957 — The Billing role inside a tenant also reads the tenant's servers, logs and metrics, read-only.
+- [x] WMI-2958 — A tenant's accent colours links only; focus rings, checked controls, tabs and buttons keep the platform's colours.
+- [x] WMI-2959 — Per-tenant shares of a shared server (containers, memory, CPUs, disk), set by the platform, applied as the lower of the plan's limit and the share, with unused share never lent to other tenants.
+- [x] WMI-2960 — A cancelled billing signal, treated like overdue: the same grace period, then read-only suspension, never deletion; plan changes stay manual.
+- [x] WMI-2961 — The automatic suspension brake and an allow-list of billing signal source addresses as billing settings.
+- [x] WMI-2962 — Signed outbound billing webhooks for billing and tenant status changes and closed usage periods, sent through the outbound address guard with retries.
+- [x] WMI-2963 — The tenant network fence fails closed outside the host's network namespace: such an agent reports no tenant policy and takes no tenant work.
+- [x] WMI-2964 — The tenant network fence matches each tenant bridge as well as its subnet, drops forged source addresses, and tenant containers run without raw sockets.
+- [x] WMI-2965 — An archived tenant's work never starts: tenant tasks, Schedules, queued executions and infrastructure code runs and pushes are refused or skipped.
+- [x] WMI-2966 — The tenant network fence accepts only replies as established and forgets a tenant subnet's tracked connections when first fenced, closing connections opened before it loaded after a reboot.
+- [x] WMI-2967 — The tenant network fence lets IPv6 neighbour discovery through and also drops traffic to every container network on the server, other tenants' networks and one more cloud metadata address.
+- [x] WMI-2968 — A tenant's disk use per server is measured at most every three minutes while under its cap, and at once when at or over it.
+- [x] WMI-2969 — A full billing webhook queue alerts platform staff, and a closed month is not marked sent until all its events are queued.
+- [x] WMI-2976 — A tenant domain with the provider's own name inside any part of it needs the platform's approval.
 
 #### Work management
 
@@ -2295,10 +2340,6 @@ Later phases of each plan follow its own order. The Work management customer por
 - [ ] WMI-1367 — Ephemeral servers with a time to live and automatic destroy, for recovery drills and CI runners.
 - [ ] WMI-1368 — Scheduled short-lived capacity for events, and documented multi-provider failover patterns.
 - [ ] WMI-1369 — `wmi cloud` CLI, MCP read tools and propose-only assistant helpers.
-- [ ] WMI-2616 — Add a guest made by the create wizard to a backup policy, and link its Server, as part of the creation.
-- [ ] WMI-2617 — Declare a new guest's exposure through the proxy at creation, or mark it internal only.
-- [ ] WMI-2618 — A Flow step and an MCP tool for Proxmox provisioning.
-- [ ] WMI-2627 — Alert when a guest's snapshots use a large share of a storage.
 
 ### Automation
 
@@ -2500,12 +2541,12 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **IaC runner: IC1**
 
-- [ ] WMI-2100 — Pulumi projects, with an image per version.
+- [x] WMI-2100 — Pulumi projects, with an image per version.
 
 
 **IaC runner: IC4**
 
-- [ ] WMI-2540 — Optional tflint, Checkov and Trivy configuration scans as runner steps, with their findings shown as policy results.
+- [x] WMI-2540 — Optional tflint, Checkov and Trivy configuration scans as runner steps, with their findings shown as policy results.
 
 ### Backup & recovery
 
@@ -2517,19 +2558,14 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Recovery: RO4**
 
-- [ ] WMI-1483 — Drill targets on an ephemeral cloud server or an isolated Docker network on a chosen host.
-- [ ] WMI-1484 — Drill isolation at the network level from production dependencies, and production-only credentials refused in drills.
-- [ ] WMI-1485 — A cost cap for drills on paid targets.
-- [ ] WMI-1487 — Proxmox Backup Server restore verification and database integrity probes as standard verify steps.
 
 **Recovery: RO5**
 
-- [ ] WMI-1488 — DNS and route cutover steps through the Cloudflare and Pangolin plugins with pre-checks, TTL guidance and rollback, plus a maintenance page step.
+- [x] WMI-1488 — DNS and route cutover steps through the Cloudflare and Pangolin plugins with pre-checks, TTL guidance and rollback, plus a maintenance page step.
 
 **Recovery: RO6**
 
 - [ ] WMI-1491 — Recovery readiness, runs and the quarterly report in the desktop app.
-- [ ] WMI-1492 — Recovery plans and quarterly reports in the AI Knowledge store.
 
 ### Security & access
 
@@ -2608,8 +2644,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Remote Access: RA4**
 
 - [ ] WMI-2142 — Several monitors for one RDP desktop.
-- [ ] WMI-2143 — Watching a live graphical session read only, like a terminal.
-- [ ] WMI-1610 — Wake-on-LAN through an agent on the same network. Needs the agent to send the packet, which it cannot yet.
 
 ### Status
 
@@ -2831,7 +2865,7 @@ Lives in the plugins repository. Check first whether it already exists.
 **Docs: DW5**
 
 - [ ] WMI-1767 — Publish a space as a public docs site with a custom domain through a Pangolin route, theme, navigation, sitemap, robots, SEO metadata and search.
-- [ ] WMI-1768 — Stable and draft states, and an optional password or SSO gate.
+- [x] WMI-1768 — Stable and draft states, and an optional password or SSO gate.
 - [ ] WMI-1769 — Static cache purged on publish, with rate limits and bot protection through Cloudflare.
 - [x] WMI-1770 — Publish-time link audit so internal links never leak.
 - [x] WMI-2300 — A public space's site at /pub/docs/<address>/, served by its own handler with no session and no API, a strict content policy and no scripts or HTML from pages.
@@ -2841,8 +2875,7 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2304 — Optional password for a site, with a signed reader cookie, limited attempts, and every reader signed out by a new password.
 - [x] WMI-2305 — Requests limited per client, conditional requests, and rendered pages cached by revision and rendered again after any publish, unpublish or rights change.
 - [x] WMI-2306 — Files only from published pages and only when the malware scanner found them clean; pages in the trash, pages with a deny and spaces no longer public are never served.
-- [ ] WMI-2307 — Single sign-on gate for a public site.
-- [ ] WMI-2308 — Reverse proxy route made automatically for a site's own host name.
+
 - [x] WMI-2309 — A site's host name is served only once verified, for an online site of a Public space; a claim blocks no other site until verified and expires after a week; tenant domains, status pages, File Sharing and website previews keep their names and never take a verified one; verified names are checked again daily.
 - [x] WMI-2310 — Site search reads only the text readers see; addresses and navigation use only published pages' address parts as published; only files the published revision shows are served; search results are never indexed.
 **Docs: DW6**
@@ -2855,6 +2888,7 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2461 — @mentions and page watchers notified in the inbox only while they may read the page, with edits at most every 15 minutes.
 - [x] WMI-2462 — Page Health per space for the pages the caller may read, checking hosts and runbooks through the API as the caller.
 - [x] WMI-2463 — Wiki.js archive imports read from a stored file entry by entry instead of unpacking the whole archive in memory.
+- [x] WMI-3000 — Wiki.js page history brought through the API as each new page's earlier versions, with authors and dates, links pointed at the imported pages and versions holding what looks like a secret left out.
 - [x] WMI-2464 — Docs notifications sent by background work after commit, each recipient decided as the request gate would (tenant role, membership, groups), watchers paged through whole and comments to a watcher batched.
 - [x] WMI-2465 — Comment edits keep their earlier text for page administrators, deletions show who deleted, and comment, mention and Page Health limits are kept in the database across Core nodes.
 
@@ -2862,18 +2896,18 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK1**
 
-- [ ] WMI-1821 — Projects with a key, name, lead, category, avatar and archive state, created from templates: Software (Scrum), Kanban, Task tracking, Service desk and Incident.
-- [ ] WMI-1823 — Issues with a per-project key (PROJ-123) from a sequence, summary, rich-text description in the shared editor, status, resolution, priority, reporter, assignee, labels, components, versions, due date, estimates and parent.
-- [ ] WMI-1827 — Field contexts per project and issue type, defaults, required rules, validation and field-level permissions, with the storage and indexing strategy chosen from benchmarks and documented.
-- [ ] WMI-1828 — Screens for create, view, edit and transition per issue type, with simple presets.
-- [ ] WMI-1829 — Issue view with an Infrastructure panel showing live status of linked assets, recent alerts and last deploys, and a one-click run of allowed runbooks and Actions with the viewer's own rights.
-- [ ] WMI-1830 — Development panel with GitLab branches, commits, merge requests, pipelines and deployments for the issue.
-- [ ] WMI-1831 — Rights to browse, create, edit, assign, transition, comment, delete, manage watchers and administer a project, with Applies To groups, tenant scope and a single Project Settings area with an Advanced switch.
-- [ ] WMI-1832 — Audit, OpenAPI, the `wmi work` CLI, generated clients and MCP read tools for list, get and search, with create, comment and transition tools only when an admin enables them, and every page registered with Sections.
+- [x] WMI-1821 — Projects with a key, name, lead, category, avatar and archive state, created from templates: Software (Scrum), Kanban, Task tracking, Service desk and Incident.
+- [x] WMI-1823 — Issues with a per-project key (PROJ-123) from a sequence, summary, rich-text description in the shared editor, status, resolution, priority, reporter, assignee, labels, components, versions, due date, estimates and parent.
+- [x] WMI-1827 — Field contexts per project and issue type, defaults, required rules, validation and field-level permissions, with the storage and indexing strategy chosen from benchmarks and documented.
+- [x] WMI-1828 — Screens for create, view, edit and transition per issue type, with simple presets.
+- [ ] WMI-1829 — Issue view with an Infrastructure panel showing live status of linked assets, recent alerts and last deploys, and a one-click run of allowed runbooks and Actions with the viewer's own rights. Assets, alerts, deployments and Start Run on linked Runbooks are done; Actions cannot be linked yet.
+- [x] WMI-1830 — Development panel with GitLab branches, commits, merge requests, pipelines and deployments for the issue.
+- [ ] WMI-1831 — Rights to browse, create, edit, assign, transition, comment, delete, manage watchers and administer a project, with Applies To groups, tenant scope and a single Project Settings area with an Advanced switch. The rights, groups, tenant scope and the project's Manage area are done; the Advanced switch is still to come.
+- [x] WMI-1832 — Audit, OpenAPI, the `wmi work` CLI, generated clients and MCP read tools for list, get and search, and every page registered with Sections. AI clients get no create, comment or transition tools, as AI principals read only.
 
 **Work management: WK2**
 
-- [ ] WMI-1834 — Versioned workflow drafts with publish and migration of existing issues, with publish going through Approvals, step-up and the Change Calendar where relevant.
+- [x] WMI-1834 — Versioned workflow drafts with publish and migration of existing issues, with publish going through Approvals, step-up and the Change Calendar where relevant.
 
 **Work management: WK3**
 
@@ -2883,14 +2917,14 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK5**
 
-- [ ] WMI-1865 — Alert rules that open or update an issue, de-duplicated by alert fingerprint, with context attached, assets linked, assignment from on-call, and auto-resolve when the alert resolves. Opening, de-duplicating, on-call assignment, context and auto-resolve are done; linking inventory assets is still to come (alerts name Servers and Stacks).
-- [ ] WMI-1866 — The same for security alerts and cases and for recovery runs, with status posted back to the issue. Security detections (as alerts) and recovery runs are done; security cases are still to come.
+- [x] WMI-1865 — Alert rules that open or update an issue, de-duplicated by alert fingerprint, with context attached, assets linked (the alert's Server, as its inventory asset), assignment from on-call, and auto-resolve when the alert resolves.
+- [x] WMI-1866 — The same for security alerts and cases and for recovery runs, with status posted back to the issue.
 
 **Work management: WK6**
 
 - [ ] WMI-1873 — Automatic asset link on new requests and customer context in the agent view (services, servers, billing status and past tickets) through the Platform billing plugin.
-- [ ] WMI-1877 — Incident issues created from alerts with a major-incident mode: a war-room channel, status page update, timeline and postmortem template from the Docs workspace.
-- [ ] WMI-1878 — Problem records linked to incidents, and change requests with Approvals, Change Calendar entries and a post-implementation review.
+- [x] WMI-1877 — Incident issues created from alerts with a major-incident mode: a war-room channel, status page update, timeline and postmortem template from the Docs workspace.
+- [x] WMI-1878 — Problem records linked to incidents, and change requests with Approvals, Change Calendar entries and a post-implementation review.
 - [ ] WMI-1881 — On-call schedules and escalation policies, reusing existing on-call and alert routing where present. The service desk reuses Alerts' on-call through Alert Intake (documented); desk-specific schedules are still to come.
 
 **Work management: WK7**
@@ -2909,7 +2943,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI1**
 
-- [ ] WMI-1920 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace.
 
 **Artificial Intelligence: AI4**
 
@@ -2940,6 +2973,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI5**
 
+- [x] WMI-1920 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace; Knowledge shows the store's status and Index Again for administrators.
 - [x] WMI-1815 — Local models page for Ollama, vLLM, LM Studio and llama.cpp endpoints: health, latency, loaded models and tokens per second, with pull and remove.
 - [x] WMI-1816 — One-click template that deploys Ollama on a managed server with GPU detection, resource limits and private-network exposure, and registers it as a local provider.
 - [x] WMI-1817 — Local model server health and usage in Observe, with model server down and GPU memory alerts.

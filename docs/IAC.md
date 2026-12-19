@@ -49,6 +49,8 @@ With no network, the providers and modules a plan needs must already be in the i
 
 Ansible (`ansible-core`) is licensed under GPL-3.0. WeManageIt does not ship or download an Ansible image: add one you build or obtain yourself, pinned by digest, with `ansible-playbook` on its path. WeManageIt only runs it in a separate container.
 
+Scan images (tflint, MPL-2.0; Checkov and Trivy, Apache-2.0) are yours to add as well; see [Configuration Scans](#configuration-scans). So are Pulumi images (the Pulumi CLI, Apache-2.0, with the language runtimes your programs use); see [Pulumi](#pulumi).
+
 OpenTofu is licensed under MPL-2.0, which fits WeManageIt's AGPL-3.0 licence, and is the default tool. Terraform 1.6 and later is under the Business Source License 1.1 (BUSL-1.1): WeManageIt does not ship, download or recommend a Terraform image. You may add a Terraform image you obtain yourself, pinned by digest, where its licence allows how you use it. WeManageIt runs it the same way and shows its licence next to it.
 
 ## What a Plan Runs
@@ -172,6 +174,20 @@ How a run ends follows ansible-core's exit statuses (checked against its 2.17 so
 
 **Untrusted commits** (merge requests, and commits not on the branch) are only checked for syntax (`--syntax-check`), with no hosts, no SSH key, no vault passwords and no Credentials. A syntax check can still run repository code inside the run's sandboxed container (for example a repository's own plugins as they load), never on Core or on a host.
 
+## Pulumi
+
+A project whose runner image is a **Pulumi** image previews and updates a Pulumi stack instead of planning. Add one runner image per Pulumi version (tool **Pulumi**), pinned by its digest, with the Pulumi CLI and the language runtime your programs need; give the project the folder that holds `Pulumi.yaml`. Pulumi projects need no `.terraform.lock.hcl`, and a project keeps its kind: a Pulumi project cannot take another image, nor another project a Pulumi one.
+
+- **Stacks and state.** Each environment names its **Stack**: `stack`, `project/stack` or `organization/project/stack`. The state stays in the stack's own backend, named by `Pulumi.yaml` or by environment variables such as `PULUMI_BACKEND_URL` and `PULUMI_ACCESS_TOKEN` (give them as sensitive **Environment Variables** or through the environment's Credential). Built-in state, cost estimates and configuration scans are not offered for Pulumi environments. Give the passphrase of a passphrase secrets provider as the sensitive environment variable `PULUMI_CONFIG_PASSPHRASE`.
+- **Variables.** Only **Environment Variables** reach a Pulumi run; Terraform variables and WeManageIt's tags (`wmi_tags`) do not. Stack configuration comes from the stack (`Pulumi.<stack>.yaml`) as usual.
+- **Previews.** A plan runs `pulumi preview` on the stack in one container, with the environment's limits and network, and saves an update plan (`--save-plan`). Only that saved plan comes out of the container, and Core reads the run's resource changes from it: each resource by its URN, with the operation and the inputs the update is held to, masked like a plan's (secret values show as `[secret]`). Nothing the program prints is read, so it cannot show approvers or policies another diff than the one that is applied. The stack itself and unchanged resources are left out, a replacement counts once, and a provider's inputs (which hold its settings and keys) are never shown. The plan does not hold the inputs before the change, so changes show what they set, not what they replace. Each change lists every planned operation, and the options that change what an update may do when they are set (aliases, protect, retainOnDelete, deleteBeforeReplace). A plan whose operations for a resource are not a create, update, delete, read, import or replacement is refused. Policies see the same changes.
+- **Values decided at apply.** An input the program cannot know until the update runs (such as the ID of a resource it creates) shows as `(known after apply)`, its change is marked **Values Decided at Apply**, and the run and the apply dialog say how many changes have such values. These values are not bound by the saved plan: the update decides them. Policies see `unknown` on such a change and `summary.deferred` on the run, so a policy can refuse them.
+- **Plugins and packages.** Pulumi's home is on the run's own disk, within its disk limit, so provider plugins can run; plugins the image ships in its Pulumi home are kept. Plugins, packages and language dependencies a program downloads as it runs need a network that reaches them, and **are not pinned** by WeManageIt as OpenTofu providers are by the lock file: pin them in the program and its dependency files, or ship them in the image.
+- **Applies.** An apply goes through its [Approvals](#applies) and the Change Calendar like any other, and runs `pulumi up --plan` with the saved update plan only, so it does no more than the plan allows; Pulumi refuses it when the stack changed since. The stack's outputs are kept after it, secret ones without their value.
+- **Untrusted commits** (merge requests, and commits not on the branch) are not previewed, as a preview runs the program with the stack's backend: approve the commit to preview it.
+
+Update plans are an experimental Pulumi feature (`PULUMI_EXPERIMENTAL`). This was built and tested against Pulumi's documented CLI and update plan format with a stand-in engine; it has not yet been run against a real Pulumi image.
+
 ## Schedules
 
 **Plan Every (Hours)** (for Ansible, **Check Every (Hours)**) on an environment plans or checks the branch's newest commit every 1 to 168 hours; 0 turns it off. A scheduled run:
@@ -242,7 +258,19 @@ warn contains msg if {
 
 **Waivers.** An administrator can **waive** a failing administrator's policy for one environment, with a reason, until a date at most 90 days ahead. While the waiver lasts, the policy's failures show as **Waived** and do not block. Revoking a waiver blocks again at once, also for plans already made. Waivers are audited (`iac.policy.waive`, `iac.policy.waiver_revoke`), as are policy changes (`iac.policy.create`, `.update`, `.delete`). AI clients cannot waive policies or revoke waivers.
 
-**Other checkers.** Tools such as tflint, Checkov or Trivy are not run by Core. Use them in your repository's own CI, or build them into your runner image and your configuration; WeManageIt never runs repository code outside the plan's sandbox.
+## Configuration Scans
+
+An environment can run **tflint**, **Checkov** and **Trivy** on the configuration with each plan of an OpenTofu or Terraform project, and show their findings with the policy results.
+
+- **Scan images.** On **IaC Runners**, add an image for each scanner with the tool **Scan: tflint**, **Scan: Checkov** or **Scan: Trivy**, pinned by its digest, with the scanner and a shell (`/bin/sh`) on its path. WeManageIt does not ship or download these images: tflint is under MPL-2.0, Checkov and Trivy under Apache-2.0, and you use images you build or obtain yourself. A scan runs only from an image an administrator approved at that digest; otherwise its result is an error. A scan image cannot be a project's image, and a plan image cannot become a scan image.
+- **Choosing scans.** In an environment's settings, **Configuration Scans** ticks at most one image per scanner. **Findings Fail the Plan From** is the lowest severity (Low, Medium, High or Critical) whose findings fail the plan; **Never** lets findings only warn. tflint's errors count as High, its warnings as Medium and its notices as Low; findings without a severity count as Medium.
+- **How a scan runs.** After the plan, each scan runs in a fresh container on the environment's runner, with the same limits as the plan, from the commit only: no variables, no Credentials, no state, no plan file and no network. The copy it gets leaves out the scanners' own settings and ignore files (`.tflint.hcl`, `.tflint.d`, `.checkov.yaml`, `.checkov.yml`, `trivy.yaml`, `.trivyignore`), and the inline suppressions (`tflint-ignore`, `checkov:skip`, `trivy:ignore`, `tfsec:ignore`) are defused in every file, whatever its name. Links, and files over 4 MB, are left out of the scan. The scanner runs from an empty folder of WeManageIt's, with WeManageIt's own configuration (empty skip lists), no plugins (tflint runs its bundled Terraform rules) and the project folder as its argument; Checkov and Trivy run their built-in checks (Trivy without updating them, as the scan has no network). Only the scanner's findings come back, at most 8 MB.
+- **What is scanned.** The project folder and the folders under it. Modules outside the project folder (elsewhere in the repository, or from a registry) are not scanned.
+- **Results.** Each scanner is one result on the run, under **Configuration Scan**: Pass, Warn, Fail or Error, with up to 200 findings (severity, rule, file and line, message; masked like the run's output). Findings a scanner still reports as skipped or suppressed are listed as **Suppressed in the Repository** and count like any other. A scan that could not parse a file, or whose scanner reported an error, is an Error, never a Pass. A failing scan, or one that could not run when the environment fails on findings, blocks the apply as a failing policy does, and is checked again when an approved apply starts. Scan results are never waived: change the configuration, or the environment's settings.
+
+This was built and tested against the scanners' documented JSON output with a stand-in engine; it has not yet been run against real scanner images.
+
+**Other checkers.** Other tools are not run by Core. Use them in your repository's own CI, or build them into your runner image and your configuration; WeManageIt never runs repository code outside the plan's sandbox.
 
 ## Cost Estimates
 
@@ -362,4 +390,4 @@ Infrastructure as code is closed inside [tenants](TENANCY.md): its tables are te
 
 ## Not Included Yet
 
-Policies are written in Rego only, and run on the plan's masked changes; other policy tools run outside WeManageIt. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line. Pulumi projects, and tflint, Checkov and Trivy configuration scans, are not included yet. Only built-in state is indexed for resources.
+Policies are written in Rego only, and run on the plan's masked changes; other policy tools run outside WeManageIt. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line. Only built-in state is indexed for resources.

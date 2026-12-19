@@ -39,6 +39,8 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	// Servers offered to tenants: shared or dedicated (TN5).
 	private.HandleFunc("GET /api/tenancy/nodes", m.ListNodes)
 	private.HandleFunc("PUT /api/tenancy/nodes/{id}", m.PutNode)
+	private.HandleFunc("GET /api/tenancy/nodes/{id}/shares", m.ListShares)
+	private.HandleFunc("PUT /api/tenancy/nodes/{id}/shares/{tenant}", m.PutShare)
 	// Plans, quotas and usage: platform staff with tenants.quotas.
 	private.HandleFunc("GET /api/tenancy/plans", m.ListPlans)
 	private.HandleFunc("POST /api/tenancy/plans", m.CreatePlan)
@@ -52,6 +54,8 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	private.HandleFunc("GET /api/tenancy/billing", m.GetBillingSettings)
 	private.HandleFunc("PUT /api/tenancy/billing", m.PutBillingSettings)
 	private.HandleFunc("POST /api/tenancy/billing/secret", m.RotateBillingSecret)
+	private.HandleFunc("PUT /api/tenancy/billing/webhook", m.PutBillingWebhook)
+	private.HandleFunc("POST /api/tenancy/billing/webhook/secret", m.RotateWebhookSecret)
 	private.HandleFunc("GET /api/tenancy/billing/links", m.ListBillingLinks)
 	private.HandleFunc("GET /api/tenancy/billing/usage", m.ExportUsage)
 	private.HandleFunc("GET /api/tenants/{id}/billing", m.GetTenantBilling)
@@ -108,6 +112,7 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	// Platform staff: a tenant's domains, and taking one down.
 	private.HandleFunc("GET /api/tenants/{id}/domains", m.PlatformDomains)
 	private.HandleFunc("DELETE /api/tenants/{id}/domains/{domain}", m.PlatformRemoveDomain)
+	private.HandleFunc("POST /api/tenants/{id}/domains/{domain}/approve", m.PlatformApproveDomain)
 	// Invitation pages: rate limited per address, small bodies only.
 	public.HandleFunc("POST /api/tenancy/invitations/offer", m.GetOffer)
 	public.HandleFunc("POST /api/tenancy/invitations/accept", m.Accept)

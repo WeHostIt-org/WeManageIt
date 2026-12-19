@@ -27,7 +27,7 @@ func fakeGuacd(t *testing.T, got chan<- map[string]string, fromBrowser chan<- st
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
-	names := []string{"VERSION_1_5_0", "hostname", "port", "username", "password", "domain", "disable-copy", "disable-paste", "enable-drive", "disable-audio", "security", "ignore-cert", "cert-fingerprints"}
+	names := []string{"VERSION_1_5_0", "hostname", "port", "username", "password", "domain", "disable-copy", "disable-paste", "enable-drive", "disable-audio", "security", "ignore-cert", "cert-fingerprints", "read-only"}
 	go func() {
 		for {
 			c, err := l.Accept()
@@ -37,6 +37,7 @@ func fakeGuacd(t *testing.T, got chan<- map[string]string, fromBrowser chan<- st
 			go func(c net.Conn) {
 				defer c.Close()
 				rd := guac.NewReader(c)
+				joining := false
 				for {
 					ins, _, err := rd.Read()
 					if err != nil {
@@ -44,11 +45,20 @@ func fakeGuacd(t *testing.T, got chan<- map[string]string, fromBrowser chan<- st
 					}
 					switch ins.Opcode {
 					case "select":
+						joining = len(ins.Args) > 0 && ins.Args[0] == "$fake"
 						c.Write(guac.New("args", names...).Bytes())
 					case "connect":
 						values := map[string]string{}
 						for n, v := range ins.Args {
 							values[names[n]] = v
+						}
+						if joining {
+							// A watcher joining the running connection: it
+							// gets the screen, and says whether it is read only.
+							fromBrowser <- "join read-only=" + values["read-only"] + " password=" + values["password"]
+							c.Write([]byte(guac.New("ready", "$fake").String() + guac.New("size", "0", "1024", "768").String() +
+								guac.New("rect", "0", "0", "0", "64", "64").String() + guac.New("sync", "2000").String()))
+							continue
 						}
 						got <- values
 						desk, err := net.Dial("tcp", net.JoinHostPort(values["hostname"], values["port"]))
@@ -251,6 +261,56 @@ func TestRemoteAccessGraphical(t *testing.T) {
 	if _, res, err := dial(); err == nil || res == nil || res.StatusCode != 409 {
 		t.Fatalf("second tab: %v", err)
 	}
+	// Watching joins the running connection at the gateway read only, with
+	// no Credential: the watcher sees the screen, and its keys never reach
+	// guacd. A person without Watch access is refused.
+	var sessions []map[string]any
+	f.decode(f.call(f.admin, "GET", "/api/remote/sessions", nil, 200), &sessions)
+	sid := ""
+	for _, s := range sessions {
+		if s["terminalId"] == termID {
+			sid, _ = s["id"].(string)
+		}
+	}
+	if sid == "" {
+		t.Fatalf("no session for %s: %+v", termID, sessions)
+	}
+	watchURL := "ws" + strings.TrimPrefix(f.srv.URL, "http") + "/api/remote/sessions/" + sid + "/watch"
+	if _, res, err := websocket.Dial(ctx, watchURL, &websocket.DialOptions{HTTPClient: f.viewer, HTTPHeader: http.Header{"Origin": {f.srv.URL}}, Subprotocols: []string{"wmi.terminal.v1"}}); err == nil || res == nil || res.StatusCode < 400 {
+		t.Fatalf("viewer watched: %v", err)
+	}
+	wc, _, err := websocket.Dial(ctx, watchURL, &websocket.DialOptions{HTTPClient: f.admin, HTTPHeader: http.Header{"Origin": {f.srv.URL}}, Subprotocols: []string{"wmi.terminal.v1"}})
+	if err != nil {
+		t.Fatalf("watch: %v", err)
+	}
+	wc.Write(ctx, websocket.MessageBinary, []byte(guac.New("nop").String()+guac.New("key", "66", "1").String()+guac.New("sync", "2000").String()))
+	watched := ""
+	for !strings.Contains(watched, "4.rect") {
+		rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		_, data, err := wc.Read(rctx)
+		cancel()
+		if err != nil {
+			t.Fatalf("watcher read %q: %v", watched, err)
+		}
+		watched += string(data)
+	}
+	joined, keys := "", 0
+	for done := false; !done; {
+		select {
+		case op := <-browser:
+			if strings.HasPrefix(op, "join") {
+				joined = op
+			} else if op == "key" {
+				keys++
+			}
+		case <-time.After(time.Second):
+			done = true
+		}
+	}
+	if joined != "join read-only=true password=" || keys != 0 {
+		t.Fatalf("join %q, keys from the watcher %d", joined, keys)
+	}
+	wc.Close(websocket.StatusNormalClosure, "")
 	// Closing the tab ends it.
 	c.Close(websocket.StatusNormalClosure, "")
 	waitEnded(t, f, termID)

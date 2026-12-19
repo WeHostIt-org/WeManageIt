@@ -3,12 +3,14 @@ package recovery
 import (
 	"errors"
 	"fmt"
+	"path"
 	"reflect"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/secretscan"
 )
 
@@ -132,6 +134,31 @@ type Step struct {
 	// Maintenance is on (show the maintenance page) or off for a
 	// maintenance step.
 	Maintenance string `json:"maintenance,omitempty" yaml:"maintenance,omitempty"`
+	// Probe is what a verify step verifies: proxmox-backup (restores a
+	// Proxmox guest's newest backup to a temporary guest, checks it and
+	// removes it) or a database integrity probe (sqlite, postgres-dump,
+	// mysql-dump or postgres-data) on the database at Path in a restore
+	// test of the step's backup policy.
+	Probe string `json:"probe,omitempty" yaml:"probe,omitempty"`
+	Path  string `json:"path,omitempty" yaml:"path,omitempty"`
+	// Cluster and VMID name the Proxmox cluster and guest whose backup a
+	// proxmox-backup verify step restores.
+	Cluster string `json:"cluster,omitempty" yaml:"cluster,omitempty"`
+	VMID    int    `json:"vmid,omitempty" yaml:"vmid,omitempty"`
+}
+
+// ProbeProxmox is a verify step that restores a Proxmox guest backup
+// (from a Proxmox Backup Server datastore or any backup storage).
+const ProbeProxmox = "proxmox-backup"
+
+// Probes are what a verify step may verify.
+var Probes = append([]string{ProbeProxmox}, agentprotocol.ProbeEngines...)
+
+// RestoresBackup reports whether a step restores one of its backup
+// policy's snapshots (chosen when the run starts): a restore step, or a
+// verify step's database probe, which runs on a restore test.
+func (s Step) RestoresBackup() bool {
+	return s.Type == StepRestore || s.Type == StepVerify && s.Probe != ProbeProxmox && s.Probe != ""
 }
 
 // RecordChange is one record a cutover changes: which (its zone and ID at
@@ -168,10 +195,13 @@ const (
 	// takes away a maintenance page (RO5).
 	StepCutover     = "cutover"
 	StepMaintenance = "maintenance"
+	// StepVerify verifies a backup restores: a Proxmox guest backup, or a
+	// database in a restore test (RO4).
+	StepVerify = "verify"
 )
 
 // StepTypes are the step types a plan may use; any other is refused.
-var StepTypes = []string{StepManual, StepAction, StepProcedure, StepFlow, StepRunbook, StepRestore, StepCheck, StepWait, StepApproval, StepNotify, StepCutover, StepMaintenance}
+var StepTypes = []string{StepManual, StepAction, StepProcedure, StepFlow, StepRunbook, StepRestore, StepCheck, StepWait, StepApproval, StepNotify, StepCutover, StepMaintenance, StepVerify}
 
 // Cutover reports a cutover or maintenance step: it changes where
 // production traffic goes.
@@ -185,7 +215,7 @@ const (
 
 // retryable are the step types whose failure is known, so trying again
 // repeats nothing that succeeded.
-var retryable = map[string]bool{StepAction: true, StepProcedure: true, StepFlow: true, StepRestore: true, StepCheck: true, StepNotify: true}
+var retryable = map[string]bool{StepAction: true, StepProcedure: true, StepFlow: true, StepRestore: true, StepCheck: true, StepNotify: true, StepVerify: true}
 
 // mayBeDestructive are the step types an author may mark destructive;
 // a restore that replaces the original always is.
@@ -213,6 +243,10 @@ var fields = map[string][]string{
 	// targets do not apply.
 	StepCutover:     {"service", "provider", "records"},
 	StepMaintenance: {"service", "provider", "records"},
+	// A verify step takes a probe; a database probe also a backup policy,
+	// the Server its restore test runs on and the database's path, a
+	// Proxmox probe the cluster and guest.
+	StepVerify: {"service", "target", "backup", "probe", "path", "cluster", "vmid"},
 }
 
 // Limits of one plan.
@@ -297,6 +331,9 @@ func refsOf(s Step) []Ref {
 	}
 	if s.Provider != "" {
 		out = append(out, Ref{"cutover-provider", s.Provider})
+	}
+	if s.Cluster != "" {
+		out = append(out, Ref{"proxmox-cluster", s.Cluster})
 	}
 	return out
 }
@@ -599,8 +636,10 @@ func normalizeStep(s *Step) error {
 		s.RestoreMode = ""
 	}
 	s.Provider, s.Maintenance = strings.TrimSpace(s.Provider), strings.TrimSpace(s.Maintenance)
+	s.Probe, s.Path, s.Cluster = strings.TrimSpace(s.Probe), strings.TrimSpace(s.Path), strings.TrimSpace(s.Cluster)
 	set := map[string]bool{"service": s.Service != "", "target": s.Target != "", "item": s.Item != "", "backup": s.Backup != "",
-		"credential": s.Credential != "", "arguments": len(s.Arguments) > 0, "provider": s.Provider != "", "records": len(s.Records) > 0}
+		"credential": s.Credential != "", "arguments": len(s.Arguments) > 0, "provider": s.Provider != "", "records": len(s.Records) > 0,
+		"probe": s.Probe != "", "path": s.Path != "", "cluster": s.Cluster != "", "vmid": s.VMID != 0}
 	if s.Maintenance != "" && s.Type != StepMaintenance {
 		return planErr("Step %s: only maintenance steps turn a maintenance page on or off", s.Title)
 	}
@@ -609,7 +648,7 @@ func normalizeStep(s *Step) error {
 			return planErr("Step %s: a %s step takes no %s", s.Title, s.Type, f)
 		}
 	}
-	for _, v := range []string{s.Target, s.Item, s.Backup, s.Credential} {
+	for _, v := range []string{s.Target, s.Item, s.Backup, s.Credential, s.Cluster} {
 		if v != "" && !uuidLike.MatchString(v) {
 			return planErr("Step %s refers to something by a malformed ID", s.Title)
 		}
@@ -660,6 +699,10 @@ func normalizeStep(s *Step) error {
 		if err := normalizeRecords(s); err != nil {
 			return err
 		}
+	case StepVerify:
+		if err := normalizeVerify(s); err != nil {
+			return err
+		}
 	}
 	if s.Type != StepWait && s.Minutes != 0 {
 		return planErr("Step %s: only wait steps take minutes", s.Title)
@@ -671,6 +714,27 @@ func normalizeStep(s *Step) error {
 	}
 	if len(s.Arguments) == 0 {
 		s.Arguments = nil
+	}
+	return nil
+}
+
+// normalizeVerify checks a verify step: a Proxmox probe names a cluster
+// and guest and nothing else; a database probe a backup policy, the Server
+// its restore test runs on and the database's absolute path in the backup.
+func normalizeVerify(s *Step) error {
+	switch {
+	case !slices.Contains(Probes, s.Probe):
+		return planErr("Step %s: choose what the step verifies: %s", s.Title, strings.Join(Probes, ", "))
+	case s.Probe == ProbeProxmox && (s.Cluster == "" || s.VMID < 100 || s.VMID > 999999999):
+		return planErr("Step %s: a Proxmox backup verification needs the cluster and the guest's ID (100 to 999999999)", s.Title)
+	case s.Probe == ProbeProxmox && (s.Backup != "" || s.Target != "" || s.Path != ""):
+		return planErr("Step %s: a Proxmox backup verification takes no backup policy, Server or path", s.Title)
+	case s.Probe != ProbeProxmox && (s.Cluster != "" || s.VMID != 0):
+		return planErr("Step %s: a database probe takes no Proxmox cluster or guest", s.Title)
+	case s.Probe != ProbeProxmox && (s.Backup == "" || s.Target == ""):
+		return planErr("Step %s: a database probe needs a backup policy and the Server its restore test runs on", s.Title)
+	case s.Probe != ProbeProxmox && (!strings.HasPrefix(s.Path, "/") || path.Clean(s.Path) != s.Path || s.Path == "/" || len(s.Path) > 1000 || strings.ContainsAny(s.Path, "\x00\r\n") || secretLike(s.Path)):
+		return planErr("Step %s: give the database's path in the backup as an absolute path, such as /srv/app/app.db", s.Title)
 	}
 	return nil
 }
@@ -1007,6 +1071,17 @@ func stepValue(s Step, field string) string {
 		return strings.Join(parts, "\n")
 	case "maintenance":
 		return s.Maintenance
+	case "probe":
+		return s.Probe
+	case "path":
+		return s.Path
+	case "cluster":
+		return s.Cluster
+	case "vmid":
+		if s.VMID == 0 {
+			return ""
+		}
+		return fmt.Sprint(s.VMID)
 	}
 	return ""
 }
@@ -1186,6 +1261,10 @@ func stepFields(a, b Step) []string {
 	add("provider", a.Provider != b.Provider)
 	add("records", !reflect.DeepEqual(a.Records, b.Records))
 	add("maintenance", a.Maintenance != b.Maintenance)
+	add("probe", a.Probe != b.Probe)
+	add("path", a.Path != b.Path)
+	add("cluster", a.Cluster != b.Cluster)
+	add("vmid", a.VMID != b.VMID)
 	return f
 }
 

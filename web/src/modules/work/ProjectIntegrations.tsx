@@ -295,6 +295,14 @@ export function AlertIntakePanel({
           />
           Recovery Runs
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={data.sources.includes("case")}
+            onChange={(e) => source("case", e.target.checked)}
+          />
+          Security Cases
+        </label>
         <Field label="Lowest Alert Level">
           <select
             value={data.minLevel}
@@ -772,6 +780,7 @@ const chatEvents: Record<string, string> = {
   commented: "Commented",
   updated: "Updated",
   sla_breached: "Past Due",
+  major: "Major Incidents",
 };
 
 type ChatSettings = { alerterId: string; events: string[]; alerter?: string };

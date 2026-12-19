@@ -121,6 +121,9 @@ type Module struct {
 	CanWrite func(ctx context.Context, userID, envID string) bool
 	// HasRight checks a feature right (ManageRight).
 	HasRight func(ctx context.Context, userID, right string) bool
+	// OnCase hears, after commit, that a Case opened, changed status or
+	// closed (Work's Alert Intake, docs/WORK.md). It must not block.
+	OnCase func(ctx context.Context, c CaseChange)
 	// Raise and Resolve open and close alerts (the alerts module).
 	Raise   func(ctx context.Context, e alerts.Event) error
 	Resolve func(ctx context.Context, key, message string) error

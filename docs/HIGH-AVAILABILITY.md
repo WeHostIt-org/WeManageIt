@@ -40,6 +40,7 @@ The first-run setup token is the same on every Core when `WMI_HA=on`, whichever 
   - marks the old Core's running executions as interrupted (they are not retried; see [Jobs](JOBS.md))
   - marks audit entries cut off by the old Core as interrupted
   - takes the agents' new connections (agents reconnect on their own)
+- **When a Core starts while another one is serving**, preparing its tables can deadlock with the serving Core's work (PostgreSQL reports `deadlock detected`). PostgreSQL rolls the starting Core's step back, and the Core tries again, up to five times, before it gives up.
 - **When the active Core loses its lock connection**, for example because the database failed over, it stops its work and exits with status 1. Its service manager or orchestrator starts it again, as a standby.
 
 Standbys forward requests over HTTPS and check that the active Core serves the certificate stored in the database. Every Core serves that one certificate unless `TLS_CERT_FILE` gives each its own copy of the same files. Each forwarded request is signed with a key derived from the master key. The active Core checks the signature and records the original client's address in the audit trail, rate limits and loopback checks. Without a valid signature it refuses the request.

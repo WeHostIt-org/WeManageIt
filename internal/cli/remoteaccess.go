@@ -33,6 +33,7 @@ func (c *CLI) remote(ctx context.Context, args []string) error {
   files <connection> put <FILE> <PATH> [--overwrite]
   files <connection> mkdir <PATH>
   forward <connection> [--listen ADDR]     forward a local port (needs an approved request)
+  wake <connection>                        wake the connection's host with Wake-on-LAN
   teleport [--live] [--json]               list Teleport sessions (platform administrators)`)
 	if len(args) == 0 {
 		return usage
@@ -50,8 +51,34 @@ func (c *CLI) remote(ctx context.Context, args []string) error {
 		return c.remoteForward(ctx, args[1:])
 	case "teleport":
 		return c.teleportSessions(ctx, args[1:])
+	case "wake":
+		return c.remoteWake(ctx, args[1:])
 	}
 	return usage
+}
+
+// remoteWake sends a Wake-on-LAN packet for a connection's host through
+// its server's agent.
+func (c *CLI) remoteWake(ctx context.Context, args []string) error {
+	if len(args) != 1 {
+		return usageError("usage: wmi remote wake <connection>")
+	}
+	list, err := c.remoteConnections(ctx)
+	if err != nil {
+		return err
+	}
+	conn, err := resolve(list, args[0], "connection", func(r remoteConnection) (string, string) { return r.ID, r.Name })
+	if err != nil {
+		return err
+	}
+	var out struct {
+		Sent []string `json:"sent"`
+	}
+	if err := c.api(ctx, "POST", "/api/remote/connections/"+url.PathEscape(conn.ID)+"/wake", nil, &out); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.Stdout, "Wake-on-LAN packet sent on %s\n", strings.Join(out.Sent, ", "))
+	return nil
 }
 
 func (c *CLI) remoteEnd(ctx context.Context, args []string) error {

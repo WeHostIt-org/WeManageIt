@@ -106,6 +106,14 @@ export const quotaKinds: QuotaKind[] = [
     enforced: true,
     perServer: true,
   },
+  {
+    key: "container_disk",
+    label: "Container Disk per Server",
+    unit: "bytes",
+    period: "",
+    enforced: true,
+    perServer: true,
+  },
 ];
 
 const labelOf = (key: string) =>

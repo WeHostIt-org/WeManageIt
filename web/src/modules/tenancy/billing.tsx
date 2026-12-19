@@ -7,7 +7,14 @@ import { Copy } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useFormErrors } from "../../lib/formErrors";
 import { formatDateTime } from "../../lib/datetime";
-import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
+import {
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  StateIcon,
+  TableWrap,
+} from "../../components/ui";
 import { Facts, Status } from "../../components/workspace";
 import {
   billingStatusLabels,
@@ -28,6 +35,7 @@ const refusedReasons: Record<string, string> = {
   signature: "the signature was not valid",
   timestamp: "the timestamp was missing, stale or in the future",
   size: "the body was larger than 8 KB",
+  source: "the address is not on the allow-list",
 };
 
 /** BillingPanel is the Billing tab of the Tenants page: the integration's
@@ -36,8 +44,11 @@ export function BillingPanel({ onOpen }: { onOpen: (tenant: number) => void }) {
   const [settings, setSettings] = useState<BillingSettings | null>(null),
     [links, setLinks] = useState<BillingLink[] | null>(null),
     [error, setError] = useState(""),
-    [dialog, setDialog] = useState<"settings" | "secret" | null>(null),
-    [secret, setSecret] = useState<NewBillingSecret | null>(null);
+    [dialog, setDialog] = useState<
+      "settings" | "secret" | "webhook" | "webhook-secret" | null
+    >(null),
+    [secret, setSecret] = useState<NewBillingSecret | null>(null),
+    [hookSecret, setHookSecret] = useState<NewBillingSecret | null>(null);
   useEffect(() => {
     Promise.all([
       api<BillingSettings>("/tenancy/billing"),
@@ -93,6 +104,16 @@ export function BillingPanel({ onOpen }: { onOpen: (tenant: number) => void }) {
               ],
               ["Previous secret accepted until", when(settings.previousUntil)],
               [
+                "Signals accepted from",
+                settings.signalSources.length === 0
+                  ? "Any address"
+                  : settings.signalSources.join(", "),
+              ],
+              [
+                "Brake",
+                `At most ${settings.brakeLimit} automatic suspensions in 24 hours`,
+              ],
+              [
                 "Signal address",
                 <span className="mono">
                   {location.origin}
@@ -109,6 +130,72 @@ export function BillingPanel({ onOpen }: { onOpen: (tenant: number) => void }) {
           />
         )}
       </section>
+      {settings && (
+        <section className="panel tenancy-panel">
+          <div className="tenancy-panel-head">
+            <h2>Billing Webhook</h2>
+            <div className="tenancy-actions">
+              <button type="button" onClick={() => setDialog("webhook-secret")}>
+                {settings.webhook.secretSet
+                  ? "Rotate Webhook Secret"
+                  : "Make Webhook Secret"}
+              </button>
+              <button type="button" onClick={() => setDialog("webhook")}>
+                Edit Webhook
+              </button>
+            </div>
+          </div>
+          <p className="help-text">
+            WeManageIt tells the billing system when a tenant&apos;s billing or
+            tenant status changes and when a month&apos;s usage is complete,
+            with signed requests to an https address of yours. It never sends to
+            private, local or cloud metadata addresses.
+          </p>
+          {hookSecret && <SecretShown secret={hookSecret} webhook />}
+          <Facts
+            items={[
+              ["Webhook", settings.webhook.on ? "On" : "Off"],
+              [
+                "Address",
+                settings.webhook.url ? (
+                  <span className="mono">{settings.webhook.url}</span>
+                ) : (
+                  "Not set"
+                ),
+              ],
+              [
+                "Webhook secret",
+                settings.webhook.secretSet
+                  ? "Made " + (when(settings.webhook.secretSetAt) ?? "")
+                  : "Not made yet",
+              ],
+              [
+                "Waiting to send",
+                settings.webhook.pending === 0
+                  ? "None"
+                  : `${settings.webhook.pending}${settings.webhook.lastError ? ": " + settings.webhook.lastError : ""}`,
+              ],
+              [
+                "Given up in 30 days",
+                settings.webhook.failed === 0
+                  ? "None"
+                  : String(settings.webhook.failed),
+              ],
+              [
+                "Last delivered",
+                when(settings.webhook.lastDelivered) ?? "Never",
+              ],
+            ]}
+          />
+          {settings.webhook.failed > 0 && (
+            <div className="tenancy-banner state-surface state-warn">
+              <StateIcon state="warn" /> Some events were not delivered after 10
+              tries. The billing system can read what it missed from the usage
+              export.
+            </div>
+          )}
+        </section>
+      )}
       <section className="panel tenancy-panel">
         <h2>Tenant Links</h2>
         {!links ? (
@@ -171,6 +258,28 @@ export function BillingPanel({ onOpen }: { onOpen: (tenant: number) => void }) {
           }}
         />
       )}
+      {dialog === "webhook" && settings && (
+        <WebhookDialog
+          settings={settings}
+          onClose={() => setDialog(null)}
+          onDone={(s) => {
+            setDialog(null);
+            setSettings(s);
+          }}
+        />
+      )}
+      {dialog === "webhook-secret" && settings && (
+        <SecretDialog
+          rotate={settings.webhook.secretSet}
+          webhook
+          onClose={() => setDialog(null)}
+          onDone={(s) => {
+            setDialog(null);
+            setHookSecret(s);
+            setSettings(s.settings);
+          }}
+        />
+      )}
       {dialog === "secret" && settings && (
         <SecretDialog
           rotate={settings.secretSet}
@@ -207,13 +316,20 @@ function BillingState({ link }: { link: BillingLink }) {
 }
 
 /** SecretShown shows a new signing secret, this once. */
-function SecretShown({ secret }: { secret: NewBillingSecret }) {
+function SecretShown({
+  secret,
+  webhook,
+}: {
+  secret: NewBillingSecret;
+  webhook?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="success tenancy-invite-link" role="status">
       <p>
-        New signing secret. It is shown once: copy it into your billing system
-        now.
+        {webhook
+          ? "New webhook secret. It is shown once: copy it into the receiver now, which checks every request with it."
+          : "New signing secret. It is shown once: copy it into your billing system now."}
         {secret.previousUntil &&
           " The previous secret keeps working until " +
             formatDateTime(secret.previousUntil) +
@@ -223,7 +339,7 @@ function SecretShown({ secret }: { secret: NewBillingSecret }) {
         <input
           readOnly
           value={secret.secret}
-          aria-label="Signing secret"
+          aria-label={webhook ? "Webhook secret" : "Signing secret"}
           className="mono"
           onFocus={(e) => e.currentTarget.select()}
         />
@@ -246,10 +362,12 @@ function SecretShown({ secret }: { secret: NewBillingSecret }) {
 
 function SecretDialog({
   rotate,
+  webhook,
   onClose,
   onDone,
 }: {
   rotate: boolean;
+  webhook?: boolean;
   onClose: () => void;
   onDone: (s: NewBillingSecret) => void;
 }) {
@@ -260,7 +378,13 @@ function SecretDialog({
     setBusy(true);
     try {
       onDone(
-        await api<NewBillingSecret>("/tenancy/billing/secret", "POST", {}),
+        await api<NewBillingSecret>(
+          webhook
+            ? "/tenancy/billing/webhook/secret"
+            : "/tenancy/billing/secret",
+          "POST",
+          {},
+        ),
       );
     } catch (err) {
       errs.fail(err);
@@ -270,17 +394,34 @@ function SecretDialog({
   }
   return (
     <Modal
-      title={rotate ? "Rotate Signing Secret" : "Make Signing Secret"}
+      title={
+        webhook
+          ? rotate
+            ? "Rotate Webhook Secret"
+            : "Make Webhook Secret"
+          : rotate
+            ? "Rotate Signing Secret"
+            : "Make Signing Secret"
+      }
       onClose={onClose}
     >
       <form onSubmit={submit}>
         <ErrorBox error={errs.error} stay />
-        <p>
-          The billing system signs every signal with this secret. It is shown
-          once, then kept sealed.
-          {rotate &&
-            " The current secret keeps working for 24 hours, so you can update the billing system without losing signals."}
-        </p>
+        {webhook ? (
+          <p>
+            WeManageIt signs every webhook request with this secret. It is shown
+            once, then kept sealed.
+            {rotate &&
+              " Requests are signed with the new secret at once, so update the receiver straight away."}
+          </p>
+        ) : (
+          <p>
+            The billing system signs every signal with this secret. It is shown
+            once, then kept sealed.
+            {rotate &&
+              " The current secret keeps working for 24 hours, so you can update the billing system without losing signals."}
+          </p>
+        )}
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
@@ -307,7 +448,9 @@ function SettingsDialog({
   const [busy, setBusy] = useState(false),
     [signals, setSignals] = useState(settings.signals),
     [auto, setAuto] = useState(settings.autoSuspend),
-    [grace, setGrace] = useState(String(settings.graceDays));
+    [grace, setGrace] = useState(String(settings.graceDays)),
+    [brake, setBrake] = useState(String(settings.brakeLimit)),
+    [sources, setSources] = useState(settings.signalSources.join("\n"));
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -317,11 +460,20 @@ function SettingsDialog({
           signals,
           autoSuspend: auto,
           graceDays: Number(grace),
+          brakeLimit: Number(brake),
+          signalSources: sources
+            .split(/[\s,]+/)
+            .map((v) => v.trim())
+            .filter(Boolean),
           version: settings.version,
         }),
       );
     } catch (err) {
-      errs.fail(err, { grace: ["grace period"] });
+      errs.fail(err, {
+        grace: ["grace period"],
+        brake: ["brake"],
+        sources: ["allowed source", "allow-list"],
+      });
     } finally {
       setBusy(false);
     }
@@ -341,7 +493,7 @@ function SettingsDialog({
         </label>
         <p className="help-text">
           {settings.secretSet
-            ? "Accept signed signals from the billing system saying a tenant is current or overdue."
+            ? "Accept signed signals from the billing system saying a tenant is current, overdue or cancelled."
             : "Make the signing secret first."}
         </p>
         <label className="check">
@@ -371,6 +523,40 @@ function SettingsDialog({
             required
             value={grace}
             onChange={(e) => setGrace(e.target.value)}
+          />
+        </Field>
+        <Field
+          label="Brake (tenants in 24 hours)"
+          hint="Automatic suspension stops after this many tenants in any 24 hours, 1 to 1000, in case the billing system sends wrong signals. The rest wait and you are alerted."
+          keepHint
+          {...errs.field("brake")}
+        >
+          <input
+            name="brake"
+            type="number"
+            min={1}
+            max={1000}
+            step={1}
+            inputMode="numeric"
+            required
+            value={brake}
+            onChange={(e) => setBrake(e.target.value)}
+          />
+        </Field>
+        <Field
+          label="Accept Signals From"
+          hint="IP addresses or ranges such as 192.0.2.0/24, one per line, at most 50. Leave it empty to accept signed signals from any address."
+          keepHint
+          {...errs.field("sources")}
+        >
+          <textarea
+            name="sources"
+            rows={4}
+            className="mono"
+            spellCheck={false}
+            autoComplete="off"
+            value={sources}
+            onChange={(e) => setSources(e.target.value)}
           />
         </Field>
         <div className="form-actions">
@@ -508,11 +694,9 @@ export function TenantBillingPanel({
                     <tr key={s.signalId}>
                       <td>{formatDateTime(s.receivedAt)}</td>
                       <td>
-                        {s.status === "overdue"
-                          ? "Overdue"
-                          : s.status === "current"
-                            ? "Current"
-                            : "None"}
+                        {s.status === ""
+                          ? "None"
+                          : billingStatusLabels[s.status]}
                       </td>
                       <td>
                         {outcomeLabels[s.outcome]}
@@ -660,7 +844,11 @@ function OverrideDialog({
     !!link.holdUntil && new Date(link.holdUntil).getTime() > Date.now();
   const [busy, setBusy] = useState(false),
     [action, setAction] = useState<"hold" | "release" | "current">(
-      link.status === "overdue" ? "hold" : held ? "release" : "hold",
+      link.status === "overdue" || link.status === "cancelled"
+        ? "hold"
+        : held
+          ? "release"
+          : "hold",
     );
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -825,5 +1013,85 @@ export function OwnBillingPanel() {
         </>
       )}
     </section>
+  );
+}
+
+/** WebhookDialog turns the billing webhook on or off and sets its
+ * address. */
+function WebhookDialog({
+  settings,
+  onClose,
+  onDone,
+}: {
+  settings: BillingSettings;
+  onClose: () => void;
+  onDone: (s: BillingSettings) => void;
+}) {
+  const errs = useFormErrors();
+  const [busy, setBusy] = useState(false),
+    [on, setOn] = useState(settings.webhook.on),
+    [url, setURL] = useState(settings.webhook.url);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      onDone(
+        await api<BillingSettings>("/tenancy/billing/webhook", "PUT", {
+          on,
+          url,
+          version: settings.version,
+        }),
+      );
+    } catch (err) {
+      errs.fail(err, { url: ["address"] });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title="Billing Webhook" onClose={onClose}>
+      <form onSubmit={submit} ref={errs.formRef}>
+        <ErrorBox error={errs.error} stay />
+        <Field
+          label="Webhook Address"
+          hint="An https address of the billing system, at most 500 characters. Private, local and cloud metadata addresses are refused when sending."
+          keepHint
+          {...errs.field("url")}
+        >
+          <input
+            name="url"
+            type="url"
+            className="mono"
+            placeholder="https://billing.example.com/hooks/wemanageit"
+            spellCheck={false}
+            autoComplete="off"
+            value={url}
+            onChange={(e) => setURL(e.target.value)}
+          />
+        </Field>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={on}
+            disabled={!settings.webhook.secretSet}
+            onChange={(e) => setOn(e.target.checked)}
+          />{" "}
+          Send Webhooks
+        </label>
+        <p className="help-text">
+          {settings.webhook.secretSet
+            ? "Billing and tenant status changes are sent as they happen; each month's usage is sent the next day. Months before you turn it on are not sent."
+            : "Make the webhook secret first."}
+        </p>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            Save Webhook
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

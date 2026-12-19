@@ -104,7 +104,8 @@ type ExposeInput struct {
 // waiting, applying, done, unknown (the proxy may hold a resource: check
 // it there), failed, expired, orphaned (the guest is gone and removing its
 // resource failed) or removed. Intent is waiting, recorded, not-a-server
-// or refused.
+// refused, kept (someone declared another intent before it could be
+// recorded; theirs stays) or withdrawn.
 type Exposure struct {
 	ID           string     `json:"id"`
 	VMID         int        `json:"vmid"`
@@ -846,9 +847,16 @@ func (m *Module) applyExposure(ctx context.Context, id string, live bool) Exposu
 			if e.Mode == "internal" {
 				port = 0
 			}
-			// An internal default never replaces an intent someone declared.
-			if err := m.DeclareIntent(ctx, e.CreatedBy, x.byID, env, e.Proto, port, e.Mode, firstNonEmpty(e.Note, "Expose step"), e.Mode == "internal"); err == nil {
+			// An internal default never replaces an intent someone declared,
+			// and neither does a request applied after the person asked:
+			// an intent someone declared since then is theirs.
+			recorded, err := m.DeclareIntent(ctx, e.CreatedBy, x.byID, env, e.Proto, port, e.Mode, firstNonEmpty(e.Note, "Expose step"), e.Mode == "internal" || !live)
+			switch {
+			case err != nil:
+			case recorded || live:
 				e.Intent = "recorded"
+			default:
+				e.Intent = "kept"
 			}
 		}
 	}
@@ -1037,10 +1045,17 @@ func (m *Module) removeExposure(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	m.unlockGuest(ctx, op, true)
+	// The lock is held until the exposure is marked removed and its intent
+	// withdrawn, so Core's loop never records that intent in between.
+	defer m.unlockGuest(ctx, op, true)
 	e.State, e.Detail = "removed", "Removed by "+u.Username
 	_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET state='removed',detail=$2,updated_at=$3 WHERE id::text=$1`, e.ID, e.Detail, m.now())
 	m.exposeAlert(ctx, x.cluster, e, "Removed", false)
+	// The intent the exposure declared goes with it, unless someone changed
+	// it since.
+	if m.withdrawIntent(ctx, x, env, u.Username, u.ID) {
+		e.Intent = "withdrawn"
+	}
 	_ = platform.AuditTx(ctx, m.DB, r, "proxmox.expose.remove", fmt.Sprintf("%s/%d %s", x.cluster, g.VMID, firstNonEmpty(e.Hostname, "internal")), "success", before, e.summary())
 	platform.JSON(w, 200, e)
 }
@@ -1164,13 +1179,26 @@ func (m *Module) changeExposure(w http.ResponseWriter, r *http.Request) {
 		fail(502, e.Detail)
 		return
 	}
+	// The old intent goes when the new one names another service (or the
+	// whole Server): it would otherwise outlive what it described.
+	oldPort, newPort := old.Port, e.Port
+	if old.Mode == "internal" {
+		oldPort = 0
+	}
+	if e.Mode == "internal" {
+		newPort = 0
+	}
+	if oldPort != newPort || old.Proto != e.Proto {
+		m.withdrawIntent(ctx, x, env, u.Username, u.ID)
+	}
 	e.Intent = "waiting"
 	if env != "" && m.DeclareIntent != nil {
 		port := e.Port
 		if e.Mode == "internal" {
 			port = 0
 		}
-		if err := m.DeclareIntent(ctx, u.Username, u.ID, env, e.Proto, port, e.Mode, firstNonEmpty(e.Note, "Expose step"), false); err == nil {
+		// As when exposing, an internal default never replaces a choice.
+		if _, err := m.DeclareIntent(ctx, u.Username, u.ID, env, e.Proto, port, e.Mode, firstNonEmpty(e.Note, "Expose step"), e.Mode == "internal"); err == nil {
 			e.Intent = "recorded"
 		}
 	}
@@ -1248,8 +1276,12 @@ func (m *Module) ExposeDue(ctx context.Context) {
 	}
 	rows.Close()
 	for _, d := range list {
-		if d.state != "waiting" {
-			m.applyExposure(ctx, d.id, false)
+		// Recording an intent that waited, as publishing, holds the
+		// guest's operation lock, so a removal or change in progress
+		// finishes first; applyExposure reads the exposure again under it.
+		// Until the guest is a Server there is nothing to record, and no
+		// operation is shown for it.
+		if d.state != "waiting" && m.servers(ctx, d.cluster)[strconv.Itoa(d.vmid)].ID == "" {
 			continue
 		}
 		g, err := m.guestOf(ctx, d.cluster, d.vmid)
@@ -1310,22 +1342,100 @@ func (m *Module) ExposeOrphans(ctx context.Context) {
 			if reason == "" {
 				continue
 			}
-			e.State, e.Detail = "orphaned", reason
+			x.State, x.Detail = "orphaned", reason
 			_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET state='orphaned',detail=$2,updated_at=$3 WHERE id::text=$1`, id, reason, m.now())
 		}
-		before := e.summary()
-		if err := m.removeResource(ctx, x.cluster, e); err != nil {
-			msg := truncate(firstNonEmpty(strings.SplitN(e.Detail, ";", 2)[0], "The guest is gone")+"; removing "+e.Hostname+" from the proxy failed: "+err.Error(), 500)
-			_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET detail=$2,updated_at=$3 WHERE id::text=$1`, id, msg, m.now())
-			m.exposeAlert(ctx, x.cluster, e, msg+". Remove it in the proxy.", true)
+		m.retireOrphan(ctx, x, m.servers(ctx, x.cluster)[strconv.Itoa(e.VMID)].ID)
+	}
+}
+
+// OrphanGuestExposures marks a guest's exposures at once when WeManageIt
+// deletes the guest, instead of waiting for the orphan scan: published ones
+// are orphaned and their resources removed, requests not applied yet fail
+// and internal ones are closed. env is the guest's Server, read before the
+// guest's links are forgotten, whose intents are withdrawn.
+func (m *Module) OrphanGuestExposures(ctx context.Context, cluster string, vmid int, env, reason string) {
+	now := m.now()
+	_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET state='failed',detail=$3,updated_at=$4 WHERE integration_id::text=$1 AND vmid=$2 AND state IN ('waiting','applying')`,
+		cluster, vmid, reason+": the request was not applied", now)
+	rows, err := m.DB.Query(ctx, `UPDATE proxmox_exposures SET state=CASE WHEN mode='internal' THEN 'removed' ELSE 'orphaned' END,detail=$3,updated_at=$4
+ WHERE integration_id::text=$1 AND vmid=$2 AND state IN ('done','unknown','orphaned') RETURNING id::text`, cluster, vmid, reason, now)
+	if err != nil {
+		return
+	}
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	for _, id := range ids {
+		x, err := m.loadExposure(ctx, id)
+		if err != nil {
 			continue
 		}
-		e.State, e.Detail = "removed", truncate(strings.SplitN(e.Detail, ";", 2)[0]+": its proxy resource was removed", 500)
-		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET state='removed',detail=$2,updated_at=$3 WHERE id::text=$1`, id, e.Detail, m.now())
-		m.exposeAlert(ctx, x.cluster, e, "Removed", false)
-		_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "WeManageIt", Action: "proxmox.expose.orphan",
-			Resource: fmt.Sprintf("%s/%d %s", x.cluster, e.VMID, e.Hostname), Outcome: "success", Details: map[string]any{"before": before, "after": e.summary()}})
+		if x.Mode == "internal" {
+			m.withdrawIntent(ctx, x, env, "WeManageIt", "")
+			continue
+		}
+		m.retireOrphan(ctx, x, env)
 	}
+}
+
+// retireOrphan removes an orphaned exposure's proxy resource and withdraws
+// the intent it declared; a removal that fails raises an alert and is tried
+// again by the next scan.
+func (m *Module) retireOrphan(ctx context.Context, x exposureRow, env string) {
+	e := x.Exposure
+	before := e.summary()
+	if err := m.removeResource(ctx, x.cluster, e); err != nil {
+		msg := truncate(firstNonEmpty(strings.SplitN(e.Detail, ";", 2)[0], "The guest is gone")+"; removing "+e.Hostname+" from the proxy failed: "+err.Error(), 500)
+		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET detail=$2,updated_at=$3 WHERE id::text=$1`, e.ID, msg, m.now())
+		m.exposeAlert(ctx, x.cluster, e, msg+". Remove it in the proxy.", true)
+		return
+	}
+	e.State, e.Detail = "removed", truncate(strings.SplitN(e.Detail, ";", 2)[0]+": its proxy resource was removed", 500)
+	_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET state='removed',detail=$2,updated_at=$3 WHERE id::text=$1`, e.ID, e.Detail, m.now())
+	m.exposeAlert(ctx, x.cluster, e, "Removed", false)
+	m.withdrawIntent(ctx, x, env, "WeManageIt", "")
+	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "WeManageIt", Action: "proxmox.expose.orphan",
+		Resource: fmt.Sprintf("%s/%d %s", x.cluster, e.VMID, e.Hostname), Outcome: "success", Details: map[string]any{"before": before, "after": e.summary()}})
+}
+
+// withdrawIntent withdraws the Network Paths intent an exposure recorded,
+// in the name of by, when it still says exactly what the exposure
+// declared and no other live exposure of the guest declares the same.
+func (m *Module) withdrawIntent(ctx context.Context, x exposureRow, env, by, byID string) bool {
+	if x.Intent != "recorded" || env == "" || m.WithdrawIntent == nil {
+		return false
+	}
+	port := x.Port
+	if x.Mode == "internal" {
+		port = 0
+	}
+	if m.intentShared(ctx, x) {
+		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET intent='withdrawn' WHERE id::text=$1`, x.ID)
+		return false
+	}
+	done, err := m.WithdrawIntent(ctx, by, byID, env, x.Proto, port, x.Mode, firstNonEmpty(x.Note, "Expose step"), x.CreatedBy)
+	if err == nil {
+		_, _ = m.DB.Exec(ctx, `UPDATE proxmox_exposures SET intent='withdrawn' WHERE id::text=$1`, x.ID)
+	}
+	return done
+}
+
+// intentShared reports whether another live exposure of the same guest
+// (waiting, applying, done or unknown) declares the same intent: the same
+// mode for the whole Server when internal, else the same protocol and
+// port. Its intent stays while that one does.
+func (m *Module) intentShared(ctx context.Context, x exposureRow) bool {
+	var shared bool
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM proxmox_exposures WHERE integration_id::text=$1 AND vmid=$2 AND id::text<>$3
+ AND state IN ('waiting','applying','done','unknown') AND mode=$4 AND (mode='internal' OR (proto=$5 AND port=$6)))`,
+		x.cluster, x.VMID, x.ID, x.Mode, x.Proto, x.Port).Scan(&shared)
+	return shared
 }
 
 // exposureMode sums up a guest's exposures for its onboarding: public if

@@ -375,7 +375,11 @@ export function GuestExpose({
                           ? "Not recorded: the guest never became a Server"
                           : e.intent === "refused"
                             ? "Not recorded: the guest changed, or the person who asked may no longer declare it"
-                            : "Recorded once the guest is a Server"}
+                            : e.intent === "withdrawn"
+                              ? "Intent withdrawn"
+                              : e.intent === "kept"
+                                ? "Not recorded: someone declared another intent first, which stays"
+                                : "Recorded once the guest is a Server"}
                     </td>
                     <td>
                       {mayRemove(e.state) && (
@@ -563,8 +567,8 @@ function RemoveDialog({
     <Modal title={`Remove ${name}`} onClose={onClose}>
       <p>
         {exposure.mode === "internal"
-          ? "The record is withdrawn; the intent in Network Paths stays."
-          : "The proxy removes its resource, so the app is no longer reachable through it. A removal that fails is reported and raises an alert."}
+          ? "The record and the intent it recorded in Network Paths are withdrawn, unless someone changed that intent since."
+          : "The proxy removes its resource, so the app is no longer reachable through it, and the intent it recorded in Network Paths is withdrawn unless someone changed it since. A removal that fails is reported and raises an alert."}
       </p>
       <ErrorBox error={error} />
       <Field label={`Type ${name} to Confirm`} required>

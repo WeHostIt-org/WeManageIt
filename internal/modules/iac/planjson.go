@@ -31,6 +31,13 @@ type ResourceChange struct {
 	// they were too large or held a secret: a policy sees that they are
 	// not given in full.
 	Cut []string `json:"cut,omitempty"`
+	// Operations are a Pulumi resource's planned steps, every one; Options
+	// the resource options that change what an update may do (aliases,
+	// protect, retainOnDelete, deleteBeforeReplace); Unknown says some
+	// inputs are decided only at apply.
+	Operations []string `json:"operations,omitempty"`
+	Options    []string `json:"options,omitempty"`
+	Unknown    bool     `json:"unknown,omitempty"`
 }
 
 // OutputChange is one root output in a plan.
@@ -219,19 +226,7 @@ func parsePlanStream(r io.Reader, secrets []string) (Diff, error) {
 			After:  masked(rc.Change.After, rc.Change.AfterSensitive, rc.Change.AfterUnknown, secrets, "after", &cut),
 		}
 		change.Cut = clipCut(cut)
-		if !d.allCut {
-			b, _ := json.Marshal(change)
-			if size += len(b); size > maxPolicyInput {
-				d.all, d.allCut = nil, true
-			} else {
-				d.all = append(d.all, change)
-			}
-		}
-		if len(d.Changes) >= maxChanges {
-			d.Truncated = true
-			continue
-		}
-		d.Changes = append(d.Changes, change)
+		d.add(change, &size)
 	}
 	names := make([]string, 0, len(p.OutputChanges))
 	for n := range p.OutputChanges {
@@ -256,6 +251,24 @@ func parsePlanStream(r io.Reader, secrets []string) (Diff, error) {
 		d.Outputs = append(d.Outputs, o)
 	}
 	return d, nil
+}
+
+// add keeps a change for policies while their masked size stays within
+// maxPolicyInput, and for the run up to maxChanges.
+func (d *Diff) add(change ResourceChange, size *int) {
+	if !d.allCut {
+		b, _ := json.Marshal(change)
+		if *size += len(b); *size > maxPolicyInput {
+			d.all, d.allCut = nil, true
+		} else {
+			d.all = append(d.all, change)
+		}
+	}
+	if len(d.Changes) >= maxChanges {
+		d.Truncated = true
+		return
+	}
+	d.Changes = append(d.Changes, change)
 }
 
 // clipCut keeps at most 50 cut paths, each clipped.

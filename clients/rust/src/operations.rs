@@ -500,7 +500,7 @@ impl Client {
 
     /// Archive a tenant.
     ///
-    /// Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.
+    /// Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Its Flows no longer run and its running containers are stopped on every server (right after, and again every 15 minutes), each stop following the Change Calendar and recorded as tenancy.tenant.archive.stop. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.
     ///
     /// `POST /api/tenants/{id}/archive` · requires administrator.
     ///
@@ -638,11 +638,20 @@ impl Client {
 
     /// List a tenant's domains.
     ///
-    /// Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
+    /// Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. needsApproval says why a name (internationalised, or looking like Core's own address) maps only once approved (approvedAt); failingSince is when the daily re-check of a verified domain's record started failing (it goes back to pending 7 days later). Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
     ///
     /// `GET /api/tenants/{id}/domains` · requires administrator.
     pub async fn list_tenant_s_domains(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/tenants/{id}/domains", &[("id", id)]), query, None).await
+    }
+
+    /// Approve a tenant's domain.
+    ///
+    /// Needs tenants.manage and a recent sign-in. For a domain whose needsApproval is set (an internationalised name, or one that looks like Core's own address): once approved and verified it maps to the tenant. 409 for a domain that does not wait for approval. Audited in both trails as tenancy.domain.approve.
+    ///
+    /// `POST /api/tenants/{id}/domains/{domain}/approve` · requires administrator.
+    pub async fn approve_tenant_s_domain(&self, id: &str, domain: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/tenants/{id}/domains/{domain}/approve", &[("id", id), ("domain", domain)]), &[], None).await
     }
 
     /// Disconnect a tenant's domain.
@@ -665,13 +674,33 @@ impl Client {
 
     /// Offer a server to tenants.
     ///
-    /// Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
+    /// Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read. Dedicated is the default way to offer a server: mode shared needs share: true, the explicit Share Between Tenants choice (400 otherwise) (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
     ///
     /// `PUT /api/tenancy/nodes/{id}` · requires administrator.
     ///
     /// Body schema: `TenantNodeInput` in the OpenAPI contract.
     pub async fn offer_server_to_tenants<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/tenancy/nodes/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a shared server's tenant shares.
+    ///
+    /// Needs tenants.manage. Each tenant's share of the server: at most containers, memory (bytes), milliCpus and disk (bytes) there, null for no share of that kind. Shares apply while the server is shared; a tenant's cap there is the lower of its plan's per-server cap and its share, and what one tenant leaves unused is not lent to another.
+    ///
+    /// `GET /api/tenancy/nodes/{id}/shares` · requires administrator.
+    pub async fn list_shared_server_s_tenant_shares(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenancy/nodes/{id}/shares", &[("id", id)]), query, None).await
+    }
+
+    /// Set a tenant's share of a shared server.
+    ///
+    /// Needs tenants.manage and a recent sign-in. containers (0 to 10000), memory (bytes, up to 16 TiB), milliCpus (up to 1024000) and disk (bytes, up to 1 PiB), each null for no share, and the version read (0 for a new share). 409 when the server is not shared, or the share changed since it was read. Shares are changed, never deleted: send every value null to end its effect. Audited in the platform's trail and the tenant's as tenancy.node.share.
+    ///
+    /// `PUT /api/tenancy/nodes/{id}/shares/{tenant}` · requires administrator.
+    ///
+    /// Body schema: `TenantShareInput` in the OpenAPI contract.
+    pub async fn set_tenant_s_share_of_shared_server<B: Serialize + ?Sized>(&self, id: &str, tenant: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenancy/nodes/{id}/shares/{tenant}", &[("id", id), ("tenant", tenant)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List plans.
@@ -745,7 +774,7 @@ impl Client {
 
     /// Read billing settings.
     ///
-    /// Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md). Core holds no prices, invoices or payment data.
+    /// Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md); brakeLimit (how many tenants automatic suspension suspends in 24 hours at most), signalSources (the addresses and ranges signals are accepted from, empty for any) and webhook (on, url, whether its secret exists, how many events wait and were given up in 30 days, the last error and the last delivery). Core holds no prices, invoices or payment data.
     ///
     /// `GET /api/tenancy/billing` · requires administrator.
     pub async fn read_billing_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -754,7 +783,7 @@ impl Client {
 
     /// Change billing settings.
     ///
-    /// Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most 10 tenants are suspended automatically in 24 hours (the rest wait, with a critical alert). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
+    /// Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most brakeLimit tenants (1 to 1000, 10 by default; kept when left out) are suspended automatically in 24 hours (the rest wait, with a critical alert). signalSources (kept when left out): at most 50 IP addresses or CIDR ranges, normalised to their network; empty accepts any address. Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
     ///
     /// `PUT /api/tenancy/billing` · requires administrator.
     ///
@@ -770,6 +799,26 @@ impl Client {
     /// `POST /api/tenancy/billing/secret` · requires administrator.
     pub async fn make_or_rotate_signing_secret(&self) -> Result<Value> {
         self.call("POST", "/api/tenancy/billing/secret", &[], None).await
+    }
+
+    /// Change the billing webhook.
+    ///
+    /// Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. on, url (https, no user or password, at most 500 characters; empty only while off) and the settings version (409 when it changed). It cannot be turned on before a webhook secret exists (409). While on, Core posts signed billing.status events (a linked tenant's billing or tenant status changed) and usage.period events (a closed calendar month's usage per tenant, from the month in progress when it was turned on) to url, through the outbound address guard (never to loopback, private, link-local or metadata addresses, no redirects), with up to 10 tries. Audited as tenancy.billing.webhook with the address's host only.
+    ///
+    /// `PUT /api/tenancy/billing/webhook` · requires administrator.
+    ///
+    /// Body schema: `TenantBillingWebhookInput` in the OpenAPI contract.
+    pub async fn change_billing_webhook<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/tenancy/billing/webhook", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Make or rotate the webhook secret.
+    ///
+    /// Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed. Webhook requests carry X-WMI-Billing-Timestamp, X-WMI-Billing-Signature (v1= and the hex HMAC-SHA256 of the timestamp, a full stop and the body, under this secret) and X-WMI-Billing-Event (the event's id). A rotation applies at once. Audited as tenancy.billing.webhook_secret, never with the secret.
+    ///
+    /// `POST /api/tenancy/billing/webhook/secret` · requires administrator.
+    pub async fn make_or_rotate_webhook_secret(&self) -> Result<Value> {
+        self.call("POST", "/api/tenancy/billing/webhook/secret", &[], None).await
     }
 
     /// List billing links.
@@ -4476,6 +4525,17 @@ impl Client {
         self.call("POST", &crate::path("/api/proxmox/{id}/provision", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Plan a Proxmox guest.
+    ///
+    /// The create wizard's plan (name, node, address, actions, rendered steps with secrets masked, missing values), creating nothing and needing no recent sign-in; an Expose request is checked as when made. MCP's read tool wmi_proxmox_plan_guest calls it.
+    ///
+    /// `POST /api/proxmox/{id}/provision/plan` · requires administrator.
+    ///
+    /// Body schema: `ProxmoxCreateInput` in the OpenAPI contract.
+    pub async fn plan_proxmox_guest<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/proxmox/{id}/provision/plan", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Proxmox guest creations.
     ///
     /// The 50 latest, newest first, with each step's result.
@@ -4787,7 +4847,7 @@ impl Client {
 
     /// Change the Proxmox firewall.
     ///
-    /// Options, rules, security groups, IP sets and aliases, named against the level's digest (required). Datacenter, node and group changes are simulated first and refused when they would block a required allow rule (SSH and the web interface unless chosen; addMissing adds them), then run only with a node Server's agent, which restores the touched file unless Core opens new connections and confirms within the window; one such change at a time per cluster. Policy, enable, inbound DROP or REJECT, update and delete changes need typed confirmation and a recent sign-in. Change Calendar checked; never raised by rights or delegation.
+    /// Options, rules, security groups, IP sets and aliases, named against the level's digest (required). Datacenter, node and group changes are simulated first and refused when they would block a required allow rule (SSH and the web interface unless chosen; addMissing adds them), then run only with a node Server's agent, which restores the touched file unless Core opens new connections and confirms within the window; one such change at a time per cluster. Policy, enable, inbound DROP or REJECT, update and delete changes need typed confirmation and a recent sign-in; so does update-alias, since rules naming the alias follow its new address. update-rule writes every field, removing those left empty. Change Calendar checked; never raised by rights or delegation.
     ///
     /// `POST /api/proxmox/{id}/firewall/change` · requires administrator.
     ///
@@ -8380,7 +8440,7 @@ impl Client {
 
     /// Read the Knowledge store's status.
     ///
-    /// Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident).
+    /// Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident, recovery).
     ///
     /// `GET /api/ai/knowledge` · requires administrator.
     pub async fn read_knowledge_store_s_status(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -8389,7 +8449,7 @@ impl Client {
 
     /// Index the Knowledge store again.
     ///
-    /// Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks and incidents and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.
+    /// Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks, incidents and published recovery plans (with their last four quarters) and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.
     ///
     /// `POST /api/ai/knowledge/reindex` · requires administrator.
     /// Returns the queued execution; see [`Client::wait_for_job`].
@@ -8399,7 +8459,7 @@ impl Client {
 
     /// Search the Knowledge store by meaning.
     ///
-    /// q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.
+    /// q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident, recovery). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook, incident or recovery plan; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.
     ///
     /// `GET /api/ai/knowledge/search` · requires any role.
     pub async fn search_knowledge_store_by_meaning(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -14439,7 +14499,7 @@ impl Client {
 
     /// Reject.
     ///
-    /// The waiting call or step fails with the message; a workflow can catch it.
+    /// The waiting call or step fails with the message; a workflow can catch it. Needs a person signed in to the web app or the desktop client, as approving does: API keys, run tokens, plugins, calls Core makes in process and AI clients answer 403, except an open workflow or Flow approval that its resume link answers anyway. No recent sign-in is needed to reject. 403 when you may not respond; 409 when already answered or expired.
     ///
     /// `POST /api/approvals/{id}/reject` · requires any role.
     ///
@@ -16402,7 +16462,7 @@ impl Client {
 
     /// Import from a Git repository or the Wiki.js API.
     ///
-    /// Space administrators. source git (repositoryId, a repository of the Git integration the caller may read; root, the folder; locale) or api (url, the wiki's address; workspaceId and credentialId, a stored Credential whose allowed hosts include it). Reads in the background, then waits in state ready with a preview: nothing is written before start. At most 3 imports read or run at once per tenant (429). Audited.
+    /// Space administrators. source git (repositoryId, a repository of the Git integration the caller may read; root, the folder; locale) or api (url, the wiki's address; workspaceId and credentialId, a stored Credential whose allowed hosts include it; history true brings each new page's newest 25 earlier versions, leaving out versions that look like they hold a secret). Reads in the background, then waits in state ready with a preview: nothing is written before start. At most 3 imports read or run at once per tenant (429). Audited.
     ///
     /// `POST /api/docs/imports` · requires any role.
     ///
@@ -16487,6 +16547,15 @@ impl Client {
         self.call("POST", &crate::path("/api/docs/spaces/{space}/git/sync", &[("space", space)]), &[], None).await
     }
 
+    /// Sign in to a public site.
+    ///
+    /// Asked by Core's page /site-sign-in?site=<slug>, which a gated site links to, so the call is same-site and carries the session. For a site with the sign-in gate, in the caller's tenant, whose space they may read: url is the site's /_ticket with a ticket good once, for 60 seconds, on every Core (host=1 gives the site's verified host name; next is a path inside the site). The site turns it into its reader cookie for 12 hours. At most 10 a minute per person and 300 per site (429). 404 for other sites. Audited as docs.site.signin.
+    ///
+    /// `GET /api/docs/sites/{slug}/sign-in` · requires any role.
+    pub async fn sign_in_to_public_site(&self, slug: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/sites/{slug}/sign-in", &[("slug", slug)]), query, None).await
+    }
+
     /// Read a space's public site.
     ///
     /// Space administrators. publishable says the space's visibility (Public) allows a site; hostRecord and hostToken are the TXT record that proves a host name.
@@ -16498,7 +16567,7 @@ impl Client {
 
     /// Set a space's public site.
     ///
-    /// Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.
+    /// Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none, password (10 to 72 characters, stored hashed; a new password signs readers out) or signin (people signed in to WeManageIt, through GET /api/docs/sites/{slug}/sign-in; changing the gate signs readers out). version is the one read. Audited.
     ///
     /// `PUT /api/docs/spaces/{space}/site` · requires any role.
     ///
@@ -16601,6 +16670,37 @@ impl Client {
     /// `PUT /api/docs/pages/{id}/watch` · requires any role.
     pub async fn watch_page(&self, id: &str) -> Result<Value> {
         self.call("PUT", &crate::path("/api/docs/pages/{id}/watch", &[("id", id)]), &[], None).await
+    }
+
+    /// Read how a public site's host name is routed.
+    ///
+    /// Administrators who are also the space's administrators. via is the plugin connection (plugin API 17 siteRoute) chosen to route the site's own host name, target where it sends readers, routers the instance connections that can; state none, applying, made, failed or waiting (a change freeze), with host, note and error of the last try.
+    ///
+    /// `GET /api/docs/spaces/{space}/site/route` · requires any role.
+    pub async fn read_how_public_site_s_host_name_is_routed(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/site/route", &[("space", space)]), query, None).await
+    }
+
+    /// Choose how a public site's host name is routed.
+    ///
+    /// Administrators who are also the space's administrators; 409 before the site is saved or when version is not the one read. via is one of routers (empty for none); target an http or https address without a path whose host is a name or an IP address and not the site's own host name, empty for Core's public address. The background work makes the route once the host name is verified, for an online site of a Public space, changes it when the target changes, and takes it away when that stops or the choice changes; each change asks the Change Calendar (kind docs.site.route) and is audited as docs.site.route.apply or docs.site.route.remove. Audited.
+    ///
+    /// `PUT /api/docs/spaces/{space}/site/route` · requires any role.
+    ///
+    /// Body schema: `DocsSiteRouteInput` in the OpenAPI contract.
+    pub async fn choose_how_public_site_s_host_name_is_routed<B: Serialize + ?Sized>(&self, space: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/spaces/{space}/site/route", &[("space", space)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Forget a public site's route.
+    ///
+    /// Administrators who are also the space's administrators, with a recent sign-in; 409 when version is not the one read. Core stops keeping the route it made or attempted and clears the choice; what the plugin made may still exist at the provider, which notice says. Audited as docs.site.route.forget.
+    ///
+    /// `POST /api/docs/spaces/{space}/site/route/forget` · requires any role.
+    ///
+    /// Body schema: `DocsSiteRouteForget` in the OpenAPI contract.
+    pub async fn forget_public_site_s_route<B: Serialize + ?Sized>(&self, space: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/spaces/{space}/site/route/forget", &[("space", space)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Stop watching a page.
@@ -17335,7 +17435,7 @@ impl Client {
 
     /// Publish a workflow's draft.
     ///
-    /// Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history.
+    /// Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history. Needs a recent sign-in, and is refused (409) while the Change Calendar has a freeze that blocks, defers or needs an approval for other changes, or cannot be asked; without the Change Calendar it goes ahead.
     ///
     /// `POST /api/work/workflows/{id}/publish` · requires administrator.
     ///
@@ -17826,7 +17926,7 @@ impl Client {
 
     /// Read a project's alert intake.
     ///
-    /// Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
+    /// Project administrators. Whether alerts (security detections are alerts too), recovery runs that need someone and security cases open issues here: sources (alert, recovery, case), the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
     ///
     /// `GET /api/work/projects/{project}/alert-intake` · requires any role.
     pub async fn read_project_s_alert_intake(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -17835,7 +17935,7 @@ impl Client {
 
     /// Change a project's alert intake.
     ///
-    /// Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts and recovery runs they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
+    /// Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts, recovery runs and security cases they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
     ///
     /// `PUT /api/work/projects/{project}/alert-intake` · requires any role.
     ///
@@ -18265,6 +18365,79 @@ impl Client {
     /// `GET /api/work/timeline` · requires any role.
     pub async fn read_work_timeline(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/work/timeline", query, None).await
+    }
+
+    /// Read a change's post-implementation review.
+    ///
+    /// Browse permission. change says whether the issue is a change request (the Change type, or the built-in Change workflow or a copy); review is null until recorded.
+    ///
+    /// `GET /api/work/issues/{issue}/review` · requires any role.
+    pub async fn read_change_s_post_implementation_review(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/review", &[("issue", issue)]), query, None).await
+    }
+
+    /// Record a change's post-implementation review.
+    ///
+    /// Edit permission; not for AI clients. outcome is successful, issues, failed or backed_out; notes at most 4,000 characters. Only change requests (409 otherwise). The reviewer may be the person who implemented the change, unless the issue's workflow sets reviewBySomeoneElse: then the assignee is refused (403). Replaces an earlier review; recorded in the history and audited as work.issue.review.
+    ///
+    /// `PUT /api/work/issues/{issue}/review` · requires any role.
+    ///
+    /// Body schema: `WorkChangeReviewInput` in the OpenAPI contract.
+    pub async fn record_change_s_post_implementation_review<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/issues/{issue}/review", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an incident's major-incident record.
+    ///
+    /// Browse permission. eligible says whether the issue may be declared a major incident (the Incident type, or the built-in Incident workflow or a copy of it); major holds the commander, the timeline (at most 200 entries), the status page incident and the postmortem page, or null.
+    ///
+    /// `GET /api/work/issues/{issue}/major` · requires any role.
+    pub async fn read_incident_s_major_incident_record(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/major", &[("issue", issue)]), query, None).await
+    }
+
+    /// Declare a major incident.
+    ///
+    /// Edit permission; not for AI clients; 20 actions a minute a person. commanderId defaults to you and must be a person who may browse the project (400). With statusPageIds (at most 20) a pinned status page incident opens on them as you with statusTitle and statusMessage, both required (they are public; the summary is never used), needing your own right to post status incidents (403: nothing is published or saved). The status page is changed outside the save, which follows it. 409 when the issue is not an incident, is already a major incident, or another action on it is in progress. Posts to the project's chat when it posts major incidents. Audited (work.issue.major).
+    ///
+    /// `POST /api/work/issues/{issue}/major` · requires any role.
+    ///
+    /// Body schema: `WorkMajorDeclareInput` in the OpenAPI contract.
+    pub async fn declare_major_incident<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/major", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add to a major incident's timeline.
+    ///
+    /// Edit permission; not for AI clients. text (at most 2000 characters) is a note; commanderId hands over command to a person who may browse the project (posted to chat). 409 when the timeline is full or the major incident ended.
+    ///
+    /// `POST /api/work/issues/{issue}/major/notes` · requires any role.
+    ///
+    /// Body schema: `WorkMajorNoteInput` in the OpenAPI contract.
+    pub async fn add_to_major_incident_s_timeline<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/major/notes", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Post a status page update.
+    ///
+    /// Edit permission; not for AI clients. state investigating, identified or monitoring, with a message; updates the status page incident as you (403 without the right), keeping its current pages and title and reading its version again when it changed. 409 without a status page incident, or when it was removed.
+    ///
+    /// `POST /api/work/issues/{issue}/major/status` · requires any role.
+    ///
+    /// Body schema: `WorkMajorStatusInput` in the OpenAPI contract.
+    pub async fn post_status_page_update<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/major/status", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End a major incident.
+    ///
+    /// Edit permission; not for AI clients. Never refused for a full timeline. Resolves the status page incident with message; when it was already resolved or removed, ends anyway with a warning. Once the end is saved, postmortemSpaceId starts a postmortem page in that Docs space as you, holding the timeline as plain text (readable by everyone who may read the space); a refusal there is a warning, not an error. warnings lists what did not go as asked. An end by someone other than the commander is recorded as such. The issue itself is not moved.
+    ///
+    /// `POST /api/work/issues/{issue}/major/end` · requires any role.
+    ///
+    /// Body schema: `WorkMajorEndInput` in the OpenAPI contract.
+    pub async fn end_major_incident<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/major/end", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Reschedule an issue.
@@ -21870,9 +22043,29 @@ impl Client {
         self.call("GET", &crate::path("/api/recovery/runs/{id}", &[("id", id)]), query, None).await
     }
 
+    /// Production-only credentials.
+    ///
+    /// The credentials and backup repositories marked production-only (IDs), with the ones that can be chosen (options) and the version. A drill whose steps name such a credential, or that restores from a backup policy using such a repository (its credentials would go to the drill target), is refused, and one under way stops. Administrators only; AI principals are refused.
+    ///
+    /// `GET /api/recovery/production-credentials` · requires administrator.
+    pub async fn production_only_credentials(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/production-credentials", query, None).await
+    }
+
+    /// Change the production-only credentials.
+    ///
+    /// Replaces both lists with known IDs (up to 500 each) and the version read; a changed version answers 409. Needs a recent sign-in. Administrators only; AI principals are refused. Audited.
+    ///
+    /// `PUT /api/recovery/production-credentials` · requires administrator.
+    ///
+    /// Body schema: `RecoveryProductionCredentialsInput` in the OpenAPI contract.
+    pub async fn change_production_only_credentials<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/recovery/production-credentials", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List drill targets.
     ///
-    /// Servers set apart for drills, each with isolated and problem: isolation is shown when an administrator approved the target (approvedBy, approvedAt), the Server carries the drill tag of the Recovery settings, is the source of no backup policy, Recovery's facts are fresh, no service Recovery protects runs on it, it has no recovery objectives and no plan names it. credentialsBy and credentialsAt record the administrator who confirmed the Server may receive the backup repositories' credentials; policyEnv lets drill restores run the policies' variables and check hooks. serverId and serverName only for a Server the caller may see; problems never name the Server. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+    /// kinds lists the target kinds this edition serves and connections the Cloud connections administrators may choose. Servers set apart for drills, each with isolated and problem: isolation is shown when an administrator approved the target (approvedBy, approvedAt), the Server carries the drill tag of the Recovery settings, is the source of no backup policy, Recovery's facts are fresh, no service Recovery protects runs on it, it has no recovery objectives and no plan names it. credentialsBy and credentialsAt record the administrator who confirmed the Server may receive the backup repositories' credentials; policyEnv lets drill restores run the policies' variables and check hooks. serverId and serverName only for a Server the caller may see; problems never name the Server. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
     ///
     /// `GET /api/recovery/drill-targets` · requires administrator.
     pub async fn list_drill_targets(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -21881,7 +22074,7 @@ impl Client {
 
     /// Create a drill target.
     ///
-    /// name (1 to 100 characters, unique) and serverId; an enabled target's Server must carry the drill tag and be the source of no backup policy. receivesCredentials confirms the Server may receive the backup repositories' credentials (asked again when the Server changes); policyEnv lets drill restores run the policies' variables and check hooks. Targets are never deleted: turn one off with enabled false. Administrators only; AI principals are refused. Audited as recovery.drill.target.save.
+    /// kind: server (default; serverId set apart), cloud (cloudConnection, cloudType, cloudLocation and cloudImage: an ephemeral server Cloud creates for each drill as the person it runs as, through the connection's rails, the Change Calendar and Cloud's Approvals, and destroys after it; the connection must allow creating and destroying) or docker (serverId is the host, sandboxImage an image already on it: an internal network and a locked-down sandbox container made for each drill and removed after it); prepareMinutes (5 to 240, default 30) is how long a drill waits for them. reachCheck (default true) has each drill show before its first step that its Server opens no connection to production: the plan's Servers on productionPorts (up to 16; default 22, 80, 443, 3306, 5432, 6379, 27017) at the addresses their agents connect from, and productionEndpoints (up to 32 IP address:port); a drill that reaches one, or cannot show it, stops. A cloud target needs drillCostCap and monthlyCostCap (decimals above zero in the connection's currency, the month cap at least the drill cap): a drill whose estimate (the catalog's hourly price for every started hour it may prepare and run) passes either is refused, and one whose server's cost so far reaches either stops and its server is destroyed. name (1 to 100 characters, unique) and serverId; an enabled target's Server must carry the drill tag and be the source of no backup policy. receivesCredentials confirms the Server may receive the backup repositories' credentials (asked again when the Server changes); policyEnv lets drill restores run the policies' variables and check hooks. Targets are never deleted: turn one off with enabled false. Administrators only; AI principals are refused. Audited as recovery.drill.target.save.
     ///
     /// `POST /api/recovery/drill-targets` · requires administrator.
     ///
@@ -21943,7 +22136,7 @@ impl Client {
 
     /// Start a recovery drill.
     ///
-    /// Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.
+    /// Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, verify steps probe a database in a restore test on the target or restore a Proxmox guest backup to a temporary guest in the cluster's drill storage (never started, then removed), notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.
     ///
     /// `POST /api/recovery/plans/{id}/drills` · requires administrator.
     ///
@@ -22109,7 +22302,7 @@ impl Client {
 
     /// List what plan steps may refer to.
     ///
-    /// Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, with the step types.
+    /// Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, Proxmox clusters (administrators only), with the step types and the probes a verify step may use (proxmox-backup with the Proxmox area; sqlite, postgres-dump, mysql-dump, postgres-data).
     ///
     /// `GET /api/recovery/catalog` · requires administrator.
     pub async fn list_what_plan_steps_may_refer_to(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -22179,7 +22372,7 @@ impl Client {
 
     /// List backup restore tests.
     ///
-    /// Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.
+    /// Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, and the database integrity probes a recovery verify step asked for, named Database probe <engine> <path>, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.
     ///
     /// `GET /api/backup-restore-tests` · requires administrator.
     pub async fn list_backup_restore_tests(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -25855,6 +26048,16 @@ impl Client {
         self.call("DELETE", &crate::path("/api/remote/connections/{id}/favourite", &[("id", id)]), &[], None).await
     }
 
+    /// Wake a remote connection's host with Wake-on-LAN.
+    ///
+    /// Sends a magic packet for the connection's wakeMac through its server's agent (which needs -jump) to the broadcast addresses of the server's private networks. Needs what opening the connection needs now; 404 for a connection the caller may not see, 409 without a MAC address, 429 within 30 seconds of the last Wake or after 10 Wakes in a minute through the same agent. Audited as remote.connection.wake.
+    ///
+    /// `POST /api/remote/connections/{id}/wake` · requires any role.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn wake_remote_connection_s_host_with_wake_on_l_a_n(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/remote/connections/{id}/wake", &[("id", id)]), &[], None).await
+    }
+
     /// Create a remote connection folder.
     ///
     /// Folders nest up to 8 levels; Servers is the automatic folder.
@@ -26338,7 +26541,7 @@ impl Client {
 
     /// Add an environment to a project.
     ///
-    /// runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses; a scheduled plan that finds changes opens a drift report and an iac_drift_detected alert. costEstimate (OpenTofu and Terraform) runs infracost breakdown on each plan inside its container, when the runner image has infracost, and keeps the totals and costliest resources on the run as cost; its pricing settings are the environment's variables. Server tags are checked against the caller's rights. A change pauses the project's webhook.
+    /// A Pulumi project's environment names its stack in workspaceName, with backend repository (the stack's own backend), and no cost estimate or scans. scanImages are scan images (at most one per scanner, OpenTofu and Terraform projects only) run after each plan with the commit only; scanFailAt (low, medium, high, critical or empty to warn only) is where their findings start to fail the plan. runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses; a scheduled plan that finds changes opens a drift report and an iac_drift_detected alert. costEstimate (OpenTofu and Terraform) runs infracost breakdown on each plan inside its container, when the runner image has infracost, and keeps the totals and costliest resources on the run as cost; its pricing settings are the environment's variables. Server tags are checked against the caller's rights. A change pauses the project's webhook.
     ///
     /// `POST /api/iac/projects/{id}/environments` · requires administrator.
     ///
@@ -26569,7 +26772,7 @@ impl Client {
 
     /// Add a runner image.
     ///
-    /// image must name its digest (…@sha256:<64 hex>). tool tofu, terraform or ansible.
+    /// image must name its digest (…@sha256:<64 hex>). tool tofu, terraform, ansible or pulumi for project images, or tflint, checkov or trivy for scan images (an environment's configuration scans); a scan image and a Pulumi image keep their kind when changed.
     ///
     /// `POST /api/iac/runner-images` · requires administrator.
     ///

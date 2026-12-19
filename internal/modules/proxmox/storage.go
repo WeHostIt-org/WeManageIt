@@ -646,12 +646,35 @@ func (m *Module) storageDefinitions(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, err.Error())
 		return
 	}
-	var raw []map[string]any
-	if err := c.Get(ctx, "/storage", &raw); err != nil {
+	out, err := c.storageDefinitions(ctx)
+	if err != nil {
 		platform.Error(w, 502, "Could not read the storage definitions: "+err.Error())
 		return
 	}
 	inv, _ := m.Inventory(ctx, cluster)
+	for i := range out {
+		d := &out[i]
+		for _, s := range inv.Storage {
+			if s.Name == d.Storage {
+				for _, g := range s.Guests {
+					if !slices.Contains(d.Guests, g) {
+						d.Guests = append(d.Guests, g)
+					}
+				}
+			}
+		}
+		slices.Sort(d.Guests)
+	}
+	platform.JSON(w, 200, out)
+}
+
+// storageDefinitions reads the cluster's storage definitions, without the
+// guests on each.
+func (c *Client) storageDefinitions(ctx context.Context) ([]StorageDefinition, error) {
+	var raw []map[string]any
+	if err := c.Get(ctx, "/storage", &raw); err != nil {
+		return nil, err
+	}
 	str := func(v map[string]any, k string) string { s, _ := v[k].(string); return clean(s, 255) }
 	out := []StorageDefinition{}
 	for _, v := range raw {
@@ -666,19 +689,9 @@ func (m *Module) storageDefinitions(w http.ResponseWriter, r *http.Request) {
 				d.Nodes = append(d.Nodes, n)
 			}
 		}
-		for _, s := range inv.Storage {
-			if s.Name == d.Storage {
-				for _, g := range s.Guests {
-					if !slices.Contains(d.Guests, g) {
-						d.Guests = append(d.Guests, g)
-					}
-				}
-			}
-		}
-		slices.Sort(d.Guests)
 		out = append(out, d)
 	}
-	platform.JSON(w, 200, out)
+	return out, nil
 }
 
 // StorageInput adds a storage definition. Password goes to Proxmox only.

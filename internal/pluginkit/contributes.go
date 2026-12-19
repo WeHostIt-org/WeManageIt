@@ -92,6 +92,11 @@ type Contributes struct {
 	// FlowSteps are steps Flows can run, with typed inputs and outputs
 	// (API 4, see api4.go).
 	FlowSteps []FlowStep `json:"flowSteps,omitempty"`
+	// FlowTemplates are Flow templates the plugin ships (API 17, api17.go).
+	FlowTemplates []FlowTemplateRef `json:"flowTemplates,omitempty"`
+	// SiteRoute sends a Docs public site's own host name to WeManageIt
+	// through the plugin (API 17, siteroute.go).
+	SiteRoute *SiteRoute `json:"siteRoute,omitempty"`
 	// Apps are applications the plugin manages and knows the releases of,
 	// such as Mailcow, so a release that fixes vulnerability findings can
 	// be offered (API 5).
@@ -214,6 +219,7 @@ var HostFunctions = map[string]string{
 	"alerts":          "Raise and resolve its alerts through your Alerters",
 	"audit":           "Write entries to the audit log",
 	"backups.restore": "Read and run reviewed backup restore plans",
+	"backups.read":    "Read which servers, volumes and containers backups protect, with their last copy and restore test",
 	"containers":      "Deploy, replace and remove containers on servers, as the administrator using it",
 	"exposure":        "Tell vulnerability priorities how workloads are reached",
 	"search":          "Add documents to Core's search, seen only by those its search types allow",
@@ -271,6 +277,7 @@ func (m *Manifest) Grants() []string {
 	out = append(out, m.grants14()...)
 	out = append(out, m.grants15()...)
 	out = append(out, m.grants16()...)
+	out = append(out, m.grants17()...)
 	sort.Strings(out)
 	return out
 }
