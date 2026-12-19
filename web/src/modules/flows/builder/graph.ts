@@ -108,6 +108,10 @@ export type ParamSpec = {
   dependsOn?: string[];
   advanced?: boolean;
   placeholder?: string;
+  // locked is a switch the node keeps at its default, shown but not
+  // changeable (Require Recent Sign-In on nodes that change
+  // infrastructure).
+  locked?: boolean;
 };
 export type Choice = {
   value: string;

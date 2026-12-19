@@ -12,9 +12,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 438 | 19 |
-| Automation | 274 | 70 |
+| Automation | 276 | 70 |
 | Git, GitOps and integrations | 192 | 51 |
-| Backup & recovery | 136 | 7 |
+| Backup & recovery | 141 | 3 |
 | Security & access | 246 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 215 | 58 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1644** | **311** |
+| **Total** | **1651** | **307** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -821,6 +821,8 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0760 — Require approvers to authenticate.
 - [x] WMI-0761 — Disallow self-approval.
 - [x] WMI-0762 — Restrict approvals to specified groups.
+- [x] WMI-3040 — Rejecting an approval needs a person in the app with their own role, as approving does, for every kind (API keys, run and plugin tokens and AI clients refused wherever they could not approve); no recent sign-in, and the requester may still withdraw.
+- [x] WMI-3041 — Require Recent Sign-In on Flow approval nodes, off by default; Run Action, Run Procedure, Stack, Run Command on Server and Create Proxmox Guest force it on and show it locked.
 
 #### Change Calendar
 
@@ -1496,6 +1498,11 @@ Lives in the plugins repository.
 **Recovery: RO4**
 
 - [x] WMI-1486 — Measured RTO and RPO compared with objectives, with failed drills raising tasks (a `recovery_drill_failed` alert).
+- [x] WMI-1487 — Proxmox Backup Server restore verification and database integrity probes as standard verify steps. A plan's **Verify** step: a Proxmox guest's newest backup (Proxmox Backup Server datastores included) restored to a temporary guest in the drill storage and removed, or an SQLite, PostgreSQL dump, MySQL dump or PostgreSQL data directory probe in a restore test.
+- [x] WMI-1483 — Drill targets on an ephemeral cloud server or an isolated Docker network on a chosen host. **Drills Run On** chooses a Server set apart, an ephemeral cloud server (asked of Cloud for each drill as the person it runs as, through the connection's rails, the Change Calendar and Cloud's Approvals, destroyed when the drill ends) or a Docker host (an internal network and a locked-down sandbox container from an image already on the host, made for each drill and removed after it). Drills wait for their server or sandbox for **Minutes to Prepare**, need a recent sign-in on these targets and run one at a time per target. Built to Cloud's and Docker's documented interfaces, tested against stand-ins.
+- [x] WMI-1484 — Drill isolation at the network level from production dependencies, and production-only credentials refused in drills. Before a drill's first step, its Server's agent tries TCP connections (IP addresses only, nothing sent) to the plan's Servers on the target's ports and to listed production endpoints; any that opens, or none that can be tried, stops the drill. **Production-Only Credentials** (administrators, recent sign-in, audited) marks credentials and backup repositories a drill may never use or hand to its target. Built to documented interfaces, tested against stand-ins.
+- [x] WMI-1485 — A cost cap for drills on paid targets. Cloud drill targets need a cap per drill and per calendar month; a drill whose estimate (catalog hourly price for every hour it may prepare and run) passes either, or whose price is unknown, is refused, and one whose server's cost so far reaches either stops and its server is destroyed. Each drill records its cost; the target shows the month's total. Built to documented interfaces, tested against stand-ins.
+- [x] WMI-3042 — Recovery drill hardening. A drill's cloud server or Docker sandbox is removed even when step cleanup gives up, with removal retried past the hour, a critical alert naming the server and its cost, and the teardown exempt from the Change Calendar, the hourly destroy cap and a pause (audited). One drill per target, counting one still removing what it made. Each run records what it made and finds an unrecorded server by name. Proxmox verify guests are kept from booting and from the network. Production-only lists cover Proxmox integrations, Cloud connections and the chosen backup's own repository. SSH and SFTP Flow approvals always need a recent sign-in. Database probes are bounded and open SQLite read-only and immutable. Sandboxes run unprivileged. Weakening a drill target needs a recent sign-in.
 - [x] WMI-2020 — Drill targets: a Server set apart by the drill tag of the Recovery settings, never deleted, only turned off.
 - [x] WMI-2021 — Drill isolation shown when a drill starts and again before every step and engine pass: the target carries the drill tag, runs no service Recovery protects, has no objectives and is named by no step; a drill is refused or stops when it cannot be shown.
 - [x] WMI-2022 — Drills act on their target only: restores run as restore tests into a temporary directory there, checks check the target, and notify steps are not sent.
@@ -2548,10 +2555,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Recovery: RO4**
 
-- [ ] WMI-1483 — Drill targets on an ephemeral cloud server or an isolated Docker network on a chosen host.
-- [ ] WMI-1484 — Drill isolation at the network level from production dependencies, and production-only credentials refused in drills.
-- [ ] WMI-1485 — A cost cap for drills on paid targets.
-- [ ] WMI-1487 — Proxmox Backup Server restore verification and database integrity probes as standard verify steps.
 
 **Recovery: RO5**
 

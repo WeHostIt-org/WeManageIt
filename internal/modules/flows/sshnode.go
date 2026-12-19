@@ -35,7 +35,7 @@ func (sshNode) Spec() NodeSpec {
 	return NodeSpec{Type: "core.ssh", Version: 1, Title: "SSH", Group: "core", Mode: "once", Icon: "terminal", Docs: "flow-nodes/ssh.md",
 		Description: "Runs a command on a host over SSH, without the WeManageIt agent: stdout, stderr and the exit code for each item. Asks for an Approval unless the SSH Credential runs unattended.",
 		Credentials: []CredentialSlot{sshCredentialSlot},
-		Parameters: withGate(
+		Parameters: withForcedGate(
 			ParamSpec{Name: "host", Label: "Host", Type: "string", Required: true, Placeholder: "web1.example.com", Description: "A host name or address, or host:port. It must be one of the SSH Credential's allowed hosts."},
 			ParamSpec{Name: "port", Label: "Port", Type: "number", Default: 22},
 			ParamSpec{Name: "command", Label: "Command", Type: "string", Required: true, Placeholder: "systemctl status nginx", Description: "Run by the login shell; it may span lines."},

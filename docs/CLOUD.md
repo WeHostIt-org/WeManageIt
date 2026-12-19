@@ -91,6 +91,18 @@ Everything above, the kill switch, the change calendar and the connection's **Al
 
 **Protect** in a server's details marks a server WeManageIt created so that it is never destroyed through WeManageIt. Removing protection asks you to sign in again.
 
+### Servers for recovery drills
+
+A [recovery drill target](RECOVERY.md#what-drills-run-on) of the Ephemeral Cloud Server kind asks for a server for each
+drill, as the person the drill runs as, and destroys it when the drill ends. Each goes through the same path as **Create
+Server** and **Destroy Server**: the rails, the kill switch, the change calendar and Approvals all apply, and the audit
+trail names the drill. The person needs both the Create and the Destroy Cloud Servers rights. A drill's server that was
+not created yet when the drill ended is cancelled instead of destroyed. Such targets also carry their own
+[cost caps](RECOVERY.md#cost-caps) per drill and per month, checked against this connection's catalog prices. A drill
+removing the server it made for itself is exempt from the Change Calendar and the hourly destroy cap, and may be asked
+for while Cloud is paused (nothing is sent until Cloud resumes); the audit entry records the exemption, and the destroy
+Approval still applies. Any other server keeps every check.
+
 ## Resizing, stopping and starting a server
 
 **Stop Server**, **Start Server** and **Resize Server** in a server's details are offered for servers WeManageIt created (Managed) on connections that allow changes, and need the **Create Cloud Servers** right. They are never offered for a server found in the account, an Unknown server, or a pool's server (change the pool instead).

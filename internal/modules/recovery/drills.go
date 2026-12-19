@@ -55,10 +55,10 @@ const cleanupGiveUp = time.Hour
 // sent (notify). Actions, Procedures, Flows and Runbooks act on whatever
 // their own definitions name, which may be production, so a drill refuses
 // them.
-var drillTypes = map[string]bool{StepManual: true, StepWait: true, StepApproval: true, StepRestore: true, StepCheck: true, StepNotify: true}
+var drillTypes = map[string]bool{StepManual: true, StepWait: true, StepApproval: true, StepRestore: true, StepCheck: true, StepNotify: true, StepVerify: true}
 
 // drillExecuted are the drill step types that need a drill executor.
-var drillExecuted = map[string]bool{StepRestore: true, StepCheck: true, StepApproval: true}
+var drillExecuted = map[string]bool{StepRestore: true, StepCheck: true, StepApproval: true, StepVerify: true}
 
 var drillTag = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
 
@@ -86,12 +86,37 @@ type DrillTarget struct {
 	CredentialsAt *time.Time `json:"credentialsAt"`
 	// PolicyEnv lets drill restores on this target run the backup policy's
 	// variables and check hooks; off by default.
-	PolicyEnv bool      `json:"policyEnv"`
-	CreatedBy string    `json:"createdBy"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedBy string    `json:"updatedBy"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Version   int       `json:"version"`
+	PolicyEnv bool `json:"policyEnv"`
+	// Kind is server (ServerID set apart), cloud (an ephemeral server from
+	// the Cloud connection for each drill) or docker (an internal network
+	// and sandbox container from SandboxImage on the host ServerID for each
+	// drill). PrepareMinutes is how long a drill waits for them.
+	Kind            string `json:"kind"`
+	CloudConnection string `json:"cloudConnection"`
+	ConnectionName  string `json:"connectionName"`
+	CloudType       string `json:"cloudType"`
+	CloudLocation   string `json:"cloudLocation"`
+	CloudImage      string `json:"cloudImage"`
+	SandboxImage    string `json:"sandboxImage"`
+	PrepareMinutes  int    `json:"prepareMinutes"`
+	// ReachCheck has each drill show, before its first step, that its
+	// Server cannot open a connection to production: the plan's Servers
+	// on ProductionPorts and the ProductionEndpoints (address:port).
+	ReachCheck          bool     `json:"reachCheck"`
+	ProductionEndpoints []string `json:"productionEndpoints"`
+	ProductionPorts     []int    `json:"productionPorts"`
+	// DrillCostCap and MonthlyCostCap bound what drills on a cloud target
+	// cost, per drill and per calendar month (UTC), as decimals in
+	// Currency; MonthCost is what they cost this month (WMI-1485).
+	DrillCostCap   string    `json:"drillCostCap"`
+	MonthlyCostCap string    `json:"monthlyCostCap"`
+	Currency       string    `json:"currency"`
+	MonthCost      string    `json:"monthCost"`
+	CreatedBy      string    `json:"createdBy"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedBy      string    `json:"updatedBy"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+	Version        int       `json:"version"`
 }
 
 // DrillTargetInput creates or changes a drill target. A target is never
@@ -106,6 +131,26 @@ type DrillTargetInput struct {
 	ReceivesCredentials bool `json:"receivesCredentials"`
 	PolicyEnv           bool `json:"policyEnv"`
 	Version             int  `json:"version"`
+	// Kind and its settings, as on DrillTarget; ServerID is the host of a
+	// Docker target and empty for a cloud one.
+	Kind            string `json:"kind"`
+	CloudConnection string `json:"cloudConnection"`
+	CloudType       string `json:"cloudType"`
+	CloudLocation   string `json:"cloudLocation"`
+	CloudImage      string `json:"cloudImage"`
+	SandboxImage    string `json:"sandboxImage"`
+	PrepareMinutes  int    `json:"prepareMinutes"`
+	// ReachCheck is on unless sent false; ProductionPorts nil keeps the
+	// default ports.
+	ReachCheck          *bool    `json:"reachCheck"`
+	ProductionEndpoints []string `json:"productionEndpoints"`
+	ProductionPorts     []int    `json:"productionPorts"`
+	// DrillCostCap and MonthlyCostCap are needed for a cloud target, as
+	// decimals in the connection's currency, for example 12.50.
+	DrillCostCap   string `json:"drillCostCap"`
+	MonthlyCostCap string `json:"monthlyCostCap"`
+	drillCap       int64
+	monthCap       int64
 }
 
 // DrillSchedule starts drills of a plan on a target every so many days,
@@ -251,19 +296,34 @@ func (m *Module) drillRefusals(d Definition) []string {
 
 // drillTargetRow is a drill target as stored.
 type drillTargetRow struct {
-	ID, Name, ServerID string
-	Enabled            bool
-	ApprovedBy         string
-	CredentialsBy      string
-	PolicyEnv          bool
+	ID, Name, ServerID  string
+	Version             int
+	Enabled             bool
+	ApprovedBy          string
+	CredentialsBy       string
+	PolicyEnv           bool
+	Kind                string
+	CloudConnection     string
+	CloudType           string
+	CloudLocation       string
+	CloudImage          string
+	SandboxImage        string
+	PrepareMinutes      int
+	ReachCheck          bool
+	ProductionEndpoints []string
+	ProductionPorts     []int
+	DrillCostCap        int64
+	MonthlyCostCap      int64
 }
 
 func (m *Module) loadDrillTarget(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, t int64, id string) (drillTargetRow, error) {
 	var r drillTargetRow
-	err := q.QueryRow(ctx, `SELECT id::text,name,server_id,enabled,approved_by,credentials_by,policy_env FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2`, t, id).Scan(
-		&r.ID, &r.Name, &r.ServerID, &r.Enabled, &r.ApprovedBy, &r.CredentialsBy, &r.PolicyEnv)
+	err := q.QueryRow(ctx, `SELECT id::text,name,server_id,enabled,approved_by,credentials_by,policy_env,kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes,
+ reach_check,production_endpoints,production_ports,drill_cost_cap,monthly_cost_cap,version FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2`, t, id).Scan(
+		&r.ID, &r.Name, &r.ServerID, &r.Enabled, &r.ApprovedBy, &r.CredentialsBy, &r.PolicyEnv, &r.Kind, &r.CloudConnection, &r.CloudType, &r.CloudLocation, &r.CloudImage, &r.SandboxImage, &r.PrepareMinutes,
+		&r.ReachCheck, &r.ProductionEndpoints, &r.ProductionPorts, &r.DrillCostCap, &r.MonthlyCostCap, &r.Version)
 	return r, err
 }
 
@@ -285,6 +345,23 @@ func (m *Module) isolation(ctx context.Context, t int64, targetID string, d *Def
 	// Messages never name the Server: they reach people who may not see it.
 	if tg.ApprovedBy == "" {
 		return tg, checked, "No administrator has approved the drill target's Server for drills"
+	}
+	if tg.Kind == TargetCloud {
+		// A new server for each drill, made for it alone: nothing else ran
+		// there, no backup policy, plan or objective can name it yet.
+		checked = append(checked, "An administrator, "+tg.ApprovedBy+", made the drill target")
+		if m.Ephemeral == nil {
+			return tg, checked, "Ephemeral cloud servers are not available in this edition"
+		}
+		name, problem, ok := m.Ephemeral.Connection(ctx, tg.CloudConnection)
+		if !ok {
+			return tg, checked, "The drill target's Cloud connection is gone"
+		}
+		if problem != "" {
+			return tg, checked, problem
+		}
+		checked = append(checked, "Each drill gets a new server from Cloud connection "+name+", made for that drill alone and destroyed after it")
+		return tg, checked, ""
 	}
 	checked = append(checked, "An administrator, "+tg.ApprovedBy+", made the Server a drill target")
 	if m.DrillServer == nil {
@@ -352,6 +429,12 @@ func (m *Module) isolation(ctx context.Context, t int64, targetID string, d *Def
 		}
 		checked = append(checked, "No step of the plan names it")
 	}
+	if tg.Kind == TargetDocker {
+		if m.Sandbox == nil {
+			return tg, checked, "Docker drill sandboxes are not available in this edition"
+		}
+		checked = append(checked, "Each drill also gets its own internal Docker network and sandbox container on the Server, which have no route out. Restore tests and probes still run on the host itself, not in the sandbox, so the host must be set apart as a Server target is")
+	}
 	return tg, checked, ""
 }
 
@@ -373,6 +456,18 @@ func (m *Module) drillProblem(ctx context.Context, t int64, run runRow) string {
 	if problem != "" {
 		return strings.ToLower(problem[:1]) + problem[1:]
 	}
+	if probs := m.productionProblems(ctx, t, run.def, tg); len(probs) > 0 {
+		return lowerFirst(probs[0])
+	}
+	if tg.Kind == TargetCloud {
+		if run.DrillEnvState != envReady {
+			return "its ephemeral cloud server is not up"
+		}
+		if why := m.accrue(ctx, t, &run, tg); why != "" {
+			return why
+		}
+		return m.envProblem(ctx, run, tg)
+	}
 	if tg.ServerID != run.DrillServer {
 		return "the drill target now names another Server than the one the drill started on"
 	}
@@ -387,6 +482,16 @@ func (m *Module) drillStepProblem(ctx context.Context, t int64, run runRow, s St
 	}
 	if p := m.drillProblem(ctx, t, run); p != "" {
 		return s.Title + ": not started, " + p
+	}
+	if p := m.snapshotProblem(ctx, t, run, s); p != "" {
+		return s.Title + ": not started, " + p
+	}
+	// A Docker drill's sandbox is read through the host's agent before
+	// each step, not on every pass.
+	if tg, err := m.loadDrillTarget(ctx, m.DB, t, run.DrillTarget); err == nil && tg.Kind == TargetDocker {
+		if p := m.envProblem(ctx, run, tg); p != "" {
+			return s.Title + ": not started, " + p
+		}
 	}
 	return ""
 }
@@ -447,15 +552,30 @@ func (m *Module) drillStartProblems(ctx context.Context, pc planContext, d Defin
 	if problem != "" {
 		out = append(out, problem)
 	}
+	out = append(out, m.productionProblems(ctx, pc.t, d, tg)...)
+	// A Proxmox verify step does not run on the drill target: it restores
+	// to the cluster the step names, which may be production.
+	for _, p := range d.steps() {
+		if p.Step.Type == StepVerify && p.Step.Probe == ProbeProxmox {
+			checked = append(checked, p.Step.Title+": restores the backup on the Proxmox cluster the step names, not on the drill target; that cluster may be production. The temporary guest takes an ID from the drill range on the drill storage, never starts, is kept from starting on boot and from the network, and is removed after. Mark the integration production-only to keep drills off it")
+		}
+	}
 	// A drill restore is a restore test on the target: it hands the target
 	// the repository's credentials, so it needs the right to use each
 	// backup policy and an administrator's confirmation for the target.
 	for _, p := range d.steps() {
-		if p.Step.Type != StepRestore {
+		if !p.Step.RestoresBackup() {
 			continue
 		}
 		if st := pc.rs.state(Ref{"backup-policy", p.Step.Backup}); st.Level < 2 {
 			out = append(out, p.Step.Title+": restoring it in a drill needs the right to use its backup policy")
+		}
+	}
+	if problem == "" {
+		probs, note := m.costStartProblems(ctx, pc.t, tg)
+		out = append(out, probs...)
+		if note != "" {
+			checked = append(checked, note)
 		}
 	}
 	if problem == "" && hasRestore(d) && tg.CredentialsBy == "" {
@@ -464,10 +584,24 @@ func (m *Module) drillStartProblems(ctx context.Context, pc planContext, d Defin
 	return out, checked, tg
 }
 
+// signInFor reports whether drilling the definition on the target needs a
+// recent sign-in: it restores (the target receives the repositories'
+// credentials), or the target makes a server or sandbox for the drill.
+func (m *Module) signInFor(ctx context.Context, t int64, d Definition, target string) bool {
+	if hasRestore(d) {
+		return true
+	}
+	if !uuidLike.MatchString(target) {
+		return false
+	}
+	tg, err := m.loadDrillTarget(ctx, m.DB, t, target)
+	return err == nil && tg.Kind != TargetServer
+}
+
 // hasRestore reports whether a definition restores a backup.
 func hasRestore(d Definition) bool {
 	for _, p := range d.steps() {
-		if p.Step.Type == StepRestore {
+		if p.Step.RestoresBackup() {
 			return true
 		}
 	}
@@ -536,15 +670,24 @@ func (m *Module) drillPreview(w http.ResponseWriter, r *http.Request) {
 		out.Environments = envNames(d)
 		out.NotSent = notSent(d)
 		out.Restores = m.restoreChoices(ctx, pc.u, d)
-		out.NeedsSignIn = hasRestore(d)
+		out.NeedsSignIn = m.signInFor(ctx, pc.t, d, q.Get("target"))
 		for _, c := range out.Restores {
 			if c.Problem != "" {
 				out.Problems = append(out.Problems, c.Title+": "+c.Problem)
 			}
 		}
-		probs, checked, _ := m.drillStartProblems(ctx, pc, d, q.Get("environment"), q.Get("target"))
+		probs, checked, tg := m.drillStartProblems(ctx, pc, d, q.Get("environment"), q.Get("target"))
 		out.Problems = append(out.Problems, probs...)
 		out.Isolation = checked
+		if tg.ID != "" {
+			if !tg.ReachCheck {
+				out.Isolation = append(out.Isolation, "Network isolation is not checked: an administrator turned the check off for this target")
+			} else if n := len(m.reachEndpoints(ctx, pc.t, tg, d, tg.ServerID)); n > 0 {
+				out.Isolation = append(out.Isolation, fmt.Sprintf("Before its first step, the drill's Server must fail to reach %d production endpoints", n))
+			} else {
+				out.Problems = append(out.Problems, "No production endpoint is known to check network isolation against; list them on the drill target, or an administrator turns the check off")
+			}
+		}
 	}
 	if !out.CanDrill {
 		out.Problems = append(out.Problems, "Starting drills needs the Recovery drill right")
@@ -596,7 +739,7 @@ func (m *Module) startDrill(w http.ResponseWriter, r *http.Request) {
 	}
 	// A drill that restores hands a Server the repositories' credentials:
 	// that is a recent sign-in's decision.
-	if d, _, err := m.published(r.Context(), pc.t, p); err == nil && hasRestore(d) && m.StepUp != nil && !m.StepUp(w, r) {
+	if d, _, err := m.published(r.Context(), pc.t, p); err == nil && m.signInFor(r.Context(), pc.t, d, in.Target) && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
 	id, code, msg := m.launchDrill(r.Context(), pc, p, in, "", true)
@@ -676,12 +819,34 @@ func (m *Module) launchDrill(ctx context.Context, pc planContext, p Plan, in Dri
 	if archived || published != p.PublishedVersion {
 		return "", 409, "The plan changed since you opened it; review it and start again"
 	}
-	if err := tx.QueryRow(ctx, `SELECT enabled,server_id FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2 FOR SHARE`, pc.t, tg.ID).Scan(&enabled, &server); err != nil || !enabled || server != tg.ServerID {
+	// The target row is locked for the start: a second start on it waits,
+	// then sees this drill.
+	var version int
+	if err := tx.QueryRow(ctx, `SELECT enabled,server_id,version FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`, pc.t, tg.ID).Scan(&enabled, &server, &version); err != nil || !enabled || server != tg.ServerID || version != tg.Version {
 		return "", 409, "The drill target changed since you opened it; review the drill again"
 	}
-	var active int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM recovery_runs WHERE tenant_id=$1 AND state=ANY($2)`, pc.t, activeRunStates).Scan(&active); err != nil {
+	var active, onTarget int
+	// A drill still removing the server or sandbox it made counts too.
+	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state=ANY($2)),
+ count(*) FILTER (WHERE kind='drill' AND drill_target::text=$3 AND (state=ANY($2) OR (cleanup='pending' AND drill_env_state NOT IN ('','removed'))))
+ FROM recovery_runs WHERE tenant_id=$1`, pc.t, activeRunStates, tg.ID).Scan(&active, &onTarget); err != nil {
 		return "", 500, "Could not start the drill"
+	}
+	// With the target locked, its cost so far this month is read again.
+	if probs, _ := m.costStartProblems(ctx, pc.t, tg); len(probs) > 0 {
+		return "", 400, probs[0]
+	}
+	if onTarget > 0 {
+		// One drill at a time on a target, whatever it is: a cloud target
+		// would otherwise pay for a server per drill at once.
+		return "", 409, "A drill already runs on this drill target; start this one when it ends"
+	}
+	server, envState, envKind, envConn := tg.ServerID, "", "", ""
+	switch tg.Kind {
+	case TargetCloud:
+		server, envState, envKind, envConn = pendingServer(id), envPreparing, TargetCloud, tg.CloudConnection
+	case TargetDocker:
+		envState, envKind = envPreparing, TargetDocker
 	}
 	if active >= s.MaxActiveRuns {
 		return "", 409, "As many runs are active as the Recovery settings allow; start the drill when one of them ends"
@@ -693,10 +858,13 @@ func (m *Module) launchDrill(ctx context.Context, pc planContext, p Plan, in Dri
 	// A drill never blocks a live run of the same plan: it is not
 	// exclusive, and one drill at a time runs on a target.
 	_, err = tx.Exec(ctx, `INSERT INTO recovery_runs(id,tenant_id,plan_id,plan_version,plan_name,definition,definition_hash,environment,vals,refs,state,exclusive,reason,break_glass,
- started_by,started_by_id,started_role,created_at,started_at,updated_at,kind,drill_target,drill_server,schedule_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'running',false,$11,false,$12,$13,$14,$15,$15,$15,'drill',$16,$17,$18)`,
-		id, pc.t, p.ID, p.PublishedVersion, p.Name, raw, hash, in.Environment, vals, refKeys(d), in.Reason, pc.u.Username, pc.u.ID, pc.u.Role, now, tg.ID, tg.ServerID, schedule)
+ started_by,started_by_id,started_role,created_at,started_at,updated_at,kind,drill_target,drill_server,schedule_id,drill_env_state,drill_env_kind,drill_env_conn) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'running',false,$11,false,$12,$13,$14,$15,$15,$15,'drill',$16,$17,$18,$19,$20,$21)`,
+		id, pc.t, p.ID, p.PublishedVersion, p.Name, raw, hash, in.Environment, vals, refKeys(d), in.Reason, pc.u.Username, pc.u.ID, pc.u.Role, now, tg.ID, server, schedule, envState, envKind, envConn)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		if pgErr.ConstraintName == "recovery_runs_one_drill_target" {
+			return "", 409, "A drill already runs on this drill target; start this one when it ends"
+		}
 		return "", 409, "A drill already runs on this Server; start this one when it ends"
 	}
 	if err != nil {
@@ -851,7 +1019,7 @@ func drillMeasure(d Definition, rows map[string]*stepRow, snapAt map[string]time
 			// read every file back and ran the policy's checks on the restored
 			// data. A check step in a drill only shows the drill target's
 			// agent answers, which says nothing about the service.
-			if s.Type == StepRestore && r.DoneBy == "" {
+			if (s.RestoresBackup() || s.Type == StepVerify) && r.DoneBy == "" {
 				a.verified = true
 			}
 			if s.Type == StepCheck && r.DoneBy == "" {
@@ -860,7 +1028,7 @@ func drillMeasure(d Definition, rows map[string]*stepRow, snapAt map[string]time
 			if r.FinishedAt != nil && r.FinishedAt.After(a.last) {
 				a.last = *r.FinishedAt
 			}
-			if at, ok := snapAt[s.ID]; ok && s.Type == StepRestore {
+			if at, ok := snapAt[s.ID]; ok && s.RestoresBackup() {
 				if a.oldest.IsZero() || at.Before(a.oldest) {
 					a.oldest = at
 				}
@@ -960,12 +1128,36 @@ func (m *Module) cleanDrill(ctx context.Context, t int64, id string) {
 	if m.CleanDrill != nil && len(c.Steps) > 0 {
 		leftovers, done = m.CleanDrill(ctx, c)
 	}
+	// Once the steps' work is cleaned up, or cleanup gave up on it after
+	// the hour, what a cloud or Docker target made for the drill is
+	// removed: a paid server is never left behind because a step's work
+	// would not end.
+	gaveUp := finished != nil && m.now().Sub(*finished) >= cleanupGiveUp
+	if !done && !gaveUp {
+		_, _ = m.DB.Exec(ctx, `UPDATE recovery_runs SET updated_at=clock_timestamp() WHERE tenant_id=$1 AND id::text=$2`, t, id)
+		return
+	}
 	if !done {
-		if finished == nil || m.now().Sub(*finished) < cleanupGiveUp {
+		leftovers = append(leftovers, "Work the drill started was still running an hour after it ended: check the drill target")
+	}
+	if run.DrillEnvState != "" && run.DrillEnvState != envRemoved {
+		tg, _ := m.loadDrillTarget(ctx, m.DB, t, run.DrillTarget)
+		left, envDone := m.removeEnv(ctx, t, run, tg)
+		if !envDone {
+			if gaveUp {
+				// It keeps being removed, every pass, past the hour; the
+				// drill stays in cleanup and an alert names the server.
+				m.envLeftover(ctx, t, run, left)
+			}
 			_, _ = m.DB.Exec(ctx, `UPDATE recovery_runs SET updated_at=clock_timestamp() WHERE tenant_id=$1 AND id::text=$2`, t, id)
 			return
 		}
-		leftovers = append(leftovers, "Work the drill started was still running an hour after it ended: check the drill target")
+		if left != "" {
+			leftovers = append(leftovers, left)
+		}
+		if m.Resolve != nil {
+			_ = m.Resolve(ctx, envAlertKey(id), "The drill's server or sandbox is gone")
+		}
 	}
 	state := cleanupCleaned
 	if len(leftovers) > 0 {
@@ -1102,8 +1294,9 @@ func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	t := int64(tenant.Of(ctx))
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,server_id,enabled,approved_by,approved_at,credentials_by,credentials_at,policy_env,created_by,created_at,updated_by,updated_at,version
- FROM recovery_drill_targets WHERE tenant_id=$1 ORDER BY name`, t)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,server_id,enabled,approved_by,approved_at,credentials_by,credentials_at,policy_env,created_by,created_at,updated_by,updated_at,version,
+ kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes,reach_check,production_endpoints,production_ports,
+ drill_cost_cap,monthly_cost_cap FROM recovery_drill_targets WHERE tenant_id=$1 ORDER BY name`, t)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the drill targets")
 		return
@@ -1111,24 +1304,43 @@ func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
 	out := []DrillTarget{}
 	for rows.Next() {
 		var d DrillTarget
+		var drillCap, monthCap int64
 		if err := rows.Scan(&d.ID, &d.Name, &d.ServerID, &d.Enabled, &d.ApprovedBy, &d.ApprovedAt, &d.CredentialsBy, &d.CredentialsAt, &d.PolicyEnv,
-			&d.CreatedBy, &d.CreatedAt, &d.UpdatedBy, &d.UpdatedAt, &d.Version); err != nil {
+			&d.CreatedBy, &d.CreatedAt, &d.UpdatedBy, &d.UpdatedAt, &d.Version,
+			&d.Kind, &d.CloudConnection, &d.CloudType, &d.CloudLocation, &d.CloudImage, &d.SandboxImage, &d.PrepareMinutes, &d.ReachCheck, &d.ProductionEndpoints, &d.ProductionPorts, &drillCap, &monthCap); err != nil {
 			rows.Close()
 			platform.Error(w, 500, "Could not load the drill targets")
 			return
+		}
+		if d.Kind == TargetCloud {
+			d.DrillCostCap, d.MonthlyCostCap = formatMicros(drillCap), formatMicros(monthCap)
+		}
+		// Where production listens is for administrators only.
+		if !isAdmin(r) {
+			d.ProductionEndpoints, d.ProductionPorts = []string{}, []int{}
 		}
 		out = append(out, d)
 	}
 	rows.Close()
 	u := realUser(r)
 	for i := range out {
+		if out[i].Kind == TargetCloud && m.Ephemeral != nil {
+			out[i].ConnectionName, _, _ = m.Ephemeral.Connection(ctx, out[i].CloudConnection)
+			if out[i].Kind == TargetCloud {
+				_, out[i].Currency, _ = m.Ephemeral.Price(ctx, out[i].CloudConnection, out[i].CloudType, out[i].CloudLocation)
+				out[i].MonthCost = formatMicros(m.monthCost(ctx, t, out[i].ID, ""))
+			}
+		}
 		// A Server the person may not see is not named or identified.
 		seen := isAdmin(r)
-		if m.Items != nil {
+		switch {
+		case out[i].ServerID == "":
+			// A cloud target names no Server.
+		case m.Items != nil:
 			if it, ok := m.Items(ctx, u, "server", out[i].ServerID); ok && it.Level >= 1 {
 				out[i].ServerName, seen = it.Name, true
 			}
-		} else if isAdmin(r) && m.DrillServer != nil {
+		case isAdmin(r) && m.DrillServer != nil:
 			out[i].ServerName, _, _ = m.DrillServer(ctx, out[i].ServerID)
 		}
 		if !seen {
@@ -1138,7 +1350,18 @@ func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
 		out[i].Isolated, out[i].Problem = problem == "", problem
 	}
 	s, _ := m.settings(ctx, m.DB, t)
-	platform.JSON(w, 200, map[string]any{"targets": out, "drillTag": s.DrillTag, "canManage": isAdmin(r), "canDrill": m.may(r, RightDrill)})
+	kinds := []string{TargetServer}
+	connections := []CatalogEntry{}
+	if m.Ephemeral != nil {
+		kinds = append(kinds, TargetCloud)
+		if isAdmin(r) {
+			connections = m.Ephemeral.Connections(ctx)
+		}
+	}
+	if m.Sandbox != nil {
+		kinds = append(kinds, TargetDocker)
+	}
+	platform.JSON(w, 200, map[string]any{"targets": out, "drillTag": s.DrillTag, "canManage": isAdmin(r), "canDrill": m.may(r, RightDrill), "kinds": kinds, "connections": connections})
 }
 
 // saveDrillTarget makes a Server a drill target, or changes one. Only an
@@ -1163,27 +1386,38 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	t := int64(tenant.Of(ctx))
 	u := realUser(r)
-	if !uuidLike.MatchString(in.ServerID) || m.DrillServer == nil {
-		platform.Error(w, 400, "Choose a Server")
+	if why := m.checkTargetKind(ctx, &in); why != "" {
+		platform.Error(w, 400, why)
 		return
 	}
-	name, tags, ok := m.DrillServer(ctx, in.ServerID)
-	if !ok {
-		platform.Error(w, 400, "Choose a Server")
+	if why := checkReachSettings(&in); why != "" {
+		platform.Error(w, 400, why)
 		return
 	}
-	s, err := m.settings(ctx, m.DB, t)
-	if err != nil {
-		platform.Error(w, 500, "Could not save the drill target")
-		return
-	}
-	if in.Enabled && !slices.Contains(tags, s.DrillTag) {
-		platform.Error(w, 400, "Tag "+name+" with "+s.DrillTag+" first: only a Server with the drill tag can be a drill target")
-		return
-	}
-	if in.Enabled && m.BackupSource != nil && m.BackupSource(ctx, in.ServerID) {
-		platform.Error(w, 400, name+" is the source of a backup policy: it holds production data, so it cannot be a drill target")
-		return
+	reach := in.ReachCheck == nil || *in.ReachCheck
+	if in.Kind != TargetCloud {
+		if !uuidLike.MatchString(in.ServerID) || m.DrillServer == nil {
+			platform.Error(w, 400, "Choose a Server")
+			return
+		}
+		name, tags, ok := m.DrillServer(ctx, in.ServerID)
+		if !ok {
+			platform.Error(w, 400, "Choose a Server")
+			return
+		}
+		s, err := m.settings(ctx, m.DB, t)
+		if err != nil {
+			platform.Error(w, 500, "Could not save the drill target")
+			return
+		}
+		if in.Enabled && !slices.Contains(tags, s.DrillTag) {
+			platform.Error(w, 400, "Tag "+name+" with "+s.DrillTag+" first: only a Server with the drill tag can be a drill target")
+			return
+		}
+		if in.Enabled && m.BackupSource != nil && m.BackupSource(ctx, in.ServerID) {
+			platform.Error(w, 400, name+" is the source of a backup policy: it holds production data, so it cannot be a drill target")
+			return
+		}
 	}
 	// A credential confirmation names the Server it was given for; moving
 	// the target to another Server needs it again.
@@ -1200,6 +1434,16 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A save that weakens isolation needs a recent sign-in.
+	var old *drillTargetRow
+	if id != "" {
+		if tg, err := m.loadDrillTarget(ctx, m.DB, t, id); err == nil {
+			old = &tg
+		}
+	}
+	if weakensIsolation(old, in, reach) && m.StepUp != nil && !m.StepUp(w, r) {
+		return
+	}
 	now := m.now()
 	switch {
 	case !in.ReceivesCredentials:
@@ -1210,13 +1454,18 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 	var err2 error
 	if id == "" {
 		id = platform.ID()
-		_, err2 = m.DB.Exec(ctx, `INSERT INTO recovery_drill_targets(id,tenant_id,name,server_id,enabled,approved_by,approved_at,credentials_by,credentials_at,policy_env,created_by,updated_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$6,$6)`, id, t, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv)
+		_, err2 = m.DB.Exec(ctx, `INSERT INTO recovery_drill_targets(id,tenant_id,name,server_id,enabled,approved_by,approved_at,credentials_by,credentials_at,policy_env,created_by,updated_by,
+ kind,cloud_connection,cloud_type,cloud_location,cloud_image,sandbox_image,prepare_minutes,reach_check,production_endpoints,production_ports,drill_cost_cap,monthly_cost_cap)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$6,$6,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`, id, t, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv,
+			in.Kind, in.CloudConnection, in.CloudType, in.CloudLocation, in.CloudImage, in.SandboxImage, in.PrepareMinutes, reach, in.ProductionEndpoints, in.ProductionPorts, in.drillCap, in.monthCap)
 	} else {
 		var tag pgconn.CommandTag
 		tag, err2 = m.DB.Exec(ctx, `UPDATE recovery_drill_targets SET name=$3,server_id=$4,enabled=$5,approved_by=$6,approved_at=$7,credentials_by=$8,credentials_at=$9,policy_env=$10,
+ kind=$12,cloud_connection=$13,cloud_type=$14,cloud_location=$15,cloud_image=$16,sandbox_image=$17,prepare_minutes=$18,
+ reach_check=$19,production_endpoints=$20,production_ports=$21,drill_cost_cap=$22,monthly_cost_cap=$23,
  updated_by=$6,updated_at=now(),version=version+1 WHERE tenant_id=$1 AND id::text=$2 AND version=$11`,
-			t, id, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv, in.Version)
+			t, id, in.Name, in.ServerID, in.Enabled, u.Username, now, credBy, credAt, in.PolicyEnv, in.Version,
+			in.Kind, in.CloudConnection, in.CloudType, in.CloudLocation, in.CloudImage, in.SandboxImage, in.PrepareMinutes, reach, in.ProductionEndpoints, in.ProductionPorts, in.drillCap, in.monthCap)
 		if err2 == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "Someone else changed the drill target, or it is gone; reload and try again")
 			return
@@ -1232,7 +1481,10 @@ func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = platform.AuditTx(ctx, m.DB, r, "recovery.drill.target.save", "recovery-drill-target:"+id, "success", nil,
-		map[string]any{"name": in.Name, "server": in.ServerID, "enabled": in.Enabled, "receivesCredentials": credBy != "", "policyEnv": in.PolicyEnv})
+		map[string]any{"name": in.Name, "server": in.ServerID, "enabled": in.Enabled, "receivesCredentials": credBy != "", "policyEnv": in.PolicyEnv,
+			"kind": in.Kind, "cloudConnection": in.CloudConnection, "cloudType": in.CloudType, "cloudLocation": in.CloudLocation, "cloudImage": in.CloudImage, "sandboxImage": in.SandboxImage, "prepareMinutes": in.PrepareMinutes,
+			"reachCheck": reach, "productionEndpoints": in.ProductionEndpoints, "productionPorts": in.ProductionPorts,
+			"drillCostCap": formatMicros(in.drillCap), "monthlyCostCap": formatMicros(in.monthCap)})
 	m.publishDrills(ctx)
 	platform.JSON(w, 200, map[string]string{"id": id})
 }
@@ -1344,7 +1596,7 @@ func (m *Module) saveDrillSchedule(w http.ResponseWriter, r *http.Request) {
 	// A schedule that restores runs restores as its person later, so saving
 	// it is a recent sign-in's decision.
 	if in.Enabled {
-		if d, _, err := m.published(ctx, pc.t, p); err == nil && hasRestore(d) && m.StepUp != nil && !m.StepUp(w, r) {
+		if d, _, err := m.published(ctx, pc.t, p); err == nil && m.signInFor(ctx, pc.t, d, in.TargetID) && m.StepUp != nil && !m.StepUp(w, r) {
 			return
 		}
 	}
@@ -1465,4 +1717,28 @@ func noAI(h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r)
 	}
+}
+
+// weakensIsolation reports whether saving in over old (nil when new)
+// takes away from what keeps drills apart from production or bounds their
+// cost: the reach check turned off, endpoints or ports taken off, a higher
+// cost cap, or another kind.
+func weakensIsolation(old *drillTargetRow, in DrillTargetInput, reach bool) bool {
+	if old == nil {
+		return !reach
+	}
+	if old.Kind != in.Kind || old.ReachCheck && !reach || in.drillCap > old.DrillCostCap || in.monthCap > old.MonthlyCostCap {
+		return true
+	}
+	for _, e := range old.ProductionEndpoints {
+		if !slices.Contains(in.ProductionEndpoints, e) {
+			return true
+		}
+	}
+	for _, p := range old.ProductionPorts {
+		if !slices.Contains(in.ProductionPorts, p) {
+			return true
+		}
+	}
+	return false
 }

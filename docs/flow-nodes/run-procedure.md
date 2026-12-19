@@ -13,6 +13,7 @@ Run Procedure is an [infrastructure node](../FLOWS-WMI-NODES.md#approvals-on-eve
 | Approvers (`approvers`) | The groups who may approve each run, as a list or names separated by commas. Empty is the workspace admins. | none |
 | Wait for approval (seconds) (`approvalTimeout`) | How long the Approval waits, from 60 seconds to 30 days. | `86400` (24 hours) |
 | Not whoever started the run (`approverNotStarter`) | The person the run acts as may not approve it. | on |
+| Require Recent Sign-In (`requireRecentSignIn`) | The approver must have signed in within the last five minutes, or confirm it's them, before approving. This node changes infrastructure, so the switch is always on and locked. | on (locked) |
 
 **Procedure** and **Wait until it finishes** are evaluated for each input item, so one run can start a Procedure per item.
 

@@ -21,10 +21,20 @@ import {
   resultTone,
   scheduleProblems,
   scheduleStatus,
+  endpointLines,
+  portList,
+  targetKindLabels,
+  targetProblems,
+  targetWhere,
   type DrillResult,
   type DrillSchedule,
   type DrillTarget,
   type DrillTargetList,
+  type ProductionCredentials,
+  type ProductionKind,
+  emptyProduction,
+  productionKinds,
+  type TargetKind,
 } from "./drillModel";
 import { runStatus, runsLink, type RunSummary } from "./runModel";
 import { plansLink } from "./planModel";
@@ -115,7 +125,7 @@ export default function RecoveryDrillsPage() {
                 <thead>
                   <tr>
                     <th scope="col">Name</th>
-                    <th scope="col">Server</th>
+                    <th scope="col">Runs On</th>
                     <th scope="col">Isolation</th>
                     {targets.canManage && <th scope="col">Actions</th>}
                   </tr>
@@ -127,7 +137,7 @@ export default function RecoveryDrillsPage() {
                         {t.name}
                         {!t.enabled && <span className="muted"> · Off</span>}
                       </td>
-                      <td>{t.serverName || "Hidden"}</td>
+                      <td className="recovery-wrap">{targetWhere(t)}</td>
                       <td>
                         {t.isolated ? (
                           <Status tone="good">Set Apart</Status>
@@ -279,6 +289,7 @@ export default function RecoveryDrillsPage() {
           )}
         </Panel>
       )}
+      {targets?.canManage && <ProductionCredentialsPanel />}
       {results && (
         <Panel title="Measured Results" meta={`${results.length} services`}>
           {results.length === 0 ? (
@@ -294,6 +305,8 @@ export default function RecoveryDrillsPage() {
         <TargetDialog
           target={editTarget === "new" ? null : editTarget}
           drillTag={targets.drillTag}
+          kinds={targets.kinds ?? ["server"]}
+          connections={targets.connections ?? []}
           onClose={() => setEditTarget(null)}
           onSaved={() => {
             setEditTarget(null);
@@ -388,10 +401,14 @@ export function DrillFacts({
   target,
   cleanup,
   leftovers,
+  cost = "",
+  currency = "",
 }: {
   target: string;
   cleanup: Parameters<typeof cleanupStatus>[0];
   leftovers: string[];
+  cost?: string;
+  currency?: string;
 }) {
   const status = cleanupStatus(cleanup);
   return (
@@ -401,6 +418,12 @@ export function DrillFacts({
         that target only and sends no notifications.{" "}
         {status && <Status tone={status[1]}>{status[0]}</Status>}
       </p>
+      {cost && (
+        <p>
+          Its ephemeral server cost {cost}
+          {currency ? " " + currency : ""}, counting every started hour.
+        </p>
+      )}
       {leftovers.length > 0 && (
         <ul className="plain-list" aria-label="Leftovers">
           {leftovers.map((l) => (
@@ -417,17 +440,41 @@ export function DrillFacts({
 function TargetDialog({
   target,
   drillTag,
+  kinds,
+  connections,
   onClose,
   onSaved,
 }: {
   target: DrillTarget | null;
   drillTag: string;
+  kinds: TargetKind[];
+  connections: { id: string; name: string }[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [servers, setServers] = useState<{ id: string; name: string }[]>([]),
     [name, setName] = useState(target?.name ?? ""),
+    [kind, setKind] = useState<TargetKind>(target?.kind ?? "server"),
     [server, setServer] = useState(target?.serverId ?? ""),
+    [connection, setConnection] = useState(target?.cloudConnection ?? ""),
+    [cloudType, setCloudType] = useState(target?.cloudType ?? ""),
+    [cloudLocation, setCloudLocation] = useState(target?.cloudLocation ?? ""),
+    [cloudImage, setCloudImage] = useState(target?.cloudImage ?? ""),
+    [sandboxImage, setSandboxImage] = useState(target?.sandboxImage ?? ""),
+    [prepareMinutes, setPrepareMinutes] = useState(
+      target?.prepareMinutes || 30,
+    ),
+    [drillCap, setDrillCap] = useState(target?.drillCostCap ?? ""),
+    [monthCap, setMonthCap] = useState(target?.monthlyCostCap ?? ""),
+    [reachCheck, setReachCheck] = useState(target?.reachCheck ?? true),
+    [endpoints, setEndpoints] = useState(
+      (target?.productionEndpoints ?? []).join("\n"),
+    ),
+    [ports, setPorts] = useState(
+      (target?.productionPorts ?? [22, 80, 443, 3306, 5432, 6379, 27017]).join(
+        ", ",
+      ),
+    ),
     [enabled, setEnabled] = useState(target?.enabled ?? true),
     [credentials, setCredentials] = useState(!!target?.credentialsBy),
     [policyEnv, setPolicyEnv] = useState(target?.policyEnv ?? false),
@@ -447,7 +494,19 @@ function TargetDialog({
         target ? "PUT" : "POST",
         {
           name,
-          serverId: server,
+          kind,
+          serverId: kind === "cloud" ? "" : server,
+          cloudConnection: connection,
+          cloudType,
+          cloudLocation,
+          cloudImage,
+          sandboxImage,
+          prepareMinutes,
+          reachCheck,
+          productionEndpoints: endpointLines(endpoints),
+          productionPorts: portList(ports),
+          drillCostCap: kind === "cloud" ? drillCap.trim() : "",
+          monthlyCostCap: kind === "cloud" ? monthCap.trim() : "",
           enabled,
           receivesCredentials: credentials,
           policyEnv,
@@ -480,19 +539,167 @@ function TargetDialog({
           />
         </Field>
         <Field
-          label="Server"
-          required
-          hint={`It must carry the tag ${drillTag}, back up through no backup policy, run no service Recovery protects, have no recovery objectives and be named by no plan.`}
+          label="Drills Run On"
+          hint="A Server set apart; an ephemeral cloud server made for each drill and destroyed after it; or an internal Docker network and sandbox on a host."
         >
-          <select value={server} onChange={(e) => setServer(e.target.value)}>
-            <option value="">Choose a Server</option>
-            {servers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
+          <select
+            value={kind}
+            onChange={(e) => setKind(e.target.value as TargetKind)}
+          >
+            {kinds.map((k) => (
+              <option key={k} value={k}>
+                {targetKindLabels[k]}
               </option>
             ))}
           </select>
         </Field>
+        {kind !== "cloud" && (
+          <Field
+            label={kind === "docker" ? "Docker Host" : "Server"}
+            required
+            hint={`It must carry the tag ${drillTag}, back up through no backup policy, run no service Recovery protects, have no recovery objectives and be named by no plan.`}
+          >
+            <select value={server} onChange={(e) => setServer(e.target.value)}>
+              <option value="">Choose a Server</option>
+              {servers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {kind === "cloud" && (
+          <>
+            <Field
+              label="Cloud Connection"
+              required
+              hint="It must allow creating and destroying servers. Its rails, the Change Calendar and its Approvals apply to each drill's server, and whoever runs the drill needs the Create and Destroy Cloud Servers rights."
+            >
+              <select
+                value={connection}
+                onChange={(e) => setConnection(e.target.value)}
+              >
+                <option value="">Choose a Connection</option>
+                {connections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="form-grid">
+              <Field label="Server Type" required>
+                <input
+                  maxLength={200}
+                  value={cloudType}
+                  onChange={(e) => setCloudType(e.target.value)}
+                />
+              </Field>
+              <Field label="Location" required>
+                <input
+                  maxLength={200}
+                  value={cloudLocation}
+                  onChange={(e) => setCloudLocation(e.target.value)}
+                />
+              </Field>
+              <Field label="Image" required>
+                <input
+                  maxLength={200}
+                  value={cloudImage}
+                  onChange={(e) => setCloudImage(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="form-grid">
+              <Field
+                label="Cost Cap per Drill"
+                required
+                hint={`In the connection's currency${target?.currency ? " (" + target.currency + ")" : ""}, for example 5 or 12.50. A drill expected to cost more is refused; one that reaches it stops.`}
+              >
+                <input
+                  inputMode="decimal"
+                  maxLength={20}
+                  value={drillCap}
+                  onChange={(e) => setDrillCap(e.target.value)}
+                />
+              </Field>
+              <Field
+                label="Cost Cap per Month"
+                required
+                hint={`All drills on this target in a calendar month (UTC).${target?.monthCost ? " Spent this month: " + target.monthCost + (target.currency ? " " + target.currency : "") + "." : ""}`}
+              >
+                <input
+                  inputMode="decimal"
+                  maxLength={20}
+                  value={monthCap}
+                  onChange={(e) => setMonthCap(e.target.value)}
+                />
+              </Field>
+            </div>
+          </>
+        )}
+        {kind === "docker" && (
+          <Field
+            label="Sandbox Image"
+            required
+            hint="An image already on the host, for example alpine:3.20. A drill never pulls images; the sandbox runs read-only, with no capabilities, on its own internal network."
+          >
+            <input
+              maxLength={300}
+              value={sandboxImage}
+              onChange={(e) => setSandboxImage(e.target.value)}
+            />
+          </Field>
+        )}
+        {kind !== "server" && (
+          <Field
+            label="Minutes to Prepare"
+            hint="How long a drill waits for its server or sandbox before it stops."
+          >
+            <input
+              type="number"
+              min={5}
+              max={240}
+              value={prepareMinutes}
+              onChange={(e) => setPrepareMinutes(Number(e.target.value))}
+            />
+          </Field>
+        )}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={reachCheck}
+            onChange={(e) => setReachCheck(e.target.checked)}
+          />{" "}
+          Check Network Isolation
+        </label>
+        <p className="help-text">
+          Before a drill's first step, the agent of the Server it runs on tries
+          to connect to production: the plan&apos;s Servers on the ports below,
+          and the endpoints you list. A drill that can reach any of them is
+          stopped. Turning this off is recorded and shown on every drill.
+        </p>
+        {reachCheck && (
+          <>
+            <Field
+              label="Ports on the Plan's Servers"
+              hint="Up to 16, separated by commas."
+            >
+              <input value={ports} onChange={(e) => setPorts(e.target.value)} />
+            </Field>
+            <Field
+              label="Production Endpoints"
+              hint="Other production dependencies, one IP address and port per line, for example 10.0.0.20:5432. Up to 32."
+            >
+              <textarea
+                rows={3}
+                value={endpoints}
+                onChange={(e) => setEndpoints(e.target.value)}
+              />
+            </Field>
+          </>
+        )}
         <label className="check">
           <input
             type="checkbox"
@@ -542,7 +749,24 @@ function TargetDialog({
           <button
             type="submit"
             className="primary"
-            disabled={busy || !name.trim() || !server}
+            disabled={
+              busy ||
+              targetProblems({
+                name,
+                kind,
+                serverId: server,
+                cloudConnection: connection,
+                cloudType,
+                cloudLocation,
+                cloudImage,
+                sandboxImage,
+                prepareMinutes,
+                productionEndpoints: endpointLines(endpoints),
+                productionPorts: portList(ports),
+                drillCostCap: drillCap,
+                monthlyCostCap: monthCap,
+              }).length > 0
+            }
           >
             Save Target
           </button>
@@ -552,6 +776,123 @@ function TargetDialog({
   );
 }
 
+// ProductionCredentialsPanel lets administrators mark credentials and
+// backup repositories as production-only: a drill that would use one, or
+// hand its secret to a drill target, is refused.
+function ProductionCredentialsPanel() {
+  const [data, setData] = useState<ProductionCredentials | null>(null),
+    [chosen, setChosen] =
+      useState<Record<ProductionKind, string[]>>(emptyProduction()),
+    [editing, setEditing] = useState(false),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const d = await api<ProductionCredentials>(
+        "/recovery/production-credentials",
+      );
+      setData(d);
+      setChosen({
+        credentials: d.credentials ?? [],
+        repositories: d.repositories ?? [],
+        integrations: d.integrations ?? [],
+        cloudConnections: d.cloudConnections ?? [],
+      });
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  async function save() {
+    setBusy(true);
+    try {
+      await api("/recovery/production-credentials", "PUT", {
+        ...chosen,
+        version: data?.version ?? 0,
+      });
+      setEditing(false);
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+    setBusy(false);
+  }
+  const names = (ids: string[], list: { id: string; name: string }[]) =>
+    ids.map((id) => list.find((x) => x.id === id)?.name ?? id).join(", ") ||
+    "None";
+  const toggle = (kind: ProductionKind, id: string, on: boolean) =>
+    setChosen((c) => ({
+      ...c,
+      [kind]: on ? [...c[kind], id] : c[kind].filter((x) => x !== id),
+    }));
+  return (
+    <Panel title="Production-Only Credentials" meta="Refused in drills">
+      <ErrorBox error={error} />
+      {data && !editing && (
+        <>
+          {productionKinds.map((k) => (
+            <p key={k.kind} className="recovery-wrap">
+              {k.label}: {names(chosen[k.kind], data.options[k.kind] ?? [])}
+            </p>
+          ))}
+          {data.canManage && (
+            <div className="toolbar">
+              <button type="button" onClick={() => setEditing(true)}>
+                <Pencil size={16} aria-hidden="true" /> Edit
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {data && editing && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          {productionKinds.map((k) => (
+            <fieldset key={k.kind} className="recovery-fieldset">
+              <legend>{k.title}</legend>
+              {(data.options[k.kind] ?? []).length === 0 && (
+                <p className="muted">None to choose.</p>
+              )}
+              {(data.options[k.kind] ?? []).map((c) => (
+                <label key={c.id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={chosen[k.kind].includes(c.id)}
+                    onChange={(e) => toggle(k.kind, c.id, e.target.checked)}
+                  />{" "}
+                  {c.name}
+                </label>
+              ))}
+            </fieldset>
+          ))}
+          <p className="help-text">
+            A drill is refused when its steps name a production-only credential,
+            restore from a backup policy or backup in a production-only
+            repository (its credentials would go to the drill target), verify a
+            Proxmox backup on a production-only integration, or its target makes
+            servers on a production-only Cloud connection. Saving needs a recent
+            sign-in.
+          </p>
+          <div className="form-actions">
+            <button type="button" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="primary" disabled={busy}>
+              Save
+            </button>
+          </div>
+        </form>
+      )}
+    </Panel>
+  );
+}
 // localInput writes a time for a datetime-local field.
 function localInput(iso: string) {
   const d = new Date(iso);

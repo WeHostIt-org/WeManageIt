@@ -45,7 +45,7 @@ func (sftpNode) Spec() NodeSpec {
 	return NodeSpec{Type: "core.sftp", Version: 1, Title: "SFTP", Group: "files", Mode: "once", Icon: "folder-sync", Docs: "flow-nodes/sftp.md",
 		Description: "Lists, downloads, uploads, deletes and renames files on a host over SFTP, with an SSH Credential. Downloads become items' files; uploads send them.",
 		Credentials: []CredentialSlot{sshCredentialSlot},
-		Parameters: withGate(
+		Parameters: withForcedGate(
 			ParamSpec{Name: "operation", Label: "Operation", Type: "options", Options: sftpOperations, Default: "list", Required: true},
 			ParamSpec{Name: "host", Label: "Host", Type: "string", Required: true, Placeholder: "files.example.com", Description: "A host name or address, or host:port. It must be one of the SSH Credential's allowed hosts."},
 			ParamSpec{Name: "port", Label: "Port", Type: "number", Default: 22},

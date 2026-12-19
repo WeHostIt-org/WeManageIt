@@ -1778,7 +1778,8 @@ function Param({
           <input
             id={id}
             type="checkbox"
-            checked={value === true}
+            checked={spec.locked ? spec.default === true : value === true}
+            disabled={spec.locked}
             onChange={(e) => onChange(e.target.checked)}
           />
           {spec.description || spec.label}

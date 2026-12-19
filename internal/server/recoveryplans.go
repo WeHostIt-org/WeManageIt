@@ -48,6 +48,18 @@ func wireRecoveryPlans(m *recovery.Module, db *pgxpool.Pool, ap *approvals.Modul
 			}
 			return recovery.Item{Name: name, Level: level}, true
 		}
+		if kind == "proxmox-cluster" {
+			// Verifying a Proxmox backup is an administrator's, as Verify on
+			// the Backups tab is.
+			if !has("proxmox") || db.QueryRow(ctx, `SELECT name FROM proxmox_integrations WHERE id::text=$1 AND tenant_id=$2`, id, t).Scan(&name) != nil {
+				return recovery.Item{}, false
+			}
+			level := 1
+			if u.Role == "admin" {
+				level = 2
+			}
+			return recovery.Item{Name: name, Level: level}, true
+		}
 		info, ok := planItems[kind]
 		if !ok || !has(info.module) {
 			return recovery.Item{}, false
@@ -120,7 +132,19 @@ func wireRecoveryPlans(m *recovery.Module, db *pgxpool.Pool, ap *approvals.Modul
 				c.StepTypes = append(c.StepTypes, t)
 			}
 		}
-		c.StepTypes = append(c.StepTypes, recovery.StepRestore, recovery.StepCheck, recovery.StepWait)
+		c.StepTypes = append(c.StepTypes, recovery.StepRestore, recovery.StepCheck, recovery.StepWait, recovery.StepVerify)
+		// Database probes run in restore tests; a Proxmox backup
+		// verification needs the Proxmox area and an administrator.
+		c.Probes = append([]string{}, recovery.Probes[1:]...)
+		c.ProxmoxClusters = []recovery.CatalogEntry{}
+		if has("proxmox") {
+			c.Probes = append([]string{recovery.ProbeProxmox}, c.Probes...)
+			if u.Role == "admin" {
+				if c.ProxmoxClusters, err = list(`SELECT id::text,name FROM proxmox_integrations WHERE tenant_id=$1 ORDER BY lower(name) LIMIT 500`, func(string) bool { return true }); err != nil {
+					return c, err
+				}
+			}
+		}
 		if has("approvals") {
 			c.StepTypes = append(c.StepTypes, recovery.StepApproval)
 		}

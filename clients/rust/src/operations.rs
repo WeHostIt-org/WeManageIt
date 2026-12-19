@@ -14499,7 +14499,7 @@ impl Client {
 
     /// Reject.
     ///
-    /// The waiting call or step fails with the message; a workflow can catch it.
+    /// The waiting call or step fails with the message; a workflow can catch it. Needs a person signed in to the web app or the desktop client, as approving does: API keys, run tokens, plugins, calls Core makes in process and AI clients answer 403, except an open workflow or Flow approval that its resume link answers anyway. No recent sign-in is needed to reject. 403 when you may not respond; 409 when already answered or expired.
     ///
     /// `POST /api/approvals/{id}/reject` · requires any role.
     ///
@@ -21961,9 +21961,29 @@ impl Client {
         self.call("GET", &crate::path("/api/recovery/runs/{id}", &[("id", id)]), query, None).await
     }
 
+    /// Production-only credentials.
+    ///
+    /// The credentials and backup repositories marked production-only (IDs), with the ones that can be chosen (options) and the version. A drill whose steps name such a credential, or that restores from a backup policy using such a repository (its credentials would go to the drill target), is refused, and one under way stops. Administrators only; AI principals are refused.
+    ///
+    /// `GET /api/recovery/production-credentials` · requires administrator.
+    pub async fn production_only_credentials(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/production-credentials", query, None).await
+    }
+
+    /// Change the production-only credentials.
+    ///
+    /// Replaces both lists with known IDs (up to 500 each) and the version read; a changed version answers 409. Needs a recent sign-in. Administrators only; AI principals are refused. Audited.
+    ///
+    /// `PUT /api/recovery/production-credentials` · requires administrator.
+    ///
+    /// Body schema: `RecoveryProductionCredentialsInput` in the OpenAPI contract.
+    pub async fn change_production_only_credentials<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/recovery/production-credentials", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List drill targets.
     ///
-    /// Servers set apart for drills, each with isolated and problem: isolation is shown when an administrator approved the target (approvedBy, approvedAt), the Server carries the drill tag of the Recovery settings, is the source of no backup policy, Recovery's facts are fresh, no service Recovery protects runs on it, it has no recovery objectives and no plan names it. credentialsBy and credentialsAt record the administrator who confirmed the Server may receive the backup repositories' credentials; policyEnv lets drill restores run the policies' variables and check hooks. serverId and serverName only for a Server the caller may see; problems never name the Server. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+    /// kinds lists the target kinds this edition serves and connections the Cloud connections administrators may choose. Servers set apart for drills, each with isolated and problem: isolation is shown when an administrator approved the target (approvedBy, approvedAt), the Server carries the drill tag of the Recovery settings, is the source of no backup policy, Recovery's facts are fresh, no service Recovery protects runs on it, it has no recovery objectives and no plan names it. credentialsBy and credentialsAt record the administrator who confirmed the Server may receive the backup repositories' credentials; policyEnv lets drill restores run the policies' variables and check hooks. serverId and serverName only for a Server the caller may see; problems never name the Server. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
     ///
     /// `GET /api/recovery/drill-targets` · requires administrator.
     pub async fn list_drill_targets(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -21972,7 +21992,7 @@ impl Client {
 
     /// Create a drill target.
     ///
-    /// name (1 to 100 characters, unique) and serverId; an enabled target's Server must carry the drill tag and be the source of no backup policy. receivesCredentials confirms the Server may receive the backup repositories' credentials (asked again when the Server changes); policyEnv lets drill restores run the policies' variables and check hooks. Targets are never deleted: turn one off with enabled false. Administrators only; AI principals are refused. Audited as recovery.drill.target.save.
+    /// kind: server (default; serverId set apart), cloud (cloudConnection, cloudType, cloudLocation and cloudImage: an ephemeral server Cloud creates for each drill as the person it runs as, through the connection's rails, the Change Calendar and Cloud's Approvals, and destroys after it; the connection must allow creating and destroying) or docker (serverId is the host, sandboxImage an image already on it: an internal network and a locked-down sandbox container made for each drill and removed after it); prepareMinutes (5 to 240, default 30) is how long a drill waits for them. reachCheck (default true) has each drill show before its first step that its Server opens no connection to production: the plan's Servers on productionPorts (up to 16; default 22, 80, 443, 3306, 5432, 6379, 27017) at the addresses their agents connect from, and productionEndpoints (up to 32 IP address:port); a drill that reaches one, or cannot show it, stops. A cloud target needs drillCostCap and monthlyCostCap (decimals above zero in the connection's currency, the month cap at least the drill cap): a drill whose estimate (the catalog's hourly price for every started hour it may prepare and run) passes either is refused, and one whose server's cost so far reaches either stops and its server is destroyed. name (1 to 100 characters, unique) and serverId; an enabled target's Server must carry the drill tag and be the source of no backup policy. receivesCredentials confirms the Server may receive the backup repositories' credentials (asked again when the Server changes); policyEnv lets drill restores run the policies' variables and check hooks. Targets are never deleted: turn one off with enabled false. Administrators only; AI principals are refused. Audited as recovery.drill.target.save.
     ///
     /// `POST /api/recovery/drill-targets` · requires administrator.
     ///
@@ -22034,7 +22054,7 @@ impl Client {
 
     /// Start a recovery drill.
     ///
-    /// Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.
+    /// Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, verify steps probe a database in a restore test on the target or restore a Proxmox guest backup to a temporary guest in the cluster's drill storage (never started, then removed), notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.
     ///
     /// `POST /api/recovery/plans/{id}/drills` · requires administrator.
     ///
@@ -22200,7 +22220,7 @@ impl Client {
 
     /// List what plan steps may refer to.
     ///
-    /// Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, with the step types.
+    /// Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, Proxmox clusters (administrators only), with the step types and the probes a verify step may use (proxmox-backup with the Proxmox area; sqlite, postgres-dump, mysql-dump, postgres-data).
     ///
     /// `GET /api/recovery/catalog` · requires administrator.
     pub async fn list_what_plan_steps_may_refer_to(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -22270,7 +22290,7 @@ impl Client {
 
     /// List backup restore tests.
     ///
-    /// Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.
+    /// Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, and the database integrity probes a recovery verify step asked for, named Database probe <engine> <path>, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.
     ///
     /// `GET /api/backup-restore-tests` · requires administrator.
     pub async fn list_backup_restore_tests(&self, query: &[(&str, &str)]) -> Result<Value> {

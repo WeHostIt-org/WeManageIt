@@ -47,7 +47,7 @@ func (proxmoxGuestNode) Spec() NodeSpec {
 			ParamSpec{Name: "address", Label: "Static Address", Type: "string"},
 			ParamSpec{Name: "start", Label: "Start it", Type: "boolean", Default: true},
 			ParamSpec{Name: "wait", Label: "Wait until it finishes", Type: "boolean", Default: true},
-		}, gateSpec[1])}
+		}, gateSpec[1], lockedStepUp)}
 }
 
 func (proxmoxGuestNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }

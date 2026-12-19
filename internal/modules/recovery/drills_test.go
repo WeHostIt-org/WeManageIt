@@ -20,6 +20,10 @@ type drillFixture struct {
 	cleanups  []DrillCleanup
 	leftovers []string
 	busy      bool
+	// reached are the endpoints the drills' reach checks tried; reachable
+	// those the stand-in answers as open.
+	reached   []ReachEndpoint
+	reachable []ReachEndpoint
 }
 
 func newDrillFixture(t *testing.T) *drillFixture {
@@ -33,6 +37,22 @@ func newDrillFixture(t *testing.T) *drillFixture {
 	}
 	r.m.DrillExecutors = map[string]Executor{StepRestore: d.dex, StepCheck: d.dex, StepApproval: d.dex}
 	r.m.SnapshotTime = func(context.Context, string) (time.Time, bool) { return r.clock.Add(-6 * time.Hour), true }
+	// The agents connect from 10.0.0.11 to .13; the reach check is a
+	// stand-in (a live network is not part of the tests).
+	r.m.PeerAddresses = func(_ context.Context, ids []string) map[string]string {
+		addrs := map[string]string{srvA: "10.0.0.11", srvB: "10.0.0.12", srvC: "10.0.0.13"}
+		out := map[string]string{}
+		for _, id := range ids {
+			if a, ok := addrs[id]; ok {
+				out[id] = a
+			}
+		}
+		return out
+	}
+	r.m.Reach = func(_ context.Context, _ string, eps []ReachEndpoint) ([]ReachEndpoint, int, error) {
+		d.reached = append(d.reached, eps...)
+		return d.reachable, len(eps), nil
+	}
 	r.m.CleanDrill = func(_ context.Context, c DrillCleanup) ([]string, bool) {
 		d.cleanups = append(d.cleanups, c)
 		return d.leftovers, !d.busy
@@ -83,7 +103,7 @@ func TestDrillsActOnlyOnTheIsolatedTarget(t *testing.T) {
 	plan := d.publish("Shop", drillPlan())
 	target := d.target(srvC)
 	pv := d.drillPreview("admin", "admin", plan.ID, target)
-	if len(pv.Problems) != 0 || len(pv.Isolation) != 4 || len(pv.NotSent) != 1 {
+	if len(pv.Problems) != 0 || len(pv.Isolation) != 5 || len(pv.NotSent) != 1 {
 		t.Fatalf("preview: %+v", pv)
 	}
 	run, code, msg := d.drill("admin", "admin", plan.ID, target)
@@ -360,5 +380,39 @@ func TestMeasuredTimesCountOnlyStepsThatSucceededByTheirOwnWork(t *testing.T) {
 		if r.Counted || r.RTOSeconds != nil || !strings.Contains(r.Why, want) || !strings.HasPrefix(r.Method, "Not counted") {
 			t.Fatalf("%s: %+v", r.Service, r)
 		}
+	}
+}
+
+// TestDrillVerifiesADatabase: a database probe in a drill gets the
+// snapshot chosen when the drill starts, runs on the drill target through
+// the drill executor, and counts as showing the data came back.
+func TestDrillVerifiesADatabase(t *testing.T) {
+	d := newDrillFixture(t)
+	d.m.DrillExecutors[StepVerify] = d.dex
+	plan := d.publish("Probe", Definition{Stages: []Stage{{ID: "s1", Name: "Data", Steps: []Step{
+		{ID: "probe", Type: StepVerify, Title: "Probe alpha's database", Service: "server:" + srvA, Target: srvA, Backup: policyFor(srvA), Probe: "sqlite", Path: "/srv/app/app.db"},
+	}}}})
+	target := d.target(srvC)
+	pv := d.drillPreview("admin", "admin", plan.ID, target)
+	if len(pv.Problems) != 0 || len(pv.Restores) != 1 || pv.Restores[0].StepID != "probe" || pv.Restores[0].Snapshot == "" {
+		t.Fatalf("preview: %+v", pv)
+	}
+	run, code, msg := d.drill("admin", "admin", plan.ID, target)
+	if code != 201 {
+		t.Fatalf("drill: %d %s", code, msg)
+	}
+	d.tick()
+	d.dex.set("probe", stSucceeded, "The database probe passed")
+	d.tick()
+	d.tick()
+	got := d.run("admin", "admin", run.ID)
+	works := d.dex.works["probe"]
+	if got.State != runSucceeded || len(works) != 1 || works[0].Server != srvC || !works[0].Drill || works[0].Snapshot == "" || works[0].Step.Probe != "sqlite" {
+		t.Fatalf("state %s, works %+v", got.State, works)
+	}
+	d.tick()
+	got = d.run("admin", "admin", run.ID)
+	if len(got.Results) != 1 || !got.Results[0].Counted {
+		t.Fatalf("results: %+v", got.Results)
 	}
 }

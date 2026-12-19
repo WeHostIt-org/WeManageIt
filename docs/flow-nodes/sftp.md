@@ -21,7 +21,7 @@ Plain FTP and FTPS are not supported.
 | If the file exists (`ifExists`) | With `upload` and `rename`: `overwrite` or `fail`. | `overwrite` |
 | Create missing folders (`createDirectories`) | With `upload` and `rename`: create the folders the path needs. | on |
 | Timeout (seconds) (`timeout`) | How long each file may take, 1 to 3600. | `300` |
-| Approvers, Wait for approval, Not whoever started the run | The Approval's settings, as for [SSH](ssh.md#parameters). | |
+| Approvers, Wait for approval, Not whoever started the run, Require Recent Sign-In | The Approval's settings, as for [SSH](ssh.md#parameters); Require Recent Sign-In is always on and locked, as SFTP changes files on the host. | |
 
 The parameters are evaluated for each input item: each item is one path.
 

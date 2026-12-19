@@ -43,6 +43,7 @@ export const helpTopics = {
   dashboard: { file: "DASHBOARDS.md" },
   databases: { file: "DATABASES.md" },
   recovery: { file: "RECOVERY.md" },
+  "recovery.verify": { file: "RECOVERY.md", heading: "Verify steps" },
   delivery: { file: "DELIVERY.md" },
   "docs-workspace": { file: "DOCS-WORKSPACE.md" },
   environments: { file: "CONNECTIONS.md" },

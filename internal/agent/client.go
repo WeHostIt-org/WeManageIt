@@ -200,12 +200,14 @@ type storedIdentity struct {
 	SignedTasks bool `json:",omitempty"`
 }
 type Client struct {
-	config    Config
-	http      *http.Client
-	docker    *http.Client
-	mu        sync.RWMutex
-	identity  agentprotocol.Identity
-	procRoot  string // Host /proc parent; replaced in tests.
+	config   Config
+	http     *http.Client
+	docker   *http.Client
+	mu       sync.RWMutex
+	identity agentprotocol.Identity
+	procRoot string // Host /proc parent; replaced in tests.
+	// reachDial dials for drill reach checks; replaced in tests.
+	reachDial func(ctx context.Context, network, address string) (net.Conn, error)
 	terminals chan struct{}
 	// traffic keeps the last traffic sample's counters and the DNS answer
 	// watcher (traffic.go).
@@ -1559,6 +1561,22 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		}
 		var body []byte
 		if body, err = json.Marshal(result); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
+	case agentprotocol.DrillReachTask:
+		// Whether a recovery drill's Server can reach production
+		// (internal/agent/drillreach.go).
+		var body []byte
+		if body, err = json.Marshal(c.drillReach(ctx, task)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
+	case agentprotocol.DrillSandboxTask:
+		// A recovery drill's internal network and sandbox container
+		// (internal/agent/drillsandbox.go).
+		var body []byte
+		if body, err = json.Marshal(c.drillSandbox(ctx, task)); err == nil {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}

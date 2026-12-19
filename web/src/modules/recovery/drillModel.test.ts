@@ -4,8 +4,15 @@ import {
   measuredText,
   resultTone,
   scheduleProblems,
+  positiveAmount,
   scheduleStatus,
+  endpointLines,
+  endpointProblem,
+  portList,
+  targetProblems,
+  targetWhere,
   type DrillResult,
+  type DrillTarget,
   type DrillSchedule,
 } from "./drillModel";
 
@@ -85,5 +92,83 @@ test("a schedule form keeps Core's limits", () => {
   assert.equal(
     scheduleProblems({ planId: "p", targetId: "t", everyDays: 367 }).length,
     1,
+  );
+});
+
+test("drill target kinds say what they run on and what they need", () => {
+  const base = {
+    name: "Scratch",
+    kind: "server" as const,
+    serverId: "",
+    cloudConnection: "",
+    cloudType: "",
+    cloudLocation: "",
+    cloudImage: "",
+    sandboxImage: "",
+    prepareMinutes: 30,
+  };
+  assert(targetProblems(base).length === 1, "a Server target needs a Server");
+  assert(
+    targetProblems({ ...base, kind: "cloud" }).length === 2,
+    "a cloud target needs its connection, server and cost caps",
+  );
+  assert(
+    targetProblems({
+      ...base,
+      kind: "cloud",
+      cloudConnection: "c",
+      cloudType: "cx22",
+      cloudLocation: "fsn1",
+      cloudImage: "debian-12",
+      drillCostCap: "5",
+      monthlyCostCap: "12.50",
+    }).length === 0,
+    "a complete cloud target",
+  );
+  assert(
+    targetProblems({
+      ...base,
+      kind: "docker",
+      serverId: "s",
+      sandboxImage: "alpine:3.20",
+      prepareMinutes: 2,
+    }).length === 1,
+    "too little time to prepare",
+  );
+  const t = {
+    kind: "cloud",
+    connectionName: "Example Cloud",
+    cloudType: "cx22",
+    cloudLocation: "fsn1",
+    serverName: "",
+    drillCostCap: "5.00",
+    monthlyCostCap: "20.00",
+    currency: "EUR",
+    monthCost: "1.20",
+  } as DrillTarget;
+  assert(
+    targetWhere(t) ===
+      "New server per drill on Example Cloud (cx22, fsn1); caps 5.00 EUR per drill, 20.00 EUR per month, 1.20 EUR spent this month",
+    targetWhere(t),
+  );
+});
+
+test("production endpoints are IP addresses with a port", () => {
+  assert(endpointProblem("10.0.0.20:5432") === "", "an IPv4 endpoint");
+  assert(endpointProblem("[2001:db8::1]:443") === "", "an IPv6 endpoint");
+  assert(endpointProblem("db.example.com:5432") !== "", "a name");
+  assert(endpointProblem("10.0.0.20:70000") !== "", "a bad port");
+  assert(
+    endpointLines("10.0.0.20:5432\n\n 10.0.0.21:22 ").length === 2,
+    "one per line",
+  );
+  assert(portList("22, 5432").join(" ") === "22 5432", "ports");
+});
+
+test("cost caps are decimals above zero", () => {
+  assert(positiveAmount("5") && positiveAmount("12.50"), "amounts");
+  assert(
+    !positiveAmount("0") && !positiveAmount("-1") && !positiveAmount("1,5"),
+    "not amounts",
   );
 });

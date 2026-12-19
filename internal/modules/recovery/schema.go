@@ -313,13 +313,61 @@ CREATE TABLE recovery_report_exports(
 CREATE INDEX recovery_report_exports_actor ON recovery_report_exports(tenant_id,actor_id,at DESC);
 INSERT INTO module_migrations VALUES('recovery',6);`
 
+// schemaV7 is WMI-1483: what a drill target is (a Server set apart, an
+// ephemeral cloud server per drill, or a sandbox on a Docker host) and
+// what a drill made to run on.
+const schemaV7 = `ALTER TABLE recovery_drill_targets ADD COLUMN kind text NOT NULL DEFAULT 'server' CHECK(kind IN ('server','cloud','docker')),
+ ADD COLUMN cloud_connection text NOT NULL DEFAULT '',
+ ADD COLUMN cloud_type text NOT NULL DEFAULT '',
+ ADD COLUMN cloud_location text NOT NULL DEFAULT '',
+ ADD COLUMN cloud_image text NOT NULL DEFAULT '',
+ ADD COLUMN sandbox_image text NOT NULL DEFAULT '',
+ ADD COLUMN prepare_minutes integer NOT NULL DEFAULT 30 CHECK(prepare_minutes BETWEEN 5 AND 240);
+ALTER TABLE recovery_runs ADD COLUMN drill_env text NOT NULL DEFAULT '',
+ ADD COLUMN drill_env_state text NOT NULL DEFAULT '' CHECK(drill_env_state IN ('','preparing','ready','removing','removed','failed'));
+INSERT INTO module_migrations VALUES('recovery',7);`
+
+// schemaV8 is WMI-1484: whether drills on a target check they cannot reach
+// production, on which ports of the plan's Servers and which other
+// endpoints; what a drill's check showed; and the credentials and backup
+// repositories drills never use.
+const schemaV8 = `ALTER TABLE recovery_drill_targets ADD COLUMN reach_check boolean NOT NULL DEFAULT true,
+ ADD COLUMN production_endpoints text[] NOT NULL DEFAULT '{}',
+ ADD COLUMN production_ports integer[] NOT NULL DEFAULT '{22,80,443,3306,5432,6379,27017}';
+ALTER TABLE recovery_runs ADD COLUMN drill_reach text NOT NULL DEFAULT '' CHECK(drill_reach IN ('','ok','off'));
+CREATE TABLE recovery_production_credentials(
+ ` + tenantColumn + ` PRIMARY KEY,
+ credentials text[] NOT NULL DEFAULT '{}',
+ repositories text[] NOT NULL DEFAULT '{}',
+ version integer NOT NULL DEFAULT 1,
+ updated_by text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now());
+INSERT INTO module_migrations VALUES('recovery',8);`
+
+// schemaV9 is WMI-1485: cost caps of paid (cloud) drill targets per drill
+// and per month, in micros of the connection's currency, and what each
+// drill cost.
+const schemaV9 = `ALTER TABLE recovery_drill_targets ADD COLUMN drill_cost_cap bigint NOT NULL DEFAULT 0 CHECK(drill_cost_cap>=0),
+ ADD COLUMN monthly_cost_cap bigint NOT NULL DEFAULT 0 CHECK(monthly_cost_cap>=0);
+ALTER TABLE recovery_runs ADD COLUMN drill_cost bigint NOT NULL DEFAULT 0, ADD COLUMN drill_currency text NOT NULL DEFAULT '';
+INSERT INTO module_migrations VALUES('recovery',9);`
+
+// schemaV10 records what a drill made for itself and on which Cloud
+// connection, so its removal and cost do not follow later changes of the
+// target, and allows one active drill per target.
+const schemaV10 = `ALTER TABLE recovery_runs ADD COLUMN drill_env_kind text NOT NULL DEFAULT '' CHECK(drill_env_kind IN ('','cloud','docker')),
+ ADD COLUMN drill_env_conn text NOT NULL DEFAULT '';
+ALTER TABLE recovery_production_credentials ADD COLUMN integrations text[] NOT NULL DEFAULT '{}', ADD COLUMN cloud_connections text[] NOT NULL DEFAULT '{}';
+CREATE UNIQUE INDEX recovery_runs_one_drill_target ON recovery_runs(tenant_id,drill_target) WHERE kind='drill' AND state IN ('approval','running','paused','attention');
+INSERT INTO module_migrations VALUES('recovery',10);`
+
 // tables are Recovery's tables, each tenant-owned (tenancy.Registry).
 var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions",
 	"recovery_runs", "recovery_run_steps", "recovery_run_events", "recovery_run_starts",
-	"recovery_drill_targets", "recovery_drill_schedules", "recovery_drill_results", "recovery_report_exports"}
+	"recovery_drill_targets", "recovery_drill_schedules", "recovery_drill_results", "recovery_report_exports", "recovery_production_credentials"}
 
 // migrations are applied in order; the index is the version minus one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10}
 
 // migrate applies Recovery's migrations under its advisory lock and gives
 // each table its tenant policies (tenancy.Own).

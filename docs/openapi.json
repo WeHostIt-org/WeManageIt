@@ -147574,7 +147574,45 @@
               }
             ]
           },
+          "probes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "procedures": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proxmoxClusters": {
             "anyOf": [
               {
                 "items": {
@@ -148210,8 +148248,29 @@
       "RecoveryDrillTargetInput": {
         "additionalProperties": false,
         "properties": {
+          "cloudConnection": {
+            "type": "string"
+          },
+          "cloudImage": {
+            "type": "string"
+          },
+          "cloudLocation": {
+            "type": "string"
+          },
+          "cloudType": {
+            "type": "string"
+          },
+          "drillCostCap": {
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "monthlyCostCap": {
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -148219,8 +148278,50 @@
           "policyEnv": {
             "type": "boolean"
           },
+          "prepareMinutes": {
+            "type": "integer"
+          },
+          "productionEndpoints": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "productionPorts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reachCheck": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "receivesCredentials": {
             "type": "boolean"
+          },
+          "sandboxImage": {
+            "type": "string"
           },
           "serverId": {
             "type": "string"
@@ -148243,8 +148344,37 @@
           "canManage": {
             "type": "boolean"
           },
+          "connections": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
           "drillTag": {
             "type": "string"
+          },
+          "kinds": {
+            "items": {
+              "enum": [
+                "server",
+                "cloud",
+                "docker"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           },
           "targets": {
             "items": {
@@ -148262,6 +148392,21 @@
                   ]
                 },
                 "approvedBy": {
+                  "type": "string"
+                },
+                "cloudConnection": {
+                  "type": "string"
+                },
+                "cloudImage": {
+                  "type": "string"
+                },
+                "cloudLocation": {
+                  "type": "string"
+                },
+                "cloudType": {
+                  "type": "string"
+                },
+                "connectionName": {
                   "type": "string"
                 },
                 "createdAt": {
@@ -148285,6 +148430,12 @@
                 "credentialsBy": {
                   "type": "string"
                 },
+                "currency": {
+                  "type": "string"
+                },
+                "drillCostCap": {
+                  "type": "string"
+                },
                 "enabled": {
                   "type": "boolean"
                 },
@@ -148294,13 +148445,57 @@
                 "isolated": {
                   "type": "boolean"
                 },
+                "kind": {
+                  "type": "string"
+                },
+                "monthCost": {
+                  "type": "string"
+                },
+                "monthlyCostCap": {
+                  "type": "string"
+                },
                 "name": {
                   "type": "string"
                 },
                 "policyEnv": {
                   "type": "boolean"
                 },
+                "prepareMinutes": {
+                  "type": "integer"
+                },
                 "problem": {
+                  "type": "string"
+                },
+                "productionEndpoints": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "productionPorts": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reachCheck": {
+                  "type": "boolean"
+                },
+                "sandboxImage": {
                   "type": "string"
                 },
                 "serverId": {
@@ -148934,6 +149129,9 @@
                                   "backup": {
                                     "type": "string"
                                   },
+                                  "cluster": {
+                                    "type": "string"
+                                  },
                                   "credential": {
                                     "type": "string"
                                   },
@@ -148972,6 +149170,12 @@
                                     "type": "boolean"
                                   },
                                   "owner": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "probe": {
                                     "type": "string"
                                   },
                                   "provider": {
@@ -149037,6 +149241,9 @@
                                   },
                                   "type": {
                                     "type": "string"
+                                  },
+                                  "vmid": {
+                                    "type": "integer"
                                   },
                                   "when": {
                                     "type": "string"
@@ -149206,6 +149413,9 @@
                                           "backup": {
                                             "type": "string"
                                           },
+                                          "cluster": {
+                                            "type": "string"
+                                          },
                                           "credential": {
                                             "type": "string"
                                           },
@@ -149244,6 +149454,12 @@
                                             "type": "boolean"
                                           },
                                           "owner": {
+                                            "type": "string"
+                                          },
+                                          "path": {
+                                            "type": "string"
+                                          },
+                                          "probe": {
                                             "type": "string"
                                           },
                                           "provider": {
@@ -149309,6 +149525,9 @@
                                           },
                                           "type": {
                                             "type": "string"
+                                          },
+                                          "vmid": {
+                                            "type": "integer"
                                           },
                                           "when": {
                                             "type": "string"
@@ -149533,6 +149752,9 @@
                                       "backup": {
                                         "type": "string"
                                       },
+                                      "cluster": {
+                                        "type": "string"
+                                      },
                                       "credential": {
                                         "type": "string"
                                       },
@@ -149571,6 +149793,12 @@
                                         "type": "boolean"
                                       },
                                       "owner": {
+                                        "type": "string"
+                                      },
+                                      "path": {
+                                        "type": "string"
+                                      },
+                                      "probe": {
                                         "type": "string"
                                       },
                                       "provider": {
@@ -149636,6 +149864,9 @@
                                       },
                                       "type": {
                                         "type": "string"
+                                      },
+                                      "vmid": {
+                                        "type": "integer"
                                       },
                                       "when": {
                                         "type": "string"
@@ -149878,6 +150109,9 @@
                                   "backup": {
                                     "type": "string"
                                   },
+                                  "cluster": {
+                                    "type": "string"
+                                  },
                                   "credential": {
                                     "type": "string"
                                   },
@@ -149916,6 +150150,12 @@
                                     "type": "boolean"
                                   },
                                   "owner": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "probe": {
                                     "type": "string"
                                   },
                                   "provider": {
@@ -149981,6 +150221,9 @@
                                   },
                                   "type": {
                                     "type": "string"
+                                  },
+                                  "vmid": {
+                                    "type": "integer"
                                   },
                                   "when": {
                                     "type": "string"
@@ -150152,6 +150395,9 @@
                                   "backup": {
                                     "type": "string"
                                   },
+                                  "cluster": {
+                                    "type": "string"
+                                  },
                                   "credential": {
                                     "type": "string"
                                   },
@@ -150190,6 +150436,12 @@
                                     "type": "boolean"
                                   },
                                   "owner": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "probe": {
                                     "type": "string"
                                   },
                                   "provider": {
@@ -150255,6 +150507,9 @@
                                   },
                                   "type": {
                                     "type": "string"
+                                  },
+                                  "vmid": {
+                                    "type": "integer"
                                   },
                                   "when": {
                                     "type": "string"
@@ -150326,6 +150581,241 @@
             "type": "object"
           }
         },
+        "type": "object"
+      },
+      "RecoveryProductionCredentials": {
+        "additionalProperties": false,
+        "properties": {
+          "canManage": {
+            "type": "boolean"
+          },
+          "cloudConnections": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credentials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "integrations": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "options": {
+            "additionalProperties": false,
+            "properties": {
+              "cloudConnections": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "credentials": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "integrations": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "repositories": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "repositories": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "RecoveryProductionCredentialsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "cloudConnections": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credentials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "integrations": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repositories": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "credentials",
+          "repositories"
+        ],
         "type": "object"
       },
       "RecoveryPublishInput": {
@@ -150734,6 +151224,12 @@
           },
           "done": {
             "type": "integer"
+          },
+          "drillCost": {
+            "type": "string"
+          },
+          "drillCurrency": {
+            "type": "string"
           },
           "drillTarget": {
             "type": "string"
@@ -223300,7 +223796,7 @@
     },
     "/api/approvals/{id}/reject": {
       "post": {
-        "description": "The waiting call or step fails with the message; a workflow can catch it.",
+        "description": "The waiting call or step fails with the message; a workflow can catch it. Needs a person signed in to the web app or the desktop client, as approving does: API keys, run tokens, plugins, calls Core makes in process and AI clients answer 403, except an open workflow or Flow approval that its resume link answers anyway. No recent sign-in is needed to reject. 403 when you may not respond; 409 when already answered or expired.",
         "operationId": "post_api_approvals_id_reject",
         "parameters": [
           {
@@ -246364,7 +246860,7 @@
     },
     "/api/backup-restore-tests": {
       "get": {
-        "description": "Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.",
+        "description": "Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, and the database integrity probes a recovery verify step asked for, named Database probe \u003cengine\u003e \u003cpath\u003e, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.",
         "operationId": "get_api_backup_restore_tests",
         "parameters": [],
         "responses": {
@@ -484674,7 +485170,7 @@
     },
     "/api/recovery/catalog": {
       "get": {
-        "description": "Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, with the step types.",
+        "description": "Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, Proxmox clusters (administrators only), with the step types and the probes a verify step may use (proxmox-backup with the Proxmox area; sqlite, postgres-dump, mysql-dump, postgres-data).",
         "operationId": "get_api_recovery_catalog",
         "parameters": [],
         "responses": {
@@ -485587,7 +486083,7 @@
     },
     "/api/recovery/drill-targets": {
       "get": {
-        "description": "Servers set apart for drills, each with isolated and problem: isolation is shown when an administrator approved the target (approvedBy, approvedAt), the Server carries the drill tag of the Recovery settings, is the source of no backup policy, Recovery's facts are fresh, no service Recovery protects runs on it, it has no recovery objectives and no plan names it. credentialsBy and credentialsAt record the administrator who confirmed the Server may receive the backup repositories' credentials; policyEnv lets drill restores run the policies' variables and check hooks. serverId and serverName only for a Server the caller may see; problems never name the Server. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.",
+        "description": "kinds lists the target kinds this edition serves and connections the Cloud connections administrators may choose. Servers set apart for drills, each with isolated and problem: isolation is shown when an administrator approved the target (approvedBy, approvedAt), the Server carries the drill tag of the Recovery settings, is the source of no backup policy, Recovery's facts are fresh, no service Recovery protects runs on it, it has no recovery objectives and no plan names it. credentialsBy and credentialsAt record the administrator who confirmed the Server may receive the backup repositories' credentials; policyEnv lets drill restores run the policies' variables and check hooks. serverId and serverName only for a Server the caller may see; problems never name the Server. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.",
         "operationId": "get_api_recovery_drill_targets",
         "parameters": [],
         "responses": {
@@ -485707,7 +486203,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "name (1 to 100 characters, unique) and serverId; an enabled target's Server must carry the drill tag and be the source of no backup policy. receivesCredentials confirms the Server may receive the backup repositories' credentials (asked again when the Server changes); policyEnv lets drill restores run the policies' variables and check hooks. Targets are never deleted: turn one off with enabled false. Administrators only; AI principals are refused. Audited as recovery.drill.target.save.",
+        "description": "kind: server (default; serverId set apart), cloud (cloudConnection, cloudType, cloudLocation and cloudImage: an ephemeral server Cloud creates for each drill as the person it runs as, through the connection's rails, the Change Calendar and Cloud's Approvals, and destroys after it; the connection must allow creating and destroying) or docker (serverId is the host, sandboxImage an image already on it: an internal network and a locked-down sandbox container made for each drill and removed after it); prepareMinutes (5 to 240, default 30) is how long a drill waits for them. reachCheck (default true) has each drill show before its first step that its Server opens no connection to production: the plan's Servers on productionPorts (up to 16; default 22, 80, 443, 3306, 5432, 6379, 27017) at the addresses their agents connect from, and productionEndpoints (up to 32 IP address:port); a drill that reaches one, or cannot show it, stops. A cloud target needs drillCostCap and monthlyCostCap (decimals above zero in the connection's currency, the month cap at least the drill cap): a drill whose estimate (the catalog's hourly price for every started hour it may prepare and run) passes either is refused, and one whose server's cost so far reaches either stops and its server is destroyed. name (1 to 100 characters, unique) and serverId; an enabled target's Server must carry the drill tag and be the source of no backup policy. receivesCredentials confirms the Server may receive the backup repositories' credentials (asked again when the Server changes); policyEnv lets drill restores run the policies' variables and check hooks. Targets are never deleted: turn one off with enabled false. Administrators only; AI principals are refused. Audited as recovery.drill.target.save.",
         "operationId": "post_api_recovery_drill_targets",
         "parameters": [
           {
@@ -487647,7 +488143,7 @@
     },
     "/api/recovery/plans/{id}/drills": {
       "post": {
-        "description": "Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.",
+        "description": "Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, verify steps probe a database in a restore test on the target or restore a Proxmox guest backup to a temporary guest in the cluster's drill storage (never started, then removed), notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.",
         "operationId": "post_api_recovery_plans_id_drills",
         "parameters": [
           {
@@ -489363,6 +489859,269 @@
           }
         ],
         "summary": "Withdraw a publish waiting for approval",
+        "tags": [
+          "recovery"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/recovery/production-credentials": {
+      "get": {
+        "description": "The credentials and backup repositories marked production-only (IDs), with the ones that can be chosen (options) and the version. A drill whose steps name such a credential, or that restores from a backup policy using such a repository (its credentials would go to the drill target), is refused, and one under way stops. Administrators only; AI principals are refused.",
+        "operationId": "get_api_recovery_production_credentials",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryProductionCredentials"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Production-only credentials",
+        "tags": [
+          "recovery"
+        ],
+        "x-access": "admin"
+      },
+      "put": {
+        "description": "Replaces both lists with known IDs (up to 500 each) and the version read; a changed version answers 409. Needs a recent sign-in. Administrators only; AI principals are refused. Audited.",
+        "operationId": "put_api_recovery_production_credentials",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryProductionCredentialsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryProductionCredentials"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Change the production-only credentials",
         "tags": [
           "recovery"
         ],
