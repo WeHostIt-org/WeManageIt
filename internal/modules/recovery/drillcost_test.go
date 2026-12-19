@@ -45,7 +45,8 @@ func TestDrillCostCaps(t *testing.T) {
 	if _, code, _ := d.kindTarget(in); code != 400 {
 		t.Fatalf("a month cap under the drill cap: %d", code)
 	}
-	// 0.01 an hour for up to 30 + 240 minutes: five started hours, 0.05.
+	// 0.01 an hour for up to 30 + 240 minutes, an hour of cleanup and 15
+	// minutes to destroy: six started hours, 0.06.
 	in.DrillCostCap, in.MonthlyCostCap = "0.04", "0.12"
 	target, code, msg := d.kindTarget(in)
 	if code != 200 {
@@ -54,12 +55,12 @@ func TestDrillCostCaps(t *testing.T) {
 	if _, code, msg := d.drill("admin", "admin", plan.ID, target); code != 400 || !strings.Contains(msg, "more than the target's cap of 0.04 EUR per drill") {
 		t.Fatalf("over the drill cap: %d %s", code, msg)
 	}
-	in.DrillCostCap, in.Version = "0.05", 1
+	in.DrillCostCap, in.Version = "0.06", 1
 	if _, code, msg := d.saveTarget(target, in); code != 200 {
 		t.Fatalf("save: %d %s", code, msg)
 	}
 	pv := d.drillPreview("admin", "admin", plan.ID, target)
-	if len(pv.Problems) != 0 || !strings.Contains(strings.Join(pv.Isolation, " "), "at most 0.05 EUR") {
+	if len(pv.Problems) != 0 || !strings.Contains(strings.Join(pv.Isolation, " "), "at most 0.06 EUR") {
 		t.Fatalf("preview: %+v", pv)
 	}
 	// An unknown price refuses the drill.
@@ -78,7 +79,7 @@ func TestDrillCostCaps(t *testing.T) {
 	fc.state = EphemeralState{State: "ready", ServerID: srvE, Monthly: 73_000_000, Currency: "EUR"}
 	d.tick()
 	got := d.run("admin", "admin", run.ID)
-	if got.State != runFailed || !strings.Contains(got.Outcome, "reaches the target's cap of 0.05 EUR per drill") || len(d.dex.works["restore"]) != 0 {
+	if got.State != runFailed || !strings.Contains(got.Outcome, "reaches the target's cap of 0.06 EUR per drill") || len(d.dex.works["restore"]) != 0 {
 		t.Fatalf("state %s: %q", got.State, got.Outcome)
 	}
 	d.tick()
@@ -86,14 +87,14 @@ func TestDrillCostCaps(t *testing.T) {
 	if got = d.run("admin", "admin", run.ID); got.DrillCost != "0.10" || got.DrillCurrency != "EUR" || fc.removes == 0 {
 		t.Fatalf("cost %q %q after %d removes", got.DrillCost, got.DrillCurrency, fc.removes)
 	}
-	// 0.10 spent of 0.12 this month: a drill estimated at 0.05 is refused.
+	// 0.10 spent of 0.12 this month: a drill estimated at 0.06 is refused.
 	fc.state = EphemeralState{State: "preparing"}
 	if _, code, msg := d.drill("admin", "admin", plan.ID, target); code != 400 || !strings.Contains(msg, "already cost 0.10 EUR of its 0.12 EUR this month") {
 		t.Fatalf("over the month cap: %d %s", code, msg)
 	}
 	list := d.targets()
 	for _, tg := range list {
-		if tg.ID == target && (tg.MonthCost != "0.10" || tg.Currency != "EUR" || tg.DrillCostCap != "0.05") {
+		if tg.ID == target && (tg.MonthCost != "0.10" || tg.Currency != "EUR" || tg.DrillCostCap != "0.06") {
 			t.Fatalf("target %+v", tg)
 		}
 	}

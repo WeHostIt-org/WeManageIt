@@ -485,7 +485,7 @@ func (m *Module) destroyServer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	o, code, msg := m.requestDestroy(ctx, u, sv, in.Confirm, func() bool { return m.StepUp == nil || m.StepUp(w, r) }, func(details map[string]any) platform.AuditEntry {
+	o, code, msg := m.requestDestroy(ctx, u, sv, in.Confirm, false, func() bool { return m.StepUp == nil || m.StepUp(w, r) }, func(details map[string]any) platform.AuditEntry {
 		return platform.Entry(r, "cloud.server.destroy", sv.ID, "success", details)
 	})
 	switch {
@@ -501,12 +501,19 @@ func (m *Module) destroyServer(w http.ResponseWriter, r *http.Request) {
 // the API or when a recovery drill's ephemeral target is removed
 // (RemoveDrillServer). Every check, the hourly cap, the Change Calendar and
 // the destroy Approval apply to both; code is as for requestCreate.
-func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server, confirm string, stepUp func() bool, audit func(details map[string]any) platform.AuditEntry) (Operation, int, string) {
+//
+// teardown is a recovery drill removing the server it made for itself
+// (RemoveDrillServer): it is exempt from the Change Calendar and the
+// hourly cap, and may be asked for while Cloud is paused (nothing is sent
+// until Cloud is resumed), so a drill never leaves a paid server behind.
+// The exemption is recorded in the audit entry; every other check and the
+// destroy Approval still apply.
+func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server, confirm string, teardown bool, stepUp func() bool, audit func(details map[string]any) platform.AuditEntry) (Operation, int, string) {
 	st, _, err := m.settings(ctx)
 	if err != nil {
 		return Operation{}, 500, "Could not read the Cloud settings"
 	}
-	if st.Paused {
+	if st.Paused && !teardown {
 		return Operation{}, 409, errPaused.Error()
 	}
 	c, err := m.connection(ctx, sv.ProviderID)
@@ -519,7 +526,7 @@ func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server,
 	if strings.TrimSpace(confirm) != sv.Name {
 		return Operation{}, 400, "Type the server's name, " + sv.Name + ", to confirm"
 	}
-	if m.recentDestroys(ctx, m.DB, c.ID) >= destroyCap {
+	if !teardown && m.recentDestroys(ctx, m.DB, c.ID) >= destroyCap {
 		return Operation{}, 429, fmt.Sprintf("At most %d servers are destroyed on a connection in an hour", destroyCap)
 	}
 	p, _, err := m.provider(ctx, c.ID)
@@ -539,8 +546,10 @@ func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server,
 	if sv.EnvironmentID != "" {
 		servers = append(servers, sv.EnvironmentID)
 	}
-	if err := m.gate(ctx, u, "cloud.server.destroy", "Destroy cloud server "+sv.Name+" on "+c.Name, servers, false); err != nil {
-		return Operation{}, 409, err.Error()
+	if !teardown {
+		if err := m.gate(ctx, u, "cloud.server.destroy", "Destroy cloud server "+sv.Name+" on "+c.Name, servers, false); err != nil {
+			return Operation{}, 409, err.Error()
+		}
 	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -550,14 +559,19 @@ func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server,
 	if err = m.lockProvider(ctx, tx, c.ID); err != nil {
 		return Operation{}, 500, "Could not ask for the destroy"
 	}
-	if m.recentDestroys(ctx, tx, c.ID) >= destroyCap {
+	if !teardown && m.recentDestroys(ctx, tx, c.ID) >= destroyCap {
 		return Operation{}, 429, fmt.Sprintf("At most %d servers are destroyed on a connection in an hour", destroyCap)
 	}
 	opID, state := platform.ID(), "queued"
 	if st.ApproveDestroy {
 		state = "approval"
 	}
-	req, _ := json.Marshal(map[string]string{"name": sv.Name, "externalId": sv.ExternalID})
+	fields := map[string]string{"name": sv.Name, "externalId": sv.ExternalID}
+	if teardown {
+		// Read when the destroy is sent: the exemption holds then too.
+		fields["teardown"] = "recovery-drill"
+	}
+	req, _ := json.Marshal(fields)
 	if _, err = tx.Exec(ctx, `INSERT INTO cloud_operations(id,provider_id,server_id,kind,state,request,requested_by,requested_by_id,created_at)
  VALUES($1::uuid,$2::uuid,$3::uuid,'destroy',$4,$5,$6,$7,$8)`, opID, c.ID, sv.ID, state, req, u.Username, u.ID, m.now().UTC()); err != nil {
 		if strings.Contains(err.Error(), "cloud_operations_one_open") {
@@ -571,8 +585,11 @@ func (m *Module) requestDestroy(ctx context.Context, u platform.User, sv Server,
 			return Operation{}, 409, err.Error()
 		}
 	}
-	if err = platform.WriteAudit(ctx, tx, audit(
-		map[string]any{"operation": opID, "connection": c.Name, "name": sv.Name, "externalId": sv.ExternalID, "approval": state == "approval"})); err != nil {
+	details := map[string]any{"operation": opID, "connection": c.Name, "name": sv.Name, "externalId": sv.ExternalID, "approval": state == "approval"}
+	if teardown {
+		details["exemption"] = "automatic: a recovery drill removing its own server is exempt from the Change Calendar and the hourly destroy cap"
+	}
+	if err = platform.WriteAudit(ctx, tx, audit(details)); err != nil {
 		return Operation{}, 500, "Could not ask for the destroy"
 	}
 	if err = live.Publish(ctx, tx, "/cloud"); err != nil || tx.Commit(ctx) != nil {
@@ -1057,7 +1074,7 @@ func (m *Module) runDestroy(ctx context.Context, id string) error {
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
-	if sent >= destroyCap {
+	if sent >= destroyCap && o.request["teardown"] == "" {
 		m.finish(ctx, o, "failed", "", fmt.Sprintf("At most %d servers are destroyed on a connection in an hour; nothing was destroyed", destroyCap), "")
 		return nil
 	}
@@ -1106,8 +1123,11 @@ func (m *Module) mayDestroy(ctx context.Context, o opRow, sv Server) string {
 	if sv.EnvironmentID != "" {
 		servers = append(servers, sv.EnvironmentID)
 	}
-	if err := m.gate(ctx, platform.User{ID: o.requestedByID, Username: o.requestedBy}, "cloud.server.destroy", "Destroy cloud server "+sv.Name+" on "+c.Name, servers, o.origin == "autoscale"); err != nil {
-		return "The change calendar refuses it now: " + clip(err.Error(), 200)
+	// A recovery drill tearing down its own server is exempt (requestDestroy).
+	if o.request["teardown"] == "" {
+		if err := m.gate(ctx, platform.User{ID: o.requestedByID, Username: o.requestedBy}, "cloud.server.destroy", "Destroy cloud server "+sv.Name+" on "+c.Name, servers, o.origin == "autoscale"); err != nil {
+			return "The change calendar refuses it now: " + clip(err.Error(), 200)
+		}
 	}
 	return ""
 }

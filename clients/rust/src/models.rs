@@ -75331,8 +75331,12 @@ pub struct RecoveryPlanVersionRefsValue {
 pub struct RecoveryProductionCredentials {
     #[serde(rename = "canManage")]
     pub can_manage: bool,
+    #[serde(rename = "cloudConnections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloud_connections: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "credentials", skip_serializing_if = "::std::option::Option::is_none")]
     pub credentials: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "integrations", skip_serializing_if = "::std::option::Option::is_none")]
+    pub integrations: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "options")]
     pub options: RecoveryProductionCredentialsOptions,
     #[serde(rename = "repositories", skip_serializing_if = "::std::option::Option::is_none")]
@@ -75345,8 +75349,12 @@ pub struct RecoveryProductionCredentials {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct RecoveryProductionCredentialsInput {
+    #[serde(rename = "cloudConnections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloud_connections: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "credentials", skip_serializing_if = "::std::option::Option::is_none")]
     pub credentials: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "integrations", skip_serializing_if = "::std::option::Option::is_none")]
+    pub integrations: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "repositories", skip_serializing_if = "::std::option::Option::is_none")]
     pub repositories: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
@@ -75356,15 +75364,41 @@ pub struct RecoveryProductionCredentialsInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct RecoveryProductionCredentialsOptions {
+    #[serde(rename = "cloudConnections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloud_connections: ::std::option::Option<::std::vec::Vec<RecoveryProductionCredentialsOptionsCloudConnectionsItem>>,
     #[serde(rename = "credentials", skip_serializing_if = "::std::option::Option::is_none")]
     pub credentials: ::std::option::Option<::std::vec::Vec<RecoveryProductionCredentialsOptionsCredentialsItem>>,
+    #[serde(rename = "integrations", skip_serializing_if = "::std::option::Option::is_none")]
+    pub integrations: ::std::option::Option<::std::vec::Vec<RecoveryProductionCredentialsOptionsIntegrationsItem>>,
     #[serde(rename = "repositories", skip_serializing_if = "::std::option::Option::is_none")]
     pub repositories: ::std::option::Option<::std::vec::Vec<RecoveryProductionCredentialsOptionsRepositoriesItem>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct RecoveryProductionCredentialsOptionsCloudConnectionsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct RecoveryProductionCredentialsOptionsCredentialsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryProductionCredentialsOptionsIntegrationsItem {
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "kind")]

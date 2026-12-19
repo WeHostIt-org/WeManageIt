@@ -190,8 +190,12 @@ A **Verify** step shows that a backup restores, without touching what the plan r
 - **Proxmox Backup Restore**: the guest's newest backup on any backup storage of the cluster, a Proxmox Backup Server
   datastore included, is restored to a temporary guest in the cluster's **Drill Storage** and drill guest ID range
   (Proxmox, Administration), its configuration and disks are checked, and it is removed, as **Verify** on the Backups
-  tab does. The guest is never started. Only an administrator may put this step in a plan and run it, the cluster needs
-  a drill storage, and one verification runs at a time per cluster. The guest need not exist any more: a lost guest's
+  tab does. The guest is never started; in the same change that marks it, it is kept from starting on boot and from
+  the network (a VM's network devices get their link down, a container's are removed), and if that fails the step
+  says so. The restore runs on the cluster the step names, which may be production, not on the drill target: the
+  **Start Drill** preview says so, and marking the integration production-only keeps drills off it. Only an
+  administrator may put this step in a plan and run it, the cluster needs a drill storage, and one verification runs at
+  a time per cluster. The guest need not exist any more: a lost guest's
   backup is what a recovery restores. A temporary guest that lost its mark is left in place and reported.
 - **SQLite Database**, **PostgreSQL Dump**, **MySQL or MariaDB Dump** and **PostgreSQL Data Directory**: a database
   integrity probe. The snapshot of the step's backup policy is chosen when the run starts, as for a restore step. Only
@@ -502,20 +506,32 @@ goes through the destroy checks, the hourly cap and the destroy Approval. The co
 destroying servers, and the person the drill runs as needs the **Create Cloud Servers** and **Destroy Cloud Servers**
 rights, so the drill can remove its server again. A new server shows it is set apart by how it was made: it ran nothing
 before, and no backup policy, plan or objective names it. While the drill runs, it must stay up as the Server it started
-on and must not become the source of a backup policy. If Cloud cannot destroy it (or its destroy waits for an
-Approval), cleanup reports it as a leftover after an hour; the destroy request stays.
+on and must not become the source of a backup policy. The drill records that it made a cloud server, on which
+connection, when it starts, so its removal and cost do not follow later changes to the target; a server Cloud created
+but the drill did not get to record (Core stopped between the two) is found by its name. The drill's own teardown is
+exempt from the Change Calendar and Cloud's hourly destroy cap, and may be asked for while Cloud is paused (it is sent
+when Cloud resumes); the exemption is audited, and the destroy Approval still applies. The server is destroyed once the
+steps' work is cleaned up, or when cleanup gives up on that work after an hour; while it is still there after the hour,
+the drill stays in cleanup, keeps asking Cloud to destroy it and counting its cost, and a critical
+`recovery_drill_failed` alert names the server and what it cost so far.
 
 A Docker sandbox is an internal network, which Docker gives no route out of the host, and one container attached to it
-alone, from the **Sandbox Image** that must already be on the host (a drill never pulls images). The container runs
-read-only, with no capabilities, no new privileges, no host paths and small memory and process limits; everything is
+alone, from the **Sandbox Image** that must already be on the host (a drill never pulls images; a plain image name,
+with no registry host). The container runs as an unprivileged user with the image's entrypoint cleared, read-only, with
+no capabilities, no new privileges, no host paths and small memory and process limits; a tenant's network or container
+is never taken for a drill's; everything is
 labelled with the drill and named `wmi-drill-` with the start of its run ID, and removal touches only what carries the
 drill's label. Before each step the host's agent shows the network is still internal and the sandbox runs on it alone.
-Restore tests still run through the host's agent into a temporary directory, as on a Server target. Docker targets
+Restore tests and probes still run through the host's agent into a temporary directory on the host itself, not in
+the sandbox, so the host must be set apart as a Server target is. Docker targets
 need the Containers module and an agent that knows drill sandboxes; older agents are refused.
 
 **Minutes to Prepare** (5 to 240, default 30) is how long a drill waits for its server or sandbox; a drill that waits
 longer stops, and what it asked for is removed. Starting a drill on, or saving a schedule for, a cloud or Docker target
-needs a recent sign-in, as it makes a server or container. One drill runs on a target at a time.
+needs a recent sign-in, as it makes a server or container. One drill runs on a target at a time, and a drill whose
+server or sandbox is still being removed counts. Saving a target in a way that weakens it (another kind, the network
+check off, an endpoint or port taken off, a higher cost cap) needs a recent sign-in; its endpoints and ports are shown to
+administrators only.
 
 > Unverified: ephemeral cloud servers and Docker sandboxes are built to Cloud's and Docker's documented interfaces and
 > tested against stand-ins; they have not been run against a live provider account or Docker engine.
@@ -523,11 +539,13 @@ needs a recent sign-in, as it makes a server or container. One drill runs on a t
 #### Cost caps
 
 A cloud target pays for each drill's ephemeral server, so it needs a **Cost Cap per Drill** and a **Cost Cap per
-Month** (calendar month, UTC), in the Cloud connection's currency; the month cap is at least the drill cap. Cost counts
+Month** (calendar month, UTC), in the Cloud connection's currency. Caps are per target: two targets on one connection
+each have their own; the month cap is at least the drill cap. Cost counts
 every started hour at the server's hourly price (its monthly price divided by 730, rounded up), as providers bill.
 
 - Before a drill starts, its estimate is the catalog price of the target's server type and location for every hour it may
-  prepare and run (the target's minutes to prepare plus the longest drill the Recovery settings allow). A drill is
+  prepare, run and clean up (the target's minutes to prepare, the longest drill the Recovery settings allow, the hour
+  cleanup may wait and 15 minutes to destroy the server). A drill is
   refused when the estimate passes the cap per drill, or what is left of the month's cap, or when the price is not known.
   The **Start Drill** preview shows the estimate and what drills on the target cost this month.
 - While it prepares and runs, the drill records what its server cost so far, at the price Cloud reports for the server
@@ -557,10 +575,17 @@ for a target; drills there record and preview that it was not checked.
 
 #### Production-only credentials
 
-**Production-Only Credentials** on **Recovery Drills** (administrators, with a recent sign-in) marks credentials and
-backup repositories that serve production only. A drill is refused, and one under way stops, when a step names a
-production-only credential, or restores from (or verifies) a backup policy that uses a production-only repository,
-whose credentials a drill would hand to the drill target. Changes are audited.
+**Production-Only Credentials** on **Recovery Drills** (administrators, with a recent sign-in) marks credentials,
+backup repositories, Proxmox integrations and Cloud connections that serve production only. A drill is refused, and one
+under way stops, when a step names a production-only credential, restores from (or verifies) a backup policy that uses a
+production-only repository, whose credentials a drill would hand to the drill target, verifies a Proxmox backup on a
+production-only integration, or its target makes servers on a production-only Cloud connection. As each restore step
+starts, the backup chosen for it is checked too: one in a production-only repository does not start, even when the
+policy has since moved to other repositories. Changes are audited.
+
+The list does not cover what a drill does not name: credentials a restored application reads from its own files,
+secrets inside the backup itself, or production systems reached by name rather than by a listed credential. Network
+isolation and the drill target's own checks are what keep those apart.
 
 > Unverified: the network check runs through the agent against stand-ins in tests; it has not been run on a live
 > network.
@@ -595,7 +620,8 @@ it stops the work of every attempt of each step (a retried step keeps the job of
 on the next pass that a stopped job ended, then removes what the restore tests left. Removal never follows links and
 stays on the file system of the test directory. The agent also removes restore test directories an earlier test left
 (only its own, only real directories it owns) when it starts and before each test. Anything it cannot remove within an
-hour is reported as a leftover on the drill and raises a `recovery_drill_failed` alert for the target.
+hour is reported as a leftover on the drill and raises a `recovery_drill_failed` alert for the target. A cloud server
+or Docker sandbox the drill made is removed then anyway (see [What drills run on](#what-drills-run-on)).
 
 ### Measured RTO and RPO
 

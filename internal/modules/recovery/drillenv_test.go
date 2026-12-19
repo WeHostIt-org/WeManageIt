@@ -23,6 +23,15 @@ type fakeCloud struct {
 	goneOn  int
 	// monthly is the catalog price, in micros of EUR; 0 is unknown.
 	monthly int64
+	found   string
+}
+
+// found is a server Cloud created that the drill did not record.
+func (f *fakeCloud) Find(_ context.Context, _, name string) (string, bool) {
+	if f.found != "" && name == f.found {
+		return "cloud-1", true
+	}
+	return "", false
 }
 
 func (f *fakeCloud) Price(context.Context, string, string, string) (int64, string, bool) {

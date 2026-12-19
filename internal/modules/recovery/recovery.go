@@ -146,7 +146,9 @@ type Module struct {
 	Reach              func(ctx context.Context, serverID string, endpoints []ReachEndpoint) (reachable []ReachEndpoint, checked int, err error)
 	PeerAddresses      func(ctx context.Context, serverIDs []string) map[string]string
 	PolicyRepositories func(ctx context.Context, policyID string) []string
-	ProductionOptions  func(ctx context.Context) (credentials, repositories []CatalogEntry)
+	ProductionOptions  func(ctx context.Context) ProductionOptionLists
+	// SnapshotRepository is the repository a backup snapshot is in.
+	SnapshotRepository func(ctx context.Context, snapshot string) string
 
 	// Cutover (RO5) reaches the DNS and route providers that plugins offer;
 	// nil where none is served, and cutover and maintenance steps cannot

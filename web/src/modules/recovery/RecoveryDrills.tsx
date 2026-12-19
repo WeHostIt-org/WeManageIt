@@ -31,6 +31,9 @@ import {
   type DrillTarget,
   type DrillTargetList,
   type ProductionCredentials,
+  type ProductionKind,
+  emptyProduction,
+  productionKinds,
   type TargetKind,
 } from "./drillModel";
 import { runStatus, runsLink, type RunSummary } from "./runModel";
@@ -778,8 +781,8 @@ function TargetDialog({
 // hand its secret to a drill target, is refused.
 function ProductionCredentialsPanel() {
   const [data, setData] = useState<ProductionCredentials | null>(null),
-    [credentials, setCredentials] = useState<string[]>([]),
-    [repositories, setRepositories] = useState<string[]>([]),
+    [chosen, setChosen] =
+      useState<Record<ProductionKind, string[]>>(emptyProduction()),
     [editing, setEditing] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -789,8 +792,12 @@ function ProductionCredentialsPanel() {
         "/recovery/production-credentials",
       );
       setData(d);
-      setCredentials(d.credentials);
-      setRepositories(d.repositories);
+      setChosen({
+        credentials: d.credentials ?? [],
+        repositories: d.repositories ?? [],
+        integrations: d.integrations ?? [],
+        cloudConnections: d.cloudConnections ?? [],
+      });
       setError("");
     } catch (e) {
       setError(message(e));
@@ -803,8 +810,7 @@ function ProductionCredentialsPanel() {
     setBusy(true);
     try {
       await api("/recovery/production-credentials", "PUT", {
-        credentials,
-        repositories,
+        ...chosen,
         version: data?.version ?? 0,
       });
       setEditing(false);
@@ -817,20 +823,21 @@ function ProductionCredentialsPanel() {
   const names = (ids: string[], list: { id: string; name: string }[]) =>
     ids.map((id) => list.find((x) => x.id === id)?.name ?? id).join(", ") ||
     "None";
-  const toggle = (list: string[], id: string, on: boolean) =>
-    on ? [...list, id] : list.filter((x) => x !== id);
+  const toggle = (kind: ProductionKind, id: string, on: boolean) =>
+    setChosen((c) => ({
+      ...c,
+      [kind]: on ? [...c[kind], id] : c[kind].filter((x) => x !== id),
+    }));
   return (
     <Panel title="Production-Only Credentials" meta="Refused in drills">
       <ErrorBox error={error} />
       {data && !editing && (
         <>
-          <p className="recovery-wrap">
-            Credentials: {names(data.credentials, data.options.credentials)}
-          </p>
-          <p className="recovery-wrap">
-            Backup repositories:{" "}
-            {names(data.repositories, data.options.repositories)}
-          </p>
+          {productionKinds.map((k) => (
+            <p key={k.kind} className="recovery-wrap">
+              {k.label}: {names(chosen[k.kind], data.options[k.kind] ?? [])}
+            </p>
+          ))}
           {data.canManage && (
             <div className="toolbar">
               <button type="button" onClick={() => setEditing(true)}>
@@ -847,48 +854,31 @@ function ProductionCredentialsPanel() {
             void save();
           }}
         >
-          <fieldset className="recovery-fieldset">
-            <legend>Credentials</legend>
-            {data.options.credentials.length === 0 && (
-              <p className="muted">No credentials.</p>
-            )}
-            {data.options.credentials.map((c) => (
-              <label key={c.id} className="check">
-                <input
-                  type="checkbox"
-                  checked={credentials.includes(c.id)}
-                  onChange={(e) =>
-                    setCredentials(toggle(credentials, c.id, e.target.checked))
-                  }
-                />{" "}
-                {c.name}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="recovery-fieldset">
-            <legend>Backup Repositories</legend>
-            {data.options.repositories.length === 0 && (
-              <p className="muted">No backup repositories.</p>
-            )}
-            {data.options.repositories.map((c) => (
-              <label key={c.id} className="check">
-                <input
-                  type="checkbox"
-                  checked={repositories.includes(c.id)}
-                  onChange={(e) =>
-                    setRepositories(
-                      toggle(repositories, c.id, e.target.checked),
-                    )
-                  }
-                />{" "}
-                {c.name}
-              </label>
-            ))}
-          </fieldset>
+          {productionKinds.map((k) => (
+            <fieldset key={k.kind} className="recovery-fieldset">
+              <legend>{k.title}</legend>
+              {(data.options[k.kind] ?? []).length === 0 && (
+                <p className="muted">None to choose.</p>
+              )}
+              {(data.options[k.kind] ?? []).map((c) => (
+                <label key={c.id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={chosen[k.kind].includes(c.id)}
+                    onChange={(e) => toggle(k.kind, c.id, e.target.checked)}
+                  />{" "}
+                  {c.name}
+                </label>
+              ))}
+            </fieldset>
+          ))}
           <p className="help-text">
-            A drill whose steps name a production-only credential, or that
-            restores from a backup policy using a production-only repository
-            (its credentials would go to the drill target), is refused.
+            A drill is refused when its steps name a production-only credential,
+            restore from a backup policy or backup in a production-only
+            repository (its credentials would go to the drill target), verify a
+            Proxmox backup on a production-only integration, or its target makes
+            servers on a production-only Cloud connection. Saving needs a recent
+            sign-in.
           </p>
           <div className="form-actions">
             <button type="button" onClick={() => setEditing(false)}>
@@ -903,7 +893,6 @@ function ProductionCredentialsPanel() {
     </Panel>
   );
 }
-
 // localInput writes a time for a datetime-local field.
 function localInput(iso: string) {
   const d = new Date(iso);

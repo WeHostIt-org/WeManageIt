@@ -91,7 +91,7 @@ func (s recoveryRunSources) wireDrills(m *recovery.Module) {
 			return ids
 		}
 	}
-	m.ProductionOptions = func(ctx context.Context) ([]recovery.CatalogEntry, []recovery.CatalogEntry) {
+	m.ProductionOptions = func(ctx context.Context) recovery.ProductionOptionLists {
 		list := func(sql string, args ...any) []recovery.CatalogEntry {
 			out := []recovery.CatalogEntry{}
 			rows, err := s.db.Query(ctx, sql, args...)
@@ -107,14 +107,27 @@ func (s recoveryRunSources) wireDrills(m *recovery.Module) {
 			}
 			return out
 		}
-		creds, repos := []recovery.CatalogEntry{}, []recovery.CatalogEntry{}
+		var o recovery.ProductionOptionLists
 		if s.has("connresources") {
-			creds = list(`SELECT id::text,name FROM connection_resources WHERE tenant_id=$1 ORDER BY lower(name) LIMIT 1000`, int64(tenant.Of(ctx)))
+			o.Credentials = list(`SELECT id::text,name FROM connection_resources WHERE tenant_id=$1 ORDER BY lower(name) LIMIT 1000`, int64(tenant.Of(ctx)))
 		}
 		if s.has("backuppolicies") {
-			repos = list(`SELECT id::text,name FROM backup_repositories ORDER BY lower(name) LIMIT 1000`)
+			o.Repositories = list(`SELECT id::text,name FROM backup_repositories ORDER BY lower(name) LIMIT 1000`)
 		}
-		return creds, repos
+		if s.has("proxmox") {
+			o.Integrations = list(`SELECT id::text,name FROM proxmox_integrations ORDER BY lower(name) LIMIT 1000`)
+		}
+		if s.has("cloud") {
+			o.CloudConnections = list(`SELECT id::text,name FROM cloud_providers ORDER BY lower(name) LIMIT 1000`)
+		}
+		return o
+	}
+	if s.has("backuppolicies") {
+		m.SnapshotRepository = func(ctx context.Context, id string) string {
+			var repo string
+			_ = s.db.QueryRow(ctx, `SELECT COALESCE(repository_id::text,'') FROM backup_snapshots WHERE id::text=$1`, id).Scan(&repo)
+			return repo
+		}
 	}
 	if s.agents != nil && s.has("containers") {
 		m.Sandbox = func(ctx context.Context, server, op, run, image string) (recovery.SandboxState, error) {
@@ -148,6 +161,10 @@ func (e ephemeralServers) Remove(ctx context.Context, u platform.User, id, runID
 
 func (e ephemeralServers) Connection(ctx context.Context, id string) (string, string, bool) {
 	return e.c.DrillConnection(ctx, id)
+}
+
+func (e ephemeralServers) Find(ctx context.Context, connection, name string) (string, bool) {
+	return e.c.FindDrillServer(ctx, connection, name)
 }
 
 func (e ephemeralServers) Price(ctx context.Context, connection, typ, location string) (int64, string, bool) {

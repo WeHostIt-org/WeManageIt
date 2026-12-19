@@ -87,13 +87,48 @@ export function targetWhere(t: DrillTarget): string {
 export type ProductionCredentials = {
   credentials: string[];
   repositories: string[];
-  options: {
-    credentials: { id: string; name: string }[];
-    repositories: { id: string; name: string }[];
-  };
+  integrations?: string[];
+  cloudConnections?: string[];
+  options: Partial<Record<ProductionKind, { id: string; name: string }[]>>;
   canManage: boolean;
   version: number;
 };
+
+// ProductionKind is what can be marked production-only.
+export type ProductionKind =
+  "credentials" | "repositories" | "integrations" | "cloudConnections";
+
+export const productionKinds: {
+  kind: ProductionKind;
+  title: string;
+  label: string;
+}[] = [
+  { kind: "credentials", title: "Credentials", label: "Credentials" },
+  {
+    kind: "repositories",
+    title: "Backup Repositories",
+    label: "Backup repositories",
+  },
+  {
+    kind: "integrations",
+    title: "Proxmox Integrations",
+    label: "Proxmox integrations",
+  },
+  {
+    kind: "cloudConnections",
+    title: "Cloud Connections",
+    label: "Cloud connections",
+  },
+];
+
+export function emptyProduction(): Record<ProductionKind, string[]> {
+  return {
+    credentials: [],
+    repositories: [],
+    integrations: [],
+    cloudConnections: [],
+  };
+}
 
 // endpointLines reads production endpoints, one address:port per line.
 export function endpointLines(text: string): string[] {

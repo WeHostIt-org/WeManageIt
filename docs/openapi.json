@@ -149665,7 +149665,33 @@
           "canManage": {
             "type": "boolean"
           },
+          "cloudConnections": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "credentials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "integrations": {
             "anyOf": [
               {
                 "items": {
@@ -149681,7 +149707,57 @@
           "options": {
             "additionalProperties": false,
             "properties": {
+              "cloudConnections": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "credentials": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "integrations": {
                 "anyOf": [
                   {
                     "items": {
@@ -149756,7 +149832,33 @@
       "RecoveryProductionCredentialsInput": {
         "additionalProperties": false,
         "properties": {
+          "cloudConnections": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "credentials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "integrations": {
             "anyOf": [
               {
                 "items": {
@@ -222347,7 +222449,7 @@
     },
     "/api/approvals/{id}/reject": {
       "post": {
-        "description": "The waiting call or step fails with the message; a workflow can catch it.",
+        "description": "The waiting call or step fails with the message; a workflow can catch it. Needs a person signed in to the web app or the desktop client, as approving does: API keys, run tokens, plugins, calls Core makes in process and AI clients answer 403, except an open workflow or Flow approval that its resume link answers anyway. No recent sign-in is needed to reject. 403 when you may not respond; 409 when already answered or expired.",
         "operationId": "post_api_approvals_id_reject",
         "parameters": [
           {

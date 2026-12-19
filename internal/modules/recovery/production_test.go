@@ -83,8 +83,9 @@ func TestDrillNetworkIsolation(t *testing.T) {
 // credentials, is refused.
 func TestProductionOnlyCredentials(t *testing.T) {
 	d := newDrillFixture(t)
-	d.m.ProductionOptions = func(context.Context) ([]CatalogEntry, []CatalogEntry) {
-		return []CatalogEntry{{ID: "cred-1", Name: "Production database"}}, []CatalogEntry{{ID: "repo-1", Name: "Production backups"}}
+	d.m.ProductionOptions = func(context.Context) ProductionOptionLists {
+		return ProductionOptionLists{Credentials: []CatalogEntry{{ID: "cred-1", Name: "Production database"}}, Repositories: []CatalogEntry{{ID: "repo-1", Name: "Production backups"}},
+			Integrations: []CatalogEntry{{ID: "pve-1", Name: "Production cluster"}}, CloudConnections: []CatalogEntry{{ID: "conn-1", Name: "Example Cloud"}}}
 	}
 	d.m.PolicyRepositories = func(context.Context, string) []string { return []string{"repo-1"} }
 	plan := d.publish("Shop", drillPlan())
@@ -97,10 +98,10 @@ func TestProductionOnlyCredentials(t *testing.T) {
 	if w := d.as("op", "operator", "PUT", "/api/recovery/production-credentials", ProductionCredentialsInput{}, tenant.Platform); w.Code != 403 {
 		t.Fatalf("an operator: %d", w.Code)
 	}
-	if w := d.as("admin", "admin", "PUT", "/api/recovery/production-credentials", ProductionCredentialsInput{Repositories: []string{"repo-9"}}, tenant.Platform); w.Code != 400 {
+	if w := d.as("admin", "admin", "PUT", "/api/recovery/production-credentials", ProductionCredentialsInput{ProductionLists: ProductionLists{Repositories: []string{"repo-9"}}}, tenant.Platform); w.Code != 400 {
 		t.Fatalf("an unknown repository: %d", w.Code)
 	}
-	if w := d.as("admin", "admin", "PUT", "/api/recovery/production-credentials", ProductionCredentialsInput{Credentials: []string{"cred-1"}, Repositories: []string{"repo-1"}}, tenant.Platform); w.Code != 200 {
+	if w := d.as("admin", "admin", "PUT", "/api/recovery/production-credentials", ProductionCredentialsInput{ProductionLists: ProductionLists{Credentials: []string{"cred-1"}, Repositories: []string{"repo-1"}}}, tenant.Platform); w.Code != 200 {
 		t.Fatalf("save: %d %s", w.Code, w.Body.String())
 	}
 	got := decode[ProductionCredentials](t, d.as("admin", "admin", "GET", "/api/recovery/production-credentials", nil, tenant.Platform))
@@ -118,7 +119,7 @@ func TestProductionOnlyCredentials(t *testing.T) {
 	// A step naming a production-only credential.
 	def := drillPlan()
 	def.Stages[0].Steps[0].Credential = "cred-1"
-	if probs := d.m.productionProblems(d.ctx, int64(tenant.Platform), def); len(probs) != 2 || !strings.Contains(probs[0], "credential is production-only") {
+	if probs := d.m.productionProblems(d.ctx, int64(tenant.Platform), def, drillTargetRow{}); len(probs) != 2 || !strings.Contains(probs[0], "credential is production-only") {
 		t.Fatalf("problems: %v", probs)
 	}
 }

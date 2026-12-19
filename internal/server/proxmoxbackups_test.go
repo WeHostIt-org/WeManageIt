@@ -25,6 +25,8 @@ func TestProxmoxBackups(t *testing.T) {
 	actions := []string{}
 	created := map[string]bool{}
 	descriptions := map[string]string{}
+	// puts are the temporary guests' configuration changes.
+	puts := map[string]map[string]string{}
 	// taken makes the next restore POST fail as if the ID were taken
 	// meanwhile; foreign makes the restored guest lose its mark.
 	taken, foreign := false, false
@@ -65,6 +67,7 @@ func TestProxmoxBackups(t *testing.T) {
 			}
 			if r.Method == "PUT" {
 				descriptions[id] = r.PostForm.Get("description")
+				puts[id] = map[string]string{"onboot": r.PostForm.Get("onboot"), "net0": r.PostForm.Get("net0")}
 				data(w, nil)
 				return true
 			}
@@ -126,6 +129,14 @@ func TestProxmoxBackups(t *testing.T) {
 		if state != "succeeded" || !strings.Contains(output, want) {
 			t.Fatalf("verify %s lacks %q:\n%s", state, want, output)
 		}
+	}
+	// The temporary guest is set apart in the same change as its mark: no
+	// start on boot, its network link down (security review, stage 8).
+	mu.Lock()
+	got := puts["990000"]
+	mu.Unlock()
+	if got["onboot"] != "0" || got["net0"] != "virtio=AA:BB,bridge=vmbr0,link_down=1" {
+		t.Fatalf("temporary guest not set apart: %v", got)
 	}
 	// Regression: a restore Proxmox refused (the ID was taken meanwhile)
 	// removes nothing, and a restored guest that lost its mark is left in

@@ -54,8 +54,10 @@ type DrillSandboxResult struct {
 
 var drillRun = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// DrillImage is an image reference a sandbox may use.
-var DrillImage = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]{0,199}(:[A-Za-z0-9._-]{1,128})?(@sha256:[a-f0-9]{64})?$`)
+// DrillImage is an image reference a sandbox may use: Docker's own
+// grammar for names on the host (no registry host or port), so no `..`,
+// `//` or a leading separator gets through.
+var DrillImage = regexp.MustCompile(`^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*){0,4}(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(?:@sha256:[a-f0-9]{64})?$`)
 
 // DrillSandboxName is the network's and the container's name for a run,
 // or "" for a run ID that is not one.

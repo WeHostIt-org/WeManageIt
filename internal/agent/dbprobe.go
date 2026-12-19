@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path"
@@ -71,7 +72,7 @@ func probeDatabase(ctx context.Context, p agentprotocol.BackupProbe, root string
 		if !info.Mode().IsRegular() {
 			return "", errors.New("Not a dump file")
 		}
-		return probeTrailer(file, "-- Dump completed", "The dump ends with its completion line, so it was written to the end")
+		return probeTrailer(ctx, file, "-- Dump completed", "The dump ends with its completion line, so it was written to the end")
 	default:
 		if !info.IsDir() {
 			return "", errors.New("Not a PostgreSQL data directory")
@@ -130,20 +131,38 @@ func probeSQLite(ctx context.Context, file string, size int64) (string, error) {
 		return "", fmt.Errorf("The file is %d bytes, not a whole number of %d-byte pages: it was cut short", size, pageSize)
 	}
 	pages, counter, validFor := int64(binary.BigEndian.Uint32(head[28:32])), binary.BigEndian.Uint32(head[24:28]), binary.BigEndian.Uint32(head[92:96])
-	_, walErr := os.Lstat(file + "-wal")
-	hasWAL := walErr == nil
+	// A write-ahead log or shared-memory file beside it must be a plain
+	// file: sqlite3 would follow a link to anywhere.
+	hasWAL := false
+	for _, side := range []string{"-wal", "-shm"} {
+		li, err := os.Lstat(file + side)
+		if err != nil {
+			continue
+		}
+		if !li.Mode().IsRegular() {
+			return "", fmt.Errorf("The database's %s file is not a plain file (a link or device), so it was not opened", side)
+		}
+		if side == "-wal" {
+			hasWAL = true
+		}
+	}
 	if pages > 0 && counter == validFor && !hasWAL && pages != size/pageSize {
 		return "", fmt.Errorf("The header counts %d pages but the file holds %d: it was cut short or changed while it was copied", pages, size/pageSize)
 	}
 	note := fmt.Sprintf("Header, page size (%d) and size (%d pages) are consistent.", pageSize, size/pageSize)
 	if hasWAL {
-		note += " A write-ahead log came back with it."
+		note += " A write-ahead log came back with it; the page check reads the database file alone."
 	}
 	tool, err := exec.LookPath("sqlite3")
 	if err != nil {
 		return note + " sqlite3 is not installed on this Server, so the pages themselves were not checked.", nil
 	}
-	answer, err := probeTool(ctx, tool, "-readonly", file, "PRAGMA integrity_check;")
+	// Read-only and immutable (sqlite3 writes nothing, not even a log),
+	// and -safe (no extensions, no ATTACH, no shell commands).
+	answer, err := probeTool(ctx, tool, "-readonly", "-safe", "file:"+(&url.URL{Path: file}).EscapedPath()+"?mode=ro&immutable=1", "PRAGMA integrity_check;")
+	if strings.Contains(answer, "-safe") && strings.Contains(strings.ToLower(answer), "unknown option") {
+		return note + " sqlite3 on this Server is too old for its safe mode, so the pages themselves were not checked.", nil
+	}
 	first, _, _ := strings.Cut(strings.TrimSpace(answer), "\n")
 	if err != nil || strings.TrimSpace(first) != "ok" {
 		return note, fmt.Errorf("sqlite3 integrity_check: %s", firstNonEmptyLine(answer, err))
@@ -175,7 +194,7 @@ func probePostgresDump(ctx context.Context, file string, info os.FileInfo) (stri
 		if info.IsDir() {
 			return "", errors.New("toc.dat is not a pg_dump table of contents")
 		}
-		return probeTrailer(file, "-- PostgreSQL database dump complete", "The plain dump ends with its completion line, so it was written to the end")
+		return probeTrailer(ctx, file, "-- PostgreSQL database dump complete", "The plain dump ends with its completion line, so it was written to the end")
 	}
 	note := "The archive has pg_dump's header."
 	tool, err := exec.LookPath("pg_restore")
@@ -230,9 +249,13 @@ func probePostgresData(ctx context.Context, dir string) (string, error) {
 	return note, errors.New("pg_controldata did not give the cluster's state")
 }
 
+// maxProbeBytes caps what a dump probe reads, after decompression: a gzip
+// stream that expands without end is refused rather than read.
+var maxProbeBytes int64 = 256 << 30
+
 // probeTrailer reads the end of a plain or gzip dump for the line a
-// complete dump ends with.
-func probeTrailer(file, want, passed string) (string, error) {
+// complete dump ends with. It stops when ctx ends.
+func probeTrailer(ctx context.Context, file, want, passed string) (string, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return "", err
@@ -250,8 +273,12 @@ func probeTrailer(file, want, passed string) (string, error) {
 		r, compressed = gz, true
 	}
 	end := &tail{}
-	if _, err := io.Copy(end, r); err != nil {
+	n, err := io.Copy(end, io.LimitReader(ctxReader{ctx, r}, maxProbeBytes+1))
+	if err != nil {
 		return "", fmt.Errorf("The dump could not be read to its end: %v", err)
+	}
+	if n > maxProbeBytes {
+		return "", fmt.Errorf("The dump expands past %d bytes, so it was not read to its end", maxProbeBytes)
 	}
 	if !strings.Contains(end.String(), want) {
 		return "", errors.New("The dump does not end with \"" + want + "\": it was cut short or did not finish")
@@ -292,4 +319,17 @@ func firstNonEmptyLine(s string, err error) string {
 		return err.Error()
 	}
 	return "no answer"
+}
+
+// ctxReader stops reading when its context ends.
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }

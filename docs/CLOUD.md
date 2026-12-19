@@ -98,7 +98,10 @@ drill, as the person the drill runs as, and destroys it when the drill ends. Eac
 Server** and **Destroy Server**: the rails, the kill switch, the change calendar and Approvals all apply, and the audit
 trail names the drill. The person needs both the Create and the Destroy Cloud Servers rights. A drill's server that was
 not created yet when the drill ended is cancelled instead of destroyed. Such targets also carry their own
-[cost caps](RECOVERY.md#cost-caps) per drill and per month, checked against this connection's catalog prices.
+[cost caps](RECOVERY.md#cost-caps) per drill and per month, checked against this connection's catalog prices. A drill
+removing the server it made for itself is exempt from the Change Calendar and the hourly destroy cap, and may be asked
+for while Cloud is paused (nothing is sent until Cloud resumes); the audit entry records the exemption, and the destroy
+Approval still applies. Any other server keeps every check.
 
 ## Resizing, stopping and starting a server
 

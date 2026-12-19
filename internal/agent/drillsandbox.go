@@ -55,7 +55,7 @@ func ours(labels map[string]string, name, run string) bool {
 }
 
 func (c *Client) drillSandboxCreate(ctx context.Context, in agentprotocol.DrillSandboxRequest, name string) error {
-	if !agentprotocol.DrillImage.MatchString(in.Image) {
+	if len(in.Image) > 300 || !agentprotocol.DrillImage.MatchString(in.Image) {
 		return errors.New("Invalid sandbox image")
 	}
 	// The image must already be on the host: a drill never pulls.
@@ -86,9 +86,13 @@ func (c *Client) drillSandboxCreate(ctx context.Context, in agentprotocol.DrillS
 	switch err := c.dockerJSON(ctx, "GET", "/containers/"+name+"/json", nil, &ctr); {
 	case notFound(err):
 		body := map[string]any{
-			"Image":  in.Image,
-			"Cmd":    []string{"sleep", "infinity"},
-			"Labels": labels,
+			"Image": in.Image,
+			// The image's own entrypoint does not run, and nothing runs as
+			// root.
+			"Entrypoint": []string{},
+			"Cmd":        []string{"sleep", "infinity"},
+			"User":       "65534:65534",
+			"Labels":     labels,
 			"HostConfig": map[string]any{
 				"NetworkMode":    name,
 				"ReadonlyRootfs": true,

@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"wemanageit/internal/platform"
 )
@@ -90,6 +91,16 @@ func (m *Module) DrillServerState(ctx context.Context, id string) (DrillServer, 
 	return d, true
 }
 
+// drillServerName is the name Recovery gives a run's ephemeral server
+// (recovery.ephemeralName).
+func drillServerName(runID string) string {
+	id := strings.ReplaceAll(runID, "-", "")
+	if len(id) < 12 {
+		return ""
+	}
+	return "wmi-drill-" + id[:12]
+}
+
 func cut(s string) (string, string, bool) {
 	for i := 0; i < len(s); i++ {
 		if s[i] == ' ' {
@@ -100,8 +111,9 @@ func cut(s string) (string, string, bool) {
 }
 
 // RemoveDrillServer asks to destroy an ephemeral drill server, as the
-// person the drill ran as, with every check of a destroy (WeManageIt made
-// it, the hourly cap, the Change Calendar, the destroy Approval). A server
+// person the drill ran as. WeManageIt must have made it and the destroy
+// Approval applies; the drill's own server is exempt from the hourly cap,
+// the Change Calendar and a pause (requestDestroy's teardown). A server
 // that never came up is cancelled instead. It answers whether the server is
 // gone or its removal is under way.
 func (m *Module) RemoveDrillServer(ctx context.Context, u platform.User, id, runID string) (bool, error) {
@@ -141,7 +153,10 @@ func (m *Module) RemoveDrillServer(ctx context.Context, u platform.User, id, run
 	if waiting {
 		return false, nil
 	}
-	_, code, msg := m.requestDestroy(ctx, u, sv, sv.Name, func() bool { return true }, func(details map[string]any) platform.AuditEntry {
+	// The drill's own server (named for its run) is torn down with the
+	// automatic exemption; any other server keeps every check.
+	teardown := runID != "" && sv.Name == drillServerName(runID)
+	_, code, msg := m.requestDestroy(ctx, u, sv, sv.Name, teardown, func() bool { return true }, func(details map[string]any) platform.AuditEntry {
 		details["recoveryDrill"] = runID
 		return platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "cloud.server.destroy", Resource: sv.ID, Outcome: "success", Category: "change", Details: details}
 	})
@@ -190,4 +205,13 @@ func (m *Module) DrillPrice(ctx context.Context, connection, typ, location strin
 	}
 	monthly, _, _, known := m.priceOf(ctx, m.DB, c.ID, typ, location)
 	return monthly, c.Currency, known
+}
+
+// FindDrillServer finds the server Cloud created for a recovery drill by
+// its name, on the connection, when Recovery did not get to record its ID
+// (Core stopped between the create and the record).
+func (m *Module) FindDrillServer(ctx context.Context, connection, name string) (string, bool) {
+	var id string
+	err := m.DB.QueryRow(ctx, `SELECT id::text FROM cloud_servers WHERE provider_id::text=$1 AND name=$2 AND origin='created' ORDER BY created_at DESC LIMIT 1`, connection, name).Scan(&id)
+	return id, err == nil
 }

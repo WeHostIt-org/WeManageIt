@@ -13,6 +13,9 @@ import (
 // cost would pass the target's cap per drill or what is left of its cap
 // for the month, and stops when its cost so far reaches either.
 
+// destroyMinutes is what the estimate allows for destroying the server.
+const destroyMinutes = 15
+
 // hoursPerMonth turns a monthly price into an hourly one, as providers do.
 const hoursPerMonth = 730
 
@@ -85,7 +88,9 @@ func (m *Module) costEstimate(ctx context.Context, t int64, tg drillTargetRow) (
 	if !ok || monthly <= 0 {
 		return 0, "", "The price of a " + tg.CloudType + " server in " + tg.CloudLocation + " is not known, so a drill's cost cannot be kept under the target's cap; let Cloud read the connection's catalog first"
 	}
-	minutes := tg.PrepareMinutes
+	// Prepare, run, then clean up (up to the hour cleanup waits) and
+	// destroy the server.
+	minutes := tg.PrepareMinutes + int(cleanupGiveUp/time.Minute) + destroyMinutes
 	if s, err := m.settings(ctx, m.DB, t); err == nil {
 		minutes += s.MaxDrillMinutes
 	}
@@ -118,7 +123,7 @@ func (m *Module) costStartProblems(ctx context.Context, t int64, tg drillTargetR
 // hour since the drill started at its hourly price, and answers why the
 // drill must stop when it reached a cap.
 func (m *Module) accrue(ctx context.Context, t int64, run *runRow, tg drillTargetRow) string {
-	if tg.Kind != TargetCloud || run.StartedAt == nil || m.Ephemeral == nil {
+	if run.envKind(tg) != TargetCloud || run.StartedAt == nil || m.Ephemeral == nil {
 		return ""
 	}
 	var monthly int64
@@ -132,7 +137,7 @@ func (m *Module) accrue(ctx context.Context, t int64, run *runRow, tg drillTarge
 		// Before Cloud knows the server's price, the catalog's stands in;
 		// unknown counts the whole cap, which stops the drill.
 		var ok bool
-		if monthly, cur, ok = m.Ephemeral.Price(ctx, tg.CloudConnection, tg.CloudType, tg.CloudLocation); !ok || monthly <= 0 {
+		if monthly, cur, ok = m.Ephemeral.Price(ctx, run.envConnection(tg), tg.CloudType, tg.CloudLocation); !ok || monthly <= 0 {
 			return "the price of its ephemeral server is not known, so its cost cannot be kept under the cap"
 		}
 	}

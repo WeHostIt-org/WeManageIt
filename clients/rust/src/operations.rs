@@ -14450,7 +14450,7 @@ impl Client {
 
     /// Reject.
     ///
-    /// The waiting call or step fails with the message; a workflow can catch it.
+    /// The waiting call or step fails with the message; a workflow can catch it. Needs a person signed in to the web app or the desktop client, as approving does: API keys, run tokens, plugins, calls Core makes in process and AI clients answer 403, except an open workflow or Flow approval that its resume link answers anyway. No recent sign-in is needed to reject. 403 when you may not respond; 409 when already answered or expired.
     ///
     /// `POST /api/approvals/{id}/reject` · requires any role.
     ///

@@ -102,3 +102,39 @@ func TestDatabaseProbes(t *testing.T) {
 		}
 	}
 }
+
+// TestDatabaseProbeLimits: a dump probe stops when its context ends and
+// refuses a stream that expands past its cap; an SQLite file whose -wal
+// beside it is a link is not opened.
+func TestDatabaseProbeLimits(t *testing.T) {
+	dir := t.TempDir()
+	dump := filepath.Join(dir, "my.sql.gz")
+	if err := os.WriteFile(dump, gz(strings.Repeat("INSERT INTO t VALUES (1);\n", 4000)+"-- Dump completed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := probeTrailer(ctx, dump, "-- Dump completed", "ok"); err == nil {
+		t.Fatal("read on after its context ended")
+	}
+	old := maxProbeBytes
+	maxProbeBytes = 1000
+	_, err := probeTrailer(context.Background(), dump, "-- Dump completed", "ok")
+	maxProbeBytes = old
+	if err == nil || !strings.Contains(err.Error(), "expands past") {
+		t.Fatalf("no cap: %v", err)
+	}
+	if _, err := probeTrailer(context.Background(), dump, "-- Dump completed", "ok"); err != nil {
+		t.Fatalf("under the cap: %v", err)
+	}
+	db := filepath.Join(dir, "app.db")
+	if err := os.WriteFile(db, sqliteFile(3, 3), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "elsewhere"), db+"-wal"); err != nil {
+		t.Skip("symbolic links are not available here:", err)
+	}
+	if _, err := probeSQLite(context.Background(), db, 3*4096); err == nil || !strings.Contains(err.Error(), "not a plain file") {
+		t.Fatalf("followed a linked -wal: %v", err)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -103,6 +104,19 @@ func TestDrillSandbox(t *testing.T) {
 	}
 	// The container is locked down: read-only, no capabilities, no host
 	// paths, on the internal network alone.
+	if b := f.bodies[res.Name]; b["User"] != "65534:65534" || fmt.Sprint(b["Entrypoint"]) != "[]" {
+		t.Fatalf("runs as %v with entrypoint %v", b["User"], b["Entrypoint"])
+	}
+	for _, bad := range []string{"../etc", "alpine/../x", "a//b", "-alpine", "alpine..x:1", "registry.example.com:5000/alpine"} {
+		if agentprotocol.DrillImage.MatchString(bad) {
+			t.Errorf("image %q accepted", bad)
+		}
+	}
+	for _, good := range []string{"alpine:3.20", "library/alpine", "example/drill-sandbox:v1.2", "alpine@sha256:" + strings.Repeat("a", 64)} {
+		if !agentprotocol.DrillImage.MatchString(good) {
+			t.Errorf("image %q refused", good)
+		}
+	}
 	host := f.bodies[res.Name]["HostConfig"].(map[string]any)
 	if host["ReadonlyRootfs"] != true || host["NetworkMode"] != res.Name || host["Binds"] != nil || host["Privileged"] != nil {
 		t.Fatalf("host config: %+v", host)

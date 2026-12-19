@@ -14,6 +14,9 @@ func TestRequireRecentSignIn(t *testing.T) {
 		}
 		return ParamSpec{}, false
 	}
+	if !forcedStepUp["core.ssh"] || !forcedStepUp["core.sftp"] {
+		t.Error("SSH and SFTP must be forced")
+	}
 	for typ := range forcedStepUp {
 		p, ok := param(typ)
 		if !ok || !p.Locked || p.Default != true {
@@ -26,7 +29,7 @@ func TestRequireRecentSignIn(t *testing.T) {
 			}
 		}
 	}
-	for _, typ := range []string{"core.approval", "core.ssh", "core.sftp", "core.git"} {
+	for _, typ := range []string{"core.approval", "core.git"} {
 		p, ok := param(typ)
 		if !ok || p.Locked || p.Default != false {
 			t.Errorf("%s: switch %+v (found %v), want off and changeable", typ, p, ok)

@@ -500,31 +500,38 @@ func (m *Module) runBackupOp(ctx context.Context, raw json.RawMessage, out io.Wr
 		}
 		note("Restored to %s %d.", b.Type, b.TargetVMID)
 	case "verify":
-		// The temporary guest takes an ID from the drill range, under the
-		// cluster's guest ID lock, and is marked as this drill's; only a
+		// The temporary guest takes an ID from the drill range under the
+		// cluster's guest ID lock, held until Proxmox accepted the restore
+		// (which reserves the ID), not through the long restore task. It is
+		// marked as this drill's, set apart from production (no start on
+		// boot, network links down or removed) in the same change; only a
 		// guest this run's own restore made, with the mark still in its
 		// live configuration, is ever removed.
 		release, lerr := m.vmidLock(ctx, integration)
 		if lerr != nil {
 			return lerr
 		}
-		defer release()
 		set := m.adminSettings(ctx, integration)
 		if b.TargetVMID, err = drillVMID(ctx, c, set.DrillVMIDStart, set.DrillVMIDEnd); err != nil {
+			release()
 			return err
 		}
 		marker := drillMarker(j.Record)
 		note("Verifying %s by restoring it to a temporary %s %d on %s.", b.VolID, b.Type, b.TargetVMID, b.Storage)
-		posted, rerr := m.restoreTo(ctx, c, b, false, poll, out)
+		upid, perr := m.postRestore(ctx, c, b, false)
+		release()
+		posted, rerr := perr == nil, perr
+		if posted {
+			rerr = m.waitRestore(ctx, c, b, upid, poll, out)
+		}
 		marked := false
 		if posted {
-			if merr := c.Put(context.WithoutCancel(ctx), fmt.Sprintf("/nodes/%s/%s/%d/config", node, b.Type, b.TargetVMID), url.Values{"description": {marker}}, nil); merr != nil {
-				note("Could not mark the temporary guest %d: %v.", b.TargetVMID, merr)
+			var err2 error
+			if marked, err2 = m.setApart(context.WithoutCancel(ctx), c, b, marker); err2 != nil {
+				note("%v.", err2)
 				if rerr == nil {
-					rerr = errors.New("the restored guest could not be marked")
+					rerr = err2
 				}
-			} else {
-				marked = true
 			}
 		}
 		if rerr == nil {
@@ -572,6 +579,17 @@ func (m *Module) runBackupOp(ctx context.Context, raw json.RawMessage, out io.Wr
 // Proxmox accepted this restore and started a task: only then may anything
 // it made be cleaned up.
 func (m *Module) restoreTo(ctx context.Context, c *Client, b BackupRecord, overwrite bool, poll time.Duration, out io.Writer) (posted bool, err error) {
+	upid, err := m.postRestore(ctx, c, b, overwrite)
+	if err != nil {
+		return false, err
+	}
+	return true, m.waitRestore(ctx, c, b, upid, poll, out)
+}
+
+// postRestore asks Proxmox to restore an archive as guest TargetVMID and
+// answers its task. A restore to a new guest gets new MAC addresses and
+// identifiers (unique), for containers too.
+func (m *Module) postRestore(ctx context.Context, c *Client, b BackupRecord, overwrite bool) (string, error) {
 	form := url.Values{"vmid": {strconv.Itoa(b.TargetVMID)}, "storage": {b.Storage}}
 	path := "/nodes/" + url.PathEscape(b.Node) + "/" + b.Type
 	if b.Type == "lxc" {
@@ -582,23 +600,72 @@ func (m *Module) restoreTo(ctx context.Context, c *Client, b BackupRecord, overw
 	}
 	if overwrite {
 		form.Set("force", "1")
-	} else if b.Type == "qemu" {
+	} else {
 		form.Set("unique", "1")
 	}
 	var upid string
 	if err := c.Post(ctx, path, form, &upid); err != nil {
-		return false, errors.New("The restore failed: " + err.Error())
+		return "", errors.New("The restore failed: " + err.Error())
 	}
 	if !strings.HasPrefix(upid, "UPID:") {
-		return false, errors.New("The restore failed: Proxmox started no task")
+		return "", errors.New("The restore failed: Proxmox started no task")
 	}
+	return upid, nil
+}
+
+// waitRestore waits for a restore task and writes its log.
+func (m *Module) waitRestore(ctx context.Context, c *Client, b BackupRecord, upid string, poll time.Duration, out io.Writer) error {
 	terr := c.task(ctx, b.Node, upid, 12*time.Hour, poll)
 	fmt.Fprintln(out, c.taskLog(ctx, b.Node, upid))
 	if terr != nil {
-		return true, errors.New("The restore failed: " + terr.Error())
+		return errors.New("The restore failed: " + terr.Error())
+	}
+	return nil
+}
+
+// setApart marks a drill's temporary guest and, in the same change, keeps
+// it from starting on boot and from reaching any network: a VM's network
+// devices get link_down=1, a container's are removed. When that change
+// fails the guest is still marked alone (so it can be removed), and the
+// failure is reported: it was not set apart. marked says the mark is on.
+func (m *Module) setApart(ctx context.Context, c *Client, b BackupRecord, marker string) (marked bool, err error) {
+	path := fmt.Sprintf("/nodes/%s/%s/%d/config", url.PathEscape(b.Node), b.Type, b.TargetVMID)
+	form := url.Values{"description": {marker}, "onboot": {"0"}}
+	var config map[string]any
+	cerr := c.Get(ctx, path, &config)
+	if cerr == nil {
+		remove := []string{}
+		for k, v := range config {
+			if !netKey.MatchString(k) {
+				continue
+			}
+			if b.Type == "lxc" {
+				remove = append(remove, k)
+				continue
+			}
+			s := fmt.Sprint(v)
+			if !strings.Contains(s, "link_down=1") {
+				form.Set(k, s+",link_down=1")
+			}
+		}
+		if len(remove) > 0 {
+			slices.Sort(remove)
+			form.Set("delete", strings.Join(remove, ","))
+		}
+	}
+	if perr := c.Put(ctx, path, form, nil); perr != nil || cerr != nil {
+		if perr == nil {
+			return true, fmt.Errorf("the temporary guest %d was marked but its network could not be read, so it was not shown to be set apart: %v", b.TargetVMID, cerr)
+		}
+		if merr := c.Put(ctx, path, url.Values{"description": {marker}}, nil); merr != nil {
+			return false, fmt.Errorf("could not mark the temporary guest %d: %v", b.TargetVMID, merr)
+		}
+		return true, fmt.Errorf("the temporary guest %d could not be set apart from production (no start on boot, network down): %v", b.TargetVMID, perr)
 	}
 	return true, nil
 }
+
+// netKey (firewall.go) names a guest's network devices in its configuration.
 
 // drillMarker is the description a drill's temporary guest carries.
 func drillMarker(record string) string { return "wmi-drill-" + record }

@@ -177,53 +177,91 @@ func (m *Module) checkReach(ctx context.Context, t int64, run *runRow) string {
 	return ""
 }
 
-// ProductionCredentials are the credentials and backup repositories that
-// serve production only: drills never use them.
-type ProductionCredentials struct {
-	Credentials  []string `json:"credentials"`
-	Repositories []string `json:"repositories"`
-	Options      struct {
-		Credentials  []CatalogEntry `json:"credentials"`
-		Repositories []CatalogEntry `json:"repositories"`
-	} `json:"options"`
-	CanManage bool `json:"canManage"`
-	Version   int  `json:"version"`
+// ProductionLists are what serves production only, by ID: credentials,
+// backup repositories, Proxmox integrations and Cloud connections. Drills
+// never use them.
+type ProductionLists struct {
+	Credentials      []string `json:"credentials"`
+	Repositories     []string `json:"repositories"`
+	Integrations     []string `json:"integrations"`
+	CloudConnections []string `json:"cloudConnections"`
 }
 
-// ProductionCredentialsInput replaces both lists.
+// ProductionOptionLists are what an administrator may mark production-only.
+type ProductionOptionLists struct {
+	Credentials      []CatalogEntry `json:"credentials"`
+	Repositories     []CatalogEntry `json:"repositories"`
+	Integrations     []CatalogEntry `json:"integrations"`
+	CloudConnections []CatalogEntry `json:"cloudConnections"`
+}
+
+func (l *ProductionLists) fill() {
+	for _, p := range []*[]string{&l.Credentials, &l.Repositories, &l.Integrations, &l.CloudConnections} {
+		if *p == nil {
+			*p = []string{}
+		}
+	}
+}
+
+func (o *ProductionOptionLists) fill() {
+	for _, p := range []*[]CatalogEntry{&o.Credentials, &o.Repositories, &o.Integrations, &o.CloudConnections} {
+		if *p == nil {
+			*p = []CatalogEntry{}
+		}
+	}
+}
+
+// ProductionCredentials are the production-only lists, with what can be
+// chosen.
+type ProductionCredentials struct {
+	ProductionLists
+	Options   ProductionOptionLists `json:"options"`
+	CanManage bool                  `json:"canManage"`
+	Version   int                   `json:"version"`
+}
+
+// ProductionCredentialsInput replaces the lists.
 type ProductionCredentialsInput struct {
-	Credentials  []string `json:"credentials"`
-	Repositories []string `json:"repositories"`
-	Version      int      `json:"version"`
+	ProductionLists
+	Version int `json:"version"`
 }
 
 func (m *Module) productionLists(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, t int64) (creds, repos []string, version int, err error) {
-	err = q.QueryRow(ctx, `SELECT credentials,repositories,version FROM recovery_production_credentials WHERE tenant_id=$1`, t).Scan(&creds, &repos, &version)
+}, t int64) (l ProductionLists, version int, err error) {
+	err = q.QueryRow(ctx, `SELECT credentials,repositories,integrations,cloud_connections,version FROM recovery_production_credentials WHERE tenant_id=$1`, t).Scan(
+		&l.Credentials, &l.Repositories, &l.Integrations, &l.CloudConnections, &version)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return []string{}, []string{}, 0, nil
+		err = nil
 	}
-	return creds, repos, version, err
+	l.fill()
+	return l, version, err
 }
 
 // productionProblems lists the steps a drill may not run because they
-// would use a production-only credential, or hand the drill target the
-// credentials of a production-only backup repository.
-func (m *Module) productionProblems(ctx context.Context, t int64, d Definition) []string {
-	creds, repos, _, err := m.productionLists(ctx, m.DB, t)
+// would use a production-only credential or Proxmox integration, or hand
+// the drill target the credentials of a production-only backup
+// repository, and a drill target on a production-only Cloud connection.
+func (m *Module) productionProblems(ctx context.Context, t int64, d Definition, tg drillTargetRow) []string {
+	l, _, err := m.productionLists(ctx, m.DB, t)
 	if err != nil {
 		return []string{"The production-only credentials could not be read, so a drill cannot be shown to stay away from them"}
 	}
 	out := []string{}
+	if tg.Kind == TargetCloud && slices.Contains(l.CloudConnections, tg.CloudConnection) {
+		out = append(out, "The drill target's Cloud connection is production-only, so drills cannot make servers on it")
+	}
 	for _, p := range d.steps() {
 		s := p.Step
-		if s.Credential != "" && slices.Contains(creds, s.Credential) {
+		if s.Credential != "" && slices.Contains(l.Credentials, s.Credential) {
 			out = append(out, s.Title+": its credential is production-only, so it cannot be used in a drill")
 		}
-		if s.RestoresBackup() && len(repos) > 0 && m.PolicyRepositories != nil {
+		if s.Type == StepVerify && s.Probe == ProbeProxmox && slices.Contains(l.Integrations, s.Cluster) {
+			out = append(out, s.Title+": its Proxmox integration is production-only, so a drill does not restore to it")
+		}
+		if s.RestoresBackup() && len(l.Repositories) > 0 && m.PolicyRepositories != nil {
 			for _, r := range m.PolicyRepositories(ctx, s.Backup) {
-				if slices.Contains(repos, r) {
+				if slices.Contains(l.Repositories, r) {
 					out = append(out, s.Title+": its backup policy uses a production-only repository, whose credentials a drill would hand to the drill target")
 					break
 				}
@@ -231,6 +269,36 @@ func (m *Module) productionProblems(ctx context.Context, t int64, d Definition) 
 		}
 	}
 	return out
+}
+
+// snapshotProblem refuses, as a drill step starts, a restore from a backup
+// whose own repository is production-only (the policy may have changed
+// repositories since the backup was made).
+func (m *Module) snapshotProblem(ctx context.Context, t int64, run runRow, s Step) string {
+	if !s.RestoresBackup() || m.SnapshotRepository == nil {
+		return ""
+	}
+	var snap string
+	if m.DB.QueryRow(ctx, `SELECT snapshot FROM recovery_run_steps WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`, t, run.ID, s.ID).Scan(&snap) != nil || snap == "" {
+		return ""
+	}
+	l, _, err := m.productionLists(ctx, m.DB, t)
+	if err != nil {
+		return "the production-only credentials could not be read"
+	}
+	if repo := m.SnapshotRepository(ctx, snap); repo != "" && slices.Contains(l.Repositories, repo) {
+		return "the backup it restores is in a production-only repository, whose credentials a drill would hand to the drill target"
+	}
+	return ""
+}
+
+func (m *Module) productionOptions(ctx context.Context) ProductionOptionLists {
+	var o ProductionOptionLists
+	if m.ProductionOptions != nil {
+		o = m.ProductionOptions(ctx)
+	}
+	o.fill()
+	return o
 }
 
 func (m *Module) getProductionCredentials(w http.ResponseWriter, r *http.Request) {
@@ -242,15 +310,12 @@ func (m *Module) getProductionCredentials(w http.ResponseWriter, r *http.Request
 	t := int64(tenant.Of(ctx))
 	var out ProductionCredentials
 	var err error
-	out.Credentials, out.Repositories, out.Version, err = m.productionLists(ctx, m.DB, t)
+	out.ProductionLists, out.Version, err = m.productionLists(ctx, m.DB, t)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the production-only credentials")
 		return
 	}
-	out.Options.Credentials, out.Options.Repositories = []CatalogEntry{}, []CatalogEntry{}
-	if m.ProductionOptions != nil {
-		out.Options.Credentials, out.Options.Repositories = m.ProductionOptions(ctx)
-	}
+	out.Options = m.productionOptions(ctx)
 	out.CanManage = true
 	platform.JSON(w, 200, out)
 }
@@ -268,10 +333,7 @@ func (m *Module) putProductionCredentials(w http.ResponseWriter, r *http.Request
 	}
 	ctx := r.Context()
 	t := int64(tenant.Of(ctx))
-	var credOpts, repoOpts []CatalogEntry
-	if m.ProductionOptions != nil {
-		credOpts, repoOpts = m.ProductionOptions(ctx)
-	}
+	opts := m.productionOptions(ctx)
 	clean := func(ids []string, opts []CatalogEntry, what string) ([]string, string) {
 		out := []string{}
 		if len(ids) > 500 {
@@ -286,9 +348,18 @@ func (m *Module) putProductionCredentials(w http.ResponseWriter, r *http.Request
 		slices.Sort(out)
 		return slices.Compact(out), ""
 	}
-	creds, why := clean(in.Credentials, credOpts, "credentials")
-	if why == "" {
-		in.Repositories, why = clean(in.Repositories, repoOpts, "repositories")
+	var why string
+	var l ProductionLists
+	for _, x := range []struct {
+		in   []string
+		opts []CatalogEntry
+		out  *[]string
+		what string
+	}{{in.Credentials, opts.Credentials, &l.Credentials, "credentials"}, {in.Repositories, opts.Repositories, &l.Repositories, "repositories"},
+		{in.Integrations, opts.Integrations, &l.Integrations, "Proxmox integrations"}, {in.CloudConnections, opts.CloudConnections, &l.CloudConnections, "Cloud connections"}} {
+		if why == "" {
+			*x.out, why = clean(x.in, x.opts, x.what)
+		}
 	}
 	if why != "" {
 		platform.Error(w, 400, why)
@@ -304,7 +375,7 @@ func (m *Module) putProductionCredentials(w http.ResponseWriter, r *http.Request
 		return
 	}
 	defer tx.Rollback(ctx)
-	oldCreds, oldRepos, version, err := m.productionLists(ctx, tx, t)
+	old, version, err := m.productionLists(ctx, tx, t)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the production-only credentials")
 		return
@@ -313,9 +384,10 @@ func (m *Module) putProductionCredentials(w http.ResponseWriter, r *http.Request
 		platform.Error(w, 409, "Someone else changed the production-only credentials; reload and try again")
 		return
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO recovery_production_credentials(tenant_id,credentials,repositories,version,updated_by,updated_at) VALUES($1,$2,$3,1,$4,$5)
- ON CONFLICT (tenant_id) DO UPDATE SET credentials=EXCLUDED.credentials,repositories=EXCLUDED.repositories,version=recovery_production_credentials.version+1,
- updated_by=EXCLUDED.updated_by,updated_at=EXCLUDED.updated_at WHERE recovery_production_credentials.version=$6`, t, creds, in.Repositories, u.Username, m.now(), in.Version)
+	tag, err := tx.Exec(ctx, `INSERT INTO recovery_production_credentials(tenant_id,credentials,repositories,integrations,cloud_connections,version,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,1,$6,$7)
+ ON CONFLICT (tenant_id) DO UPDATE SET credentials=EXCLUDED.credentials,repositories=EXCLUDED.repositories,integrations=EXCLUDED.integrations,cloud_connections=EXCLUDED.cloud_connections,
+ version=recovery_production_credentials.version+1,updated_by=EXCLUDED.updated_by,updated_at=EXCLUDED.updated_at WHERE recovery_production_credentials.version=$8`,
+		t, l.Credentials, l.Repositories, l.Integrations, l.CloudConnections, u.Username, m.now(), in.Version)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the production-only credentials")
 		return
@@ -324,8 +396,7 @@ func (m *Module) putProductionCredentials(w http.ResponseWriter, r *http.Request
 		platform.Error(w, 409, "Someone else changed the production-only credentials; reload and try again")
 		return
 	}
-	if err := platform.AuditTx(ctx, tx, r, "recovery.production-credentials.update", "recovery", "success",
-		map[string]any{"credentials": oldCreds, "repositories": oldRepos}, map[string]any{"credentials": creds, "repositories": in.Repositories}); err != nil {
+	if err := platform.AuditTx(ctx, tx, r, "recovery.production-credentials.update", "recovery", "success", old, l); err != nil {
 		platform.Error(w, 500, "Could not save the production-only credentials")
 		return
 	}
