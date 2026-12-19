@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 438 | 19 |
-| Automation | 274 | 70 |
+| Automation | 275 | 70 |
 | Git, GitOps and integrations | 188 | 51 |
 | Backup & recovery | 136 | 7 |
 | Security & access | 246 | 31 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 193 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1618** | **312** |
+| **Total** | **1619** | **312** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -821,6 +821,7 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0760 — Require approvers to authenticate.
 - [x] WMI-0761 — Disallow self-approval.
 - [x] WMI-0762 — Restrict approvals to specified groups.
+- [x] WMI-3040 — Rejecting an approval needs a person in the app with their own role, as approving does, for every kind (API keys, run and plugin tokens and AI clients refused wherever they could not approve); no recent sign-in, and the requester may still withdraw.
 
 #### Change Calendar
 

@@ -89,7 +89,8 @@ These options are for the approvals you set up in workflows and Flows. Every oth
 
 Whatever the kind, and whichever way it is answered (the Approvals page, a run view, the desktop client, the API):
 
-- **A person approves.** Approving needs a person signed in to the web app or the desktop client. An API key, a personal or service account token, an Action run's or a plugin's token, and calls Core makes for a Flow, a Docs block, a plugin or MCP cannot approve; neither can an AI client, ever. The exception is an open workflow or Flow approval (none of the options above), which its resume link answers anyway, so keys may answer it too. Rejecting stays open to keys and tokens that may otherwise respond.
+- **A person approves.** Approving needs a person signed in to the web app or the desktop client. An API key, a personal or service account token, an Action run's or a plugin's token, and calls Core makes for a Flow, a Docs block, a plugin or MCP cannot approve; neither can an AI client, ever. The exception is an open workflow or Flow approval (none of the options above), which its resume link answers anyway, so keys may answer it too.
+- **A person rejects too.** Rejecting follows the same rule as approving, for every kind: a person in the app, with their own role; API keys, run and plugin tokens and AI clients are refused wherever they could not approve. Rejecting needs no recent sign-in. Whoever asked may still withdraw their own request as before.
 - **Your own role.** Who may answer goes by the role you hold. A role raised for one request by a permission or a right does not count; a temporary elevation you were granted does.
 - **Not your own.** "Whoever started it" is compared by account, so renaming an account does not let its owner approve their own request, and a new account given an old name is someone else.
 - **A recent sign-in.** Approving any kind except workflow and Flow approvals needs a sign-in in the last five minutes (and so does a Flow approval that stands in for one, such as [Create Proxmox Guest](flow-nodes/create-proxmox-guest.md)'s), or confirming it's you with your second factor or password when asked.
@@ -111,7 +112,7 @@ Each approval waits up to 30 days (7 by default) and then expires. Responses are
 | `GET /api/approvals` | Approvals in your workspaces: waiting by default, `state=all` for recent ones; `workspace` and `run` filter. `canRespond` and `why` say whether you may answer. |
 | `GET /api/approvals/{id}` | One approval, with its `urls`. |
 | `POST /api/approvals/{id}/approve` | `{payload}`; needs a person's session (see [Rules for every approval](#rules-for-every-approval)) and, for every kind but workflow and Flow, a recent sign-in. 403 when you may not respond, 409 when already answered or expired. |
-| `POST /api/approvals/{id}/reject` | `{message}`. |
+| `POST /api/approvals/{id}/reject` | `{message}`; needs a person's session like approving (403 for API keys and tokens where they could not approve), but no recent sign-in. |
 | `GET /hooks/approvals/{kind}/{run}/{key}?token=` | What the approval page shows. |
 | `POST /hooks/approvals/{kind}/{run}/{key}/resume?token=` | Approve with the body as the response. |
 | `POST /hooks/approvals/{kind}/{run}/{key}/cancel?token=` | Reject. |
