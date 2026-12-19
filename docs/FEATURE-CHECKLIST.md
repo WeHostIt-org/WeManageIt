@@ -14,7 +14,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 433 | 23 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 188 | 51 |
-| Backup & recovery | 134 | 8 |
+| Backup & recovery | 135 | 8 |
 | Security & access | 246 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 193 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1611** | **317** |
+| **Total** | **1612** | **317** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1443,6 +1443,7 @@ Lives in the plugins repository.
 - [x] WMI-2600 — Proxmox Backup Server built into the Proxmox area again, on Backup & Recovery → Proxmox Backup Server: every operation of the retired plugin under its name (datastores, snapshots, file downloads, jobs, tasks, remotes, traffic control, tape, access, notifications, certificates, subscription, the server and an API console), read-only until Allow changes, typed confirmation for what removes something, a recent sign-in for access, remotes, power and the console, the Change Calendar, and Activity as `proxmox.pbs.<operation>`.
 - [x] WMI-2601 — The retired plugin's connections and the servers saved before it carried over under the same IDs when Core starts, with their token, fingerprint, Allow changes, agent, webhook secret and the events already seen; nothing of the plugin is deleted, and a page notice and `/api/proxmox-pbs-migration` say what waits.
 - [x] WMI-2602 — The retired plugin's Flow steps, events, Plugin event triggers, alert names and webhook address keep working once the plugin is removed, answered by Core.
+- [x] WMI-2974 — The official catalog retires the Proxmox Backup Server plugin (Retired: Built into Core): listed only while installed, no new installs, its last version kept for updates and uninstalling, its source moved aside rather than deleted.
 - [x] WMI-2603 — Proxmox Backup Server health every five minutes (failed jobs and backups, full or unavailable datastores, expiring certificate) and its notifications webhook, each condition alerting once and resolving when it clears.
 - [x] WMI-2604 — Which guests a cluster's linked Proxmox Backup Servers protect, with their snapshot count and latest backup, on the cluster's Backups tab.
 - [x] WMI-2605 — The WeRecoverIt edition includes Proxmox Backup Server and Proxmox VE's vzdump backups.
