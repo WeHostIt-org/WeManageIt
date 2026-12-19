@@ -28,8 +28,10 @@ func TestApprovalNeeded(t *testing.T) {
 		"shop-example.org":            true,
 		"panel.acme.org":              false,
 		"wemanage-login.acme.org":     false,
-		"wemanage.com":                false,
-		"panel.wemanageit.com":        false,
+		// The public suffix is nobody's: Core's "example" there is not a look-alike.
+		"panel.acme.example":   false,
+		"wemanage.com":         false,
+		"panel.wemanageit.com": false,
 	} {
 		if got := m.approvalNeeded(d) != ""; got != want {
 			t.Errorf("%s: needs approval %v, want %v", d, got, want)

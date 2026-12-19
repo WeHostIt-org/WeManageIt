@@ -89,8 +89,11 @@ func (m *Module) approvalNeeded(d string) string {
 	}
 	own, _ := publicsuffix.EffectiveTLDPlusOne(d)
 	sk := skeleton(d)
+	// The labels the name's owner chose: the public suffix (com, co.uk,
+	// or an unlisted last label) is nobody's and is left out.
 	var labels []string
-	for _, l := range strings.Split(d, ".") {
+	suffix, _ := publicsuffix.PublicSuffix(d)
+	for _, l := range strings.Split(strings.TrimSuffix(strings.TrimSuffix(d, suffix), "."), ".") {
 		labels = append(labels, fold(l))
 	}
 	for _, n := range m.CoreNames() {
