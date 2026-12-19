@@ -27,6 +27,17 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	ctxP := tenant.With(context.Background(), tenant.Platform)
 	api := http.NewServeMux()
 	h.m.Register(api)
+	// The Server env-1 is inventory asset asset-9, for whoever asks.
+	api.HandleFunc("GET /api/inventory/lookup", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("key") != "environment:env-1" {
+			w.WriteHeader(404)
+			return
+		}
+		w.Write([]byte(`{"id":"asset-9","name":"web-1"}`))
+	})
+	api.HandleFunc("GET /api/inventory/assets/asset-9", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"id":"asset-9","name":"web-1"}`))
+	})
 	h.m.API = api
 	vault, err := platform.NewVault([]byte(strings.Repeat("k", 32)))
 	if err != nil {
@@ -120,7 +131,7 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	in.ActorID = op.id
 	h.call(op, "PUT", "/api/work/projects/OPS/alert-intake", in, 403)
 	h.call(admin, "PUT", "/api/work/projects/OPS/alert-intake", in, 200)
-	sig := Signal{Source: "alert", Key: "disk:web-1", Event: "open", Level: "critical", Type: "server_usage", Title: "Disk full on web-1", Body: "<script>x</script> 98%", AlertID: "41"}
+	sig := Signal{Source: "alert", Key: "disk:web-1", Event: "open", Level: "critical", Type: "server_usage", Title: "Disk full on web-1", Body: "<script>x</script> 98%", AlertID: "41", EnvironmentID: "env-1"}
 	h.m.Intake(ctxP, sig)
 	sig.Event = "escalate"
 	h.m.Intake(ctxP, sig)
@@ -139,6 +150,11 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	alertIssue := decode[Issue](t, h.call(op, "GET", "/api/work/issues/"+opened[0], nil, 200))
 	if alertIssue.Priority != "highest" || alertIssue.ReporterID != op.id || !strings.Contains(alertIssue.Description, "```") {
 		t.Fatalf("alert issue: %+v", alertIssue)
+	}
+	// The alert's Server is linked as its inventory asset.
+	var assets int
+	if err := h.m.DB.QueryRow(ctxP, `SELECT count(*) FROM work_refs WHERE issue_id::text=$1 AND kind='asset' AND ref='asset-9'`, alertIssue.ID).Scan(&assets); err != nil || assets != 1 {
+		t.Fatalf("asset linked %d %v", assets, err)
 	}
 	sig.Event = "resolve"
 	h.m.Intake(ctxP, sig)

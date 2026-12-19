@@ -398,6 +398,16 @@ func (m *Module) intakeOne(ctx context.Context, projectID string, in AlertIntake
 	}
 	if s.Source == "alert" && s.AlertID != "" {
 		_ = call("POST", "/api/work/issues/"+created.ID+"/refs", map[string]any{"kind": "alert", "ref": s.AlertID}, nil)
+		// The Server the alert is about, as its inventory asset, when the
+		// acting person may read it.
+		if s.EnvironmentID != "" && len(s.EnvironmentID) <= 64 {
+			var asset struct {
+				ID string `json:"id"`
+			}
+			if call("GET", "/api/inventory/lookup?key="+url.QueryEscape("environment:"+s.EnvironmentID), nil, &asset) == nil && asset.ID != "" {
+				_ = call("POST", "/api/work/issues/"+created.ID+"/refs", map[string]any{"kind": "asset", "ref": asset.ID}, nil)
+			}
+		}
 	}
 	_, err := m.DB.Exec(ctx, `UPDATE work_alert_links SET issue_id=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), claim, created.ID)
 	return err
