@@ -139,7 +139,7 @@ CREATE INDEX fw_flow_destinations_seen ON fw_flow_destinations(last_seen);
 INSERT INTO module_migrations VALUES('firewall',3);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite, schemaIDS, schemaInvestigate, schemaPaths, schemaPathsReview}
+var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite, schemaIDS, schemaInvestigate, schemaPaths, schemaPathsReview, schemaPathsLayers}
 
 // Sources are the event sources of the security event schema. netflow is
 // FW3's traffic sampler (new destinations).
@@ -203,6 +203,9 @@ type Module struct {
 	// GuestEgress lists the Proxmox guests and how they reach out, for
 	// Network Paths (paths.go); nil without the Proxmox module.
 	GuestEgress func(ctx context.Context) ([]GuestEgress, error)
+	// Mesh reads the mesh plugins' peers, routes and groups (plugin API
+	// 13), for Network Paths; nil or empty when no mesh is connected.
+	Mesh func(ctx context.Context) ([]MeshReport, error)
 	// CanExecute checks a person's execute access to a Server.
 	CanExecute func(ctx context.Context, userID, kind, id string) bool
 	// CanWrite checks a person's write access to a Server. A right opens its

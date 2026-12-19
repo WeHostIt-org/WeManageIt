@@ -87,6 +87,7 @@ export const helpTopics = {
   "proxmox.monitoring": { file: "PROXMOX.md", heading: "Monitoring" },
   "proxmox.capacity": { file: "PROXMOX.md", heading: "Capacity" },
   "proxmox.costs": { file: "PROXMOX.md", heading: "Costs" },
+  "proxmox.expose": { file: "PROXMOX.md", heading: "Expose through the proxy" },
   "proxmox.firewall": { file: "PROXMOX.md", heading: "Firewall" },
   "proxmox.network": { file: "PROXMOX.md", heading: "Network" },
   "proxmox.provisioning": { file: "PROXMOX-PROVISIONING.md" },

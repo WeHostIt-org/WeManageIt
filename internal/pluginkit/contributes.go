@@ -80,6 +80,9 @@ type Contributes struct {
 	// Cutover lets recovery plans change DNS records or routes, and show a
 	// maintenance page, through the plugin (API 12, docs/RECOVERY.md#cutover).
 	Cutover *Cutover `json:"cutover,omitempty"`
+	// Publish and Mesh feed Network Paths (API 14, api14.go).
+	Publish *Publish `json:"publish,omitempty"`
+	Mesh    *Mesh    `json:"mesh,omitempty"`
 	// FlowSteps are steps Flows can run, with typed inputs and outputs
 	// (API 4, see api4.go).
 	FlowSteps []FlowStep `json:"flowSteps,omitempty"`

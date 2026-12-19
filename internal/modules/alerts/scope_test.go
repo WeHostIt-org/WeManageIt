@@ -44,3 +44,13 @@ func TestAdminOnlyAlertKinds(t *testing.T) {
 		t.Fatal("inbox")
 	}
 }
+
+// TestNetworkPathTypes: each Network Paths finding kind has its own alert
+// type; an unknown kind keeps network_path.
+func TestNetworkPathTypes(t *testing.T) {
+	for kind, want := range map[string]string{"docker_bypass": NetworkPathDockerBypass, "no_outbound": NetworkPathNoOutbound, "private_exposed": NetworkPathPrivateExposed, "other": NetworkPath} {
+		if got := NetworkPathType(kind); got != want {
+			t.Errorf("%s: %s", kind, got)
+		}
+	}
+}

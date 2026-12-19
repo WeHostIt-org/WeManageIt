@@ -44,6 +44,7 @@ A profile is an ordered list of steps with their values, and variables. **Includ
 - **Export** gives YAML without secret values; **Import YAML** reads it back. Secrets must be entered again after an import. With **Replace**, the import first shows each step it would change with its diff, and only replaces the versions shown; each replaced step is recorded in Activity with its diff, as every step save is.
 - Step, profile and network names are unique within a tenant, and each tenant has its own settings and shared variables.
 - A create request keeps the profile and its steps as they were when it was made, so a later edit never changes what an approved plan runs.
+- **Outbound Path** says how the profile's guests should reach out: **Through an Uplink**, **Internal Only**, or no expectation. [Network Paths](NETWORK-PATHS.md) reports a guest whose way out differs (**Differs from profile**).
 
 ### Example: a Debian baseline
 
@@ -104,7 +105,7 @@ The **Networks** tab is the address registry. A network has a CIDR, a gateway, D
 
 ## Creating a guest
 
-**Create** asks for the kind (virtual machine or LXC container), profile, template (a virtual machine template, or a container template such as `local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst`), node, storage, bridge and VLAN, cores, memory and disk, tags, name, address (DHCP, static, or the next free address of a pool), SSH keys and extra cloud-init.
+**Create** asks for the kind (virtual machine or LXC container), profile, template (a virtual machine template, or a container template such as `local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst`), node, storage, bridge and VLAN, cores, memory and disk, tags, name, address (DHCP, static, or the next free address of a pool), SSH keys and extra cloud-init, and **Expose**: internal only (the default), or an app published through a connected proxy, private behind a sign-in or public with a reason ([Expose through the proxy](PROXMOX.md#expose-through-the-proxy)). The exposure is checked, rights included, before anything is made, and applied once the guest exists.
 
 **Dry Run** shows the plan: each action in order, the address, the profile's steps and which are skipped, warnings (another guest with the same name, no agent on the node) and the bootstrap script with secrets masked. To create, type the guest's name; creating needs a recent sign-in and passes the Change Calendar. It runs as an execution:
 

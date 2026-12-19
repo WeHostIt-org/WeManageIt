@@ -97,6 +97,10 @@ type invocation struct {
 	// Console says Core itself runs a console's open handler (API 12,
 	// consoles.go); no other path may run one.
 	Console bool
+	// Contribution says Core itself runs a handler for an API 14
+	// contribution ("publish" or "mesh", publish.go); no other path may run
+	// one, since Core checks the person's rights before them.
+	Contribution string
 	// Holds says the run is a guarded action's, whose person may be asked
 	// about with rights.holds (API 12), set by Run.
 	Holds bool

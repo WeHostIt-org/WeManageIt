@@ -29,6 +29,9 @@ export type GraphViewEdge = {
   label?: string;
   dashed?: boolean;
   faint?: boolean;
+  // tone colours an overlay edge (good, warn or bad); its label always
+  // says the same in words.
+  tone?: "good" | "warn" | "bad";
 };
 
 const W = 190,
@@ -226,7 +229,8 @@ export default function GraphView({
                 className={
                   "gv-edge" +
                   (e.dashed ? " dashed" : "") +
-                  (e.faint ? " faint" : "")
+                  (e.faint ? " faint" : "") +
+                  (e.tone ? " tone-" + e.tone : "")
                 }
               >
                 <polyline

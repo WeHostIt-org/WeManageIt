@@ -34,6 +34,7 @@ import {
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { GuestOnboarding } from "./provisioning/Onboarding";
+import { GuestExpose } from "./Expose";
 import {
   GuestConfigTab,
   GuestConsoleTab,
@@ -418,7 +419,10 @@ export function GuestPage({
               ...(g.template ? [] : [{ id: "metrics", label: "Metrics" }]),
               ...(g.template
                 ? []
-                : [{ id: "onboarding", label: "Onboarding" }]),
+                : [
+                    { id: "onboarding", label: "Onboarding" },
+                    { id: "exposure", label: "Exposure" },
+                  ]),
             ]}
             active={tab}
             onChange={setTab}
@@ -624,6 +628,9 @@ export function GuestPage({
                 vmid={vmid}
                 guestName={g.name}
               />
+            )}
+            {tab === "exposure" && (
+              <GuestExpose cluster={cluster} vmid={vmid} guestName={g.name} />
             )}
           </Tabs>
         </>

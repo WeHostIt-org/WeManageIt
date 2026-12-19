@@ -2,6 +2,8 @@
 // Core, kept apart from the components so they can be tested. Core checks
 // everything again.
 
+import type { ExposeInput } from "../exposemodel";
+
 export type StepParam = {
   name: string;
   label: string;
@@ -44,6 +46,10 @@ export type Profile = {
   includes: string[] | null;
   variables: Variable[] | null;
   steps: ProfileStep[];
+  // egress is the outbound path the guests should take (uplink or
+  // internal), or "" for no expectation; Network Paths reports a guest
+  // whose path differs.
+  egress?: string;
   version: number;
   updatedBy: string;
   updatedAt: string;
@@ -144,6 +150,7 @@ export type CreateInput = {
   start: boolean;
   dryRun?: boolean;
   confirm?: string;
+  expose?: ExposeInput;
 };
 export type CreatePlan = {
   name: string;

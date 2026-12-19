@@ -472,6 +472,8 @@ export type GuestSettings = {
   consoleFallback: boolean;
   proxmoxConsole: boolean;
   orphanAlert: boolean;
+  // Hours an Expose request from the create wizard waits for its Guest.
+  exposeHours: number;
   // A pending request to turn the second administrator off.
   approverOffBy: string;
   approverOffAt: string | null;

@@ -627,6 +627,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api7Problems(files, handler, fields, bad)
 	m.api8Problems(files, handler, bad)
 	m.areaProblems(bad)
+	m.api14Problems(handler, bad)
 	m.api10Problems(conn, bad)
 	m.api11Problems(conn, bad)
 	m.api12Problems(conn, bad)

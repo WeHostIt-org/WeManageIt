@@ -64,6 +64,9 @@ type GuestPath struct {
 	Bridges       []string
 	Egress        string
 	Firewall      bool
+	// Expected is the outbound path the guest's profile asks for, and
+	// Profile that profile's name; both empty without one.
+	Expected, Profile string
 }
 
 type bridgeCache struct {
@@ -237,6 +240,18 @@ func (m *Module) GuestPaths(ctx context.Context) ([]GuestPath, error) {
 			continue
 		}
 		servers := m.servers(ctx, cl.id)
+		expected := map[int][2]string{}
+		if rows, err := m.DB.Query(ctx, `SELECT g.vmid,p.egress,p.name FROM proxmox_guest_profiles g JOIN proxmox_profiles p ON p.id=g.profile_id
+ WHERE g.integration_id::text=$1 AND p.egress<>''`, cl.id); err == nil {
+			for rows.Next() {
+				var vmid int
+				var egress, name string
+				if rows.Scan(&vmid, &egress, &name) == nil {
+					expected[vmid] = [2]string{egress, name}
+				}
+			}
+			rows.Close()
+		}
 		var c *Client
 		sdn := map[string]string{}
 		for _, n := range inv.Nodes {
@@ -273,7 +288,8 @@ func (m *Module) GuestPaths(ctx context.Context) ([]GuestPath, error) {
 			if g.Template {
 				continue
 			}
-			p := GuestPath{Cluster: cl.name, VMID: g.VMID, Name: guestName(g), Node: g.Node, Bridges: g.Bridges, Egress: "unknown", Firewall: g.NICFirewall}
+			p := GuestPath{Cluster: cl.name, VMID: g.VMID, Name: guestName(g), Node: g.Node, Bridges: g.Bridges, Egress: "unknown", Firewall: g.NICFirewall,
+				Expected: expected[g.VMID][0], Profile: expected[g.VMID][1]}
 			if s, ok := servers[strconv.Itoa(g.VMID)]; ok {
 				p.EnvironmentID = s.ID
 			}

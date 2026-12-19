@@ -231,6 +231,7 @@ TestSecretBackends 0.00
 TestServiceLogArchive 8.86
 TestSFTP 35.27
 TestShareUsers 25.07
+TestProxmoxExposeRoutes 287.86
 TestShellHeaders 0.00
 TestSniff 0.04
 TestStackCommandPlacePermissions 11.59

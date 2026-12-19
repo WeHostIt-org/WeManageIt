@@ -22,6 +22,17 @@ import {
 } from "./shared";
 import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
+import type { PathsView } from "../firewall/Paths";
+import { classLabels, findingLabels } from "../firewall/pathsmodel";
+
+// pathTone colours a Network Paths overlay edge: a finding is bad, a
+// direct path a warning, a public proxy plain, anything else good.
+function pathTone(cls: string, findings: number) {
+  if (findings > 0) return "bad" as const;
+  if (cls === "direct") return "warn" as const;
+  if (cls === "proxy-public") return undefined;
+  return "good" as const;
+}
 
 function focusFromHash() {
   const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
@@ -49,6 +60,12 @@ export default function ServiceMap() {
     [suggested, setSuggested] = useState(false),
     [protection, setProtection] = useState(false),
     [table, setTable] = useState(false),
+    [showPaths, setShowPaths] = useState(false),
+    [paths, setPaths] = useState<PathsView | null>(null),
+    [pathClass, setPathClass] = useState(""),
+    [pathServer, setPathServer] = useState(""),
+    [pathNetwork, setPathNetwork] = useState(""),
+    [pathFindings, setPathFindings] = useState(false),
     [graph, setGraph] = useState<Graph | null>(null),
     [selected, setSelected] = useState(""),
     [views, setViews] = useState<View[]>([]),
@@ -112,6 +129,93 @@ export default function ServiceMap() {
     // Live enough: health is recomputed every 15 seconds on the server.
     return poll(load, 15000);
   }, [query]);
+  useEffect(() => {
+    if (!showPaths) return;
+    const read = () =>
+      api<PathsView>("/firewall/paths")
+        .then(setPaths)
+        .catch((e: unknown) => setError(message(e)));
+    void read();
+    return poll(read, 60000);
+  }, [showPaths]);
+  // The Network Paths overlay: a node per path class, joined to each
+  // Server on the map by an edge labelled with its ports.
+  const overlay = useMemo(() => {
+    const out = {
+      nodes: [] as { id: string; label: string; kind: string }[],
+      edges: [] as {
+        id: string;
+        from: string;
+        to: string;
+        label: string;
+        tone?: "good" | "warn" | "bad";
+        server: string;
+        findings: string[];
+      }[],
+    };
+    if (!showPaths || !paths || !graph) return out;
+    const byEnv = new Map(
+      graph.nodes
+        .filter((n) => n.key.startsWith("server:"))
+        .map((n) => [n.key.slice(7), n]),
+    );
+    const groups = new Map<
+      string,
+      { cls: string; node: GraphNode; ports: string[]; findings: string[] }
+    >();
+    const network = pathNetwork.trim();
+    for (const p of paths.paths) {
+      if (pathClass && p.class !== pathClass) continue;
+      if (pathFindings && p.findings.length === 0) continue;
+      if (pathServer && p.environmentId !== pathServer) continue;
+      if (network && !p.address.startsWith(network)) continue;
+      const node = byEnv.get(p.environmentId);
+      if (!node) continue;
+      const key = p.class + "|" + node.id;
+      const g = groups.get(key) ?? {
+        cls: p.class,
+        node,
+        ports: [],
+        findings: [],
+      };
+      if (!g.ports.includes(p.proto + " " + p.port))
+        g.ports.push(p.proto + " " + p.port);
+      g.findings.push(...p.findings);
+      groups.set(key, g);
+    }
+    const classes = new Set<string>();
+    for (const [key, g] of groups) {
+      classes.add(g.cls);
+      const shown = g.ports.slice(0, 4).join(", ");
+      out.edges.push({
+        id: "path-edge:" + key,
+        from: "path:" + g.cls,
+        to: g.node.id,
+        label:
+          `${classLabels[g.cls] ?? g.cls}: ${shown}` +
+          (g.ports.length > 4 ? ` and ${g.ports.length - 4} more` : "") +
+          (g.findings.length ? `, ${g.findings.length} findings` : ""),
+        tone: pathTone(g.cls, g.findings.length),
+        server: g.node.name,
+        findings: g.findings,
+      });
+    }
+    for (const c of classes)
+      out.nodes.push({
+        id: "path:" + c,
+        label: classLabels[c] ?? c,
+        kind: "Network path",
+      });
+    return out;
+  }, [
+    showPaths,
+    paths,
+    graph,
+    pathClass,
+    pathServer,
+    pathNetwork,
+    pathFindings,
+  ]);
   useEffect(() => {
     api<View[]>("/inventory/views")
       .then((v) => setViews(v.filter((x) => x.kind === "map")))
@@ -201,6 +305,10 @@ export default function ServiceMap() {
     faint: e.type === "monitored-by" || e.type === "backed-up-by",
   }));
   function select(id: string) {
+    if (id.startsWith("path:")) {
+      setPathClass(id.slice(5));
+      return;
+    }
     if (id.startsWith("group:")) {
       setExpanded([...expanded, id.slice(6)]);
       return;
@@ -378,12 +486,70 @@ export default function ServiceMap() {
         <label className="check">
           <input
             type="checkbox"
+            checked={showPaths}
+            onChange={(e) => setShowPaths(e.target.checked)}
+          />{" "}
+          Network Paths
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
             checked={table}
             onChange={(e) => setTable(e.target.checked)}
           />{" "}
           <Table2 size={14} /> Table
         </label>
       </div>
+      {showPaths && (
+        <div className="toolbar inv-layers" aria-label="Network Paths filters">
+          <select
+            aria-label="Path class"
+            value={pathClass}
+            onChange={(e) => setPathClass(e.target.value)}
+          >
+            <option value="">Every path class</option>
+            {Object.entries(classLabels).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Path server"
+            value={pathServer}
+            onChange={(e) => setPathServer(e.target.value)}
+          >
+            <option value="">Every Server</option>
+            {[
+              ...new Map(
+                (paths?.paths ?? []).map((p) => [p.environmentId, p.server]),
+              ),
+            ].map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label="Address or network"
+            placeholder="Address or network, such as 10.0.0."
+            value={pathNetwork}
+            onChange={(e) => setPathNetwork(e.target.value)}
+          />
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={pathFindings}
+              onChange={(e) => setPathFindings(e.target.checked)}
+            />{" "}
+            Only Findings
+          </label>
+          <span className="muted small">
+            {overlay.edges.length} paths shown.{" "}
+            <a href="#Firewall?tab=paths">Open Network Paths</a>
+          </span>
+        </div>
+      )}
       <ErrorBox error={error} />
       {graph?.truncated && (
         <p className="muted small">
@@ -398,12 +564,40 @@ export default function ServiceMap() {
       ) : (
         <div className="inv-map">
           {table ? (
-            <MapTable graph={graph} kindName={(k) => kindLabel(kinds, k)} />
+            <>
+              <MapTable graph={graph} kindName={(k) => kindLabel(kinds, k)} />
+              {showPaths && (
+                <TableWrap>
+                  <table aria-label="Network paths on the map">
+                    <thead>
+                      <tr>
+                        <th>Server</th>
+                        <th>Path</th>
+                        <th>Findings</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {overlay.edges.map((e) => (
+                        <tr key={e.id}>
+                          <td>{e.server}</td>
+                          <td>{e.label}</td>
+                          <td className="small">
+                            {[...new Set(e.findings)]
+                              .map((f) => findingLabels[f] ?? f)
+                              .join(", ") || "None"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableWrap>
+              )}
+            </>
           ) : (
             <GraphView
               label="Service map"
-              nodes={[...groupNodes, ...viewNodes]}
-              edges={[...groupEdges, ...edges]}
+              nodes={[...groupNodes, ...viewNodes, ...overlay.nodes]}
+              edges={[...groupEdges, ...edges, ...overlay.edges]}
               selected={selected || graph?.focus}
               onSelect={select}
               height={620}
@@ -482,10 +676,10 @@ function MapTable({
       <table aria-label="Service map relationships">
         <thead>
           <tr>
-            <th>ASSET</th>
-            <th>KIND</th>
-            <th>HEALTH</th>
-            <th>RELATIONSHIPS</th>
+            <th>Asset</th>
+            <th>Kind</th>
+            <th>Health</th>
+            <th>Relationships</th>
           </tr>
         </thead>
         <tbody>

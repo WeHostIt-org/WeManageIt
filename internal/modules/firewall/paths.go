@@ -93,7 +93,11 @@ type PathSettings struct {
 	Alerts bool `json:"alerts"`
 	// AcceptDays is how long an acceptance lasts (1 to 730 days).
 	AcceptDays int `json:"acceptDays"`
-	Version    int `json:"version"`
+	// ApprovedMeshRanges are, per mesh plugin connection, the set of ranges
+	// an administrator approved; a plugin's ranges count as mesh only while
+	// it reports exactly that set (review PX7 2).
+	ApprovedMeshRanges map[string][]string `json:"approvedMeshRanges"`
+	Version            int                 `json:"version"`
 }
 
 const (
@@ -132,6 +136,9 @@ type PathRow struct {
 	Observed      []string   `json:"observed"`
 	Findings      []string   `json:"findings"`
 	LastSeen      *time.Time `json:"lastSeen"`
+	// LastTraffic is the latest inbound traffic the traffic sampler saw
+	// on the port; nil when none was seen or traffic is not collected.
+	LastTraffic *time.Time `json:"lastTraffic"`
 }
 
 // EgressRow is how a Server or a Proxmox guest reaches out.
@@ -141,6 +148,9 @@ type EgressRow struct {
 	Name          string `json:"name"`
 	Path          string `json:"path"`
 	Detail        string `json:"detail"`
+	// Findings are a guest's findings (egress_mismatch); key identifies it.
+	Findings []string `json:"findings,omitempty"`
+	key      string
 }
 
 // GuestEgress is a Proxmox guest's way out: "uplink" (a bridge with a
@@ -151,6 +161,9 @@ type GuestEgress struct {
 	Bridges                            []string
 	Egress                             string
 	Firewall                           bool
+	// Expected is the outbound path the guest's profile asks for (uplink
+	// or internal), and Profile that profile; empty without one.
+	Expected, Profile string
 }
 
 // PathSource says what a source can show.
@@ -184,11 +197,18 @@ type PathFinding struct {
 type PathsView struct {
 	Paths     []PathRow     `json:"paths"`
 	Egress    []EgressRow   `json:"egress"`
+	Mesh      []MeshRow     `json:"mesh"`
 	Findings  []PathFinding `json:"findings"`
 	Intents   []Intent      `json:"intents"`
 	Sources   []PathSource  `json:"sources"`
 	Settings  PathSettings  `json:"settings"`
 	MayReview bool          `json:"mayReview"`
+	// PluginRanges are the mesh ranges plugins reported, with whether
+	// they are approved and what was refused (administrators only).
+	PluginRanges []PluginRanges `json:"pluginRanges"`
+	// LayersAt is when the plugins and traffic were last read; nil before
+	// the first evaluation.
+	LayersAt *time.Time `json:"layersAt"`
 }
 
 var intents = map[string]bool{"public": true, "private": true, "mesh": true, "internal": true}
@@ -219,7 +239,47 @@ func (m *Module) pathSettings(ctx context.Context) PathSettings {
 	if s.AcceptDays < 1 {
 		s.AcceptDays = defaultAcceptDays
 	}
+	if s.ApprovedMeshRanges == nil {
+		s.ApprovedMeshRanges = map[string][]string{}
+	}
 	return s
+}
+
+// cleanApproved checks the approved plugin mesh ranges: each must be one
+// a plugin may report as mesh (meshRangeRefusal), at most meshRangeLimit
+// per source and 50 sources.
+func cleanApproved(in *PathSettings) string {
+	if in.ApprovedMeshRanges == nil {
+		in.ApprovedMeshRanges = map[string][]string{}
+	}
+	if len(in.ApprovedMeshRanges) > 50 {
+		return "Approve the ranges of at most 50 mesh sources"
+	}
+	for source, list := range in.ApprovedMeshRanges {
+		if source == "" || len(source) > 120 || len(list) > meshRangeLimit {
+			return fmt.Sprintf("Approve at most %d ranges per mesh source", meshRangeLimit)
+		}
+		clean := []string{}
+		for _, r := range list {
+			p, err := netip.ParsePrefix(strings.TrimSpace(r))
+			if err != nil {
+				return r + " is not a range"
+			}
+			if why := meshRangeRefusal(p); why != "" {
+				return p.Masked().String() + ": " + why
+			}
+			if s := p.Masked().String(); !slices.Contains(clean, s) {
+				clean = append(clean, s)
+			}
+		}
+		sort.Strings(clean)
+		if len(clean) == 0 {
+			delete(in.ApprovedMeshRanges, source)
+			continue
+		}
+		in.ApprovedMeshRanges[source] = clean
+	}
+	return ""
 }
 
 func parseRanges(list []string) ([]netip.Prefix, error) {
@@ -272,11 +332,20 @@ func (m *Module) putPathSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Leaving approvedMeshRanges out keeps the approvals as they are.
+	keepApproved := in.ApprovedMeshRanges == nil
+	if msg := cleanApproved(&in); msg != "" {
+		platform.Error(w, 400, msg)
+		return
+	}
 	ctx := r.Context()
 	old := m.pathSettings(ctx)
 	if in.Version != old.Version {
 		platform.Error(w, 409, "Someone else changed these settings; reload them")
 		return
+	}
+	if keepApproved {
+		in.ApprovedMeshRanges = old.ApprovedMeshRanges
 	}
 	in.Version = 0
 	raw, _ := json.Marshal(in)
@@ -417,6 +486,58 @@ func (m *Module) saveIntent(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, list)
 }
 
+// MayDeclare says whether a person may declare intents for another
+// module's step (Proxmox's Expose): the Exposure Review right, held by the
+// person themselves rather than through a raised request, and write
+// access to the Server when it is known.
+func (m *Module) MayDeclare(ctx context.Context, u platform.User, env string) bool {
+	if m.HasRight == nil || !m.HasRight(ctx, u.ID, ExposureRight) {
+		return false
+	}
+	return env == "" || m.CanWrite == nil || m.CanWrite(ctx, u.ID, env)
+}
+
+// DeclareIntent records an intent another module's step chose, for a
+// service (env/proto/port) or a whole Server (port 0). The caller checked
+// MayDeclare when the person asked. keep leaves an intent someone already
+// declared as it is (an internal default never overwrites a choice).
+// Audited as firewall.paths.intent, by the person who asked.
+func (m *Module) DeclareIntent(ctx context.Context, by, byID, env, proto string, port int, intent, note string, keep bool) error {
+	if !intents[intent] || !uuidLike(env) {
+		return errors.New("Invalid intent")
+	}
+	scope, target := "server", strings.ToLower(env)
+	if port > 0 {
+		if proto != "tcp" && proto != "udp" || port > 65535 {
+			return errors.New("Invalid service")
+		}
+		scope, target = "service", serviceTarget(strings.ToLower(env), proto, port)
+	}
+	var n int
+	if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM fw_path_intents`).Scan(&n); err != nil {
+		return err
+	}
+	var before Intent
+	exists := m.DB.QueryRow(ctx, `SELECT intent,note FROM fw_path_intents WHERE scope=$1 AND target=$2`, scope, target).Scan(&before.Intent, &before.Note) == nil
+	if exists && keep {
+		return nil
+	}
+	if !exists && n >= maxIntents {
+		return fmt.Errorf("at most %d intents", maxIntents)
+	}
+	note = clip(strings.TrimSpace(note), 200)
+	if _, err := m.DB.Exec(ctx, `INSERT INTO fw_path_intents(id,scope,target,intent,note,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6,now())
+ ON CONFLICT(tenant_id,scope,target) DO UPDATE SET intent=EXCLUDED.intent,note=EXCLUDED.note,updated_by=EXCLUDED.updated_by,updated_at=now()`,
+		uuid.NewString(), scope, target, intent, note, by); err != nil {
+		return err
+	}
+	after := Intent{Scope: scope, Target: target, Intent: intent, Note: note}
+	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: by, ActorID: byID, Action: "firewall.paths.intent", Resource: scope + ":" + target, Outcome: "success",
+		Details: map[string]any{"before": before, "after": after}})
+	m.kickPaths()
+	return nil
+}
+
 func (m *Module) deleteIntent(w http.ResponseWriter, r *http.Request) {
 	ctx, u := r.Context(), platform.CurrentUser(r)
 	if !m.mayReview(ctx, u) {
@@ -447,6 +568,9 @@ type pathInput struct {
 	mesh, private []netip.Prefix
 	intents       map[string]Intent // scope:target
 	tags          map[string][]string
+	// pve is each Server's Proxmox firewall, as its guest's cards have it.
+	pve map[string]string
+	now time.Time
 }
 
 func inRanges(a netip.Addr, list []netip.Prefix) bool {
@@ -553,7 +677,14 @@ func classify(f *facts, in pathInput) []PathRow {
 			row.Configured = append(row.Configured, "Docker publishes it from "+pub.Container)
 		}
 		if routed {
-			row.Configured = append(row.Configured, "Proxy route ("+route.Level+") for the container: "+route.Detail)
+			c := "Proxy route (" + route.Level + ") for the container: " + route.Detail
+			if route.Target != "" {
+				c += ", target " + clip(route.Target, 100)
+			}
+			if route.Tunnel {
+				c += ", through a tunnel"
+			}
+			row.Configured = append(row.Configured, c)
 		}
 		for _, r := range f.routers {
 			if r.Container != "" && r.Container == s.Container {
@@ -589,6 +720,11 @@ func classify(f *facts, in pathInput) []PathRow {
 				row.Observed = append(row.Observed, fmt.Sprintf("Scan found %s:%d %s", a, s.Port, sc.State))
 			}
 		}
+		scanned := row.Firewall
+		row.Firewall = firewallCell(scanned, f, in.pve[f.env], in.now)
+		if row.Class == ClassDirect || row.Class == ClassProxyPublic {
+			row.Configured = append(row.Configured, dnsConfigured(f)...)
+		}
 		row.Declared, row.DeclaredBy = in.declared(f.env, proto, s.Port)
 		reachable := row.Class == ClassProxyPublic || row.Class == ClassDirect
 		switch row.Declared {
@@ -609,7 +745,10 @@ func classify(f *facts, in pathInput) []PathRow {
 				row.Findings = append(row.Findings, "class_mismatch")
 			}
 		}
-		if row.Class == ClassDirect && row.Declared != "public" && !routedHere && strings.HasSuffix(row.Firewall, ": open") {
+		if routed && proxyTargetPublic(route, in, publicOwned) {
+			row.Findings = append(row.Findings, "proxy_target_public")
+		}
+		if row.Class == ClassDirect && row.Declared != "public" && !routedHere && strings.HasSuffix(scanned, ": open") {
 			row.Findings = append(row.Findings, "public_no_route")
 		}
 		if isPublished && row.Class != ClassProxyPublic && publishedExposed(pub, publicOwned, in) {
@@ -653,28 +792,46 @@ func firstNonEmptyStr(s ...string) string {
 }
 
 var findingTitles = map[string]string{
-	"private_exposed":    "Declared private but reachable without authentication",
-	"public_not_proxied": "Declared public but not behind the proxy",
-	"public_no_route":    "Open on a public address with no proxy route",
-	"docker_bypass":      "A Docker published port that bypasses the host firewall",
-	"class_mismatch":     "Declared and observed paths differ",
-	"no_outbound":        "A guest with no outbound path",
+	"private_exposed":     "Declared private but reachable without authentication",
+	"public_not_proxied":  "Declared public but not behind the proxy",
+	"public_no_route":     "Open on a public address with no proxy route",
+	"docker_bypass":       "A Docker published port that bypasses the host firewall",
+	"class_mismatch":      "Declared and observed paths differ",
+	"no_outbound":         "A guest with no outbound path",
+	"proxy_target_public": "A proxy target on a public address although a tunnel exists",
+	"mesh_no_rules":       "A mesh peer, route or group with no access rules",
+	"mesh_route_unused":   "A mesh route nobody used for 30 days",
+	"egress_mismatch":     "A guest outbound path differs from its profile",
+	"mesh_range_refused":  "A mesh range a plugin reported was refused",
 }
 
-// buildPaths computes the view for the facts given; guestsOK says the
-// Proxmox guests were read completely.
-func (m *Module) buildPaths(ctx context.Context, list []*facts) (paths []PathRow, egress []EgressRow, sources []PathSource, s PathSettings, guestsOK bool, err error) {
-	s = m.pathSettings(ctx)
-	in := pathInput{intents: map[string]Intent{}, tags: map[string][]string{}}
-	if in.mesh, err = parseRanges(s.MeshRanges); err != nil {
-		return nil, nil, nil, s, false, err
+// pathsBuild is the view computed for some facts. guestsOK and meshOK say
+// the Proxmox guests and the mesh sources were read completely, so their
+// findings may resolve.
+type pathsBuild struct {
+	paths            []PathRow
+	egress           []EgressRow
+	mesh             []MeshRow
+	reported         []PluginRanges
+	sources          []PathSource
+	s                PathSettings
+	guestsOK, meshOK bool
+}
+
+// buildPaths computes the view for the facts given, with the plugin and
+// traffic layers l (read by the evaluation; stored for page views).
+func (m *Module) buildPaths(ctx context.Context, list []*facts, l pathLayers, haveLayers bool) (b pathsBuild, err error) {
+	b.s = m.pathSettings(ctx)
+	in := pathInput{intents: map[string]Intent{}, tags: map[string][]string{}, pve: map[string]string{}, now: m.now()}
+	if in.mesh, err = parseRanges(b.s.MeshRanges); err != nil {
+		return b, err
 	}
-	if in.private, err = parseRanges(s.PrivateRanges); err != nil {
-		return nil, nil, nil, s, false, err
+	if in.private, err = parseRanges(b.s.PrivateRanges); err != nil {
+		return b, err
 	}
 	all, err := m.readIntents(ctx)
 	if err != nil {
-		return nil, nil, nil, s, false, err
+		return b, err
 	}
 	for _, i := range all {
 		in.intents[i.Scope+":"+i.Target] = i
@@ -689,11 +846,29 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) (paths []PathRow
 		}
 		rows.Close()
 	}
-	paths = []PathRow{}
-	for _, f := range list {
-		paths = append(paths, classify(f, in)...)
+	// Mesh plugins may report their own ranges: those an administrator
+	// approved count with the settings'.
+	b.mesh, b.meshOK, b.reported = l.Mesh, l.MeshOK && haveLayers, l.Reported
+	meshLinks, meshAvailable := l.MeshLinks, l.MeshAvailable
+	in.mesh = append(in.mesh, approvedMesh(b.reported, b.s.ApprovedMeshRanges)...)
+	var guests []GuestEgress
+	guestErr := errors.New("no Proxmox module")
+	if m.GuestEgress != nil {
+		guests, guestErr = m.GuestEgress(ctx)
+		b.guestsOK = guestErr == nil
+		for _, g := range guests {
+			if g.EnvironmentID == "" {
+				continue
+			}
+			in.pve[g.EnvironmentID] = pveFirewall(g)
+		}
 	}
-	egress = []EgressRow{}
+	b.paths = []PathRow{}
+	for _, f := range list {
+		b.paths = append(b.paths, classify(f, in)...)
+	}
+	applyTraffic(b.paths, l.Traffic)
+	b.egress = []EgressRow{}
 	if m.Peers != nil {
 		if peers, err := m.Peers(ctx, peerWindow); err == nil {
 			agents := map[string]*facts{}
@@ -721,34 +896,59 @@ func (m *Module) buildPaths(ctx context.Context, list []*facts) (paths []PathRow
 				} else if err == nil && agentprotocol.ScanRefusal(a) != "" {
 					path = "private"
 				}
-				egress = append(egress, EgressRow{Kind: "agent", EnvironmentID: f.env, Name: f.name, Path: path, Detail: "Agent connects to Core from " + p.Address})
+				b.egress = append(b.egress, EgressRow{Kind: "agent", EnvironmentID: f.env, Name: f.name, Path: path, Detail: "Agent connects to Core from " + p.Address})
 			}
 		}
 	}
-	sources = []PathSource{
-		{Name: "Agents", Available: len(list) > 0, Note: "Listening sockets, interface addresses and where each agent connects from."},
-		{Name: "Proxy routes", Available: m.Ingress != nil, Note: "Routes and their authentication, from plugins that report exposure evidence."},
-		{Name: "Mesh", Available: len(in.mesh) > 0, Note: "Set the mesh ranges below. Mesh peers, routes and access rules are not read: no connected source reports them."},
+	b.egress = append(b.egress, cdnEgress(list)...)
+	b.egress = append(b.egress, serverLinks(l.Links, list, in)...)
+	visibleEnv := map[string]bool{}
+	for _, f := range list {
+		visibleEnv[f.env] = true
+	}
+	for _, e := range meshLinks {
+		if visibleEnv[e.EnvironmentID] {
+			b.egress = append(b.egress, e)
+		}
+	}
+	meshNote := "Peers, routes and groups with their access rules, from mesh plugins. Ranges a plugin reports count once an administrator approves them."
+	if !haveLayers {
+		meshNote = "Not read yet: the first evaluation runs in the background."
+	} else if !meshAvailable {
+		meshNote = "No connected plugin reports mesh peers, routes or rules; set the mesh ranges below."
+	} else if !b.meshOK {
+		meshNote = "A mesh plugin did not answer this round; its findings stay as they were."
+	}
+	b.sources = []PathSource{
+		{Name: "Agents", Available: len(list) > 0, Note: "Listening sockets, interface addresses, host firewall engines and where each agent connects from."},
+		{Name: "Proxy routes", Available: m.Ingress != nil, Note: "Routes, their authentication and targets, from plugins that report exposure evidence."},
+		{Name: "Mesh", Available: meshAvailable || len(in.mesh) > 0, Note: meshNote},
 		{Name: "External scans", Available: true, Note: "Ports the external scan found open."},
-		{Name: "Cloudflare DNS", Available: true, Note: "Records pointing at a Server's addresses (Exposure)."},
-		{Name: "Proxmox", Available: m.GuestEgress != nil, Note: "Guests' bridges and how they reach out."},
+		{Name: "Cloudflare DNS", Available: true, Note: "Records pointing at a Server's addresses, and the names its CDN proxies."},
+		{Name: "Traffic", Available: haveLayers && l.TrafficOK, Note: "When each port last had inbound traffic, and direct links between Servers, where traffic is collected."},
+		{Name: "Proxmox", Available: m.GuestEgress != nil, Note: "Guests' bridges, the Proxmox firewall on their cards and how they reach out."},
 	}
 	if m.GuestEgress != nil {
-		if guests, err := m.GuestEgress(ctx); err == nil {
-			guestsOK = true
+		if guestErr == nil {
 			for _, g := range guests {
 				detail := fmt.Sprintf("%s guest %d on %s, bridges %s", g.Cluster, g.VMID, g.Node, strings.Join(g.Bridges, ", "))
 				if !g.Firewall {
-					detail += ", Proxmox firewall off"
+					detail += ", Proxmox firewall flag off on its cards"
 				}
-				egress = append(egress, EgressRow{Kind: "proxmox-guest", EnvironmentID: g.EnvironmentID, Name: g.Name, Path: g.Egress, Detail: detail})
+				row := EgressRow{Kind: "proxmox-guest", EnvironmentID: g.EnvironmentID, Name: g.Name, Path: g.Egress, Detail: detail}
+				if egressMismatch(g) {
+					row.Detail += fmt.Sprintf(", profile %s expects %s", g.Profile, g.Expected)
+					row.Findings = []string{"egress_mismatch"}
+					row.key = fmt.Sprintf("%s:%d", g.Cluster, g.VMID)
+				}
+				b.egress = append(b.egress, row)
 			}
 		} else {
-			sources[len(sources)-1].Note = "Could not read the guests this round; their findings stay as they were."
+			b.sources[len(b.sources)-1].Note = "Could not read the guests this round; their findings stay as they were."
 		}
 	}
-	sort.Slice(egress, func(i, j int) bool { return egress[i].Name < egress[j].Name })
-	return paths, egress, sources, s, guestsOK, nil
+	sort.SliceStable(b.egress, func(i, j int) bool { return b.egress[i].Name < b.egress[j].Name })
+	return b, nil
 }
 
 // noOutbound is a Proxmox guest whose bridges all lack a physical port.
@@ -813,10 +1013,15 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	paths, egress, _, s, guestsOK, err := m.buildPaths(ctx, list)
+	// The plugins and traffic tables are read here, in the background,
+	// and stored for page views.
+	l := m.computeLayers(ctx, list)
+	_ = m.storeLayers(ctx, l)
+	b, err := m.buildPaths(ctx, list, l, true)
 	if err != nil {
 		return
 	}
+	paths, egress, s, guestsOK := b.paths, b.egress, b.s, b.guestsOK
 	complete := map[string]bool{}
 	for _, f := range list {
 		if f.listenOK {
@@ -837,6 +1042,21 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 		if noOutbound(e) {
 			key := "no_outbound:" + e.Name + ":" + e.Detail
 			found[key] = draft{e.EnvironmentID, e.Name, "no_outbound", findingTitles["no_outbound"] + ": " + e.Name, e.Detail + ". Declare it internal or give it a bridge with an uplink."}
+		}
+		for _, k := range e.Findings {
+			found[k+":"+e.key] = draft{e.EnvironmentID, e.Name, k, findingTitles[k] + ": " + e.Name, e.Detail + ". Change the guest's bridges or its profile's outbound path."}
+		}
+	}
+	for _, pr := range b.reported {
+		for _, x := range pr.Refused {
+			found["mesh_range_refused:"+pr.Source+":"+x.Range] = draft{"", pr.Source, "mesh_range_refused", findingTitles["mesh_range_refused"] + ": " + x.Range,
+				fmt.Sprintf("%s reported %s as mesh. %s; it never counts as mesh.", pr.Source, x.Range, x.Reason)}
+		}
+	}
+	for _, r := range b.mesh {
+		for _, k := range r.Findings {
+			found[k+":"+r.Source+":"+r.Kind+":"+r.ID] = draft{r.EnvironmentID, r.Name, k, fmt.Sprintf("%s: %s %s", findingTitles[k], r.Kind, r.Name),
+				fmt.Sprintf("%s %s in %s: %d access rules. %s", r.Kind, r.Name, r.Source, r.Rules, r.Detail)}
 		}
 	}
 	// Guests declared internal are meant to have no way out.
@@ -883,24 +1103,33 @@ func (m *Module) evaluatePaths(ctx context.Context) {
 					Details: map[string]any{"before": map[string]string{"status": "accepted"}, "after": map[string]string{"status": "open"}}})
 			}
 		}
-		m.alertPath(ctx, id, d.env, d.server, d.title, d.detail, s.Alerts && status == "open")
+		m.alertPath(ctx, id, d.kind, d.env, d.server, d.title, d.detail, s.Alerts && status == "open")
 	}
 	for key, f := range existing {
 		if _, ok := found[key]; ok {
 			continue
 		}
-		sound := f.kind == "no_outbound" && guestsOK || f.kind != "no_outbound" && f.env != "" && complete[f.env]
+		var sound bool
+		switch f.kind {
+		case "no_outbound", "egress_mismatch":
+			sound = guestsOK
+		case "mesh_no_rules", "mesh_route_unused", "mesh_range_refused":
+			sound = b.meshOK
+		default:
+			sound = f.env != "" && complete[f.env]
+		}
 		if !sound {
 			_, _ = m.DB.Exec(ctx, `UPDATE fw_path_findings SET stale=true WHERE id::text=$1`, f.id)
 			continue
 		}
 		_, _ = m.DB.Exec(ctx, `UPDATE fw_path_findings SET status='resolved',stale=false WHERE id::text=$1`, f.id)
-		m.alertPath(ctx, f.id, "", "", "", "", false)
+		m.alertPath(ctx, f.id, f.kind, "", "", "", "", false)
 	}
 }
 
-// alertPath raises a finding as a network_path alert, or resolves it.
-func (m *Module) alertPath(ctx context.Context, id, env, server, title, detail string, open bool) {
+// alertPath raises a finding as an alert of its kind's type
+// (network_path_<kind>), or resolves it.
+func (m *Module) alertPath(ctx context.Context, id, kind, env, server, title, detail string, open bool) {
 	key := "network-path:" + id
 	if !open {
 		if m.Resolve != nil {
@@ -911,7 +1140,7 @@ func (m *Module) alertPath(ctx context.Context, id, env, server, title, detail s
 	if m.Raise == nil {
 		return
 	}
-	e := alerts.Event{Key: key, Type: alerts.NetworkPath, Level: "warning", Title: title + " on " + server, Message: detail, Details: map[string]string{"finding": id}}
+	e := alerts.Event{Key: key, Type: alerts.NetworkPathType(kind), Level: "warning", Title: title + " on " + server, Message: detail, Details: map[string]string{"finding": id}}
 	if uuidLike(env) {
 		e.EnvironmentID, e.ResourceKind, e.ResourceID, e.ResourceName = env, "environment", env, server
 	} else {
@@ -950,11 +1179,16 @@ func (m *Module) pathsView(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the paths")
 		return
 	}
-	paths, egress, sources, s, _, err := m.buildPaths(ctx, list)
+	l, have := m.storedLayers(ctx)
+	if !have {
+		m.kickPaths()
+	}
+	b, err := m.buildPaths(ctx, list, l, have)
 	if err != nil {
 		platform.Error(w, 500, "Could not read the paths")
 		return
 	}
+	paths, egress, sources, s := b.paths, b.egress, b.sources, b.s
 	// Guests and findings without a Server are for administrators.
 	admin := u.Role == "admin"
 	keepEnv := func(env string) bool { return env == "" && admin || env != "" && visible(env) }
@@ -977,19 +1211,31 @@ func (m *Module) pathsView(w http.ResponseWriter, r *http.Request) {
 			shown = append(shown, i)
 		}
 	}
+	reported := b.reported
 	if !admin {
-		s = PathSettings{MeshRanges: s.MeshRanges, PrivateRanges: s.PrivateRanges, Alerts: s.Alerts, AcceptDays: s.AcceptDays}
+		s = PathSettings{MeshRanges: s.MeshRanges, PrivateRanges: s.PrivateRanges, Alerts: s.Alerts, AcceptDays: s.AcceptDays, ApprovedMeshRanges: map[string][]string{}}
+		reported = []PluginRanges{}
 	}
-	view := PathsView{Paths: paths, Egress: eg, Findings: findings, Intents: shown, Sources: sources, Settings: s, MayReview: m.mayReview(ctx, u)}
+	mesh := []MeshRow{}
+	for _, r := range b.mesh {
+		if keepEnv(r.EnvironmentID) {
+			mesh = append(mesh, r)
+		}
+	}
+	view := PathsView{Paths: paths, Egress: eg, Mesh: mesh, Findings: findings, Intents: shown, Sources: sources, Settings: s, MayReview: m.mayReview(ctx, u), PluginRanges: reported}
+	if have {
+		at := l.At
+		view.LayersAt = &at
+	}
 	switch r.URL.Query().Get("format") {
 	case "csv":
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="network-paths.csv"`)
 		cw := csv.NewWriter(w)
-		_ = cw.Write([]string{"server", "proto", "port", "address", "process", "container", "class", "auth", "firewall", "declared", "declared_by", "configured", "observed", "findings"})
+		_ = cw.Write([]string{"server", "proto", "port", "address", "process", "container", "class", "auth", "firewall", "declared", "declared_by", "configured", "observed", "findings", "last_traffic"})
 		for _, p := range paths {
 			_ = cw.Write([]string{cell(p.Server), p.Proto, strconv.Itoa(p.Port), p.Address, cell(p.Process), cell(p.Container), p.Class, p.Auth, cell(p.Firewall), p.Declared, p.DeclaredBy,
-				cell(strings.Join(p.Configured, "; ")), cell(strings.Join(p.Observed, "; ")), strings.Join(p.Findings, " ")})
+				cell(strings.Join(p.Configured, "; ")), cell(strings.Join(p.Observed, "; ")), strings.Join(p.Findings, " "), lastTrafficCell(p.LastTraffic)})
 		}
 		cw.Flush()
 		_ = platform.AuditTx(ctx, m.DB, r, "firewall.paths.export", "csv", "success", nil, map[string]int{"rows": len(paths)})
@@ -1030,8 +1276,8 @@ func (m *Module) reviewPathFinding(w http.ResponseWriter, r *http.Request) {
 	}
 	var f PathFinding
 	var server string
-	err := m.DB.QueryRow(ctx, `SELECT f.id::text,COALESCE(f.environment_id::text,''),f.title,f.detail,f.status,COALESCE(e.name,'') FROM fw_path_findings f LEFT JOIN environments e ON e.id=f.environment_id WHERE f.id::text=$1`,
-		r.PathValue("id")).Scan(&f.ID, &f.EnvironmentID, &f.Title, &f.Detail, &f.Status, &server)
+	err := m.DB.QueryRow(ctx, `SELECT f.id::text,COALESCE(f.environment_id::text,''),f.kind,f.title,f.detail,f.status,COALESCE(e.name,'') FROM fw_path_findings f LEFT JOIN environments e ON e.id=f.environment_id WHERE f.id::text=$1`,
+		r.PathValue("id")).Scan(&f.ID, &f.EnvironmentID, &f.Kind, &f.Title, &f.Detail, &f.Status, &server)
 	// A resolved finding is history: it can be neither accepted nor reopened.
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && (f.Status == "resolved" || f.EnvironmentID == "" && u.Role != "admin" || f.EnvironmentID != "" && !m.visibleTo(ctx, u)(f.EnvironmentID)) {
 		platform.Error(w, 404, "Finding not found")
@@ -1057,6 +1303,6 @@ func (m *Module) reviewPathFinding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = platform.AuditTx(ctx, m.DB, r, "firewall.paths.finding", f.ID, "success", map[string]string{"status": f.Status}, in)
-	m.alertPath(ctx, f.ID, f.EnvironmentID, server, f.Title, f.Detail, in.Status == "open" && m.pathSettings(ctx).Alerts)
+	m.alertPath(ctx, f.ID, f.Kind, f.EnvironmentID, server, f.Title, f.Detail, in.Status == "open" && m.pathSettings(ctx).Alerts)
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

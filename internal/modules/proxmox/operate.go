@@ -283,6 +283,7 @@ func (m *Module) Start(ctx context.Context) {
 		for {
 			m.AdminDue(ctx)
 			m.MonitorDue(ctx)
+			m.ExposeDue(ctx)
 			select {
 			case <-ctx.Done():
 				return

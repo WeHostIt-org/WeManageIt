@@ -750,6 +750,15 @@ func (m *Manifest) coreRuns() map[string]string {
 	if c.Exposure != nil {
 		add(c.Exposure.Source, "exposure")
 	}
+	if p := c.Publish; p != nil {
+		add(p.Options, "publish")
+		add(p.Apply, "publish")
+		add(p.Remove, "publish")
+		add(p.Status, "publish")
+	}
+	if c.Mesh != nil {
+		add(c.Mesh.Source, "mesh")
+	}
 	if x := c.Containment; x != nil {
 		add(x.Validate, "containment")
 		add(x.Apply, "containment")

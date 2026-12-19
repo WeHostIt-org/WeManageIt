@@ -15,6 +15,12 @@ import { JobDialog, type Job } from "../../jobs/Executions";
 import { formatDateTime } from "../../../lib/datetime";
 import type { Inventory } from "../model";
 import {
+  ExposeFields,
+  exposeProblem,
+  internalOnly,
+  type ExposeInput,
+} from "../Expose";
+import {
   blankNetwork,
   blankProfile,
   builtins,
@@ -220,6 +226,7 @@ function CreateWizard({
     [tags, setTags] = useState(""),
     [keys, setKeys] = useState(""),
     [plan, setPlan] = useState<CreatePlan | null>(null),
+    [expose, setExpose] = useState<ExposeInput>(internalOnly),
     [confirm, setConfirm] = useState(""),
     [job, setJob] = useState(""),
     [history, setHistory] = useState<Provision[]>([]),
@@ -240,6 +247,7 @@ function CreateWizard({
     tags: words(tags),
     sshKeys: lines(keys),
     storage: input.storage || storages[0]?.name || "",
+    expose,
   });
   async function loadHistory() {
     try {
@@ -261,7 +269,7 @@ function CreateWizard({
   });
   async function dryRun() {
     const b = body();
-    const p = createProblem(b);
+    const p = createProblem(b) || exposeProblem(expose);
     if (p) return setError(p);
     await act(async () => {
       const result = await api<CreatePlan>(
@@ -512,6 +520,16 @@ function CreateWizard({
           />
           Start the guest when it is made
         </label>
+        <fieldset>
+          <legend>Expose</legend>
+          <ExposeFields
+            value={expose}
+            onChange={(v) => {
+              setExpose(v);
+              setPlan(null);
+            }}
+          />
+        </fieldset>
         <div className="toolbar">
           <button disabled={busy} onClick={() => void dryRun()}>
             Dry Run
@@ -987,6 +1005,19 @@ function ProfileEditor({
             value={p.description}
             onChange={(e) => setP({ ...p, description: e.target.value })}
           />
+        </Field>
+        <Field
+          label="Outbound Path"
+          hint="Network Paths reports a guest whose way out differs."
+        >
+          <select
+            value={p.egress ?? ""}
+            onChange={(e) => setP({ ...p, egress: e.target.value })}
+          >
+            <option value="">No Expectation</option>
+            <option value="uplink">Through an Uplink</option>
+            <option value="internal">Internal Only</option>
+          </select>
         </Field>
       </div>
       <Field label="Includes" hint="Their steps run first.">
