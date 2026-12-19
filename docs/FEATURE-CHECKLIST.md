@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 432 | 23 |
+| Infrastructure | 433 | 23 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 188 | 51 |
 | Backup & recovery | 134 | 8 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 193 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1610** | **317** |
+| **Total** | **1611** | **317** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -629,6 +629,7 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2652 — Change or remove a Proxmox guest's exposure: the proxy updates its resource in place or removes it, failed removals alert, exposures follow the guest's identity and are removed when the guest is gone, and queued requests expire after configurable hours.
 - [x] WMI-2971 — Proxmox firewall screens for editing a rule (every field, typed confirmation), security groups (add, open as a level, delete when empty), IP sets (add, entries in and out, delete) and aliases (add, change address with typed confirmation, delete) at the datacenter and each guest.
 - [x] WMI-2972 — MTU and VLAN-aware fields on the Proxmox node network form, with both shown in the interface list.
+- [x] WMI-2973 — Proxmox notifications on the cluster's Overview for administrators: errors and warnings of the last 24 hours, the five latest, and a way to the full list or to install the webhook.
 
 ### Automation
 

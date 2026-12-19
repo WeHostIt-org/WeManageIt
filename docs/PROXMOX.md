@@ -37,6 +37,7 @@ The **Overview** tab shows:
 - **Cluster**: quorate or not (a single node is always quorate), the Proxmox VE version, nodes online, Guests running and how many are linked to Servers, and storage near full.
 - **What the token may do**: read from `/access/permissions` on every full poll. Buttons the token cannot use are disabled with the privilege it lacks.
 - **Nodes**: status, CPU, memory, root disk, load, uptime, Proxmox VE version and kernel, from each online node's `/nodes/{node}/status`.
+- **Notifications** (administrators): how many errors and warnings Proxmox sent in the last 24 hours and the five latest, from the [notification webhook](#notifications). **All Notifications** opens Administration, Notifications; without the webhook the panel says so and **Install Webhook** opens the same place.
 - **High Availability**: the HA manager and each resource's state, when HA manages Guests.
 
 When polling fails, the page says why and how many polls in a row failed; the last inventory is kept.
