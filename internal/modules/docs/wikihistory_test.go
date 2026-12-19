@@ -16,6 +16,8 @@ func TestImportWikiHistory(t *testing.T) {
 	wiki := &fakeWiki{pages: map[int][2]string{1: {"guide/a", "third text, see [b](/en/guide/b)"}, 2: {"guide/b", "plain b"}}, group: guestsAll,
 		history: map[int][]map[string]any{1: {
 			{"title": "A two", "content": "second text, see [b](/en/guide/b)", "editor": "markdown", "authorName": "Bo", "versionDate": "2024-03-02T10:00:00Z"},
+			// Too large to convert: left out before conversion.
+			{"title": "A huge", "content": strings.Repeat("<p>x</p>", 2*maxOldVersionBytes/8+1), "editor": "ckeditor", "authorName": "Di", "versionDate": "2024-02-15T10:00:00Z"},
 			{"title": "A leaked", "content": "key AKIAIOSFODNN7EXAMPLE", "editor": "markdown", "authorName": "Cy", "versionDate": "2024-02-01T10:00:00Z"},
 			{"title": "A one", "content": "<p>first <b>text</b></p>", "editor": "ckeditor", "authorName": "Ann", "versionDate": "2024-01-01T10:00:00Z"},
 		}}}
@@ -34,12 +36,22 @@ func TestImportWikiHistory(t *testing.T) {
 			notes = strings.Join(it.Notes, "; ")
 		}
 	}
-	if !strings.Contains(notes, "Left out 1 earlier version that looked like it held a secret") || !strings.Contains(notes, "Brings 2 earlier versions") || strings.Contains(notes, "AKIA") {
+	// The versions are kept apart from the item's meta, which lists and
+	// the report read.
+	var inMeta, kept int
+	if err := h.m.DB.QueryRow(h.ctx, `SELECT count(*) FILTER (WHERE meta ? 'history'), count(*) FILTER (WHERE history IS NOT NULL AND history_bytes>0) FROM docs_import_items WHERE job_id::text=$1`, job.ID).Scan(&inMeta, &kept); err != nil || inMeta != 0 || kept != 1 {
+		t.Fatalf("history kept in meta %d, apart %d, %v", inMeta, kept, err)
+	}
+	if !strings.Contains(notes, "Left out 1 earlier version that looked like it held a secret") || !strings.Contains(notes, "Brings 2 earlier versions") || !strings.Contains(notes, "Left out 1 earlier version too large to keep") || strings.Contains(notes, "AKIA") {
 		t.Fatalf("notes: %s", notes)
 	}
 	h.call(root, "POST", "/api/docs/imports/"+job.ID+"/start", nil, 200)
 	h.drain()
 	pg := h.pageAt(root, s.ID, "guide/a", 200)
+	// Once the page is made, the import keeps no copy of its versions.
+	if err := h.m.DB.QueryRow(h.ctx, `SELECT count(*) FROM docs_import_items WHERE job_id::text=$1 AND history IS NOT NULL`, job.ID).Scan(&kept); err != nil || kept != 0 {
+		t.Fatalf("history kept after the run: %d %v", kept, err)
+	}
 	if pg.Revision != 3 {
 		t.Fatalf("revision %d", pg.Revision)
 	}
@@ -51,10 +63,10 @@ func TestImportWikiHistory(t *testing.T) {
 	for _, v := range vs {
 		byRev[v.Revision] = v
 	}
-	if v := byRev[1]; v.Title != "A one" || v.AuthorName != "Ann" || v.Kind != "create" || v.CreatedAt.Year() != 2024 {
+	if v := byRev[1]; v.Title != "A one" || v.AuthorName != "Wiki.js: Ann" || v.Kind != "create" || v.CreatedAt.Year() != 2024 {
 		t.Fatalf("first %+v", v)
 	}
-	if v := byRev[2]; v.Title != "A two" || v.AuthorName != "Bo" || v.Kind != "edit" {
+	if v := byRev[2]; v.Title != "A two" || v.AuthorName != "Wiki.js: Bo" || v.Kind != "edit" {
 		t.Fatalf("second %+v", v)
 	}
 	if v := byRev[3]; v.Kind != "edit" || v.AuthorName != "root" {

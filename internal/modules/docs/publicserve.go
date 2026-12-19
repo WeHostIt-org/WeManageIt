@@ -314,7 +314,7 @@ func (m *Module) serveSite(w http.ResponseWriter, r *http.Request, s siteRow, ba
 	if gated && !m.gateOpen(r, s) {
 		switch {
 		case s.Gate == "signin" && path == "_ticket":
-			m.ticket(w, r, s, base)
+			m.ticket(w, r.WithContext(ctx), s, base)
 		case s.Gate == "signin":
 			writeSitePage(w, r, s, base, nil, "Sign In Required", m.signinPage(ctx, s, base, path), 401, "", false)
 		case path == "_gate":
@@ -612,7 +612,12 @@ func (m *Module) siteFile(ctx context.Context, w http.ResponseWriter, s siteRow,
 		w.Header().Set("Content-Disposition", "inline")
 	}
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.Header().Set("Cache-Control", "no-cache")
+	// Files of a gated site stay out of shared caches, as its pages do.
+	if s.Gate == "password" || s.Gate == "signin" {
+		w.Header().Set("Cache-Control", "private, no-store")
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
 	_, _ = w.Write(data)
 }
 

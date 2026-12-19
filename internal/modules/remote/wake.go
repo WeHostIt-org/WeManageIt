@@ -94,8 +94,11 @@ func (m *Module) wake(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.remote.wake:' || $1::bigint || ':' || $2::text))`, int64(tenant.Of(ctx)), c.EnvironmentID); err != nil {
 			return err
 		}
+		// Wakes, not connections, are counted: a connection wakes at most
+		// every 30 seconds, so its last two Wakes are all a minute can hold.
 		var recent int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM remote_connections WHERE tenant_id=$1 AND environment_id=$2 AND woken_at > now() - interval '1 minute'`,
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum((woken_at > now() - interval '1 minute')::int + (COALESCE(prev_woken_at > now() - interval '1 minute', false))::int),0)
+ FROM remote_connections WHERE tenant_id=$1 AND environment_id=$2`,
 			int64(tenant.Of(ctx)), c.EnvironmentID).Scan(&recent); err != nil {
 			return err
 		}
@@ -103,7 +106,7 @@ func (m *Module) wake(w http.ResponseWriter, r *http.Request) {
 			refusal = fmt.Sprintf("This server's agent sent %d Wakes in the last minute; try again shortly", wakesPerAgent)
 			return nil
 		}
-		tag, err := tx.Exec(ctx, `UPDATE remote_connections SET woken_at=now() WHERE id::text=$1 AND tenant_id=$2
+		tag, err := tx.Exec(ctx, `UPDATE remote_connections SET prev_woken_at=woken_at,woken_at=now() WHERE id::text=$1 AND tenant_id=$2
  AND (woken_at IS NULL OR woken_at < now() - interval '`+wakeEvery+`')`, c.ID, int64(tenant.Of(ctx)))
 		if err != nil {
 			return err

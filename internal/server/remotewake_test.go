@@ -56,13 +56,19 @@ func TestRemoteWake(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='remote.connection.wake' AND resource=$1`, "remote-connection:"+id).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("audit %d %v", n, err)
 	}
+	// Wakes are counted, not connections: the first host woken again after
+	// 30 seconds counts twice in the minute.
+	if _, err := db.Exec(ctx, `UPDATE remote_connections SET woken_at=now()-interval '40 seconds' WHERE id::text=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	f.call(f.admin, "POST", "/api/remote/connections/"+id+"/wake", nil, 202)
 	// At most ten Wakes a minute through one agent, over its connections.
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 9; i++ {
 		var more map[string]any
 		f.decode(f.call(f.admin, "POST", "/api/remote/connections", map[string]any{"name": fmt.Sprintf("Desk %d", i), "environmentId": agentEnv, "protocol": "vnc",
 			"host": fmt.Sprintf("10.0.1.%d", i+1), "wakeMac": fmt.Sprintf("00:11:22:aa:bc:%02x", i)}, 201), &more)
 		want := 202
-		if i == 9 {
+		if i == 8 {
 			want = 429
 		}
 		f.call(f.admin, "POST", "/api/remote/connections/"+more["id"].(string)+"/wake", nil, want)

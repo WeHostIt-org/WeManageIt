@@ -280,6 +280,7 @@ CREATE TABLE IF NOT EXISTS remote_recording_settings(id uuid PRIMARY KEY DEFAULT
  storage_gb integer NOT NULL DEFAULT 20 CHECK(storage_gb BETWEEN 1 AND 4096),updated_by text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS wake_mac text NOT NULL DEFAULT '';
 ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS woken_at timestamptz;
+ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS prev_woken_at timestamptz;
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='remote_sessions_recording') THEN
   ALTER TABLE remote_sessions ADD CONSTRAINT remote_sessions_recording FOREIGN KEY(recording_id) REFERENCES remote_recordings(id) ON DELETE SET NULL;

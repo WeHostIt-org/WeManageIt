@@ -23467,6 +23467,14 @@ pub struct DocsSettingsJobs {
     pub unscanned: i64,
 }
 
+/// `DocsSiteTicket` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsSiteTicket {
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
 /// `DocsSpace` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

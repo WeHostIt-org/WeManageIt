@@ -425,6 +425,14 @@ INSERT INTO module_migrations VALUES('docs',8) ON CONFLICT DO NOTHING;`
 // schemaV9 is DW6: comments, page watching, the owners' weekly digest\n// and uploaded archives stored in chunks as they arrive (importchunks.go).
 // A deleted comment keeps its row (deleted_at); only its text is no
 // longer shown.
+// schemaV11 keeps an imported page's earlier versions apart from its
+// meta, so lists and reports never read them, with their size for the
+// import's limit.
+const schemaV11 = `ALTER TABLE docs_import_items ADD COLUMN IF NOT EXISTS history jsonb;
+ALTER TABLE docs_import_items ADD COLUMN IF NOT EXISTS history_bytes integer NOT NULL DEFAULT 0;
+UPDATE docs_import_items SET history=meta->'history', history_bytes=octet_length((meta->'history')::text), meta=meta-'history' WHERE meta ? 'history';
+INSERT INTO module_migrations VALUES('docs',11);`
+
 // schemaV10 adds the sign-in gate of public sites (WMI-2307).
 const schemaV10 = `ALTER TABLE docs_public_sites DROP CONSTRAINT IF EXISTS docs_public_sites_gate_check;
 ALTER TABLE docs_public_sites ADD CONSTRAINT docs_public_sites_gate_check CHECK(gate IN ('none','password','signin'));
@@ -717,6 +725,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, schemaV10); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=11)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV11); err != nil {
 			return nil, err
 		}
 	}

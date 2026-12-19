@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"wemanageit/internal/platform"
@@ -32,38 +31,25 @@ const (
 	signinHours = 12
 	// ticketSeconds is how long a ticket may wait to be used.
 	ticketSeconds = 60
-	// maxTickets bounds the tickets kept as used.
-	maxTickets = 10000
+	// signinPerMinute bounds the tickets one person asks for a minute, and
+	// siteSigninsPerMinute those of one site.
+	signinPerMinute      = 10
+	siteSigninsPerMinute = 300
+	// signinPath is Core's page that asks for the ticket: a page on Core's
+	// own origin, so the call it makes carries the session cookie (which
+	// is SameSite=Strict) even when the reader came from the site's own
+	// host name on another domain.
+	signinPath = "/site-sign-in"
 )
 
-// usedTickets are the tickets already turned into cookies on this Core,
-// until they expire.
-var usedTickets = struct {
-	sync.Mutex
-	m map[string]int64
-}{m: map[string]int64{}}
-
-func useTicket(nonce string, exp int64) bool {
-	usedTickets.Lock()
-	defer usedTickets.Unlock()
-	now := time.Now().Unix()
-	if len(usedTickets.m) >= maxTickets {
-		for k, e := range usedTickets.m {
-			if e < now {
-				delete(usedTickets.m, k)
-			}
-		}
-		if len(usedTickets.m) >= maxTickets {
-			return false
-		}
-	}
-	if _, seen := usedTickets.m[nonce]; seen {
-		return false
-	}
-	usedTickets.m[nonce] = exp
-	return true
+// useTicket marks a ticket's nonce used in the site's tenant, for every
+// Core: the first use wins. Used nonces are kept in docs_limits for ten
+// minutes, well past the ticket's own lifetime.
+func (m *Module) useTicket(ctx context.Context, t int64, nonce string) bool {
+	_, _ = m.DB.Exec(ctx, `DELETE FROM docs_limits WHERE tenant_id=$1 AND key LIKE 'ticket:%' AND window_start<now()-interval '10 minutes'`, t)
+	tag, err := m.DB.Exec(ctx, `INSERT INTO docs_limits(tenant_id,key,window_start,hits) VALUES($1,$2,now(),1) ON CONFLICT (tenant_id,key) DO NOTHING`, t, "ticket:"+nonce)
+	return err == nil && tag.RowsAffected() == 1
 }
-
 func ticketSign(s siteRow, exp, nonce, next string) string {
 	mac := hmac.New(sha256.New, s.gateSecret)
 	mac.Write([]byte("ticket|" + s.space + "|" + exp + "|" + nonce + "|" + next))
@@ -79,10 +65,11 @@ func siteNext(p string) string {
 	return p
 }
 
-// signinPage is what a reader without the cookie sees.
+// signinPage is what a reader without the cookie sees: a link to Core's
+// sign-in page for the site, on Core's own address.
 func (m *Module) signinPage(ctx context.Context, s siteRow, base, path string) string {
-	// On Core's own address the API is on this origin; on the site's own
-	// host name readers go to Core's public address.
+	// Sites under /pub/docs/ are on Core's origin; on the site's own host
+	// name readers go to Core's public address.
 	core := ""
 	if base == "/" && m.CoreURL != nil {
 		core = strings.TrimRight(m.CoreURL(ctx), "/")
@@ -93,12 +80,12 @@ func (m *Module) signinPage(ctx context.Context, s siteRow, base, path string) s
 	if base == "/" && core == "" {
 		return "<h1>Sign In Required</h1><p>This site is for people signed in to WeManageIt, but WeManageIt's own address is not set. Ask the site's administrators.</p>"
 	}
-	q := url.Values{"next": {siteNext(path)}}
+	q := url.Values{"site": {s.Slug}, "next": {siteNext(path)}}
 	if base == "/" {
 		q.Set("host", "1")
 	}
-	link := core + "/api/docs/sites/" + s.Slug + "/sign-in?" + q.Encode()
-	return "<h1>Sign In Required</h1><p>This site is for people signed in to WeManageIt. Sign in there in this browser, then choose Continue.</p>" +
+	link := core + signinPath + "?" + q.Encode()
+	return "<h1>Sign In Required</h1><p>This site is for people signed in to WeManageIt. Continue to WeManageIt, sign in if asked, and you come back here.</p>" +
 		`<p><a href="` + html.EscapeString(link) + `">Continue</a></p>`
 }
 
@@ -108,7 +95,7 @@ func (m *Module) ticket(w http.ResponseWriter, r *http.Request, s siteRow, base 
 	exp, nonce, next, sig := q.Get("exp"), q.Get("n"), siteNext(q.Get("next")), q.Get("sig")
 	n, err := strconv.ParseInt(exp, 10, 64)
 	ok := err == nil && time.Now().Unix() <= n && len(nonce) == 32 &&
-		subtle.ConstantTimeCompare([]byte(sig), []byte(ticketSign(s, exp, nonce, next))) == 1 && useTicket(nonce, n)
+		subtle.ConstantTimeCompare([]byte(sig), []byte(ticketSign(s, exp, nonce, next))) == 1 && m.useTicket(r.Context(), s.t, nonce)
 	if !ok {
 		writeSitePage(w, r, s, base, nil, "Sign In Required", "<h1>Sign In Required</h1><p>That link has expired or was used already.</p>"+
 			`<p><a href="`+html.EscapeString(base)+`">Try Again</a></p>`, 401, "", false)
@@ -121,10 +108,17 @@ func (m *Module) ticket(w http.ResponseWriter, r *http.Request, s siteRow, base 
 	http.Redirect(w, r, base+escapePath(next), http.StatusSeeOther)
 }
 
-// siteSignIn is Core's side of the sign-in gate: a signed-in person of the
-// site's tenant who may read its space is sent back to the site with a
-// ticket. Sites of other tenants, other gates and sites that are off are
-// not found.
+// SiteTicket is where Core's sign-in page sends the reader: the site's
+// /_ticket address with a ticket.
+type SiteTicket struct {
+	URL string `json:"url"`
+}
+
+// siteSignIn is Core's side of the sign-in gate, asked by Core's sign-in
+// page (signinPath) on Core's own origin: a signed-in person of the site's
+// tenant who may read its space gets the address that lets them into the
+// site. Sites of other tenants, other gates and sites that are off are not
+// found.
 func (m *Module) siteSignIn(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	slug := r.PathValue("slug")
@@ -137,8 +131,19 @@ func (m *Module) siteSignIn(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Site not found")
 		return
 	}
-	if _, err := m.loadWorld(ctx, m.viewer(r), s.space, false); err != nil {
+	v := m.viewer(r)
+	if _, err := m.loadWorld(ctx, v, s.space, false); err != nil {
 		platform.Error(w, 404, "Site not found")
+		return
+	}
+	if ok, err := m.hit(ctx, m.DB, "signin:"+v.UserID, signinPerMinute, time.Minute); err != nil || !ok {
+		w.Header().Set("Retry-After", "60")
+		platform.Error(w, 429, "Too many sign-ins to sites this minute; try again shortly")
+		return
+	}
+	if ok, err := m.hit(ctx, m.DB, "signin-site:"+s.space, siteSigninsPerMinute, time.Minute); err != nil || !ok {
+		w.Header().Set("Retry-After", "60")
+		platform.Error(w, 429, "This site had too many sign-ins this minute; try again shortly")
 		return
 	}
 	next := siteNext(r.URL.Query().Get("next"))
@@ -153,6 +158,5 @@ func (m *Module) siteSignIn(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "docs.site.signin", s.space, "success")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	http.Redirect(w, r, to, http.StatusSeeOther)
+	platform.JSON(w, 200, SiteTicket{URL: to})
 }

@@ -530,6 +530,7 @@ export type DocsSearchResult = { pageId: string; path: string; snippet: string; 
 export type DocsServiceInput = { assetId: string; };
 export type DocsSettings = { autosaveSeconds: number; canCreateSpaces: boolean; canManage: boolean; canSetScanner: boolean; createRole: string; defaultVisibility: string; fileTypes: string[] | null; jobs: { files: number; links: number; search: number; unscanned: number; } | null; maxFileMb: number; maxImageMb: number; maxImageWidth: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; optimiseImages: boolean; scannerAddress: string; scannerInstalled: boolean; scannerMaxMb: number; scannerRequired: boolean; searchLanguage: string; svgImages: boolean; tocMinHeadings: number; unscannedDownload: string; updatedAt: string; updatedBy: string; version: number; };
 export type DocsSettingsInput = { autosaveSeconds: number; createRole: string; defaultVisibility: string; fileTypes: string[] | null; maxFileMb: number; maxImageMb: number; maxImageWidth: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; optimiseImages?: boolean; scannerAddress?: string; scannerMaxMb?: number; scannerRequired?: boolean; searchLanguage: string; svgImages?: boolean; tocMinHeadings: number; unscannedDownload?: string; version: number; };
+export type DocsSiteTicket = { url: string; };
 export type DocsSpace = { access: string; createdAt: string; createdBy: string; deletedAt: string | null; deletedBy: string; description: string; homePageId: string; icon: string; id: string; key: string; name: string; ownerId: string; ownerName: string; pages: number; updatedAt: string; version: number; visibility: string; };
 export type DocsSpaceInput = { description?: string; homePageId?: string; icon?: string; key?: string; name: string; ownerId?: string; version?: number; visibility?: string; };
 export type DocsTagCount = { count: number; tag: string; };
@@ -12218,10 +12219,10 @@ export interface Operations {
   syncSpaceWithGitNow(space: string): Promise<DocsGitReport>;
   /**
    * Sign in to a public site.
-   * For a site with the sign-in gate, in the caller's tenant, whose space they may read: redirects to the site's /_ticket with a ticket good once, for 60 seconds (host=1 sends to the site's verified host name; next is a path inside the site). The site turns it into its reader cookie for 12 hours. 404 for other sites. Audited as docs.site.signin.
+   * Asked by Core's page /site-sign-in?site=<slug>, which a gated site links to, so the call is same-site and carries the session. For a site with the sign-in gate, in the caller's tenant, whose space they may read: url is the site's /_ticket with a ticket good once, for 60 seconds, on every Core (host=1 gives the site's verified host name; next is a path inside the site). The site turns it into its reader cookie for 12 hours. At most 10 a minute per person and 300 per site (429). 404 for other sites. Audited as docs.site.signin.
    * `GET /api/docs/sites/{slug}/sign-in` · requires any role.
    */
-  signInToPublicSite(slug: string, query?: Query): Promise<unknown>;
+  signInToPublicSite(slug: string, query?: Query): Promise<DocsSiteTicket>;
   /**
    * Read a space's public site.
    * Space administrators. publishable says the space's visibility (Public) allows a site; hostRecord and hostToken are the TXT record that proves a host name.

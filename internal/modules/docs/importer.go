@@ -154,7 +154,9 @@ type itemMeta struct {
 	// Folder marks a page made to hold the pages under it.
 	Folder bool `json:"folder,omitempty"`
 	// History is the page's earlier versions in the wiki, oldest first.
-	History []oldVersion `json:"history,omitempty"`
+	// It is kept in its own column (docs_import_items.history), read only
+	// when the page is created and cleared after, never in lists.
+	History []oldVersion `json:"-"`
 }
 
 const (
@@ -989,7 +991,13 @@ func hashOf(s string) string {
 }
 
 func insertPageItem(ctx context.Context, tx pgx.Tx, j *importRow, seq int, p sourcePage) error {
-	meta, _ := json.Marshal(itemMeta{Tags: p.Tags, Author: p.Author, Created: p.Created, Updated: p.Updated, Description: p.Description, Format: p.Format, Published: p.Published, History: p.History})
+	meta, _ := json.Marshal(itemMeta{Tags: p.Tags, Author: p.Author, Created: p.Created, Updated: p.Updated, Description: p.Description, Format: p.Format, Published: p.Published})
+	var history []byte
+	historyBytes := 0
+	if len(p.History) > 0 {
+		history, _ = json.Marshal(p.History)
+		historyBytes = len(history)
+	}
 	secrets := secretFindings(p.Body)
 	notes := append([]string{}, p.Notes...)
 	if !p.Published {
@@ -1006,8 +1014,8 @@ func insertPageItem(ctx context.Context, tx pgx.Tx, j *importRow, seq int, p sou
 	if secrets == nil {
 		secrets = []string{}
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO docs_import_items(job_id,tenant_id,seq,kind,source_path,title,body,size,hash,meta,notes,secrets,public) VALUES($1,$2,$3,'page',$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-		j.id, j.t, seq, p.Path, title, p.Body, len(p.Body), hashOf(title+"\x00"+strings.Join(p.Tags, ",")+"\x00"+p.Body), meta, notes, secrets, p.Public && p.Published)
+	_, err := tx.Exec(ctx, `INSERT INTO docs_import_items(job_id,tenant_id,seq,kind,source_path,title,body,size,hash,meta,notes,secrets,public,history,history_bytes) VALUES($1,$2,$3,'page',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		j.id, j.t, seq, p.Path, title, p.Body, len(p.Body), hashOf(title+"\x00"+strings.Join(p.Tags, ",")+"\x00"+p.Body), meta, notes, secrets, p.Public && p.Published, history, historyBytes)
 	return err
 }
 
@@ -1054,8 +1062,14 @@ func (m *Module) readAPI(ctx context.Context, tx pgx.Tx, j *importRow) error {
 				return plain("Reading %s: %s", printable(q.Pages[i].Path), err.Error())
 			}
 			if j.opts.History {
+				// All pages' earlier versions together stay within
+				// maxImportHistoryBytes per import.
+				var used int64
+				if err = tx.QueryRow(ctx, `SELECT COALESCE(sum(history_bytes),0) FROM docs_import_items WHERE tenant_id=$1 AND job_id=$2`, j.t, j.id).Scan(&used); err != nil {
+					return err
+				}
 				var notes []string
-				p.History, notes, err = api.apiHistory(ctx, q.Pages[i].ID)
+				p.History, notes, err = api.apiHistory(ctx, q.Pages[i].ID, int(max(0, maxImportHistoryBytes-used)))
 				if err != nil {
 					return plain("Reading the history of %s: %s", printable(q.Pages[i].Path), err.Error())
 				}
@@ -1384,7 +1398,7 @@ func (m *Module) runStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 	if wd, err = m.loadWorldWith(ctx, tx, wd.v, j.space, false); err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT seq,ord,kind,source_path,title,body,data,hash,meta,docs_path,plan,private,COALESCE(page_id::text,''),COALESCE(attachment_id::text,'') FROM docs_import_items
+	rows, err := tx.Query(ctx, `SELECT seq,ord,kind,source_path,title,body,data,hash,meta,docs_path,plan,private,COALESCE(page_id::text,''),COALESCE(attachment_id::text,''),COALESCE(history,'[]') FROM docs_import_items
  WHERE tenant_id=$1 AND job_id=$2 AND ord>$3 ORDER BY ord LIMIT $4`, j.t, j.id, j.cursor, importPagesPerStep)
 	if err != nil {
 		return err
@@ -1392,12 +1406,13 @@ func (m *Module) runStep(ctx context.Context, tx pgx.Tx, j *importRow) error {
 	var batch []*runItem
 	for rows.Next() {
 		it := &runItem{}
-		var meta []byte
-		if err := rows.Scan(&it.seq, &it.ord, &it.kind, &it.source, &it.title, &it.body, &it.data, &it.hash, &meta, &it.docsPath, &it.plan, &it.private, &it.pageID, &it.attachment); err != nil {
+		var meta, history []byte
+		if err := rows.Scan(&it.seq, &it.ord, &it.kind, &it.source, &it.title, &it.body, &it.data, &it.hash, &meta, &it.docsPath, &it.plan, &it.private, &it.pageID, &it.attachment, &history); err != nil {
 			rows.Close()
 			return err
 		}
 		_ = json.Unmarshal(meta, &it.meta)
+		_ = json.Unmarshal(history, &it.meta.History)
 		batch = append(batch, it)
 	}
 	rows.Close()
@@ -1612,6 +1627,13 @@ func (r *importRun) page(ctx context.Context, it *runItem) (string, string, erro
 	if err != nil {
 		return "", "", err
 	}
+	if len(it.meta.History) > 0 {
+		// The versions are the page's revisions now: the import keeps no
+		// copy (history_bytes stays, for the import's limit).
+		if _, err := tx.Exec(ctx, `UPDATE docs_import_items SET history=NULL WHERE tenant_id=$1 AND job_id=$2 AND seq=$3`, t, r.j.id, it.seq); err != nil {
+			return "", "", err
+		}
+	}
 	kind := "create"
 	if rev > 1 {
 		kind = "edit"
@@ -1712,9 +1734,11 @@ func (r *importRun) oldVersions(ctx context.Context, it *runItem, page, slug str
 		if rev == 1 {
 			kind = "create"
 		}
-		author := v.Author
-		if author == "" {
-			author = "Wiki.js"
+		// Authors from the wiki are names only, marked apart from people
+		// here (author_id stays empty).
+		author := "Wiki.js"
+		if v.Author != "" {
+			author = cutBytes("Wiki.js: "+v.Author, 130)
 		}
 		if _, err := r.tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'',$9,$10)`,
 			page, r.j.t, rev, kind, title, slug, body, "Earlier version imported from Wiki.js", author, oldVersionTime(v.Date)); err != nil {

@@ -201,6 +201,7 @@ import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { setReportingSignedIn } from "./lib/report";
 import { takeConsentReturn } from "./modules/ai/access";
+import { takeSiteSignInReturn } from "./modules/docs/siteTicket";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
 import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
@@ -1272,7 +1273,7 @@ export default function App() {
   // An AI client's consent page sent the person here to sign in: back to it.
   useEffect(() => {
     if (!user) return;
-    const back = takeConsentReturn();
+    const back = takeConsentReturn() || takeSiteSignInReturn();
     if (back) location.assign(back);
   }, [user]);
   useEffect(() => {

@@ -29,12 +29,17 @@ const (
 	maxOldVersions      = 25
 	maxOldVersionBytes  = 1 << 20
 	maxOldVersionsBytes = 4 << 20
+	// maxImportHistoryBytes bounds the earlier versions of all of one
+	// import's pages together.
+	maxImportHistoryBytes = 256 << 20
 )
 
 // apiHistory reads a page's earlier versions, oldest first, with notes on
 // what was left out. Versions that look like they hold a secret are left
-// out whole, as are versions too large to keep.
-func (a wikiAPI) apiHistory(ctx context.Context, id int) ([]oldVersion, []string, error) {
+// out whole, as are versions too large to keep. budget is what is left of
+// the import's allowance for earlier versions.
+func (a wikiAPI) apiHistory(ctx context.Context, id int, budget int) ([]oldVersion, []string, error) {
+	limit := min(maxOldVersionsBytes, budget)
 	var trail struct {
 		Pages struct {
 			History struct {
@@ -80,11 +85,21 @@ func (a wikiAPI) apiHistory(ctx context.Context, id int) ([]oldVersion, []string
 		if pv == nil {
 			continue
 		}
+		// A version too large is left out before any conversion: HTML
+		// is allowed twice the size, as converting it shrinks it.
+		raw := maxOldVersionBytes
+		if pv.Editor == "ckeditor" || pv.Editor == "html" {
+			raw *= 2
+		}
+		if len(pv.Content) > raw {
+			large++
+			continue
+		}
 		body := strings.ReplaceAll(pv.Content, "\r\n", "\n")
 		if pv.Editor == "ckeditor" || pv.Editor == "html" {
 			body, _ = htmlToMarkdown(body)
 		}
-		if len(body) > maxOldVersionBytes || total+len(body) > maxOldVersionsBytes {
+		if len(body) > maxOldVersionBytes || total+len(body) > limit {
 			large++
 			continue
 		}

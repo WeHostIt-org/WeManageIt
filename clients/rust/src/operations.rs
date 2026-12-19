@@ -16489,7 +16489,7 @@ impl Client {
 
     /// Sign in to a public site.
     ///
-    /// For a site with the sign-in gate, in the caller's tenant, whose space they may read: redirects to the site's /_ticket with a ticket good once, for 60 seconds (host=1 sends to the site's verified host name; next is a path inside the site). The site turns it into its reader cookie for 12 hours. 404 for other sites. Audited as docs.site.signin.
+    /// Asked by Core's page /site-sign-in?site=<slug>, which a gated site links to, so the call is same-site and carries the session. For a site with the sign-in gate, in the caller's tenant, whose space they may read: url is the site's /_ticket with a ticket good once, for 60 seconds, on every Core (host=1 gives the site's verified host name; next is a path inside the site). The site turns it into its reader cookie for 12 hours. At most 10 a minute per person and 300 per site (429). 404 for other sites. Audited as docs.site.signin.
     ///
     /// `GET /api/docs/sites/{slug}/sign-in` · requires any role.
     pub async fn sign_in_to_public_site(&self, slug: &str, query: &[(&str, &str)]) -> Result<Value> {

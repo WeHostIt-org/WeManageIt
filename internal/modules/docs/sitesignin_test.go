@@ -9,8 +9,9 @@ import (
 )
 
 // TestPublicSiteSignInGate: with the sign-in gate, readers without the
-// cookie are sent to Core's API, which sends a signed-in person of the
-// site's tenant back with a ticket; a ticket works once, only unchanged
+// cookie are sent to Core's own sign-in page (on Core's origin, so the
+// API call it makes carries the SameSite=Strict session), whose API gives
+// a signed-in person of the site's tenant the way back with a ticket; a ticket works once, only unchanged
 // and only for its site, and turns into the site's reader cookie. On the
 // site's own host name the link goes to Core's public address.
 func TestPublicSiteSignInGate(t *testing.T) {
@@ -25,7 +26,7 @@ func TestPublicSiteSignInGate(t *testing.T) {
 	h.call(root, "POST", "/api/docs/pages/"+p.ID+"/publish", map[string]any{"revision": p.Revision}, 204)
 
 	shut := get(t, srv, "core.example", "/pub/docs/members/start")
-	if shut.Code != 401 || strings.Contains(shut.Body.String(), "members only") || !strings.Contains(shut.Body.String(), `href="/api/docs/sites/members/sign-in?next=start"`) {
+	if shut.Code != 401 || strings.Contains(shut.Body.String(), "members only") || !strings.Contains(shut.Body.String(), `href="/site-sign-in?next=start&amp;site=members"`) {
 		t.Fatalf("gated page: %d %s", shut.Code, shut.Body.String())
 	}
 	signIn := func(who person, path string) *httptest.ResponseRecorder {
@@ -35,10 +36,10 @@ func TestPublicSiteSignInGate(t *testing.T) {
 		return rec
 	}
 	rec := signIn(reader, "/api/docs/sites/members/sign-in?next=start")
-	if rec.Code != 303 {
+	if rec.Code != 200 || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("sign-in: %d %s", rec.Code, rec.Body.String())
 	}
-	to, _ := url.Parse(rec.Header().Get("Location"))
+	to, _ := url.Parse(decode[SiteTicket](t, rec.Body.Bytes()).URL)
 	if to.Path != "/pub/docs/members/_ticket" {
 		t.Fatalf("sent to %s", to)
 	}
@@ -79,6 +80,16 @@ func TestPublicSiteSignInGate(t *testing.T) {
 		if siteNext(bad) != "" {
 			t.Fatalf("next %q allowed", bad)
 		}
+	}
+	// Each person asks for a few tickets a minute at most.
+	limited := 0
+	for range signinPerMinute + 1 {
+		if signIn(reader, "/api/docs/sites/members/sign-in").Code == 429 {
+			limited++
+		}
+	}
+	if limited == 0 {
+		t.Fatal("no per-person limit on sign-ins")
 	}
 	_ = http.StatusOK
 }
