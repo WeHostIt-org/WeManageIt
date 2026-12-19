@@ -17086,7 +17086,7 @@ class Operations:
     def read_project_s_alert_intake(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a project's alert intake.
 
-        Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
+        Project administrators. Whether alerts (security detections are alerts too), recovery runs that need someone and security cases open issues here: sources (alert, recovery, case), the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
 
         ``GET /api/work/projects/{project}/alert-intake`` · requires any role.
         """
@@ -17095,7 +17095,7 @@ class Operations:
     def change_project_s_alert_intake(self, project: str, body: Any) -> Any:
         """Change a project's alert intake.
 
-        Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts and recovery runs they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
+        Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts, recovery runs and security cases they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
 
         ``PUT /api/work/projects/{project}/alert-intake`` · requires any role.
         Body schema: ``WorkAlertIntake`` in the OpenAPI contract.

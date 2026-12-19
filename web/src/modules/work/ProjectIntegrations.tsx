@@ -295,6 +295,14 @@ export function AlertIntakePanel({
           />
           Recovery Runs
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={data.sources.includes("case")}
+            onChange={(e) => source("case", e.target.checked)}
+          />
+          Security Cases
+        </label>
         <Field label="Lowest Alert Level">
           <select
             value={data.minLevel}

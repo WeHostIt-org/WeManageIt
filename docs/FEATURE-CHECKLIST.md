@@ -2885,7 +2885,7 @@ Lives in the plugins repository. Check first whether it already exists.
 **Work management: WK5**
 
 - [x] WMI-1865 — Alert rules that open or update an issue, de-duplicated by alert fingerprint, with context attached, assets linked (the alert's Server, as its inventory asset), assignment from on-call, and auto-resolve when the alert resolves.
-- [ ] WMI-1866 — The same for security alerts and cases and for recovery runs, with status posted back to the issue. Security detections (as alerts) and recovery runs are done; security cases are still to come.
+- [x] WMI-1866 — The same for security alerts and cases and for recovery runs, with status posted back to the issue.
 
 **Work management: WK6**
 

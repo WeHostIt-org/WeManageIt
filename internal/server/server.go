@@ -3266,7 +3266,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return alertModule.SendThrough(ctx, a, n)
 	}
-	wireWorkIntake(db, workModule, a, alertModule, recoveryModule)
+	wireWorkIntake(db, workModule, a, alertModule, recoveryModule, secAnalytics)
 	recoveryModule.Register(route("recovery", private))
 	lead("recovery", func(ctx context.Context) error {
 		recoveryModule.Start(ctx)

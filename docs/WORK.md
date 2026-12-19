@@ -285,14 +285,15 @@ The **Work Issue** node creates, updates, moves, comments on, links, assigns, re
 
 ## Alert Intake
 
-A project's **Alert Intake** tab opens an issue for each alert, and for each recovery run that needs someone:
+A project's **Alert Intake** tab opens an issue for each alert, for each recovery run that needs someone, and for each security case:
 
-- **Alerts** and **Recovery Runs** choose the sources; **Lowest Alert Level** and **Alert Types** narrow the alerts. Security detections are alerts, so they can be chosen by type.
+- **Alerts**, **Recovery Runs** and **Security Cases** choose the sources; **Lowest Alert Level** narrows alerts and cases (a case's severity counts as critical when high or critical, warning when medium, info when low) and **Alert Types** narrows the alerts. Security detections are alerts, so they can be chosen by type.
 - One alert is one issue: a repeat or an escalation comments on the open issue instead of opening another. The issue holds the alert's title, level and text (as a code block) and links to the alert and, when the alert is about a Server the acting person may read in Inventory, to that Server's inventory asset.
 - **Act As** is the person whose rights are used; they must be able to create issues here. It is you, unless you are an instance administrator, who may choose someone else. Only alerts and recovery runs that person may read are taken (alerts about Servers, stacks, swarms and monitors they can reach; account security and quota alerts only for instance administrators), and only from the tenant the project is in.
 - Everyone who may browse the project sees what the acting person sees in these issues, so only instance administrators set up alert intake.
 - What intake does is recorded as the acting person "via work.intake:<project>" in the audit log and the issue history. At most 20 issues open a minute per project; past that the acting person gets one note a minute. An issue that went to the trash lets the next alert open a new one. The issue is assigned to whoever is on call in **Assign From On-Call Schedule**, or left unassigned.
-- When the alert resolves or the recovery run ends, the issue gets a comment and, if **When Resolved, Use Transition** names one the person may use, moves on.
+- A security case is taken only when the acting person may open it on the Cases page (its Servers, its assignment or its sharing list), and the issue links to the case, not its evidence. A change of the case's status adds a comment to the issue; a closed or merged case counts as resolved.
+- When the alert resolves, the recovery run ends or the security case closes, the issue gets a comment and, if **When Resolved, Use Transition** names one the person may use, moves on.
 
 ## Chat
 
