@@ -14,17 +14,17 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 430 | 23 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 188 | 51 |
-| Backup & recovery | 134 | 8 |
-| Security & access | 246 | 31 |
+| Backup & recovery | 135 | 7 |
+| Security & access | 248 | 29 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 192 | 59 |
-| Artificial intelligence | 83 | 2 |
-| **Total** | **1607** | **317** |
+| Platform | 203 | 49 |
+| Artificial intelligence | 84 | 1 |
+| **Total** | **1622** | **303** |
 
 Also: 13 items [not planned](#not-planned).
 
