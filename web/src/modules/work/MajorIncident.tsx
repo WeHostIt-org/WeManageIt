@@ -7,11 +7,13 @@ import { Button } from "../../components/Button";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 import { Panel } from "../../components/workspace";
 import { can, type Issue } from "./model";
+import { usePeople } from "./ui";
 
 type MajorEntry = { at: string; by: string; kind: string; text: string };
 
 export type MajorIncident = {
   active: boolean;
+  commanderId: string;
   commander: string;
   declaredBy: string;
   declaredAt: string;
@@ -22,7 +24,11 @@ export type MajorIncident = {
   timeline: MajorEntry[];
 };
 
-export type MajorView = { eligible: boolean; major: MajorIncident | null };
+export type MajorView = {
+  eligible: boolean;
+  major: MajorIncident | null;
+  warnings?: string[];
+};
 
 type Named = { id: string; name?: string; title?: string };
 
@@ -32,8 +38,11 @@ const states: [string, string][] = [
   ["monitoring", "Monitoring"],
 ];
 
+const stateLabel = (s: string) =>
+  states.find(([k]) => k === s)?.[1] ?? (s === "gone" ? "Removed" : "Resolved");
+
 const majorPath = (key: string) =>
-  `/api/work/issues/${encodeURIComponent(key)}/major`;
+  `/work/issues/${encodeURIComponent(key)}/major`;
 
 /** MajorIncidentPanel runs major-incident mode on an incident. Other
  * issues show nothing. */
@@ -44,14 +53,18 @@ export function MajorIncidentPanel({
   issue: Issue;
   writable: boolean;
 }) {
+  const people = usePeople(issue.projectKey);
   const [view, setView] = useState<MajorView | null>(null);
-  const [form, setForm] = useState<"" | "declare" | "status" | "end">("");
-  const [commander, setCommander] = useState("");
+  const [form, setForm] = useState<
+    "" | "declare" | "confirm" | "status" | "end"
+  >("");
+  const [commanderId, setCommanderId] = useState("");
   const [pages, setPages] = useState<Named[] | null>(null);
   const [pageIds, setPageIds] = useState<string[]>([]);
   const [spaces, setSpaces] = useState<Named[] | null>(null);
   const [spaceId, setSpaceId] = useState("");
   const [state, setState] = useState("investigating");
+  const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,6 +77,10 @@ export function MajorIncidentPanel({
   if (!view?.eligible) return null;
   const mayEdit = writable && can(issue, "edit");
   const mi = view.major;
+  const pageName = (id: string) => {
+    const p = pages?.find((x) => x.id === id);
+    return p?.title || p?.name || id;
+  };
 
   async function run(path: string, body: unknown) {
     setBusy(true);
@@ -72,7 +89,9 @@ export function MajorIncidentPanel({
       setView(await api<MajorView>(majorPath(issue.key) + path, "POST", body));
       setForm("");
       setText("");
+      setTitle("");
       setNote("");
+      setCommanderId("");
     } catch (e) {
       setError(message(e));
     } finally {
@@ -82,16 +101,39 @@ export function MajorIncidentPanel({
   function open(next: "declare" | "status" | "end") {
     setError("");
     setText("");
+    setCommanderId("");
     setForm(next);
     if (next === "declare" && pages === null)
-      api<Named[]>("/api/uptime/pages")
+      api<Named[]>("/uptime/pages")
         .then(setPages)
         .catch(() => setPages([]));
     if (next === "end" && spaces === null)
-      api<Named[]>("/api/docs/spaces")
+      api<Named[]>("/docs/spaces")
         .then(setSpaces)
         .catch(() => setSpaces([]));
   }
+  const declare = () =>
+    run("", {
+      commanderId,
+      statusPageIds: pageIds,
+      statusTitle: title,
+      statusMessage: text,
+    });
+  const commanderPicker = (label: string, hint: string) => (
+    <Field label={label} hint={hint}>
+      <select
+        value={commanderId}
+        onChange={(e) => setCommanderId(e.target.value)}
+      >
+        <option value="">{label === "Commander" ? "Me" : "No Change"}</option>
+        {people.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
 
   return (
     <Panel title="Major Incident">
@@ -108,8 +150,7 @@ export function MajorIncidentPanel({
           </p>
           {mi.status && (
             <p className="work-muted">
-              Status page: {mi.status.title} (
-              {states.find(([k]) => k === mi.status?.state)?.[1] ?? "Resolved"})
+              Status page: {mi.status.title} ({stateLabel(mi.status.state)})
             </p>
           )}
           {mi.postmortem && (
@@ -123,10 +164,17 @@ export function MajorIncidentPanel({
                 <span className="work-muted">
                   {formatDateTime(e.at)} {e.by}:
                 </span>{" "}
-                {e.text}
+                {e.kind === "warning" ? <strong>{e.text}</strong> : e.text}
               </li>
             ))}
           </ol>
+        </div>
+      )}
+      {(view.warnings?.length ?? 0) > 0 && (
+        <div className="work-warning" role="alert">
+          {view.warnings!.map((w) => (
+            <p key={w}>{w}</p>
+          ))}
         </div>
       )}
       {!mi && (
@@ -137,7 +185,7 @@ export function MajorIncidentPanel({
       )}
       {mayEdit && mi?.active && form === "" && (
         <div>
-          <Field label="Note" hint="Add to the timeline, or hand over command.">
+          <Field label="Note" hint="Add to the timeline.">
             <textarea
               rows={2}
               maxLength={2000}
@@ -145,25 +193,19 @@ export function MajorIncidentPanel({
               onChange={(e) => setNote(e.target.value)}
             />
           </Field>
-          <Field label="New Commander">
-            <input
-              maxLength={100}
-              value={commander}
-              onChange={(e) => setCommander(e.target.value)}
-            />
-          </Field>
+          {commanderPicker("New Commander", "Hand over command.")}
           <Button
             onClick={() =>
               run("/notes", {
                 text: note,
-                commander: commander.trim() === mi.commander ? "" : commander,
+                commanderId: commanderId === mi.commanderId ? "" : commanderId,
               })
             }
             busy={busy}
           >
             Add to Timeline
           </Button>{" "}
-          {mi.status && mi.status.state !== "resolved" && (
+          {mi.status && states.some(([k]) => k === mi.status?.state) && (
             <Button onClick={() => open("status")}>Update Status Page</Button>
           )}{" "}
           <Button onClick={() => open("end")}>End Major Incident</Button>
@@ -171,16 +213,13 @@ export function MajorIncidentPanel({
       )}
       {form === "declare" && (
         <div>
-          <Field label="Commander" hint="Leave empty to command it yourself.">
-            <input
-              maxLength={100}
-              value={commander}
-              onChange={(e) => setCommander(e.target.value)}
-            />
-          </Field>
+          {commanderPicker(
+            "Commander",
+            "A person who may see this project leads the response.",
+          )}
           <Field
             label="Status Pages"
-            hint="Opens a status page incident on the pages you tick."
+            hint="Opens a public incident on the pages you tick."
           >
             <div>
               {(pages ?? []).map((p) => (
@@ -196,7 +235,7 @@ export function MajorIncidentPanel({
                       )
                     }
                   />{" "}
-                  {p.name || p.title}
+                  {p.title || p.name}
                 </label>
               ))}
               {pages?.length === 0 && (
@@ -205,30 +244,57 @@ export function MajorIncidentPanel({
             </div>
           </Field>
           {pageIds.length > 0 && (
-            <Field label="Status Message">
-              <textarea
-                rows={2}
-                maxLength={2000}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-            </Field>
+            <>
+              <Field
+                label="Public Title"
+                required
+                hint="Shown on the status pages. The issue's summary is not used."
+              >
+                <input
+                  maxLength={200}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </Field>
+              <Field label="Public Message" required>
+                <textarea
+                  rows={2}
+                  maxLength={2000}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                />
+              </Field>
+            </>
           )}
           <ErrorBox error={error} />
           <Button
             className="primary"
             busy={busy}
+            disabled={pageIds.length > 0 && (!title.trim() || !text.trim())}
             onClick={() =>
-              run("", {
-                commander,
-                statusPageIds: pageIds,
-                statusMessage: text,
-              })
+              pageIds.length > 0 ? setForm("confirm") : declare()
             }
           >
             Declare Major Incident
           </Button>{" "}
           <Button onClick={() => setForm("")}>Cancel</Button>
+        </div>
+      )}
+      {form === "confirm" && (
+        <div>
+          <p className="work-warning" role="alert">
+            This is public. Visitors of {pageIds.map(pageName).join(", ")} will
+            see:
+          </p>
+          <p>
+            <strong>{title}</strong>
+          </p>
+          <p className="work-pre">{text}</p>
+          <ErrorBox error={error} />
+          <Button className="primary" busy={busy} onClick={declare}>
+            Publish and Declare
+          </Button>{" "}
+          <Button onClick={() => setForm("declare")}>Back</Button>
         </div>
       )}
       {form === "status" && (
@@ -242,7 +308,11 @@ export function MajorIncidentPanel({
               ))}
             </select>
           </Field>
-          <Field label="Update" required>
+          <Field
+            label="Public Update"
+            required
+            hint="Shown on the status pages."
+          >
             <textarea
               rows={3}
               maxLength={2000}
@@ -263,8 +333,11 @@ export function MajorIncidentPanel({
       )}
       {form === "end" && (
         <div>
-          {mi?.status && (
-            <Field label="Resolution Message">
+          {mi?.status && states.some(([k]) => k === mi.status?.state) && (
+            <Field
+              label="Public Resolution Message"
+              hint="Shown on the status pages."
+            >
               <textarea
                 rows={2}
                 maxLength={2000}
@@ -289,6 +362,12 @@ export function MajorIncidentPanel({
               ))}
             </select>
           </Field>
+          {spaceId && (
+            <p className="work-warning" role="note">
+              Everyone who may read that space will see the whole timeline, with
+              every note and who wrote it.
+            </p>
+          )}
           <ErrorBox error={error} />
           <Button
             className="primary"

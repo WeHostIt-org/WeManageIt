@@ -88,6 +88,32 @@ func TestServiceManagement(t *testing.T) {
 		t.Fatal("the review is not in the history")
 	}
 
+	// A started change is closed without its review neither by Back Out
+	// nor by Cancel; one not started yet is cancelled freely.
+	started := decode[Issue](t, h.call(op, "POST", "/api/work/issues", IssueInput{ProjectID: "INC", TypeID: ty["Change"], Summary: "Swap the load balancer"}, 201))
+	draft := decode[Issue](t, h.call(op, "POST", "/api/work/issues", IssueInput{ProjectID: "INC", TypeID: ty["Change"], Summary: "Never mind"}, 201))
+	if _, err := h.m.DB.Exec(ctxP, `UPDATE work_issues i SET status_id=(SELECT s.id FROM work_statuses s WHERE s.tenant_id=i.tenant_id AND s.name='Implementing') WHERE i.key=$1`, started.Key); err != nil {
+		t.Fatal(err)
+	}
+	sp := "/api/work/issues/" + started.Key
+	h.call(op, "POST", sp+"/transition", TransitionInput{Transition: "cancel-7"}, 409)
+	h.call(op, "POST", sp+"/transition", TransitionInput{Transition: "back-out-8"}, 409)
+	if got := decode[Issue](t, h.call(op, "POST", "/api/work/issues/"+draft.Key+"/transition", TransitionInput{Transition: "cancel-7"}, 200)); got.StatusName != "Closed" {
+		t.Fatalf("cancelled draft %q", got.StatusName)
+	}
+	// With Review by Someone Else, the assignee may not record it.
+	if _, err := h.m.DB.Exec(ctxP, `UPDATE work_workflows SET definition=jsonb_set(definition,'{reviewBySomeoneElse}','true') WHERE builtin='change'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.m.DB.Exec(ctxP, `UPDATE work_issues SET assignee_id=$2 WHERE key=$1`, started.Key, op.id); err != nil {
+		t.Fatal(err)
+	}
+	h.call(op, "PUT", sp+"/review", ChangeReviewInput{Outcome: "backed_out"}, 403)
+	h.call(admin, "PUT", sp+"/review", ChangeReviewInput{Outcome: "backed_out"}, 200)
+	if got := decode[Issue](t, h.call(op, "POST", sp+"/transition", TransitionInput{Transition: "back-out-8"}, 200)); got.StatusName != "Closed" {
+		t.Fatalf("backed out %q", got.StatusName)
+	}
+
 	// Open changes with a date are planned changes; closed ones are not.
 	next := decode[Issue](t, h.call(op, "POST", "/api/work/issues", IssueInput{ProjectID: "INC", TypeID: ty["Change"], Summary: "Upgrade the database"}, 201))
 	if _, err := h.m.DB.Exec(ctxP, `UPDATE work_issues SET start_date=current_date+1 WHERE key=ANY($1)`, []string{next.Key, change.Key}); err != nil {

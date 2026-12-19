@@ -23,33 +23,60 @@ type pulumiPlan struct {
 				Updates map[string]json.RawMessage `json:"updates"`
 				Deletes []string                   `json:"deletes"`
 			} `json:"inputDiff"`
+			Aliases             []json.RawMessage `json:"aliases"`
+			Protect             *bool             `json:"protect"`
+			RetainOnDelete      *bool             `json:"retainOnDelete"`
+			DeleteBeforeReplace *bool             `json:"deleteBeforeReplace"`
 		} `json:"goal"`
 		Steps []string `json:"steps"`
 	} `json:"resourcePlans"`
 }
 
-// pulumiSecretSig marks an encrypted secret value in Pulumi's files.
-const pulumiSecretSig = "4dabf18193072939515e22adb298388d"
+// Pulumi's markers in its files: an encrypted secret value, and a value
+// decided only when the update runs.
+const (
+	pulumiSecretSig = "4dabf18193072939515e22adb298388d"
+	pulumiUnknown   = "04da6b54-80e4-46f7-96ec-b56ff0331ba9"
+)
 
-// unsecret replaces Pulumi's secret objects with "[secret]".
-func unsecret(v any, depth int) any {
+// pulumiValue replaces Pulumi's secret objects with "[secret]" and its
+// unknown values with "(known after apply)", noting those, at any depth.
+func pulumiValue(v any, depth int, unknown *bool) any {
 	if depth > 64 {
 		return LargeValue
 	}
 	switch x := v.(type) {
+	case string:
+		if x == pulumiUnknown {
+			*unknown = true
+			return UnknownValue
+		}
 	case map[string]any:
 		if _, ok := x[pulumiSecretSig]; ok {
 			return "[secret]"
 		}
 		for k, e := range x {
-			x[k] = unsecret(e, depth+1)
+			x[k] = pulumiValue(e, depth+1, unknown)
 		}
 	case []any:
 		for i, e := range x {
-			x[i] = unsecret(e, depth+1)
+			x[i] = pulumiValue(e, depth+1, unknown)
 		}
 	}
 	return v
+}
+
+// pulumiSteps are the step sequences Core understands, by their sorted
+// operations, with the action they show. Any other sequence refuses the
+// plan, so nothing is applied that the diff does not describe.
+var pulumiSteps = map[string]string{
+	"create": "create",
+	"update": "update",
+	"delete": "delete",
+	"read":   "read",
+	"import": "import",
+	"create-replacement,delete-replaced,replace": "replace",
+	"delete-replaced,import-replacement,replace": "replace",
 }
 
 // urnPart gives a Pulumi URN's type (part 2) or name (part 3): URNs are
@@ -67,11 +94,13 @@ func urnPart(urn string, part int) string {
 }
 
 // parsePulumiPlan turns a saved update plan into a Diff like a plan's:
-// each planned resource a change (its URN as the address) with the inputs
-// it is held to, masked and bounded the same way. The stack itself and
-// resources that stay the same are left out, a replacement counts once,
-// and a provider's inputs (which hold its settings and keys) are never
-// shown.
+// each planned resource a change (its URN as the address) with every
+// operation, the inputs it is held to (masked and bounded the same way)
+// and the options that change what an update may do. The stack itself
+// and resources that stay the same are left out, a replacement counts
+// once, and a provider's inputs (which hold its settings and keys) are
+// never shown. Inputs decided only at apply are marked, and counted as
+// deferred. A step sequence Core does not know refuses the plan.
 func parsePulumiPlan(raw []byte, secrets []string) (Diff, error) {
 	var p pulumiPlan
 	if err := json.Unmarshal(raw, &p); err != nil || p.ResourcePlans == nil {
@@ -87,42 +116,37 @@ func parsePulumiPlan(raw []byte, secrets []string) (Diff, error) {
 	size := 0
 	for _, urn := range urns {
 		rp := p.ResourcePlans[urn]
-		has := func(ops ...string) bool {
-			for _, o := range ops {
-				if slices.Contains(rp.Steps, o) {
-					return true
-				}
-			}
-			return false
+		steps := slices.Clone(rp.Steps)
+		sort.Strings(steps)
+		steps = slices.Compact(steps)
+		if len(steps) == 0 || (len(steps) == 1 && steps[0] == "same") {
+			continue
 		}
-		var action string
-		var actions []string
-		importing := false
-		switch {
-		case has("replace", "create-replacement", "delete-replaced", "import-replacement", "read-replacement"):
-			action, actions = "replace", []string{"delete", "create"}
+		kind, ok := pulumiSteps[strings.Join(steps, ",")]
+		if !ok {
+			return Diff{}, errors.New("The saved Pulumi plan holds operations WeManageIt does not show (" + clip(strings.Join(steps, ", "), 200) + "); the plan was refused")
+		}
+		action, actions, importing := kind, []string{kind}, false
+		switch kind {
+		case "replace":
+			actions = []string{"delete", "create"}
 			d.Summary.Add++
 			d.Summary.Destroy++
-		case has("create"):
-			action, actions = "create", []string{"create"}
+		case "create":
 			d.Summary.Add++
-		case has("update"):
-			action, actions = "update", []string{"update"}
+		case "update":
 			d.Summary.Change++
-		case has("delete"):
-			action, actions = "delete", []string{"delete"}
+		case "delete":
 			d.Summary.Destroy++
-		case has("import"):
+		case "import":
 			action, actions, importing = "no-op", []string{"no-op"}, true
 			d.Summary.Import++
-		case has("read"):
-			action, actions = "read", []string{"read"}
-		default:
-			continue
 		}
 		typ, name, provider := urnPart(urn, 2), urnPart(urn, 3), ""
 		var after json.RawMessage
-		var reason string
+		var reason []string
+		var options []string
+		unknown := false
 		if g := rp.Goal; g != nil {
 			if g.Type != "" {
 				typ = g.Type
@@ -136,7 +160,7 @@ func parsePulumiPlan(raw []byte, secrets []string) (Diff, error) {
 				for k, v := range m {
 					var x any
 					if json.Unmarshal(v, &x) == nil {
-						inputs[k] = unsecret(x, 0)
+						inputs[k] = pulumiValue(x, 0, &unknown)
 					}
 				}
 			}
@@ -144,16 +168,35 @@ func parsePulumiPlan(raw []byte, secrets []string) (Diff, error) {
 				after, _ = json.Marshal(inputs)
 			}
 			if n := len(g.InputDiff.Deletes); n > 0 {
-				reason = "removes " + itoa(n) + " inputs"
+				reason = append(reason, "removes "+itoa(n)+" inputs")
+			}
+			if n := len(g.Aliases); n > 0 {
+				options = append(options, "aliases: "+itoa(n))
+			}
+			for _, o := range []struct {
+				name string
+				v    *bool
+			}{{"protect", g.Protect}, {"retainOnDelete", g.RetainOnDelete}, {"deleteBeforeReplace", g.DeleteBeforeReplace}} {
+				if o.v != nil && *o.v {
+					options = append(options, o.name)
+				}
 			}
 		}
 		if typ == "pulumi:pulumi:Stack" {
 			continue
 		}
+		if unknown {
+			d.Summary.Deferred++
+			reason = append(reason, "values decided at apply")
+		}
 		var cut []string
 		change := ResourceChange{
 			Address: clip(maskText(urn, secrets), 512), Type: clip(typ, 128), Name: clip(maskText(name, secrets), 256),
-			Provider: clip(provider, 256), Actions: actions, Action: action, Importing: importing, Reason: reason,
+			Provider: clip(provider, 256), Actions: actions, Action: action, Importing: importing, Reason: strings.Join(reason, "; "),
+			Operations: slices.Clone(rp.Steps), Options: options, Unknown: unknown,
+		}
+		if len(change.Operations) > 10 {
+			change.Operations = change.Operations[:10]
 		}
 		if strings.HasPrefix(typ, "pulumi:providers:") {
 			// A provider's settings may hold keys: never shown.

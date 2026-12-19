@@ -369,7 +369,8 @@ var suppressionPattern = regexp.MustCompile(`(?i)(tflint-ignore|checkov:skip|tri
 
 // scanSource writes the copy of the source a scan sees: without the
 // scanners' own configuration and ignore files, and with inline
-// suppressions defused in configuration files. The caller removes it.
+// suppressions defused in every file, whatever its name; links and
+// files too large to defuse are left out. The caller removes it.
 func scanSource(sourceName string) (string, error) {
 	in, err := os.Open(sourceName)
 	if err != nil {
@@ -395,10 +396,17 @@ func scanSource(sourceName string) (string, error) {
 			return fail(err)
 		}
 		name := strings.TrimPrefix(h.Name, "work/")
-		if scannerConfigFile(name) {
+		switch {
+		case scannerConfigFile(name):
+			continue
+		case h.Typeflag == tar.TypeSymlink || h.Typeflag == tar.TypeLink:
+			// A link could reach a file the defusing below never saw.
+			continue
+		case h.Typeflag == tar.TypeReg && h.Size > maxConfigFile:
+			// Too large to defuse: left out of the scan.
 			continue
 		}
-		if h.Typeflag != tar.TypeReg || h.Size > maxConfigFile || !scannedText(name) {
+		if h.Typeflag != tar.TypeReg {
 			if err := tw.WriteHeader(h); err != nil {
 				return fail(err)
 			}
@@ -430,12 +438,3 @@ func scanSource(sourceName string) (string, error) {
 	return out.Name(), nil
 }
 
-// scannedText are the files whose inline comments the scanners read.
-func scannedText(name string) bool {
-	for _, ext := range []string{".tf", ".tf.json", ".tfvars", ".hcl", ".json", ".yaml", ".yml"} {
-		if strings.HasSuffix(strings.ToLower(name), ext) {
-			return true
-		}
-	}
-	return false
-}

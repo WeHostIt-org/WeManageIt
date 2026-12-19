@@ -6,6 +6,8 @@ export type Summary = {
   change: number;
   destroy: number;
   import: number;
+  /** deferred counts changes with values decided only at apply. */
+  deferred?: number;
 };
 
 export type RunState =
@@ -186,6 +188,9 @@ export type ResourceChange = {
   action: string;
   importing?: boolean;
   reason?: string;
+  operations?: string[];
+  options?: string[];
+  unknown?: boolean;
   before: unknown;
   after: unknown;
 };

@@ -14,7 +14,7 @@ func TestParsePulumiPlan(t *testing.T) {
 "urn:pulumi:dev::p::pulumi:pulumi:Stack::p-dev":{"steps":["same"]},
 "urn:pulumi:dev::p::aws:s3/bucket:Bucket::assets":{"goal":{"type":"aws:s3/bucket:Bucket","name":"assets","provider":"urn:pulumi:dev::p::pulumi:providers:aws::default::1",
  "inputDiff":{"adds":{"bucket":"assets","key":{"4dabf18193072939515e22adb298388d":"1b47061264138c4ac30d75fd1eb44270","ciphertext":"abc"},"note":"uses hunter22"}}},"steps":["create"]},
-"urn:pulumi:dev::p::aws:sqs/queue:Queue::jobs":{"goal":{"type":"aws:sqs/queue:Queue","name":"jobs","inputDiff":{"updates":{"fifo":true},"deletes":["delay"]}},"steps":["create-replacement","replace","delete-replaced"]},
+"urn:pulumi:dev::p::aws:sqs/queue:Queue::jobs":{"goal":{"type":"aws:sqs/queue:Queue","name":"jobs","inputDiff":{"updates":{"fifo":true,"tags":{"arn":["04da6b54-80e4-46f7-96ec-b56ff0331ba9"]}},"deletes":["delay"]},"protect":true,"deleteBeforeReplace":false,"aliases":["urn:pulumi:dev::p::aws:sqs/queue:Queue::old-jobs"]},"steps":["create-replacement","replace","delete-replaced"]},
 "urn:pulumi:dev::p::aws:iam/role:Role::old":{"steps":["delete"]},
 "urn:pulumi:dev::p::aws:s3/bucket:Bucket::kept":{"goal":{"type":"aws:s3/bucket:Bucket","name":"kept"},"steps":["import"]},
 "urn:pulumi:dev::p::pulumi:providers:aws::default":{"goal":{"type":"pulumi:providers:aws","name":"default","inputDiff":{"adds":{"accessKey":"AKIAEXAMPLE"}}},"steps":["create"]},
@@ -24,7 +24,7 @@ func TestParsePulumiPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Summary != (Summary{Add: 3, Destroy: 2, Import: 1}) || len(d.Changes) != 5 || len(d.all) != 5 {
+	if d.Summary != (Summary{Add: 3, Destroy: 2, Import: 1, Deferred: 1}) || len(d.Changes) != 5 || len(d.all) != 5 {
 		t.Fatalf("summary %+v changes %+v", d.Summary, d.Changes)
 	}
 	by := map[string]ResourceChange{}
@@ -38,11 +38,22 @@ func TestParsePulumiPlan(t *testing.T) {
 	if after := c.After.(map[string]any); strings.Contains(after["note"].(string), "hunter22") || after["key"] != "[secret]" {
 		t.Fatalf("not masked %+v", after)
 	}
-	if by["jobs"].Action != "replace" || by["jobs"].Reason != "removes 1 inputs" || by["old"].Action != "delete" || !by["kept"].Importing {
+	if by["jobs"].Action != "replace" || by["jobs"].Reason != "removes 1 inputs; values decided at apply" || by["old"].Action != "delete" || !by["kept"].Importing {
 		t.Fatalf("changes %+v", d.Changes)
 	}
 	if p := by["default"]; p.After != SensitiveValue || strings.Contains(fmt.Sprint(d.all), "AKIAEXAMPLE") {
 		t.Fatalf("provider inputs shown %+v", p)
+	}
+	jobs := by["jobs"]
+	if !jobs.Unknown || len(jobs.Operations) != 3 || strings.Join(jobs.Options, ",") != "aliases: 1,protect" || !strings.Contains(fmt.Sprint(jobs.After), UnknownValue) || strings.Contains(fmt.Sprint(jobs.After), pulumiUnknown) {
+		t.Fatalf("jobs %+v", jobs)
+	}
+	// Step sequences Core does not know refuse the plan.
+	for _, steps := range []string{`["refresh"]`, `["create","delete"]`, `["replace"]`, `["discard"]`} {
+		odd := `{"resourcePlans":{"urn:pulumi:dev::p::aws:s3/bucket:Bucket::x":{"steps":` + steps + `}}}`
+		if _, err := parsePulumiPlan([]byte(odd), nil); err == nil {
+			t.Fatalf("steps %s accepted", steps)
+		}
 	}
 	if _, err := parsePulumiPlan([]byte("Previewing update"), nil); err == nil {
 		t.Fatal("text read as a plan")

@@ -192,6 +192,12 @@ func TestNotificationsAutomationIntegrations(t *testing.T) {
 	if caseIssues != 0 {
 		t.Fatalf("intake opened %d issues for a hidden or low case", caseIssues)
 	}
+	// A raised severity with no open issue opens none.
+	h.m.Intake(ctxP, Signal{Source: "case", Key: "case:" + seen, Event: "severity", Level: "critical", Title: "Raised", CaseID: seen})
+	_ = h.m.DB.QueryRow(ctxP, `SELECT count(*) FROM work_alert_links WHERE fingerprint LIKE 'case:%'`).Scan(&caseIssues)
+	if caseIssues != 0 {
+		t.Fatal("a severity change opened an issue")
+	}
 	h.m.Intake(ctxP, caseSig(seen, "open", "new"))
 	h.m.Intake(ctxP, caseSig(seen, "status", "investigating"))
 	h.m.Intake(ctxP, caseSig(seen, "severity", "investigating"))

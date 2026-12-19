@@ -331,6 +331,9 @@ type Summary struct {
 	Change  int `json:"change"`
 	Destroy int `json:"destroy"`
 	Import  int `json:"import"`
+	// Deferred counts the changes with values decided only at apply (a
+	// Pulumi plan does not bind them).
+	Deferred int `json:"deferred,omitempty"`
 }
 
 var (

@@ -139,7 +139,7 @@ Isolating a Server, rotating a secret or disabling a user are not offered: Firew
 
 ## Work issues
 
-A Work project's **Alert Intake** can open an issue for each new Case (**Security Cases** as a source; see [Work](WORK.md#alert-intake)). The issue holds the Case's number, title and summary as plain text and links to the Case; evidence stays here. Status and severity changes and closing are posted to the issue as comments; a Case below the project's lowest level that is raised to it opens an issue then. Intake takes only the Cases its acting person may open here, as **Who sees what** describes.
+A Work project's **Alert Intake** can open an issue for each new Case (**Security Cases** as a source; see [Work](WORK.md#alert-intake)). The issue holds the Case's number, title and summary as plain text and links to the Case; evidence stays here. Status and severity changes and closing are posted to the issue as comments. A change to a Case that has no open issue opens none: only a new Case does. Intake takes only the Cases its acting person may open here, as **Who sees what** describes.
 
 ## Editions
 

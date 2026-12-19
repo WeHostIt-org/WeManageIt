@@ -31,6 +31,13 @@ type ResourceChange struct {
 	// they were too large or held a secret: a policy sees that they are
 	// not given in full.
 	Cut []string `json:"cut,omitempty"`
+	// Operations are a Pulumi resource's planned steps, every one; Options
+	// the resource options that change what an update may do (aliases,
+	// protect, retainOnDelete, deleteBeforeReplace); Unknown says some
+	// inputs are decided only at apply.
+	Operations []string `json:"operations,omitempty"`
+	Options    []string `json:"options,omitempty"`
+	Unknown    bool     `json:"unknown,omitempty"`
 }
 
 // OutputChange is one root output in a plan.

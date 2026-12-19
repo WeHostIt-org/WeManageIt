@@ -752,6 +752,25 @@ function TextView({
           </Button>
         </div>
       )}
+      <h3>Reviews</h3>
+      {editing ? (
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={!!def.reviewBySomeoneElse}
+            onChange={(e) =>
+              onChange({ ...def, reviewBySomeoneElse: e.target.checked })
+            }
+          />{" "}
+          Review by Someone Else
+        </label>
+      ) : (
+        <p className="work-muted">
+          {def.reviewBySomeoneElse
+            ? "Someone other than the assignee records the post-implementation review."
+            : "The assignee may record the post-implementation review."}
+        </p>
+      )}
       <h3>
         Transitions
         {only ? ` touching ${name(only)}` : ""}

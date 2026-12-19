@@ -17519,7 +17519,7 @@ class Operations:
     def record_change_s_post_implementation_review(self, issue: str, body: Any) -> Any:
         """Record a change's post-implementation review.
 
-        Edit permission; not for AI clients. outcome is successful, issues, failed or backed_out; notes at most 4,000 characters. Only change requests (409 otherwise). Replaces an earlier review; recorded in the history and audited as work.issue.review.
+        Edit permission; not for AI clients. outcome is successful, issues, failed or backed_out; notes at most 4,000 characters. Only change requests (409 otherwise). The reviewer may be the person who implemented the change, unless the issue's workflow sets reviewBySomeoneElse: then the assignee is refused (403). Replaces an earlier review; recorded in the history and audited as work.issue.review.
 
         ``PUT /api/work/issues/{issue}/review`` · requires any role.
         Body schema: ``WorkChangeReviewInput`` in the OpenAPI contract.
@@ -17538,7 +17538,7 @@ class Operations:
     def declare_major_incident(self, issue: str, body: Any) -> Any:
         """Declare a major incident.
 
-        Edit permission; not for AI clients; 20 actions a minute a person. commander defaults to you. With statusPageIds (at most 20) a pinned status page incident opens on them as you (statusTitle, default the summary; statusMessage), needing your own right to post status incidents (403). 409 when the issue is not an incident or is already a major incident. Posts to the project's chat when it posts major incidents. Audited (work.issue.major).
+        Edit permission; not for AI clients; 20 actions a minute a person. commanderId defaults to you and must be a person who may browse the project (400). With statusPageIds (at most 20) a pinned status page incident opens on them as you with statusTitle and statusMessage, both required (they are public; the summary is never used), needing your own right to post status incidents (403: nothing is published or saved). The status page is changed outside the save, which follows it. 409 when the issue is not an incident, is already a major incident, or another action on it is in progress. Posts to the project's chat when it posts major incidents. Audited (work.issue.major).
 
         ``POST /api/work/issues/{issue}/major`` · requires any role.
         Body schema: ``WorkMajorDeclareInput`` in the OpenAPI contract.
@@ -17548,7 +17548,7 @@ class Operations:
     def add_to_major_incident_s_timeline(self, issue: str, body: Any) -> Any:
         """Add to a major incident's timeline.
 
-        Edit permission; not for AI clients. text (at most 2000 characters) is a note; commander hands over command (posted to chat). 409 when the timeline is full or the major incident ended.
+        Edit permission; not for AI clients. text (at most 2000 characters) is a note; commanderId hands over command to a person who may browse the project (posted to chat). 409 when the timeline is full or the major incident ended.
 
         ``POST /api/work/issues/{issue}/major/notes`` · requires any role.
         Body schema: ``WorkMajorNoteInput`` in the OpenAPI contract.
@@ -17558,7 +17558,7 @@ class Operations:
     def post_status_page_update(self, issue: str, body: Any) -> Any:
         """Post a status page update.
 
-        Edit permission; not for AI clients. state investigating, identified or monitoring, with a message; updates the status page incident as you (403 without the right). 409 without a status page incident.
+        Edit permission; not for AI clients. state investigating, identified or monitoring, with a message; updates the status page incident as you (403 without the right), keeping its current pages and title and reading its version again when it changed. 409 without a status page incident, or when it was removed.
 
         ``POST /api/work/issues/{issue}/major/status`` · requires any role.
         Body schema: ``WorkMajorStatusInput`` in the OpenAPI contract.
@@ -17568,7 +17568,7 @@ class Operations:
     def end_major_incident(self, issue: str, body: Any) -> Any:
         """End a major incident.
 
-        Edit permission; not for AI clients. Resolves the status page incident with message, and with postmortemSpaceId starts a postmortem page in that Docs space as you, holding the timeline as plain text (403 when you may not write there). The issue itself is not moved.
+        Edit permission; not for AI clients. Never refused for a full timeline. Resolves the status page incident with message; when it was already resolved or removed, ends anyway with a warning. Once the end is saved, postmortemSpaceId starts a postmortem page in that Docs space as you, holding the timeline as plain text (readable by everyone who may read the space); a refusal there is a warning, not an error. warnings lists what did not go as asked. An end by someone other than the commander is recorded as such. The issue itself is not moved.
 
         ``POST /api/work/issues/{issue}/major/end`` · requires any role.
         Body schema: ``WorkMajorEndInput`` in the OpenAPI contract.

@@ -28,7 +28,7 @@ export const reviewLabel = (o: string) =>
   reviewOutcomes.find(([k]) => k === o)?.[1] ?? o;
 
 const reviewPath = (key: string) =>
-  `/api/work/issues/${encodeURIComponent(key)}/review`;
+  `/work/issues/${encodeURIComponent(key)}/review`;
 
 /** ChangeReviewPanel shows a change request's post-implementation review
  * and lets people who may edit the issue record it. Other issues show

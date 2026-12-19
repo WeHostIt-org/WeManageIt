@@ -75,7 +75,11 @@ func TestScanCopy(t *testing.T) {
 	for _, n := range []string{"work/net/.checkov.yml", "work/.tflint.hcl", "work/net/.tflint.d/plugins/p", "work/trivy.yaml", "work/.trivyignore.yaml"} {
 		put(n, "x")
 	}
-	put("work/net/README.md", "checkov:skip stays in prose")
+	put("work/net/notes.txt", "# tflint-ignore: all")
+	tw.WriteHeader(&tar.Header{Name: "work/net/extra.tf", Typeflag: tar.TypeSymlink, Linkname: "notes.txt"})
+	tw.WriteHeader(&tar.Header{Name: "work/net/hard.tf", Typeflag: tar.TypeLink, Linkname: "work/net/notes.txt"})
+	tw.WriteHeader(&tar.Header{Name: "work/net/huge.tf", Typeflag: tar.TypeReg, Size: maxConfigFile + 1})
+	tw.Write(make([]byte, maxConfigFile+1))
 	tw.Close()
 	dir := t.TempDir()
 	src := filepath.Join(dir, "src.tar")
@@ -97,7 +101,7 @@ func TestScanCopy(t *testing.T) {
 		b, _ := io.ReadAll(tr)
 		seen[h.Name] = string(b)
 	}
-	if len(seen) != 2 || suppressionPattern.MatchString(seen["work/net/main.tf"]) || seen["work/net/README.md"] == "" {
+	if len(seen) != 2 || suppressionPattern.MatchString(seen["work/net/main.tf"]) || suppressionPattern.MatchString(seen["work/net/notes.txt"]) || seen["work/net/notes.txt"] == "" {
 		t.Fatalf("scan copy %v", seen)
 	}
 	ck, err := parseScan("checkov", []byte(`{"results":{"failed_checks":[],"skipped_checks":[{"check_id":"CKV_2","check_name":"n","file_path":"/a.tf","severity":"HIGH"}]},"summary":{"parsing_errors":0}}`))

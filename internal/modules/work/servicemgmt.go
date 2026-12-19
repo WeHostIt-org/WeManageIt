@@ -202,6 +202,15 @@ func (m *Module) putReview(w http.ResponseWriter, r *http.Request) {
 		if !change {
 			return refuse(409, "Only change requests have a post-implementation review")
 		}
+		var wfID, assignee *string
+		if err := tx.QueryRow(ctx, `SELECT workflow_id::text,assignee_id::text FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id).Scan(&wfID, &assignee); err != nil {
+			return err
+		}
+		if wfID != nil && assignee != nil && *assignee == v.UserID {
+			if def, err := definition(ctx, tx, *wfID); err == nil && def.ReviewBySomeoneElse {
+				return refuse(403, "This workflow asks someone other than the assignee to record the review")
+			}
+		}
 		from := ""
 		if before != nil {
 			var old ChangeReview

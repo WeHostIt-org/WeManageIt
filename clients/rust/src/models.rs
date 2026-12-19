@@ -41039,6 +41039,8 @@ pub struct IacOverviewRecentItemSummary {
     pub add: i64,
     #[serde(rename = "change")]
     pub change: i64,
+    #[serde(rename = "deferred")]
+    pub deferred: i64,
     #[serde(rename = "destroy")]
     pub destroy: i64,
     #[serde(rename = "import")]
@@ -41420,6 +41422,8 @@ pub struct IacProjectLastRunSummary {
     pub add: i64,
     #[serde(rename = "change")]
     pub change: i64,
+    #[serde(rename = "deferred")]
+    pub deferred: i64,
     #[serde(rename = "destroy")]
     pub destroy: i64,
     #[serde(rename = "import")]
@@ -41836,6 +41840,8 @@ pub struct IacRunDetailAppliesItemSummary {
     pub add: i64,
     #[serde(rename = "change")]
     pub change: i64,
+    #[serde(rename = "deferred")]
+    pub deferred: i64,
     #[serde(rename = "destroy")]
     pub destroy: i64,
     #[serde(rename = "import")]
@@ -41863,12 +41869,18 @@ pub struct IacRunDetailChangesItem {
     pub module: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "operations", skip_serializing_if = "::std::option::Option::is_none")]
+    pub operations: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
+    pub options: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "provider")]
     pub provider: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+    #[serde(rename = "unknown")]
+    pub unknown: bool,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -41938,6 +41950,8 @@ pub struct IacRunDetailSummary {
     pub add: i64,
     #[serde(rename = "change")]
     pub change: i64,
+    #[serde(rename = "deferred")]
+    pub deferred: i64,
     #[serde(rename = "destroy")]
     pub destroy: i64,
     #[serde(rename = "import")]
@@ -41966,6 +41980,8 @@ pub struct IacRunSummary {
     pub add: i64,
     #[serde(rename = "change")]
     pub change: i64,
+    #[serde(rename = "deferred")]
+    pub deferred: i64,
     #[serde(rename = "destroy")]
     pub destroy: i64,
     #[serde(rename = "import")]
@@ -94648,6 +94664,8 @@ pub struct WorkDraftInput {
 pub struct WorkDraftInputDefinition {
     #[serde(rename = "initial", skip_serializing_if = "::std::option::Option::is_none")]
     pub initial: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "reviewBySomeoneElse", skip_serializing_if = "::std::option::Option::is_none")]
+    pub review_by_someone_else: ::std::option::Option<bool>,
     #[serde(rename = "statuses", skip_serializing_if = "::std::option::Option::is_none")]
     pub statuses: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "transitions", skip_serializing_if = "::std::option::Option::is_none")]
@@ -96447,8 +96465,8 @@ pub struct WorkLinkTypeInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkMajorDeclareInput {
-    #[serde(rename = "commander", skip_serializing_if = "::std::option::Option::is_none")]
-    pub commander: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "commanderId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commander_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "statusMessage", skip_serializing_if = "::std::option::Option::is_none")]
     pub status_message: ::std::option::Option<::std::string::String>,
     #[serde(rename = "statusPageIds", skip_serializing_if = "::std::option::Option::is_none")]
@@ -96471,8 +96489,8 @@ pub struct WorkMajorEndInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkMajorNoteInput {
-    #[serde(rename = "commander", skip_serializing_if = "::std::option::Option::is_none")]
-    pub commander: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "commanderId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commander_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
     pub text: ::std::option::Option<::std::string::String>,
 }
@@ -96495,6 +96513,8 @@ pub struct WorkMajorView {
     pub eligible: bool,
     #[serde(rename = "major", skip_serializing_if = "::std::option::Option::is_none")]
     pub major: ::std::option::Option<WorkMajorViewMajor>,
+    #[serde(rename = "warnings", skip_serializing_if = "::std::option::Option::is_none")]
+    pub warnings: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -96504,6 +96524,8 @@ pub struct WorkMajorViewMajor {
     pub active: bool,
     #[serde(rename = "commander")]
     pub commander: ::std::string::String,
+    #[serde(rename = "commanderId")]
+    pub commander_id: ::std::string::String,
     #[serde(rename = "declaredAt")]
     pub declared_at: ::std::string::String,
     #[serde(rename = "declaredBy")]
@@ -96512,6 +96534,8 @@ pub struct WorkMajorViewMajor {
     pub ended_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "endedBy")]
     pub ended_by: ::std::string::String,
+    #[serde(rename = "pending", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending: ::std::option::Option<::std::string::String>,
     #[serde(rename = "postmortem", skip_serializing_if = "::std::option::Option::is_none")]
     pub postmortem: ::std::option::Option<WorkMajorViewMajorPostmortem>,
     #[serde(rename = "status", skip_serializing_if = "::std::option::Option::is_none")]
@@ -98542,6 +98566,8 @@ pub struct WorkWorkflow {
 pub struct WorkWorkflowDefinition {
     #[serde(rename = "initial")]
     pub initial: ::std::string::String,
+    #[serde(rename = "reviewBySomeoneElse")]
+    pub review_by_someone_else: bool,
     #[serde(rename = "statuses", skip_serializing_if = "::std::option::Option::is_none")]
     pub statuses: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "transitions", skip_serializing_if = "::std::option::Option::is_none")]
@@ -98718,6 +98744,8 @@ pub struct WorkWorkflowDefinitionTransitionsItemValidatorsItem {
 pub struct WorkWorkflowDraft {
     #[serde(rename = "initial")]
     pub initial: ::std::string::String,
+    #[serde(rename = "reviewBySomeoneElse")]
+    pub review_by_someone_else: bool,
     #[serde(rename = "statuses", skip_serializing_if = "::std::option::Option::is_none")]
     pub statuses: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "transitions", skip_serializing_if = "::std::option::Option::is_none")]

@@ -30,6 +30,9 @@ type Definition struct {
 	Initial     string       `json:"initial"`
 	Statuses    []string     `json:"statuses"`
 	Transitions []Transition `json:"transitions"`
+	// ReviewBySomeoneElse refuses a post-implementation review recorded
+	// by the issue's assignee (by default the implementer may record it).
+	ReviewBySomeoneElse bool `json:"reviewBySomeoneElse,omitempty"`
 }
 
 // Transition moves an issue from one of its statuses (or from any status,
@@ -268,7 +271,11 @@ var builtins = []builtinWorkflow{
 			{name: "Close", from: []string{"Verifying"}, to: "Closed", edit: func(t *Transition) {
 				t.Validators = []Step{{Type: "review"}}
 			}},
-			{name: "Cancel", global: true, to: "Closed"}}},
+			{name: "Cancel", from: []string{"Draft", "Awaiting Approval", "Scheduled"}, to: "Closed"},
+			// A change that was started is closed only with its review.
+			{name: "Back Out", from: []string{"Implementing", "Verifying"}, to: "Closed", edit: func(t *Transition) {
+				t.Validators = []Step{{Type: "review"}}
+			}}}},
 	{"problem", "Problem", "A problem is investigated, recorded as a known error with its workaround, then resolved by a change.",
 		[][2]string{{"Open", "todo"}, {"Investigating", "in_progress"}, {"Known Error", "in_progress"}, {"Resolved", "done"}, {"Closed", "done"}},
 		[]builtinTransition{{name: "Investigate", from: []string{"Open"}, to: "Investigating"},
