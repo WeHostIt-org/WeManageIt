@@ -68,6 +68,7 @@ export function grants(m: Manifest) {
       workCardBadges?: unknown;
       workGadgets?: { id: string }[];
       workRequestForms?: { id: string }[];
+      flowTemplates?: { id: string }[];
     };
   };
   const lc = later.contributes;
@@ -82,6 +83,9 @@ export function grants(m: Manifest) {
     for (const f of lc?.workRequestForms ?? [])
       out.push(`work-request-form:${f.id}`);
   }
+  // API 17 (pluginkit grants17): each Flow template the plugin ships.
+  if (m.api >= 17)
+    for (const t of lc?.flowTemplates ?? []) out.push(`flow-template:${t.id}`);
   // API 15 (pluginkit grants15): each action given the caller's email.
   for (const name of callerEmailHandlers(m)) out.push(`caller-email:${name}`);
   return out.sort();

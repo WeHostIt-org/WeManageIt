@@ -440,7 +440,7 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | Field | |
 | --- | --- |
 | `connection.multiple` | Several named connections, such as one per organization. The page gets a connection picker; handlers get the chosen one as `ctx.connection` and `ctx.connectionId`; schedules, start-up handlers and hooks run per connection. |
-| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only); API 6 adds `search`, `logs` and `metrics`. |
+| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only); API 6 adds `search`, `logs` and `metrics`; API 17 adds `backups.read`. |
 | `schedules` | `[{ "handler", "every" }]`: run a read or job handler every 1 minute to 24 hours, per connection. One instance claims each run. |
 | `startup` | A handler run when Core starts, per connection, such as one marking interrupted work. |
 | `install` | A handler run after each install or update, before there is a connection, as part of the install's Execution. Its `{ "message" }` is logged; a failure is reported and the plugin stays installed. |
@@ -1367,6 +1367,54 @@ Up to 10 field types, gadgets and request forms each; ids are lowercase letters,
 Installing or updating to a version that adds a Work place lists it for consent, one key each: `work-field-type:<id>`, `work-card-badges`, `work-gadget:<id>` and `work-request-form:<id>`. Consent lets the plugin offer it; an administrator still grants each in Work Settings.
 
 Other Work extension points from the plan are reached through existing plugin features: workflow actions and service desk automation run [Flows](FLOWS.md), whose steps and nodes plugins add (API 4 and 7).
+
+## Flow templates, backup state, form login and wider tables (API 17)
+
+API 17 adds what game panels and similar services needed from Core. Everything earlier APIs give stays as it was.
+
+### Flow templates a plugin ships
+
+`contributes.flowTemplates` lists up to 16 templates, each an `id` (lowercase letters, digits and dashes) and a `file` in the bundle: a `.json` file up to 256 KB in the form the Builder copies nodes in (`{"kind": "wemanageit/flow-nodes", "name", "description", "fill", "nodes", "edges"}`).
+
+```json
+{
+  "api": 17,
+  "contributes": {
+    "flowTemplates": [{ "id": "safe-update", "file": "templates/safe-update.json" }]
+  }
+}
+```
+
+Installing or updating the plugin adds them to the default workspace's template library **archived**, marked **From Plugin** ([Flows Builder](FLOWS-BUILDER.md#start-from-a-template-or-an-import)): none is offered until a developer of that workspace restores it. An update that changes a template's name, description or graph replaces it and archives it again; a template the new version no longer ships is archived. Uninstalling archives them all. Nothing is deleted, the library keeps no credentials from a template file, and nothing runs until someone makes a Flow of a template, saves it and turns it on. A file that is not a valid template is skipped and named in the install log. Each template is listed for consent (`flow-template:<id>`).
+
+### Backup state a plugin reads
+
+Host `backups.read` lets a plugin read backup coverage with `ctx.backups.state(servers?)`: for each server (every server when none is named, at most 200), its host, Docker volumes and containers, each with its status (`protected`, `unverified`, `stale`, `unprotected` or `stateless`), the reason, the policies that cover it and when it was last copied and last passed a restore test, judged as the [backup coverage report](BACKUP-POLICIES.md#coverage) does by default (copied within 48 hours, restore-tested within 30 days). It never gives what a copy holds, a repository's address or credentials, or keys.
+
+- It runs for an administrator calling the plugin, or for background work (polls, schedules, jobs) of an instance connection. A workspace's connection, and a person who is not an administrator, are refused.
+- A hook (which acts for nobody) must ask for the `backupState` group, and its manifest for host `backups.read`.
+- A game panel plugin can show, beside each game server, whether the server's data is backed up, without its own copy of the backup schedule.
+
+### Form login
+
+A Core-held credential (`connection.auth`) of type `form-login` signs in with a login form, for services whose administration pages use a session cookie, such as Vaultwarden's admin page:
+
+```json
+"auth": [{ "host": "{url}", "type": "form-login", "ttl": "20m",
+  "form": { "url": "{url}/admin", "body": { "token": "{adminToken}" }, "cookies": ["VW_ADMIN"] } }]
+```
+
+- `form.url` is the entry's host followed by a path. `method` is `POST` (the default) or `PUT`; `bodyType` is `form` (the default) or `json`. `body` has 1 to 10 fields, templates over the connection's fields, and names at least one secret field. Fields it names are held by Core, as other Core-held credentials are: handlers never see them.
+- `cookies` names the 1 to 10 cookies that make up the session. Core keeps only those, and signing in failed unless the service set at least one. Core never follows the login's redirect.
+- Core keeps the session sealed until the shorter of `ttl` (1m to 24h, 1h by default) and the cookie's own lifetime, adds the cookies to every request to that host (over the scheme and port typed, as every Core-held credential), and signs in again after a 401. A failed sign-in names the HTTP status only, never the service's answer.
+- Like `session`, it covers the whole host and takes no `path`.
+
+### Tables across connections and live search per connection
+
+For a plugin with several connections (`connection.multiple`):
+
+- A table section with `"connections": "all"` shows rows from every instance connection that is set up, with a **Connection** column after the first. Row actions and the row's detail run on the row's own connection; toolbar actions on the connection chosen at the top. A connection that cannot be read is named above the table and its rows are missing. Such a table is not paged by its source.
+- A live search type with `"perConnection": true` runs its handler on each instance connection (up to 10) for administrators' searches. Each connection's hits show as their own group, named `Plugin (Connection): Type (live)`, and open the plugin's page on that connection (`#plugin/<id>/<tab>?connection=<connection>`).
 
 ## API
 | Route | Does |

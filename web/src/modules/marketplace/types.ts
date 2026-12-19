@@ -128,6 +128,8 @@ export type View = {
   requires?: string;
   // API 12: the declared console a console section shows.
   console?: string;
+  // API 17: a table with rows from every connection of the plugin.
+  connections?: "all";
 };
 
 // Tab is one tab of a plugin's page; requires names a capability (API 5).
@@ -388,6 +390,8 @@ export type NamedConnection = {
   testedAt: string | null;
   testOk: boolean | null;
   testError: string;
+  // workspace owns the connection; absent for an instance connection.
+  workspace?: string;
 };
 
 // Contribution is a place an installed plugin adds to outside its page.

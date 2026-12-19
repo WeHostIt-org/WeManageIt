@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -248,6 +249,14 @@ func (m *Module) authorizeRequest(ctx context.Context, e *egressFor, req *http.R
 			return true, err
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
+	case "form-login":
+		s, err := m.formSession(ctx, e, i, a, values, fresh)
+		if err != nil {
+			return true, err
+		}
+		for _, c := range s.Cookies {
+			req.AddCookie(&http.Cookie{Name: c.Name, Value: c.Value})
+		}
 	case "session":
 		if e.Login {
 			// The login handler signs in itself.
@@ -266,7 +275,7 @@ func (m *Module) authorizeRequest(ctx context.Context, e *egressFor, req *http.R
 			req.AddCookie(&http.Cookie{Name: c.Name, Value: c.Value})
 		}
 	}
-	return a.Type == "oauth2-client-credentials" || a.Type == "session", nil
+	return a.Type == "oauth2-client-credentials" || a.Type == "session" || a.Type == "form-login", nil
 }
 
 // cached reads a sealed token or session that has not expired.
@@ -494,4 +503,91 @@ func (m *Module) sessionBase(ctx context.Context, inv invocation, host string) (
 	}
 	s, err := m.session(ctx, e, i, a, false)
 	return s.BaseURL, err
+}
+
+// formSession returns a form-login entry's session cookies, signing in
+// with its form when none is kept (API 17). The service's answer is never
+// shown: only its HTTP status.
+func (m *Module) formSession(ctx context.Context, e *egressFor, i int, a *pluginkit.Auth, values map[string]string, fresh bool) (heldSession, error) {
+	var s heldSession
+	if !fresh && m.cached(ctx, e, i, &s) {
+		return s, nil
+	}
+	f := a.Form
+	if f == nil {
+		return s, errors.New("The connection's form login is incomplete")
+	}
+	target := pluginkit.Expand(f.URL, values)
+	u, err := url.Parse(target)
+	if err != nil || u.Host == "" {
+		return s, errors.New("The connection's login address is not valid")
+	}
+	if err := e.Plugin.Manifest.CheckAuthScheme(a, u.Scheme, values); err != nil {
+		return s, err
+	}
+	if want := pluginkit.URLHost(pluginkit.Expand(a.Host, values)); want == "" || !strings.EqualFold(u.Host, want) && !strings.EqualFold(u.Hostname(), want) {
+		return s, errors.New("The connection's login address is not on its host")
+	}
+	body := map[string]string{}
+	for k, v := range f.Body {
+		body[k] = pluginkit.Expand(v, values)
+	}
+	var payload []byte
+	contentType := "application/x-www-form-urlencoded"
+	if f.BodyType == "json" {
+		payload, _ = json.Marshal(body)
+		contentType = "application/json"
+	} else {
+		form := url.Values{}
+		for k, v := range body {
+			form.Set(k, v)
+		}
+		payload = []byte(form.Encode())
+	}
+	method := f.Method
+	if method == "" {
+		method = "POST"
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(payload))
+	if err != nil {
+		return s, errors.New("The connection's login address is not valid")
+	}
+	req.Header.Set("Content-Type", contentType)
+	client, err := egressClient("", e.Private && e.named(u.Host), u.Host)
+	if err != nil {
+		return s, err
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return s, fmt.Errorf("Could not reach the login form: %v", scrub(err))
+	}
+	defer res.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
+	ttl := time.Hour
+	if d, err := time.ParseDuration(a.TTL); err == nil {
+		ttl = d
+	}
+	for _, c := range res.Cookies() {
+		if !slices.Contains(f.Cookies, c.Name) || c.Value == "" || c.MaxAge < 0 {
+			continue
+		}
+		s.Cookies = append(s.Cookies, struct {
+			Name  string `json:"name"`
+			Value string `json:"value"`
+		}{c.Name, c.Value})
+		if c.MaxAge > 0 && time.Duration(c.MaxAge)*time.Second < ttl {
+			ttl = time.Duration(c.MaxAge) * time.Second
+		} else if c.MaxAge == 0 && !c.Expires.IsZero() && time.Until(c.Expires) < ttl {
+			ttl = time.Until(c.Expires)
+		}
+	}
+	if res.StatusCode >= 400 || len(s.Cookies) == 0 {
+		return heldSession{}, fmt.Errorf("Signing in with the login form failed (HTTP %d): the service set no session cookie", res.StatusCode)
+	}
+	ttl -= 30 * time.Second
+	if ttl < time.Minute {
+		ttl = time.Minute
+	}
+	m.keep(ctx, e, i, s, ttl)
+	return s, nil
 }

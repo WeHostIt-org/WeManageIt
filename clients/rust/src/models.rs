@@ -37474,6 +37474,8 @@ pub struct FlowTemplate {
     pub name: ::std::string::String,
     #[serde(rename = "needs", skip_serializing_if = "::std::option::Option::is_none")]
     pub needs: ::std::option::Option<::std::vec::Vec<FlowTemplateNeedsItem>>,
+    #[serde(rename = "plugin")]
+    pub plugin: ::std::string::String,
     #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub updated_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "updatedBy")]
@@ -51487,6 +51489,8 @@ pub struct MarketplaceInstalledItemManifestConnectionAuthItem {
     pub client_secret: ::std::string::String,
     #[serde(rename = "exchange", skip_serializing_if = "::std::option::Option::is_none")]
     pub exchange: ::std::option::Option<MarketplaceInstalledItemManifestConnectionAuthItemExchange>,
+    #[serde(rename = "form", skip_serializing_if = "::std::option::Option::is_none")]
+    pub form: ::std::option::Option<MarketplaceInstalledItemManifestConnectionAuthItemForm>,
     #[serde(rename = "host")]
     pub host: ::std::string::String,
     #[serde(rename = "in")]
@@ -51546,6 +51550,21 @@ pub struct MarketplaceInstalledItemManifestConnectionAuthItemExchange {
     pub url: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestConnectionAuthItemForm {
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "bodyType")]
+    pub body_type: ::std::string::String,
+    #[serde(rename = "cookies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -51687,6 +51706,8 @@ pub struct MarketplaceInstalledItemManifestContributes {
     pub exposure: ::std::option::Option<MarketplaceInstalledItemManifestContributesExposure>,
     #[serde(rename = "flowSteps", skip_serializing_if = "::std::option::Option::is_none")]
     pub flow_steps: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesFlowStepsItem>>,
+    #[serde(rename = "flowTemplates", skip_serializing_if = "::std::option::Option::is_none")]
+    pub flow_templates: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesFlowTemplatesItem>>,
     #[serde(rename = "identityTab", skip_serializing_if = "::std::option::Option::is_none")]
     pub identity_tab: ::std::option::Option<MarketplaceInstalledItemManifestContributesIdentityTab>,
     #[serde(rename = "images", skip_serializing_if = "::std::option::Option::is_none")]
@@ -51973,6 +51994,15 @@ pub struct MarketplaceInstalledItemManifestContributesFlowStepsItemOutputsItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceInstalledItemManifestContributesFlowTemplatesItem {
+    #[serde(rename = "file")]
+    pub file: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceInstalledItemManifestContributesIdentityTab {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
@@ -52235,6 +52265,8 @@ pub struct MarketplaceInstalledItemManifestContributesSearchItem {
     pub link: ::std::string::String,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
+    #[serde(rename = "perConnection")]
+    pub per_connection: bool,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
 }
@@ -52357,6 +52389,8 @@ pub struct MarketplaceInstalledItemManifestCredentialsItemAuthItem {
     pub client_secret: ::std::string::String,
     #[serde(rename = "exchange", skip_serializing_if = "::std::option::Option::is_none")]
     pub exchange: ::std::option::Option<MarketplaceInstalledItemManifestCredentialsItemAuthItemExchange>,
+    #[serde(rename = "form", skip_serializing_if = "::std::option::Option::is_none")]
+    pub form: ::std::option::Option<MarketplaceInstalledItemManifestCredentialsItemAuthItemForm>,
     #[serde(rename = "host")]
     pub host: ::std::string::String,
     #[serde(rename = "in")]
@@ -52416,6 +52450,21 @@ pub struct MarketplaceInstalledItemManifestCredentialsItemAuthItemExchange {
     pub url: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestCredentialsItemAuthItemForm {
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "bodyType")]
+    pub body_type: ::std::string::String,
+    #[serde(rename = "cookies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -52950,6 +52999,8 @@ pub struct MarketplaceInstalledItemManifestPage {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct MarketplaceInstalledItemManifestPageTabsItem {
+    #[serde(rename = "connections")]
+    pub connections: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -52975,6 +53026,8 @@ pub struct MarketplaceInstalledItemManifestPageTabsItemSectionsItem {
     pub confirm: ::std::string::String,
     #[serde(rename = "confirmText")]
     pub confirm_text: ::std::string::String,
+    #[serde(rename = "connections")]
+    pub connections: ::std::string::String,
     #[serde(rename = "console")]
     pub console: ::std::string::String,
     #[serde(rename = "danger")]
@@ -53302,6 +53355,8 @@ pub struct MarketplaceOffersItemManifestConnectionAuthItem {
     pub client_secret: ::std::string::String,
     #[serde(rename = "exchange", skip_serializing_if = "::std::option::Option::is_none")]
     pub exchange: ::std::option::Option<MarketplaceOffersItemManifestConnectionAuthItemExchange>,
+    #[serde(rename = "form", skip_serializing_if = "::std::option::Option::is_none")]
+    pub form: ::std::option::Option<MarketplaceOffersItemManifestConnectionAuthItemForm>,
     #[serde(rename = "host")]
     pub host: ::std::string::String,
     #[serde(rename = "in")]
@@ -53361,6 +53416,21 @@ pub struct MarketplaceOffersItemManifestConnectionAuthItemExchange {
     pub url: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestConnectionAuthItemForm {
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "bodyType")]
+    pub body_type: ::std::string::String,
+    #[serde(rename = "cookies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -53502,6 +53572,8 @@ pub struct MarketplaceOffersItemManifestContributes {
     pub exposure: ::std::option::Option<MarketplaceOffersItemManifestContributesExposure>,
     #[serde(rename = "flowSteps", skip_serializing_if = "::std::option::Option::is_none")]
     pub flow_steps: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesFlowStepsItem>>,
+    #[serde(rename = "flowTemplates", skip_serializing_if = "::std::option::Option::is_none")]
+    pub flow_templates: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesFlowTemplatesItem>>,
     #[serde(rename = "identityTab", skip_serializing_if = "::std::option::Option::is_none")]
     pub identity_tab: ::std::option::Option<MarketplaceOffersItemManifestContributesIdentityTab>,
     #[serde(rename = "images", skip_serializing_if = "::std::option::Option::is_none")]
@@ -53788,6 +53860,15 @@ pub struct MarketplaceOffersItemManifestContributesFlowStepsItemOutputsItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceOffersItemManifestContributesFlowTemplatesItem {
+    #[serde(rename = "file")]
+    pub file: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceOffersItemManifestContributesIdentityTab {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
@@ -54050,6 +54131,8 @@ pub struct MarketplaceOffersItemManifestContributesSearchItem {
     pub link: ::std::string::String,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
+    #[serde(rename = "perConnection")]
+    pub per_connection: bool,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
 }
@@ -54172,6 +54255,8 @@ pub struct MarketplaceOffersItemManifestCredentialsItemAuthItem {
     pub client_secret: ::std::string::String,
     #[serde(rename = "exchange", skip_serializing_if = "::std::option::Option::is_none")]
     pub exchange: ::std::option::Option<MarketplaceOffersItemManifestCredentialsItemAuthItemExchange>,
+    #[serde(rename = "form", skip_serializing_if = "::std::option::Option::is_none")]
+    pub form: ::std::option::Option<MarketplaceOffersItemManifestCredentialsItemAuthItemForm>,
     #[serde(rename = "host")]
     pub host: ::std::string::String,
     #[serde(rename = "in")]
@@ -54231,6 +54316,21 @@ pub struct MarketplaceOffersItemManifestCredentialsItemAuthItemExchange {
     pub url: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestCredentialsItemAuthItemForm {
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "bodyType")]
+    pub body_type: ::std::string::String,
+    #[serde(rename = "cookies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -54765,6 +54865,8 @@ pub struct MarketplaceOffersItemManifestPage {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct MarketplaceOffersItemManifestPageTabsItem {
+    #[serde(rename = "connections")]
+    pub connections: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -54790,6 +54892,8 @@ pub struct MarketplaceOffersItemManifestPageTabsItemSectionsItem {
     pub confirm: ::std::string::String,
     #[serde(rename = "confirmText")]
     pub confirm_text: ::std::string::String,
+    #[serde(rename = "connections")]
+    pub connections: ::std::string::String,
     #[serde(rename = "console")]
     pub console: ::std::string::String,
     #[serde(rename = "danger")]
@@ -63717,6 +63821,8 @@ pub struct PluginManifestConnectionAuthItem {
     pub client_secret: ::std::string::String,
     #[serde(rename = "exchange", skip_serializing_if = "::std::option::Option::is_none")]
     pub exchange: ::std::option::Option<PluginManifestConnectionAuthItemExchange>,
+    #[serde(rename = "form", skip_serializing_if = "::std::option::Option::is_none")]
+    pub form: ::std::option::Option<PluginManifestConnectionAuthItemForm>,
     #[serde(rename = "host")]
     pub host: ::std::string::String,
     #[serde(rename = "in")]
@@ -63776,6 +63882,21 @@ pub struct PluginManifestConnectionAuthItemExchange {
     pub url: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestConnectionAuthItemForm {
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "bodyType")]
+    pub body_type: ::std::string::String,
+    #[serde(rename = "cookies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -63917,6 +64038,8 @@ pub struct PluginManifestContributes {
     pub exposure: ::std::option::Option<PluginManifestContributesExposure>,
     #[serde(rename = "flowSteps", skip_serializing_if = "::std::option::Option::is_none")]
     pub flow_steps: ::std::option::Option<::std::vec::Vec<PluginManifestContributesFlowStepsItem>>,
+    #[serde(rename = "flowTemplates", skip_serializing_if = "::std::option::Option::is_none")]
+    pub flow_templates: ::std::option::Option<::std::vec::Vec<PluginManifestContributesFlowTemplatesItem>>,
     #[serde(rename = "identityTab", skip_serializing_if = "::std::option::Option::is_none")]
     pub identity_tab: ::std::option::Option<PluginManifestContributesIdentityTab>,
     #[serde(rename = "images", skip_serializing_if = "::std::option::Option::is_none")]
@@ -64203,6 +64326,15 @@ pub struct PluginManifestContributesFlowStepsItemOutputsItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginManifestContributesFlowTemplatesItem {
+    #[serde(rename = "file")]
+    pub file: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginManifestContributesIdentityTab {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
@@ -64465,6 +64597,8 @@ pub struct PluginManifestContributesSearchItem {
     pub link: ::std::string::String,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
+    #[serde(rename = "perConnection")]
+    pub per_connection: bool,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
 }
@@ -64587,6 +64721,8 @@ pub struct PluginManifestCredentialsItemAuthItem {
     pub client_secret: ::std::string::String,
     #[serde(rename = "exchange", skip_serializing_if = "::std::option::Option::is_none")]
     pub exchange: ::std::option::Option<PluginManifestCredentialsItemAuthItemExchange>,
+    #[serde(rename = "form", skip_serializing_if = "::std::option::Option::is_none")]
+    pub form: ::std::option::Option<PluginManifestCredentialsItemAuthItemForm>,
     #[serde(rename = "host")]
     pub host: ::std::string::String,
     #[serde(rename = "in")]
@@ -64646,6 +64782,21 @@ pub struct PluginManifestCredentialsItemAuthItemExchange {
     pub url: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestCredentialsItemAuthItemForm {
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "bodyType")]
+    pub body_type: ::std::string::String,
+    #[serde(rename = "cookies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -65180,6 +65331,8 @@ pub struct PluginManifestPage {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct PluginManifestPageTabsItem {
+    #[serde(rename = "connections")]
+    pub connections: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -65205,6 +65358,8 @@ pub struct PluginManifestPageTabsItemSectionsItem {
     pub confirm: ::std::string::String,
     #[serde(rename = "confirmText")]
     pub confirm_text: ::std::string::String,
+    #[serde(rename = "connections")]
+    pub connections: ::std::string::String,
     #[serde(rename = "console")]
     pub console: ::std::string::String,
     #[serde(rename = "danger")]
@@ -65816,6 +65971,8 @@ pub struct PluginUploadManifestConnectionAuthItem {
     pub client_secret: ::std::string::String,
     #[serde(rename = "exchange", skip_serializing_if = "::std::option::Option::is_none")]
     pub exchange: ::std::option::Option<PluginUploadManifestConnectionAuthItemExchange>,
+    #[serde(rename = "form", skip_serializing_if = "::std::option::Option::is_none")]
+    pub form: ::std::option::Option<PluginUploadManifestConnectionAuthItemForm>,
     #[serde(rename = "host")]
     pub host: ::std::string::String,
     #[serde(rename = "in")]
@@ -65875,6 +66032,21 @@ pub struct PluginUploadManifestConnectionAuthItemExchange {
     pub url: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestConnectionAuthItemForm {
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "bodyType")]
+    pub body_type: ::std::string::String,
+    #[serde(rename = "cookies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -66016,6 +66188,8 @@ pub struct PluginUploadManifestContributes {
     pub exposure: ::std::option::Option<PluginUploadManifestContributesExposure>,
     #[serde(rename = "flowSteps", skip_serializing_if = "::std::option::Option::is_none")]
     pub flow_steps: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesFlowStepsItem>>,
+    #[serde(rename = "flowTemplates", skip_serializing_if = "::std::option::Option::is_none")]
+    pub flow_templates: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesFlowTemplatesItem>>,
     #[serde(rename = "identityTab", skip_serializing_if = "::std::option::Option::is_none")]
     pub identity_tab: ::std::option::Option<PluginUploadManifestContributesIdentityTab>,
     #[serde(rename = "images", skip_serializing_if = "::std::option::Option::is_none")]
@@ -66302,6 +66476,15 @@ pub struct PluginUploadManifestContributesFlowStepsItemOutputsItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginUploadManifestContributesFlowTemplatesItem {
+    #[serde(rename = "file")]
+    pub file: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginUploadManifestContributesIdentityTab {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
@@ -66564,6 +66747,8 @@ pub struct PluginUploadManifestContributesSearchItem {
     pub link: ::std::string::String,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
+    #[serde(rename = "perConnection")]
+    pub per_connection: bool,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
 }
@@ -66686,6 +66871,8 @@ pub struct PluginUploadManifestCredentialsItemAuthItem {
     pub client_secret: ::std::string::String,
     #[serde(rename = "exchange", skip_serializing_if = "::std::option::Option::is_none")]
     pub exchange: ::std::option::Option<PluginUploadManifestCredentialsItemAuthItemExchange>,
+    #[serde(rename = "form", skip_serializing_if = "::std::option::Option::is_none")]
+    pub form: ::std::option::Option<PluginUploadManifestCredentialsItemAuthItemForm>,
     #[serde(rename = "host")]
     pub host: ::std::string::String,
     #[serde(rename = "in")]
@@ -66745,6 +66932,21 @@ pub struct PluginUploadManifestCredentialsItemAuthItemExchange {
     pub url: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestCredentialsItemAuthItemForm {
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "bodyType")]
+    pub body_type: ::std::string::String,
+    #[serde(rename = "cookies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cookies: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -67279,6 +67481,8 @@ pub struct PluginUploadManifestPage {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct PluginUploadManifestPageTabsItem {
+    #[serde(rename = "connections")]
+    pub connections: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -67304,6 +67508,8 @@ pub struct PluginUploadManifestPageTabsItemSectionsItem {
     pub confirm: ::std::string::String,
     #[serde(rename = "confirmText")]
     pub confirm_text: ::std::string::String,
+    #[serde(rename = "connections")]
+    pub connections: ::std::string::String,
     #[serde(rename = "console")]
     pub console: ::std::string::String,
     #[serde(rename = "danger")]
@@ -80649,6 +80855,8 @@ pub struct SearchPageHitsItemFieldsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SearchPageHitsItemNav {
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
     #[serde(rename = "container")]
     pub container: ::std::string::String,
     #[serde(rename = "environmentId")]
@@ -80811,6 +81019,8 @@ pub struct SearchResultsGroupsItemHitsItemFieldsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SearchResultsGroupsItemHitsItemNav {
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
     #[serde(rename = "container")]
     pub container: ::std::string::String,
     #[serde(rename = "environmentId")]

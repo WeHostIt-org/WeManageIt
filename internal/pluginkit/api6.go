@@ -70,10 +70,13 @@ type Auth struct {
 	Sign   *Signing `json:"sign,omitempty"`
 	In     string   `json:"in,omitempty"`
 	Prefix *string  `json:"prefix,omitempty"`
+	// Form signs in with a login form and keeps the cookies it sets
+	// (form-login, API 17, api17.go).
+	Form *FormLogin `json:"form,omitempty"`
 }
 
 // AuthTypes are the credentials Core can hold.
-var AuthTypes = []string{"bearer", "header", "basic", "query", "oauth2-client-credentials", "session"}
+var AuthTypes = []string{"bearer", "header", "basic", "query", "oauth2-client-credentials", "session", "form-login"}
 
 // Approval makes a handler wait for someone else's approval: Approvers is
 // admins, workspace-admins or group:<name>; When, a read handler, decides
@@ -561,7 +564,13 @@ func (m *Manifest) NamedURLs(values map[string]string) []string {
 func (m *Manifest) HeldFields() map[string]bool {
 	out := map[string]bool{}
 	for _, a := range m.Connection.Auth {
-		for _, v := range []string{a.Token, a.Value, a.Username, a.Password, a.ClientID, a.ClientSecret} {
+		named := []string{a.Token, a.Value, a.Username, a.Password, a.ClientID, a.ClientSecret}
+		if a.Form != nil {
+			for _, v := range a.Form.Body {
+				named = append(named, v)
+			}
+		}
+		for _, v := range named {
 			for _, sm := range templateField.FindAllStringSubmatch(v, -1) {
 				out[sm[1]] = true
 			}
@@ -902,6 +911,9 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 		if a.Exchange != nil || a.Sign != nil || a.In != "" || a.Prefix != nil {
 			bad("%s: exchange, sign, in and prefix are for credential types", w)
 		}
+		if a.Form != nil && a.Type != "form-login" {
+			bad("%s: form is for form-login", w)
+		}
 		field := func(name, v string, secret bool) {
 			if v == "" {
 				bad("%s: %s is required for %s", w, name, a.Type)
@@ -958,6 +970,8 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 			if a.Style != "" && a.Style != "body" && a.Style != "basic" {
 				bad("%s: style is body or basic", w)
 			}
+		case "form-login":
+			m.formLoginProblems(w, a, conn, field, bad)
 		case "session":
 			handler(w+" login", a.Login, "read")
 			if d, err := time.ParseDuration(a.TTL); a.TTL != "" && (err != nil || d < time.Minute || d > 24*time.Hour) {

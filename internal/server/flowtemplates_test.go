@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 )
 
@@ -275,5 +276,63 @@ func TestFlowTemplates(t *testing.T) {
 	db.QueryRow(ctx, `SELECT count(*) FROM flows`).Scan(&count)
 	if count != 0 {
 		t.Errorf("import saved %d Flows", count)
+	}
+
+	// Plugin API 17: a plugin's templates join the default workspace's
+	// library archived; an update that changes one archives it again and
+	// one the plugin drops is archived; uninstalling archives the rest.
+	clip := func(name, url string) []byte {
+		return []byte(`{"kind":"wemanageit/flow-nodes","name":"` + name + `","description":"From a plugin.","fill":["Call: the URL"],
+ "nodes":[{"id":"start","name":"Start","type":"trigger.manual","position":[0,0],"settings":{}},
+ {"id":"call","name":"Call","type":"core.http","position":[200,0],"parameters":{"url":"` + url + `"},"credentials":{"credential":"x"},"settings":{}}],
+ "edges":[{"id":"e1","source":"start","target":"call"}]}`)
+	}
+	sync := app.Plugins.Host.FlowTemplates
+	if p := sync(ctx, "dev.example.panel", "Panel", "root", map[string][]byte{"restart": clip("Panel Restart", "https://a.example"), "broken": []byte(`{"kind":"other"}`),
+		"backup": clip("Panel Backup", "https://b.example")}); len(p) != 1 || !strings.Contains(p[0], "broken was skipped") {
+		t.Fatalf("problems %v", p)
+	}
+	type row struct {
+		Name     string
+		Version  int
+		Archived bool
+	}
+	plugin := func() map[string]row {
+		out := map[string]row{}
+		rows, _ := db.Query(ctx, `SELECT plugin_template,name,version,archived_at IS NOT NULL FROM flow_templates WHERE plugin='dev.example.panel'`)
+		defer rows.Close()
+		for rows.Next() {
+			var k string
+			var r row
+			rows.Scan(&k, &r.Name, &r.Version, &r.Archived)
+			out[k] = r
+		}
+		return out
+	}
+	if got := plugin(); len(got) != 2 || !got["restart"].Archived || !got["backup"].Archived {
+		t.Fatalf("installed %+v", got)
+	}
+	var restartID string
+	db.QueryRow(ctx, `SELECT id::text FROM flow_templates WHERE plugin_template='restart'`).Scan(&restartID)
+	if lib := library(list(admin, workspaces.DefaultID, true)); len(lib) != 2 {
+		t.Fatalf("default library %+v", lib)
+	}
+	call(admin, "POST", "/api/flow-templates/"+restartID+"/restore", nil, 200)
+	// The same version again changes nothing; a changed graph archives it
+	// again for review; a template no longer shipped is archived.
+	sync(ctx, "dev.example.panel", "Panel", "root", map[string][]byte{"restart": clip("Panel Restart", "https://a.example"), "backup": clip("Panel Backup", "https://b.example")})
+	if got := plugin(); got["restart"].Archived || got["restart"].Version != 1 {
+		t.Fatalf("an unchanged template stays as it was: %+v", got)
+	}
+	sync(ctx, "dev.example.panel", "Panel", "root", map[string][]byte{"restart": clip("Panel Restart", "https://c.example")})
+	if got := plugin(); !got["restart"].Archived || got["restart"].Version != 2 || !got["backup"].Archived {
+		t.Fatalf("after an update %+v", got)
+	}
+	call(admin, "POST", "/api/flow-templates/"+restartID+"/restore", nil, 200)
+	if err := app.Plugins.Host.DropFlowTemplates(ctx, "dev.example.panel", "root"); err != nil {
+		t.Fatal(err)
+	}
+	if got := plugin(); !got["restart"].Archived || len(got) != 2 {
+		t.Fatalf("after uninstall %+v", got)
 	}
 }

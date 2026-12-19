@@ -905,6 +905,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	pluginModule.Host.Resolve = alertModule.Resolve
 	pluginModule.Host.RestorePlan = func(ctx context.Context, id string) (any, error) { return policyModule.Plan(ctx, id) }
+	pluginModule.Host.BackupState = func(ctx context.Context, servers []string) (any, error) {
+		return backuppolicies.CoverageOf(ctx, policyModule, servers)
+	}
 	pluginModule.Host.RunRestore = func(ctx context.Context, id, digest, confirm string, out io.Writer) (any, error) {
 		return policyModule.RunPlanNow(ctx, id, digest, confirm, out)
 	}
@@ -1549,6 +1552,24 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	searchModule.Legacy = resourceModule.Search
 	searchModule.RegisterTextSource(softwareModule.TextSource(a.CanReadPath))
 	searchModule.Annotate(softwareModule.Annotate, "sbom")
+	searchModule.RunPluginOn = func(ctx context.Context, plugin, connection, handler string, args map[string]any) (json.RawMessage, error) {
+		res, err := pluginModule.RunOn(ctx, plugin, connection, handler, args)
+		if err == nil && res.Error != "" {
+			err = errors.New(res.Error)
+		}
+		return res.Result, err
+	}
+	searchModule.PluginConnections = func(ctx context.Context, plugin string) []search.PluginConnection {
+		list, err := pluginModule.InstanceConnections(ctx, plugin)
+		if err != nil {
+			return nil
+		}
+		out := make([]search.PluginConnection, 0, len(list))
+		for _, c := range list {
+			out = append(out, search.PluginConnection{ID: c.ID, Name: c.Name})
+		}
+		return out
+	}
 	searchModule.RunPlugin = func(ctx context.Context, plugin, handler string, args map[string]any) (json.RawMessage, error) {
 		res, err := pluginModule.Run(ctx, plugin, handler, args)
 		if err == nil && res.Error != "" {
@@ -2217,6 +2238,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// API 4 plugins: their events start plugin triggers, and Flows run
 	// their steps.
 	triggerModule.PluginEvent = pluginModule.CheckEvent
+	pluginModule.Host.FlowTemplates = func(ctx context.Context, plugin, name, actor string, files map[string][]byte) []string {
+		list := make([]flows.PluginTemplate, 0, len(files))
+		for id, raw := range files {
+			list = append(list, flows.PluginTemplate{ID: id, File: raw})
+		}
+		return flowModule.SyncPluginTemplates(ctx, plugin, name, actor, list)
+	}
+	pluginModule.Host.DropFlowTemplates = flowModule.ArchivePluginTemplates
 	pluginModule.Host.Fire = func(ctx context.Context, e plugins.FiredEvent) (int, error) {
 		raw, _ := json.Marshal(e)
 		payload := map[string]any{}

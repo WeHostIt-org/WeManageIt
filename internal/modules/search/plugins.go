@@ -289,6 +289,13 @@ func (m *Module) PluginRemove(ctx context.Context, plugin, typ string, ids []str
 // types use it.
 type PluginRun func(ctx context.Context, plugin, handler string, args map[string]any) (json.RawMessage, error)
 
+// PluginConnection is one of a plugin's instance connections, for live
+// types searched per connection (plugin API 17).
+type PluginConnection struct{ ID, Name string }
+
+// maxLiveConnections bounds the connections a live type is searched on.
+const maxLiveConnections = 10
+
 // liveHits asks live plugin types for palette hits, 300 ms at most, for
 // administrators (live results cannot be checked against the index). A
 // type that keeps timing out rests for five minutes.
@@ -313,12 +320,42 @@ func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 	defer cancel()
+	// A type searched per connection (plugin API 17) runs once on each of
+	// its plugin's instance connections, up to maxLiveConnections.
+	type target struct {
+		pt   pluginType
+		conn PluginConnection
+	}
+	var targets []target
+	for _, pt := range list {
+		if !pt.def.PerConnection {
+			targets = append(targets, target{pt: pt})
+			continue
+		}
+		if m.PluginConnections == nil || m.RunPluginOn == nil {
+			continue
+		}
+		for i, c := range m.PluginConnections(ctx, pt.plugin) {
+			if i >= maxLiveConnections {
+				break
+			}
+			targets = append(targets, target{pt, c})
+		}
+	}
 	var mu sync.Mutex
 	var out []Group
 	var wg sync.WaitGroup
-	for _, pt := range list {
+	for _, tg := range targets {
+		pt := tg.pt
 		wg.Go(func() {
-			res, err := m.RunPlugin(ctx, pt.plugin, pt.def.Handler, map[string]any{"query": raw, "limit": perGroup})
+			args := map[string]any{"query": raw, "limit": perGroup}
+			var res json.RawMessage
+			var err error
+			if tg.conn.ID != "" {
+				res, err = m.RunPluginOn(ctx, pt.plugin, tg.conn.ID, pt.def.Handler, args)
+			} else {
+				res, err = m.RunPlugin(ctx, pt.plugin, pt.def.Handler, args)
+			}
 			full := pluginTypeName(pt.plugin, pt.def.Type)
 			if err != nil {
 				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -336,13 +373,17 @@ func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 				}
 				docs = wrapped.Results
 			}
-			g := Group{Type: full, Label: pt.name + ": " + pt.def.Label + " (live)", Icon: pt.def.Icon, Hits: []Hit{}}
+			label := pt.name + ": " + pt.def.Label + " (live)"
+			if tg.conn.ID != "" {
+				label = pt.name + " (" + tg.conn.Name + "): " + pt.def.Label + " (live)"
+			}
+			g := Group{Type: full, Label: label, Icon: pt.def.Icon, Hits: []Hit{}}
 			for i, d := range docs {
 				if i >= perGroup || d.ID == "" || d.Name == "" {
 					break
 				}
 				g.Hits = append(g.Hits, Hit{Type: full, ID: d.ID, Name: truncate(d.Name, 200), body: d.Body, Context: []Ref{}, Source: "plugin:" + pt.plugin,
-					Nav: Navigation{Plugin: pt.plugin, Tab: strings.ReplaceAll(pt.def.Link, "{id}", d.ID)}})
+					Nav: Navigation{Plugin: pt.plugin, Tab: strings.ReplaceAll(pt.def.Link, "{id}", d.ID), Connection: tg.conn.ID}})
 			}
 			if len(g.Hits) > 0 {
 				mu.Lock()

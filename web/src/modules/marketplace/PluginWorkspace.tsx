@@ -86,6 +86,10 @@ import "./marketplace.css";
 // ConnectionContext is the connection handlers run for, on a plugin with
 // several; "" otherwise.
 const ConnectionContext = createContext("");
+// ConnectionsContext lists the plugin's instance connections that are set
+// up, for tables with rows from every connection (API 17).
+type ConnectionRef = { id: string; name: string };
+const ConnectionsContext = createContext<ConnectionRef[]>([]);
 
 // BoundContext holds a detail's row values (API 4): every handler call in
 // the detail gets them as input. RefreshContext lets an action or form in
@@ -190,6 +194,7 @@ export default function PluginWorkspace({
   id,
   tab,
   detail,
+  connection: linkedConnection,
   area = "Integrations",
   onTab,
   onMarketplace,
@@ -200,6 +205,9 @@ export default function PluginWorkspace({
   area?: WorkspaceArea;
   // detail is a deep link's row key: #plugin/<id>/<tab>?detail=<key>.
   detail?: string;
+  // connection is a link's connection: #plugin/<id>/<tab>?connection=<id>
+  // (API 17), chosen when the plugin has it.
+  connection?: string;
   onTab: (tab: string) => void;
   onMarketplace: () => void;
 }) {
@@ -229,7 +237,7 @@ export default function PluginWorkspace({
         );
         setConnections(list);
         setSelected((current) => {
-          const keep = current || remembered(id);
+          const keep = linkedConnection || current || remembered(id);
           return list.some((c) => c.id === keep) ? keep : (list[0]?.id ?? "");
         });
       }
@@ -247,6 +255,11 @@ export default function PluginWorkspace({
     setEditing(undefined);
     void load();
   }, [id]);
+  // A link to another connection of the open plugin chooses it.
+  useEffect(() => {
+    if (linkedConnection && connections?.some((c) => c.id === linkedConnection))
+      setSelected(linkedConnection);
+  }, [linkedConnection]);
   if (error)
     return (
       <div className="plugin-page">
@@ -287,6 +300,9 @@ export default function PluginWorkspace({
     setSelected(c);
     remember(plugin.id, c);
   };
+  const instanceConnections: ConnectionRef[] = (connections ?? [])
+    .filter((c) => !c.workspace && c.configured)
+    .map((c) => ({ id: c.id, name: c.name }));
   return (
     <div className="plugin-page">
       <ResourceHeader
@@ -411,37 +427,42 @@ export default function PluginWorkspace({
         </>
       ) : !active ? null : (
         <ConnectionContext.Provider value={selected}>
-          <CapabilitiesContext.Provider value={caps}>
-            {caps.error !== null && (
-              <div className="plugin-notice plugin-capabilities" role="status">
-                <Status tone="warn">
-                  {`What this connection offers could not be read (${message(caps.error)}), so every tab is shown.`}
-                </Status>
-              </div>
-            )}
-            <Tabs
-              label={m.name + " sections"}
-              active={active.id}
-              onChange={onTab}
-              tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
-            >
-              <TabSections key={active.id}>
-                {active.id === eventsTab && events ? (
-                  <EventsPanel plugin={plugin} connection={selected} />
-                ) : (
-                  active.sections.map((v, i) => (
-                    <Section
-                      key={i}
-                      plugin={plugin}
-                      view={v}
-                      deepLink={i === linked ? detail : undefined}
-                      onDeepLink={() => onTab(active.id)}
-                    />
-                  ))
-                )}
-              </TabSections>
-            </Tabs>
-          </CapabilitiesContext.Provider>
+          <ConnectionsContext.Provider value={instanceConnections}>
+            <CapabilitiesContext.Provider value={caps}>
+              {caps.error !== null && (
+                <div
+                  className="plugin-notice plugin-capabilities"
+                  role="status"
+                >
+                  <Status tone="warn">
+                    {`What this connection offers could not be read (${message(caps.error)}), so every tab is shown.`}
+                  </Status>
+                </div>
+              )}
+              <Tabs
+                label={m.name + " sections"}
+                active={active.id}
+                onChange={onTab}
+                tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
+              >
+                <TabSections key={active.id}>
+                  {active.id === eventsTab && events ? (
+                    <EventsPanel plugin={plugin} connection={selected} />
+                  ) : (
+                    active.sections.map((v, i) => (
+                      <Section
+                        key={i}
+                        plugin={plugin}
+                        view={v}
+                        deepLink={i === linked ? detail : undefined}
+                        onDeepLink={() => onTab(active.id)}
+                      />
+                    ))
+                  )}
+                </TabSections>
+              </Tabs>
+            </CapabilitiesContext.Provider>
+          </ConnectionsContext.Provider>
         </ConnectionContext.Provider>
       )}
     </div>
@@ -703,22 +724,52 @@ function useSource(
   source: string | undefined,
   args: Record<string, unknown>,
   enabled = true,
+  // all reads the source on each of these connections and joins the rows,
+  // each marked with its connection (API 17).
+  all?: ConnectionRef[],
 ) {
   const [data, setData] = useState<unknown>(undefined),
     [error, setError] = useState<unknown>(null),
+    [failed, setFailed] = useState<string[]>([]),
     [loading, setLoading] = useState(false),
     [at, setAt] = useState<number>();
   const connection = useContext(ConnectionContext),
     bound = useContext(BoundContext),
     refresh = useContext(RefreshContext).at,
     input = { ...args, ...bound },
-    key = JSON.stringify(input);
+    key = JSON.stringify(input) + JSON.stringify(all ?? null);
   async function load() {
     if (!source || !enabled) return;
     setLoading(true);
     setError(null);
     try {
-      setData(await call(plugin.id, source, input, connection));
+      if (all) {
+        const answers = await Promise.allSettled(
+          all.map((c) => call(plugin.id, source, input, c.id)),
+        );
+        const rows: Row[] = [],
+          missed: string[] = [];
+        answers.forEach((a, i) => {
+          if (a.status === "rejected") return void missed.push(all[i].name);
+          const v = a.value as Row[] | { rows?: unknown } | null;
+          const list = Array.isArray(v)
+            ? v
+            : Array.isArray(v?.rows)
+              ? (v.rows as Row[])
+              : [];
+          for (const r of list)
+            rows.push({
+              ...r,
+              [rowConnection]: all[i].id,
+              [rowConnectionName]: all[i].name,
+            });
+        });
+        const first = answers.find((a) => a.status === "rejected");
+        if (all.length > 0 && missed.length === all.length && first)
+          throw (first as PromiseRejectedResult).reason;
+        setFailed(missed);
+        setData(rows);
+      } else setData(await call(plugin.id, source, input, connection));
       setAt(Date.now());
     } catch (e) {
       setError(e);
@@ -729,8 +780,13 @@ function useSource(
   useEffect(() => {
     void load();
   }, [plugin.id, source, key, enabled, connection, refresh]);
-  return { data, error, loading, at, reload: load };
+  return { data, error, failed, loading, at, reload: load };
 }
+
+// rowConnection and rowConnectionName mark a row of a table with rows from
+// every connection (API 17) with the connection it came from.
+const rowConnection = "__wmiConnection",
+  rowConnectionName = "__wmiConnectionName";
 
 // useOptions loads optionsFrom choices on the plugin's page: the handler
 // gets the detail's bound values and extra input, such as a row action's
@@ -738,8 +794,11 @@ function useSource(
 function useOptions(
   plugin: Installed,
   extra?: Record<string, unknown>,
+  // on overrides the chosen connection, for a row from another (API 17).
+  on?: string,
 ): Options {
-  const connection = useContext(ConnectionContext),
+  const chosen = useContext(ConnectionContext),
+    connection = on || chosen,
     bound = useContext(BoundContext),
     key = JSON.stringify(extra ?? {});
   return useCallback(
@@ -1131,7 +1190,9 @@ function TableView({
     paged = view.paging === "server",
     remote = view.search === "server",
     size = view.pageSize ?? 50,
-    api5 = plugin.manifest.api >= 5;
+    api5 = plugin.manifest.api >= 5,
+    everyConnection = useContext(ConnectionsContext),
+    wide = view.connections === "all" && !!plugin.manifest.connection.multiple;
   const [filterValues, setFilterValues] = useState<Values>(() =>
       initial(filters),
     ),
@@ -1179,6 +1240,7 @@ function TableView({
       ...(remote && asked ? { query: asked } : {}),
     },
     ready,
+    wide ? everyConnection : undefined,
   );
   const data = s.data as
     Row[] | { rows?: unknown; total?: unknown; next?: unknown } | undefined;
@@ -1196,7 +1258,17 @@ function TableView({
         ? data.next
         : undefined;
   const rows = useMemo(() => [...earlier, ...pageRows], [earlier, s.data]);
-  const columns = view.columns ?? [];
+  // A table with rows from every connection shows which, second.
+  const columns = useMemo(() => {
+    const list = view.columns ?? [];
+    return wide
+      ? [
+          ...list.slice(0, 1),
+          { key: rowConnectionName, label: "Connection" },
+          ...list.slice(1),
+        ]
+      : list;
+  }, [view.columns, wide]);
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q && !remote
@@ -1211,9 +1283,11 @@ function TableView({
     refresh = useContext(RefreshContext),
     reads = plugin.manifest.handlers;
   // A row action's fields load their options with the row's values.
+  const rowOn = (r?: Row) => (r ? text(r[rowConnection]) : "");
   const actionOptions = useOptions(
     plugin,
     running ? actionInput({}, running.action, running.row) : undefined,
+    rowOn(running?.row),
   );
   // A deep link opens its row's detail once the rows are read; a row on
   // another page opens with its key alone.
@@ -1246,7 +1320,7 @@ function TableView({
       plugin.id,
       action.handler,
       args,
-      connection,
+      rowOn(row) || connection,
       confirmed,
     )) as Row | null;
     const file = saveFile(out),
@@ -1422,6 +1496,15 @@ function TableView({
           <Status tone={notice.tone}>{notice.text}</Status>
         </div>
       )}
+      {wide && s.failed.length > 0 && !s.error && (
+        <div className="plugin-notice" role="status">
+          <Status tone="warn">
+            {"Rows from " +
+              s.failed.join(", ") +
+              " could not be read, so they are missing here."}
+          </Status>
+        </div>
+      )}
       {!ready ? (
         <p className="plugin-empty">
           Fill in {missing(filters, applied)?.label} and choose Show.
@@ -1469,7 +1552,12 @@ function TableView({
                   ),
                 );
                 return (
-                  <tr key={text(r[view.key ?? ""]) || i}>
+                  <tr
+                    key={
+                      (text(r[view.key ?? ""]) || i) +
+                      (wide ? "@" + rowOn(r) : "")
+                    }
+                  >
                     {columns.map((c, ci) =>
                       ci === 0 ? (
                         <th key={c.key} scope="row">
@@ -1549,16 +1637,18 @@ function TableView({
         />
       )}
       {opened && view.detail && (
-        <DetailDialog
-          plugin={plugin}
-          detail={view.detail}
-          row={opened}
-          subject={subject(opened)}
-          onClose={() => {
-            setOpened(null);
-            void s.reload();
-          }}
-        />
+        <ConnectionContext.Provider value={rowOn(opened) || connection}>
+          <DetailDialog
+            plugin={plugin}
+            detail={view.detail}
+            row={opened}
+            subject={subject(opened)}
+            onClose={() => {
+              setOpened(null);
+              void s.reload();
+            }}
+          />
+        </ConnectionContext.Provider>
       )}
     </Panel>
   );

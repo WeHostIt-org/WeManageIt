@@ -13,7 +13,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 430 | 23 |
 | Automation | 274 | 70 |
-| Git, GitOps and integrations | 188 | 51 |
+| Git, GitOps and integrations | 192 | 51 |
 | Backup & recovery | 134 | 8 |
 | Security & access | 246 | 31 |
 | Websites | 22 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 192 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1607** | **317** |
+| **Total** | **1611** | **317** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1207,6 +1207,10 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2903 — Plugin operations in Flows ask for one Approval per guarded node, answered by anyone who may approve the Flow's Approvals without needing the plugin's right, never by whoever started the run.
 - [x] WMI-2904 — A guarded plugin action may ask for the calling person's own email address, with consent at install, so a test email goes only to them.
 - [x] WMI-2905 — A plugin action's approval can hide chosen inputs, such as a typed email, from the approver while still binding the exact input.
+- [x] WMI-2910 — Plugins may ship Flow templates (plugin API 17): they join the default workspace's template library archived and marked as from a plugin, are archived again when an update changes them and when the plugin is uninstalled, and nothing runs until someone makes a Flow of one.
+- [x] WMI-2911 — Plugins may read backup coverage of servers (which hosts, volumes and containers are protected, with last copy and restore test) with consent at install, for administrators and background work, never for a workspace's connection.
+- [x] WMI-2912 — A form-login credential type: Core signs in with a login form, keeps only the named session cookies sealed, sends them to the connection's host and signs in again when they expire or are refused.
+- [x] WMI-2913 — Plugin tables can show rows from every connection with a Connection column, actions and details running on each row's connection, and live search runs on each connection with links that open the right one.
 
 #### Pterodactyl plugin
 

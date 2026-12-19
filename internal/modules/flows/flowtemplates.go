@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS flow_templates (
  updated_by text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz
 );
 CREATE UNIQUE INDEX IF NOT EXISTS flow_templates_name ON flow_templates(workspace_id, lower(name)) WHERE archived_at IS NULL;
+ALTER TABLE flow_templates ADD COLUMN IF NOT EXISTS plugin text NOT NULL DEFAULT '';
+ALTER TABLE flow_templates ADD COLUMN IF NOT EXISTS plugin_template text NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS flow_templates_plugin ON flow_templates(workspace_id, plugin, plugin_template) WHERE plugin <> '';
 `
 
 // FlowTemplate is a template: built-in, or in a workspace's library.
@@ -41,6 +44,8 @@ type FlowTemplate struct {
 	Description string `json:"description"`
 	Category    string `json:"category"`
 	BuiltIn     bool   `json:"builtIn"`
+	// Plugin is the plugin that shipped it (plugin API 17), or empty.
+	Plugin string `json:"plugin,omitempty"`
 	// Fill lists what someone using it sets before it runs.
 	Fill  []string `json:"fill,omitempty"`
 	Graph Graph    `json:"graph"`
@@ -210,7 +215,7 @@ func (m *Module) listTemplates(w http.ResponseWriter, r *http.Request) {
 
 // libraryTemplates reads a workspace's templates, or one by ID.
 func (m *Module) libraryTemplates(ctx context.Context, workspace, id string, archived bool) ([]FlowTemplate, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id,workspace_id,name,description,category,definition,version,created_by,created_at,updated_by,updated_at,archived_at
+	rows, err := m.DB.Query(ctx, `SELECT id,workspace_id,name,description,category,definition,version,created_by,created_at,updated_by,updated_at,archived_at,plugin
  FROM flow_templates WHERE ($1='' OR workspace_id::text=$1) AND ($2='' OR id::text=$2) AND ($3 OR archived_at IS NULL) ORDER BY lower(name)`, workspace, id, archived || id != "")
 	if err != nil {
 		return nil, err
@@ -221,7 +226,7 @@ func (m *Module) libraryTemplates(ctx context.Context, workspace, id string, arc
 		var t FlowTemplate
 		var sealed string
 		var created, updated time.Time
-		if err := rows.Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.Description, &t.Category, &sealed, &t.Version, &t.CreatedBy, &created, &t.UpdatedBy, &updated, &t.ArchivedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.Description, &t.Category, &sealed, &t.Version, &t.CreatedBy, &created, &t.UpdatedBy, &updated, &t.ArchivedAt, &t.Plugin); err != nil {
 			return nil, err
 		}
 		t.CreatedAt, t.UpdatedAt = &created, &updated

@@ -74657,6 +74657,9 @@
               }
             ]
           },
+          "plugin": {
+            "type": "string"
+          },
           "updatedAt": {
             "anyOf": [
               {
@@ -101727,6 +101730,54 @@
                                           }
                                         ]
                                       },
+                                      "form": {
+                                        "anyOf": [
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "body": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "bodyType": {
+                                                "type": "string"
+                                              },
+                                              "cookies": {
+                                                "anyOf": [
+                                                  {
+                                                    "items": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "method": {
+                                                "type": "string"
+                                              },
+                                              "url": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "type": "object"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "host": {
                                         "type": "string"
                                       },
@@ -102683,6 +102734,28 @@
                                     }
                                   ]
                                 },
+                                "flowTemplates": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "file": {
+                                            "type": "string"
+                                          },
+                                          "id": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "identityTab": {
                                   "anyOf": [
                                     {
@@ -103316,6 +103389,9 @@
                                           "mode": {
                                             "type": "string"
                                           },
+                                          "perConnection": {
+                                            "type": "boolean"
+                                          },
                                           "type": {
                                             "type": "string"
                                           }
@@ -103567,6 +103643,54 @@
                                                       "type": "string"
                                                     },
                                                     "username": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "form": {
+                                              "anyOf": [
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "body": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "bodyType": {
+                                                      "type": "string"
+                                                    },
+                                                    "cookies": {
+                                                      "anyOf": [
+                                                        {
+                                                          "items": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "array"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "method": {
+                                                      "type": "string"
+                                                    },
+                                                    "url": {
                                                       "type": "string"
                                                     }
                                                   },
@@ -104881,6 +105005,9 @@
                                       "items": {
                                         "additionalProperties": false,
                                         "properties": {
+                                          "connections": {
+                                            "type": "string"
+                                          },
                                           "id": {
                                             "type": "string"
                                           },
@@ -105051,6 +105178,9 @@
                                                       "type": "string"
                                                     },
                                                     "confirmText": {
+                                                      "type": "string"
+                                                    },
+                                                    "connections": {
                                                       "type": "string"
                                                     },
                                                     "console": {
@@ -105714,6 +105844,54 @@
                                           }
                                         ]
                                       },
+                                      "form": {
+                                        "anyOf": [
+                                          {
+                                            "additionalProperties": false,
+                                            "properties": {
+                                              "body": {
+                                                "anyOf": [
+                                                  {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "bodyType": {
+                                                "type": "string"
+                                              },
+                                              "cookies": {
+                                                "anyOf": [
+                                                  {
+                                                    "items": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "method": {
+                                                "type": "string"
+                                              },
+                                              "url": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "type": "object"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "host": {
                                         "type": "string"
                                       },
@@ -106670,6 +106848,28 @@
                                     }
                                   ]
                                 },
+                                "flowTemplates": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "file": {
+                                            "type": "string"
+                                          },
+                                          "id": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "identityTab": {
                                   "anyOf": [
                                     {
@@ -107303,6 +107503,9 @@
                                           "mode": {
                                             "type": "string"
                                           },
+                                          "perConnection": {
+                                            "type": "boolean"
+                                          },
                                           "type": {
                                             "type": "string"
                                           }
@@ -107554,6 +107757,54 @@
                                                       "type": "string"
                                                     },
                                                     "username": {
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "form": {
+                                              "anyOf": [
+                                                {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "body": {
+                                                      "anyOf": [
+                                                        {
+                                                          "additionalProperties": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "bodyType": {
+                                                      "type": "string"
+                                                    },
+                                                    "cookies": {
+                                                      "anyOf": [
+                                                        {
+                                                          "items": {
+                                                            "type": "string"
+                                                          },
+                                                          "type": "array"
+                                                        },
+                                                        {
+                                                          "type": "null"
+                                                        }
+                                                      ]
+                                                    },
+                                                    "method": {
+                                                      "type": "string"
+                                                    },
+                                                    "url": {
                                                       "type": "string"
                                                     }
                                                   },
@@ -108868,6 +109119,9 @@
                                       "items": {
                                         "additionalProperties": false,
                                         "properties": {
+                                          "connections": {
+                                            "type": "string"
+                                          },
                                           "id": {
                                             "type": "string"
                                           },
@@ -109038,6 +109292,9 @@
                                                       "type": "string"
                                                     },
                                                     "confirmText": {
+                                                      "type": "string"
+                                                    },
+                                                    "connections": {
                                                       "type": "string"
                                                     },
                                                     "console": {
@@ -125869,6 +126126,54 @@
                                 }
                               ]
                             },
+                            "form": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "body": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "bodyType": {
+                                      "type": "string"
+                                    },
+                                    "cookies": {
+                                      "anyOf": [
+                                        {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "method": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "host": {
                               "type": "string"
                             },
@@ -126825,6 +127130,28 @@
                           }
                         ]
                       },
+                      "flowTemplates": {
+                        "anyOf": [
+                          {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "file": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "identityTab": {
                         "anyOf": [
                           {
@@ -127458,6 +127785,9 @@
                                 "mode": {
                                   "type": "string"
                                 },
+                                "perConnection": {
+                                  "type": "boolean"
+                                },
                                 "type": {
                                   "type": "string"
                                 }
@@ -127709,6 +128039,54 @@
                                             "type": "string"
                                           },
                                           "username": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "form": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "body": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "bodyType": {
+                                            "type": "string"
+                                          },
+                                          "cookies": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "type": "string"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "method": {
+                                            "type": "string"
+                                          },
+                                          "url": {
                                             "type": "string"
                                           }
                                         },
@@ -129023,6 +129401,9 @@
                             "items": {
                               "additionalProperties": false,
                               "properties": {
+                                "connections": {
+                                  "type": "string"
+                                },
                                 "id": {
                                   "type": "string"
                                 },
@@ -129193,6 +129574,9 @@
                                             "type": "string"
                                           },
                                           "confirmText": {
+                                            "type": "string"
+                                          },
+                                          "connections": {
                                             "type": "string"
                                           },
                                           "console": {
@@ -131103,6 +131487,54 @@
                                 }
                               ]
                             },
+                            "form": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "body": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          },
+                                          "type": "object"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "bodyType": {
+                                      "type": "string"
+                                    },
+                                    "cookies": {
+                                      "anyOf": [
+                                        {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "method": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "host": {
                               "type": "string"
                             },
@@ -132059,6 +132491,28 @@
                           }
                         ]
                       },
+                      "flowTemplates": {
+                        "anyOf": [
+                          {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "file": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "identityTab": {
                         "anyOf": [
                           {
@@ -132692,6 +133146,9 @@
                                 "mode": {
                                   "type": "string"
                                 },
+                                "perConnection": {
+                                  "type": "boolean"
+                                },
                                 "type": {
                                   "type": "string"
                                 }
@@ -132943,6 +133400,54 @@
                                             "type": "string"
                                           },
                                           "username": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "form": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "body": {
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": {
+                                                  "type": "string"
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "bodyType": {
+                                            "type": "string"
+                                          },
+                                          "cookies": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "type": "string"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "method": {
+                                            "type": "string"
+                                          },
+                                          "url": {
                                             "type": "string"
                                           }
                                         },
@@ -134257,6 +134762,9 @@
                             "items": {
                               "additionalProperties": false,
                               "properties": {
+                                "connections": {
+                                  "type": "string"
+                                },
                                 "id": {
                                   "type": "string"
                                 },
@@ -134427,6 +134935,9 @@
                                             "type": "string"
                                           },
                                           "confirmText": {
+                                            "type": "string"
+                                          },
+                                          "connections": {
                                             "type": "string"
                                           },
                                           "console": {
@@ -160288,6 +160799,9 @@
                     "nav": {
                       "additionalProperties": false,
                       "properties": {
+                        "connection": {
+                          "type": "string"
+                        },
                         "container": {
                           "type": "string"
                         },
@@ -160610,6 +161124,9 @@
                               "nav": {
                                 "additionalProperties": false,
                                 "properties": {
+                                  "connection": {
+                                    "type": "string"
+                                  },
                                   "container": {
                                     "type": "string"
                                   },

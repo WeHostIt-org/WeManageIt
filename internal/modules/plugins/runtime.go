@@ -232,6 +232,7 @@ function makeContext(call) {
     backups: {
       plan: (id) => host("backups.plan", id),
       restore: (id, digest, confirm) => host("backups.restore", id, digest, confirm),
+      state: (servers) => host("backupState.read", servers ?? []),
     },
     legacy: {
       tables: () => host("legacy.tables"),

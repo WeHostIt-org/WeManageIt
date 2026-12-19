@@ -573,7 +573,7 @@ Requests refused for lack of access (403) reach the audit log through authorizat
 | `GET /api/flows/{id}/expressions/context` | What one node's expressions can read, with a run's fields. |
 | `POST /api/flows/{id}/expressions/evaluate` | Previews an expression for a node with a run's data. |
 | `GET/POST /api/flow-templates`, `GET/PUT /api/flow-templates/{id}` | The built-in templates (IDs start `builtin:`, read-only) and the workspace's library (`workspaceId`, `archived=true` to include archived ones). Saving bumps the version; names are unique in a workspace. |
-| `POST /api/flow-templates/{id}/archive`, `POST /api/flow-templates/{id}/restore` | Archives or restores a library template (409 when restoring would clash with a name). |
+| `POST /api/flow-templates/{id}/archive`, `POST /api/flow-templates/{id}/restore` | Archives or restores a library template (409 when restoring would clash with a name). A template a plugin shipped has `plugin` set and arrives archived. |
 | `POST /api/flows/import/n8n` | Converts an exported n8n workflow (`text`, up to 2 MB) to a graph with a report. Nothing is saved or run. |
 
 Who may call each route is in [Permissions](#permissions). Workspace members read templates; the workspace's developers and admins create, change, archive and restore them, and import from n8n.

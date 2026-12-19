@@ -65,7 +65,10 @@ type Navigation struct {
 	WorkspaceID   string `json:"workspaceId,omitempty"`
 	Plugin        string `json:"plugin,omitempty"`
 	Tab           string `json:"tab,omitempty"`
-	Link          string `json:"link,omitempty"`
+	// Connection is the plugin connection a live hit came from (plugin
+	// API 17), for its link.
+	Connection string `json:"connection,omitempty"`
+	Link       string `json:"link,omitempty"`
 }
 
 // Group is a type's hits in the palette.

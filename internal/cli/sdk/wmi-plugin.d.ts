@@ -95,6 +95,31 @@ export interface Context<Connection = Record<string, unknown>> {
   logs: { write(lines: LogLine[]): Promise<{ written: number }> };
   metrics: { write(samples: MetricSample[]): Promise<{ written: number }> };
   session: { baseUrl(host: string): Promise<string> };
+  // API 17
+  /** Host backups.read: backup coverage of the servers named (every server when none, at most 200). */
+  backups: { state(servers?: string[]): Promise<BackupCoverage> };
+}
+
+/** Backup coverage (API 17, host backups.read). */
+export interface BackupCoverage {
+  servers: {
+    id: string;
+    name: string;
+    error?: string;
+    resources: {
+      kind: "host" | "volume" | "container";
+      name: string;
+      detail: string;
+      status: "protected" | "unverified" | "stale" | "unprotected" | "stateless";
+      reason: string;
+      policies: string[];
+      lastCopy: string | null;
+      lastVerified: string | null;
+    }[];
+  }[];
+  totals: Record<string, number>;
+  staleHours: number;
+  verifyDays: number;
 }
 
 /** What an assets collection returns (contributes.assets). */
