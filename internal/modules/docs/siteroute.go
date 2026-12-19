@@ -61,11 +61,11 @@ type SiteRouteInput struct {
 	Version int    `json:"version"`
 }
 
-// schemaV11 keeps each site's route (WMI-2308). route_via and
+// schemaV12 keeps each site's route (WMI-2308). route_via and
 // route_target are the administrator's choice; route_made_via,
 // route_host and route_id what was made, so a route is taken away
 // through the connection that made it even after the choice changed.
-const schemaV11 = `ALTER TABLE docs_public_sites ADD COLUMN IF NOT EXISTS route_via text NOT NULL DEFAULT '';
+const schemaV12 = `ALTER TABLE docs_public_sites ADD COLUMN IF NOT EXISTS route_via text NOT NULL DEFAULT '';
 ALTER TABLE docs_public_sites ADD COLUMN IF NOT EXISTS route_target text NOT NULL DEFAULT '';
 ALTER TABLE docs_public_sites ADD COLUMN IF NOT EXISTS route_made_via text NOT NULL DEFAULT '';
 ALTER TABLE docs_public_sites ADD COLUMN IF NOT EXISTS route_host text NOT NULL DEFAULT '';
@@ -75,15 +75,22 @@ ALTER TABLE docs_public_sites ADD COLUMN IF NOT EXISTS route_note text NOT NULL 
 ALTER TABLE docs_public_sites ADD COLUMN IF NOT EXISTS route_error text NOT NULL DEFAULT '';
 ALTER TABLE docs_public_sites ADD COLUMN IF NOT EXISTS route_at timestamptz;
 ALTER TABLE docs_public_sites ADD COLUMN IF NOT EXISTS route_version integer NOT NULL DEFAULT 0;
-INSERT INTO module_migrations VALUES('docs',11) ON CONFLICT DO NOTHING;`
+INSERT INTO module_migrations VALUES('docs',12) ON CONFLICT DO NOTHING;`
 
-// migrateRoutes applies schemaV11 once.
+// Docs schema versions 10 (the sign-in gate's constraint) and 11
+// (docs_import_items.history) belong to the sign-in gate work
+// (WMI-2307), which applies them in New before this. Until that work is
+// combined with this branch they are placeholders: nothing here applies
+// or records them, so a database this branch migrated still gets them
+// from the combined code. schemaV12 depends on neither.
+
+// migrateRoutes applies schemaV12 once.
 func migrateRoutes(ctx context.Context, tx pgx.Tx) error {
 	var applied bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=11)`).Scan(&applied); err != nil || applied {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=12)`).Scan(&applied); err != nil || applied {
 		return err
 	}
-	_, err := tx.Exec(ctx, schemaV11)
+	_, err := tx.Exec(ctx, schemaV12)
 	return err
 }
 

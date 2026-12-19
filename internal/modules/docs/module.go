@@ -717,7 +717,9 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
-	// Routes for sites' own host names (siteroute.go, WMI-2308).
+	// Docs schema 10 and 11 (the sign-in gate, WMI-2307) come here when
+	// that work is combined; see siteroute.go. Then schema 12, routes for
+	// sites' own host names (siteroute.go, WMI-2308).
 	if err = migrateRoutes(ctx, tx); err != nil {
 		return nil, err
 	}
