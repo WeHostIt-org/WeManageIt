@@ -383,7 +383,8 @@ The full contract is in [openapi.json](openapi.json).
 - Only one tab controls a desktop: it cannot be shared for typing, reattached or handed to another person; others can only watch it. Watching a desktop was tested against a stand-in for guacd; joining a real guacd read only has not been checked yet.
 - Through the relay, guacd sees the desktop's certificate under the relay's address, so **Verify** fails for most desktops: pin their certificates or trust them on first use.
 - The guacd add-on's own outbound traffic is limited by its internal network only: other processes on Core's server can reach guacd's address, and services on Core's server that listen on every address are reachable from guacd through the network's gateway. Firewall them if that matters.
-- Several monitors are not supported: a desktop is one screen.
+- Several monitors are not supported: a desktop is one screen. The gateway, guacd 1.6.0, has no setting or instruction for more than one RDP monitor, so this waits for a guacd release that has one.
+- Port forwards for web admin pages do not open in a browser tab: Core would have to serve the forwarded page under its own address, where the page's scripts could act with your WeManageIt sign-in. Use `wmi remote forward` and open the page from your own computer.
 - The browser draws the common Guacamole instructions (images, rectangles, copies and the cursor); rare drawing such as arcs and gradients is left out.
 - Each part of a long desktop recording replays from a blank screen until the desktop redraws it.
 - Terminal sessions have no clipboard or file channel, so the clipboard and file transfer rights apply to graphical sessions only.
