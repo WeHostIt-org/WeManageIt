@@ -380,15 +380,16 @@ func New(config Config) (*Client, error) {
 	c.recoverIDS()
 	c.cleanHostScripts()
 	c.install = agentprotocol.Install
-	agentprotocol.Restrictions = "none"
+	restrictions := "none"
 	if config.DockerRestricted {
-		agentprotocol.Restrictions = "docker"
+		restrictions = "docker"
 	}
-	agentprotocol.Options = agentprotocol.FormatOptions(config.Options())
+	agentprotocol.SetInfo(&agentprotocol.Restrictions, restrictions)
+	agentprotocol.SetInfo(&agentprotocol.Options, agentprotocol.FormatOptions(config.Options()))
 	// Tenant work needs the tenant network fence, which needs the host
 	// root and the host's network namespace: without them the agent
 	// reports no policy and gets no tenant work.
-	agentprotocol.Tenancy = c.tenancyPolicy()
+	agentprotocol.SetInfo(&agentprotocol.Tenancy, c.tenancyPolicy())
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
