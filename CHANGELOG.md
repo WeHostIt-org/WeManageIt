@@ -2,6 +2,85 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.40.0 — 2026-12-19
+
+### Features
+
+- Add major-incident mode to incidents (WMI-1877) ([`6d99be17`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6d99be1761058664ea2bf5cafe1638944a12a9e9))
+- Add problem records, change requests and post-implementation reviews (WMI-1878) ([`32eb5587`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/32eb558750f4f1fa81bc5150f4089059e40622fb))
+- Add Pulumi projects (WMI-2100) ([`a42bb508`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a42bb50882f6ff5c2520cace2a11de1cf10aa93d))
+- Add billing webhooks, a cancelled signal and billing brake settings ([`7fb854fe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7fb854fef9b8106040170c74fc817e4e44c093d6))
+- Add the Knowledge page to the AI workspace (WMI-1920) ([`05aa6577`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/05aa6577d1c688ac41a83d2a38f5bcb7a00671fd))
+
+### Fixes and improvements
+
+- Stop agents in one process racing on what they report ([`c679e6d7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c679e6d756f8ea3bd0d829f54074430c12cc8d5e))
+- Keep the probes' drivers out of the CLI and worker ([`2f5729d1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2f5729d1f47c559cd24cb93355b5eac4bf339af8))
+- Record a waiting expose intent under the guest's lock ([`93b3e045`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93b3e0454058ef31c60bc5c1ccedcc342e65d8a1))
+- Reserve site-sign-in as a tenant slug ([`e76f3e8e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e76f3e8ebe15378c6759d9875accea86d204d372))
+- trailing blank line in leftovers' iac/scan.go ([`522d6a53`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/522d6a53e7cec83e01868cc2e658cc1c98e15e8b))
+- Recovery drills: security review fixes (WMI-3042) ([`1fbd17c7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1fbd17c7b4b0e271fe76ba8b42af7fd36930799e))
+- Fix the third security review of stage8-leftovers ([`401db47b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/401db47b0a9830303d2287cb52d96a4cddfa25a6))
+- Recovery drills: cost caps for cloud drill targets (WMI-1485) ([`801ec1d1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/801ec1d1044514f62789b5849885d4c9704488f7))
+- Grants parity covers host backups.read ([`d0c82f81`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d0c82f81d01892dc7ac239ab3490fb903a7d89e5))
+- Start a JSONata query's one-second budget once JSONata has loaded ([`54f90df9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/54f90df9e9adb1dd94c67da59de4632b1ee7c4a7))
+- the look-alike check leaves the public suffix out ([`2e2d3abf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2e2d3abfe08b5d633bb5dd26299bf50a1b4a035c))
+- Recovery drills: network isolation check and production-only credentials (WMI-1484) ([`6013d8b1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6013d8b11eff2c987cc0990f7896259e741d82a2))
+- Fix the second security review of the IaC and leftover items ([`75af4770`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75af4770ed8089b4c306f6d730ac661ea5bdba17))
+- Stage 8 tenancy: security review fixes (WMI-2963 to WMI-2970) ([`c64b0c7b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c64b0c7bea134d83cbda9d5becb3f45bb6a15faf))
+- Docs routes and cutover: security review fixes ([`58e15d0e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/58e15d0e9700a5dbde33c72444973f889baab6f7))
+- Recovery drills on ephemeral cloud servers and Docker sandboxes (WMI-1483) ([`0ecdf40f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0ecdf40f31fda2a4de0cfd29ca474db04a422622))
+- Docs routes move to docs schema 12 ([`f08a2238`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f08a223846cd95ac329cc517ee1e01cc07593dc7))
+- Route Through for Docs public sites: plugin API 17 siteRoute (WMI-2308) ([`69280d1d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/69280d1df677fe2373d6cc4e8962f78813842340))
+- Run tflint, Checkov and Trivy as plan steps (WMI-2540) ([`8ab59929`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8ab59929fbe1e2ba05d3dec3569b19214f55038e))
+- Require Recent Sign-In on approval nodes, forced on infrastructure nodes (WMI-3041) ([`c347c0e1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c347c0e16644d9417ef3ee550f4ce406f9cfb6d5))
+- rejecting needs a person too (WMI-3040) ([`579f1fc2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/579f1fc2eb696b5a955b6e8a37839cca8d871c43))
+- Recovery verify steps: Proxmox backup restore verification and database integrity probes (WMI-1487) ([`d10a719f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d10a719f24cb52c812534d3cb39df797d3b43dfd))
+- Fix the security review findings on Docs sites, imports and Wake ([`b374e147`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b374e1478bbe0f0c88fdf5c25970f65c3d9bd823))
+- Give tenants fixed shares of a shared server ([`dfd0b967`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dfd0b96711e743189475e49a5c848a794e34e8c0))
+- Open Work issues from security cases (WMI-1866) ([`54286adf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/54286adfb33f18614d2aba5e011055eb5464271a))
+- Plugin API 17 review fixes ([`5b6d4c23`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5b6d4c234c573cca4033e867e7f2de49361f973f))
+- Proxmox stage 8 review fixes: a bound, stepped-up Flow approval, exact intent withdrawal, and safer destroy, backup job and firewall changes ([`13c13e76`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/13c13e767298565a308b2f94d545de9ec53a2dbe))
+- Link an alert's Server asset to the issue intake opens (WMI-1865) ([`a1a936ff`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a1a936ff68a4d31037e412d4c82be735f8929734))
+- Gate workflow publishing and start Runbooks from issues; tick Work WK1 ([`bb7499ea`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bb7499ea8d338e6c50a418a5bbdfc0b0fc386a27))
+- Colour only links with a tenant's accent ([`afe2b4c3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/afe2b4c318b0f7ec71ce6a5d585d63c2556cec6c))
+- Let only people signed in to WeManageIt read a public site (WMI-2307) ([`2f494c79`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2f494c79f73bde7dfb517584dbd0e81393c2423b))
+- Keep tenant domains to members and re-check them daily ([`f8512a99`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f8512a99eb5627513bd030a07f801d58a1d2f662))
+- Fix the stage 8 leftovers security review findings ([`afa9b044`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/afa9b04445a84556dfa64e53cbb0c5e4851f9d38))
+- Stop an archived tenant's work and keep its data ([`2bc9a31f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2bc9a31f6fbd38107e23f19471be5e74e05c36c3))
+- Proxmox provisioning: a Flow step, MCP read tools and a backup job at creation ([`aa21eabc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aa21eabcd6fe2a886a1a74a71d1cbd20dcf0f3a1))
+- Proxmox screens: singular counts in Overview notifications; a changed alias keeps its comment ([`3bf926ed`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3bf926edcf9631fa4fd5711a5a6526dc788cb2a6))
+- Plugin Events tab: fix phone-width layout ([`550f3f68`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/550f3f68918c86dac8a2b4260d7c51258c9f3851))
+- Bring Wiki.js page history through the API import (WMI-3000) ([`f783cc80`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f783cc80083d6299397eba248883e40d08341281))
+- Dedicate tenant servers by default and fence tenant work ([`8789f49b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8789f49b6d5d3e6e8ea0b007e2b3be0733e41cb9))
+- Index recovery plans and their quarters in the AI Knowledge store (WMI-1492) ([`e9088129`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e90881290e8a7642a93f12e43989d0345549ef47))
+- Plugin API 17: Flow templates, backup state, form login, wider tables ([`4adafcac`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4adafcace7a3ea0cc44567bf65dea9ece1c9e418))
+- Alert when a Proxmox guest's snapshots use a large share of a storage ([`32fca9f7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/32fca9f7b02cea659025bd38f7e944296f7bd4b2))
+- Withdraw an exposure's Network Paths intent with it, and orphan a deleted guest's exposures at once ([`50918a2a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/50918a2a90d597759c57299b22ace7242b615bf4))
+- Remove an Ollama add-on again when its model server cannot be added ([`767139ef`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/767139ef7e66ab514f7d6d5c933fc0e875fb5fe7))
+- Show Proxmox notifications on the cluster's Overview ([`301a95cc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/301a95cc493af47074d6a067eb0b4241eb3e5b67))
+- Proxmox node network: MTU and VLAN-aware fields ([`02b5c3dd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/02b5c3dd21db143f2d445e8ad0ab5b4cb6bcbcc8))
+- Proxmox firewall: edit rules, and screens for security groups, IP sets and aliases ([`56c7f836`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/56c7f836a3e6cb9c81065fe0efa61d278fc6d6ed))
+- Retry a module's table setup when a starting Core deadlocks with the active one ([`ed4df2a2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ed4df2a2bc821f591497a6caa8d1d27089058692))
+- Watch a live desktop session read only (WMI-2143) ([`063ab8ca`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/063ab8ca3d88293f424f87db3cf4a38ce8694be1))
+- Wake a connection's host with Wake-on-LAN through its server's agent (WMI-1610) ([`a09a1291`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a09a1291f5e148b272f85bb594ea36cd7aa42c0d))
+
+### Documentation, tests and tooling
+
+- Let the policy test plan again when a policy cannot be evaluated ([`0844dc29`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0844dc29dc40ca35cf5a82f6484ba0f85f0aee04))
+- Let the expose test wait for its intent before changing it ([`0354a1a9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0354a1a977567e32bbaaaa3b1140203619d47d45))
+- TENANCY.md counts and shard durations after stage8-recovery and stage8-leftovers ([`240d2256`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/240d2256d98f29eca102c0afff863e3d840f79db))
+- Regenerate OpenAPI and the clients after stage8-recovery and stage8-leftovers ([`44e73091`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/44e73091de8b8f67ce9c443d40d06bb8442ec1fb))
+- Let the app grants test wait for every tenant index ([`49aaa2f4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/49aaa2f4ee59bbe03fd44df5c0fc13ea15986504))
+- Skip a redelivered duplicate in the MQTT trigger test ([`f54222e3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f54222e314c8ba969d6bc7ea2c002f3ac37eef38))
+- Recount the feature checklist totals ([`f5ceaf65`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f5ceaf650a541c58b34e7861c98e637f002e6fed))
+- Let Billing members read their tenant's logs and metrics ([`79d4daa0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/79d4daa02064bb15baff6c1b2efdc7af1e211d2b))
+- Regenerate the OpenAPI document for the site sign-in route ([`5e208f94`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5e208f944d300991c4c0c765969b9b15165ffd44))
+- List the archive stop among the tenant label readers ([`73d9a7e3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/73d9a7e31920cd50d67bb9a91e59cc30e71837e4))
+- Say which quarters a recovery plan's Knowledge item holds ([`f300033b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f300033bf08517d3ddb475af4aca59fd42b55a09))
+- the official catalog retires the Proxmox Backup Server plugin ([`5be8a894`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5be8a894a1ebe692d3afa07314656e948200920d))
+- Say why several monitors and browser port forwards are not offered ([`e2e515f3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e2e515f3c5d18fb0c3b295dace9f1ec99a5b8bca))
+
 ## 1.39.0 — 2026-12-19
 
 ### Features
