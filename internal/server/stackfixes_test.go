@@ -163,7 +163,7 @@ func TestVulnerabilityStackFixes(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{12}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,6 +267,7 @@ func TestVulnerabilityStackFixes(t *testing.T) {
 		}
 		return nil
 	}
+	startLeader(t, app)
 	app.Vulns.ReplaceImage = func(context.Context, string, string, string, bool, io.Writer) (string, string, error) {
 		return "", "", errors.New("these containers are updated through what owns them")
 	}

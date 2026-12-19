@@ -76,6 +76,7 @@ Retired official plugins:
 | Plugin | Reason | Instead |
 |---|---|---|
 | CrowdSec | Built into Core | [CrowdSec](CROWDSEC.md): add the Local API the plugin used with **Add Connection** on **Security & Access → CrowdSec**, check its decisions there, then uninstall the plugin. |
+| Proxmox Backup Server | Built into Core | [Proxmox Backup Server](PBS.md): Core carries the plugin's connections over under the same IDs when it starts; check them on **Backup & Recovery → Proxmox Backup Server**, then uninstall the plugin. Its Flow steps, events, alerts and webhook address keep working. |
 
 ### Catalogs
 
@@ -290,7 +291,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
 | `handlers` | Name → `file`, `export`, `mode` (`read`, `write`, or `job` in API 3) and a `label` for write handlers. API 3 adds `timeout` (job seconds, up to 3600) and `stepUp` (require a recent sign-in). |
 | `page` | `title` and `tabs`; each tab has an `id`, a `label` and `sections`. |
-| `area` | The workspace area whose sidebar also lists the page (API 9; see [Where a plugin appears](#where-a-plugin-appears)): `dashboard`, `overview`, `infrastructure`, `automation`, `backup-recovery`, `security-access`, `integrations`, `websites`, `web-views`, `file-sharing`, `status`, `incidents`, `notifications` or `observe`. Needs a `page`. Leave it out for Integrations only; an administrator may choose another area. |
+| `area` | The workspace area whose sidebar also lists the page (API 9; see [Where a plugin appears](#where-a-plugin-appears)): `dashboard`, `overview`, `infrastructure`, `automation`, `backup-recovery`, `security-access`, `integrations`, `websites`, `web-views`, `file-sharing`, `status`, `incidents`, `notifications`, `observe` or `remote-access`. Needs a `page`. Leave it out for Integrations only; an administrator may choose another area. |
 
 Unknown fields are refused, so typos are caught by `wmi plugin check`.
 
@@ -1278,6 +1279,19 @@ API 11 guards keep a handler from running from a Flow: a guarded handler named b
 
 A guarded action may also need more than its own right when its input decides what it changes, such as a game server schedule whose tasks may stop the server. `await ctx.rights.holds("power")` tells a guarded action's run (a write or job handler with a `right`, `enabledBy` or `change`, or a guarded node operation's handler) whether its person also holds another of the plugin's declared rights. It answers only those runs, only about the person Core checked, and only for rights the manifest declares; anything else is refused. The plugin then refuses what the person may not do. Core does not know what the input means, so this check is the plugin's own, as checking that a target belongs to the connection is.
 
+### DNS and route cutover (API 12)
+
+`contributes.cutover` lets recovery plans switch production traffic through the plugin, such as DNS records at a DNS host or routes at a reverse proxy (see [RECOVERY.md](RECOVERY.md#cutover)). Core names no provider: any plugin that contributes cutover is offered as a **DNS or Route Provider**, once per configured connection.
+
+```json
+"contributes": { "cutover": { "label": "DNS records", "records": "cutoverRecords", "apply": "cutoverApply", "maintenance": "cutoverMaintenance" } }
+```
+
+- **`records`**, a read handler, lists what may be switched: `{ "zones": [{ "id", "name", "records": [{ "id", "type", "name", "content", "ttl", "outside" }] }] }`. `outside` says public DNS answers `content` as it is (no proxy stands in front of it), so Core checks a change through public DNS servers; otherwise Core reads the record back through this handler. At most 500 zones and 10,000 records; text is cut to 2,000 characters.
+- **`apply`**, a write handler, gets `{ "key", "changes": [{ "zone", "id", "type", "name", "from", "to", "ttl" }] }` and changes exactly those records, each only while it still holds `from` (a `ttl` of 0 keeps the record's own). It answers `{ "results": [{ "zone", "id", "ok", "content", "ttl", "error" }] }`; Core matches each result to its change by zone and ID, and a change without a matching result counts as refused. `key` is the same when Core sends the same changes again for the same step attempt, and differs for other changes, a later attempt or a revert, so a plugin can answer each once.
+- **`maintenance`**, an optional write handler, gets `{ "key", "on", "records": [{ "zone", "id", "name" }] }` and shows a maintenance page in front of those records, or takes it away.
+
+Core calls them only for records a published plan names, only in live runs (never in drills), only after the run's Approval and only for a run an administrator started. Core checks each record before asking for a change and saves its old value, so a revert puts it back in one step. A plugin should still refuse a change whose `from` no longer matches: Core's check and the change are separate calls.
 ## API
 | Route | Does |
 | --- | --- |

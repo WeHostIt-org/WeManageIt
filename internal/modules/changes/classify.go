@@ -22,6 +22,7 @@ var kinds = map[string]string{
 	"git.deploy":          Deploys,
 	"gitops.apply":        Deploys,
 	"gitops.reconcile":    Deploys,
+	"iac.apply":           Deploys, // applies an approved infrastructure plan
 	"template.kubernetes": Deploys,
 	"container.create":    Deploys,
 	"container.replace":   Deploys,
@@ -35,9 +36,14 @@ var kinds = map[string]string{
 	"proxmox.update": Updates,
 	// Proxmox operations: start, stop, reboot, migrate, snapshot rollback
 	"proxmox.operation": Other,
-	"image.pull":        Updates,
-	"image.prune":       Updates,
-	"plugin.install":    Updates,
+	// Proxmox Backup Server changes, built in and under the retired
+	// plugin's kinds, are one class, so freezes and overrides written for
+	// either hold both.
+	"proxmox.pbs.":           Other,
+	"plugin.wemanageit.pbs.": Other,
+	"image.pull":             Updates,
+	"image.prune":            Updates,
+	"plugin.install":         Updates,
 	// Remediation
 	"vulnerability.remediate": Remediation,
 	"compliance.remediate":    Remediation,
@@ -74,6 +80,7 @@ var kinds = map[string]string{
 	"git.stack-refresh":   None,
 	"git.sync":            None,
 	"gitops.plan":         None,
+	"iac.plan":            None, // the plan run only reads; nothing is applied
 	"updates.check":       None,
 	"uptime.import":       None,
 	"plugin.import.scan":  None,

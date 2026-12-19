@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -56,15 +57,17 @@ type Approval struct {
 	DisallowSelf bool     `json:"disallowSelf"`
 	Groups       []string `json:"groups"`
 	// Roles are the Core roles that may answer it (any when empty).
-	Roles      []string       `json:"roles"`
-	StartedBy  string         `json:"startedBy"`
-	State      string         `json:"state"`
-	Response   map[string]any `json:"response,omitempty"`
-	Message    string         `json:"message,omitempty"`
-	Responder  string         `json:"responder,omitempty"`
-	CreatedAt  time.Time      `json:"createdAt"`
-	ExpiresAt  time.Time      `json:"expiresAt"`
-	ResolvedAt *time.Time     `json:"resolvedAt,omitempty"`
+	Roles     []string       `json:"roles"`
+	StartedBy string         `json:"startedBy"`
+	State     string         `json:"state"`
+	Response  map[string]any `json:"response,omitempty"`
+	Message   string         `json:"message,omitempty"`
+	Responder string         `json:"responder,omitempty"`
+	// ResponderID is the account that answered ("" for a resume link).
+	ResponderID string     `json:"-"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	ExpiresAt   time.Time  `json:"expiresAt"`
+	ResolvedAt  *time.Time `json:"resolvedAt,omitempty"`
 	// CanRespond reports whether the caller may approve or reject it.
 	CanRespond bool `json:"canRespond"`
 	// Why says why the caller may not respond.
@@ -142,19 +145,54 @@ type Module struct {
 	// administration (always, while duties are not separated); nil does
 	// not check.
 	Separated func(ctx context.Context, userID, right string) bool
-	// StepUp requires a recent sign-in before approving kinds that ask for
-	// it (Kind); it answers the request when not.
+	// StepUp requires a recent sign-in before approving kinds that need it
+	// (see Kind); it answers the request when not.
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
-	kinds  map[string]Kind
+	// Session reports whether a request came with a person's browser
+	// session (the web app or the desktop client), not an API key, a run or
+	// plugin token, a service account's token or an AI client. Nil checks
+	// only for AI clients and an Authorization header.
+	Session func(ctx context.Context) bool
+	kinds   map[string]Kind
 }
 
 // Kind is what a module that opens approvals of its own kind adds: who
 // else may not answer them (Permit, after the usual checks), whether
 // approving needs step-up, and what to do once one is answered.
+//
+// The safe rules are the default, so a kind cannot forget them: only a
+// person in a browser session approves (never an API key, a token, a
+// service account or an AI client), with their own role (a role raised for
+// one request by a permission or right does not count), never the person
+// who started it when DisallowSelf is set (compared by account ID), and
+// with a recent sign-in. A kind relaxes a rule only by naming why.
 type Kind struct {
-	Permit   func(ctx context.Context, a Approval, u platform.User) (bool, string)
-	StepUp   bool
+	Permit func(ctx context.Context, a Approval, u platform.User) (bool, string)
+	// StepUp is kept for kinds that set it: every kind but workflow and
+	// flow needs a recent sign-in to approve unless NoStepUp says why not.
+	StepUp bool
+	// NoStepUp is why approving this kind needs no recent sign-in; empty
+	// (the default) requires one.
+	NoStepUp string
+	// Machine is why API keys and run, plugin or service account tokens
+	// may approve this kind; empty (the default) refuses them. AI clients
+	// never approve, whatever a kind says.
+	Machine  string
 	Resolved func(ctx context.Context, a Approval)
+}
+
+// userDefined are the kinds whose approvals people configure themselves in
+// workflows and Flows: they may be open to anyone with the link, and need
+// a recent sign-in only when their kind's registration asks for it.
+func userDefined(kind string) bool { return kind == "workflow" || kind == "flow" }
+
+// needsStepUp reports whether approving a needs a recent sign-in.
+func (m *Module) needsStepUp(a Approval) bool {
+	k := m.kinds[a.Kind]
+	if k.StepUp {
+		return true
+	}
+	return !userDefined(a.Kind) && k.NoStepUp == ""
 }
 
 // RegisterKind adds a kind of approval opened by another module, such as
@@ -218,6 +256,10 @@ INSERT INTO module_migrations VALUES('approvals',4);`); err != nil {
 			return nil, err
 		}
 	}
+	// Who answered is kept by account too, so kinds compare people by ID.
+	if _, err = tx.Exec(ctx, `ALTER TABLE approvals ADD COLUMN IF NOT EXISTS responder_id text NOT NULL DEFAULT ''`); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -235,6 +277,8 @@ func separatedRight(a Approval) (string, string) {
 		return "compliance.remediate", "the Compliance remediation right"
 	case a.Kind == "compliance":
 		return "compliance.approve", "the Compliance approval right"
+	case a.Kind == "iac.apply":
+		return "iac.apply", "the Apply Infrastructure Changes right"
 	}
 	return "", ""
 }
@@ -243,14 +287,14 @@ func separatedRight(a Approval) (string, string) {
 // expired.
 const columns = `id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,
  COALESCE(started_by::text,''),started_by_name,CASE WHEN state='waiting' AND expires_at<now() THEN 'expired' ELSE state END,
- response,message,responder,created_at,expires_at,resolved_at,roles,approvers IS NOT NULL,COALESCE(approvers::text[],'{}')`
+ response,message,responder,created_at,expires_at,resolved_at,roles,approvers IS NOT NULL,COALESCE(approvers::text[],'{}'),responder_id`
 
 func scan(row pgx.Row) (Approval, error) {
 	var a Approval
 	var form, resp []byte
 	err := row.Scan(&a.ID, &a.WorkspaceID, &a.Kind, &a.RunID, &a.Key, &a.SourceID, &a.SourceName, &a.Title, &a.Description, &form, &a.RequireAuth,
 		&a.DisallowSelf, &a.Groups, &a.startedID, &a.StartedBy, &a.State, &resp, &a.Message, &a.Responder, &a.CreatedAt, &a.ExpiresAt, &a.ResolvedAt, &a.Roles,
-		&a.snapshot, &a.approvers)
+		&a.snapshot, &a.approvers, &a.ResponderID)
 	if len(form) > 0 && string(form) != "null" {
 		a.Form = form
 	}
@@ -286,8 +330,14 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	if q.Title == "" {
 		q.Title = q.Key
 	}
-	if len(q.Title) > 200 || len(q.Description) > 10000 {
-		return Approval{}, errors.New("use a title of up to 200 characters and a description of up to 10000")
+	// An AI request shows its approver every argument it runs with, so it
+	// may be longer (up to the AI module's MaxShown, 32,000 bytes).
+	maxDesc := 10000
+	if q.Kind == "ai" {
+		maxDesc = 32000
+	}
+	if len(q.Title) > 200 || len(q.Description) > maxDesc {
+		return Approval{}, fmt.Errorf("use a title of up to 200 characters and a description of up to %d", maxDesc)
 	}
 	if q.Timeout == 0 {
 		q.Timeout = 7 * 24 * time.Hour
@@ -452,12 +502,27 @@ func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool,
 		return false, "This approval is " + a.State
 	}
 	if u.ID == "" {
-		if a.RequireAuth || a.DisallowSelf || len(a.Groups) > 0 {
+		if !a.tokenAnswers() {
 			return false, "Sign in to respond to this approval"
 		}
 		return true, ""
 	}
-	if workspaces.Role(ctx, m.DB, a.WorkspaceID, u) == "" {
+	// An AI client never answers an approval, whatever its kind.
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		return false, "An AI client cannot answer approvals"
+	}
+	// A role raised for one request (a permission or right that covers an
+	// operation, see auth's serveAs) is not the person's own: they answer
+	// with the role they hold. A raise that names no grant is refused.
+	if platform.RaisedWithoutGrant(ctx) {
+		return false, "This request runs with a raised role; answer approvals with your own"
+	}
+	if d, ok := platform.DelegationFrom(ctx); ok && platform.ContextUser(ctx).ID == u.ID {
+		u.Role = d.Role
+	}
+	// An AI client's request belongs to its person, whatever their
+	// workspaces; its kind decides (see the ai module).
+	if workspaces.Role(ctx, m.DB, a.WorkspaceID, u) == "" && !(a.Kind == "ai" && u.ID == a.startedID) {
 		return false, "You are not a member of this workspace"
 	}
 	if len(a.Roles) > 0 && !slices.Contains(a.Roles, u.Role) {
@@ -487,9 +552,42 @@ func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool,
 }
 
 // tokenAnswers reports whether an approval's resume link may answer it,
-// so its links may be shown.
+// so its links may be shown: only an open workflow or Flow approval. The
+// kinds other modules open (bans, firewall and cloud changes, freezes and
+// the like) say who answers them, which a link could not check.
 func (a Approval) tokenAnswers() bool {
-	return !a.RequireAuth && !a.DisallowSelf && len(a.Groups) == 0
+	return userDefined(a.Kind) && !a.RequireAuth && !a.DisallowSelf && len(a.Groups) == 0 && len(a.Roles) == 0
+}
+
+// machineRefusal says why the request in ctx may not approve a: "" for a
+// person in a browser session. API keys, run, plugin and service account
+// tokens approve only a kind that allows it (Kind.Machine) or an open
+// workflow or Flow approval, which its resume link answers anyway.
+func (m *Module) machineRefusal(ctx context.Context, a Approval, person bool) string {
+	if person || a.tokenAnswers() || m.kinds[a.Kind].Machine != "" {
+		return ""
+	}
+	return "Approve in the app, signed in as yourself: API keys and tokens cannot approve this"
+}
+
+// isPerson reports whether ctx is a person's browser session (the web app
+// or the desktop client) rather than an API key, a token or a service or
+// share account. notBrowser is what the HTTP handler saw of the request
+// itself (see notBrowser in http.go).
+func (m *Module) isPerson(ctx context.Context, notBrowser bool) bool {
+	if _, ai := platform.AIPrincipalFrom(ctx); ai || notBrowser {
+		return false
+	}
+	if m.Session != nil && !m.Session(ctx) {
+		return false
+	}
+	// Service, guest and share accounts are not people who answer
+	// approvals; the sign-in rules keep them out already.
+	var kind string
+	if u := platform.ContextUser(ctx); u.ID != "" && m.DB.QueryRow(ctx, `SELECT COALESCE(to_jsonb(u)->>'kind','person') FROM users u WHERE id::text=$1`, u.ID).Scan(&kind) == nil && kind != "person" {
+		return false
+	}
+	return true
 }
 
 var (
@@ -523,11 +621,15 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 	if len(message) > 2000 {
 		return a, errors.New("Use a message of up to 2000 characters")
 	}
+	responderID := ""
+	if u := platform.ContextUser(ctx); responder != "" && u.Username == responder {
+		responderID = u.ID
+	}
 	if responder == "" {
 		responder = "resume link"
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE approvals SET state=$2,response=$3::jsonb,message=$4,responder=$5,resolved_at=now() WHERE id=$1 AND state='waiting' AND expires_at>=now()`,
-		a.ID, state, resp, message, responder)
+	tag, err := m.DB.Exec(ctx, `UPDATE approvals SET state=$2,response=$3::jsonb,message=$4,responder=$5,responder_id=$6,resolved_at=now() WHERE id=$1 AND state='waiting' AND expires_at>=now()`,
+		a.ID, state, resp, message, responder, responderID)
 	if err != nil {
 		return a, err
 	}
@@ -542,7 +644,9 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 		} else if m.Resolved != nil {
 			m.Resolved(ctx, out)
 		}
-		if m.Answered != nil {
+		// AI requests belong to their person: they raise no Event that would
+		// tell other people about them.
+		if m.Answered != nil && out.Kind != "ai" {
 			go m.Answered(context.WithoutCancel(ctx), out)
 		}
 	}

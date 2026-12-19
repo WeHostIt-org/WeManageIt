@@ -16,19 +16,23 @@
   },
   "limits": {"memory": "1g", "cpus": "1", "pids": 512},
   "integration": {
-    "state": "planned",
-    "summary": "Core integration planned: the Guacamole and Authentik RAC plugins will use an installed guacd instead of shipping their own. Their designs are in progress.",
+    "state": "partial",
+    "summary": "Remote Connections opens RDP and VNC desktops in the browser through an installed guacd: choose it in Remote Connections, Graphical Gateway. The Guacamole and Authentik RAC plugins will use it too; their designs are in progress.",
     "usedBy": [
+      {"feature": "Remote Connections: RDP and VNC desktops in the browser", "state": "available"},
       {"feature": "Guacamole plugin: browser remote desktop", "state": "planned"},
       {"feature": "Authentik RAC plugin: remote access through Authentik outposts", "state": "planned"}
     ]
   },
   "connect": [
-    "guacd address for a Guacamole web app or Authentik RAC outpost: <server>:${PORT}"
+    "guacd address on its internal network, reachable from its own server only: ${GUACD_ADDRESS}:4822"
   ],
-  "note": "guacd has no authentication of its own: anyone who reaches the port can open connections to any address. Keep it on a private address.",
+  "note": "guacd has no authentication of its own. It runs alone on an internal Docker network (${SUBNET}) that publishes no port and has no way out: Core on the same server reaches it at ${GUACD_ADDRESS}, and it reaches only Core's relay. What remains: any process on this server can reach that address, and the server's own services listening on every address are reachable from guacd through the network's gateway; firewall them if that matters. Install it on Core's own server; on another server Core needs guacd's TLS with a pinned certificate and a route to this network.",
   "parameters": [
-    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish on; use a private address only.", "default": "127.0.0.1", "required": true},
-    {"name": "PORT", "label": "Port", "type": "number", "default": "4822", "required": true}
+    {"name": "SUBNET", "label": "Network", "description": "The internal Docker network guacd runs on, in CIDR form. Core's relay listens on its first address.", "default": "172.31.248.0/29", "required": true},
+    {"name": "GUACD_ADDRESS", "label": "guacd Address", "description": "guacd's fixed address on that network. Core takes the relay's connections from this address only.", "default": "172.31.248.2", "required": true},
+    {"name": "DRIVE_MB", "label": "Drive Limit (MB)", "type": "number", "description": "The most a session's mapped drive may hold; a larger one is removed.", "default": "256", "required": true},
+    {"name": "TLS_CERT", "label": "TLS Certificate", "description": "Optional: guacd's certificate (PEM, base64-encoded on one line). With a key, guacd speaks TLS only; enter its SHA-256 fingerprint in Graphical Gateway."},
+    {"name": "TLS_KEY", "label": "TLS Key", "type": "password", "description": "Optional: the certificate's private key (PEM, base64-encoded on one line)."}
   ]
 }

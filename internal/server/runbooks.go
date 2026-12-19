@@ -57,44 +57,7 @@ func incidentRef(i *incidents.Incident, types []string) runbooks.IncidentRef {
 func (s runbookSources) wire(m *runbooks.Module) {
 	m.Compile, m.Truthy = flows.Compile, flows.Truthy
 	m.CanRead, m.CanRun, m.Approvals = s.canRead, s.canRun, s.approvals
-	m.Prepare = func(ctx context.Context, kind, id string, args map[string]any) (runbooks.Starter, error) {
-		var start actions.Starter
-		switch kind {
-		case "action", "flow":
-			prepare := s.actions.PrepareScheduled
-			if kind == "flow" {
-				prepare = s.flows.PrepareScheduled
-			}
-			st, _, err := prepare(ctx, id, args, false)
-			if err != nil {
-				return nil, err
-			}
-			start = st
-		case "procedure":
-			p, version, err := s.procedures.PrepareSchedule(ctx, id)
-			if err != nil {
-				return nil, err
-			}
-			start = func(ctx context.Context, tx pgx.Tx, u platform.User, _ bool) (string, string, error) {
-				var current int
-				if err := tx.QueryRow(ctx, `SELECT version FROM procedures WHERE id::text=$1 FOR UPDATE`, id).Scan(&current); err != nil || current != version {
-					return "", "", errors.New("The Procedure changed; run the step again")
-				}
-				j, err := s.queue.EnqueueTx(ctx, tx, u, p.Kind, p.Resource, p.Label, p.Payload)
-				return j.ID, "job:" + j.ID, err
-			}
-		default:
-			return nil, errors.New("Unknown step kind")
-		}
-		return func(ctx context.Context, tx pgx.Tx, u platform.User) (string, string, error) {
-			runner := u
-			if u.Role != "admin" {
-				ctx = platform.WithDelegation(ctx, platform.Delegation{Grant: kind + ":" + id + ":execute", Role: u.Role})
-				runner.Role = "admin"
-			}
-			return start(ctx, tx, runner, true)
-		}, nil
-	}
+	m.Prepare = s.prepare
 	m.Outcome = func(ctx context.Context, ref string) (string, string, json.RawMessage) {
 		return runOutcome(ctx, s.queue, s.actions, s.flows, ref)
 	}
@@ -148,4 +111,46 @@ func (s runbookSources) wire(m *runbooks.Module) {
 		}
 		return name, base + "/" + hash
 	}
+}
+
+// prepare starts an Action, Flow or Procedure through its own scheduled-run
+// path as the person running the step, raised with a delegation the
+// worker checks again (Runbook Run steps and recovery plan steps).
+func (s runbookSources) prepare(ctx context.Context, kind, id string, args map[string]any) (runbooks.Starter, error) {
+	var start actions.Starter
+	switch kind {
+	case "action", "flow":
+		prepare := s.actions.PrepareScheduled
+		if kind == "flow" {
+			prepare = s.flows.PrepareScheduled
+		}
+		st, _, err := prepare(ctx, id, args, false)
+		if err != nil {
+			return nil, err
+		}
+		start = st
+	case "procedure":
+		p, version, err := s.procedures.PrepareSchedule(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		start = func(ctx context.Context, tx pgx.Tx, u platform.User, _ bool) (string, string, error) {
+			var current int
+			if err := tx.QueryRow(ctx, `SELECT version FROM procedures WHERE id::text=$1 FOR UPDATE`, id).Scan(&current); err != nil || current != version {
+				return "", "", errors.New("The Procedure changed; run the step again")
+			}
+			j, err := s.queue.EnqueueTx(ctx, tx, u, p.Kind, p.Resource, p.Label, p.Payload)
+			return j.ID, "job:" + j.ID, err
+		}
+	default:
+		return nil, errors.New("Unknown step kind")
+	}
+	return func(ctx context.Context, tx pgx.Tx, u platform.User) (string, string, error) {
+		runner := u
+		if u.Role != "admin" {
+			ctx = platform.WithDelegation(ctx, platform.Delegation{Grant: kind + ":" + id + ":execute", Role: u.Role})
+			runner.Role = "admin"
+		}
+		return start(ctx, tx, runner, true)
+	}, nil
 }

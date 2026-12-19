@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 	"net/http"
@@ -35,6 +36,11 @@ type Module struct {
 	// running plugin handler, for this request: a status of 0 lets it
 	// through as the user, otherwise the status and message are returned.
 	PluginTokens func(r *http.Request, token string) (u platform.User, status int, message string)
+	// AITokens verifies AI keys ("wmik_") and OAuth access tokens
+	// ("wmio_") of AI clients (docs/MCP.md). They reach the MCP endpoint
+	// only; a status of 0 lets the request through as the person with the
+	// client recorded, otherwise the status and message are returned.
+	AITokens func(r *http.Request, token string) (u platform.User, p platform.AIPrincipal, status int, message string)
 	// SendMail sends account email, such as password resets, through the
 	// configured SMTP server.
 	SendMail func(ctx context.Context, server MailServer, to, subject, body string) error
@@ -49,6 +55,10 @@ type Module struct {
 	// Terminals counts the live terminal sessions a user started, and
 	// ends them when close is set.
 	Terminals func(username string, close bool) int
+	// OnDelete removes what other modules keep only for a person (such as
+	// their sealed AI keys) when their account is deleted, inside the
+	// deletion's transaction.
+	OnDelete []func(ctx context.Context, tx pgx.Tx, userID string) error
 	// Notify raises an identity alert through the shared alert pipeline.
 	Notify func(ctx context.Context, key, level, title, message string, details map[string]string) error
 	// Terminal finds an open terminal's server and owner's user ID, for
@@ -409,8 +419,12 @@ func (m *Module) createSession(w http.ResponseWriter, r *http.Request, u platfor
 	return token, life, true
 }
 func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
+	// The session is ended by the token it has now or by the one it had
+	// until a moment ago: authSession accepts a replaced token for a minute
+	// after a rotation (an access change or a step-up), so a sign-out sent
+	// with it, or racing the rotation's new cookie, must end the session too.
 	if token := cookieValue(r, platform.SessionCookie); token != "" {
-		_, _ = m.DB.Exec(r.Context(), "DELETE FROM sessions WHERE token_hash=$1", digest(token))
+		_, _ = m.DB.Exec(r.Context(), `DELETE FROM sessions WHERE token_hash=$1 OR (previous_hash=$1 AND rotated_at>now()-interval '1 minute')`, digest(token))
 	}
 	m.setSession(w, "", -1)
 	platform.JSON(w, 200, map[string]bool{"ok": true})

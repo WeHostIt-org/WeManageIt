@@ -143,6 +143,12 @@ The onboarding key dialogs leave out uptime vantage points and Docker and Kubern
 
 WeRecoverIt's own database is under **Backups → Core Database**; restore it from the command line while the app is stopped, as that tab shows ([Database backup and restore](BACKUPS.md)).
 
+## Recovery Readiness
+
+**Recovery** scores how ready each Server is to come back: backups against its RPO, restore tests, copies and sites, with every point lost explained. **Recovery Objectives** sets each Server's RTO and RPO. Without the full WeManageIt's inventory, only Servers are listed ([Recovery](RECOVERY.md)).
+
+**Recovery Plans** builds plans of stages and steps that restore backups, check Servers, wait and hold manual tasks, with variables, a dry run, versions and YAML import and export. **Recovery Runs** runs a published plan step by step with a live view, pause, skip, retry, cancel and rollback stages ([Running a plan](RECOVERY.md#running-a-plan)). Steps that run Actions, Procedures, Flows or Runbooks, approval and notify steps, DNS and route cutover and maintenance page steps (they need plugins), importing from runbooks and Approvals to publish or to start a run are part of the full WeManageIt. **Recovery Reports** gives each quarter's drills, measured RTO and RPO, gaps and trend, with PDF and CSV downloads ([Quarterly report](RECOVERY.md#quarterly-report)); recording a report as Compliance evidence is part of the full WeManageIt.
+
 ## What WeRecoverIt Leaves Out
 
 WeRecoverIt has every part of the full WeManageIt's Backups except those that only other parts use. Core refuses them through the API as well as in the app ([Editions](EDITIONS.md#enforced-by-core)):

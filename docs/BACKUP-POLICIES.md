@@ -386,7 +386,7 @@ A run is:
 
 A backup whose server stops answering midway (the agent stops or its connection drops long enough for Core to count the server offline) ends as **interrupted**, a status of its own in the policy's history.
 
-By default an interrupted backup fails like any other. **Try again when the connection to the server is lost** (under *Interruptions* in the editor) opts a policy in to recovery:
+A backup is interrupted when the connection to its server is lost during it: the server goes offline, or its agent stops reporting on the backup, so WeManageIt cannot know how far it got. By default an interrupted backup fails like any other. **Try again when the connection to the server is lost** (under *Interruptions* in the editor) opts a policy in to recovery:
 
 - the execution keeps its repositories, waits for the server to reconnect (*Minutes to wait for reconnection*, per attempt), and runs the backup again with the policy as it is then;
 - it tries at most *More attempts* (1–5) more times, each recorded as a run in the history;
@@ -466,7 +466,7 @@ A backup is only as good as its restore. A **restore test** (the flask on a snap
 3. The agent reads every file back in full and compares the files and their sizes with the snapshot's own listing: a file missing, unreadable or of the wrong size is a problem.
 4. The temporary directory is removed, whatever happened.
 
-It **passes** only with no problems and at least one file read back; otherwise it **fails**, listing up to 20 problems. Each test is recorded: status, files read back and bytes, problems, server, how long, whether the directory was removed, and its execution. Snapshots shows each snapshot's last test, and the Overview the recent ones. `GET /api/backup-restore-tests` lists them by snapshot or policy.
+It **passes** only with no problems and at least one file read back; otherwise it **fails**, listing up to 20 problems. When the server goes offline or its agent stops reporting during the test, it is **interrupted**: whether it ran, and whether its directory was removed, is unknown; its execution ends interrupted too, and the agent removes stale restore-test directories when it starts again. Each test is recorded: status, files read back and bytes, problems, server, how long, whether the directory was removed, and its execution. Snapshots shows each snapshot's last test, and the Overview the recent ones. `GET /api/backup-restore-tests` lists them by snapshot or policy.
 
 **Application checks.** Reading files back proves the files, not the application. A policy's **recovery checks** are hooks with the phase *On restored data, in restore tests*. They run only in restore tests, after the read-back, with the policy's variables, `WMI_RESTORE_DIR` (the restored paths, each at its own path below it: `/srv/app` at `$WMI_RESTORE_DIR/srv/app`) and `WMI_SNAPSHOT`. Exiting 0 passes; anything else fails the test. For example, import a database dump into a throwaway container and query it:
 

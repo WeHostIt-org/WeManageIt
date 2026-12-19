@@ -45,6 +45,9 @@ const (
 	MaxAgentLifetime = 30 * 24 * time.Hour
 	// UserCertLifetime is an SSH Login certificate: only for logging in.
 	UserCertLifetime = 5 * time.Minute
+	// UserCertMax is the longest SSH user certificate the CA signs: a run
+	// certificate (an Ansible playbook) lasts its time limit, up to this.
+	UserCertMax      = time.Hour
 	HostCertLifetime = 30 * 24 * time.Hour
 )
 
@@ -80,7 +83,7 @@ func Render(c Config) ([]byte, error) {
 	sshp := map[string]any{
 		"type": "JWK", "name": c.SSH.Name, "key": c.SSH.PublicJWK(),
 		"claims": map[string]any{"enableSSHCA": &yes, "disableRenewal": &yes,
-			"minUserSSHCertDuration": duration(time.Minute), "maxUserSSHCertDuration": duration(time.Hour), "defaultUserSSHCertDuration": duration(UserCertLifetime),
+			"minUserSSHCertDuration": duration(time.Minute), "maxUserSSHCertDuration": duration(UserCertMax), "defaultUserSSHCertDuration": duration(UserCertLifetime),
 			"minHostSSHCertDuration": duration(time.Hour), "maxHostSSHCertDuration": duration(HostCertLifetime), "defaultHostSSHCertDuration": duration(HostCertLifetime)},
 		"options": map[string]any{"ssh": map[string]any{"template": sshTemplate}},
 	}

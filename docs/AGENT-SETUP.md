@@ -185,7 +185,7 @@ Requests carry certificate-verified signatures over method, path, timestamp, non
 
 Long polls last up to 20 seconds. Online means an authenticated request within 60 seconds, not necessarily a healthy Docker engine. Agents execute up to four requests concurrently; Core bounds outstanding work to 16 per host. Output streams in bounded chunks. Existing job timeouts apply, capped at two hours (24 hours for backups, OS updates and Host Scripts). Core cancels requests after heartbeat expiry; agents check leases every five seconds and cancel local clients if Core disappears. Engine mutations already accepted can still finish: inspect before retrying.
 
-Agents connect to the one active Core; with [high availability](HIGH-AVAILABILITY.md), standbys forward their requests to it. Pending jobs persist, but active agent requests are in memory and never replayed after disconnect, restart or takeover. Existing job recovery reports interrupted work. This is not exactly-once execution. Revocation/deleting an agent environment invalidates access even for old job snapshots.
+Agents connect to the one active Core; with [high availability](HIGH-AVAILABILITY.md), standbys forward their requests to it. Pending jobs persist, but active agent requests are in memory and are not replayed after a Core restart or takeover. While Core runs, an operation is offered to an agent again only when it certainly did not run (see [Connections](CONNECTIONS.md)). Existing job recovery reports interrupted work, and an operation that failed with its outcome unknown may have run partly or fully. This is not exactly-once execution. Revocation/deleting an agent environment invalidates access even for old job snapshots.
 
 ### Tenants
 
@@ -248,6 +248,17 @@ An administrator must also enable host management for the environment in **Hosts
 Container terminals work on every agent. Host shells (server terminals) are off unless the agent runs with `-terminal`. Run the installer with `--update-options --terminal` and the server's other options, or, by hand, add `-terminal` to the agent's one `ExecStart` with the sandbox lines of [deploy/wemanageit-agent-terminal.conf](../deploy/wemanageit-agent-terminal.conf) (that example replaces `ExecStart`; see [Changing an agent's options](#changing-an-agents-options)). Either way the sandbox is lifted, which shells would otherwise inherit, leaving a read-only filesystem, hidden home directories and no `sudo`. Terminal streams use a WebSocket the agent opens to Core, signed like its other requests, so no inbound port is needed. See [TERMINALS.md](TERMINALS.md).
 
 SSH Logins (Terminals through step-ca's short-lived SSH certificates) and reaching step-ca through the agent need `-tunnel` (or `WMI_TUNNEL=true`): it lets Core open TCP tunnels to the server's loopback ports and keep its SSH certificates in `/etc/ssh/wemanageit`. The installer's `--ssh-certificates` (systemd only) sets it and makes sshd trust those certificates. See [step-ca](ADDONS.md#step-ca). [Databases](DATABASES.md) reached through the agent use the same tunnel: list their ports in `-tunnel-ports` when it is set.
+
+## Jump connections
+
+[Remote Access](REMOTE-ACCESS.md#reaching-a-host-through-a-server) connections to a host behind a server go through that server's agent. They need -jump (`WMI_JUMP=true`), which is off by default:
+
+- `-jump-ports 22,2222` (`WMI_JUMP_PORTS`) lists the ports a jump may reach. The default is 22 only.
+- `-jump-networks 10.20.0.0/16` (`WMI_JUMP_NETWORKS`) limits jumps to these networks. Without it, only private addresses are allowed (10/8, 172.16/12, 192.168/16, 100.64/10 and fc00::/7); a public address needs a network here that names it.
+
+Turn them on in **Change Agent Options** (**Jump Connections**, with **Jump Ports** and **Jump Networks**), which writes the command to run on the server, or with the installer: `install.sh --update-options --jump --jump-ports 22,2222 --jump-networks 10.20.0.0/16` (and the server's other options). In a container, add `-jump`, `-jump-ports=...` and `-jump-networks=...` to `compose.yaml`. The agent does not report its jump ports and networks, so enter them again whenever you change its options.
+
+A jump never reaches the server itself (loopback, every address of its network interfaces, read when the jump opens, and the gateways of its Docker networks), link-local or cloud metadata addresses (including Azure's 168.63.129.16), multicast, or the IPv4-compatible (`::/96`) and IPv4-translated (`::ffff:0:0:0/96`) IPv6 forms, and every address a host name resolves to is checked before the agent connects. The SSH login runs in Core with an SSH Credential, so the agent never sees the password or key. Older agents answer that they predate jumps.
 
 ## Host Scripts
 

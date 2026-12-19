@@ -136,6 +136,29 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
 	runToken := bearer && strings.HasPrefix(token, "wmia_") && m.RunTokens != nil
 	pluginToken := bearer && strings.HasPrefix(token, "wmip_") && m.PluginTokens != nil
+	// AI keys and OAuth access tokens reach the MCP endpoint only, as their
+	// person, narrowed by their tier (docs/MCP.md).
+	if bearer && (strings.HasPrefix(token, "wmik_") || strings.HasPrefix(token, "wmio_")) {
+		if m.AITokens == nil {
+			platform.Error(w, 401, "AI keys are not served here")
+			return
+		}
+		if r.URL.Path != "/api/mcp" {
+			platform.Error(w, 403, "AI keys and AI client tokens reach the MCP endpoint (/api/mcp) only")
+			return
+		}
+		u, p, status, message := m.AITokens(r, token)
+		if status != 0 {
+			platform.Error(w, status, message)
+			return
+		}
+		ctx := platform.WithAIPrincipal(platform.WithUser(r.Context(), u), p)
+		// The AI workspace is closed inside tenants: AI clients act on the
+		// platform only.
+		ctx = tenant.WithKey(ctx, tenant.Key{Tenant: tenant.Platform, Role: u.Role})
+		next.ServeHTTP(w, r.WithContext(ctx))
+		return
+	}
 	// A JWT from a trusted issuer acts as its service account.
 	jwtToken := bearer && strings.Count(token, ".") == 2 && !strings.HasPrefix(token, "wmi")
 	if !runToken && !pluginToken && !jwtToken && (!bearer || !strings.HasPrefix(token, "wmi_") || len(token) != 47) {
@@ -157,11 +180,18 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 			platform.Error(w, 401, "Action credentials expired with their run")
 			return
 		}
-		if !m.capRunToken(r, token) {
-			platform.Error(w, 403, "Someone who last changed this code may not do this; a run's credentials carry the lesser access of its authors and the person running it")
-			return
+		// The caps travel with the request, so authorize checks them here
+		// and on every call made in process on its behalf (Docs, MCP, Flow
+		// nodes, the assistant), not only on this outer one.
+		ctx := platform.WithUser(r.Context(), u)
+		if m.RunTokenCaps != nil {
+			caps := m.RunTokenCaps(r.Context(), token)
+			if caps != nil && len(caps) == 0 {
+				caps = nil
+			}
+			ctx = platform.WithRunCaps(ctx, caps)
 		}
-		next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
+		next.ServeHTTP(w, r.WithContext(ctx))
 		return
 	}
 	if pluginToken {

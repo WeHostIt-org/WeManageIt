@@ -66,6 +66,11 @@ func letNobodyRead(dir string) error {
 		if err != nil {
 			return err
 		}
+		// Bundles hold only files and directories; anything else (a link)
+		// is never followed to change what it points at.
+		if !d.IsDir() && !d.Type().IsRegular() {
+			return nil
+		}
 		if err := os.Lchown(p, 0, pluginGID); err != nil {
 			return err
 		}

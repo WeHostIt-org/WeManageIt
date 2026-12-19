@@ -13,11 +13,12 @@ import (
 
 // metadataAddrs are the cloud instance metadata endpoints (AWS, GCP, Azure,
 // OpenStack and DigitalOcean share 169.254.169.254; AWS's IPv6 one; Alibaba
-// Cloud's). A check reaches them only when its monitor allows it.
+// Cloud's; Azure's wire server). A check reaches them only when its monitor allows it.
 var metadataAddrs = []netip.Addr{
 	netip.MustParseAddr("169.254.169.254"),
 	netip.MustParseAddr("fd00:ec2::254"),
 	netip.MustParseAddr("100.100.100.200"),
+	netip.MustParseAddr("168.63.129.16"),
 }
 
 // sharedAddrs is carrier-grade NAT space (RFC 6598), private in practice.
@@ -237,6 +238,30 @@ func GuardedDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
 }
 
 var errPrivate = errors.New("private network address blocked")
+
+// PrivateOnlyDialer dials private and loopback addresses only, never
+// link-local or metadata ones: for calls the AI policy allowed because
+// they stay on the private network, checked against the address actually
+// dialled.
+func PrivateOnlyDialer(timeout time.Duration) *net.Dialer {
+	return &net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		ip, err := netip.ParseAddr(host)
+		if err != nil {
+			return err
+		}
+		ip = ip.Unmap()
+		if IsMetadata(ip) || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || !IsPrivate(ip) {
+			return errNotPrivate
+		}
+		return nil
+	}}
+}
+
+var errNotPrivate = errors.New("only private network addresses may be reached for a local AI provider")
 
 // checkConn checks a connection made by a replaced dial function (tests,
 // agents' bound interfaces) by its remote address, closing it when it may

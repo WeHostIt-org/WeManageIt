@@ -14,7 +14,10 @@
 | Vulnerability report | info | An administrator sends a vulnerability report, or the weekly report is due (see [Vulnerabilities](VULNERABILITIES.md#reports)) | One-time event |
 | Backup run | critical when a [backup policy](BACKUP-POLICIES.md)'s run fails; warning when it is only partly saved | The run finishes (after its reconnection attempts) | The policy's next run succeeds. Each successful run is also an info event |
 | Repository maintenance | critical when an integrity check finds a repository damaged; warning when maintenance fails | The check or maintenance finishes | An integrity check passes. Finished checks, measurements and catalog syncs are info events |
+| Recovery RPO missed, Recovery not restore-tested | warning when a service with [recovery objectives](RECOVERY.md#alerts) has no copy newer than its RPO, or data with no recent restore evidence | Recovery evaluates coverage | Recovery judges the service again and the condition cleared; an unknown service keeps the alert open |
+| Remote Access break-glass | critical when someone uses [break-glass](REMOTE-ACCESS.md#break-glass) on a connection, with the connection, the person and their reason | Remote Access, at each use | Already resolved: one notification per use, kept in the history |
 | A plugin's alerts | Types an installed [plugin](PLUGINS.md) declares, such as the [Pangolin plugin](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md#health-events-and-audit)'s **Pangolin sites and targets**, at the level the plugin raises | The plugin raises it, or (plugin API 4) reports an event of a type that declares an alert, such as **Invoice overdue** | The plugin resolves it, or reports the event cleared |
+| Infrastructure drift detected | warning when an [IaC environment's scheduled plan or check](IAC.md#drift) finds resources that differ from the configuration; names the project, environment and count only | A scheduled run finds drift | A scheduled run finds nothing different, or the drift is accepted |
 | Proxmox cluster, node or storage problem | critical when a [Proxmox VE](PROXMOX.md#alerts) cluster is unreachable or without quorum, or a node is down; warning when a storage is 85 % full (critical at 95 %) or an HA resource is in error | Proxmox polling finds it | It clears |
 | Fail2ban ban spike or stopped | warning for a ban spike (critical at four times the threshold) or Fail2ban no longer answering; critical when a protected address is banned | A Server's [Fail2ban](FAIL2BAN.md#alerts) poll | It clears |
 | CrowdSec decision spike, protected address banned, Local API unreachable, bouncer not pulling, machine heartbeat stopped, hub updates available, CrowdSec stopped answering | warning; critical for a protected address banned or a spike four times the threshold; info for hub updates | A Server's or Local API's [CrowdSec](CROWDSEC.md#alerts) read | It clears |
@@ -43,6 +46,7 @@
 | Scheduled dashboard report | info | A [scheduled report](OBSERVABILITY.md#snapshots) runs; it goes only to the Alerters the report names, whatever their minimum level, and email attaches its CSVs | One-time event |
 | Cost budget or cost source | warning at a budget's Warn At, or when the forecast reaches Alert At; critical at Alert At. A cost source failing for 24 hours is a warning | A [budget](COST.md#budgets) is checked (every five minutes), or a plugin cost source keeps failing | The month ends, the budget is archived or spend falls back; the source is read again |
 | Cloud provisioning needs attention | warning | A [Cloud](CLOUD.md) provider connection has failed to answer for an hour | The provider answers again |
+| Model server down, GPU memory high | critical when a [local model server](AI-LOCAL-MODELS.md#alerts-and-observe) that answered before stops answering; warning when its loaded models use its alert share of the GPU memory | The model server check, every minute | It answers again; the loaded models use less |
 
 Core checks every Docker environment once a minute, four at a time. Containers and stacks alert only on a change from a good state. A container that was already stopped when Core started is not reported; one that stops while Core watches is. Unreachable servers are always reported, but after Core restarts, agents first get a full check-in window to reconnect. Compose containers are covered by their stack, and the stopped backups that container redeploys keep (`wmi-backup-…`) are ignored.
 
@@ -135,6 +139,7 @@ Each Alerter chooses:
 - **Also send when an alert resolves.**
 - **Enabled**: pause an Alerter without deleting it.
 - **Tick on new uptime monitors**: new uptime monitors start with this Alerter chosen. **Add to every monitor** in Status Settings chooses it on every existing monitor.
+- **Let everyone send their AI ops digests through it** (off by default): people who are not administrators may choose this Alerter for their [AI ops digests](AI-ASSISTANT.md#ops-digests). Administrators may choose any enabled Alerter. Digests are sent straight to the Alerter and never appear in the alerts list.
 
 ## Delivery
 

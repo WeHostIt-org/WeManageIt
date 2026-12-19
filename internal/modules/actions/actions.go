@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -117,6 +118,8 @@ type Summary struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 	UpdatedBy   string    `json:"updatedBy"`
 	LastRun     *Run      `json:"lastRun"`
+	// InputSchema is the deployed arguments' JSON schema, with schemas=1.
+	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
 }
 type Action struct {
 	ID          string         `json:"id"`
@@ -166,7 +169,8 @@ type RunInput struct {
 	Version   int            `json:"version"`
 	Arguments map[string]any `json:"arguments"`
 	// Source names where the run was started from, such as a dashboard
-	// panel's button (dashboard:<id>/panel:<id>); it is audited.
+	// panel's button (dashboard:<id>/panel:<id>) or a live block on a Docs
+	// page (docs:<page ID>); it is audited.
 	Source string `json:"source,omitempty"`
 }
 
@@ -190,6 +194,9 @@ type payload struct {
 	Script    string         `json:"script"`
 	Arguments map[string]any `json:"arguments"`
 	UserID    string         `json:"userId"`
+	// Caps are the caps of the request that started the run (a run
+	// token's authors): its own credentials keep them.
+	Caps []string `json:"caps,omitempty"`
 	// Schema orders the inputs for a main function and marks secrets.
 	Schema *Schema `json:"schema,omitempty"`
 	// Test runs the draft; Version is the deployed version run.
@@ -357,6 +364,12 @@ func (m *Module) tokenCaps(ctx context.Context, p payload) []string {
 			id = noOne
 		}
 		if id != p.UserID && !slices.Contains(caps, id) {
+			caps = append(caps, id)
+		}
+	}
+	// Started by a capped request: those caps stay.
+	for _, id := range p.Caps {
+		if !slices.Contains(caps, id) {
 			caps = append(caps, id)
 		}
 	}

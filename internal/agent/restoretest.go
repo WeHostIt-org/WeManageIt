@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -48,12 +47,14 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 		}
 		res.ProblemCount++
 	}
-	dir, err := os.MkdirTemp(filepath.Dir(c.config.StateFile), "restore-test-")
+	// Directories earlier tests left (the agent stopped while one ran)
+	// go first.
+	sweepRestoreTests(filepath.Dir(c.config.StateFile), time.Hour)
+	dir, err := os.MkdirTemp(filepath.Dir(c.config.StateFile), restoreTestPrefix)
 	finish := func(failed string) error {
 		if dir != "" {
-			// Restored directories can be read-only.
-			_ = filepath.WalkDir(dir, func(p string, _ fs.DirEntry, _ error) error { _ = os.Chmod(p, 0700); return nil })
-			if err := os.RemoveAll(dir); err != nil {
+			// Restored directories can be read-only; links are never followed.
+			if err := removeRestored(dir); err != nil {
 				fmt.Fprintf(out, "Could not remove %s: %v\n", dir, err)
 			} else {
 				res.CleanedUp = true
@@ -112,6 +113,16 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 		if err != nil {
 			return finish(err.Error())
 		}
+		// Enough room for what this path restores, with a margin, before
+		// anything is written: a full disk on the Server is worse than a
+		// test that did not run.
+		var need int64
+		for _, e := range expected {
+			need += e.size
+		}
+		if _, _, avail, _, _, err := statfsSpace(dir); err == nil && float64(need)*1.1+64<<20 > avail {
+			return finish(fmt.Sprintf("Not enough free space to restore %s: it needs about %s and %s is free", p, size(need), size(int64(avail))))
+		}
 		// Each path lands under root at its own path, so checks find
 		// /srv/app at $WMI_RESTORE_DIR/srv/app.
 		from, include, at := r.Snapshot+":"+p, []string(nil), p
@@ -151,6 +162,11 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 				name = p
 			}
 			file := filepath.Join(target, filepath.FromSlash(rel))
+			// A restored link is never followed out of the directory.
+			if li, err := os.Lstat(file); err == nil && !li.Mode().IsRegular() {
+				problem("%s: not a regular file after the restore", name)
+				continue
+			}
 			f, err := os.Open(file)
 			if err != nil {
 				problem("%s: missing after the restore", name)

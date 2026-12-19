@@ -822,9 +822,37 @@ func (m *Module) pinPlaces(ctx context.Context, items []PlanItem, scope string) 
 			return err
 		}
 		items[i].Places = places
+		if items[i].Action == "rebuild-image" {
+			if git := m.gitStacks(ctx, places); len(git) > 0 {
+				items[i].Detail += fmt.Sprintf(". Redeploying %s writes the tracked files of its Git commit over the Git checkout on the Server: changes made there to those files are lost", strings.Join(git, ", "))
+			}
+		}
 		items[i].Inputs = m.itemInputs(ctx, items[i])
 	}
 	return nil
+}
+
+// gitStacks names the saved Stacks among places' Compose projects that Git
+// owns: their deploys rewrite the checkout's tracked files.
+func (m *Module) gitStacks(ctx context.Context, places []PlanPlace) []string {
+	out := []string{}
+	if m.Stack == nil {
+		return out
+	}
+	for _, p := range places {
+		seen := []string{}
+		for _, project := range p.projects {
+			if project == "" || slices.Contains(seen, project) {
+				continue
+			}
+			seen = append(seen, project)
+			if sf, err := m.Stack(ctx, p.EnvironmentID, project); err == nil && sf.Owner != nil {
+				out = append(out, project+" on "+p.Environment)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // currentPlaces lists the servers in scope that run a step's images now:

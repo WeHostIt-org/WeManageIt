@@ -10,6 +10,10 @@ import {
 } from "react";
 import { RouteLoading, TopProgress } from "./components/TopProgress";
 import {
+  Bot,
+  MessageSquare,
+  FlaskConical,
+  FileChartColumn,
   Building2,
   GitBranch,
   Workflow,
@@ -23,6 +27,7 @@ import {
   HeartPulse,
   Megaphone,
   MonitorSmartphone,
+  Film,
   ScanSearch,
   Crosshair,
   KeyRound,
@@ -114,6 +119,11 @@ import {
   Inbox,
   Link2,
   Camera,
+  Wrench,
+  BookText,
+  ListTodo,
+  FolderKanban,
+  CircleDot,
 } from "lucide-react";
 import {
   api,
@@ -183,7 +193,11 @@ import GlobalSearch from "./modules/resources/GlobalSearch";
 import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { setReportingSignedIn } from "./lib/report";
+import { takeConsentReturn } from "./modules/ai/access";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
+import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
+import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
+import { bindAssistantUser } from "./modules/ai/assistant/store";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Auth from "./modules/auth/Auth";
 import { hasUnsaved, leave } from "./lib/leave-guard";
@@ -255,7 +269,15 @@ import {
   useSectionView,
   type SectionView,
 } from "./lib/sections";
-import { PanelLeftClose, PanelLeftOpen, EyeOff } from "lucide-react";
+import {
+  PanelLeftClose,
+  PanelLeftOpen,
+  EyeOff,
+  LifeBuoy,
+  ListChecks,
+  ListOrdered,
+  PlayCircle,
+} from "lucide-react";
 import { NotIncludedPage } from "./components/Edition";
 import { HiddenByAdministrator } from "./components/HiddenSection";
 
@@ -385,6 +407,22 @@ const TenantSwitcher = lazy(() =>
 );
 const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
+// Work workspace (docs/WORK.md).
+const WorkYourWork = lazy(() => import("./modules/work/YourWork"));
+const WorkProjects = lazy(() => import("./modules/work/Projects"));
+const WorkIssues = lazy(() => import("./modules/work/Issues"));
+const WorkSettingsPage = lazy(() => import("./modules/work/WorkSettings"));
+// Docs workspace (docs/DOCS-WORKSPACE.md).
+const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
+const DocsSearchPage = lazy(() => import("./modules/docs/Search"));
+const DocsTrash = lazy(() =>
+  import("./modules/docs/Admin").then((m) => ({ default: m.DocsTrash })),
+);
+const DocsSettings = lazy(() =>
+  import("./modules/docs/Admin").then((m) => ({
+    default: m.DocsSettingsPage,
+  })),
+);
 const ShareUsers = lazy(() => import("./modules/fileshare/ShareUsers"));
 const Protocols = lazy(() => import("./modules/fileshare/Protocols"));
 const FileConnections = lazy(() => import("./modules/fileshare/Connections"));
@@ -456,7 +494,26 @@ const SecretBackends = lazy(
 );
 const StoragePage = lazy(() => import("./modules/connections/Storage"));
 const DataTables = lazy(() => import("./modules/connections/DataTables"));
-const AIUsage = lazy(() => import("./modules/flows/AIUsage"));
+const AIOverview = lazy(() => import("./modules/ai/AIOverview"));
+const MyAI = lazy(() => import("./modules/ai/MyAI"));
+const ConnectClient = lazy(() => import("./modules/ai/ConnectClient"));
+const AIToolsAccess = lazy(() => import("./modules/ai/AIToolsAccess"));
+const AssistantPage = lazy(
+  () => import("./modules/ai/assistant/AssistantPage"),
+);
+const AIProviders = lazy(() => import("./modules/ai/AIProviders"));
+const AIPolicy = lazy(() => import("./modules/ai/AIPolicy"));
+const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
+const AIUsagePage = lazy(() => import("./modules/ai/AIUsagePage"));
+const AIEvaluations = lazy(() => import("./modules/ai/AIEvaluations"));
+const AILocalModels = lazy(() => import("./modules/ai/AILocalModels"));
+const IacOverview = lazy(() => import("./modules/iac/IacOverview"));
+const IacProjects = lazy(() => import("./modules/iac/IacProjects"));
+const IacRuns = lazy(() => import("./modules/iac/IacRuns"));
+const IacRunners = lazy(() => import("./modules/iac/IacRunners"));
+const IacPolicies = lazy(() => import("./modules/iac/IacPolicies"));
+const IacDrift = lazy(() => import("./modules/iac/IacDrift"));
+const IacResources = lazy(() => import("./modules/iac/IacResources"));
 const Pipelines = lazy(() => import("./modules/connections/Pipelines"));
 const Schedules = lazy(() => import("./modules/schedules/Schedules"));
 const Approvals = lazy(() => import("./modules/approvals/Approvals"));
@@ -465,10 +522,31 @@ const HTTPRoutes = lazy(() => import("./modules/routes/Routes"));
 const APIExplorer = lazy(() => import("./modules/api/APIExplorer"));
 const Webhooks = lazy(() => import("./modules/webhooks/Webhooks"));
 const Terminals = lazy(() => import("./modules/terminals/Terminals"));
+const RemoteConnections = lazy(
+  () => import("./modules/remote/RemoteConnections"),
+);
+const RemoteSessions = lazy(() => import("./modules/remote/RemoteSessions"));
+const SessionRecordings = lazy(
+  () => import("./modules/remote/SessionRecordings"),
+);
+const AccessRequests = lazy(() => import("./modules/remote/AccessRequests"));
+const AccessPolicies = lazy(() => import("./modules/remote/AccessPolicies"));
+const AccessReviews = lazy(() => import("./modules/remote/AccessReviews"));
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
 const Backups = lazy(() => import("./modules/backups/Backups"));
+const BackupServers = lazy(() => import("./modules/proxmox/pbs/BackupServers"));
+const Recovery = lazy(() => import("./modules/recovery/Recovery"));
+const RecoveryObjectives = lazy(
+  () => import("./modules/recovery/RecoveryObjectives"),
+);
+const RecoveryPlans = lazy(() => import("./modules/recovery/RecoveryPlans"));
+const RecoveryRuns = lazy(() => import("./modules/recovery/RecoveryRuns"));
+const RecoveryDrills = lazy(() => import("./modules/recovery/RecoveryDrills"));
+const RecoveryReports = lazy(
+  () => import("./modules/recovery/RecoveryReports"),
+);
 const Identity = lazy(() => import("./modules/auth/Identity"));
 const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
@@ -673,6 +751,12 @@ export default function App() {
     // Manage grant) and whether they hold any grant, for the File Share
     // link in the account menu.
     [fileSharing, setFileSharing] = useState({ manage: false, shares: 0 }),
+    // recoveryAccess: a person who is not an administrator holds a Recovery
+    // right (docs/RECOVERY.md#rights).
+    [recoveryAccess, setRecoveryAccess] = useState(false),
+    // iacAccess: a person who is not an administrator holds an
+    // infrastructure-as-code right (docs/IAC.md#rights).
+    [iacAccess, setIacAccess] = useState(false),
     [siteId, setSiteId] = useState(""),
     // The content file to open, from the onboarding report.
     [contentFile, setContentFile] = useState(""),
@@ -757,6 +841,9 @@ export default function App() {
   useEffect(() => {
     if (user) void loadDateTimePrefs();
   }, [user?.id]);
+  // The assistant's conversation and running reply belong to the person
+  // signed in: another person, or no one, starts from nothing.
+  useEffect(() => bindAssistantUser(user?.id ?? ""), [user?.id]);
   // Sections the person hid (lib/sections.ts). A sign-in on this page
   // reads them here; a page that opened signed in had them from /me.
   const sectionView = useSectionView();
@@ -1163,6 +1250,12 @@ export default function App() {
   setCacheScope(user ? user.id + ":" + user.role : "", workspaceId);
   // Client errors are reported to Core only while someone is signed in.
   useEffect(() => setReportingSignedIn(!!user), [user]);
+  // An AI client's consent page sent the person here to sign in: back to it.
+  useEffect(() => {
+    if (!user) return;
+    const back = takeConsentReturn();
+    if (back) location.assign(back);
+  }, [user]);
   useEffect(() => {
     if (!user) return;
     void refresh();
@@ -1217,6 +1310,20 @@ export default function App() {
       )
       .catch(() => setFileSharing({ manage: false, shares: 0 }));
   }, [user?.id]);
+  useEffect(() => {
+    setRecoveryAccess(false);
+    if (!user || user.role === "admin" || !serves(edition, "recovery")) return;
+    api("/recovery/overview")
+      .then(() => setRecoveryAccess(true))
+      .catch(() => setRecoveryAccess(false));
+  }, [user?.id, edition]);
+  useEffect(() => {
+    setIacAccess(false);
+    if (!user || user.role === "admin" || !serves(edition, "iac")) return;
+    api("/iac/overview")
+      .then(() => setIacAccess(true))
+      .catch(() => setIacAccess(false));
+  }, [user?.id, edition]);
   useEffect(() => {
     if (!user || !siteId) return;
     try {
@@ -2064,6 +2171,16 @@ export default function App() {
     ...(admin || fileSharing.manage
       ? [["File Connections", Cable] as [Page, typeof Server]]
       : []),
+    // Docs: everyone may read the spaces shared with them.
+    ["Spaces", BookText],
+    ["Docs search", SearchIcon],
+    ["Docs trash", Trash2],
+    ["Docs settings", Settings2],
+    // Work: everyone sees the projects shared with them (docs/WORK.md).
+    ["Your work", ListTodo],
+    ["Work projects", FolderKanban],
+    ["Issues", CircleDot],
+    ["Work settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
     ["Web apps", ScanSearch],
@@ -2134,6 +2251,21 @@ export default function App() {
         ] as [Page, typeof Server][])
       : []),
     ["Snapshots", Camera],
+    // Remote Access: everyone sees the connections they may launch.
+    ["Remote connections", MonitorSmartphone],
+    // Sessions and recordings: everyone sees their own sessions and what
+    // Watch access or a share covers; Core filters both lists.
+    ["Remote sessions", Radio],
+    ["Session recordings", Film],
+    // Access requests: everyone sees their own; policies and reviews are
+    // for administrators (RA3).
+    ["Access requests", KeyRound],
+    ...(admin
+      ? ([
+          ["Access policies", ShieldCheck],
+          ["Access reviews", ClipboardCheck],
+        ] as [Page, typeof Server][])
+      : []),
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -2146,6 +2278,27 @@ export default function App() {
           ["HTTP routes", Globe],
         ] as [Page, typeof Server][])
       : []),
+    // Artificial Intelligence (docs/AI.md): everyone sees what AI may do for
+    // them and keeps their own keys; administrators set the policy.
+    ["AI overview", Sparkles],
+    ["My AI", Bot],
+    ["AI assistant", MessageSquare],
+    ["Connect a client", Cable],
+    ["AI tools and access", Wrench],
+    ["AI providers", KeyRound],
+    ["AI permissions", ShieldCheck],
+    ...(admin
+      ? ([
+          ["AI policy", SlidersHorizontal],
+          ["AI local models", Cpu],
+        ] as [Page, typeof Server][])
+      : []),
+    ...(admin || automation.length > 0
+      ? ([
+          ["AI usage", Gauge],
+          ["AI evaluations", FlaskConical],
+        ] as [Page, typeof Server][])
+      : []),
     // After the workspace pages, so Automation still opens on Workspace home.
     ["Change calendar", CalendarRange],
     ...(admin || automation.length > 0
@@ -2154,7 +2307,6 @@ export default function App() {
           ["Connections", Plug],
           ["Storage", Archive],
           ["Data tables", Table2],
-          ["AI usage", Sparkles],
           ["Pipelines", GitFork],
           ["Folders", FolderTree],
           ["Trash", Trash2],
@@ -2169,11 +2321,35 @@ export default function App() {
   // sidebar, the area menu and the command palette lead nowhere missing.
   const servedNav: typeof nav = editionPages(edition, [
     ...nav,
+    // Recovery: administrators and holders of a Recovery right.
+    // Infrastructure as code: administrators and holders of an iac right.
+    ...(admin || iacAccess
+      ? ([
+          ["IaC overview", Gauge],
+          ["IaC projects", FileCode2],
+          ["IaC runs", History],
+          ["IaC drift", GitCompare],
+          ["IaC resources", Boxes],
+          ["IaC policies", ShieldCheck],
+          ["IaC runners", Cpu],
+        ] as typeof nav)
+      : []),
+    ...(admin || recoveryAccess
+      ? ([
+          ["Recovery", LifeBuoy],
+          ["Recovery objectives", ListChecks],
+          ["Recovery plans", ListOrdered],
+          ["Recovery runs", PlayCircle],
+          ["Recovery drills", FlaskConical],
+          ["Recovery reports", FileChartColumn],
+        ] as typeof nav)
+      : []),
     ...(admin
       ? ([
           ["Activity", History],
           ["Service logs", ScrollText],
           ["Backups", DatabaseBackup],
+          ["Proxmox Backup Server", DatabaseBackup],
           ["Identity & access", UserCog],
           ["Tenants", Building2],
           ["Import", ImportIcon],
@@ -2527,6 +2703,12 @@ export default function App() {
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}
           {serves(edition, "changes") && <FreezeBanner />}
+          {serves(edition, "ai") && (
+            <KillSwitchBanner
+              admin={user.role === "admin"}
+              policyHash={pageHash("AI policy")}
+            />
+          )}
           {!hiddenByAdmin &&
             !detail &&
             !wiki &&
@@ -2776,8 +2958,24 @@ export default function App() {
                 {page === "Data tables" && workspace && (
                   <DataTables workspace={workspace} />
                 )}
-                {page === "AI usage" && workspace && (
-                  <AIUsage workspace={workspace} />
+                {page === "AI overview" && <AIOverview onOpen={go} />}
+                {page === "My AI" && <MyAI />}
+                {page === "AI assistant" && <AssistantPage />}
+                {page === "Connect a client" && <ConnectClient />}
+                {page === "AI tools and access" && (
+                  <AIToolsAccess admin={admin} />
+                )}
+                {page === "AI providers" && <AIProviders admin={admin} />}
+                {page === "AI policy" && admin && <AIPolicy />}
+                {page === "AI local models" && admin && (
+                  <AILocalModels admin={admin} />
+                )}
+                {page === "AI permissions" && <AIPermissions admin={admin} />}
+                {page === "AI usage" && (
+                  <AIUsagePage workspace={workspace} admin={admin} />
+                )}
+                {page === "AI evaluations" && (
+                  <AIEvaluations workspace={workspace} />
                 )}
                 {page === "Connections" && workspace && (
                   <Connections workspace={workspace} />
@@ -2861,6 +3059,50 @@ export default function App() {
                 )}
                 {page === "Registries" && admin && (
                   <Registries environments={docker} />
+                )}
+                {page === "Remote connections" && (
+                  <RemoteConnections
+                    admin={admin}
+                    onOpenInTerminals={openTerminal}
+                  />
+                )}
+                {page === "Remote sessions" && (
+                  <RemoteSessions
+                    onReplay={(id) => {
+                      location.hash =
+                        "Session%20recordings?recording=" +
+                        encodeURIComponent(id);
+                    }}
+                  />
+                )}
+                {(admin || iacAccess) && page === "IaC overview" && (
+                  <IacOverview />
+                )}
+                {(admin || iacAccess) && page === "IaC projects" && (
+                  <IacProjects servers={docker} />
+                )}
+                {(admin || iacAccess) && page === "IaC runs" && <IacRuns />}
+                {(admin || iacAccess) && page === "IaC drift" && <IacDrift />}
+                {(admin || iacAccess) && page === "IaC resources" && (
+                  <IacResources />
+                )}
+                {(admin || iacAccess) && page === "IaC policies" && (
+                  <IacPolicies admin={admin} />
+                )}
+                {(admin || iacAccess) && page === "IaC runners" && (
+                  <IacRunners servers={docker} admin={admin} />
+                )}
+                {page === "Session recordings" && (
+                  <SessionRecordings admin={admin} />
+                )}
+                {page === "Access requests" && <AccessRequests admin={admin} />}
+                {page === "Access policies" && admin && <AccessPolicies />}
+                {page === "Access reviews" && admin && (
+                  <AccessReviews
+                    onOpenRequests={() => {
+                      location.hash = "Access%20requests";
+                    }}
+                  />
                 )}
                 {page === "Terminals" && admin && (
                   <Terminals
@@ -3103,6 +3345,14 @@ export default function App() {
                   />
                 )}
                 {page === "Shares" && <Shares user={user} />}
+                {page === "Spaces" && <DocsSpaces user={user} />}
+                {page === "Docs search" && <DocsSearchPage />}
+                {page === "Docs trash" && <DocsTrash />}
+                {page === "Docs settings" && <DocsSettings />}
+                {page === "Your work" && <WorkYourWork />}
+                {page === "Work projects" && <WorkProjects />}
+                {page === "Issues" && <WorkIssues />}
+                {page === "Work settings" && <WorkSettingsPage />}
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}
                 {page === "File Connections" && <FileConnections user={user} />}
@@ -3289,6 +3539,24 @@ export default function App() {
                     tab={backupTab}
                   />
                 )}
+                {page === "Proxmox Backup Server" && admin && <BackupServers />}
+                {page === "Recovery" && (admin || recoveryAccess) && (
+                  <Recovery />
+                )}
+                {page === "Recovery objectives" &&
+                  (admin || recoveryAccess) && <RecoveryObjectives />}
+                {page === "Recovery plans" && (admin || recoveryAccess) && (
+                  <RecoveryPlans />
+                )}
+                {page === "Recovery runs" && (admin || recoveryAccess) && (
+                  <RecoveryRuns />
+                )}
+                {page === "Recovery drills" && (admin || recoveryAccess) && (
+                  <RecoveryDrills />
+                )}
+                {page === "Recovery reports" && (admin || recoveryAccess) && (
+                  <RecoveryReports />
+                )}
                 {page === "Identity & access" && admin && <Identity />}
                 {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (
                   <Suspense
@@ -3340,6 +3608,13 @@ export default function App() {
             </div>
           </ErrorBoundary>
         </main>
+        {serves(edition, "ai") && (
+          <AssistantButton
+            node={pageSection(page)}
+            title={pageTitle(page)}
+            onAssistantPage={page === "AI assistant"}
+          />
+        )}
         <footer className="main-footer">
           {standalone ? (
             <span>

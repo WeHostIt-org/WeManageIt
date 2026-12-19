@@ -1,0 +1,136 @@
+[
+  {
+    "name": "backtick fence",
+    "body": "Intro\n\n```live\nasset a-1\n```\n\nAfter",
+    "blocks": [["asset", "a-1"]]
+  },
+  {
+    "name": "tilde fence",
+    "body": "~~~live\nrunbook rb-1\n~~~",
+    "blocks": [["runbook", "rb-1"]]
+  },
+  {
+    "name": "ordinary code in a language called live",
+    "body": "```live\nlive migration of db-01 at 22:00\n```",
+    "blocks": []
+  },
+  {
+    "name": "upper-case info",
+    "body": "```LIVE\nasset a\n```",
+    "blocks": []
+  },
+  {
+    "name": "extra info words",
+    "body": "```live x\nasset a\n```",
+    "blocks": []
+  },
+  {
+    "name": "info with spaces around",
+    "body": "```  live  \nasset a\n```",
+    "blocks": [["asset", "a"]]
+  },
+  {
+    "name": "unknown kind",
+    "body": "```live\nserver s1\n```",
+    "blocks": []
+  },
+  {
+    "name": "upper-case kind",
+    "body": "```live\nAsset a\n```",
+    "blocks": []
+  },
+  {
+    "name": "invalid ID",
+    "body": "```live\nasset ../x\n```",
+    "blocks": []
+  },
+  {
+    "name": "three words",
+    "body": "```live\nasset a b\n```",
+    "blocks": []
+  },
+  {
+    "name": "more text after the line",
+    "body": "```live\nasset a\nmore\n```",
+    "blocks": []
+  },
+  {
+    "name": "blank lines after the line",
+    "body": "```live\nflow f-1\n\n   \n```",
+    "blocks": [["flow", "f-1"]]
+  },
+  {
+    "name": "blank first line",
+    "body": "```live\n\nasset a\n```",
+    "blocks": []
+  },
+  {
+    "name": "tab between kind and ID",
+    "body": "```live\nslo\ts-1\n```",
+    "blocks": [["slo", "s-1"]]
+  },
+  {
+    "name": "indented fence",
+    "body": "  ```live\nasset a\n  ```",
+    "blocks": []
+  },
+  {
+    "name": "in a quote",
+    "body": "\u003e ```live\n\u003e asset a\n\u003e ```",
+    "blocks": []
+  },
+  {
+    "name": "in a list",
+    "body": "- ```live\n  asset a\n  ```",
+    "blocks": []
+  },
+  {
+    "name": "inside a longer fence",
+    "body": "````md\n```live\nasset a\n```\n````",
+    "blocks": []
+  },
+  {
+    "name": "unclosed fence to the end",
+    "body": "```live\nasset a",
+    "blocks": [["asset", "a"]]
+  },
+  {
+    "name": "longer closing fence",
+    "body": "```live\nasset a\n`````\n",
+    "blocks": [["asset", "a"]]
+  },
+  {
+    "name": "backticks do not close tildes",
+    "body": "~~~live\nasset a\n```\n~~~",
+    "blocks": []
+  },
+  {
+    "name": "closing fence indented four spaces",
+    "body": "```live\nasset a\n    ```\nnext",
+    "blocks": []
+  },
+  {
+    "name": "backtick in the info string",
+    "body": "```live`\nasset a\n```",
+    "blocks": []
+  },
+  {
+    "name": "an IaC project",
+    "body": "```live\niac-project 6f1c0d7e-1111-4222-8333-944455556666\n```",
+    "blocks": [["iac-project", "6f1c0d7e-1111-4222-8333-944455556666"]]
+  },
+  {
+    "name": "CRLF line ends",
+    "body": "```live\r\nrecovery-plan p-1\r\n```",
+    "blocks": [["recovery-plan", "p-1"]]
+  },
+  {
+    "name": "each time it appears",
+    "body": "```live\nmonitor m-1\n```\n\n```live\nmonitor m-1\n```\n\n~~~live\naction x:1\n~~~",
+    "blocks": [
+      ["monitor", "m-1"],
+      ["monitor", "m-1"],
+      ["action", "x:1"]
+    ]
+  }
+]

@@ -13,6 +13,11 @@ export const workspaceAreas = [
   "Incidents",
   "Notifications",
   "Observe",
+  "Remote access",
+  "Docs",
+  "Artificial intelligence",
+  "Infrastructure as code",
+  "Work",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -33,6 +38,11 @@ export const areaIds: Record<WorkspaceArea, string> = {
   Incidents: "incidents",
   Notifications: "notifications",
   Observe: "observe",
+  "Remote access": "remote-access",
+  Docs: "docs",
+  "Artificial intelligence": "ai",
+  "Infrastructure as code": "iac",
+  Work: "work",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -62,7 +72,7 @@ export const pageAreas = {
   Dashboard: "Dashboard",
   "Manage dashboards": "Dashboard",
   Overview: "Overview",
-  // Search everything: #Search?q=… (docs/design/search.md §8.3).
+  // Search everything: #Search?q=â€¦ (docs/design/search.md Â§8.3).
   Search: "Overview",
   Resources: "Overview",
   Activity: "Overview",
@@ -108,7 +118,6 @@ export const pageAreas = {
   Connections: "Automation",
   Storage: "Automation",
   "Data tables": "Automation",
-  "AI usage": "Automation",
   Pipelines: "Automation",
   Dependencies: "Automation",
   Schedules: "Automation",
@@ -124,6 +133,14 @@ export const pageAreas = {
   Trash: "Automation",
   "Workspace settings": "Automation",
   Backups: "Backup & recovery",
+  "Proxmox Backup Server": "Backup & recovery",
+  // Recovery orchestration (docs/RECOVERY.md).
+  Recovery: "Backup & recovery",
+  "Recovery objectives": "Backup & recovery",
+  "Recovery plans": "Backup & recovery",
+  "Recovery runs": "Backup & recovery",
+  "Recovery drills": "Backup & recovery",
+  "Recovery reports": "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
   Software: "Security & access",
@@ -213,6 +230,46 @@ export const pageAreas = {
   Correlations: "Observe",
   Snapshots: "Observe",
   "Grafana migration": "Observe",
+  "Remote connections": "Remote access",
+  "Remote sessions": "Remote access",
+  "Session recordings": "Remote access",
+  "Access requests": "Remote access",
+  "Access policies": "Remote access",
+  "Access reviews": "Remote access",
+  // Docs workspace (docs/DOCS-WORKSPACE.md): spaces of pages people write,
+  // apart from the built-in Wiki. A page opens over Spaces: #docs/<space>/<path>.
+  Spaces: "Docs",
+  "Docs search": "Docs",
+  "Docs trash": "Docs",
+  "Docs settings": "Docs",
+  // Artificial Intelligence (docs/AI.md). AI usage and AI evaluations moved
+  // here from Automation; their old links still open them.
+  "AI overview": "Artificial intelligence",
+  "My AI": "Artificial intelligence",
+  "AI assistant": "Artificial intelligence",
+  "Connect a client": "Artificial intelligence",
+  "AI tools and access": "Artificial intelligence",
+  "AI providers": "Artificial intelligence",
+  "AI permissions": "Artificial intelligence",
+  "AI policy": "Artificial intelligence",
+  "AI usage": "Artificial intelligence",
+  "AI evaluations": "Artificial intelligence",
+  "AI local models": "Artificial intelligence",
+  // Infrastructure as code (docs/IAC.md): plans of repositories' OpenTofu
+  // or Terraform configuration, run on runners and never applied (IC1).
+  "IaC overview": "Infrastructure as code",
+  "IaC projects": "Infrastructure as code",
+  "IaC runs": "Infrastructure as code",
+  "IaC drift": "Infrastructure as code",
+  "IaC resources": "Infrastructure as code",
+  "IaC policies": "Infrastructure as code",
+  "IaC runners": "Infrastructure as code",
+  // Work (docs/WORK.md): projects of issues with custom fields and rights
+  // per project. An issue opens over Issues: #work/<KEY>.
+  "Your work": "Work",
+  "Work projects": "Work",
+  Issues: "Work",
+  "Work settings": "Work",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -258,6 +315,27 @@ const navNames: Partial<Record<Page, string>> = {
   "Notification events": "Events",
   "Notification add-ons": "Add-Ons",
   "Notification settings": "Settings",
+  "Docs search": "Search",
+  "Docs trash": "Trash",
+  "Docs settings": "Settings",
+  "AI overview": "Overview",
+  "AI tools and access": "Tools and Access",
+  "AI assistant": "Assistant",
+  "AI providers": "Providers",
+  "AI permissions": "Permissions",
+  "AI policy": "Policy",
+  "AI usage": "Usage",
+  "AI evaluations": "Evaluations",
+  "AI local models": "Local Models",
+  "IaC overview": "Overview",
+  "IaC projects": "Projects",
+  "IaC runs": "Runs",
+  "IaC drift": "Drift",
+  "IaC resources": "Resources",
+  "IaC policies": "Policies",
+  "IaC runners": "Runners",
+  "Work projects": "Projects",
+  "Work settings": "Settings",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -268,6 +346,8 @@ export const areaTitle = (a: WorkspaceArea) => titleCase(a);
 // leaves them out of everyone else's results.
 export const adminPages: Page[] = [
   "Activity",
+  "Access policies",
+  "Access reviews",
   "Backups",
   "Identity & access",
   "Tenants",
@@ -321,6 +401,71 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "shared queries",
   ],
   Overview: ["home", "summary", "health"],
+  "AI overview": ["artificial intelligence", "llm", "assistant", "kill switch"],
+  "My AI": [
+    "api key",
+    "provider key",
+    "own key",
+    "default model",
+    "connected clients",
+  ],
+  "Connect a client": [
+    "mcp",
+    "claude",
+    "cursor",
+    "vs code",
+    "ai key",
+    "oauth",
+    "connector",
+  ],
+  "AI assistant": ["chat", "ask ai", "conversation", "floating button"],
+  "AI tools and access": [
+    "mcp tools",
+    "ai keys",
+    "oauth clients",
+    "ai requests",
+  ],
+  "AI providers": ["ollama", "anthropic", "openai", "gemini", "models", "llm"],
+  "AI policy": ["kill switch", "redaction", "cloud ai", "local only"],
+  "AI permissions": ["ai access", "capabilities", "presets", "what ai may do"],
+  "AI usage": ["tokens", "ai cost", "ai limits", "model prices"],
+  "AI evaluations": ["evals", "test cases", "ai judge"],
+  "AI local models": [
+    "ollama",
+    "vllm",
+    "lm studio",
+    "llama.cpp",
+    "gpu",
+    "model server",
+  ],
+  "IaC overview": ["infrastructure as code", "opentofu", "terraform"],
+  "IaC projects": ["opentofu", "terraform", "tofu", "plan", "webhook"],
+  "IaC runs": ["plans", "plan output", "resource changes", "cost estimate"],
+  "IaC drift": ["drift", "drift detection", "reconcile", "accept drift"],
+  "IaC resources": [
+    "managed resources",
+    "state resources",
+    "unmanaged servers",
+    "import",
+  ],
+  "IaC policies": ["policy", "opa", "rego", "conftest", "waivers"],
+  "IaC runners": ["runner images", "opentofu image", "limits"],
+  "Your work": ["assigned to me", "my issues", "watching", "recent issues"],
+  "Work projects": [
+    "projects",
+    "project keys",
+    "project rights",
+    "components",
+    "versions",
+  ],
+  Issues: ["tickets", "tasks", "bugs", "stories", "epics", "backlog"],
+  "Work settings": [
+    "issue types",
+    "statuses",
+    "custom fields",
+    "screens",
+    "link types",
+  ],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
   Activity: ["audit", "history", "trail", "events"],
@@ -385,6 +530,40 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Containers: ["docker", "running"],
   "Compose stacks": ["stacks", "compose", "deploy"],
   Terminals: ["shell", "ssh", "console"],
+  "Remote connections": [
+    "remote access",
+    "ssh",
+    "bastion",
+    "jump host",
+    "connect",
+    "launcher",
+  ],
+  "Remote sessions": [
+    "live sessions",
+    "watch",
+    "who is connected",
+    "end session",
+  ],
+  "Session recordings": [
+    "replay",
+    "recordings",
+    "session audit",
+    "legal hold",
+    "asciicast",
+  ],
+  "Access requests": [
+    "just in time access",
+    "request access",
+    "break glass",
+    "emergency access",
+  ],
+  "Access policies": [
+    "remote access policy",
+    "approval required",
+    "access hours",
+    "session limits",
+  ],
+  "Access reviews": ["access review", "recertification", "unused access"],
   Executions: ["runs", "jobs", "output"],
   Actions: ["scripts", "run"],
   Flows: ["workflows", "pipelines", "builder", "canvas", "automation"],
@@ -396,6 +575,18 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   ],
   Schedules: ["cron", "timers"],
   Backups: ["restore", "snapshots", "restic"],
+  "Proxmox Backup Server": [
+    "pbs",
+    "datastores",
+    "vzdump",
+    "garbage collection",
+  ],
+  Recovery: ["disaster recovery", "readiness", "dr"],
+  "Recovery objectives": ["rto", "rpo", "coverage", "restore tests"],
+  "Recovery plans": ["dr plan", "runbook", "failover", "stages"],
+  "Recovery runs": ["disaster", "failover", "declare", "rollback"],
+  "Recovery drills": ["drill", "rehearsal", "rto", "rpo", "test"],
+  "Recovery reports": ["quarterly", "audit", "pdf", "evidence", "trend"],
   Security: ["account", "password", "mfa", "passkeys", "2fa"],
   "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
   Vulnerabilities: ["cve", "scan", "findings"],
@@ -694,6 +885,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Monitors: ["uptime", "checks", "ping"],
   Incidents: ["outages", "status"],
   Runbooks: ["playbooks", "checklists", "how to"],
+  Spaces: ["docs", "pages", "knowledge base", "documentation", "handbook"],
   "Change calendar": [
     "freeze",
     "change freeze",
@@ -735,7 +927,7 @@ export function pageHash(p: Page) {
   );
   return slug ? "#observe/" + slug : "#" + encodeURIComponent(p);
 }
-/** A provider link's outcome (?auth=linked or link-…), shown on Account &
+/** A provider link's outcome (?auth=linked or link-â€¦), shown on Account &
  * security. */
 export function isLinkOutcome(auth: string | null) {
   return auth === "linked" || !!auth?.startsWith("link-");
@@ -779,6 +971,10 @@ function routeFromLocation(): Page | null {
   if (location.hash.startsWith("#monitor/")) return "Monitors";
   // A Runbook (#runbook/<id>) or a run of one (#runbook-run/<n>).
   if (/^#runbook(-run)?\//.test(location.hash)) return "Runbooks";
+  // A Docs space or page (#docs/<space>/<path>) opens over Spaces.
+  if (location.hash.startsWith("#docs/")) return "Spaces";
+  // A Work issue (#work/<KEY>) opens over Issues.
+  if (location.hash.startsWith("#work/")) return "Issues";
   // An incident's page opens over the Incidents list.
   if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.
@@ -797,8 +993,6 @@ function routeFromLocation(): Page | null {
   try {
     // A page may keep its own state after "?", as Executions keeps filters.
     const value = decodeURIComponent(location.hash.slice(1).split("?")[0]);
-    // Proxmox Backup Server moved to a plugin; Backups says where it went.
-    if (value === "Proxmox Backup Server") return "Backups";
     if (value === "Resources") return "Inventory";
     // Builders were renamed Build runners (Automation v2, open question A2).
     if (value === "Builders") return "Build runners";

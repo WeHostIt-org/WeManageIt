@@ -27,7 +27,8 @@ func (m *Module) Register(private, public *http.ServeMux) {
 // ones by default, or all recent ones with state=all; run filters by run.
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	out, err := m.Visible(r.Context(), platform.CurrentUser(r), q.Get("workspace"), q.Get("state"), q.Get("run"))
+	ctx := context.WithValue(r.Context(), authorizationKey{}, notBrowser(r))
+	out, err := m.Visible(ctx, workspaces.Caller(ctx), q.Get("workspace"), q.Get("state"), q.Get("run"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load approvals")
 		return
@@ -40,7 +41,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 // when set.
 func (m *Module) Visible(ctx context.Context, u platform.User, workspace, state, run string) ([]Approval, error) {
 	rows, err := m.DB.Query(ctx, `SELECT `+columns+` FROM approvals a
- WHERE ($1='admin' OR EXISTS(SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=a.workspace_id AND wm.user_id::text=$2) OR (a.kind='incident' AND $1='operator'))
+ WHERE (CASE WHEN a.kind='ai' THEN ($1='admin' OR a.started_by::text=$2)
+ ELSE ($1='admin' OR EXISTS(SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=a.workspace_id AND wm.user_id::text=$2) OR (a.kind='incident' AND $1='operator')) END)
  AND ($3='' OR a.workspace_id::text=$3) AND ($4='all' OR (a.state='waiting' AND a.expires_at>=now())) AND ($5='' OR a.run_id=$5)
  ORDER BY a.created_at DESC LIMIT 200`, u.Role, u.ID, workspace, state, run)
 	if err != nil {
@@ -57,20 +59,37 @@ func (m *Module) Visible(ctx context.Context, u platform.User, workspace, state,
 	}
 	rows.Close()
 	kept := out[:0]
+	person := m.isPerson(ctx, ctx.Value(authorizationKey{}) == true)
 	for _, a := range out {
 		if m.hidden(ctx, a, u) {
 			continue
 		}
 		a.CanRespond, a.Why = m.permit(ctx, a, u)
+		if why := m.machineRefusal(ctx, a, person); a.CanRespond && why != "" {
+			a.CanRespond, a.Why = false, why
+		}
 		kept = append(kept, a)
 	}
 	return kept, nil
 }
 
+// authorizationKey marks a request that notBrowser reports, for isPerson.
+type authorizationKey struct{}
+
+// notBrowser reports a request that is not a person's own from a browser
+// or the desktop client: one with an Authorization header (an API key or a
+// token), or one Core makes in process for a Flow, a Docs block, a plugin,
+// MCP or the like (addressed to http://core). Such requests answer only
+// what the approval's kind lets them.
+func notBrowser(r *http.Request) bool {
+	return r.Header.Get("Authorization") != "" || r.Host == "core"
+}
+
 // hidden reports an approval of a run whose item (a Flow, or a workflow's
-// Action) u may not read, such as one in a restricted folder (L-18).
+// or host script's Action) u may not read, such as one in a restricted
+// folder (L-18).
 func (m *Module) hidden(ctx context.Context, a Approval, u platform.User) bool {
-	kind := map[string]string{"flow": "flow", "workflow": "action"}[a.Kind]
+	kind := map[string]string{"flow": "flow", "workflow": "action", "hostscript": "action"}[a.Kind]
 	if u.Role == "admin" || kind == "" || a.SourceID == "" {
 		return false
 	}
@@ -85,10 +104,19 @@ func (m *Module) hidden(ctx context.Context, a Approval, u platform.User) bool {
 // load reads an approval the caller can see.
 func (m *Module) load(w http.ResponseWriter, r *http.Request) (Approval, bool) {
 	a, err := m.ByID(r.Context(), r.PathValue("id"))
-	u := platform.CurrentUser(r)
+	// Who may see and answer it goes by the caller's own role, never one
+	// raised for this request.
+	u := workspaces.Caller(r.Context())
 	// Incident proposals are answered by operators and administrators,
 	// whatever their workspaces (their roles are on the approval).
-	if err == nil && u.Role != "admin" && !(a.Kind == "incident" && u.Role == "operator") {
+	// An AI client's request is answered by the person it acts for (or an
+	// administrator), whatever their workspaces.
+	// An AI client's request is seen only by the person it acts for and
+	// administrators: never by other members of its workspace.
+	if err == nil && a.Kind == "ai" && u.Role != "admin" && a.startedID != u.ID {
+		err = pgx.ErrNoRows
+	}
+	if err == nil && u.Role != "admin" && !(a.Kind == "incident" && u.Role == "operator") && !(a.Kind == "ai" && a.startedID == u.ID) {
 		var member bool
 		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id::text=$1 AND user_id::text=$2)`, a.WorkspaceID, u.ID).Scan(&member)
 		if !member || m.hidden(r.Context(), a, u) {
@@ -100,6 +128,9 @@ func (m *Module) load(w http.ResponseWriter, r *http.Request) (Approval, bool) {
 		return a, false
 	}
 	a.CanRespond, a.Why = m.permit(r.Context(), a, u)
+	if why := m.machineRefusal(r.Context(), a, m.isPerson(r.Context(), notBrowser(r))); a.CanRespond && why != "" {
+		a.CanRespond, a.Why = false, why
+	}
 	return a, true
 }
 
@@ -133,8 +164,23 @@ func (m *Module) approve(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	// Some kinds, such as plugin calls, need a recent sign-in to approve.
-	if k, ok := m.kinds[a.Kind]; ok && k.StepUp && a.CanRespond {
+	// Only a person in a browser session approves, unless the kind (or an
+	// open workflow or Flow approval) allows API keys and tokens.
+	if ok, why := m.permit(r.Context(), a, workspaces.Caller(r.Context())); !ok {
+		status := 403
+		if a.State != "waiting" {
+			status = 409
+		}
+		platform.Error(w, status, why)
+		return
+	}
+	if why := m.machineRefusal(r.Context(), a, m.isPerson(r.Context(), notBrowser(r))); why != "" {
+		platform.Error(w, 403, why)
+		return
+	}
+	// Every kind but workflow and Flow approvals needs a recent sign-in to
+	// approve, unless it says why not.
+	if m.needsStepUp(a) {
 		if m.StepUp == nil {
 			platform.Error(w, 503, "Step-up is unavailable, so this approval cannot be given")
 			return
@@ -161,7 +207,7 @@ func (m *Module) reject(w http.ResponseWriter, r *http.Request) {
 // answer resolves an approval for a signed-in user.
 func (m *Module) answer(w http.ResponseWriter, r *http.Request, a Approval, approve bool, payload map[string]any, message string) {
 	u := platform.CurrentUser(r)
-	if ok, why := m.permit(r.Context(), a, u); !ok {
+	if ok, why := m.permit(r.Context(), a, workspaces.Caller(r.Context())); !ok {
 		status := 403
 		if a.State != "waiting" {
 			status = 409

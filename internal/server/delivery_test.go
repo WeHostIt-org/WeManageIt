@@ -34,6 +34,19 @@ type testInstance struct {
 	ctx  context.Context
 }
 
+// startLeader starts an App's background work, made with
+// StartLeaderLater, once the test has set the fields that work reads (a
+// race when it starts in New); App.Close and the test's end stop it.
+func startLeader(t *testing.T, app *App) {
+	t.Helper()
+	ctx, stop := context.WithCancel(context.Background())
+	app.stopLeader = stop
+	t.Cleanup(stop)
+	if err := app.StartLeader(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func newInstance(t *testing.T, ctx context.Context, raw, deno, name string, seed byte) *testInstance {
 	t.Helper()
 	rootDB, err := platform.OpenDatabase(ctx, raw)
@@ -53,15 +66,21 @@ func newInstance(t *testing.T, ctx context.Context, raw, deno, name string, seed
 		t.Fatal(err)
 	}
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{seed}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	// The background work starts once the fields below are set: it reads
+	// them (the firewall's responses read Actions.APIBase).
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(app.Close)
 	srv := httptest.NewServer(app)
 	app.Actions.APIBase, app.Actions.Deno, app.Actions.DenoDir = srv.URL, deno, t.TempDir()
 	app.Jobs.PollInterval = 50 * time.Millisecond
 	app.Delivery.PushDelay = 200 * time.Millisecond
+	leaderCtx, stopLeader := context.WithCancel(context.Background())
+	t.Cleanup(stopLeader)
+	if err := app.StartLeader(leaderCtx); err != nil {
+		t.Fatal(err)
+	}
 	workerCtx, stop := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- app.Jobs.Run(workerCtx) }()

@@ -39,6 +39,9 @@ func (m *Module) Resource(ctx context.Context, use credentials.Use, kinds ...str
 	if len(kinds) > 0 && !slices.Contains(kinds, kind) {
 		return credentials.Resource{}, m.refuse(ctx, use, u, "", fmt.Errorf("Resource %s is a %s resource; this node takes %v", name, kind, kinds))
 	}
+	if credentials.IsAIType(kind) {
+		return credentials.Resource{}, m.refuse(ctx, use, u, "", credentials.AIRefusal(name))
+	}
 	// resolve checks use access, follows references and masks the secrets.
 	v, _, err := m.resolve(ctx, use.Workspace, u, use.Job, name, nil)
 	if err != nil {
@@ -48,6 +51,23 @@ func (m *Module) Resource(ctx context.Context, use credentials.Use, kinds ...str
 	var adminSaved bool
 	_ = m.DB.QueryRow(ctx, `SELECT admin_saved FROM credential_state WHERE resource_id::text=$1`, use.Credential).Scan(&adminSaved)
 	return credentials.Resource{ID: use.Credential, Name: name, Type: kind, Values: v, AdminSaved: adminSaved}, nil
+}
+
+// MayUse reports whether a person may use a resource (use access)
+// without reading it, for checks of live sessions that use it.
+func (m *Module) MayUse(ctx context.Context, userID, workspace, id string) error {
+	u, err := m.user(ctx, userID)
+	if err != nil {
+		return errors.New("The account is no longer active")
+	}
+	var one int
+	if m.DB.QueryRow(ctx, `SELECT 1 FROM connection_resources WHERE id::text=$1 AND workspace_id::text=$2`, id, workspace).Scan(&one) != nil {
+		return errors.New("The Credential is gone")
+	}
+	if m.level(ctx, u, id) < 2 {
+		return errors.New("You may no longer use the connection's Credential")
+	}
+	return nil
 }
 
 // Connect opens a database resource (credentials.Resources).

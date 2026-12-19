@@ -28,7 +28,9 @@ func TestSearch(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	// A bound for the whole test, setup included, which takes minutes on a
+	// busy runner; go test's -timeout is the real limit.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	core := newInstance(t, ctx, raw, "", "search", 52)
 	call, db := core.call, core.db
@@ -109,11 +111,23 @@ func TestSearch(t *testing.T) {
 		}
 		return out
 	}
+	// has reports a hit named name in a group of type typ. (Names are not
+	// unique across types: a server's inventory asset has its name.)
+	has := func(p palette, name, typ string) bool {
+		for _, g := range p.Groups {
+			for _, h := range g.Hits {
+				if h.Name == name && g.Type == typ {
+					return true
+				}
+			}
+		}
+		return false
+	}
 
 	// An administrator finds everything, with the server a stack runs on.
 	got := find(root, canary)
-	if names(find(root, serverName))[serverName] != "server" {
-		t.Fatal("root does not find the server")
+	if found := find(root, serverName); !has(found, serverName, "server") {
+		t.Fatalf("root does not find the server: %+v", found)
 	}
 	for _, want := range []string{canary + "-stack", canary + "-action", canary + "-locked", canary + "-ws"} {
 		if _, ok := names(got)[want]; !ok {
@@ -129,11 +143,10 @@ func TestSearch(t *testing.T) {
 	}
 
 	// A viewer finds the servers and the workspace items they can read.
-	seen := names(find(vera, "web"))
-	if seen["web-01"] != "server" {
+	if seen := find(vera, "web"); !has(seen, "web-01", "server") {
 		t.Fatalf("vera does not find web-01: %v", seen)
 	}
-	if names(find(vera, "deploy"))["deploy-shop"] != "action" {
+	if !has(find(vera, "deploy"), "deploy-shop", "action") {
 		t.Fatal("vera does not find her workspace's Action")
 	}
 	// Moved into a restricted folder, it is gone at once, before the index
@@ -147,10 +160,10 @@ func TestSearch(t *testing.T) {
 	if _, ok := names(find(vera, "shop"))["shop"]; ok {
 		t.Fatal("a viewer found an administrator-only stack")
 	}
-	if names(find(vera, "100.64.0.7"))["laptop-ann"] != "plugin:peers:peer" {
+	if !has(find(vera, "100.64.0.7"), "laptop-ann", "plugin:peers:peer") {
 		t.Fatal("vera does not find a plugin document on a server she reads")
 	}
-	if names(find(root, canary+"-plugin"))[canary+"-plugin"] != "plugin:peers:vault" {
+	if !has(find(root, canary+"-plugin"), canary+"-plugin", "plugin:peers:vault") {
 		t.Fatal("root does not find the plugin's administrator-only document")
 	}
 
@@ -200,7 +213,7 @@ func TestSearch(t *testing.T) {
 	call(root, "PUT", "/api/iam/settings", settings, 200)
 	call(root, "POST", "/api/iam/permissions", map[string]any{"principal": "user:" + veraID, "kind": "stack", "target": secretStack, "level": "read"}, 200)
 	got = find(vera, canary+"-stack")
-	if names(got)[canary+"-stack"] != "stack" {
+	if !has(got, canary+"-stack", "stack") {
 		t.Fatalf("a granted stack is not found in resource mode: %+v", got)
 	}
 	raw2 := call(vera, "GET", "/api/search?q="+url.QueryEscape(canary), nil, 200)

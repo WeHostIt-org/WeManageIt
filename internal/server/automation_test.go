@@ -104,16 +104,20 @@ func TestGitOpsAutomation(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{3}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer app.Close()
 	clock := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC) // a Monday
 	app.Automation.Now = func() time.Time { return clock }
+	// The test ticks by hand: a background tick holding the automation
+	// lock would make the test's tick skip its evaluation.
+	app.Automation.Manual = true
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	app.Jobs.PollInterval = 50 * time.Millisecond
+	startLeader(t, app)
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- app.Jobs.Run(workerCtx) }()

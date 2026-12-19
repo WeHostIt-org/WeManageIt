@@ -71,6 +71,21 @@ wmi repositories restore offsite --server storage-01 --target /restore --path /s
 wmi repositories keys offsite --server storage-01
 ```
 
+### Recovery
+
+Recovery readiness, plans, runs, drills and the quarterly report (see [Recovery](RECOVERY.md#quarterly-report)). These
+commands only read: runs and drills are started, approved and decided in the app. `--json` prints what the API answers.
+
+```sh
+wmi recovery overview                               # readiness score and services by protection
+wmi recovery plans
+wmi recovery runs --kind drill --active             # also --plan ID
+wmi recovery run 3f6c…                              # one run's steps and what to do next
+wmi recovery drills --plan 3f6c…                    # measured RTO and RPO of drills
+wmi recovery report --quarter 2026-Q4               # summary, trend and gaps
+wmi recovery report --format pdf --out q4.pdf       # also csv or json
+```
+
 Your [Quick Access](QUICK-ACCESS.md#command-line) favourites (`wmi qa` for short):
 
 ```sh
@@ -165,6 +180,7 @@ pages.
 - `backups` needs an administrator key. `download` checks the whole file before keeping it. See [Backups](BACKUPS.md).
 - `cloud` only reads [Cloud](CLOUD.md): it never creates, resizes, stops or destroys a server. Names and messages read from a provider are printed without control characters.
 - `report` prints a vulnerability report as Markdown (default), CSV or JSON, or writes it with `--out`. See [Vulnerabilities](VULNERABILITIES.md#reports).
+- `ai evals` lists the [assistant and helper evaluations](AI-EVALUATIONS.md); `ai evals run NAME` runs one as the key's person, waits up to ten minutes, prints each case and exits 1 when a case failed or the run stopped, for CI; `ai evals runs NAME` lists recent runs. `ai models` lists the [local model servers](AI-LOCAL-MODELS.md) and `ai models check NAME` checks one now, exiting 1 when it is down. The key's person needs Use AI and Manage AI.
 - `changes ical-token create` prints your private [Change Calendar](CHANGE-CALENDAR.md#subscribe-in-a-calendar-app) address for calendar apps, once, and revokes the one you had; `--kinds`, `--classes`, `--servers` and `--stacks` add filters. `changes ical-token show` says whether you have one and when it was last used; `revoke` stops it. The address is a secret: anyone who has it can read the calendar as you.
 
 ## Terminals
@@ -184,6 +200,79 @@ wmi terminals rm maintenance
 - **Interactive sessions:** the local terminal switches to raw mode and the remote size follows the window. **Ctrl+]** detaches and leaves the session running; reattach with `wmi terminals attach`. When the shell exits, `wmi` exits with its status.
 - **`wmi exec` with a command** after `--` runs it in a new container session, prints its output, exits with its status and closes the session. `--timeout` is in seconds and defaults to 60. Without a command, it opens an interactive shell and closes the session when the shell exits. If you detach instead, the session is kept.
 - **Sharing:** sessions are shared with the browser. A session opened with `wmi ssh` appears under **Terminals**, and the reverse.
+
+## Remote connections
+
+```sh
+wmi connections                     # your Remote Access catalogue
+wmi connections --json
+wmi connect "Orders database"       # open or reattach, by name or ID
+wmi connect server:<id> --new       # always open another session
+```
+
+- **`wmi connect`** opens a [Remote Access](REMOTE-ACCESS.md) connection as a terminal, with the same checks as the browser: Connect access, the Terminal permission on the connection's server, and the server's rules. It reattaches to a running terminal of the same connection unless `--new` is given; `--name` names the session.
+- Connections that cannot be opened, such as Telnet entries, are listed with the reason and refused. RDP and VNC desktops open in the browser only: `wmi connect` says so and opens nothing.
+- Administrators read and set the [graphical gateway](REMOTE-ACCESS.md#graphical-sessions) with `wmi call readGraphicalGatewaySettings` and `wmi call saveGraphicalGatewaySettings`.
+
+```sh
+wmi sessions --live                 # live Remote Access sessions you may see
+wmi recordings "edge"               # recordings you may watch, searched
+wmi recordings verify <recording>   # Verified, Not Yet Verified or Does Not Match
+wmi recordings export <recording> -o session.cast
+```
+
+- **`wmi sessions`** and **`wmi recordings`** show what [Remote Access](REMOTE-ACCESS.md#sessions) shows in the browser: administrators see all, everyone else their own sessions and what their Watch access or a share covers.
+```sh
+wmi remote end <session> --reason "Rotating keys"   # administrators
+wmi remote share <session> <user-id>                # let a person type in your session
+wmi remote unshare <session> <user-id>
+wmi remote files "Orders files" ls /var/log
+wmi remote files "Orders files" get /var/log/app.log -o app.log
+wmi remote files "Orders files" put ./fix.sql /tmp/fix.sql [--overwrite]
+wmi remote files "Orders files" mkdir /tmp/upload
+wmi remote forward "Orders DB" --listen 127.0.0.1:15432
+wmi remote teleport --live                          # platform administrators
+```
+
+- **`wmi remote files`** opens an [SFTP files session](REMOTE-ACCESS.md#files) for each command and closes it after, with the same access, policies, limits, scan and audit as the browser.
+- **`wmi remote forward`** opens a [port forward](REMOTE-ACCESS.md#port-forwards), which needs an approved access request (`wmi access request`), and listens on a loopback IP address only (`127.0.0.1` or `[::1]`, not a name); each program that connects gets its own connection through Core. Ctrl+C ends it.
+- **`wmi remote share`** and **`unshare`** choose who may type in your live terminal session ([Typing together](REMOTE-ACCESS.md#typing-together)).
+
+- **`wmi recordings export`** saves a recording as asciicast v2. Like a replay in the browser it is checked as it streams and recorded in the audit trail; an export that ends early or does not match is not saved. The file is what a host printed: open it in a terminal player, not a browser.
+
+```sh
+wmi access requests                 # your access requests and break-glass uses
+wmi access request "Orders database" --reason "Rotate the payment keys" --minutes 60
+wmi access break-glass "Orders database" --reason "Payments are down and the on-call lead is away"  # points you to the browser
+wmi access cancel <request>         # withdraw it, or end its access early
+wmi access policies --json          # administrators
+```
+
+- **`wmi access request`** asks for time-boxed access to a connection an [access policy](REMOTE-ACCESS.md#access-policies) lets you request; it is answered in Approvals, never by you. **`wmi access break-glass`** does not give break-glass access: break-glass needs a recent sign-in in a browser or the desktop app, so the command points you there. Break-glass is audited, raises a critical alert and waits for a review.
+
+## Infrastructure as code
+
+```sh
+wmi iac projects                    # projects you may see, with environment IDs
+wmi iac plan <environment> --wait   # plan the branch's newest commit and print it
+wmi iac plan <environment> --commit <sha>
+wmi iac plan <environment> --limit web-1,tag_db --tags nginx   # an Ansible check on some hosts and tags
+wmi iac runs --project <project>
+wmi iac run <run>                   # output, resource changes or host results, secrets masked
+wmi iac cancel <run>
+wmi iac images                      # runner images, licences and approval
+wmi iac review <run>                 # what a merge request plan's commit changes
+wmi iac networks                    # networks administrators allowed for plans
+wmi iac state <environment>         # built-in state: lock and versions
+wmi iac outputs <environment>       # outputs of the newest apply, sensitive ones hidden
+wmi iac drift [--state open]        # drift reports of scheduled plans and checks
+wmi iac policies                    # administrators' policies and their waivers
+wmi iac policy-results <run>        # a plan's policy verdicts
+wmi iac resources [--environment <environment>] [--cloud hetzner]   # resources built-in state manages
+wmi iac unmanaged                   # cloud servers no IaC environment manages
+```
+
+- **`wmi iac`** works like the [Infrastructure as code](IAC.md) pages and needs the same rights. Plans never apply. Approving a merge request's commit, and asking for or approving an apply, happen in the web app, after signing in again. Plan files are downloaded in the browser or with `wmi call` and the Download plan files right.
 ## Any API operation
 
 Every operation an API key may call is available under the same name as the Actions client method (`wmi.listEnvironments()` in a script is `wmi call listEnvironments`):

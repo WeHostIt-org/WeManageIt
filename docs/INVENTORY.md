@@ -31,7 +31,7 @@ Server, Stack and container pages have a **Relationships** panel with what the i
 
 ## The same machine seen several times
 
-An agent's server, its Proxmox guest and its cloud instance merge into one asset when trusted identifiers agree (SMBIOS UUID, machine-id, MACs, serials, cloud instance IDs). Servers that are not approved, or whose agent is revoked, never take part. Two assets of the same kind that claim one identity (a cloned VM) are a **conflict**: nothing merges and an alert is raised. **Inventory → Matches** lists weaker matches and conflicts; **Split Off** on an asset separates a source for good. Servers in the provider accounts connected on the [Cloud](CLOUD.md) page join as cloud servers with their instance ID and addresses; one WeManageIt created itself carries a trusted instance ID.
+An agent's server, its Proxmox guest and its cloud instance merge into one asset when trusted identifiers agree (SMBIOS UUID, machine-id, MACs, serials, cloud instance IDs). Servers that are not approved, or whose agent is revoked, never take part. Two assets of the same kind that claim one identity (a cloned VM) are a **conflict**: nothing merges and an alert is raised. **Inventory → Matches** lists weaker matches and conflicts; **Split Off** on an asset separates a source for good. Servers in the provider accounts connected on the [Cloud](CLOUD.md) page join as cloud servers with their instance ID and addresses; one WeManageIt created itself carries a trusted instance ID. Resources an [Infrastructure as Code](IAC.md#resources) environment's built-in state manages join as **IaC Resource** assets, provisioned by their **IaC Environment**, read with Read infrastructure as code and the project's Access list. A cloud server's ID and IP addresses from state only suggest a match with the server Cloud found; they never merge it by themselves.
 
 Agents report their machine identity while **host management** is on for the server.
 
@@ -68,6 +68,8 @@ Stopping, restarting or removing a container, and stopping, deploying or taking 
 | **Inventory management** (right) | Hardware | Manual assets, attributes and relationships of any readable asset, projects, imports, matches; nothing about the resources themselves |
 | Managers of the owner group | — | Criticality and stage of what the group owns |
 | Administrators | Everything | Everything, sources and settings |
+
+An Automation item in a [restricted folder](WORKSPACES.md) is read only by those who can open it in its workspace (the folder's owners, workspace administrators and members with a permission on the item or folder), everywhere in the Inventory: lists, its page, relationships and the service map of what it is linked to, history, impact and exports.
 
 Attribute changes, relationships, merges, imports, exports and settings are audited. History is kept as long as the audit trail.
 

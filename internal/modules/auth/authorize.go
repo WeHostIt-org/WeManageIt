@@ -47,6 +47,17 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 		if tenant.Role(r.Context()) != "" {
 			r = r.WithContext(context.WithValue(r.Context(), keyCapped{}, true))
 		}
+		// A run's caps (H-3) hold on every request made for it, outer or in
+		// process.
+		if !m.withinRunCaps(r) {
+			platform.Error(w, 403, "Someone who last changed this code may not do this; a run's credentials carry the lesser access of its authors and the person running it")
+			return
+		}
+		// Step-up rules hold for calls made in process for a browser
+		// session too, not only for the address it called.
+		if !m.innerStepUp(w, r) {
+			return
+		}
 		// A scoped key's scopes come first: they only ever narrow it.
 		if m.Operations != nil && !m.scoped(w, r) {
 			return
@@ -93,6 +104,13 @@ func (m *Module) authorize(next http.Handler) http.Handler {
 		}
 		if u.Role == "admin" {
 			next.ServeHTTP(w, r)
+			return
+		}
+		// An AI client reaches the MCP endpoint whatever its person's role:
+		// its tool list is built from their own rights, and every tool call
+		// is authorized again as them.
+		if _, ok := platform.AIPrincipalFrom(ctx); ok && op.Method == http.MethodPost && op.Path == "/api/mcp" {
+			m.serveAs(w, r, next, u, neededRole(ctx, m, op, r), "ai:mcp", nil)
 			return
 		}
 		// Handlers match body keys case-insensitively, so the body is read
@@ -232,6 +250,8 @@ func (m *Module) operations() []Operation {
 var noDelegation = map[string]bool{
 	"PUT /api/environments/{id}":          true,
 	"PUT /api/environments/{id}/security": true,
+	"PUT /api/proxmox/{id}":               true,
+	"PUT /api/proxmox-pbs/{id}":           true,
 }
 
 // serveAs runs the request as someone with role, recording why.
@@ -785,7 +805,10 @@ func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, er
 			}
 		}
 	}
-	principals := principalsOf(ctx, m.DB, userID)
+	principals, err := principalsChecked(ctx, m.DB, userID)
+	if err != nil {
+		return e, err
+	}
 	names := map[string]string{"user:" + userID: "direct"}
 	if rows, err := m.DB.Query(ctx, `SELECT 'group:'||id::text,name FROM iam_groups WHERE 'group:'||id::text=ANY($1)`, principals); err == nil {
 		for rows.Next() {
@@ -871,6 +894,12 @@ func (m *Module) levelOn(ctx context.Context, e effective, policy AccessSettings
 // and the groups they belong to.
 func (m *Module) Principals(ctx context.Context, userID string) []string {
 	return principalsOf(ctx, m.DB, userID)
+}
+
+// PrincipalsChecked is Principals with the error of a failed group lookup,
+// for callers where a group can take access away as well as give it.
+func (m *Module) PrincipalsChecked(ctx context.Context, userID string) ([]string, error) {
+	return principalsChecked(ctx, m.DB, userID)
 }
 
 // ResourceLevel is the level (read, execute, write or "") and specific

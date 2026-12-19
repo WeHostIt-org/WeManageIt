@@ -145,6 +145,9 @@ func (m *Module) openExec(w http.ResponseWriter, r *http.Request) {
 	if _, ok := m.execChecks(w, r, e, ns); !ok {
 		return
 	}
+	if m.mustRecord(w, r, e.ID) {
+		return
+	}
 	t := ticket{user: platform.CurrentUser(r).ID, env: e.ID, ns: ns, pod: pod, in: in, expires: m.now().Add(time.Minute)}
 	id := strings.ReplaceAll(platform.ID()+platform.ID(), "-", "")
 	m.tickets.Store(id, t)
@@ -351,4 +354,30 @@ func (m *Module) execEnd(env string, a Access, details map[string]any, started t
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: a.username, ActorID: a.userID, Action: "kubernetes.exec.end", Resource: env, Outcome: "success", Category: "execution", Details: d})
+}
+
+// mustRecord refuses a way in that cannot be recorded when everything on
+// the Server must be (docs/REMOTE-ACCESS.md, "What recording covers").
+func (m *Module) mustRecord(w http.ResponseWriter, r *http.Request, environmentID string) bool {
+	// The access policies of the Server's own connection apply too, and a
+	// way in that cannot keep their controls is refused (Remote Access).
+	if m.WayIn != nil {
+		if err := m.WayIn(r, environmentID); err != nil {
+			platform.Error(w, 403, err.Error())
+			return true
+		}
+	}
+	if m.RecordingRequired == nil {
+		return false
+	}
+	required, err := m.RecordingRequired(r.Context(), environmentID)
+	if err != nil {
+		platform.Error(w, 500, "Could not check the recording rules")
+		return true
+	}
+	if required {
+		platform.Error(w, 403, "Every session on this Server must be recorded, and this one cannot be. Open a terminal instead.")
+		return true
+	}
+	return false
 }

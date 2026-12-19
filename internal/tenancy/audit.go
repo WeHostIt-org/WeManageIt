@@ -60,7 +60,13 @@ func Check(ctx context.Context, q querier) ([]Finding, error) {
 // triggers and functions (TN4), the branding, domain and onboarding tables
 // (TN6), the billing tables (TN7), and the search index's tenant column (TN5;
 // search adds it again on every start). docs/TENANCY.md quotes
-// it; TestTenancyUpgrade runs it. A Core of this version or later adopts
+// it; TestTenancyUpgrade runs it. A table whose tenant_id is part of a
+// key (a primary or unique key, a unique index, or a foreign key either
+// way) keeps the column: its module created it with the table (Recovery,
+// Docs and the like, made tenant-owned through Own), dropping it would
+// take those keys with it and a later start would not put them back, and
+// a foreign key from another table stops the drop altogether. An earlier
+// Core never reads such tables. A Core of this version or later adopts
 // the tables again when it next starts; an earlier Core never reads them.
 // The application role is left in place: it is cluster-wide and harmless
 // (DROP OWNED BY wemanageit_app; DROP ROLE wemanageit_app; removes it).
@@ -78,7 +84,12 @@ BEGIN
   FOR p IN SELECT polname FROM pg_policy WHERE polrelid=to_regclass(quote_ident(t.name)) AND polname LIKE 'tenant\_%' LOOP
    EXECUTE format('DROP POLICY %I ON %I', p.polname, t.name);
   END LOOP;
-  EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY, DISABLE ROW LEVEL SECURITY, DROP COLUMN IF EXISTS tenant_id', t.name);
+  EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY, DISABLE ROW LEVEL SECURITY', t.name);
+  IF NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=to_regclass(quote_ident(t.name)) AND a.attname='tenant_id' AND NOT a.attisdropped
+   AND (EXISTS(SELECT 1 FROM pg_index i WHERE i.indrelid=a.attrelid AND i.indisunique AND a.attnum=ANY(i.indkey::int2[]))
+    OR EXISTS(SELECT 1 FROM pg_constraint c WHERE c.contype IN ('p','u','f','x') AND ((c.conrelid=a.attrelid AND a.attnum=ANY(c.conkey)) OR (c.confrelid=a.attrelid AND a.attnum=ANY(c.confkey)))))) THEN
+   EXECUTE format('ALTER TABLE %I DROP COLUMN IF EXISTS tenant_id', t.name);
+  END IF;
  END LOOP;
 END $$;
 DROP TABLE IF EXISTS tenant_billing_signals, tenant_billing_links, tenant_billing_settings;

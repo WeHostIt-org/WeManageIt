@@ -54,6 +54,20 @@ func (m *Module) Tunnel(ctx context.Context, id string, port int) (net.Conn, err
 	return &tunnelConn{Session: s, local: tunnelAddr("core"), remote: tunnelAddr(id)}, nil
 }
 
+// Jump opens a byte connection from a server to host:port on its network,
+// through its agent (which needs -jump and checks the address itself), as a
+// net.Conn: Remote Access logs in to the host over it.
+func (m *Module) Jump(ctx context.Context, id, host string, port int) (net.Conn, error) {
+	s, err := m.Terminal(ctx, id, terminal.Spec{Mode: "jump", Host: host, Port: port})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown terminal mode") {
+			return nil, errors.New("This server's agent predates jumps; upgrade it")
+		}
+		return nil, err
+	}
+	return &tunnelConn{Session: s, local: tunnelAddr("core"), remote: tunnelAddr(id)}, nil
+}
+
 type tunnelAddr string
 
 func (a tunnelAddr) Network() string { return "wmi-agent" }

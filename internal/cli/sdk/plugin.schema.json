@@ -65,7 +65,7 @@
         }
       }
     },
-    "area": { "type": "string", "enum": ["dashboard", "overview", "infrastructure", "automation", "backup-recovery", "security-access", "integrations", "websites", "web-views", "file-sharing", "status", "incidents", "notifications", "observe"], "description": "The workspace area whose sidebar lists the plugin's page in its Plugins group, besides Integrations; an administrator may choose another (API 9)." },
+    "area": { "type": "string", "enum": ["dashboard", "overview", "infrastructure", "automation", "backup-recovery", "security-access", "integrations", "websites", "web-views", "file-sharing", "status", "incidents", "notifications", "observe", "remote-access", "docs", "ai", "iac", "work"], "description": "The workspace area whose sidebar lists the plugin's page in its Plugins group, besides Integrations; an administrator may choose another (API 9)." },
     "icon": { "$ref": "#/$defs/icon" },
     "connection": { "type": "object" },
     "egress": { "type": "array", "items": { "type": "string" }, "description": "Hosts the plugin may reach: a host, {field}, or (API 7) *.domain for the requests Core sends, never a handler's; a host or {field} may add via and pin." },

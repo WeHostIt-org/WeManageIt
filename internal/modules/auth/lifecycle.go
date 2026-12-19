@@ -216,6 +216,11 @@ func (m *Module) deleteUser(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		_, err = tx.Exec(r.Context(), `DELETE FROM auth_recovery WHERE user_id::text=$1`, id)
 	}
+	for _, hook := range m.OnDelete {
+		if err == nil {
+			err = hook(r.Context(), tx, id)
+		}
+	}
 	if err != nil || tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not delete the account")
 		return

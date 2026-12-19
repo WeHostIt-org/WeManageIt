@@ -84,7 +84,7 @@ CREATE INDEX cloud_servers_env ON cloud_servers(environment_id) WHERE environmen
 INSERT INTO module_migrations VALUES('cloud',1);`
 
 // migrations are applied in this order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}
 
 // Module is Cloud Provisioning.
 type Module struct {
@@ -126,6 +126,8 @@ type Module struct {
 	// (the containers module's state). fresh asks the engine itself, not
 	// the cache: the last check before a delete is sent.
 	Workloads func(ctx context.Context, server string, fresh bool) (Workload, error)
+	// Iac connects Cloud to Infrastructure as Code (see iacpool.go).
+	Iac IacHooks
 	// Now is replaced in tests.
 	Now func() time.Time
 

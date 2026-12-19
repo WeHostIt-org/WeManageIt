@@ -30,6 +30,11 @@ var rightScopes = map[string]Scope{
 	"compliance.remediate":  TenantSafe,
 	"backup.operate":        TenantSafe,
 	"inventory.manage":      TenantSafe,
+	"recovery.view":         TenantSafe,
+	"recovery.manage":       TenantSafe,
+	"recovery.run":          TenantSafe,
+	"recovery.drill":        TenantSafe,
+	"recovery.approve":      TenantSafe,
 	"intrusion.block":       TenantSafe,   // bans through the tenant's Servers and CrowdSec connections
 	"firewall.collect":      TenantSafe,   // collection choices on the tenant's Servers
 	"detections.manage":     TenantSafe,   // the tenant's own detection rules, suppressions and hits
@@ -62,9 +67,24 @@ var rightScopes = map[string]Scope{
 	// Cloud is installation-wide until it is tenant-aware: one kill switch,
 	// settings and installation ID, every connection listed to readers,
 	// and provision and destroy acting on any connection's servers.
-	"cloud.read":          PlatformOnly,
-	"cloud.provision":     PlatformOnly,
-	"cloud.destroy":       PlatformOnly,
+	"cloud.read":      PlatformOnly,
+	"cloud.provision": PlatformOnly,
+	"cloud.destroy":   PlatformOnly,
+	// The AI workspace keeps its rows per tenant, but stays closed inside
+	// tenants until its provider calls are reviewed for tenants (AI5).
+	"ai.use":     PlatformOnly,
+	"ai.manage":  PlatformOnly,
+	"ai.act":     PlatformOnly,
+	"ai.connect": PlatformOnly,
+	// Infrastructure as code keeps its rows per tenant but stays closed
+	// inside tenants: plans run on shared runners (docs/IAC.md).
+	"iac.read":            PlatformOnly,
+	"iac.plan":            PlatformOnly,
+	"iac.manage":          PlatformOnly,
+	"iac.plan_files":      PlatformOnly,
+	"iac.apply":           PlatformOnly,
+	"iac.state":           PlatformOnly,
+	"iac.outputs":         PlatformOnly,
 	"restore.destructive": TenantSafe,
 	"backup.delete":       TenantSafe,
 	"recovery.export":     PlatformOnly, // database backups hold every tenant

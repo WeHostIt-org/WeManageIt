@@ -73,6 +73,7 @@ var flowRouteNeeds = map[string]string{
 	"GET /api/flows/{id}/ai-sessions":                                      "read",
 	"POST /api/flows/{id}/ai-sessions/clear":                               "write",
 	"GET /api/flows/ai/usage":                                              "workspace",
+	"GET /api/flows/ai/evaluations":                                        "workspace",
 	"PUT /api/flows/ai/limits":                                             "wsadmin",
 	"GET /api/flows/ai/prices":                                             "member",
 	"PUT /api/flows/ai/prices":                                             "admin",
@@ -274,7 +275,7 @@ func TestFlowPermissions(t *testing.T) {
 		"PUT /api/flow-templates/{id}":                    {"name": ""},
 		"POST /api/flows/ai/vector-stores/archive":        {"workspaceId": wsA, "store": "missing"},
 	}
-	query := map[string]string{"GET /api/flows/{id}/expressions/context": "?node=done", "GET /api/flows/ai/usage": "?workspaceId=" + wsA, "GET /api/flow-templates": "?workspaceId=" + wsA, "GET /api/flows/ai/vector-stores": "?workspaceId=" + wsA}
+	query := map[string]string{"GET /api/flows/{id}/expressions/context": "?node=done", "GET /api/flows/ai/usage": "?workspaceId=" + wsA, "GET /api/flows/ai/evaluations": "?workspaceId=" + wsA, "GET /api/flow-templates": "?workspaceId=" + wsA, "GET /api/flows/ai/vector-stores": "?workspaceId=" + wsA}
 	allowed := map[string][]string{
 		"read":      {"root", "wanda", "dana", "oscar", "vic"},
 		"run":       {"root", "wanda", "dana", "oscar"},

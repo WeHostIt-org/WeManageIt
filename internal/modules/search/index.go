@@ -88,8 +88,9 @@ func (m *Module) generation() int {
 }
 
 // write upserts documents in batches and, for a full load of a type,
-// deletes the type's documents that are gone.
-func (m *Module) write(ctx context.Context, typ string, docs []Doc, full bool, ids []string) error {
+// deletes the type's documents that are gone. since is when the load
+// started (database time); zero deletes regardless.
+func (m *Module) write(ctx context.Context, typ string, docs []Doc, full bool, ids []string, since time.Time) error {
 	batch := &pgx.Batch{}
 	seen := make([]string, 0, len(docs))
 	for _, d := range docs {
@@ -111,6 +112,13 @@ func (m *Module) write(ctx context.Context, typ string, docs []Doc, full bool, i
 	}
 	switch {
 	case full:
+		// Only rows older than the load: a document another writer (Sync,
+		// in a request's transaction) added after the load read its type
+		// is not gone.
+		if !since.IsZero() {
+			_, err := m.DB.Exec(ctx, `DELETE FROM search_docs WHERE type=$1 AND NOT id=ANY($2) AND updated_at<$3`, typ, seen, since)
+			return err
+		}
 		_, err := m.DB.Exec(ctx, `DELETE FROM search_docs WHERE type=$1 AND NOT id=ANY($2)`, typ, seen)
 		return err
 	case len(ids) > 0:
@@ -143,12 +151,16 @@ func (m *Module) refresh(ctx context.Context, t *Type, ids []string) error {
 	}
 	c, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
+	var since time.Time
+	if ids == nil {
+		_ = m.DB.QueryRow(c, `SELECT clock_timestamp()`).Scan(&since)
+	}
 	docs, err := t.Load(c, ids)
 	if err != nil {
 		return err
 	}
 	m.annotate(c, docs)
-	return m.write(c, t.Name, docs, ids == nil, ids)
+	return m.write(c, t.Name, docs, ids == nil, ids, since)
 }
 
 // drain applies the queued changes, a batch at a time.
@@ -181,10 +193,12 @@ func (m *Module) drain(ctx context.Context) error {
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
+	m.indexing.Lock()
+	defer m.indexing.Unlock()
 	var first error
 	if whole["*rebuild"] {
 		delete(whole, "*rebuild")
-		if err := m.Rebuild(ctx); err != nil {
+		if err := m.rebuildLocked(ctx); err != nil {
 			first = err
 		}
 	}
@@ -209,6 +223,13 @@ func (m *Module) drain(ctx context.Context) error {
 // Rebuild reloads every type under a new generation; search keeps
 // answering from the current rows meanwhile.
 func (m *Module) Rebuild(ctx context.Context) error {
+	m.indexing.Lock()
+	defer m.indexing.Unlock()
+	return m.rebuildLocked(ctx)
+}
+
+// rebuildLocked is Rebuild for a caller that holds m.indexing.
+func (m *Module) rebuildLocked(ctx context.Context) error {
 	var gen int
 	if err := m.DB.QueryRow(ctx, `UPDATE search_state SET generation=generation+1,rebuilding=true,rebuild_started=now(),last_error='',type_errors='{}' RETURNING generation`).Scan(&gen); err != nil {
 		return err
@@ -290,7 +311,10 @@ func (m *Module) reconcile(ctx context.Context) {
 			break
 		}
 	}
-	msg, errs := m.refreshAll(ctx).summary()
+	m.indexing.Lock()
+	failed := m.refreshAll(ctx)
+	m.indexing.Unlock()
+	msg, errs := failed.summary()
 	_, _ = m.DB.Exec(ctx, `UPDATE search_state SET last_reconcile=now(),last_error=$1,type_errors=$2`, msg, errs)
 	_, _ = m.DB.Exec(ctx, `DELETE FROM search_recent r WHERE NOT EXISTS(SELECT 1 FROM search_docs d WHERE d.type=r.type AND d.id=r.id)`)
 }
@@ -309,6 +333,7 @@ func (m *Module) Run(ctx context.Context) {
 	m.trigramIndexes(ctx)
 	m.syncPlugins(ctx)
 	m.foreignIndexes(ctx)
+	m.indexing.Lock()
 	var rebuilding bool
 	var gen int
 	_ = m.DB.QueryRow(ctx, `SELECT rebuilding,generation FROM search_state`).Scan(&rebuilding, &gen)
@@ -316,10 +341,11 @@ func (m *Module) Run(ctx context.Context) {
 	m.gen = gen
 	m.mu.Unlock()
 	if rebuilding || gen == 0 {
-		if err := m.Rebuild(ctx); err != nil && ctx.Err() == nil {
+		if err := m.rebuildLocked(ctx); err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "Search: rebuilding the index failed", "error", err)
 		}
 	}
+	m.indexing.Unlock()
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	reconcile := time.NewTicker(10 * time.Minute)
@@ -334,12 +360,14 @@ func (m *Module) Run(ctx context.Context) {
 		case <-tick.C:
 		case <-live.C:
 			// Types read from live sources (containers) refresh on their own.
+			m.indexing.Lock()
 			for _, t := range m.types.all() {
 				if t.Paths == nil && t.Load != nil && m.liveTypes[t.Name] {
 					_ = m.refresh(ctx, t, nil)
 				}
 			}
 			m.reindexBlind(ctx, false)
+			m.indexing.Unlock()
 			continue
 		case <-reconcile.C:
 			m.reconcile(ctx)

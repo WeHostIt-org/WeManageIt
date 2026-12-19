@@ -31,6 +31,8 @@ const (
 	RightInfrastructure = "infrastructure.admin"
 	RightBackup         = "backup.operate"
 	RightDeployment     = "deployment.operate"
+	RightIacRead        = "iac.read"
+	RightIacManage      = "iac.manage"
 )
 
 // resourceKinds are permission kinds of resource mode; userListed ones
@@ -49,6 +51,70 @@ type viewer struct {
 	// kube limits Kubernetes objects to namespaces per cluster; a cluster
 	// absent here is not limited.
 	kube map[string][]string
+	// hidden are the keys of workspace items in restricted folders the
+	// person may not read (folderItems), whatever else would show them.
+	hidden map[string]bool
+	// iac are the IaC projects whose Access list shows them to the person
+	// (or that have none), for the iac permission kind.
+	iac map[string]bool
+}
+
+// folderItems are the inventory kinds that are workspace items, which a
+// folder can restrict, with their tables (workspaces.Kinds).
+var folderItems = []struct{ kind, table string }{
+	{"action", "actions"}, {"flow", "flows"}, {"app", "apps"}, {"procedure", "procedures"},
+	{"schedule", "schedules"}, {"connection-resource", "connection_resources"}, {"pipeline", "pipelines"},
+}
+
+// loadHidden finds the workspace items in restricted folders the person
+// may not read, as workspaces.ItemLevel decides one at a time: a folder's
+// owners and the workspace's administrators read them, and so does a
+// member with a permission on the item or its folder; nobody else does.
+func (m *Module) loadHidden(ctx context.Context, userID string, into map[string]bool) {
+	var tables []string
+	rows, err := m.DB.Query(ctx, `SELECT table_name::text FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='folder_id' AND table_name::text=ANY($1)`,
+		func() []string {
+			out := make([]string, 0, len(folderItems))
+			for _, k := range folderItems {
+				out = append(out, k.table)
+			}
+			return out
+		}())
+	if err != nil {
+		return
+	}
+	for rows.Next() {
+		var t string
+		if rows.Scan(&t) == nil {
+			tables = append(tables, t)
+		}
+	}
+	rows.Close()
+	var ok bool
+	_ = m.DB.QueryRow(ctx, `SELECT to_regclass('workspace_folders') IS NOT NULL AND to_regclass('workspace_permissions') IS NOT NULL AND to_regclass('workspace_groups') IS NOT NULL`).Scan(&ok)
+	if !ok {
+		return
+	}
+	for _, k := range folderItems {
+		if !slices.Contains(tables, k.table) {
+			continue
+		}
+		rows, err := m.DB.Query(ctx, `SELECT i.id::text FROM `+k.table+` i JOIN workspace_folders f ON f.id=i.folder_id AND f.restricted
+ LEFT JOIN workspace_members wm ON wm.workspace_id=i.workspace_id AND wm.user_id::text=$1
+ WHERE NOT $1=ANY(f.owners::text[]) AND COALESCE(wm.role,'')<>'admin'
+  AND (wm.role IS NULL OR NOT EXISTS(SELECT 1 FROM workspace_permissions p WHERE (p.target_id=i.id OR p.target_id=i.folder_id)
+   AND (p.principal='user:'||$1 OR p.principal IN (SELECT 'group:'||g.id::text FROM workspace_groups g WHERE g.workspace_id=i.workspace_id AND $1=ANY(g.members::text[])))))`, userID)
+		if err != nil {
+			continue
+		}
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				into[k.kind+":"+id] = true
+			}
+		}
+		rows.Close()
+	}
 }
 
 func (m *Module) viewerFor(r *http.Request) *viewer {
@@ -56,7 +122,7 @@ func (m *Module) viewerFor(r *http.Request) *viewer {
 }
 
 func (m *Module) viewerOf(ctx context.Context, u platform.User) *viewer {
-	v := &viewer{workspaces: map[string]bool{}, sites: map[string]bool{}, fleets: map[string]bool{}, kube: map[string][]string{}}
+	v := &viewer{workspaces: map[string]bool{}, sites: map[string]bool{}, fleets: map[string]bool{}, kube: map[string][]string{}, hidden: map[string]bool{}, iac: map[string]bool{}}
 	if m.GrantsFor != nil {
 		v.g = m.GrantsFor(ctx, u)
 	} else {
@@ -84,9 +150,14 @@ func (m *Module) viewerOf(ctx context.Context, u platform.User) *viewer {
 	load(`SELECT workspace_id::text FROM workspace_members WHERE user_id::text=$1`, v.workspaces, u.ID)
 	load(`SELECT site_id::text FROM website_members WHERE user_id::text=$1`, v.sites, u.ID)
 	load(`SELECT group_id::text FROM fleet_group_access WHERE user_id::text=$1`, v.fleets, u.ID)
+	m.loadHidden(ctx, u.ID, v.hidden)
 	principals := []string{"user:" + u.ID}
 	for _, g := range v.g.Groups {
 		principals = append(principals, "group:"+g)
+	}
+	if v.g.Rights[RightIacRead] || v.g.Rights[RightIacManage] {
+		// Editions without IaC have no such table: nothing is shown.
+		load(`SELECT id::text FROM iac_projects WHERE cardinality(access)=0 OR access && $1::text[]`, v.iac, principals)
 	}
 	if rows, err := m.DB.Query(ctx, `SELECT environment_id::text,namespaces FROM kube_access WHERE principal=ANY($1) AND (expires_at IS NULL OR expires_at>now())`, principals); err == nil {
 		for rows.Next() {
@@ -154,6 +225,11 @@ func (v *viewer) can(a row) bool {
 	if v.g.Admin {
 		return true
 	}
+	// A workspace item in a restricted folder the person may not read
+	// stays hidden, whatever its permission kind (procedures use theirs).
+	if v.hidden[a.key] {
+		return false
+	}
 	switch {
 	case slices.Contains(resourceKinds, a.permKind):
 		if !v.resource(a.permKind, a.permID) {
@@ -173,6 +249,10 @@ func (v *viewer) can(a row) bool {
 		return v.workspaces[a.permID]
 	case a.permKind == "infrastructure":
 		return v.right(RightInfrastructure)
+	case a.permKind == "iac":
+		// Infrastructure as code: Read infrastructure as code, and the
+		// project's Access list (permID is the project).
+		return v.right(RightIacRead) && v.iac[a.permID]
 	case a.permKind == "backup":
 		return v.right(RightBackup)
 	case a.permKind == "plugin":
@@ -286,7 +366,15 @@ func (m *Module) visible(ctx context.Context, v *viewer) (*visibility, error) {
 // for its area, or a manager of the group that owns it (for criticality
 // and stage, ownerOnly).
 func (m *Module) canWrite(ctx context.Context, v *viewer, a row, ownerGroup string) bool {
-	if v.g.Admin || v.g.Rights[RightInventory] {
+	if v.g.Admin {
+		return true
+	}
+	if a.permKind == "iac" {
+		// Only with Manage infrastructure as code and the project's Access
+		// list; the Inventory right does not reach IaC's assets.
+		return v.g.Rights[RightIacManage] && v.iac[a.permID]
+	}
+	if v.g.Rights[RightInventory] {
 		return true
 	}
 	if slices.Contains(resourceKinds, a.permKind) && v.g.Permit != nil && v.g.Permit(a.permKind, a.permID, "write") {

@@ -99,7 +99,31 @@ secret_detection:
 
 # Build ----------------------------------------------------------------------
 
+# Go modules: every Go job reads one module cache, keyed on the go.sum files,
+# so most download nothing; agent-build alone saves it. Each job first runs
+# scripts/go-mod-download.sh, which tries a dropped proxy download again
+# after a pause instead of failing the build.
+.go-modules:
+  variables:
+    GOMODCACHE: $CI_PROJECT_DIR/.cache/go-mod
+  cache:
+    - &go-mod-cache
+      key:
+        prefix: go-mod
+        files: [go.sum, integrations/terraform/go.sum]
+      paths: [.cache/go-mod/]
+      policy: pull
+
+# npm and cargo try a failed download again on their own; these give them
+# more attempts and longer pauses than their defaults.
+.npm-retries:
+  variables:
+    npm_config_fetch_retries: "5"
+    npm_config_fetch_retry_mintimeout: "20000"
+    npm_config_fetch_retry_maxtimeout: "120000"
+
 web-build:
+  extends: .npm-retries
   stage: build
   image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
   script:
@@ -115,6 +139,7 @@ web-build:
 # pages/; scripts/docs-bundle.mjs). publish-docs commits it to the website
 # after a release; here it only checks that it builds.
 docs-bundle:
+  extends: .npm-retries
   stage: build
   image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
   script:
@@ -126,9 +151,16 @@ docs-bundle:
     expire_in: 1 week
 
 agent-build:
+  extends: .go-modules
   stage: build
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
+  # The one job that saves the module cache: it downloads every module of
+  # both Go modules, and it starts at once.
+  cache:
+    - <<: *go-mod-cache
+      policy: pull-push
   script:
+    - sh scripts/go-mod-download.sh . integrations/terraform
     # Every platform, with restic and rclone at pinned, checksum-verified versions.
     - apt-get update -qq && apt-get install -y -qq unzip bzip2 >/dev/null
     - VERSION=0.0.0-git.$CI_COMMIT_SHORT_SHA OUT=dist/agents sh scripts/package-agents.sh
@@ -149,9 +181,11 @@ agent-build:
     expire_in: 1 week
 
 cli-build:
+  extends: .go-modules
   stage: build
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   script:
+    - sh scripts/go-mod-download.sh
     - mkdir -p dist/cli
     - flags="-s -w -X wemanageit/internal/version.Version=0.0.0-git.$CI_COMMIT_SHORT_SHA"
     - |
@@ -167,14 +201,16 @@ cli-build:
 # Core for native installation (docs/NATIVE.md): one archive per platform,
 # each in its own job so no job's artifacts grow past the size limit.
 server-package:
+  extends: .go-modules
   stage: build
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   needs: [web-build]
   parallel:
     matrix:
       - TARGETS: [linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64, windows/arm64]
   script:
     - apt-get update -qq && apt-get install -y -qq zip >/dev/null
+    - sh scripts/go-mod-download.sh
     - VERSION=0.0.0-git.$CI_COMMIT_SHORT_SHA OUT=dist/server sh scripts/package-server.sh
   artifacts:
     paths: [dist/server/]
@@ -183,7 +219,7 @@ server-package:
 # The release planner, for the release job (which runs in a Docker image).
 release-tool:
   stage: build
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   script:
     - CGO_ENABLED=0 go build -trimpath -o dist/release ./cmd/release
   artifacts:
@@ -197,11 +233,21 @@ release-tool:
 # Go tests run with the race detector, which makes internal/server (about
 # 8 minutes without it) take about 30. That package is spread over parallel
 # go-test-server jobs by scripts/test-shard.sh; go-test runs the rest.
+#
+# Disk: every job on the runner shares one disk, and caches are kept on it
+# (there is no shared cache server). The shards used to unpack the module
+# and build caches each and compile the server's tests again, eight at
+# once, until the disk was full. Now go-test-server-build compiles the
+# server's race-enabled test binary once and the shards run it without any
+# cache; the jobs that save a build cache trim it to what they used, within
+# a size limit (scripts/ci-trim-cache.sh), and every Go job prints df -h at
+# its start and end, so a full disk shows where it went.
 .go-test:
+  extends: .go-modules
   stage: test
   # Uses no other job's artifacts.
   dependencies: []
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   services:
     # PostgreSQL 18 with pgvector, so vector stores' indexed searches are
     # tested (TestRAG); without it they search exactly.
@@ -217,15 +263,17 @@ release-tool:
     POSTGRES_PASSWORD: ci-test-only
     POSTGRES_DB: wmi_test
     TEST_DATABASE_URL: postgres://wmi:ci-test-only@postgres:5432/wmi_test?sslmode=disable
-    # Modules and compiled race-enabled packages carry over between pipelines.
-    GOMODCACHE: $CI_PROJECT_DIR/.cache/go-mod
+    # Compiled race-enabled packages carry over between pipelines.
     GOCACHE: $CI_PROJECT_DIR/.cache/go-build
   cache:
-    key:
-      prefix: go-test
-      files: [go.sum]
-    paths: [.cache/]
+    - *go-mod-cache
+    - key:
+        prefix: go-test
+        files: [go.sum]
+      paths: [.cache/go-build/]
   before_script:
+    - df -h $CI_PROJECT_DIR /tmp
+    - sh scripts/ci-trim-cache.sh start
     # The service can take a few seconds to accept connections.
     - for i in $(seq 60); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && break; sleep 1; done
     # restic for the backup policy tests, checked against its release checksum.
@@ -233,6 +281,13 @@ release-tool:
     - curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/restic.bz2 https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_amd64.bz2
     - echo "680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d  /tmp/restic.bz2" | sha256sum -c -
     - bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic && chmod +x /usr/local/bin/restic
+    - sh scripts/go-mod-download.sh
+  # Runs before the runner saves the cache: the build cache keeps only what
+  # this job used, at most 4 GB; the module cache is not this job's to save.
+  after_script:
+    - sh scripts/ci-trim-cache.sh .cache/go-build 4096
+    - rm -rf .cache/go-mod
+    - df -h $CI_PROJECT_DIR /tmp
 
 go-test:
   extends: .go-test
@@ -244,14 +299,74 @@ go-test:
     - go test -tags probe_lean ./internal/probe/
     - go test -race -timeout 30m $(go list ./... | grep -v '/internal/server$')
 
+# internal/server's race-enabled test binary, built once for the eight
+# shards (stripped of debug information; race reports still name functions
+# and lines). About 270 MB, 60 MB with xz: the artifact is compressed, as
+# the instance limits artifact sizes. It reads go-test's build cache and
+# saves nothing.
+go-test-server-build:
+  extends: .go-modules
+  stage: build
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
+  needs: []
+  variables:
+    GOCACHE: $CI_PROJECT_DIR/.cache/go-build
+  cache:
+    - *go-mod-cache
+    - key:
+        prefix: go-test
+        files: [go.sum]
+      paths: [.cache/go-build/]
+      policy: pull
+  script:
+    - df -h $CI_PROJECT_DIR /tmp
+    - sh scripts/go-mod-download.sh
+    - go test -c -race -ldflags='-s -w' -o dist/server-race.test ./internal/server
+    - command -v xz >/dev/null || { apt-get update -qq && apt-get install -y -qq xz-utils >/dev/null; }
+    - xz -T0 -6 dist/server-race.test
+    - ls -l dist/
+  after_script:
+    - rm -rf .cache
+    - df -h $CI_PROJECT_DIR /tmp
+  artifacts:
+    paths: [dist/server-race.test.xz]
+    expire_in: 1 day
+
 go-test-server:
   extends: .go-test
   # Shards are balanced by scripts/test-durations.txt: refresh it when tests
   # are added, or new tests pile onto one shard and it runs past the timeout.
+  # Each shard keeps its measured test durations (test-logs/durations-N.txt)
+  # for that, and its full verbose log.
   parallel: 8
-  timeout: 40m
+  # A shard takes about 15 minutes alone and close to twice that when two
+  # pipelines share the runner; the limits leave room for both.
+  timeout: 60m
+  variables:
+    TEST_LOG_DIR: $CI_PROJECT_DIR/test-logs
+  # The shards run go-test-server-build's binary: no module or build cache,
+  # no compiler.
+  needs: [go-test-server-build]
+  dependencies: [go-test-server-build]
+  cache: []
+  before_script:
+    - df -h $CI_PROJECT_DIR /tmp
+    - for i in $(seq 60); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && break; sleep 1; done
+    # restic for the backup policy tests, checked against its release checksum.
+    - apt-get update -qq && apt-get install -y -qq bzip2 xz-utils > /dev/null
+    - curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/restic.bz2 https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_amd64.bz2
+    - echo "680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d  /tmp/restic.bz2" | sha256sum -c -
+    - bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic && chmod +x /usr/local/bin/restic
   script:
-    - sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -race -timeout 30m
+    - xz -d dist/server-race.test.xz
+    - TEST_BINARY=dist/server-race.test sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -test.timeout 50m
+  after_script:
+    - rm -rf dist .cache
+    - df -h $CI_PROJECT_DIR /tmp
+  artifacts:
+    when: always
+    paths: [test-logs/]
+    expire_in: 1 week
 
 # The web app's checks that its build does not run: formatting (Prettier,
 # with web/.prettierignore), the unit tests (src/**/*.test.ts, run by
@@ -260,6 +375,7 @@ go-test-server:
 # (scripts/themes.mjs --check) and the types (tsc -b). The web app has no
 # linter of its own; tsc and Prettier stand in for one.
 web-checks:
+  extends: .npm-retries
   stage: test
   # Uses no other job's artifacts.
   dependencies: []
@@ -276,6 +392,7 @@ web-checks:
 
 # Client libraries and integrations (clients/, integrations/).
 typescript-client:
+  extends: .npm-retries
   stage: test
   # Uses no other job's artifacts.
   dependencies: []
@@ -292,8 +409,11 @@ rust-client:
   # Starts at once, without waiting for the build stage.
   needs: []
   image: rust:1
+  variables:
+    CARGO_NET_RETRY: "10"
   script:
     - cd clients/rust
+    - cargo fetch
     - cargo test
     - cargo test --features websocket
 
@@ -309,6 +429,8 @@ rust-client-models:
   needs: []
   image: rust:1
   allow_failure: true
+  variables:
+    CARGO_NET_RETRY: "10"
   script:
     - cd clients/rust
     - CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo check --all-features --tests -j 1
@@ -332,11 +454,13 @@ vscode-extension:
     - npm test
 
 terraform-provider:
+  extends: .go-modules
   stage: test
   # Uses no other job's artifacts.
   dependencies: []
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   script:
+    - sh scripts/go-mod-download.sh integrations/terraform
     - cd integrations/terraform
     - go vet ./...
     - go build ./...
@@ -345,9 +469,10 @@ terraform-provider:
 # fail until the current findings are triaged; see
 # docs/security/04-release-integrity.md.
 govulncheck:
+  extends: .go-modules
   stage: test
   dependencies: []
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   allow_failure: true
   # The scan takes a minute or two with warm caches. Without a limit, a
   # stalled module download or vulnerability database fetch held the job
@@ -356,17 +481,21 @@ govulncheck:
   timeout: 20m
   interruptible: true
   variables:
-    GOMODCACHE: $CI_PROJECT_DIR/.cache/go-mod
     GOCACHE: $CI_PROJECT_DIR/.cache/go-build
   cache:
-    key:
-      prefix: govulncheck
-      files: [go.sum]
-    paths: [.cache/]
+    - *go-mod-cache
+    - key:
+        prefix: govulncheck
+        files: [go.sum]
+      paths: [.cache/go-build/]
   script:
-    - go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
-    - go mod download
+    - sh scripts/ci-trim-cache.sh start
+    - for i in 1 2 3 4 5; do go install golang.org/x/vuln/cmd/govulncheck@v1.8.0 && break; [ $i -lt 5 ] || exit 1; sleep $((i * 15)); done
+    - sh scripts/go-mod-download.sh
     - 'timeout 15m $(go env GOPATH)/bin/govulncheck ./... || { status=$?; [ $status -eq 124 ] && echo "govulncheck did not finish within 15 minutes"; exit $status; }'
+  after_script:
+    - sh scripts/ci-trim-cache.sh .cache/go-build 2048
+    - rm -rf .cache/go-mod
 
 npm-audit:
   stage: test
@@ -408,6 +537,7 @@ ansible-collection:
   variables:
     CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
     CARGO_TERM_COLOR: never
+    CARGO_NET_RETRY: "10"
   cache:
     key: desktop-$CI_JOB_NAME_SLUG
     paths:
@@ -423,14 +553,40 @@ ansible-collection:
           - .gitlab-ci.yml
         compare_to: refs/heads/main
   before_script:
+    - df -h $CI_PROJECT_DIR
     - export PATH="$CARGO_HOME/bin:$PATH"
     - rustc --version && cargo --version
     # What the runner offers; a release build of the UI is heavy on both.
     - echo "cores $(nproc), memory $(awk '/MemTotal/ {printf "%.0f GB", $2/1048576}' /proc/meminfo)"
     - cd desktop
+  # Runs before the runner saves the cache. Incremental state and unpacked
+  # crate sources are rebuilt from the rest; target/ is kept up to 8 GB
+  # (cargo marks nothing as used, so past that it all goes and the next
+  # build starts cold). Every job prints the sizes and df -h.
+  after_script:
+    - rm -rf desktop/target/*/incremental desktop/target/*/*/incremental .cargo-home/registry/src
+    - TRIM_BY_USE=no sh scripts/ci-trim-cache.sh desktop/target 8192
+    - du -sm .cargo-home 2>/dev/null || true
+    - df -h $CI_PROJECT_DIR
 
 desktop-check:
   extends: .desktop
+  # Two pipelines at once ran the runner out of memory and the compiler was
+  # killed: this job runs in one pipeline at a time.
+  resource_group: desktop-check
+  variables:
+    # Debug information costs the compiler memory and no step reads it.
+    CARGO_PROFILE_DEV_DEBUG: "0"
+    CARGO_INCREMENTAL: "0"
+    # The generated UI crate alone takes many gigabytes to check and to
+    # build, and the Go test shards run beside this job: fewer compilers at
+    # once keep the others from adding to its peak (it was killed twice
+    # while checking that crate).
+    CARGO_BUILD_JOBS: "4"
+    # desktop/Cargo.toml keeps line tables for the UI crate in debug
+    # builds, which the variable above does not override; the tests do not
+    # need them.
+    UI_NO_DEBUG: --config profile.dev.package.wmi-desktop-ui.debug=false
   # Uses no other job's artifacts.
   dependencies: []
   stage: test
@@ -442,8 +598,8 @@ desktop-check:
     # client (a path dependency) with this folder's rustfmt.toml.
     - FMT="-p wemanageit-desktop -p wmi-desktop-core -p wmi-desktop-platform -p wmi-desktop-terminal -p wmi-desktop-ui"
     - cargo fmt --check $FMT || { cargo fmt $FMT && git diff -- . > fmt.diff; exit 1; }
-    - cargo clippy --workspace --all-targets -- -D warnings
-    - cargo test --workspace
+    - cargo clippy $UI_NO_DEBUG --workspace --all-targets -- -D warnings
+    - cargo test $UI_NO_DEBUG --workspace
   artifacts:
     when: always
     paths:
@@ -453,6 +609,9 @@ desktop-check:
 
 desktop-linux:
   extends: .desktop
+  # Two pipelines at once ran the runner out of memory and the compiler was
+  # killed: this job runs in one pipeline at a time.
+  resource_group: desktop-linux
   # Uses no other job's artifacts.
   dependencies: []
   stage: build
@@ -525,6 +684,9 @@ desktop-linux:
 
 desktop-windows:
   extends: .desktop
+  # Two pipelines at once ran the runner out of memory and the compiler was
+  # killed: this job runs in one pipeline at a time.
+  resource_group: desktop-windows
   # Uses no other job's artifacts.
   dependencies: []
   stage: build

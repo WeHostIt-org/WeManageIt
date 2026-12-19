@@ -28,7 +28,7 @@ import (
 type Steps interface {
 	SnapshotAction(ctx context.Context, workspaceID, ref string) (actions.Snapshot, error)
 	SnapshotScript(ctx context.Context, workspaceID, ownerID, name, runtime string, settings actions.Settings, script string) (actions.Snapshot, error)
-	PrepareStep(s actions.Snapshot, arguments map[string]any, label string, timeoutSeconds int) (jobs.Prepared, error)
+	PrepareStep(s actions.Snapshot, arguments map[string]any, label string, timeoutSeconds int, caps ...string) (jobs.Prepared, error)
 	Result(ctx context.Context, jobID string) (json.RawMessage, error)
 }
 
@@ -96,6 +96,9 @@ type Module struct {
 	testClient   *http.Client
 	// Alert raises alerts, for AI usage limits; nil sends none.
 	Alert func(ctx context.Context, e alerts.Event) error
+	// AIGate is the AI policy every model call asks first; nil allows
+	// them as before.
+	AIGate AIGate
 	// WMI is how WeManageIt nodes call Core; nil makes them unavailable.
 	WMI    *WMI
 	events eventIndex
@@ -137,6 +140,8 @@ type Flow struct {
 	// SavedMinutes is the time each successful production run saves, for
 	// insights (null: not set).
 	SavedMinutes *float64 `json:"savedMinutes"`
+	// InputSchema is its inputs' schema, in lists with schemas=1.
+	InputSchema *actions.Schema `json:"inputSchema,omitempty"`
 }
 
 // RunInfo summarizes a run.

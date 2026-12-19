@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ import (
 var fullLeaderLoops = []string{
 	"workers", "health", "worker-samples", "job-retention", "bundled-runner", "triggers", "delivery", "certificates",
 	"directory-sync", "schedules", "workflows", "flow-resumes", "flow-polls", "flow-listeners", "flow-listeners",
-	"flow-insights", "monitoring", "uptime", "automation", "terminals", "alerts", "incidents", "backups",
+	"flow-insights", "monitoring", "uptime", "automation", "terminals", "remote-recordings", "alerts", "incidents", "backups",
 	"backup-policies", "image-updates", "versions", "upgrades", "host-updates", "vulnerabilities", "software", "swarm",
 	"plugins", "builders", "workspace-trash", "workspace-error-handlers", "audit", "tenant-usage", "dispatcher",
 }
@@ -33,8 +34,8 @@ var fullLeaderLoops = []string{
 // fullLeaderModules is StartLeader's work in the full edition, in the order
 // NewWithOptions always added it.
 var fullLeaderModules = []string{
-	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "flows", "pipelines", "fail2ban",
-	"firewall", "runbooks", "notify", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "costs", "observability", "stepca", "databases", "teleport",
+	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "iac", "flows", "pipelines", "ai", "fail2ban",
+	"firewall", "runbooks", "docs", "notify", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "costs", "observability", "stepca", "databases", "recovery", "teleport",
 }
 
 func loopNames(loops []Loop) []string {
@@ -77,6 +78,10 @@ func TestLeaderLoopsByEdition(t *testing.T) {
 				t.Errorf("%s runs %s of %s", id, l.Name, l.Module)
 			}
 			names[l.Name] = true
+		}
+		// Remote Access (recording retention) is the full edition's only.
+		if names["remote-recordings"] {
+			t.Errorf("%s runs remote-recordings", id)
 		}
 		for _, platformLoop := range []string{"health", "job-retention", "schedules", "alerts", "backups", "versions", "audit", "dispatcher"} {
 			if !names[platformLoop] {
@@ -208,6 +213,15 @@ func TestEditions(t *testing.T) {
 		_ = json.Unmarshal(body, &doc)
 		if _, ok := doc.Paths["/api/flows"]; ok != e.Has("flows") {
 			t.Errorf("%s: contract lists flows: %v", id, ok)
+		}
+		// Cutover and maintenance steps need plugins (docs/RECOVERY.md#cutover).
+		if e.Has("recovery") {
+			status, body = call("GET", "/api/recovery/catalog", nil)
+			var cat struct{ StepTypes []string }
+			_ = json.Unmarshal(body, &cat)
+			if status != 200 || slices.Contains(cat.StepTypes, "cutover") != e.Has("plugins") || slices.Contains(cat.StepTypes, "maintenance") != e.Has("plugins") {
+				t.Errorf("%s: recovery step types %d %v", id, status, cat.StepTypes)
+			}
 		}
 
 		// Active-Core work: only the edition's modules, and in the full

@@ -99,35 +99,65 @@ const tableAt = (lines: string[], i: number) =>
   lines[i + 1].includes("-") &&
   delimiterRe.test(lines[i + 1]);
 
-function startsBlock(lines: string[], i: number) {
+// maxNesting is how deep quotes and lists nest; deeper markers are text,
+// so a page of a thousand ">" costs no more than any other.
+export const maxNesting = 32;
+
+function startsBlock(lines: string[], i: number, depth = 0) {
   const l = lines[i];
+  const nests = depth < maxNesting;
   return (
     fenceRe.test(l) ||
     headingRe.test(l) ||
     hrRe.test(l) ||
-    quoteRe.test(l) ||
-    !!listItem(l) ||
+    (nests && quoteRe.test(l)) ||
+    (nests && !!listItem(l)) ||
     tableAt(lines, i)
   );
 }
 
-export function parse(source: string, id = slugger()): Block[] {
-  const lines = source
+const linesOf = (source: string) =>
+  source
     .replace(/\r\n?/g, "\n")
     .split("\n")
     .map((l) => l.replace(/^\t+/, (t) => "    ".repeat(t.length)));
-  return blocks(lines, id);
+
+export function parse(source: string, id = slugger()): Block[] {
+  return blocks(linesOf(source), id);
 }
 
-function blocks(lines: string[], id: (text: string) => string): Block[] {
+/** blockRanges is where each top-level block of a source starts and ends,
+ * as [first line, line after the last], so an editor can keep a block's
+ * exact text. */
+export function blockRanges(source: string): [number, number][] {
+  const ranges: [number, number][] = [];
+  blocks(linesOf(source), slugger(), 0, ranges);
+  return ranges;
+}
+
+function blocks(
+  lines: string[],
+  id: (text: string) => string,
+  depth = 0,
+  ranges?: [number, number][],
+): Block[] {
   const out: Block[] = [];
+  const nests = depth < maxNesting;
   let i = 0;
+  let from = 0;
+  // Each block found is recorded when the next round starts (or at the
+  // end): every branch below pushes one block and continues.
+  const mark = () => {
+    if (ranges && out.length > ranges.length) ranges.push([from, i]);
+  };
   while (i < lines.length) {
+    mark();
     const l = lines[i];
     if (blank(l)) {
       i++;
       continue;
     }
+    from = i;
     const fence = l.match(fenceRe);
     if (fence) {
       const [, pad, mark] = fence;
@@ -161,15 +191,15 @@ function blocks(lines: string[], id: (text: string) => string): Block[] {
       i++;
       continue;
     }
-    if (quoteRe.test(l)) {
+    if (nests && quoteRe.test(l)) {
       const inner: string[] = [];
       while (i < lines.length && !blank(lines[i])) {
         if (quoteRe.test(lines[i])) inner.push(lines[i].replace(quoteRe, ""));
-        else if (startsBlock(lines, i)) break;
+        else if (startsBlock(lines, i, depth)) break;
         else inner.push(lines[i]);
         i++;
       }
-      out.push({ t: "quote", blocks: blocks(inner, id) });
+      out.push({ t: "quote", blocks: blocks(inner, id, depth + 1) });
       continue;
     }
     if (tableAt(lines, i)) {
@@ -193,7 +223,7 @@ function blocks(lines: string[], id: (text: string) => string): Block[] {
       out.push({ t: "table", align, head, rows });
       continue;
     }
-    const first = listItem(l);
+    const first = nests ? listItem(l) : null;
     if (first) {
       const items: Block[][] = [];
       let loose = false;
@@ -218,13 +248,14 @@ function blocks(lines: string[], id: (text: string) => string): Block[] {
             i++;
             continue;
           }
-          if (startsBlock(lines, i) || blank(body[body.length - 1])) break;
+          if (startsBlock(lines, i, depth) || blank(body[body.length - 1]))
+            break;
           body.push(c.trim());
           i++;
         }
         const inner = body.join("\n").replace(/\n+$/, "");
         if (/\S\n\n+\S/.test(inner) && !/^```/m.test(inner)) loose = true;
-        items.push(blocks(inner.split("\n"), id));
+        items.push(blocks(inner.split("\n"), id, depth + 1));
         if (i < lines.length && blank(lines[i])) {
           let j = i;
           while (j < lines.length && blank(lines[j])) j++;
@@ -252,12 +283,13 @@ function blocks(lines: string[], id: (text: string) => string): Block[] {
     }
     const para: string[] = [];
     while (i < lines.length && !blank(lines[i])) {
-      if (para.length && startsBlock(lines, i)) break;
+      if (para.length && startsBlock(lines, i, depth)) break;
       para.push(lines[i].replace(/^ +/, ""));
       i++;
     }
     out.push({ t: "para", text: para.join("\n") });
   }
+  mark();
   return out;
 }
 
@@ -280,38 +312,110 @@ const entities: Record<string, string> = {
 const punct = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
 const word = /[\p{L}\p{N}]/u;
 
-// linkAt reads [text](href "title") starting at s[i] === "[".
-function linkAt(s: string, i: number) {
-  let depth = 0,
-    j = i;
-  for (; j < s.length; j++) {
+// Pairs are where each "[" and "(" of a string closes, found in one pass
+// with a stack, so reading many links (or many "[" that never close)
+// costs time in proportion to the text, not its square. Brackets skip
+// escaped characters and code spans as linkAt always did; a "[" that pass
+// stepped over (inside a code span it saw) is scanned on its own.
+type Pairs = { bracket: Map<number, number>; paren: Map<number, number> };
+
+function pairsOf(s: string): Pairs {
+  const bracket = new Map<number, number>();
+  const paren = new Map<number, number>();
+  const open: number[] = [];
+  for (let j = 0; j < s.length; j++) {
     const c = s[j];
     if (c === "\\") j++;
     else if (c === "`") {
       const end = s.indexOf("`", j + 1);
       if (end > 0) j = end;
-    } else if (c === "[") depth++;
-    else if (c === "]" && --depth === 0) break;
+    } else if (c === "[") {
+      open.push(j);
+      bracket.set(j, -1);
+    } else if (c === "]" && open.length) bracket.set(open.pop()!, j);
   }
-  if (j >= s.length || s[j + 1] !== "(") return null;
-  let k = j + 2,
-    parens = 0;
-  for (; k < s.length; k++) {
+  const parens: number[] = [];
+  for (let k = 0; k < s.length; k++) {
     const c = s[k];
     if (c === "\\") k++;
-    else if (c === "(") parens++;
-    else if (c === ")") {
-      if (parens === 0) break;
-      parens--;
+    else if (c === "(") {
+      parens.push(k);
+      paren.set(k, -1);
+    } else if (c === ")" && parens.length) paren.set(parens.pop()!, k);
+  }
+  return { bracket, paren };
+}
+
+// linkAt reads [text](href "title") starting at s[i] === "[".
+function linkAt(s: string, i: number, pairs: Pairs) {
+  let j = pairs.bracket.get(i);
+  if (j === undefined) {
+    let depth = 0;
+    for (j = i; j < s.length; j++) {
+      const c = s[j];
+      if (c === "\\") j++;
+      else if (c === "`") {
+        const end = s.indexOf("`", j + 1);
+        if (end > 0) j = end;
+      } else if (c === "[") depth++;
+      else if (c === "]" && --depth === 0) break;
     }
   }
-  if (k >= s.length) return null;
+  if (j < 0 || j >= s.length || s[j + 1] !== "(") return null;
+  // The "(" right after "]" is never escaped, so its pair is the scan's.
+  const k = pairs.paren.get(j + 1) ?? -1;
+  if (k < 0) return null;
   const target = s.slice(j + 2, k).trim();
   const href = target.match(/^<([^>]*)>|^(\S*)/)!;
   return { text: s.slice(i + 1, j), href: href[1] ?? href[2], end: k + 1 };
 }
 
-export type Ctx = { doc: Doc; terms?: string[] };
+// Runs are the runs of one emphasis character in a string; closers are,
+// for one delimiter size, the runs that may close it, so finding where an
+// emphasis ends is a binary search rather than a scan to the end.
+type Runs = { start: number[]; len: number[] };
+
+function runsOf(s: string, c: string): Runs {
+  const out: Runs = { start: [], len: [] };
+  for (let p = 0; p < s.length; p++) {
+    if (s[p] !== c) continue;
+    let q = p;
+    while (q < s.length && s[q] === c) q++;
+    out.start.push(p);
+    out.len.push(q - p);
+    p = q - 1;
+  }
+  return out;
+}
+
+// link, when given, draws links and images instead of the Wiki's own
+// Anchor (the Docs workspace resolves them against its spaces); image
+// says the Markdown was an image (![alt](src)), text is its raw label.
+export type Ctx = {
+  doc: Doc;
+  terms?: string[];
+  link?: (
+    href: string,
+    children: ReactNode,
+    image: boolean,
+    text: string,
+  ) => ReactNode;
+};
+
+function linked(
+  href: string,
+  ctx: Ctx,
+  children: ReactNode,
+  image = false,
+  text = "",
+): ReactNode {
+  if (ctx.link) return ctx.link(href, children, image, text);
+  return (
+    <Anchor href={href} ctx={ctx}>
+      {children}
+    </Anchor>
+  );
+}
 
 function Anchor({
   href,
@@ -364,10 +468,53 @@ function highlightText(
   return parts.map((p, n) => (n % 2 ? <mark key={key + n}>{p}</mark> : p));
 }
 
-export function inline(s: string, ctx: Ctx, key = "i"): ReactNode[] {
+// maxInline is how deep emphasis and links nest; deeper is text.
+const maxInline = 32;
+
+export function inline(s: string, ctx: Ctx, key = "i", depth = 0): ReactNode[] {
+  if (depth > maxInline) return [s];
   const out: ReactNode[] = [];
   let buf = "",
     n = 0;
+  let pairs: Pairs | undefined;
+  const runs: Record<string, Runs> = {};
+  const closers: Record<string, number[]> = {};
+  // A code span run that found no closing run from a position finds none
+  // from any later one either.
+  const noCloser = new Map<number, number>();
+  // closerAfter is where an emphasis of size opened at i closes, as the
+  // scan it replaces found it: the first run after i, at least size long,
+  // not after a space, for "_" not before a word character, and not "**"
+  // for a single "*".
+  const closerAfter = (c: string, size: number, i: number) => {
+    const r = (runs[c] ??= runsOf(s, c));
+    let list = closers[c + size];
+    if (!list) {
+      list = [];
+      for (let x = 0; x < r.start.length; x++) {
+        const at = r.start[x],
+          len = r.len[x];
+        if (
+          at > 0 &&
+          !/\s/.test(s[at - 1]) &&
+          !(c === "_" && word.test(s[at + len] ?? " ")) &&
+          (len === size || (len > size && !(size === 1 && len === 2)))
+        )
+          list.push(x);
+      }
+      closers[c + size] = list;
+    }
+    let lo = 0,
+      hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (r.start[list[mid]] > i) hi = mid;
+      else lo = mid + 1;
+    }
+    if (lo === list.length) return -1;
+    const x = list[lo];
+    return r.start[x] + r.len[x] - size;
+  };
   const flush = () => {
     if (buf)
       out.push(
@@ -404,11 +551,16 @@ export function inline(s: string, ctx: Ctx, key = "i"): ReactNode[] {
     }
     if (c === "`") {
       const run = rest.match(/^`+/)![0];
-      const close = s.indexOf(run, i + run.length);
-      let end = close;
+      const failed = noCloser.get(run.length);
+      let end =
+        failed !== undefined && failed <= i
+          ? -1
+          : s.indexOf(run, i + run.length);
       // The closing run must be exactly as long as the opening one.
       while (end >= 0 && s[end + run.length] === "`")
         end = s.indexOf(run, end + run.length + 1);
+      if (end < 0 && (failed === undefined || i < failed))
+        noCloser.set(run.length, i);
       if (end >= 0) {
         let code = s.slice(i + run.length, end).replace(/\n/g, " ");
         if (/^ .*\S.* $/.test(code)) code = code.slice(1, -1);
@@ -422,25 +574,19 @@ export function inline(s: string, ctx: Ctx, key = "i"): ReactNode[] {
     }
     if (c === "[" || (c === "!" && s[i + 1] === "[")) {
       const image = c === "!";
-      const link = linkAt(s, image ? i + 1 : i);
+      const link = linkAt(s, image ? i + 1 : i, (pairs ??= pairsOf(s)));
       if (link) {
-        const body = image ? link.text : inline(link.text, ctx, key + "l" + n);
-        push(
-          <Anchor href={link.href} ctx={ctx}>
-            {body}
-          </Anchor>,
-        );
+        const body = image
+          ? link.text
+          : inline(link.text, ctx, key + "l" + n, depth + 1);
+        push(linked(link.href, ctx, body, image, link.text));
         i = link.end;
         continue;
       }
     }
     const auto = rest.match(/^<((?:https?:\/\/|mailto:)[^>\s]+)>/);
     if (auto) {
-      push(
-        <Anchor href={auto[1]} ctx={ctx}>
-          {auto[1].replace(/^mailto:/, "")}
-        </Anchor>,
-      );
+      push(linked(auto[1], ctx, auto[1].replace(/^mailto:/, "")));
       i += auto[0].length;
       continue;
     }
@@ -450,20 +596,19 @@ export function inline(s: string, ctx: Ctx, key = "i"): ReactNode[] {
         : null;
     if (bare) {
       const href = bare[0].startsWith("www.") ? "https://" + bare[0] : bare[0];
-      push(
-        <Anchor href={href} ctx={ctx}>
-          {bare[0]}
-        </Anchor>,
-      );
+      push(linked(href, ctx, bare[0]));
       i += bare[0].length;
       continue;
     }
     if (c === "&") {
       const ent = rest.match(/^&([a-z]+|#\d+);/);
       if (ent && (entities[ent[1]] || ent[1].startsWith("#"))) {
+        // An out-of-range number (&#99999999;) reads as the replacement
+        // character rather than throwing.
+        const cp = parseInt(ent[1].slice(1), 10);
         buf +=
           entities[ent[1]] ??
-          String.fromCodePoint(parseInt(ent[1].slice(1), 10));
+          (cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "�");
         i += ent[0].length;
         continue;
       }
@@ -478,32 +623,17 @@ export function inline(s: string, ctx: Ctx, key = "i"): ReactNode[] {
       const opens = !/\s/.test(after) && !(c === "_" && word.test(before));
       const size = c === "~" ? 2 : Math.min(run.length, 3);
       if (opens) {
-        const delim = c.repeat(size);
-        let j = i + size;
-        let found = -1;
-        while ((j = s.indexOf(delim, j)) >= 0) {
-          const prev = s[j - 1];
-          const runLen = s
-            .slice(j)
-            .match(c === "*" ? /^\*+/ : c === "_" ? /^_+/ : /^~+/)![0].length;
-          const next = s[j + runLen] ?? " ";
-          // A longer closing run closes with its last characters, as in
-          // **name: *value*** or **Config.***; a lone ** inside *…* opens
-          // a strong of its own.
-          if (
-            j > i + size &&
-            !/\s/.test(prev) &&
-            !(c === "_" && word.test(next)) &&
-            (runLen === size ||
-              (runLen > size && !(size === 1 && runLen === 2)))
-          ) {
-            found = j + runLen - size;
-            break;
-          }
-          j += runLen;
-        }
+        // A longer closing run closes with its last characters, as in
+        // **name: *value*** or **Config.***; a lone ** inside *…* opens
+        // a strong of its own.
+        const found = closerAfter(c, size, i);
         if (found >= 0) {
-          const inner = inline(s.slice(i + size, found), ctx, key + "e" + n);
+          const inner = inline(
+            s.slice(i + size, found),
+            ctx,
+            key + "e" + n,
+            depth + 1,
+          );
           push(
             c === "~" ? (
               <del>{inner}</del>

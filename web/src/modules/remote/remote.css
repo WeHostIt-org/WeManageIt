@@ -1,0 +1,424 @@
+/* Remote Access: the connection catalogue, its folders and the split view. */
+.remote-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: var(--space-20);
+  align-items: start;
+}
+.remote-folders > button {
+  width: 100%;
+}
+.remote-main {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.remote-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.remote-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.remote-search > svg {
+  position: absolute;
+  inset-inline-start: var(--space-10);
+  color: var(--muted);
+  pointer-events: none;
+}
+.remote-search input {
+  width: 100%;
+  padding-inline-start: calc(var(--space-10) * 2 + 16px);
+}
+.remote-filters select {
+  width: auto;
+  min-width: 160px;
+}
+.remote-table td {
+  vertical-align: top;
+}
+.remote-table td:nth-child(2) {
+  min-width: 10rem;
+}
+.remote-table tr.highlight td {
+  background: var(--surface-eef6ee);
+}
+.remote-name {
+  display: block;
+  overflow-wrap: break-word;
+}
+.remote-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: break-word;
+}
+.remote-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+/* A note that the server cannot reach the host yet; worded, so it never
+   relies on colour. */
+.remote-warning {
+  color: var(--secondary);
+  font-weight: 600;
+}
+.remote-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.remote-target {
+  overflow-wrap: break-word;
+}
+.remote-actions {
+  width: 1%;
+}
+.remote-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-6);
+}
+
+.remote-star[aria-pressed="true"] {
+  color: var(--cyan);
+}
+.remote-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: var(--space-16);
+  margin-top: var(--space-24);
+}
+.remote-split > .terminal-hint {
+  grid-column: 1 / -1;
+}
+.remote-pane .terminal-host {
+  height: 380px;
+}
+.remote-grant {
+  margin-top: var(--space-16);
+}
+.remote-grant h3 {
+  margin: 0 0 var(--space-8);
+}
+@media (max-width: 800px) {
+  .remote-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .remote-layout > .remote-folders {
+    display: flex;
+    flex-flow: row nowrap;
+    overflow-x: auto;
+    padding-bottom: var(--space-4);
+  }
+  .remote-layout > .remote-folders > button {
+    flex: 0 0 auto;
+    width: auto;
+    white-space: nowrap;
+    padding-inline-start: 14px !important;
+  }
+  .remote-pane .terminal-host {
+    height: 320px;
+  }
+}
+/* On phones the table is cards (evolution.css): the actions take the
+   card's width. */
+@media (max-width: 600px) {
+  .remote-table td.remote-actions {
+    width: auto;
+  }
+  .remote-actions-row {
+    justify-content: flex-start;
+  }
+}
+
+/* Remote sessions and Session recordings (RA2). */
+.remote-page {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.remote-watch .terminal-host,
+.remote-replay .terminal-host {
+  height: 420px;
+}
+.replay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  grid-template-areas:
+    "screen side"
+    "controls side";
+  gap: var(--space-12);
+  min-width: 0;
+}
+.replay-screen {
+  grid-area: screen;
+}
+.replay-controls {
+  grid-area: controls;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.replay-seek {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.replay-seek input {
+  width: 100%;
+}
+.replay-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.replay-controls select {
+  width: auto;
+}
+.replay-side {
+  grid-area: side;
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.replay-search {
+  display: grid;
+  gap: var(--space-4);
+}
+.replay-list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.replay-list button {
+  display: flex;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+  justify-content: flex-start;
+}
+.replay-list code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.replay-at {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.remote-share-list {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  list-style: none;
+}
+.remote-share-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-menu);
+}
+@media (max-width: 800px) {
+  .replay {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "screen"
+      "controls"
+      "side";
+  }
+  .remote-watch .terminal-host,
+  .remote-replay .terminal-host {
+    height: 320px;
+  }
+}
+
+/* Access policies, requests and reviews (RA3). */
+.remote-notice {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  border-inline-start: 3px solid var(--secondary);
+}
+.remote-policy-form fieldset {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-12);
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inset);
+  min-width: 0;
+}
+.remote-policy-form select[multiple] {
+  width: 100%;
+}
+.remote-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-12);
+}
+.remote-hours {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-8);
+}
+
+/* Graphical sessions (RDP and VNC): the desktop scales down to fit. */
+.graphical {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.graphical-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.graphical-notice {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.graphical-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-8) var(--space-12);
+  align-items: end;
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inset);
+}
+.graphical-panel label {
+  display: grid;
+  gap: var(--space-4);
+}
+.graphical-panel textarea {
+  width: 100%;
+  resize: vertical;
+}
+.graphical-panel .help-text {
+  grid-column: 1 / -1;
+}
+.graphical-upload input[type="file"] {
+  max-width: 100%;
+}
+.graphical-files {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.graphical-files li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  overflow-wrap: anywhere;
+}
+.graphical-frame {
+  position: relative;
+  overflow: hidden;
+  min-height: 240px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-inset);
+}
+.graphical-desktop {
+  outline-offset: -3px;
+  touch-action: none;
+}
+.graphical-desktop:focus-visible {
+  outline: 3px solid var(--cyan);
+}
+
+/* RA5: an SFTP files session in a pane, and shared typing. */
+.remote-files {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  min-width: 0;
+}
+.remote-files-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.remote-files-path {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.remote-files-path input {
+  width: 100%;
+  font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
+}
+.remote-file-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.remote-files-table td:first-child {
+  min-width: 12rem;
+}
+.remote-typists {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.remote-typists li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.remote-forward-command {
+  display: block;
+  padding: var(--space-8);
+  border-radius: var(--radius-inset);
+  background: var(--panel-raised);
+  font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
+  overflow-wrap: anywhere;
+}
+
+/* RA5: command rules in the policy editor. */
+.remote-command-rules {
+  display: grid;
+  gap: var(--space-8);
+}
+.remote-command-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, auto) auto;
+  gap: var(--space-8);
+  align-items: end;
+}
+@media (max-width: 520px) {
+  .remote-command-rule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

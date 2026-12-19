@@ -115,6 +115,11 @@ type StartInput struct {
 	Incident string `json:"incident"`
 	// Draft runs the draft as a test run, for developers.
 	Draft bool `json:"draft"`
+	// Version is the published version the person was shown and confirmed:
+	// when set, a run of any other version is refused (409), so a Runbook
+	// published again meanwhile never runs in place of the one they agreed
+	// to. 0 runs the current published version.
+	Version int `json:"version"`
 }
 
 // StepInput acts on a step.
@@ -439,6 +444,14 @@ func (m *Module) start(w http.ResponseWriter, r *http.Request) {
 	}
 	if def == nil {
 		platform.Error(w, 409, "Publish this Runbook before running it")
+		return
+	}
+	if in.Version < 0 || (in.Version != 0 && in.Draft) {
+		platform.Error(w, 400, "version is a published version; test runs of a draft take none")
+		return
+	}
+	if in.Version != 0 && in.Version != version {
+		platform.Error(w, 409, fmt.Sprintf("This Runbook was published again (version %d) since you confirmed version %d; review it and start again", version, in.Version))
 		return
 	}
 	subject, err := m.subject(ctx, u, in.SubjectKind, in.SubjectID)

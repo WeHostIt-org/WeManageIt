@@ -26,6 +26,7 @@ var moduleRules = map[string]string{
 	"/api/agent-keys":                             "agents",
 	"/api/agents":                                 "agents",
 	"/api/alert-deliveries":                       "alerts",
+	"/api/ai":                                     "ai",
 	"/api/alerters":                               "alerts",
 	"/api/alerts":                                 "alerts",
 	"/api/approvals":                              "approvals",
@@ -57,6 +58,8 @@ var moduleRules = map[string]string{
 	"/api/checkouts":                              "checkouts",
 	"/api/ci-results":                             "delivery",
 	"/api/ci-tests":                               "delivery",
+	"/api/docs":                                   "docs",
+	"/api/work":                                   "work",
 	"/api/client-errors":                          "clienterrors",
 	"/api/cloud":                                  "cloud",
 	"/api/compliance":                             "compliance",
@@ -157,6 +160,7 @@ var moduleRules = map[string]string{
 	"/api/marketplace":                            "plugins",
 	"/api/mcp":                                    "mcp",
 	"/api/me":                                     "auth",
+	"/api/me/ai":                                  "ai",
 	"/api/me/contact-methods":                     "incidents",
 	"/api/me/datetime":                            "settings",
 	"/api/me/sections":                            "settings",
@@ -183,11 +187,17 @@ var moduleRules = map[string]string{
 	"/api/promotions":                             "delivery",
 	"/api/proxmox":                                "proxmox",
 	"/api/databases":                              "databases",
+	"/api/recovery":                               "recovery",
+	"/api/proxmox-pbs":                            "proxmox",
+	"/api/proxmox-pbs-handlers":                   "proxmox",
+	"/api/proxmox-pbs-migration":                  "proxmox",
 	"/api/proxmox-update-plans":                   "proxmox",
 	"/api/proxmox-updates":                        "proxmox",
+	"/api/iac":                                    "iac",
 	"/api/push":                                   "uptime",
 	"/api/queue":                                  "workers",
 	"/api/registries":                             "registries",
+	"/api/remote":                                 "remote",
 	"/api/remote-instances":                       "delivery",
 	"/api/resources":                              "resources",
 	"/api/resource-types":                         "connresources",
@@ -272,6 +282,40 @@ func ModuleOf(method, path string) string {
 	return ""
 }
 
+// alsoInRecovery are Proxmox routes the WeRecoverIt edition serves without
+// the Proxmox area (server.go registers them for recovery): Proxmox
+// Backup Server, and the clusters' list, inventory and vzdump backups.
+// Entries with a method match that route alone; the rest match a prefix.
+var alsoInRecovery = []string{"/api/proxmox-pbs", "/api/proxmox-pbs-handlers", "/api/proxmox-pbs-migration", "GET /api/proxmox",
+	"GET /api/proxmox/{}/inventory", "GET /api/proxmox/{}/pbs-protection", "/api/proxmox/{}/backups"}
+
+// servedBy reports whether an edition serves a catalog route.
+func servedBy(e edition.Edition, method, path string) bool {
+	if e.Has(ModuleOf(method, path)) {
+		return true
+	}
+	if !e.Has("recovery") {
+		return false
+	}
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	for i, p := range parts {
+		if strings.HasPrefix(p, "{") {
+			parts[i] = "{}"
+		}
+	}
+	norm := "/" + strings.Join(parts, "/")
+	for _, rule := range alsoInRecovery {
+		if m, p, exact := strings.Cut(rule, " "); exact {
+			if m == method && p == norm {
+				return true
+			}
+		} else if norm == rule || strings.HasPrefix(norm, rule+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // inEdition is the catalog the edition serves: the routes of its modules.
 func inEdition(e edition.Edition) []route {
 	if e.IsFull() {
@@ -279,7 +323,7 @@ func inEdition(e edition.Edition) []route {
 	}
 	out := make([]route, 0, len(catalog))
 	for _, r := range catalog {
-		if e.Has(ModuleOf(r.method, r.path)) {
+		if servedBy(e, r.method, r.path) {
 			out = append(out, r)
 		}
 	}
@@ -302,7 +346,7 @@ func OperationsFor(e edition.Edition) []Operation {
 	}
 	out := make([]Operation, 0, len(all))
 	for _, op := range all {
-		if e.Has(ModuleOf(op.Method, op.Path)) {
+		if servedBy(e, op.Method, op.Path) {
 			out = append(out, op)
 		}
 	}

@@ -1,59 +1,34 @@
 import { useEffect, useState } from "react";
 import { DatabaseBackup } from "lucide-react";
 import { api } from "../../../lib/api";
-import { pluginHash } from "../../../lib/workspaces";
+import type { PBSMigration } from "../../proxmox/pbs/model";
 
-type Legacy = {
-  plugin: string;
-  rows: number;
-  installed: boolean;
-  connections: number;
-};
-
-const PBS = "wemanageit.pbs";
-
-// LegacyNotice says where Proxmox Backup Server went: it moved out of Core
-// into its plugin, and servers saved before wait for it. Once the plugin
-// is installed it links to the plugin's page instead.
+// LegacyNotice says where Proxmox Backup Server is: built into Core again,
+// on its own page. Servers saved by the retired plugin or the earlier
+// built-in page are carried over there; while some wait, it says so.
 export function LegacyNotice() {
-  const [pbs, setPbs] = useState<Legacy | null>(null);
+  const [m, setM] = useState<PBSMigration | null>(null);
   useEffect(() => {
-    void api<Legacy[]>("/plugins/legacy")
-      .then((all) => setPbs(all.find((l) => l.plugin === PBS) ?? null))
-      .catch(() => setPbs(null));
+    void api<PBSMigration>("/proxmox-pbs-migration")
+      .then(setM)
+      .catch(() => setM(null));
   }, []);
-  if (!pbs) return null;
-  const n = pbs.rows;
-  if (pbs.installed)
-    return (
-      <aside className="bk-legacy" aria-label="Proxmox Backup Server">
-        <DatabaseBackup size={18} aria-hidden="true" />
-        <p>
-          <strong>Proxmox Backup Server has its own page now.</strong> The
-          plugin has {pbs.connections} connection
-          {pbs.connections === 1 ? "" : "s"}, including the server
-          {n === 1 ? "" : "s"} saved here before.
-        </p>
-        <a className="button" href={pluginHash(PBS)}>
-          Open Proxmox Backup Server
-        </a>
-      </aside>
-    );
+  if (!m || (m.waiting === 0 && !m.pluginInstalled)) return null;
+  const n = m.waiting;
   return (
-    <aside className="bk-legacy waiting" aria-label="Proxmox Backup Server">
+    <aside
+      className={"bk-legacy" + (n ? " waiting" : "")}
+      aria-label="Proxmox Backup Server"
+    >
       <DatabaseBackup size={18} aria-hidden="true" />
       <p>
-        <strong>
-          {n} Proxmox Backup Server{n === 1 ? " waits" : "s wait"} for the
-          plugin.
-        </strong>{" "}
-        Nothing was deleted:{" "}
-        {n === 1
-          ? "installing the plugin carries it over as a read-only connection."
-          : "installing the plugin carries them over as read-only connections."}
+        <strong>Proxmox Backup Server is built in again.</strong>{" "}
+        {n
+          ? `${n} server${n === 1 ? " waits" : "s wait"} to be carried over; nothing was deleted.`
+          : "Everything the plugin had is carried over; you can remove the plugin."}
       </p>
-      <a className="button" href="#Marketplace">
-        Install from Marketplace
+      <a className="button" href="#Proxmox Backup Server">
+        Open Proxmox Backup Server
       </a>
     </aside>
   );

@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/platform"
 )
@@ -67,7 +69,7 @@ func TestGitStackDrift(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{19}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,6 +86,7 @@ func TestGitStackDrift(t *testing.T) {
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	app.Jobs.PollInterval = 20 * time.Millisecond
+	startLeader(t, app)
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- app.Jobs.Run(workerCtx) }()
@@ -201,7 +204,10 @@ func TestDeployChecksDriftAtOnce(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	// A bound for the whole test, Core's start included, which takes
+	// minutes under -race on a busy machine; go test's -timeout is the
+	// real limit.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	root, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {
@@ -223,7 +229,7 @@ func TestDeployChecksDriftAtOnce(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{23}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,6 +240,11 @@ func TestDeployChecksDriftAtOnce(t *testing.T) {
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	app.Jobs.PollInterval = 20 * time.Millisecond
+	// Core's background work is not started: Compliance's loop queues its
+	// periodic drift check of every Git Stack (this one too) once an
+	// administrator exists, so a check would show up whatever the deploys
+	// did. The deploy's own check goes through the jobs queue's Ended hook
+	// and the dispatcher below, which need no leader.
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- app.Jobs.Run(workerCtx) }()
@@ -278,5 +289,14 @@ func TestDeployChecksDriftAtOnce(t *testing.T) {
 			t.Fatal("the deploy did not check the Stack for drift")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+	// The check was the deploy's own, for this Stack alone.
+	var resources []string
+	rows, err := db.Query(ctx, `SELECT resource FROM jobs WHERE kind='compliance.drift'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resources, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || len(resources) != 1 || resources[0] != "compliance-drift:"+compliance.StackKey(stackID)+":" {
+		t.Fatalf("drift checks queued: %v %v", resources, err)
 	}
 }

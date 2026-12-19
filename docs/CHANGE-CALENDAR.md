@@ -10,7 +10,7 @@ Every execution WeManageIt starts passes one gate, whatever started it: a person
 
 | Class | Examples |
 | --- | --- |
-| Deploys | Stack deploy, start, stop, down and Pull Images; Swarm and Git deploys; GitOps apply; container create and replace |
+| Deploys | Stack deploy, start, stop, down and Pull Images; Swarm and Git deploys; GitOps and infrastructure-as-code apply; container create and replace |
 | Updates | Package updates, Proxmox updates, image pulls and prunes, plugin installs |
 | Remediation | Vulnerability and compliance remediation |
 | Restores | Backup restores and recoveries, Proxmox and Kubernetes restores |
@@ -18,7 +18,7 @@ Every execution WeManageIt starts passes one gate, whatever started it: a person
 | Runbooks | Runbook steps marked as making a change, done by hand |
 | Other | Proxmox operations and anything new not yet classified |
 
-Scans, checks, validations, backups, restore tests and plans are not changes and are never held. An Action can be marked as not making changes (`PUT /api/changes/actions/{id}`); its runs are never held either.
+Scans, checks, validations, backups, restore tests and plans (GitOps and infrastructure-as-code plans) are not changes and are never held. An Action can be marked as not making changes (`PUT /api/changes/actions/{id}`); its runs are never held either.
 
 What a change touches is worked out from the execution: the Stacks and Servers it names, the Server each Stack runs on, and the tags of those Servers.
 
@@ -63,6 +63,10 @@ A [Script on Server hosts](ACTIONS.md#approval-and-run-without-approval) is an A
 ## Runbooks
 
 Starting a Runbook run is refused only by blocking freezes. A step done by hand that makes a change asks the gate when it is marked done; Run Action, Run Procedure and Run Flow steps are held by the gate when their execution starts, so an approval is asked for once.
+
+## Remote Access
+
+[Access policies](REMOTE-ACCESS.md#access-policies) can use the calendar in two ways. **Open During These Windows** names freeze windows during which the policy's connections may be opened, as their hours. **Close Connections During Change Freezes** keeps the connections closed while a freeze in block, approval or defer mode covers their Server (Remote Access asks the gate as the change kind `remote.session.open`, class Other), and ends open sessions at the next live check; only break-glass passes. On a Server's own connection this covers every way onto the Server (terminals from the Terminals page, the CLI, the desktop app, API keys, and container and pod terminals), and one-off container and pod commands and Kubernetes consoles, which cannot be ended when a freeze starts, are refused while a policy uses freezes or windows. Remote Access only asks: opening a session is not written to the change ledger.
 
 ## The calendar
 

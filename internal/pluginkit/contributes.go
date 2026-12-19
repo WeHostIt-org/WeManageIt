@@ -73,6 +73,9 @@ type Contributes struct {
 	// Containment restricts access to a workload while a vulnerability
 	// mitigation lasts.
 	Containment *Containment `json:"containment,omitempty"`
+	// Cutover lets recovery plans change DNS records or routes, and show a
+	// maintenance page, through the plugin (API 12, docs/RECOVERY.md#cutover).
+	Cutover *Cutover `json:"cutover,omitempty"`
 	// FlowSteps are steps Flows can run, with typed inputs and outputs
 	// (API 4, see api4.go).
 	FlowSteps []FlowStep `json:"flowSteps,omitempty"`
@@ -171,6 +174,25 @@ type Containment struct {
 	Validate string  `json:"validate"`
 	Apply    string  `json:"apply"`
 	Release  string  `json:"release"`
+}
+
+// Cutover is how a recovery plan switches traffic through the plugin, such
+// as DNS records at a DNS host or routes at a reverse proxy. Records, a
+// read handler, lists what may be switched: {zones: [{id, name, records:
+// [{id, type, name, content, ttl, outside}]}]}, where outside says public
+// DNS shows content as it is, so Core can check the change from outside.
+// Apply, a write handler, is given {key, changes: [{zone, id, type, name,
+// from, to, ttl}]} and changes exactly those records, each only while it
+// still holds from; it answers {results: [{id, ok, content, ttl, error}]}.
+// Maintenance, an optional write handler, is given {key, on, records:
+// [{zone, id, name}]} and puts a maintenance page in front of those
+// records, or takes it away. Core calls them only for records a plan
+// names; key is the same for a retry, so a plugin can answer it once.
+type Cutover struct {
+	Label       string `json:"label"`
+	Records     string `json:"records"`
+	Apply       string `json:"apply"`
+	Maintenance string `json:"maintenance,omitempty"`
 }
 
 // HostFunctions are what a plugin may ask for in "host", with how the
@@ -370,6 +392,19 @@ func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, 
 		handler("contributes.containment validate", x.Validate, "read")
 		handler("contributes.containment apply", x.Apply, "write")
 		handler("contributes.containment release", x.Release, "write")
+	}
+	if x := c.Cutover; x != nil {
+		if m.API < 12 {
+			bad("contributes.cutover needs api 12")
+		}
+		if strings.TrimSpace(x.Label) == "" || len(x.Label) > 40 {
+			bad("contributes.cutover: label is required, up to 40 characters")
+		}
+		handler("contributes.cutover records", x.Records, "read")
+		handler("contributes.cutover apply", x.Apply, "write")
+		if x.Maintenance != "" {
+			handler("contributes.cutover maintenance", x.Maintenance, "write")
+		}
 	}
 }
 

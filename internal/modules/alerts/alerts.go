@@ -198,11 +198,36 @@ const (
 	// database, databaseId, engine, rule, value, threshold and link), open
 	// until the condition clears or the instance is no longer monitored.
 	Database = "database"
+	// RecoveryRPOBreach is a service with a recovery point objective whose
+	// newest copy is older than it (warning, key recovery_rpo_breach:<service>);
+	// RecoveryUntested is one with objectives whose data has no restore
+	// evidence, or none recent enough (warning, key recovery_untested:<service>).
+	// Each resolves when Recovery judges the service again and the condition
+	// cleared; an unknown service resolves nothing.
+	RecoveryRPOBreach = "recovery_rpo_breach"
+	RecoveryUntested  = "recovery_untested"
+	// RemoteBreakGlass is a break-glass use in Remote Access (critical,
+	// already resolved: one notification per use).
+	RemoteBreakGlass = "remote_break_glass"
+	// RecoveryDrillFailed is a recovery drill that did not succeed (key
+	// recovery_drill_failed:<plan>), or one that left something on its drill
+	// target (recovery_drill_failed:target:<target>) (warning).
+	RecoveryDrillFailed = "recovery_drill_failed"
+	// AIModelServerDown and AIModelGPUMemory are a model server of AI Local
+	// Models that stopped answering, and its loaded models' GPU memory
+	// past the alert an administrator set.
+	AIModelServerDown = "ai_model_server_down"
+	AIModelGPUMemory  = "ai_model_gpu_memory"
+	// IacDrift is an IaC environment whose scheduled plan (or check on its
+	// hosts) found resources that differ from its configuration (warning,
+	// key iac-drift:<environment>), open until a run finds none or the
+	// drift is accepted. It names the project, environment and count only.
+	IacDrift = "iac_drift_detected"
 	Test     = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -328,10 +353,13 @@ type Alerter struct {
 	Block        []Ref    `json:"block"`
 	SendResolved bool     `json:"sendResolved"`
 	// UptimeDefault ticks this Alerter on new uptime monitors.
-	UptimeDefault bool       `json:"uptimeDefault"`
-	Version       int        `json:"version"`
-	LastSent      *time.Time `json:"lastSent"`
-	LastError     string     `json:"lastError"`
+	UptimeDefault bool `json:"uptimeDefault"`
+	// AIDigests lets people who are not administrators send their AI ops
+	// digests through this Alerter. Off by default.
+	AIDigests bool       `json:"aiDigests"`
+	Version   int        `json:"version"`
+	LastSent  *time.Time `json:"lastSent"`
+	LastError string     `json:"lastError"`
 }
 
 type Module struct {
@@ -483,6 +511,17 @@ INSERT INTO module_migrations VALUES('alerts',6);`); err != nil {
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, inboxContextSchema); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='alerts' AND version=10)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		// An administrator marks the Alerters people may send their AI ops
+		// digests through (docs/AI-ASSISTANT.md, Ops Digests).
+		if _, err = tx.Exec(ctx, `ALTER TABLE alerters ADD COLUMN ai_digests boolean NOT NULL DEFAULT false;
+INSERT INTO module_migrations VALUES('alerts',10);`); err != nil {
 			return nil, err
 		}
 	}
@@ -925,7 +964,7 @@ func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
-const alerterColumns = `a.id,a.name,a.kind,a.enabled,a.destination,a.types,a.min_level,a.allow,a.block,a.send_resolved,a.uptime_default,a.version,
+const alerterColumns = `a.id,a.name,a.kind,a.enabled,a.destination,a.types,a.min_level,a.allow,a.block,a.send_resolved,a.uptime_default,a.ai_digests,a.version,
  (SELECT max(sent_at) FROM alert_deliveries d WHERE d.alerter_id=a.id),
  COALESCE((SELECT last_error FROM alert_deliveries d WHERE d.alerter_id=a.id AND d.last_error<>'' ORDER BY d.id DESC LIMIT 1),'')`
 
@@ -943,7 +982,7 @@ func (m *Module) alerters(ctx context.Context, q rowQuerier, includeDisabled boo
 		var a Alerter
 		var sealed string
 		var allow, block []byte
-		err := row.Scan(&a.ID, &a.Name, &a.Kind, &a.Enabled, &sealed, &a.Types, &a.MinLevel, &allow, &block, &a.SendResolved, &a.UptimeDefault, &a.Version, &a.LastSent, &a.LastError)
+		err := row.Scan(&a.ID, &a.Name, &a.Kind, &a.Enabled, &sealed, &a.Types, &a.MinLevel, &allow, &block, &a.SendResolved, &a.UptimeDefault, &a.AIDigests, &a.Version, &a.LastSent, &a.LastError)
 		if err != nil {
 			return a, err
 		}
@@ -1257,12 +1296,12 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if id == "" {
 		id = platform.ID()
-		_, err = m.DB.Exec(r.Context(), `INSERT INTO alerters(id,name,kind,enabled,destination,types,min_level,allow,block,send_resolved,uptime_default) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.UptimeDefault)
+		_, err = m.DB.Exec(r.Context(), `INSERT INTO alerters(id,name,kind,enabled,destination,types,min_level,allow,block,send_resolved,uptime_default,ai_digests) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.UptimeDefault, in.AIDigests)
 	} else {
 		var tag pgconn.CommandTag
-		tag, err = m.DB.Exec(r.Context(), `UPDATE alerters SET name=$2,kind=$3,enabled=$4,destination=$5,types=$6,min_level=$7,allow=$8,block=$9,send_resolved=$10,uptime_default=$12,version=version+1 WHERE id=$1 AND version=$11`,
-			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version, in.UptimeDefault)
+		tag, err = m.DB.Exec(r.Context(), `UPDATE alerters SET name=$2,kind=$3,enabled=$4,destination=$5,types=$6,min_level=$7,allow=$8,block=$9,send_resolved=$10,uptime_default=$12,ai_digests=$13,version=version+1 WHERE id=$1 AND version=$11`,
+			id, in.Name, in.Kind, in.Enabled, m.Vault.SealFor(DestinationPurpose, id, string(dest)), in.Types, in.MinLevel, allow, block, in.SendResolved, in.Version, in.UptimeDefault, in.AIDigests)
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "This Alerter changed; reload it and try again")
 			return

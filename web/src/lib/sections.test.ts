@@ -52,7 +52,7 @@ test("the sections Core maps notifications to exist", () => {
     "observe/query-library",
     "automation",
     "automation/change-calendar",
-    "automation/ai-usage",
+    "ai/ai-usage",
     "automation/executions",
     "automation/procedures",
     "automation/runbooks",
@@ -118,4 +118,32 @@ test("Databases is a page of its own that hides like any other", () => {
   };
   assert.equal(visible(locked, "infrastructure/databases"), false);
   assert.equal(adminHidden(locked, "infrastructure/databases"), true);
+});
+
+test("Recovery pages hide like any other", () => {
+  assert.equal(pageSection("Recovery"), "backup-recovery/recovery");
+  assert.equal(
+    pageSection("Recovery objectives"),
+    "backup-recovery/recovery-objectives",
+  );
+  const pages = sectionCatalogue().flatMap((e) => e.pages.map((p) => p.key));
+  assert.ok(pages.includes("backup-recovery/recovery"));
+  assert.ok(pages.includes("backup-recovery/recovery-objectives"));
+  assert.equal(pageSection("Recovery plans"), "backup-recovery/recovery-plans");
+  assert.ok(pages.includes("backup-recovery/recovery-plans"));
+  assert.equal(pageSection("Recovery runs"), "backup-recovery/recovery-runs");
+  assert.ok(pages.includes("backup-recovery/recovery-runs"));
+  assert.equal(
+    pageSection("Recovery drills"),
+    "backup-recovery/recovery-drills",
+  );
+  assert.ok(pages.includes("backup-recovery/recovery-drills"));
+  const base = { sidebarCollapsed: false, locks: {} };
+  assert.equal(
+    visible(
+      { ...base, hidden: ["backup-recovery/recovery-objectives"] },
+      "backup-recovery/recovery-objectives",
+    ),
+    false,
+  );
 });

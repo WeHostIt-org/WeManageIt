@@ -17,6 +17,7 @@ import { RunTimeline, type RunMark } from "./layout/RunTimeline";
 import { CapacityMeter, type RepositoryUse } from "./layout/CapacityMeter";
 import { HealthSummary, backupHealth } from "./layout/HealthSummary";
 import { HelpTip } from "../../components/HelpTip";
+import { AIHelpButton, AIHelperButton } from "../ai/assistant/AIHelp";
 
 type Dashboard = {
   policies: number;
@@ -355,6 +356,20 @@ export default function Overview({
                     {a.lastRun && <Ago at={a.lastRun} prefix="last run " />}
                   </small>
                 </div>
+                {a.reason.startsWith("Last run failed") && (
+                  <AIHelpButton
+                    kind="error"
+                    node="backup-recovery/backups"
+                    title={a.policyName}
+                    item={{
+                      kind: "backup-policy",
+                      id: a.policyId,
+                      name: a.policyName,
+                    }}
+                    error={a.reason}
+                    details={{ Policy: a.policyName, Server: a.server }}
+                  />
+                )}
                 <button type="button" onClick={onPolicies}>
                   Open Policies
                 </button>
@@ -583,7 +598,22 @@ export default function Overview({
           </ul>
         </Panel>
       </div>
-      <Panel title="Restore Tests" flush>
+      <Panel
+        title="Restore Tests"
+        flush
+        action={
+          <div className="ai-helpers">
+            <AIHelperButton
+              helper="backup_digest"
+              node="backup-recovery/backups"
+            />
+            <AIHelperButton
+              helper="restore_reminders"
+              node="backup-recovery/recovery"
+            />
+          </div>
+        }
+      >
         {errors.tests ? (
           retry("restore tests", "tests")
         ) : tests.length === 0 ? (

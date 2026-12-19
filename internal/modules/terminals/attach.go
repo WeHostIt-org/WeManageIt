@@ -45,16 +45,46 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Request the "+Protocol+" WebSocket subprotocol")
 		return
 	}
-	s := m.find(r.PathValue("id"))
+	s := m.findFor(r, r.PathValue("id"))
 	if s == nil {
 		platform.Error(w, 404, "Terminal not found")
 		return
 	}
+	// A desktop's drawing cannot be replayed to a second browser: a
+	// graphical session opens in one tab, once. The tab claims it here,
+	// under the lock and before anything else, so two at once cannot both
+	// pass; from here on, however this attachment ends, so does the desktop.
 	s.mu.Lock()
-	state, attached := s.info.State, s.info.Attached
+	state, attached, graphical, opened, service := s.info.State, s.info.Attached, s.info.Graphical != "", s.opened, s.info.Service
+	claimed := graphical && state != "starting" && attached == 0 && !opened
+	if claimed {
+		s.opened = true
+	}
 	s.mu.Unlock()
+	if service != "" {
+		platform.Error(w, 409, "This session has no terminal: open it from Remote Connections")
+		return
+	}
 	if state == "starting" {
 		platform.Error(w, 409, "The terminal is still starting")
+		return
+	}
+	if graphical && !claimed {
+		platform.Error(w, 409, "This desktop is open in another tab, or was closed; open the connection again")
+		return
+	}
+	if claimed {
+		// Closing the tab, or being refused, ends the desktop session.
+		defer m.end(s.info.ID, "The browser tab closed")
+	}
+	// Reattaching is opening again: the access policies (Remote Access)
+	// decide as they would for a new terminal.
+	s.mu.Lock()
+	connID, envID := s.info.ConnectionID, s.info.EnvironmentID
+	s.mu.Unlock()
+	policy := m.policyCheck(person(r), connID, envID)
+	if err := policy(r.Context()); err != nil {
+		refuse(w, err)
 		return
 	}
 	m.mu.Lock()
@@ -93,13 +123,14 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 		server = env
 	}
 	forget := m.live().Add(platform.LiveSocket{Kind: "terminal-attach", UserID: platform.CurrentUser(r).ID, Grant: platform.LiveGrant(r), Agent: server,
-		Check: m.stillAllowed(env, target, via),
+		Check: both(m.stillAllowed(env, target, via), m.policyLive(person(r), connID, envID)),
 		Close: func(reason string) {
 			conn.Close(websocket.StatusPolicyViolation, platform.CloseReason(reason))
 			cancel()
 		}})
 	defer forget()
 	snapshot, ch := m.subscribe(s, true, 512)
+
 	if len(snapshot) > 0 && conn.Write(ctx, websocket.MessageBinary, snapshot) != nil {
 		if ch != nil {
 			m.unsubscribe(s, ch)
@@ -111,6 +142,7 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer m.unsubscribe(s, ch)
+	me := platform.CurrentUser(r)
 	go func() {
 		defer cancel()
 		for {
@@ -126,12 +158,33 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if kind == websocket.MessageBinary {
-				_, _ = backend.Write(data)
+				if graphical {
+					// Typed input of a desktop (key events) is never recorded.
+					if _, err := backend.Write(data); err != nil {
+						return
+					}
+					continue
+				}
+				// In a session Remote Access launched or records, only its
+				// owner and the people they let type may type; everyone
+				// else sees it read only.
+				// The right is checked inside typed, under the session's lock.
+				_ = m.typed(s, me.ID, me.Username, data, false)
 				continue
 			}
 			var c terminal.Control
 			if json.Unmarshal(data, &c) == nil && c.Type == "resize" {
-				_ = backend.Resize(terminal.Size(c.Cols, c.Rows))
+				// Only the owner's window sizes a session others watch or
+				// type in.
+				s.mu.Lock()
+				may := s.mayResize(me.ID)
+				s.mu.Unlock()
+				if !may {
+					continue
+				}
+				cols, rows := terminal.Size(c.Cols, c.Rows)
+				s.resize(cols, rows)
+				_ = backend.Resize(cols, rows)
 			}
 		}
 	}()
@@ -154,6 +207,118 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 					m.sendExit(ctx, conn, s)
 				} else {
 					conn.Close(websocket.StatusTryAgainLater, "Terminal output fell behind; reconnect to continue")
+				}
+				return
+			}
+			if conn.Write(ctx, websocket.MessageBinary, chunk) != nil {
+				return
+			}
+		}
+	}
+}
+
+// Watch streams a session to someone Remote Access lets watch it, read
+// only: nothing they send reaches the terminal. What they see comes from
+// feed, Remote Access's masked copy of the output, not from the terminal
+// itself, and watchers have their own limits there: they never count as
+// attached nor take a terminal's connection slots. Remote Access checks the
+// right before calling it, and check again while it lasts; started audits
+// the watch before the socket opens.
+func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check func(context.Context) error, started func() error, feed func() (WatchFeed, error)) {
+	if err := platform.WebSocketOrigin(r, m.Secure); err != nil {
+		status := 403
+		if errors.Is(err, platform.ErrWebSocketQuery) {
+			status = 400
+		}
+		platform.Error(w, status, err.Error())
+		return
+	}
+	if !strings.Contains(r.Header.Get("Sec-WebSocket-Protocol"), Protocol) {
+		platform.Error(w, 400, "Request the "+Protocol+" WebSocket subprotocol")
+		return
+	}
+	s := m.find(id)
+	if s == nil {
+		platform.Error(w, 409, "The session has ended")
+		return
+	}
+	s.mu.Lock()
+	graphical := s.info.Graphical != ""
+	s.mu.Unlock()
+	if graphical {
+		platform.Error(w, 409, "Watching graphical sessions is not available yet; end the session or replay its recording")
+		return
+	}
+	f, err := feed()
+	if err != nil {
+		var re *RemoteError
+		if errors.As(err, &re) {
+			platform.Error(w, re.Status, re.Message)
+		} else {
+			platform.Error(w, 409, err.Error())
+		}
+		return
+	}
+	defer f.Stop()
+	if err := started(); err != nil {
+		platform.Error(w, 500, "Could not record the watch in the audit trail")
+		return
+	}
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{Protocol}})
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	if conn.Subprotocol() != Protocol {
+		conn.Close(websocket.StatusPolicyViolation, Protocol+" required")
+		return
+	}
+	conn.SetReadLimit(4 << 10)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	forget := m.live().Add(platform.LiveSocket{Kind: "terminal-watch", UserID: platform.CurrentUser(r).ID, Grant: platform.LiveGrant(r),
+		Check: check,
+		Close: func(reason string) {
+			conn.Close(websocket.StatusPolicyViolation, platform.CloseReason(reason))
+			cancel()
+		}})
+	defer forget()
+	if len(f.Backlog) > 0 && conn.Write(ctx, websocket.MessageBinary, f.Backlog) != nil {
+		return
+	}
+	me := platform.CurrentUser(r)
+	go func() {
+		// Input reaches the terminal only from a person its owner lets type
+		// (shared typing), checked on every message; anything else a
+		// watcher sends is dropped.
+		defer cancel()
+		for {
+			kind, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			if kind != websocket.MessageBinary {
+				continue
+			}
+			// typed checks the right under the session's lock.
+			_ = m.typed(s, me.ID, me.Username, data, true)
+		}
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case chunk, ok := <-f.Output:
+			if !ok {
+				// The feed closes as the session ends, a moment before the
+				// terminal records its exit.
+				for i := 0; i < 20 && !ended(s); i++ {
+					time.Sleep(100 * time.Millisecond)
+				}
+				if ended(s) {
+					m.sendExit(ctx, conn, s)
+				} else {
+					conn.Close(websocket.StatusTryAgainLater, "Watching fell behind; reconnect to continue")
 				}
 				return
 			}
@@ -204,10 +369,35 @@ func (m *Module) execute(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Send one command line of up to 4096 bytes (combine commands with ; or &&) and a timeout of 1–600 seconds")
 		return
 	}
-	s := m.find(r.PathValue("id"))
+	s := m.findFor(r, r.PathValue("id"))
 	if s == nil {
 		platform.Error(w, 404, "Terminal not found")
 		return
+	}
+	me := platform.CurrentUser(r)
+	s.mu.Lock()
+	may, rules, rec, graphical, running := s.typingAllowed(me.ID, false), s.commands, s.rec, s.info.Graphical != "", s.info.State == "running"
+	s.mu.Unlock()
+	// An ended session refuses everyone alike; typingAllowed is false then
+	// too, which is not a matter of who asks.
+	if !running {
+		platform.Error(w, 409, "The terminal has ended")
+		return
+	}
+	if !may || graphical {
+		platform.Error(w, 403, "Only the person who opened this session may run commands in it")
+		return
+	}
+	if action, pattern := CheckCommand(rules, in.Command); action != "" {
+		if c, ok := rec.(interface {
+			Command(userID, name, line, action, pattern string)
+		}); ok {
+			c.Command(me.ID, me.Username, in.Command, action, pattern)
+		}
+		if action == CommandDeny {
+			platform.Error(w, 403, "The command policy refused this command")
+			return
+		}
 	}
 	if !s.exec.TryLock() {
 		platform.Error(w, 409, "Another command is running in this terminal")
@@ -228,6 +418,7 @@ func (m *Module) execute(w http.ResponseWriter, r *http.Request) {
 	backend := s.backend
 	s.info.LastActivity = time.Now()
 	s.mu.Unlock()
+	s.input([]byte(line))
 	if _, err := backend.Write([]byte(line)); err != nil {
 		platform.Error(w, 502, "Could not write to the terminal")
 		return

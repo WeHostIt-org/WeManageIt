@@ -79,6 +79,9 @@ func TestAIAgent(t *testing.T) {
 	ws := idOf(call(root, "POST", "/api/workspaces", map[string]any{"name": "AI"}, 200))
 	cred := idOf(call(root, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": "Claude", "type": "ai_anthropic",
 		"value": map[string]any{"apiKey": key, "baseUrl": model.URL, "allowedHosts": strings.TrimPrefix(model.URL, "http://")}}, 200))
+	// Flows' cloud calls follow the AI policy (docs/AI.md); the one action that keeps
+	// workspaces' AI Credentials working as before.
+	call(root, "POST", "/api/ai/policy/flows", map[string]any{"mode": "credentials"}, 200)
 
 	agent := func(stream bool) map[string]any {
 		return map[string]any{"id": "agent", "name": "Agent", "type": "ai.agent", "credentials": map[string]string{"credential": cred},

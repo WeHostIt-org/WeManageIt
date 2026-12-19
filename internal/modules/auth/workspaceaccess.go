@@ -122,7 +122,7 @@ var developerTools = map[string]bool{
 // of the template's workspace themselves.
 var memberTools = map[string]bool{
 	"GET /api/flows/node-types": true, "GET /api/flows/expressions/helpers": true, "GET /api/flows/languages": true,
-	"GET /api/flows/ai/usage": true, "PUT /api/flows/ai/limits": true, "GET /api/flows/ai/prices": true, "PUT /api/flows/ai/prices": true,
+	"GET /api/flows/ai/usage": true, "GET /api/flows/ai/evaluations": true, "PUT /api/flows/ai/limits": true, "GET /api/flows/ai/prices": true, "PUT /api/flows/ai/prices": true,
 	"GET /api/flows/ai/vector-stores": true, "POST /api/flows/ai/vector-stores/archive": true,
 	"GET /api/flow-templates": true, "GET /api/flow-templates/{id}": true,
 }

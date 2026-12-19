@@ -209,6 +209,36 @@
           "pages": ["Terminals"]
         },
         {
+          "file": "IAC.md",
+          "label": "Infrastructure as code",
+          "pages": [
+            "IaC overview",
+            "IaC projects",
+            "IaC runs",
+            "IaC drift",
+            "IaC resources",
+            "IaC policies",
+            "IaC runners"
+          ]
+        },
+        {
+          "file": "WORK.md",
+          "label": "Work",
+          "pages": ["Your work", "Work projects", "Issues", "Work settings"]
+        },
+        {
+          "file": "REMOTE-ACCESS.md",
+          "label": "Remote Access",
+          "pages": [
+            "Remote connections",
+            "Remote sessions",
+            "Session recordings",
+            "Access requests",
+            "Access policies",
+            "Access reviews"
+          ]
+        },
+        {
           "file": "HOSTS.md",
           "label": "Hosts",
           "pages": ["Hosts"]
@@ -316,6 +346,11 @@
           "pages": ["Runbooks"]
         },
         {
+          "file": "MIGRATING-FROM-WIKIJS.md",
+          "label": "Migrating from Wiki.js",
+          "pages": ["Spaces"]
+        },
+        {
           "file": "SCHEDULES.md",
           "label": "Schedules",
           "pages": ["Schedules"]
@@ -362,12 +397,12 @@
         },
         {
           "file": "FLOWS-AI.md",
-          "label": "AI in Flows",
-          "pages": ["AI usage"]
+          "label": "AI in Flows"
         },
         {
           "file": "FLOW-EVALUATIONS.md",
-          "label": "Flow evaluations"
+          "label": "Flow evaluations",
+          "pages": ["AI evaluations"]
         },
         {
           "file": "FLOW-INSIGHTS.md",
@@ -447,6 +482,17 @@
         {
           "file": "DISASTER-RECOVERY.md",
           "label": "Disaster recovery"
+        },
+        {
+          "file": "RECOVERY.md",
+          "label": "Recovery orchestration",
+          "pages": [
+            "Recovery",
+            "Recovery objectives",
+            "Recovery plans",
+            "Recovery runs",
+            "Recovery drills"
+          ]
         },
         {
           "file": "PBS.md",
@@ -724,6 +770,47 @@
       ]
     },
     {
+      "title": "Docs",
+      "entries": [
+        {
+          "file": "DOCS-WORKSPACE.md",
+          "label": "Docs workspace",
+          "pages": ["Spaces", "Docs search", "Docs trash", "Docs settings"]
+        }
+      ]
+    },
+    {
+      "title": "Artificial intelligence",
+      "entries": [
+        {
+          "file": "AI.md",
+          "label": "Artificial Intelligence",
+          "pages": [
+            "AI overview",
+            "My AI",
+            "AI providers",
+            "AI policy",
+            "AI permissions",
+            "AI usage"
+          ]
+        },
+        {
+          "file": "AI-ASSISTANT.md",
+          "label": "AI assistant",
+          "pages": ["AI assistant"]
+        },
+        {
+          "file": "AI-LOCAL-MODELS.md",
+          "label": "AI local models",
+          "pages": ["AI local models"]
+        },
+        {
+          "file": "AI-EVALUATIONS.md",
+          "label": "Assistant and helper evaluations"
+        }
+      ]
+    },
+    {
       "title": "API & tools",
       "entries": [
         {
@@ -753,7 +840,8 @@
         },
         {
           "file": "MCP.md",
-          "label": "MCP for AI tools"
+          "label": "MCP for AI tools",
+          "pages": ["Connect a client", "AI tools and access"]
         }
       ]
     }

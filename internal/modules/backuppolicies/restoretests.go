@@ -49,6 +49,9 @@ type RestoreTestRun struct {
 	EnvironmentID string   `json:"environmentId"`
 	Paths         []string `json:"paths,omitempty"`
 	Trigger       string   `json:"trigger"`
+	// Plain runs the test without the policy's variables and check hooks:
+	// a recovery drill on a target an administrator did not allow them on.
+	Plain bool `json:"plain,omitempty"`
 }
 
 // RestoreTest is a recorded restore test: passed only when the data came
@@ -175,7 +178,7 @@ func (m *Module) restoreTest(ctx context.Context, raw json.RawMessage, out io.Wr
 	// The policy's recovery checks run on the restored data, with its
 	// variables.
 	spec := agentprotocol.Backup{Name: "restore-test", Destinations: []agentprotocol.BackupDestination{dest}, Restore: &agentprotocol.BackupRestore{Snapshot: snapshot, Paths: in.Paths}}
-	if policyID != nil {
+	if policyID != nil && !in.Plain {
 		if p, env, err := m.Get(ctx, *policyID); err == nil {
 			spec.Name, spec.Env = p.Name, env
 			for _, h := range p.Hooks {
@@ -188,13 +191,7 @@ func (m *Module) restoreTest(ctx context.Context, raw json.RawMessage, out io.Wr
 	catcher := &resultCatcher{w: out}
 	agentErr := m.agent(ctx, in.EnvironmentID, "restore-test", spec, catcher)
 	catcher.Flush()
-	var res agentprotocol.BackupRestoreTestResult
-	if catcher.raw == nil || json.Unmarshal(catcher.raw, &res) != nil {
-		res = agentprotocol.BackupRestoreTestResult{Status: "failed", Error: "The server's agent cannot test restores; upgrade it"}
-		if agentErr != nil {
-			res.Error = agentErr.Error()
-		}
-	}
+	res, lost := restoreTestOutcome(catcher.raw, agentErr, ctx.Err())
 	if res.Problems == nil {
 		res.Problems = []string{}
 	}
@@ -215,10 +212,34 @@ func (m *Module) restoreTest(ctx context.Context, raw json.RawMessage, out io.Wr
 	if e := res.Evidence; e != nil {
 		fmt.Fprintf(out, "Recovered in %.1fs: restore %.1fs, reading back %.1fs, checks %.1fs. Manifest %s.\n", e.TotalSeconds, e.RestoreSeconds, e.ReadSeconds, e.CheckSeconds, e.ManifestDigest[:16])
 	}
+	if lost {
+		// Wrapped, so the execution ends interrupted rather than failed.
+		return fmt.Errorf("The restore test was interrupted: %w", agentErr)
+	}
 	if res.Status != "passed" {
 		return errors.New("The restore test failed: " + res.Error)
 	}
 	return nil
+}
+
+// restoreTestOutcome reads what the agent answered. Lost without a result
+// (the Server dropped or its agent stopped reporting, while the execution
+// itself still ran), the test is interrupted, not failed: whether it ran,
+// and whether its temporary directory was removed, is unknown. The agent
+// sweeps such directories when it starts again (restoreTestPrefix).
+func restoreTestOutcome(raw []byte, agentErr, ctxErr error) (res agentprotocol.BackupRestoreTestResult, lost bool) {
+	if raw != nil && json.Unmarshal(raw, &res) == nil {
+		return res, false
+	}
+	res = agentprotocol.BackupRestoreTestResult{Status: "failed", Error: "The server's agent cannot test restores; upgrade it"}
+	if agentErr != nil {
+		res.Error = agentErr.Error()
+	}
+	if ctxErr == nil && (errors.Is(agentErr, agentprotocol.ErrOutcomeUnknown) || errors.Is(agentErr, context.Canceled)) {
+		res.Status = "interrupted"
+		return res, true
+	}
+	return res, false
 }
 
 // listRestoreTests lists restore tests, newest first, of a snapshot or

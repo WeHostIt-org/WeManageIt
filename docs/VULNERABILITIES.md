@@ -387,7 +387,7 @@ Plans from before this version have no summary or digest, and run as they did.
 | Update the image | A checked [candidate](#fixes-for-findings) clears findings: the one that clears the most at the lowest risk (among app releases, the newest), on every server it was checked on. The step lists only what the candidate verifiably clears; the rest gets its own step. It lists each change it makes on each server: recreate a container, change a saved stack, open a merge request, update an app or a plugin, or what a person has to do. One app release fixing several images is one step |
 | Deploy the fixed image | A newer, scanned image of the same repository no longer has these findings |
 | Run the build again | A saved image build produces the repository |
-| Rebuild the image | Otherwise, with the packages and fixed versions to pick up |
+| Rebuild the image | Otherwise, with the packages and fixed versions to pick up. When the image runs in a Git Stack, the step says so: its redeploy writes the tracked files of the Git commit over the checkout on the Server, and changes made there to those files are lost |
 | Waiting on upstream | A pulled image (one with registry digests, not a saved build) whose findings were checked for a fix and no newer image has it yet: [candidate](#fixes-for-findings) checks found none (*no candidate*, *update insufficient*), or a run's step pulled it again and changed nothing. Pulling the tag again would change nothing, so it is not a step to run. They get a recheck date, *Recheck after* days later. Findings never checked stay *Rebuild the image* |
 | Mitigated | Findings with an approved mitigation, with the control and residual risk; a compensating control, not a fix |
 | No fix available | No fixed version exists: the documented condition (affected, will not fix, fix deferred, end of life), to mitigate or accept |
@@ -409,6 +409,8 @@ Old plans are **archived** rather than deleted. The **Plans** tab filters plans 
 Scheduled runs respect [freeze windows](CHANGE-CALENDAR.md): a freeze that holds remediation moves the run to the next allowed window after it ends, or cancels it when the freeze skips automatic changes.
 
 An administrator runs a reviewed plan from the plan's **Runs** panel (`POST …/plans/{id}/runs`). A plan that is still a draft, waiting for approval, rejected or out of date does not run.
+
+**Plans made by an older version:** a plan keeps the steps it was made with. When a newer version plans the same findings differently, as when older versions planned versioned kernel packages (such as `linux-headers-<version>-cloud-amd64`, `linux-headers-<version>-common` and `linux-kbuild-<version>`) as *Upgrade packages*, which cannot install their fix, the run is refused with "Make the plan again", naming the steps; a dry run marks those steps out of date, and a scheduled run marks them out of date without running them. Make the plan again to get a kernel upgrade step for them.
 
 **Where it runs:** each step records, when the plan is made, the servers (in the plan's scope) and containers that run its images, and the review or approval shows them. A run changes only those that still run them. If the images start running anywhere else in the plan's scope (another server, or another container), the step is stale and the plan has to be made again. See [security/08-remediation-scope.md](security/08-remediation-scope.md).
 
@@ -471,7 +473,7 @@ A run is **Failed** only when a step failed or rolled back. The run header shows
 - a run someone cancelled stays cancelled, and one whose maintenance window has closed, that a change freeze now holds, whose plan's steps changed, or that was last active more than 3 hours before Core came back, ends **Failed** with the steps not run marked so;
 - a step that could not be recorded as running (the database did not take it) is not started, so a restart never runs a step twice.
 
-The run resumes as the person who started it (who has to still be an active administrator), and the audit log has a `vulnerability.remediation.resume` entry by `system`. Upgrading Core from the console is refused while a remediation run is changing servers: wait until it finishes, or cancel it, then upgrade.
+The run resumes as the person who started it (who has to still be an active administrator), and the audit log has a `vulnerability.remediation.resume` entry by `system`. A run Core does not go on with ends Failed with a `vulnerability.remediation.abandon` entry by `system`, outcome `refused`, giving the reason. Upgrading Core from the console is refused while a remediation run is changing servers: wait until it finishes, or cancel it, then upgrade.
 
 A run's execution fails only when steps failed (or it was cancelled); a Needs You, Waiting on Upstream, No Change or Partial run without failed steps is a successful execution. Its output ends with one line, such as "Remediation Partial: 3 of 5 findings verified. 3 steps succeeded, 0 failed, were rolled back or stopped, and 2 changed nothing (no fix to install, left to do by hand, excluded or not in use).", a line saying how many steps could not be verified, if any, and a "Needs you" line when steps wait on a person.
 

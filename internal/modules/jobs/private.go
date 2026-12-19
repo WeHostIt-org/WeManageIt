@@ -2,6 +2,8 @@ package jobs
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"sync"
 
@@ -34,6 +36,31 @@ func AdminOnlyKinds() []string {
 func InstanceAdmin(ctx context.Context) bool {
 	_, delegated := platform.DelegationFrom(ctx)
 	return platform.ContextUser(ctx).Role == "admin" && !delegated
+}
+
+// cancelGuards decide, per kind, whether an execution may still be
+// cancelled (an infrastructure apply that has started may not).
+var cancelGuards sync.Map
+
+// ErrNotCancellable is an execution its kind will not let be cancelled now.
+var ErrNotCancellable = errors.New("This execution cannot be stopped now")
+
+// GuardCancel lets a kind refuse cancelling one of its executions: guard
+// returns an error saying why. It is asked through every route that
+// cancels, the Executions API included.
+func (m *Module) GuardCancel(kind string, guard func(ctx context.Context, j Job) error) {
+	cancelGuards.Store(kind, guard)
+}
+
+func cancelGuard(ctx context.Context, j Job) error {
+	g, ok := cancelGuards.Load(j.Kind)
+	if !ok {
+		return nil
+	}
+	if err := g.(func(context.Context, Job) error)(ctx, j); err != nil {
+		return fmt.Errorf("%w: %s", ErrNotCancellable, err.Error())
+	}
+	return nil
 }
 
 // IsAdminOnly reports whether AdminOnly restricts a kind.

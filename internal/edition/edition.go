@@ -51,17 +51,17 @@ type Edition struct {
 // Modules are every module ID (the packages under internal/modules that
 // Core wires as modules).
 var Modules = []string{
-	"aci", "actions", "addons", "agents", "alerts", "api", "approvals", "apps", "audit", "auth", "automation",
+	"aci", "actions", "addons", "agents", "ai", "alerts", "api", "approvals", "apps", "audit", "auth", "automation",
 	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "checkouts", "clienterrors", "cloud",
-	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery",
+	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery", "docs",
 	"encryption", "environments", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
-	"hosts",
+	"hosts", "iac",
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "notify", "observability", "opentelemetry", "pipelines", "plugins", "procedures",
-	"proxmox", "registries", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
+	"proxmox", "recovery", "registries", "remote", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
 	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
 	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webhooks", "websites", "webviews",
-	"workers", "workspaces",
+	"work", "workers", "workspaces",
 }
 
 // Platform are the modules every edition serves: sign-in, users and
@@ -97,7 +97,7 @@ var standalone = map[string]struct {
 	Vulnerabilities: {"WeSecureIt", "wesecureit", []string{"vulnerabilities", "software", "environments", "containers", "registries", "approvals", "agents", "crowdsec", "firewall", "secanalytics"}},
 	// Backup policies, repositories and restores of Servers' data, run by
 	// their agents through Procedures and Schedules.
-	Backup: {"WeRecoverIt", "werecoverit", []string{"backuppolicies", "agents", "environments"}},
+	Backup: {"WeRecoverIt", "werecoverit", []string{"backuppolicies", "agents", "environments", "recovery"}},
 }
 
 // IDs are the edition IDs, full first.

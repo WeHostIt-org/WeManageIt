@@ -90,3 +90,7 @@ const schemaV5 = `CREATE TABLE compliance_stack_checks(stack_id text PRIMARY KEY
  deployed text NOT NULL DEFAULT '',pinned text NOT NULL DEFAULT '',compared text NOT NULL DEFAULT '',disk_commit text NOT NULL DEFAULT '',disk_source text NOT NULL DEFAULT '',
  directory text NOT NULL DEFAULT '',behind integer NOT NULL DEFAULT 0,behind_unknown boolean NOT NULL DEFAULT false,files_checked integer NOT NULL DEFAULT 0,
  note text NOT NULL DEFAULT '',error text NOT NULL DEFAULT '');`
+
+// schemaV6 marks evidence another module recorded (its source), so that
+// module finds its own evidence by the mark and never by the text.
+const schemaV6 = `ALTER TABLE compliance_manual ADD COLUMN source text NOT NULL DEFAULT '';`

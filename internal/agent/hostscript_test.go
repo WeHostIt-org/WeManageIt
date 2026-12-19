@@ -280,7 +280,10 @@ func TestHostScriptTruncation(t *testing.T) {
 func TestHostScriptTimeout(t *testing.T) {
 	c := hostScriptClient(t)
 	started := time.Now()
-	events, err := runHostScript(t, c, agentprotocol.HostScript{Script: "echo start\nsleep 30\necho never\n", TimeoutSeconds: 1})
+	// The timeout counts from when the interpreter is started, so "start"
+	// is printed only if the shell gets that far in time: on a loaded
+	// machine starting it can take over a second, hence 3.
+	events, err := runHostScript(t, c, agentprotocol.HostScript{Script: "echo start\nsleep 30\necho never\n", TimeoutSeconds: 3})
 	if err != nil {
 		t.Fatal(err)
 	}

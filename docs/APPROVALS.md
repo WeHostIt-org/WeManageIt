@@ -46,6 +46,12 @@ Python has `approval(name, title=…, description=…, form=…, timeout_seconds
 
 A [Runbook](RUNBOOKS.md#steps)'s Approval step waits here. It can be limited to workspace groups and to Administrators or Operators, and whoever asked for it never answers it. Approving lets the run go on; rejecting fails the step, which can be retried.
 
+## AI clients
+
+An [AI client](MCP.md#propose-and-act-tools)'s propose and act tools wait here as one Approval each (kind `ai`), naming the client (a self-registered client's name reads "name chosen by the client"), the person it acts for, its tier and every argument it runs with, in full, in a scrollable box, with invisible and bidirectional characters shown as `[U+202E]` and the like. A request too large to show in full (over 32,000 bytes) is never opened. It needs a recent sign-in. Only that person and administrators see it (in lists, counts and by its address) and may answer it; other members of its workspace do not, and an AI key or OAuth token never can. It raises no Approval Approved or Rejected event. It waits 24 hours. Approving runs it as the person, after checking that what the approver was shown is exactly what was recorded (by digest), that a run is still of the same Action or Flow version in the same workspace, and again that the kill switch is off, the AI permission rules and the client's tier and scopes still allow it, the person still holds the rights to connect AI clients and the key or approval is still live.
+
+The built-in [AI assistant](AI-ASSISTANT.md) asks the same way, as the client "WeManageIt assistant". The assistant cannot answer an Approval. A reply that is stopped or fails, and a conversation that is cleared, cancel the Approvals it opened that still wait; approving one whose conversation was cleared fails without running.
+
 ## Scripts on Server hosts
 
 Each run of a [Script on Server hosts](ACTIONS.md#approval-and-run-without-approval) waits here as one Approval (kind `hostscript`) naming the script, its version or draft, its SHA-256 (and the SHA-256 of what each host runs, when inputs add a `set --` line), its inputs by name and value (values cut at 200 characters, about 3,000 characters in all), the user it runs as and every Server it will run on. It needs sign-in and a recent sign-in to approve. The script's **Approvers** groups answer it, or else the workspace's administrators; whoever started the run never answers it unless the script allows it. It waits 24 hours, then the run fails. Approving starts the run as whoever started it, after checking that the deployed version, the inputs stored with the run (all of them, by hash, whatever the description shows), the Servers able to run it and their permissions are what was approved; if any changed, the run fails without running anywhere. Rejecting ends the run as **Rejected**.
@@ -53,6 +59,10 @@ Each run of a [Script on Server hosts](ACTIONS.md#approval-and-run-without-appro
 ## Change requests
 
 When a [freeze window](CHANGE-CALENDAR.md#freeze-windows) requires an approval, a refused change can ask for one with a reason. The request waits here as **Change During Freeze**, numbered `CHG-<n>`, with the freeze's approvers; requesters never approve their own unless the freeze allows it. Once approved, the same change may start once within the freeze's pass time.
+
+## Recovery runs
+
+Where the [Recovery settings](RECOVERY.md#settings) ask for one, starting a recovery run waits here (kind `recovery-run`), and so does each approval step of a running plan (kind `recovery-step`). Their titles and descriptions name nothing from the plan, since whoever lists Approvals may not see it: the approver opens the run, which shows its details once Recovery checked they may see it. Both need a recent sign-in, go to the Recovery **Approver Groups** (or any approver), and are answered only by an administrator or a holder of `recovery.approve` who may see the whole plan, never by whoever started the run. Rejecting a start, or letting it expire, ends the run as **Not Approved**; a step whose Approval is rejected, cancelled or expired fails, and retrying it asks for a new Approval. A break-glass start skips the start Approval and is recorded.
 
 ## Teleport access requests
 
@@ -67,6 +77,18 @@ With a [Teleport](TELEPORT.md#access-requests-in-approvals) cluster connected an
 | No self-approval | Not whoever started the run. Implies sign-in. |
 | Groups | Only members of these [workspace groups](WORKSPACES.md#groups). Implies sign-in. |
 
+These options are for the approvals you set up in workflows and Flows. Every other kind (CrowdSec and Fail2ban bans, firewall, intrusion detection, Cloudflare and Cloud changes, Change During Freeze, compliance, remediation plans, incidents, Runbooks, scripts on Server hosts, plugins, IaC applies, Remote Access, Teleport, Recovery and AI clients) says itself who answers it and always needs sign-in: it has no resume links.
+
+### Rules for every approval
+
+Whatever the kind, and whichever way it is answered (the Approvals page, a run view, the desktop client, the API):
+
+- **A person approves.** Approving needs a person signed in to the web app or the desktop client. An API key, a personal or service account token, an Action run's or a plugin's token, and calls Core makes for a Flow, a Docs block, a plugin or MCP cannot approve; neither can an AI client, ever. The exception is an open workflow or Flow approval (none of the options above), which its resume link answers anyway, so keys may answer it too. Rejecting stays open to keys and tokens that may otherwise respond.
+- **Your own role.** Who may answer goes by the role you hold. A role raised for one request by a permission or a right does not count; a temporary elevation you were granted does.
+- **Not your own.** "Whoever started it" is compared by account, so renaming an account does not let its owner approve their own request, and a new account given an old name is someone else.
+- **A recent sign-in.** Approving any kind except workflow and Flow approvals needs a sign-in in the last five minutes, or confirming it's you with your second factor or password when asked.
+- **Who sees it.** Approvals are listed to members of their workspace and to administrators. Approvals of a Flow, a workflow or a script on Server hosts are hidden from members who may not read that Flow or Action.
+
 Each approval waits up to 30 days (7 by default) and then expires. Responses are checked against the form: a form field marked required must be filled, and types must match.
 
 ## Where people respond
@@ -74,7 +96,7 @@ Each approval waits up to 30 days (7 by default) and then expires. Responses are
 - **Automation → Approvals**: what waits in the selected workspace, with **you can respond** or **view only**, and **Recent** for answered ones. Workspace members who are not administrators see it too.
 - The workflow run view and the Flow run view show the prompt inline.
 - The approval page (`/approve/…` with its token) works without the app. When the approval needs sign-in, it uses the signed-in session or asks the person to sign in.
-- Other systems `POST` the resume link with a JSON object as the response (or the cancel link, optionally with `{"message": …}`), for approvals open to anyone. Links are derived from a per-run secret with HMAC-SHA256, so they cannot be guessed or reused for another run.
+- Other systems `POST` the resume link with a JSON object as the response (or the cancel link, optionally with `{"message": …}`), for workflow and Flow approvals open to anyone. Links are derived from a per-run secret with HMAC-SHA256, so they cannot be guessed or reused for another run.
 
 ## API
 
@@ -82,7 +104,7 @@ Each approval waits up to 30 days (7 by default) and then expires. Responses are
 |---|---|
 | `GET /api/approvals` | Approvals in your workspaces: waiting by default, `state=all` for recent ones; `workspace` and `run` filter. `canRespond` and `why` say whether you may answer. |
 | `GET /api/approvals/{id}` | One approval, with its `urls`. |
-| `POST /api/approvals/{id}/approve` | `{payload}`; 403 when you may not respond, 409 when already answered or expired. |
+| `POST /api/approvals/{id}/approve` | `{payload}`; needs a person's session (see [Rules for every approval](#rules-for-every-approval)) and, for every kind but workflow and Flow, a recent sign-in. 403 when you may not respond, 409 when already answered or expired. |
 | `POST /api/approvals/{id}/reject` | `{message}`. |
 | `GET /hooks/approvals/{kind}/{run}/{key}?token=` | What the approval page shows. |
 | `POST /hooks/approvals/{kind}/{run}/{key}/resume?token=` | Approve with the body as the response. |

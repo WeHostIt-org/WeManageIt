@@ -251,6 +251,8 @@ func (m *Module) evaluatePool(ctx context.Context, id string, sends *int) {
 			d.reason = "Would " + d.reason
 		}
 		m.record(ctx, p, now, d, nil)
+	case p.Backend == "iac":
+		m.iacScale(ctx, p, now, d)
 	case d.action == "out":
 		m.scaleOut(ctx, p, now, d, sends)
 	case d.action == "drain" || d.action == "in" || d.action == "undrain":
@@ -273,6 +275,9 @@ func (m *Module) decide(ctx context.Context, p Pool, now time.Time) (d decision,
 		return d, "The pool's connection is gone"
 	}
 	list, err := m.members(ctx, m.DB, p.ID)
+	if p.Backend == "iac" {
+		list, err = m.iacMembers(ctx, p)
+	}
 	if err != nil {
 		return none("Could not read the pool's servers", "", p.Size), ""
 	}
@@ -316,6 +321,9 @@ func (m *Module) decide(ctx context.Context, p Pool, now time.Time) (d decision,
 	_ = m.DB.QueryRow(ctx, `SELECT COALESCE(sum(count),0) FROM cloud_scale_events WHERE pool_id=$1 AND action IN ('out','in') AND mode<>'simulate' AND at > $2`, p.ID, from).Scan(&changed)
 	if changed >= anomalyChanges {
 		return d, fmt.Sprintf("The pool changed by %d servers in the last hour, the most allowed; check what drives it, then resume the pool", changed)
+	}
+	if p.Backend == "iac" {
+		return m.decideIac(ctx, p, c, list, now), ""
 	}
 	if d, ok := m.drainStep(ctx, p, c, list, now); ok {
 		return d, ""

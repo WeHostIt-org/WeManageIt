@@ -604,11 +604,37 @@ func TestRollback(t *testing.T) {
 	if _, skipped := r.Skipped["aci_connections"]; skipped {
 		t.Fatal("aci_connections is not in the registry's adopted tables, so it is never tried")
 	}
+	// A module's own tables with tenant_id in their keys, one referring to
+	// the other as Recovery's do: the rollback keeps their column and keys.
+	for _, sql := range []string{
+		`CREATE TABLE keyed_parent(tenant_id bigint NOT NULL DEFAULT 1, id int, PRIMARY KEY(tenant_id,id))`,
+		`CREATE TABLE keyed_child(tenant_id bigint NOT NULL DEFAULT 1, id int PRIMARY KEY, parent int NOT NULL, FOREIGN KEY(tenant_id,parent) REFERENCES keyed_parent(tenant_id,id))`,
+		`CREATE TABLE keyed_index(tenant_id bigint NOT NULL DEFAULT 1, name text NOT NULL)`,
+		`CREATE UNIQUE INDEX keyed_index_name ON keyed_index(tenant_id,lower(name))`,
+		`INSERT INTO keyed_parent(id) VALUES(1)`,
+		`INSERT INTO keyed_child(id,parent) VALUES(1,1)`,
+		`INSERT INTO tenancy_tables(name,class) VALUES('keyed_parent','tenant'),('keyed_child','tenant'),('keyed_index','tenant')`,
+	} {
+		if _, err := db.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"keyed_parent", "keyed_child", "keyed_index"} {
+		if err := Own(ctx, db, name); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := db.Exec(ctx, RollbackSQL); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, db, `SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='tenant_id' AND table_name<>'aci_connections'`); n != 0 {
+	if n := count(t, db, `SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND column_name='tenant_id' AND table_name NOT IN ('aci_connections','keyed_parent','keyed_child','keyed_index')`); n != 0 {
 		t.Fatalf("%d tenant_id columns left", n)
+	}
+	if n := count(t, db, `SELECT count(*) FROM pg_constraint WHERE conrelid IN ('keyed_parent'::regclass,'keyed_child'::regclass) AND contype IN ('p','f')`); n != 3 {
+		t.Fatalf("the keyed tables have %d of their 3 keys", n)
+	}
+	if n := count(t, db, `SELECT count(*) FROM pg_index WHERE indexrelid='keyed_index_name'::regclass`); n != 1 {
+		t.Fatal("the rollback dropped a unique index on tenant_id")
 	}
 	if n := count(t, db, `SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='aci_connections' AND column_name='tenant_id'`); n != 1 {
 		t.Fatal("the rollback dropped aci_connections' own tenant_id")
@@ -673,5 +699,46 @@ func TestMiddleware(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), r.WithContext(tenant.With(r.Context(), 3)))
 	if got != 3 {
 		t.Fatalf("in-process tenant replaced: %d", got)
+	}
+}
+
+// Remote Access stays closed inside tenants: no tenant route may launch a
+// connection or list the catalogue until it is opened on purpose.
+func TestRemoteAccessClosedInTenants(t *testing.T) {
+	for _, r := range OpenRoutes() {
+		if strings.Contains(r, "/api/remote") {
+			t.Errorf("tenant route %q opens Remote Access", r)
+		}
+	}
+}
+
+// Work stays closed inside tenants: no tenant route may read projects or
+// issues until the service desk opens it on purpose.
+func TestWorkClosedInTenants(t *testing.T) {
+	for _, r := range OpenRoutes() {
+		if strings.Contains(r, "/api/work") {
+			t.Errorf("tenant route %q opens Work", r)
+		}
+	}
+	for _, table := range []string{"work_projects", "work_issues", "work_comments", "work_attachments", "work_field_values", "work_history"} {
+		if e, ok := Registry[table]; !ok || e.Class != Tenant {
+			t.Errorf("%s is not a tenant-owned table", table)
+		}
+	}
+}
+
+// Infrastructure as code stays closed inside tenants: no tenant route may
+// read projects, start plans or reach the webhook until it is opened on
+// purpose.
+func TestInfrastructureCodeClosedInTenants(t *testing.T) {
+	for _, r := range OpenRoutes() {
+		if strings.Contains(r, "/api/iac") || strings.Contains(r, "/hooks/iac") {
+			t.Errorf("tenant route %q opens infrastructure as code", r)
+		}
+	}
+	for _, table := range []string{"iac_settings", "iac_runner_images", "iac_projects", "iac_environments", "iac_variables", "iac_runs", "iac_plan_files", "iac_networks", "iac_deliveries", "iac_state_versions", "iac_state_locks", "iac_state_tokens", "iac_policies", "iac_policy_results", "iac_policy_waivers", "iac_drift_reports", "iac_resources"} {
+		if e, ok := Registry[table]; !ok || e.Class != Tenant {
+			t.Errorf("%s is not a tenant-owned table", table)
+		}
 	}
 }

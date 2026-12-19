@@ -297,7 +297,7 @@ func exportPath(prefix, apiVersion, imageID, platformName string) string {
 	if _, err := fmt.Sscanf(apiVersion, "%d.%d", &major, &minor); err != nil || major != 1 || minor < 48 || len(parts) < 2 || parts[0] == "" || parts[1] == "" {
 		return prefix + path
 	}
-	p := "/v1.48" + path
+	p := at148(prefix) + path
 	spec := map[string]string{"os": parts[0], "architecture": parts[1]}
 	if len(parts) > 2 {
 		spec["variant"] = parts[2]
@@ -329,54 +329,116 @@ func localPlatform(ctx context.Context, e *containers.Engine, imageID, inspected
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", e.Base+"/v1.48/images/"+url.PathEscape(imageID)+"/json?manifests=1", nil)
-	if err != nil {
-		return ""
-	}
-	res, err := e.HTTP.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return ""
-	}
 	var image struct {
 		Manifests []struct {
 			Kind      string
 			Available bool
-			ImageData *struct {
-				Platform struct {
-					OS           string `json:"os"`
-					Architecture string `json:"architecture"`
-					Variant      string `json:"variant"`
-				}
-			}
+			ImageData *struct{ Platform ociPlatform }
 		}
 	}
-	if json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&image) != nil {
+	if !getAt148(ctx, e, "/images/"+url.PathEscape(imageID)+"/json?manifests=1", &image) {
 		return ""
 	}
 	available := []string{}
 	for _, m := range image.Manifests {
-		if m.Kind != "image" || !m.Available || m.ImageData == nil || m.ImageData.Platform.OS == "" || m.ImageData.Platform.OS == "unknown" {
+		if m.Kind != "image" || !m.Available || m.ImageData == nil {
 			continue
 		}
-		p := m.ImageData.Platform.OS + "/" + m.ImageData.Platform.Architecture
-		if m.ImageData.Platform.Variant != "" {
-			p += "/" + m.ImageData.Platform.Variant
-		}
-		if p == inspected {
-			return ""
-		}
-		if !slices.Contains(available, p) {
+		if p := m.ImageData.Platform.String(); p != "" && !slices.Contains(available, p) {
 			available = append(available, p)
 		}
 	}
 	if len(available) == 0 {
 		return ""
 	}
+	// Several platforms on the server: the one its containers run (running
+	// ones first) is the one to scan.
+	if len(available) > 1 {
+		if p := containerPlatform(ctx, e, imageID); slices.Contains(available, p) {
+			if p == inspected {
+				return ""
+			}
+			return p
+		}
+	}
+	if slices.Contains(available, inspected) {
+		return ""
+	}
 	return available[0]
+}
+
+// ociPlatform is a platform as Docker's API gives it.
+type ociPlatform struct {
+	OS           string `json:"os"`
+	Architecture string `json:"architecture"`
+	Variant      string `json:"variant"`
+}
+
+// String is os/architecture[/variant], or "" when it names no platform.
+func (p ociPlatform) String() string {
+	if p.OS == "" || p.OS == "unknown" {
+		return ""
+	}
+	s := p.OS + "/" + p.Architecture
+	if p.Variant != "" {
+		s += "/" + p.Variant
+	}
+	return s
+}
+
+// at148 is an engine's path prefix (Engine.Prefix) asking for API 1.48,
+// which the engine's own prefix (1.47 at most) does not reach.
+func at148(prefix string) string {
+	if i := strings.LastIndex(prefix, "/v1."); i >= 0 {
+		return prefix[:i] + "/v1.48"
+	}
+	return strings.TrimRight(prefix, "/") + "/v1.48"
+}
+
+// getAt148 reads path from the engine at API 1.48 into v.
+func getAt148(ctx context.Context, e *containers.Engine, path string, v any) bool {
+	req, err := http.NewRequestWithContext(ctx, "GET", e.Base+at148(e.Prefix)+path, nil)
+	if err != nil {
+		return false
+	}
+	res, err := e.HTTP.Do(req)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	return res.StatusCode == 200 && json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(v) == nil
+}
+
+// containerPlatform is the platform the image's containers run, from
+// their image manifests (API 1.48): a running container's first, else a
+// stopped one's; "" when none says.
+func containerPlatform(ctx context.Context, e *containers.Engine, imageID string) string {
+	filters, _ := json.Marshal(map[string][]string{"ancestor": {imageID}})
+	var list []struct {
+		ImageID                 string
+		State                   string
+		ImageManifestDescriptor *struct{ Platform *ociPlatform }
+	}
+	if !getAt148(ctx, e, "/containers/json?all=1&filters="+url.QueryEscape(string(filters)), &list) {
+		return ""
+	}
+	stopped := ""
+	for _, c := range list {
+		if c.ImageID != imageID || c.ImageManifestDescriptor == nil || c.ImageManifestDescriptor.Platform == nil {
+			continue
+		}
+		p := c.ImageManifestDescriptor.Platform.String()
+		if p == "" {
+			continue
+		}
+		if c.State == "running" {
+			return p
+		}
+		if stopped == "" {
+			stopped = p
+		}
+	}
+	return stopped
 }
 
 // errExportStalled ends an export that sent nothing for exportIdle.
@@ -1026,6 +1088,10 @@ func (m *Module) scanServer(ctx context.Context, in ScanRequest, verify *verifyS
 	// Images in use whose SBOM could not be made keep the links they had:
 	// the scan says nothing about them.
 	unread := []string{}
+	// notTried are the unread images a step's rescan did not try (no SBOM,
+	// and the step did not change them): unread, so a step whose containers
+	// run one is not verified, but not failed either.
+	notTried := map[string]bool{}
 	for _, imageID := range ids {
 		if why := outcome.Unread[imageID]; why != "" {
 			failures = append(failures, short(imageID)+": "+why)
@@ -1036,6 +1102,8 @@ func (m *Module) scanServer(ctx context.Context, in ScanRequest, verify *verifyS
 		if errors.Is(err, errNoSBOM) {
 			// Not the step's: it keeps its links, and says nothing new.
 			unread = append(unread, imageID)
+			outcome.Unread[imageID] = err.Error()
+			notTried[imageID] = true
 			continue
 		}
 		if err != nil {
@@ -1069,7 +1137,7 @@ func (m *Module) scanServer(ctx context.Context, in ScanRequest, verify *verifyS
 		// tried, so they are not counted as failed.
 		imageFailures = 0
 		for _, id := range unread {
-			if outcome.Unread[id] != "" {
+			if outcome.Unread[id] != "" && !notTried[id] {
 				imageFailures++
 			}
 		}

@@ -120,6 +120,10 @@ Resources:
   repositories verify <repository> --server S [--mode metadata|sampled|full]
   repositories restore <repository> --server S --target DIR [--snapshot ID] [--path DIR]
   repositories keys <repository> --server S
+  recovery overview | plans    Recovery readiness and plans (read only)
+  recovery runs [--plan ID] [--kind live|drill] [--active] | run <id>
+  recovery drills [--plan ID]  Measured RTO and RPO of drills
+  recovery report [--quarter 2026-Q4] [--format text|json|csv|pdf] [--out FILE]
   report <summary|vulnerabilities|sboms|backups|remediation> [--format md|csv|json] [--out FILE]
   report send <kind>          Send a vulnerability report to the Alerters
 
@@ -149,6 +153,42 @@ Terminals (Ctrl+] detaches and leaves the session running):
                               Run a command in a container, or open a shell there
   terminals list
   terminals attach|rm <terminal>
+  connect <connection> [--name NAME] [--new]
+                              Launch a Remote Access connection (docs/REMOTE-ACCESS.md)
+  connections [--json]        Remote Access connections you may launch
+  sessions [--live] [--json]  Remote Access sessions, live and ended
+  remote end|share|unshare|files|forward|teleport ...
+                              Remote Access: end sessions, shared typing, SFTP files,
+                              port forwards, Teleport sessions (wmi remote for help)
+  recordings [query] [--json] Session recordings you may watch
+  recordings verify <recording> [--json]
+                              Check a recording's hash chain against the audit trail
+  recordings export <recording> [-o FILE]
+                              Save a recording as asciicast v2 (audited)
+  access requests [--all] [--json]
+                              Your access requests and break-glass uses
+  access request <connection> --reason TEXT [--minutes N]
+                              Ask for time-boxed access (answered in Approvals)
+  access break-glass <connection> --reason TEXT
+                              Emergency access where a policy allows it (audited, alerts)
+  access cancel <request>     Withdraw a request, or end its access early
+  access policies [--json]    Access policies (administrators)
+
+Infrastructure as code (docs/IAC.md; plans never apply):
+  iac projects [--json]       Projects you may see, with their environments
+  iac runs [--project ID] [--json]
+  iac run <run> [--json]      A run's output and resource changes
+  iac plan <environment> [--commit SHA] [--limit HOSTS] [--tags TAGS] [--wait]
+  iac cancel <run>            Stop a run
+  iac images [--json]         Runner images and their licences
+
+Work (docs/WORK.md):
+  work projects [--json]      Projects you may browse
+  work issues [--project KEY] [--q TEXT] [--assignee me|none|ID] [--open] [--json]
+  work issue <KEY> [--json]   One issue
+  work create --project KEY --type NAME --summary TEXT
+  work comment <KEY> --body TEXT [--public]
+  work move <KEY> --status NAME [--resolution R]
 
 Firewall (read-only):
   firewall status [--json]    Every Server's firewall state and freshness
@@ -170,6 +210,17 @@ Cloud (read-only; see docs/CLOUD.md):
   cloud pools [--json]        Pools with their size, mode and state
   cloud activity [--json]     Creates, destroys, resizes, stops and starts
   cloud findings [--json]     Billed servers that may not be needed
+
+AI (see docs/AI-EVALUATIONS.md and docs/AI-LOCAL-MODELS.md):
+  ai evals [--json]           Assistant and helper evaluations with their last run
+  ai evals run NAME|ID [--version N] [--hash H] [--json]
+                              Run one as you and wait; exits 1 when a case fails;
+                              --version and --hash refuse a changed evaluation
+  ai evals runs NAME|ID [--json]
+                              An evaluation's recent runs
+  ai models [--json]          Local model servers: state, models, speed, provider
+  ai models check NAME|ID [--json]
+                              Check one now; exits 1 when it is down
 
 Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
   security overview [--json]  Rule counts, hits in 24 hours and the latest hits
@@ -292,6 +343,22 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.terminals(ctx, args[1:])
 	case "ssh":
 		err = c.ssh(ctx, args[1:])
+	case "connect":
+		err = c.connect(ctx, args[1:])
+	case "connections":
+		err = c.connections(ctx, args[1:])
+	case "access":
+		err = c.access(ctx, args[1:])
+	case "sessions":
+		err = c.remoteSessions(ctx, args[1:])
+	case "remote":
+		err = c.remote(ctx, args[1:])
+	case "recordings", "recording":
+		err = c.recordings(ctx, args[1:])
+	case "iac":
+		err = c.iac(ctx, args[1:])
+	case "work":
+		err = c.work(ctx, args[1:])
 	case "exec":
 		err = c.exec(ctx, args[1:])
 	case "report", "reports":
@@ -302,6 +369,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.security(ctx, args[1:])
 	case "backups", "backup":
 		err = c.backups(ctx, args[1:])
+	case "recovery":
+		err = c.recovery(ctx, args[1:])
 	case "backup-policies", "backup-policy":
 		err = c.policies(ctx, args[1:])
 	case "repositories", "repository", "repos":
@@ -337,6 +406,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.quickAccess(ctx, args[1:])
 	case "tenants", "tenant":
 		err = c.tenants(ctx, args[1:])
+	case "ai":
+		err = c.ai(ctx, args[1:])
 	default:
 		err = usageError("unknown command " + args[0] + "; run wmi help")
 	}

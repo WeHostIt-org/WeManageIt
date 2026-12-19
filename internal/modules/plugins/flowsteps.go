@@ -28,7 +28,11 @@ func (m *Module) flowStep(ctx context.Context, ref string) (*Installed, pluginki
 	}
 	p, _, err := m.Plugin(ctx, plugin)
 	if err != nil {
-		return nil, pluginkit.FlowStep{}, fmt.Errorf("The plugin for step %q is not installed", ref)
+		b, ok := m.builtin(ctx, plugin)
+		if !ok {
+			return nil, pluginkit.FlowStep{}, fmt.Errorf("The plugin for step %q is not installed", ref)
+		}
+		p = *builtinInstalled(plugin, b)
 	}
 	s, ok := p.Manifest.FlowStep(step)
 	if !ok || p.Manifest.API < 4 {
@@ -59,6 +63,9 @@ func (m *Module) stepConnection(ctx context.Context, p *Installed, connection st
 	if connection == "" {
 		return "", fmt.Errorf("Choose one of %s's connections for the step", p.Manifest.Name)
 	}
+	if b, ok := m.builtin(ctx, p.ID); ok && p.Source == "core" {
+		return b.Connection(ctx, connection)
+	}
 	var id string
 	err := m.DB.QueryRow(ctx, `SELECT id::text FROM plugin_connections WHERE plugin=$1 AND (id::text=$2 OR name=$2) ORDER BY id::text=$2 DESC LIMIT 1`, p.ID, connection).Scan(&id)
 	if err != nil {
@@ -86,6 +93,20 @@ func (m *Module) RunFlowStep(ctx context.Context, actor platform.User, ref, conn
 	in, err := stepInputs(s.Inputs, args)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", s.Label, err)
+	}
+	if b, ok := m.builtin(ctx, p.ID); ok && p.Source == "core" {
+		// Core does this step itself now; it audits the call.
+		out, err := runBuiltin(platform.WithUser(ctx, u), b, u, conn, s.Handler, in)
+		if err == nil {
+			err = stepOutputs(s.Outputs, out)
+			if err != nil {
+				err = fmt.Errorf("%s returned %v", s.Label, err)
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		return out, nil
 	}
 	ctx = platform.WithUser(withInvocation(ctx, invocation{Connection: conn, Caller: &Caller{ID: u.ID, Username: u.Username, Role: u.Role}}), u)
 	res, err := m.Run(ctx, p.ID, s.Handler, in)

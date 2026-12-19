@@ -276,7 +276,7 @@ func (m *Module) manualEvidence(w http.ResponseWriter, r *http.Request) {
 	}
 	u := platform.CurrentUser(r)
 	if _, err := m.DB.Exec(ctx, `INSERT INTO compliance_manual(framework_id,control,period,evidence,link,actor) VALUES($1,$2,$3,$4,$5,$6)
- ON CONFLICT(framework_id,control,period) DO UPDATE SET evidence=excluded.evidence,link=excluded.link,actor=excluded.actor,at=now()`,
+ ON CONFLICT(framework_id,control,period) DO UPDATE SET evidence=excluded.evidence,link=excluded.link,actor=excluded.actor,source='',at=now()`,
 		r.PathValue("id"), r.PathValue("control"), in.Period, in.Evidence, in.Link, u.Username); err != nil {
 		platform.Error(w, 500, "Could not save the evidence")
 		return

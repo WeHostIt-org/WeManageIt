@@ -72,6 +72,9 @@ func TestRAG(t *testing.T) {
 	ws := idOf(call(root, "POST", "/api/workspaces", map[string]any{"name": "Knowledge"}, 200))
 	cred := idOf(call(root, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": "Embeddings", "type": "ai_openai",
 		"value": map[string]any{"apiKey": key, "baseUrl": embeddings.URL + "/v1", "allowedHosts": strings.TrimPrefix(embeddings.URL, "http://")}}, 200))
+	// Flows' cloud calls follow the AI policy (docs/AI.md); the one action that keeps
+	// workspaces' AI Credentials working as before.
+	call(root, "POST", "/api/ai/policy/flows", map[string]any{"mode": "credentials"}, 200)
 
 	node := func(id, typ string, params map[string]any) map[string]any {
 		n := map[string]any{"id": id, "name": strings.ToUpper(id[:1]) + id[1:], "type": typ, "parameters": params}
