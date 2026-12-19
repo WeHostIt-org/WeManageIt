@@ -254,7 +254,9 @@ func (c *Client) reportTrustProblem(issuer string) {
 	if !due || !enrolled {
 		return
 	}
+	c.reports.Add(1)
 	go func() {
+		defer c.reports.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		system := c.systemPool()

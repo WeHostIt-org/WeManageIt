@@ -251,9 +251,11 @@ type Client struct {
 	// lastChain is the certificate chain Core presented in the last
 	// verified handshake; problemAt when an unverifiable certificate was
 	// last reported (see trust.go). systemRoots returns the system's
-	// authorities; tests replace it.
+	// authorities; tests replace it. reports tracks the reports still being
+	// sent, so tests can wait for them before the next client starts.
 	lastChain   []*x509.Certificate
 	problemAt   time.Time
+	reports     sync.WaitGroup
 	systemRoots func() (*x509.CertPool, error)
 	// install is "systemd" when the agent runs as the system service and
 	// can upgrade itself (nativeupgrade.go); upgradeCommand runs
