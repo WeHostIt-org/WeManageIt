@@ -533380,7 +533380,7 @@
         "x-access": "session"
       },
       "put": {
-        "description": "Tenant Owners and Tenant Admins, a browser session with a recent sign-in. accentLight and accentDark are #rrggbb or empty and must reach a contrast of 4.5:1 on every background of their theme (400 says which and by how much); signInText is plain text of up to 500 characters, shown only on the sign-in page of the tenant's verified domains. Current version required (0 for the first save). Bodies over 16 KB are refused. Audited in the tenant's Activity.",
+        "description": "Tenant Owners and Tenant Admins, a browser session with a recent sign-in. accentLight and accentDark (the colour of links, nothing else) are #rrggbb or empty and must reach a contrast of 4.5:1 on every background of their theme (400 says which and by how much); signInText is plain text of up to 500 characters, shown only on the sign-in page of the tenant's verified domains. Current version required (0 for the first save). Bodies over 16 KB are refused. Audited in the tenant's Activity.",
         "operationId": "put_api_tenant_branding",
         "parameters": [
           {

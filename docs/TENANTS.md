@@ -69,7 +69,7 @@ Tenant Owners and Tenant Admins brand their tenant on its **Branding** tab:
 
 - **Logo**: a PNG or JPEG of up to 256 KB, 16 to 1024 pixels a side and at most eight times as wide as it is tall. It shows beside WeManageIt's mark at the top of your pages and on your domain's sign-in page.
 - **Icon**: a square PNG or JPEG, 16 to 512 pixels, shown as the browser tab's icon on your pages.
-- **Light theme accent** and **Dark theme accent**: the colour of links, focus rings and checked controls in each theme, as `#rrggbb`. Each must reach a contrast of 4.5:1 on every background of its theme, so text stays readable; the tab says by how much a colour falls short. Leave one empty to keep WeManageIt's.
+- **Light theme accent** and **Dark theme accent**: the colour of links in each theme (focus rings, checked controls, tabs and buttons keep WeManageIt's own colours), as `#rrggbb`. Each must reach a contrast of 4.5:1 on every background of its theme, so text stays readable; the tab says by how much a colour falls short. Leave one empty to keep WeManageIt's.
 - **Sign-in text**: up to 500 characters of plain text for your domain's sign-in page, such as who to ask for access. Control characters and invisible formatting characters (such as right-to-left overrides) are refused.
 
 Images are checked and stored again as PNG; anything else is refused. Changes need a recent sign-in in the browser and are recorded in your **Activity**. The tenant's name is the one your provider gave it, and WeManageIt's own name always stays. Branding shows only to your members and on your own domain, never on the usual sign-in page or at `/t/<slug>`. Your provider can withhold Branding; it then shows nowhere.

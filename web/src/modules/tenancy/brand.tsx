@@ -117,7 +117,7 @@ function AccentField({
     <div className="tenancy-accent">
       <Field
         label={label}
-        hint={`#rrggbb, or empty for Graphite's own. Needs ${minAccentContrast}:1 on every ${theme} background.`}
+        hint={`The colour of links: #rrggbb, or empty for Graphite's own. Needs ${minAccentContrast}:1 on every ${theme} background.`}
         keepHint
         error={problem || undefined}
       >
