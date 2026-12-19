@@ -858,8 +858,8 @@ function PolicySection({ run }: { run: Run }) {
         <p className="iac-unknown" role="note">
           Failing policies block the apply. Change the configuration and plan
           again, or ask an administrator to waive a failing policy of theirs for
-          this environment on IaC Policies. Repository policies are never
-          waived.
+          this environment on IaC Policies. Repository policies and
+          configuration scans are never waived.
         </p>
       )}
       <ul className="iac-changes">
@@ -869,7 +869,11 @@ function PolicySection({ run }: { run: Run }) {
             <li key={r.source + r.name}>
               <Badge tone={t}>{l}</Badge> <strong>{r.name}</strong>{" "}
               <small className="iac-sub">
-                {r.source === "repository" ? "Repository" : "Administrator"}
+                {r.source === "repository"
+                  ? "Repository"
+                  : r.source === "scanner"
+                    ? "Configuration Scan"
+                    : "Administrator"}
                 {r.waivedUntil &&
                   ` · Waived until ${formatDateTime(r.waivedUntil)}`}
               </small>

@@ -89,14 +89,19 @@ const environmentColumns = `e.id::text,e.project_id::text,e.name,e.runner_kind,e
  COALESCE((SELECT x.name FROM environments x WHERE x.id::text=e.runner_id),(SELECT b.name FROM builders b WHERE b.id::text=e.runner_id),''),
  e.network,e.proxy_url,e.cpus::float8,e.memory_mb,e.disk_mb,e.pids,e.timeout_minutes,e.disk_quota,e.backend,e.workspace_name,e.credential_id,
  e.approvals,e.approver_groups,e.safe,e.apply_on_merge,e.server_tags,e.servers,e.ssh_login,
- e.schedule_hours,e.schedule_owner,e.schedule_next,e.schedule_note,e.version,e.schedule_owner_id,e.check_login,e.auto_host_checks,e.show_diff,e.cost_estimate`
+ e.schedule_hours,e.schedule_owner,e.schedule_next,e.schedule_note,e.version,e.schedule_owner_id,e.check_login,e.auto_host_checks,e.show_diff,e.cost_estimate,
+ e.scan_images,e.scan_fail_at`
 
 func scanEnvironment(row pgx.Row) (Environment, error) {
 	var e Environment
 	err := row.Scan(&e.ID, &e.ProjectID, &e.Name, &e.RunnerKind, &e.RunnerID, &e.RunnerName, &e.Network, &e.ProxyURL, &e.CPUs, &e.MemoryMB,
 		&e.DiskMB, &e.Pids, &e.TimeoutMinutes, &e.DiskQuota, &e.Backend, &e.WorkspaceName, &e.CredentialID,
 		&e.Approvals, &e.ApproverGroups, &e.Safe, &e.ApplyOnMerge, &e.ServerTags, &e.Servers, &e.SSHLogin,
-		&e.ScheduleHours, &e.ScheduleOwner, &e.ScheduleNext, &e.ScheduleNote, &e.Version, &e.scheduleOwnerID, &e.CheckLogin, &e.AutoHostChecks, &e.ShowDiff, &e.CostEstimate)
+		&e.ScheduleHours, &e.ScheduleOwner, &e.ScheduleNext, &e.ScheduleNote, &e.Version, &e.scheduleOwnerID, &e.CheckLogin, &e.AutoHostChecks, &e.ShowDiff, &e.CostEstimate,
+		&e.ScanImages, &e.ScanFailAt)
+	if e.ScanImages == nil {
+		e.ScanImages = []string{}
+	}
 	if e.ApproverGroups == nil {
 		e.ApproverGroups = []string{}
 	}
@@ -231,6 +236,9 @@ func (m *Module) checkProject(ctx context.Context, in ProjectInput) error {
 	var tool string
 	if m.DB.QueryRow(ctx, `SELECT tool FROM iac_runner_images WHERE id=$1 AND tenant_id=$2`, in.ImageID, tenantArg(ctx)).Scan(&tool) != nil {
 		return errors.New("Choose a runner image")
+	}
+	if isScanner(tool) {
+		return errors.New("A scan image runs as a step of an environment's plans: choose OpenTofu, Terraform or Ansible for the project")
 	}
 	if tool == "ansible" && in.Playbook == "" {
 		return errors.New("Give the playbook an Ansible project runs, such as site.yml")
@@ -478,6 +486,9 @@ func (m *Module) checkEnvironment(ctx context.Context, p Project, in Environment
 	if err := m.checkNetworkChoice(ctx, in.RunnerKind, in.RunnerID, in.Network); err != nil {
 		return err
 	}
+	if err := m.checkScans(ctx, p, in); err != nil {
+		return err
+	}
 	if in.CredentialID != "" {
 		if p.WorkspaceID == "" {
 			return errors.New("Choose the project's Automation workspace first: Credentials belong to one")
@@ -556,6 +567,9 @@ func (m *Module) createEnvironment(w http.ResponseWriter, r *http.Request) {
 		in.DiskMB, in.Pids, in.TimeoutMinutes, in.DiskQuota, in.Backend, in.WorkspaceName, in.CredentialID, tenantArg(ctx),
 		in.Approvals, in.ApproverGroups, in.Safe, in.ApplyOnMerge, in.ServerTags, in.Servers, in.SSHLogin, in.ScheduleHours, sched.ownerID, sched.owner, sched.next,
 		in.CheckLogin, in.AutoHostChecks, in.ShowDiff, in.CostEstimate)
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE iac_environments SET scan_images=$2,scan_fail_at=$3 WHERE id=$1`, id, in.ScanImages, in.ScanFailAt)
+	}
 	if err != nil {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "The project has an environment with this name", "Could not save the environment"))
 		return
@@ -627,6 +641,10 @@ func (m *Module) updateEnvironment(w http.ResponseWriter, r *http.Request) {
 	}
 	if tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The environment changed since you opened it; reload it and try again")
+		return
+	}
+	if _, err = tx.Exec(ctx, `UPDATE iac_environments SET scan_images=$2,scan_fail_at=$3 WHERE id=$1`, before.ID, in.ScanImages, in.ScanFailAt); err != nil {
+		platform.Error(w, 500, "Could not save the environment")
 		return
 	}
 	if err = pauseWebhook(ctx, tx, p.ID); err != nil {
@@ -980,6 +998,10 @@ func (m *Module) updateImage(w http.ResponseWriter, r *http.Request) {
 	var before RunnerImageInput
 	if tx.QueryRow(ctx, `SELECT name,tool,version,image FROM iac_runner_images WHERE id=$1 AND tenant_id=$2 FOR UPDATE`, id, tenantArg(ctx)).Scan(&before.Name, &before.Tool, &before.Version, &before.Image) != nil {
 		platform.Error(w, 404, "Runner image not found")
+		return
+	}
+	if isScanner(before.Tool) != isScanner(in.Tool) {
+		platform.Error(w, 400, "A scan image stays a scan image, and a plan image a plan image: add a new runner image instead")
 		return
 	}
 	approve := ""

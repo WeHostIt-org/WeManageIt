@@ -40764,6 +40764,10 @@ pub struct IacEnvironment {
     pub runner_name: ::std::string::String,
     #[serde(rename = "safe")]
     pub safe: bool,
+    #[serde(rename = "scanFailAt")]
+    pub scan_fail_at: ::std::string::String,
+    #[serde(rename = "scanImages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scan_images: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "scheduleHours")]
     pub schedule_hours: i64,
     #[serde(rename = "scheduleNext", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40830,6 +40834,10 @@ pub struct IacEnvironmentInput {
     pub runner_kind: ::std::string::String,
     #[serde(rename = "safe", skip_serializing_if = "::std::option::Option::is_none")]
     pub safe: ::std::option::Option<bool>,
+    #[serde(rename = "scanFailAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scan_fail_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "scanImages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scan_images: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "scheduleHours", skip_serializing_if = "::std::option::Option::is_none")]
     pub schedule_hours: ::std::option::Option<i64>,
     #[serde(rename = "serverTags", skip_serializing_if = "::std::option::Option::is_none")]
@@ -41242,6 +41250,10 @@ pub struct IacProjectEnvironmentsItem {
     pub runner_name: ::std::string::String,
     #[serde(rename = "safe")]
     pub safe: bool,
+    #[serde(rename = "scanFailAt")]
+    pub scan_fail_at: ::std::string::String,
+    #[serde(rename = "scanImages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scan_images: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "scheduleHours")]
     pub schedule_hours: i64,
     #[serde(rename = "scheduleNext", skip_serializing_if = "::std::option::Option::is_none")]

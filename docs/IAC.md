@@ -49,6 +49,8 @@ With no network, the providers and modules a plan needs must already be in the i
 
 Ansible (`ansible-core`) is licensed under GPL-3.0. WeManageIt does not ship or download an Ansible image: add one you build or obtain yourself, pinned by digest, with `ansible-playbook` on its path. WeManageIt only runs it in a separate container.
 
+Scan images (tflint, MPL-2.0; Checkov and Trivy, Apache-2.0) are yours to add as well; see [Configuration Scans](#configuration-scans).
+
 OpenTofu is licensed under MPL-2.0, which fits WeManageIt's AGPL-3.0 licence, and is the default tool. Terraform 1.6 and later is under the Business Source License 1.1 (BUSL-1.1): WeManageIt does not ship, download or recommend a Terraform image. You may add a Terraform image you obtain yourself, pinned by digest, where its licence allows how you use it. WeManageIt runs it the same way and shows its licence next to it.
 
 ## What a Plan Runs
@@ -242,7 +244,18 @@ warn contains msg if {
 
 **Waivers.** An administrator can **waive** a failing administrator's policy for one environment, with a reason, until a date at most 90 days ahead. While the waiver lasts, the policy's failures show as **Waived** and do not block. Revoking a waiver blocks again at once, also for plans already made. Waivers are audited (`iac.policy.waive`, `iac.policy.waiver_revoke`), as are policy changes (`iac.policy.create`, `.update`, `.delete`). AI clients cannot waive policies or revoke waivers.
 
-**Other checkers.** Tools such as tflint, Checkov or Trivy are not run by Core. Use them in your repository's own CI, or build them into your runner image and your configuration; WeManageIt never runs repository code outside the plan's sandbox.
+## Configuration Scans
+
+An environment can run **tflint**, **Checkov** and **Trivy** on the configuration with each plan of an OpenTofu or Terraform project, and show their findings with the policy results.
+
+- **Scan images.** On **IaC Runners**, add an image for each scanner with the tool **Scan: tflint**, **Scan: Checkov** or **Scan: Trivy**, pinned by its digest, with the scanner and a shell (/bin/sh) on its path. WeManageIt does not ship or download these images: tflint is under MPL-2.0, Checkov and Trivy under Apache-2.0, and you use images you build or obtain yourself. A scan runs only from an image an administrator approved at that digest; otherwise its result is an error. A scan image cannot be a project's image, and a plan image cannot become a scan image.
+- **Choosing scans.** In an environment's settings, **Configuration Scans** ticks at most one image per scanner. **Findings Fail the Plan From** is the lowest severity (Low, Medium, High or Critical) whose findings fail the plan; **Never** lets findings only warn. tflint's errors count as High, its warnings as Medium and its notices as Low; findings without a severity count as Medium.
+- **How a scan runs.** After the plan, each scan runs in a fresh container on the environment's runner, with the same limits as the plan, from the commit only: no variables, no Credentials, no state, no plan file and no network. WeManageIt's own configuration for the scanner takes the place of any in the repository (.tflint.hcl, .checkov.yaml, 	rivy.yaml, .trivyignore), so a repository can neither load plugins or extra checks nor hide findings: tflint runs its bundled Terraform rules, Checkov and Trivy their built-in checks (Trivy without updating them, as the scan has no network). Only the scanner's findings come back, at most 8 MB.
+- **Results.** Each scanner is one result on the run, under **Configuration Scan**: Pass, Warn, Fail or Error, with up to 200 findings (severity, rule, file and line, message; masked like the run's output). A failing scan, or one that could not run when the environment fails on findings, blocks the apply as a failing policy does, and is checked again when an approved apply starts. Scan results are never waived: change the configuration, or the environment's settings.
+
+This was built and tested against the scanners' documented JSON output with a stand-in engine; it has not yet been run against real scanner images.
+
+**Other checkers.** Other tools are not run by Core. Use them in your repository's own CI, or build them into your runner image and your configuration; WeManageIt never runs repository code outside the plan's sandbox.
 
 ## Cost Estimates
 
@@ -362,4 +375,4 @@ Infrastructure as code is closed inside [tenants](TENANCY.md): its tables are te
 
 ## Not Included Yet
 
-Policies are written in Rego only, and run on the plan's masked changes; other policy tools run outside WeManageIt. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line. Pulumi projects, and tflint, Checkov and Trivy configuration scans, are not included yet. Only built-in state is indexed for resources.
+Policies are written in Rego only, and run on the plan's masked changes; other policy tools run outside WeManageIt. Ansible runs reach Servers over their SSH address; reaching them through the agent's tunnel is not included yet. Applies cannot be asked for from the command line. Pulumi projects are not included yet. Only built-in state is indexed for resources.

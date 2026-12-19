@@ -564,6 +564,23 @@ rm -f /wmi/env
 ( sleep "$WMI_TIMEOUT"; echo "The plan reached its time limit inside the container."; kill -KILL -1 ) &
 mkdir -p /work/.wmi-out "$TF_DATA_DIR" "$HOME"
 cd "/work/$WMI_PATH" || { echo "The project folder is not in the commit."; exit 3; }
+if [ "${WMI_MODE:-plan}" = "scan" ]; then
+  # A configuration scan, in its own container from the scanner's image,
+  # with the commit only: no variables, no Credentials, no network. Core's
+  # own configuration takes the place of any in the repository, so it
+  # cannot load plugins or checks, or ignore findings. The scanner's exit
+  # status only says it found something: its findings file is the result.
+  echo "WMI_STEP scan $WMI_SCANNER"
+  rm -f /work/.wmi-out/scan.json
+  case "$WMI_SCANNER" in
+  tflint) tflint --config=/wmi/tflint.hcl --format=json --no-color > /work/.wmi-out/scan.json ;;
+  checkov) checkov --config-file /wmi/checkov.yaml --directory . --output json --skip-download > /work/.wmi-out/scan.json ;;
+  trivy) trivy config --config /wmi/trivy.yaml --ignorefile /wmi/trivyignore --format json --quiet --skip-check-update --output /work/.wmi-out/scan.json . ;;
+  *) echo "Unknown scanner."; exit 3 ;;
+  esac
+  [ -s /work/.wmi-out/scan.json ] || { echo "The scanner wrote no findings."; exit 15; }
+  exit 0
+fi
 if [ "$WMI_TOOL" = "ansible" ]; then
   : > /work/.wmi-out/plan.bin
   : > /work/.wmi-out/plan.json

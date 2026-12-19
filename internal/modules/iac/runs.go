@@ -838,6 +838,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return err
 	}
 	var diff Diff
+	var scans []PolicyResult
 	spec := containerSpec{RunID: l.Run.ID, Image: l.Image, Network: network, ProxyURL: l.Environment.ProxyURL, CPUs: l.Environment.CPUs,
 		MemoryMB: l.Environment.MemoryMB, DiskMB: l.Environment.DiskMB, Pids: l.Environment.Pids, DiskQuota: l.Environment.DiskQuota,
 		Untrusted: l.Run.Untrusted, Timeout: timeout, Source: source, Files: files}
@@ -919,13 +920,16 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			return fmt.Errorf("The plan's JSON could not be made from the sealed plan file: %w", err)
 		}
 		res.Cost, res.CostNote = shown.Cost, shown.CostNote
+		scans = m.runScans(ctx, l, source.Name(), spec, func(s containerSpec) (containerResult, error) {
+			return runContainer(ctx, engine, pull, s, created, removed, out)
+		}, secrets, out)
 	}
 	// Policies, the estimate and drift are kept before the run shows as
 	// planned, so no apply can be asked for before its policies are known.
 	if res.CostNote != "" {
 		fmt.Fprintf(out, "No cost estimate: %s\n", res.CostNote)
 	}
-	if err = m.beforeRecord(ctx, l, diff, res.Cost, source.Name(), out); err != nil {
+	if err = m.beforeRecord(ctx, l, diff, res.Cost, source.Name(), scans, out); err != nil {
 		return err
 	}
 	if ansible {

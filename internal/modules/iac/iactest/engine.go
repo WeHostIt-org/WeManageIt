@@ -405,6 +405,9 @@ func FakeProvider(files map[string][]byte) Outcome {
 	if env["WMI_MODE"] == "show" {
 		return fakeShow(files, env)
 	}
+	if env["WMI_MODE"] == "scan" {
+		return FakeScan(files, env)
+	}
 	var logs strings.Builder
 	fmt.Fprintf(&logs, "WMI_STEP init\nInitializing provider fake/cloud from the lock file.\n")
 	for _, k := range []string{"AWS_SECRET_ACCESS_KEY", "TF_VAR_db_password", "TF_VAR_region"} {
@@ -570,4 +573,30 @@ func (e *Engine) Most() int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.MostRunning
+}
+
+// FakeScan plays a configuration scanner: it fails when it was given any
+// variable or Credential, or not Core's configuration file, and otherwise
+// writes one finding: tflint a warning, Checkov a HIGH failed check, Trivy
+// a CRITICAL misconfiguration.
+func FakeScan(files map[string][]byte, env map[string]string) Outcome {
+	for k := range env {
+		if strings.HasPrefix(k, "TF_VAR_") || strings.HasPrefix(k, "AWS_") {
+			return Outcome{Logs: "WMI_STEP scan\nThe scan was given " + k + "\n", Exit: 99}
+		}
+	}
+	conf := map[string]string{"tflint": "wmi/tflint.hcl", "checkov": "wmi/checkov.yaml", "trivy": "wmi/trivy.yaml"}[env["WMI_SCANNER"]]
+	if _, ok := files[conf]; !ok || conf == "" {
+		return Outcome{Logs: "WMI_STEP scan\nNo configuration from Core\n", Exit: 15}
+	}
+	var out string
+	switch env["WMI_SCANNER"] {
+	case "tflint":
+		out = `{"issues":[{"rule":{"name":"terraform_unused_declarations","severity":"warning"},"message":"variable \"x\" is declared but not used","range":{"filename":"main.tf","start":{"line":3}}}],"errors":[]}`
+	case "checkov":
+		out = `{"check_type":"terraform","results":{"failed_checks":[{"check_id":"CKV_FAKE_1","check_name":"Ensure the bucket is encrypted","file_path":"/main.tf","file_line_range":[5,9],"severity":"HIGH"}]}}`
+	case "trivy":
+		out = `{"Results":[{"Target":"main.tf","Misconfigurations":[{"ID":"AVD-FAKE-1","Title":"Open to the world","Message":"Security group allows 0.0.0.0/0","Severity":"CRITICAL","Status":"FAIL","CauseMetadata":{"StartLine":12}}]}]}`
+	}
+	return Outcome{Logs: "WMI_STEP scan " + env["WMI_SCANNER"] + "\n", Files: map[string][]byte{"/work/.wmi-out/scan.json": []byte(out)}}
 }

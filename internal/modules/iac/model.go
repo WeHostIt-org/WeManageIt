@@ -139,6 +139,12 @@ type Environment struct {
 	// when the runner image has infracost (its pricing settings come from
 	// the environment's variables).
 	CostEstimate bool `json:"costEstimate"`
+	// ScanImages are the scan images (tflint, Checkov, Trivy) each plan
+	// runs, one per scanner; ScanFailAt is the lowest severity whose
+	// findings fail the plan (low, medium, high or critical), or empty
+	// for findings that only warn.
+	ScanImages []string `json:"scanImages"`
+	ScanFailAt string   `json:"scanFailAt"`
 	// ScheduleHours plans (or checks) the environment every so many hours,
 	// as ScheduleOwner, who set it; never an apply. ScheduleNote says why a
 	// schedule is paused.
@@ -178,6 +184,8 @@ type EnvironmentInput struct {
 	AutoHostChecks bool     `json:"autoHostChecks"`
 	ShowDiff       bool     `json:"showDiff"`
 	CostEstimate   bool     `json:"costEstimate"`
+	ScanImages     []string `json:"scanImages"`
+	ScanFailAt     string   `json:"scanFailAt"`
 	ScheduleHours  int      `json:"scheduleHours"`
 	Version        int      `json:"version"`
 }
@@ -365,6 +373,10 @@ func Licence(tool string) string {
 		return "BUSL-1.1 (image you supply; not bundled)"
 	case "ansible":
 		return "GPL-3.0 (ansible-core in an image you supply; not bundled)"
+	case "tflint":
+		return "MPL-2.0 (image you supply; not bundled)"
+	case "checkov", "trivy":
+		return "Apache-2.0 (image you supply; not bundled)"
 	}
 	return "MPL-2.0"
 }
@@ -374,8 +386,8 @@ func (in *RunnerImageInput) check() error {
 	if in.Name, ok = cleanText(in.Name, 80, false); !ok || in.Name == "" {
 		return errors.New("Give a name of up to 80 characters")
 	}
-	if in.Tool != "tofu" && in.Tool != "terraform" && in.Tool != "ansible" {
-		return errors.New("Choose OpenTofu, Terraform or Ansible")
+	if in.Tool != "tofu" && in.Tool != "terraform" && in.Tool != "ansible" && !isScanner(in.Tool) {
+		return errors.New("Choose OpenTofu, Terraform, Ansible, tflint, Checkov or Trivy")
 	}
 	in.Version = strings.TrimSpace(in.Version)
 	if in.Version != "" && !versionPattern.MatchString(in.Version) {
@@ -562,6 +574,20 @@ func (in *EnvironmentInput) check() error {
 	}
 	if in.ScheduleHours < 0 || in.ScheduleHours > 168 {
 		return errors.New("Plan on a schedule every 1 to 168 hours, or turn the schedule off")
+	}
+	if in.ScanImages == nil {
+		in.ScanImages = []string{}
+	}
+	if len(in.ScanImages) > len(scanners) {
+		return errors.New("Choose at most one scan image per scanner")
+	}
+	for _, id := range in.ScanImages {
+		if !uuidPattern.MatchString(id) {
+			return errors.New("Choose scan images from the runner images")
+		}
+	}
+	if in.ScanFailAt != "" && severityRank(in.ScanFailAt) < 0 {
+		return errors.New("Fail on findings from low, medium, high or critical, or never")
 	}
 	return nil
 }

@@ -114,7 +114,7 @@ export type PolicyInput = Pick<
 export type PolicyResult = {
   policyId?: string;
   name: string;
-  source: "admin" | "repository";
+  source: "admin" | "repository" | "scanner";
   outcome: "pass" | "fail" | "warn" | "error" | "waived";
   enforced: boolean;
   messages: string[];
@@ -245,6 +245,10 @@ export type Environment = {
   showDiff: boolean;
   /** Runs an Infracost-compatible cost estimate after each plan. */
   costEstimate: boolean;
+  /** Scan images (tflint, Checkov, Trivy) each plan runs, one per scanner. */
+  scanImages: string[];
+  /** The lowest severity whose findings fail a plan, or empty to warn only. */
+  scanFailAt: "" | "low" | "medium" | "high" | "critical";
   /** Plans or checks every so many hours (0: off), as scheduleOwner. */
   scheduleHours: number;
   scheduleOwner?: string;

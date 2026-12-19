@@ -13,7 +13,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 430 | 23 |
 | Automation | 274 | 70 |
-| Git, GitOps and integrations | 188 | 51 |
+| Git, GitOps and integrations | 189 | 50 |
 | Backup & recovery | 135 | 7 |
 | Security & access | 248 | 29 |
 | Websites | 22 | 0 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 203 | 49 |
+| Platform | 204 | 48 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1622** | **303** |
+| **Total** | **1624** | **301** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2508,7 +2508,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **IaC runner: IC4**
 
-- [ ] WMI-2540 — Optional tflint, Checkov and Trivy configuration scans as runner steps, with their findings shown as policy results.
+- [x] WMI-2540 — Optional tflint, Checkov and Trivy configuration scans as runner steps, with their findings shown as policy results.
 
 ### Backup & recovery
 
