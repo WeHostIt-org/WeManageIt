@@ -45,6 +45,9 @@ func (s recoveryRunSources) wireDrills(m *recovery.Module) {
 	if s.approvals != nil && s.has("approvals") {
 		m.DrillExecutors[recovery.StepApproval] = approvalExecutor{s: s}
 	}
+	if s.policies != nil && s.has("backuppolicies") || s.proxmox != nil && s.has("proxmox") {
+		m.DrillExecutors[recovery.StepVerify] = verifyExecutor{s: s}
+	}
 }
 
 // drillRestoreExecutor restores the backup chosen when the drill started
@@ -144,10 +147,10 @@ func (s recoveryRunSources) cleanDrill(ctx context.Context, c recovery.DrillClea
 	leftovers := []string{}
 	done := true
 	for _, st := range c.Steps {
-		if st.Type != recovery.StepRestore {
+		if st.Type != recovery.StepRestore && st.Type != recovery.StepVerify {
 			continue
 		}
-		var ref restoreRef
+		var ref verifyRef
 		if json.Unmarshal([]byte(st.Ref), &ref) != nil || ref.Job == "" {
 			leftovers = append(leftovers, st.Title+": its record is not readable, so it cannot be shown that nothing was left")
 			continue
@@ -158,6 +161,16 @@ func (s recoveryRunSources) cleanDrill(ctx context.Context, c recovery.DrillClea
 			// directory was removed.
 			_ = s.cancelJob(ctx, c.User, "job:"+ref.Job)
 			done = false
+			continue
+		}
+		if ref.Proxmox != "" {
+			// A Proxmox backup verification removes its own temporary guest,
+			// and says when it could not.
+			if s.proxmox != nil {
+				if _, _, _, leftover, ok := s.proxmox.VerifyOutcome(ctx, ref.Proxmox); ok && leftover {
+					leftovers = append(leftovers, st.Title+": the temporary guest of the Proxmox backup verification was not removed; remove it in Proxmox")
+				}
+			}
 			continue
 		}
 		if status, _, _, cleaned, _, ok := s.restoreTestOf(ctx, ref.Job); ok && !cleaned {

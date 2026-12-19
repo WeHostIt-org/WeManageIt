@@ -146650,7 +146650,45 @@
               }
             ]
           },
+          "probes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "procedures": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proxmoxClusters": {
             "anyOf": [
               {
                 "items": {
@@ -148010,6 +148048,9 @@
                                   "backup": {
                                     "type": "string"
                                   },
+                                  "cluster": {
+                                    "type": "string"
+                                  },
                                   "credential": {
                                     "type": "string"
                                   },
@@ -148048,6 +148089,12 @@
                                     "type": "boolean"
                                   },
                                   "owner": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "probe": {
                                     "type": "string"
                                   },
                                   "provider": {
@@ -148113,6 +148160,9 @@
                                   },
                                   "type": {
                                     "type": "string"
+                                  },
+                                  "vmid": {
+                                    "type": "integer"
                                   },
                                   "when": {
                                     "type": "string"
@@ -148282,6 +148332,9 @@
                                           "backup": {
                                             "type": "string"
                                           },
+                                          "cluster": {
+                                            "type": "string"
+                                          },
                                           "credential": {
                                             "type": "string"
                                           },
@@ -148320,6 +148373,12 @@
                                             "type": "boolean"
                                           },
                                           "owner": {
+                                            "type": "string"
+                                          },
+                                          "path": {
+                                            "type": "string"
+                                          },
+                                          "probe": {
                                             "type": "string"
                                           },
                                           "provider": {
@@ -148385,6 +148444,9 @@
                                           },
                                           "type": {
                                             "type": "string"
+                                          },
+                                          "vmid": {
+                                            "type": "integer"
                                           },
                                           "when": {
                                             "type": "string"
@@ -148609,6 +148671,9 @@
                                       "backup": {
                                         "type": "string"
                                       },
+                                      "cluster": {
+                                        "type": "string"
+                                      },
                                       "credential": {
                                         "type": "string"
                                       },
@@ -148647,6 +148712,12 @@
                                         "type": "boolean"
                                       },
                                       "owner": {
+                                        "type": "string"
+                                      },
+                                      "path": {
+                                        "type": "string"
+                                      },
+                                      "probe": {
                                         "type": "string"
                                       },
                                       "provider": {
@@ -148712,6 +148783,9 @@
                                       },
                                       "type": {
                                         "type": "string"
+                                      },
+                                      "vmid": {
+                                        "type": "integer"
                                       },
                                       "when": {
                                         "type": "string"
@@ -148954,6 +149028,9 @@
                                   "backup": {
                                     "type": "string"
                                   },
+                                  "cluster": {
+                                    "type": "string"
+                                  },
                                   "credential": {
                                     "type": "string"
                                   },
@@ -148992,6 +149069,12 @@
                                     "type": "boolean"
                                   },
                                   "owner": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "probe": {
                                     "type": "string"
                                   },
                                   "provider": {
@@ -149057,6 +149140,9 @@
                                   },
                                   "type": {
                                     "type": "string"
+                                  },
+                                  "vmid": {
+                                    "type": "integer"
                                   },
                                   "when": {
                                     "type": "string"
@@ -149228,6 +149314,9 @@
                                   "backup": {
                                     "type": "string"
                                   },
+                                  "cluster": {
+                                    "type": "string"
+                                  },
                                   "credential": {
                                     "type": "string"
                                   },
@@ -149266,6 +149355,12 @@
                                     "type": "boolean"
                                   },
                                   "owner": {
+                                    "type": "string"
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "probe": {
                                     "type": "string"
                                   },
                                   "provider": {
@@ -149331,6 +149426,9 @@
                                   },
                                   "type": {
                                     "type": "string"
+                                  },
+                                  "vmid": {
+                                    "type": "integer"
                                   },
                                   "when": {
                                     "type": "string"
@@ -245017,7 +245115,7 @@
     },
     "/api/backup-restore-tests": {
       "get": {
-        "description": "Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.",
+        "description": "Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, and the database integrity probes a recovery verify step asked for, named Database probe \u003cengine\u003e \u003cpath\u003e, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.",
         "operationId": "get_api_backup_restore_tests",
         "parameters": [],
         "responses": {
@@ -482893,7 +482991,7 @@
     },
     "/api/recovery/catalog": {
       "get": {
-        "description": "Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, with the step types.",
+        "description": "Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, Proxmox clusters (administrators only), with the step types and the probes a verify step may use (proxmox-backup with the Proxmox area; sqlite, postgres-dump, mysql-dump, postgres-data).",
         "operationId": "get_api_recovery_catalog",
         "parameters": [],
         "responses": {
@@ -485866,7 +485964,7 @@
     },
     "/api/recovery/plans/{id}/drills": {
       "post": {
-        "description": "Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.",
+        "description": "Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, verify steps probe a database in a restore test on the target or restore a Proxmox guest backup to a temporary guest in the cluster's drill storage (never started, then removed), notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.",
         "operationId": "post_api_recovery_plans_id_drills",
         "parameters": [
           {

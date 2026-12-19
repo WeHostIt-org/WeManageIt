@@ -151,6 +151,7 @@ or **Import Runbook**.
 | Notify | Sends its message as a Recovery Plan Message notification | Optional service or Server |
 | Cutover | Switches DNS records or routes to new values (see [Cutover](#cutover)) | DNS or route provider, its records |
 | Maintenance | Shows or takes away a maintenance page in front of records | DNS or route provider, its records |
+| Verify | Shows a backup restores: a Proxmox guest backup, or a database probe in a restore test (see [Verify steps](#verify-steps)) | Proxmox cluster and guest, or backup policy, Server and database path |
 
 Each step may wait for steps in its stage or earlier ones, have a timeout and be optional. It may also have:
 
@@ -181,6 +182,40 @@ Credential. A plan is at most 512 KiB.
 
 To move a step, drag it, or use its **Move Up** and **Move Down** buttons or its stage list; stages have the same
 buttons. Every move works by keyboard.
+
+### Verify steps
+
+A **Verify** step shows that a backup restores, without touching what the plan recovers. Choose what it verifies:
+
+- **Proxmox Backup Restore**: the guest's newest backup on any backup storage of the cluster, a Proxmox Backup Server
+  datastore included, is restored to a temporary guest in the cluster's **Drill Storage** and drill guest ID range
+  (Proxmox, Administration), its configuration and disks are checked, and it is removed, as **Verify** on the Backups
+  tab does. The guest is never started. Only an administrator may put this step in a plan and run it, the cluster needs
+  a drill storage, and one verification runs at a time per cluster. The guest need not exist any more: a lost guest's
+  backup is what a recovery restores. A temporary guest that lost its mark is left in place and reported.
+- **SQLite Database**, **PostgreSQL Dump**, **MySQL or MariaDB Dump** and **PostgreSQL Data Directory**: a database
+  integrity probe. The snapshot of the step's backup policy is chosen when the run starts, as for a restore step. Only
+  the **Database Path** is restored, in a Backups restore test on the **Restore Test Server** (a drill's target in a
+  drill), into a temporary directory that the test removes; the probe then reads what came back:
+
+| Probe | Always checks | With the database's own tool on the Server |
+| --- | --- | --- |
+| SQLite Database | The header, the page size, and that the file holds the pages its header counts | `sqlite3 -readonly` `PRAGMA integrity_check` answers ok |
+| PostgreSQL Dump | A custom or directory archive has pg_dump's header; a plain dump ends with its completion line | `pg_restore --list` reads the table of contents |
+| MySQL or MariaDB Dump | The dump, plain or gzip, ends with `-- Dump completed` | |
+| PostgreSQL Data Directory | `PG_VERSION` and an 8192-byte `global/pg_control` | `pg_controldata` gives the cluster state |
+
+A probe only reads: no database server starts, and it runs no command a policy chose, so it needs no
+`-backup-commands`. It follows no links. The policy's variables and check hooks do not run in a verify step's restore
+test, since they expect the whole backup. Each answer says how deep it went (whether the tool was there), and shows as
+**Database probe** among the restore test's checks. An agent too old to know probes fails the test instead of passing
+it unprobed.
+
+A verify step changes nothing it does not remove again, so it is not destructive, and it may be retried. A failback
+plan verifies again. A live run still needs its Approval, Change Calendar check and confirmation as a whole.
+
+The probes were tested against files written to match each format, and the Proxmox verification against a simulated
+Proxmox API; neither has been checked against a live database server or cluster yet (unverified).
 
 ### Variables and environments
 
@@ -460,6 +495,11 @@ When any of these cannot be shown, the drill is refused, or stops if it is under
   variables and check hooks run there. Before restoring, the agent checks the directory's file system has room for
   what the path restores, with a margin.
 - **Check** steps check the drill target, and **Approval** steps ask as in a run.
+- **Verify** steps run their database probe in a restore test on the drill target, with the same rules as a drill
+  restore (recent sign-in, the right to use the backup policy, a target that may receive the repositories'
+  credentials). A **Proxmox Backup Restore** is the one drill step that works outside the drill target: only in the
+  cluster's drill storage and drill guest ID range, which an administrator set apart, never starting the guest and
+  removing it again; the drill must run as an administrator, and cleanup reports a temporary guest that was left.
 - **Notify** steps are not sent; the run record says so.
 - **Action**, **Procedure**, **Flow** and **Runbook** steps, and any step that changes or removes data, cannot be part of a
   drill: they act on what their own definitions name, which a drill cannot confine.

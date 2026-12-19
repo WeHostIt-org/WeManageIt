@@ -362,3 +362,37 @@ func TestMeasuredTimesCountOnlyStepsThatSucceededByTheirOwnWork(t *testing.T) {
 		}
 	}
 }
+
+// TestDrillVerifiesADatabase: a database probe in a drill gets the
+// snapshot chosen when the drill starts, runs on the drill target through
+// the drill executor, and counts as showing the data came back.
+func TestDrillVerifiesADatabase(t *testing.T) {
+	d := newDrillFixture(t)
+	d.m.DrillExecutors[StepVerify] = d.dex
+	plan := d.publish("Probe", Definition{Stages: []Stage{{ID: "s1", Name: "Data", Steps: []Step{
+		{ID: "probe", Type: StepVerify, Title: "Probe alpha's database", Service: "server:" + srvA, Target: srvA, Backup: policyFor(srvA), Probe: "sqlite", Path: "/srv/app/app.db"},
+	}}}})
+	target := d.target(srvC)
+	pv := d.drillPreview("admin", "admin", plan.ID, target)
+	if len(pv.Problems) != 0 || len(pv.Restores) != 1 || pv.Restores[0].StepID != "probe" || pv.Restores[0].Snapshot == "" {
+		t.Fatalf("preview: %+v", pv)
+	}
+	run, code, msg := d.drill("admin", "admin", plan.ID, target)
+	if code != 201 {
+		t.Fatalf("drill: %d %s", code, msg)
+	}
+	d.tick()
+	d.dex.set("probe", stSucceeded, "The database probe passed")
+	d.tick()
+	d.tick()
+	got := d.run("admin", "admin", run.ID)
+	works := d.dex.works["probe"]
+	if got.State != runSucceeded || len(works) != 1 || works[0].Server != srvC || !works[0].Drill || works[0].Snapshot == "" || works[0].Step.Probe != "sqlite" {
+		t.Fatalf("state %s, works %+v", got.State, works)
+	}
+	d.tick()
+	got = d.run("admin", "admin", run.ID)
+	if len(got.Results) != 1 || !got.Results[0].Counted {
+		t.Fatalf("results: %+v", got.Results)
+	}
+}

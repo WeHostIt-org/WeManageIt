@@ -205,6 +205,18 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 			problem("check %s: %s", h.Name, run.Error)
 		}
 	}
+	// Database integrity probes only read what came back; they need no
+	// -backup-commands, since they run no command a policy chose.
+	for _, p := range spec.Probes {
+		if ctx.Err() != nil {
+			break
+		}
+		run := runProbe(ctx, p, root, out)
+		res.Checks = append(res.Checks, run)
+		if run.Status != "passed" {
+			problem("%s: %s", run.Name, run.Error)
+		}
+	}
 	evidence.CheckSeconds = time.Since(checking).Seconds()
 	if res.ProblemCount > 0 {
 		return finish(fmt.Sprintf("%d problems, such as %s", res.ProblemCount, res.Problems[0]))

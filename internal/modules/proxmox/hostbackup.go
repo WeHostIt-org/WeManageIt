@@ -655,35 +655,9 @@ func (m *Module) guestDrill(ctx context.Context, cluster string, s AdminSettings
 	if err != nil {
 		return err
 	}
-	type pick struct {
-		node, volid string
-		vmid        int
-		at          int64
-	}
-	newest := map[int]pick{}
-	seen := map[string]bool{}
-	for _, st := range inv.Storage {
-		if !slices.Contains(strings.Split(st.Content, ","), "backup") || st.Status != "available" || st.Shared && seen[st.Name] {
-			continue
-		}
-		seen[st.Name] = true
-		var content []struct {
-			VolID string `json:"volid"`
-			CTime number `json:"ctime"`
-			VMID  number `json:"vmid"`
-		}
-		if c.Get(ctx, "/nodes/"+url.PathEscape(st.Node)+"/storage/"+url.PathEscape(st.Name)+"/content?content=backup", &content) != nil {
-			continue
-		}
-		for _, a := range content {
-			p := pick{node: st.Node, volid: a.VolID, vmid: int(a.VMID), at: int64(a.CTime)}
-			if p.vmid > 0 && len(p.volid) <= 300 && (newest[p.vmid].volid == "" || p.at > newest[p.vmid].at) {
-				newest[p.vmid] = p
-			}
-		}
-	}
+	newest := newestBackups(ctx, c, inv)
 	// Never drilled first, then the oldest drill; ties go to the lowest ID.
-	var chosen pick
+	var chosen backupPick
 	var chosenAt time.Time
 	for _, vmid := range slices.Sorted(maps.Keys(newest)) {
 		g := slices.IndexFunc(inv.Guests, func(g Guest) bool { return g.VMID == vmid })
@@ -718,6 +692,43 @@ func (m *Module) guestDrill(ctx context.Context, cluster string, s AdminSettings
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE proxmox_backups SET job_id=$2 WHERE id::text=$1`, b.ID, j.ID)
 	return nil
+}
+
+// backupPick is a guest's newest backup: where it is and when it was
+// taken; storageType is its storage's type (pbs for a Proxmox Backup
+// Server datastore).
+type backupPick struct {
+	node, volid, storage, storageType string
+	vmid                              int
+	at                                int64
+}
+
+// newestBackups finds each guest's newest backup on the cluster's
+// available backup storages, a shared storage read once.
+func newestBackups(ctx context.Context, c *Client, inv Inventory) map[int]backupPick {
+	newest := map[int]backupPick{}
+	seen := map[string]bool{}
+	for _, st := range inv.Storage {
+		if !slices.Contains(strings.Split(st.Content, ","), "backup") || st.Status != "available" || st.Shared && seen[st.Name] {
+			continue
+		}
+		seen[st.Name] = true
+		var content []struct {
+			VolID string `json:"volid"`
+			CTime number `json:"ctime"`
+			VMID  number `json:"vmid"`
+		}
+		if c.Get(ctx, "/nodes/"+url.PathEscape(st.Node)+"/storage/"+url.PathEscape(st.Name)+"/content?content=backup", &content) != nil {
+			continue
+		}
+		for _, a := range content {
+			p := backupPick{node: st.Node, volid: a.VolID, storage: st.Name, storageType: st.Type, vmid: int(a.VMID), at: int64(a.CTime)}
+			if p.vmid > 0 && len(p.volid) <= 300 && (newest[p.vmid].volid == "" || p.at > newest[p.vmid].at) {
+				newest[p.vmid] = p
+			}
+		}
+	}
+	return newest
 }
 
 // RunbookDraft is a rebuild runbook for a node, for POST /api/runbooks.

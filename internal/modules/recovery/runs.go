@@ -354,7 +354,7 @@ func (m *Module) restoreChoices(ctx context.Context, u platform.User, d Definiti
 	out := []RestoreChoice{}
 	for _, p := range d.steps() {
 		s := p.Step
-		if s.Type != StepRestore {
+		if !s.RestoresBackup() {
 			continue
 		}
 		c := RestoreChoice{StepID: s.ID, Title: s.Title}

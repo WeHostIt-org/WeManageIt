@@ -21025,7 +21025,7 @@ class Operations:
     def start_recovery_drill(self, id: str, body: Any) -> Any:
         """Start a recovery drill.
 
-        Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.
+        Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, verify steps probe a database in a restore test on the target or restore a Proxmox guest backup to a temporary guest in the cluster's drill storage (never started, then removed), notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per Server; drills never hold back a live run. reason is required. A drill with restore steps needs a recent sign-in, the right to use each backup policy and a target an administrator confirmed may receive the repositories' credentials; it runs the policies' variables and check hooks only where the target allows them. Holders of recovery.drill and administrators. Audited as recovery.drill.start.
 
         ``POST /api/recovery/plans/{id}/drills`` · requires administrator.
         Body schema: ``RecoveryStartDrill`` in the OpenAPI contract.
@@ -21180,7 +21180,7 @@ class Operations:
     def list_what_plan_steps_may_refer_to(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List what plan steps may refer to.
 
-        Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, with the step types.
+        Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, Proxmox clusters (administrators only), with the step types and the probes a verify step may use (proxmox-backup with the Proxmox area; sqlite, postgres-dump, mysql-dump, postgres-data).
 
         ``GET /api/recovery/catalog`` · requires administrator.
         """
@@ -21247,7 +21247,7 @@ class Operations:
     def list_backup_restore_tests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List backup restore tests.
 
-        Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.
+        Newest first, by snapshot or policy (IDs); limit 1–200 (default 50). Each has its recovery checks (the policy's check hooks, and the database integrity probes a recovery verify step asked for, named Database probe <engine> <path>, run on the restored data) and evidence: manifest digest of every file read back and the measured recovery time.
 
         ``GET /api/backup-restore-tests`` · requires administrator.
         """

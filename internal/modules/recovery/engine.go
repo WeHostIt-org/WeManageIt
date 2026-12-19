@@ -127,7 +127,7 @@ const workGiveUp = 24 * time.Hour
 
 // executionWork are the step types whose work is an execution or agent
 // task; Runbook runs and Approvals wait on people, who have no such bound.
-var executionWork = map[string]bool{StepAction: true, StepProcedure: true, StepFlow: true, StepRestore: true}
+var executionWork = map[string]bool{StepAction: true, StepProcedure: true, StepFlow: true, StepRestore: true, StepVerify: true}
 
 // Outcome is where a step's work stands.
 type Outcome struct {
@@ -1188,7 +1188,8 @@ func (m *Module) work(ctx context.Context, t int64, run runRow, s Step, u platfo
 		if st, err := m.settings(ctx, m.DB, t); err == nil {
 			w.Groups = st.ApprovalGroups
 		}
-	case StepRestore:
+	}
+	if s.RestoresBackup() {
 		_ = m.DB.QueryRow(ctx, `SELECT snapshot,snapshot_label FROM recovery_run_steps WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`, t, run.ID, s.ID).Scan(&w.Snapshot, &w.SnapshotLabel)
 	}
 	return w
@@ -1286,9 +1287,9 @@ func (m *Module) begin(ctx context.Context, t int64, run runRow, s Step, owner s
 			m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "Nothing to check: the step names no Server, and no service with a Server"}, stStarting)
 			return
 		}
-	case StepRestore:
-		if w.Snapshot == "" {
-			m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "No backup was chosen for this restore when the run started, so nothing was restored"}, stStarting)
+	case StepRestore, StepVerify:
+		if s.RestoresBackup() && w.Snapshot == "" {
+			m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "No backup was chosen for this step when the run started, so nothing was restored"}, stStarting)
 			return
 		}
 	}

@@ -15,7 +15,39 @@ export type StepType =
   | "approval"
   | "notify"
   | "cutover"
-  | "maintenance";
+  | "maintenance"
+  | "verify";
+
+// Probe is what a verify step verifies (docs/RECOVERY.md#verify-steps): a
+// Proxmox guest backup, or a database in a restore test.
+export type Probe =
+  | "proxmox-backup"
+  | "sqlite"
+  | "postgres-dump"
+  | "mysql-dump"
+  | "postgres-data";
+
+export const probeLabels: Record<Probe, string> = {
+  "proxmox-backup": "Proxmox Backup Restore",
+  sqlite: "SQLite Database",
+  "postgres-dump": "PostgreSQL Dump",
+  "mysql-dump": "MySQL or MariaDB Dump",
+  "postgres-data": "PostgreSQL Data Directory",
+};
+
+// probeHelp says what each probe checks, for the step form.
+export const probeHelp: Record<Probe, string> = {
+  "proxmox-backup":
+    "Restores the guest's newest backup to a temporary guest in the cluster's drill storage, checks its configuration and disks, and removes it. The guest is never started.",
+  sqlite:
+    "Restores the file in a restore test and checks its header and size; with sqlite3 on the Server, every page too.",
+  "postgres-dump":
+    "Restores the dump in a restore test and checks it is complete; with pg_restore on the Server, its table of contents too.",
+  "mysql-dump":
+    "Restores the dump (plain or gzip) in a restore test and checks it ends with its completion line.",
+  "postgres-data":
+    "Restores the data directory in a restore test and checks its version and control file; with pg_controldata on the Server, the cluster state too.",
+};
 
 // RecordChange is one DNS record or route a cutover or maintenance step
 // names (docs/RECOVERY.md#cutover).
@@ -53,6 +85,10 @@ export type Step = {
   provider?: string;
   records?: RecordChange[];
   maintenance?: "" | "on" | "off";
+  probe?: Probe | "";
+  path?: string;
+  cluster?: string;
+  vmid?: number;
 };
 
 export type Stage = {
@@ -136,6 +172,8 @@ export type Catalog = {
   flows: CatalogEntry[];
   runbooks: CatalogEntry[];
   credentials: CatalogEntry[];
+  proxmoxClusters?: CatalogEntry[];
+  probes?: Probe[];
   stepTypes: StepType[];
 };
 
@@ -182,6 +220,7 @@ export const stepTypeLabels: Record<StepType, string> = {
   notify: "Notify",
   cutover: "Cutover",
   maintenance: "Maintenance",
+  verify: "Verify",
 };
 
 // stepFields says which fields each step type takes (the server refuses
@@ -199,7 +238,14 @@ export const stepFields: Record<StepType, string[]> = {
   notify: ["service", "target", "instructions"],
   cutover: ["service", "provider", "records"],
   maintenance: ["service", "provider", "records"],
+  verify: ["service", "target", "backup", "probe", "path", "cluster", "vmid"],
 };
+
+// verifyRestores says a verify step restores a backup (a database probe,
+// in a restore test), so it needs a backup policy, a Server and a path.
+export function verifyRestores(s: Step) {
+  return s.type === "verify" && !!s.probe && s.probe !== "proxmox-backup";
+}
 
 // switchesTraffic says a step changes DNS records or routes.
 export function switchesTraffic(type: StepType) {
@@ -214,6 +260,7 @@ export const retryable: StepType[] = [
   "restore",
   "check",
   "notify",
+  "verify",
 ];
 
 // mayBeDestructive step types may be marked destructive; a restore is when
@@ -254,6 +301,18 @@ export function cleanStep(s: Step): Step {
     if (Object.keys(args).length) out.arguments = args;
   }
   if (f.includes("provider") && s.provider) out.provider = s.provider;
+  if (s.type === "verify") {
+    if (s.probe) out.probe = s.probe;
+    if (s.probe === "proxmox-backup") {
+      delete out.target;
+      delete out.backup;
+      if (s.cluster) out.cluster = s.cluster;
+      if (s.vmid) out.vmid = s.vmid;
+    } else {
+      delete out.cluster;
+      if (s.path?.trim()) out.path = s.path.trim();
+    }
+  }
   if (f.includes("records") && s.records?.length)
     out.records = s.records.map((r) => {
       const x: RecordChange = {
@@ -482,6 +541,27 @@ export function stepProblems(s: Step) {
         out.push(`Give ${r.name} its new value.`);
       if (r.ttl && (r.ttl < 30 || r.ttl > 86400))
         out.push(`The TTL of ${r.name} is 30 to 86400 seconds, or empty.`);
+    }
+  }
+  if (s.type === "verify") {
+    if (!s.probe) out.push("Choose what the step verifies.");
+    else if (s.probe === "proxmox-backup") {
+      if (!s.cluster) out.push("Choose the Proxmox cluster.");
+      if (!s.vmid || s.vmid < 100 || s.vmid > 999999999)
+        out.push("Give the guest's ID, 100 to 999999999.");
+    } else {
+      if (!s.backup || !s.target)
+        out.push("A database probe needs a backup policy and a Server.");
+      const p = s.path?.trim() ?? "";
+      if (
+        !p.startsWith("/") ||
+        p === "/" ||
+        p.split("/").some((part) => part === "." || part === "..") ||
+        /\/\/|\/$/.test(p)
+      )
+        out.push(
+          "Give the database's path in the backup as an absolute path, such as /srv/app/app.db.",
+        );
     }
   }
   if (s.owner && !/^[A-Za-z0-9._@+-]{1,100}$/.test(s.owner.trim()))

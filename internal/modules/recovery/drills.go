@@ -55,10 +55,10 @@ const cleanupGiveUp = time.Hour
 // sent (notify). Actions, Procedures, Flows and Runbooks act on whatever
 // their own definitions name, which may be production, so a drill refuses
 // them.
-var drillTypes = map[string]bool{StepManual: true, StepWait: true, StepApproval: true, StepRestore: true, StepCheck: true, StepNotify: true}
+var drillTypes = map[string]bool{StepManual: true, StepWait: true, StepApproval: true, StepRestore: true, StepCheck: true, StepNotify: true, StepVerify: true}
 
 // drillExecuted are the drill step types that need a drill executor.
-var drillExecuted = map[string]bool{StepRestore: true, StepCheck: true, StepApproval: true}
+var drillExecuted = map[string]bool{StepRestore: true, StepCheck: true, StepApproval: true, StepVerify: true}
 
 var drillTag = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
 
@@ -451,7 +451,7 @@ func (m *Module) drillStartProblems(ctx context.Context, pc planContext, d Defin
 	// the repository's credentials, so it needs the right to use each
 	// backup policy and an administrator's confirmation for the target.
 	for _, p := range d.steps() {
-		if p.Step.Type != StepRestore {
+		if !p.Step.RestoresBackup() {
 			continue
 		}
 		if st := pc.rs.state(Ref{"backup-policy", p.Step.Backup}); st.Level < 2 {
@@ -467,7 +467,7 @@ func (m *Module) drillStartProblems(ctx context.Context, pc planContext, d Defin
 // hasRestore reports whether a definition restores a backup.
 func hasRestore(d Definition) bool {
 	for _, p := range d.steps() {
-		if p.Step.Type == StepRestore {
+		if p.Step.RestoresBackup() {
 			return true
 		}
 	}
@@ -851,7 +851,7 @@ func drillMeasure(d Definition, rows map[string]*stepRow, snapAt map[string]time
 			// read every file back and ran the policy's checks on the restored
 			// data. A check step in a drill only shows the drill target's
 			// agent answers, which says nothing about the service.
-			if s.Type == StepRestore && r.DoneBy == "" {
+			if (s.RestoresBackup() || s.Type == StepVerify) && r.DoneBy == "" {
 				a.verified = true
 			}
 			if s.Type == StepCheck && r.DoneBy == "" {
@@ -860,7 +860,7 @@ func drillMeasure(d Definition, rows map[string]*stepRow, snapAt map[string]time
 			if r.FinishedAt != nil && r.FinishedAt.After(a.last) {
 				a.last = *r.FinishedAt
 			}
-			if at, ok := snapAt[s.ID]; ok && s.Type == StepRestore {
+			if at, ok := snapAt[s.ID]; ok && s.RestoresBackup() {
 				if a.oldest.IsZero() || at.Before(a.oldest) {
 					a.oldest = at
 				}

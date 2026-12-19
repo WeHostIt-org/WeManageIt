@@ -73679,8 +73679,12 @@ pub struct RecoveryCatalog {
     pub flows: ::std::option::Option<::std::vec::Vec<RecoveryCatalogFlowsItem>>,
     #[serde(rename = "policies", skip_serializing_if = "::std::option::Option::is_none")]
     pub policies: ::std::option::Option<::std::vec::Vec<RecoveryCatalogPoliciesItem>>,
+    #[serde(rename = "probes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub probes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "procedures", skip_serializing_if = "::std::option::Option::is_none")]
     pub procedures: ::std::option::Option<::std::vec::Vec<RecoveryCatalogProceduresItem>>,
+    #[serde(rename = "proxmoxClusters", skip_serializing_if = "::std::option::Option::is_none")]
+    pub proxmox_clusters: ::std::option::Option<::std::vec::Vec<RecoveryCatalogProxmoxClustersItem>>,
     #[serde(rename = "runbooks", skip_serializing_if = "::std::option::Option::is_none")]
     pub runbooks: ::std::option::Option<::std::vec::Vec<RecoveryCatalogRunbooksItem>>,
     #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
@@ -73738,6 +73742,17 @@ pub struct RecoveryCatalogPoliciesItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct RecoveryCatalogProceduresItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryCatalogProxmoxClustersItem {
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "kind")]
@@ -74487,6 +74502,8 @@ pub struct RecoveryPlanDraftStagesItemStepsItem {
     pub arguments: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "backup")]
     pub backup: ::std::string::String,
+    #[serde(rename = "cluster")]
+    pub cluster: ::std::string::String,
     #[serde(rename = "credential")]
     pub credential: ::std::string::String,
     #[serde(rename = "dependsOn", skip_serializing_if = "::std::option::Option::is_none")]
@@ -74507,6 +74524,10 @@ pub struct RecoveryPlanDraftStagesItemStepsItem {
     pub optional: bool,
     #[serde(rename = "owner")]
     pub owner: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "probe")]
+    pub probe: ::std::string::String,
     #[serde(rename = "provider")]
     pub provider: ::std::string::String,
     #[serde(rename = "records", skip_serializing_if = "::std::option::Option::is_none")]
@@ -74527,6 +74548,8 @@ pub struct RecoveryPlanDraftStagesItemStepsItem {
     pub title: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
 }
@@ -74640,6 +74663,8 @@ pub struct RecoveryPlanInputDefinitionStagesItemStepsItem {
     pub arguments: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "backup", skip_serializing_if = "::std::option::Option::is_none")]
     pub backup: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "cluster", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cluster: ::std::option::Option<::std::string::String>,
     #[serde(rename = "credential", skip_serializing_if = "::std::option::Option::is_none")]
     pub credential: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dependsOn", skip_serializing_if = "::std::option::Option::is_none")]
@@ -74660,6 +74685,10 @@ pub struct RecoveryPlanInputDefinitionStagesItemStepsItem {
     pub optional: ::std::option::Option<bool>,
     #[serde(rename = "owner", skip_serializing_if = "::std::option::Option::is_none")]
     pub owner: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "probe", skip_serializing_if = "::std::option::Option::is_none")]
+    pub probe: ::std::option::Option<::std::string::String>,
     #[serde(rename = "provider", skip_serializing_if = "::std::option::Option::is_none")]
     pub provider: ::std::option::Option<::std::string::String>,
     #[serde(rename = "records", skip_serializing_if = "::std::option::Option::is_none")]
@@ -74680,6 +74709,8 @@ pub struct RecoveryPlanInputDefinitionStagesItemStepsItem {
     pub title: ::std::option::Option<::std::string::String>,
     #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
     pub r#type: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "vmid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub vmid: ::std::option::Option<i64>,
     #[serde(rename = "when", skip_serializing_if = "::std::option::Option::is_none")]
     pub when: ::std::option::Option<::std::string::String>,
 }
@@ -74823,6 +74854,8 @@ pub struct RecoveryPlanPendingDefinitionStagesItemStepsItem {
     pub arguments: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "backup")]
     pub backup: ::std::string::String,
+    #[serde(rename = "cluster")]
+    pub cluster: ::std::string::String,
     #[serde(rename = "credential")]
     pub credential: ::std::string::String,
     #[serde(rename = "dependsOn", skip_serializing_if = "::std::option::Option::is_none")]
@@ -74843,6 +74876,10 @@ pub struct RecoveryPlanPendingDefinitionStagesItemStepsItem {
     pub optional: bool,
     #[serde(rename = "owner")]
     pub owner: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "probe")]
+    pub probe: ::std::string::String,
     #[serde(rename = "provider")]
     pub provider: ::std::string::String,
     #[serde(rename = "records", skip_serializing_if = "::std::option::Option::is_none")]
@@ -74863,6 +74900,8 @@ pub struct RecoveryPlanPendingDefinitionStagesItemStepsItem {
     pub title: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
 }
@@ -74977,6 +75016,8 @@ pub struct RecoveryPlanUpdateDefinitionStagesItemStepsItem {
     pub arguments: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "backup", skip_serializing_if = "::std::option::Option::is_none")]
     pub backup: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "cluster", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cluster: ::std::option::Option<::std::string::String>,
     #[serde(rename = "credential", skip_serializing_if = "::std::option::Option::is_none")]
     pub credential: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dependsOn", skip_serializing_if = "::std::option::Option::is_none")]
@@ -74997,6 +75038,10 @@ pub struct RecoveryPlanUpdateDefinitionStagesItemStepsItem {
     pub optional: ::std::option::Option<bool>,
     #[serde(rename = "owner", skip_serializing_if = "::std::option::Option::is_none")]
     pub owner: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "probe", skip_serializing_if = "::std::option::Option::is_none")]
+    pub probe: ::std::option::Option<::std::string::String>,
     #[serde(rename = "provider", skip_serializing_if = "::std::option::Option::is_none")]
     pub provider: ::std::option::Option<::std::string::String>,
     #[serde(rename = "records", skip_serializing_if = "::std::option::Option::is_none")]
@@ -75017,6 +75062,8 @@ pub struct RecoveryPlanUpdateDefinitionStagesItemStepsItem {
     pub title: ::std::option::Option<::std::string::String>,
     #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
     pub r#type: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "vmid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub vmid: ::std::option::Option<i64>,
     #[serde(rename = "when", skip_serializing_if = "::std::option::Option::is_none")]
     pub when: ::std::option::Option<::std::string::String>,
 }
@@ -75116,6 +75163,8 @@ pub struct RecoveryPlanVersionDefinitionStagesItemStepsItem {
     pub arguments: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "backup")]
     pub backup: ::std::string::String,
+    #[serde(rename = "cluster")]
+    pub cluster: ::std::string::String,
     #[serde(rename = "credential")]
     pub credential: ::std::string::String,
     #[serde(rename = "dependsOn", skip_serializing_if = "::std::option::Option::is_none")]
@@ -75136,6 +75185,10 @@ pub struct RecoveryPlanVersionDefinitionStagesItemStepsItem {
     pub optional: bool,
     #[serde(rename = "owner")]
     pub owner: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "probe")]
+    pub probe: ::std::string::String,
     #[serde(rename = "provider")]
     pub provider: ::std::string::String,
     #[serde(rename = "records", skip_serializing_if = "::std::option::Option::is_none")]
@@ -75156,6 +75209,8 @@ pub struct RecoveryPlanVersionDefinitionStagesItemStepsItem {
     pub title: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+    #[serde(rename = "vmid")]
+    pub vmid: i64,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
 }
