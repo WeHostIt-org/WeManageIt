@@ -52562,6 +52562,8 @@ pub struct MarketplaceInstalledItemManifestHandlersValue {
     pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "bulk", skip_serializing_if = "::std::option::Option::is_none")]
     pub bulk: ::std::option::Option<MarketplaceInstalledItemManifestHandlersValueBulk>,
+    #[serde(rename = "callerEmail")]
+    pub caller_email: bool,
     #[serde(rename = "change")]
     pub change: bool,
     #[serde(rename = "enabledBy")]
@@ -52591,6 +52593,8 @@ pub struct MarketplaceInstalledItemManifestHandlersValueApproval {
     pub approvers: ::std::string::String,
     #[serde(rename = "expires")]
     pub expires: ::std::string::String,
+    #[serde(rename = "hide", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hide: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
 }
@@ -52703,6 +52707,8 @@ pub struct MarketplaceInstalledItemManifestNodesItemOperationsItemApproval {
     pub approvers: ::std::string::String,
     #[serde(rename = "expires")]
     pub expires: ::std::string::String,
+    #[serde(rename = "hide", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hide: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
 }
@@ -54371,6 +54377,8 @@ pub struct MarketplaceOffersItemManifestHandlersValue {
     pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "bulk", skip_serializing_if = "::std::option::Option::is_none")]
     pub bulk: ::std::option::Option<MarketplaceOffersItemManifestHandlersValueBulk>,
+    #[serde(rename = "callerEmail")]
+    pub caller_email: bool,
     #[serde(rename = "change")]
     pub change: bool,
     #[serde(rename = "enabledBy")]
@@ -54400,6 +54408,8 @@ pub struct MarketplaceOffersItemManifestHandlersValueApproval {
     pub approvers: ::std::string::String,
     #[serde(rename = "expires")]
     pub expires: ::std::string::String,
+    #[serde(rename = "hide", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hide: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
 }
@@ -54512,6 +54522,8 @@ pub struct MarketplaceOffersItemManifestNodesItemOperationsItemApproval {
     pub approvers: ::std::string::String,
     #[serde(rename = "expires")]
     pub expires: ::std::string::String,
+    #[serde(rename = "hide", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hide: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
 }
@@ -64780,6 +64792,8 @@ pub struct PluginManifestHandlersValue {
     pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "bulk", skip_serializing_if = "::std::option::Option::is_none")]
     pub bulk: ::std::option::Option<PluginManifestHandlersValueBulk>,
+    #[serde(rename = "callerEmail")]
+    pub caller_email: bool,
     #[serde(rename = "change")]
     pub change: bool,
     #[serde(rename = "enabledBy")]
@@ -64809,6 +64823,8 @@ pub struct PluginManifestHandlersValueApproval {
     pub approvers: ::std::string::String,
     #[serde(rename = "expires")]
     pub expires: ::std::string::String,
+    #[serde(rename = "hide", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hide: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
 }
@@ -64921,6 +64937,8 @@ pub struct PluginManifestNodesItemOperationsItemApproval {
     pub approvers: ::std::string::String,
     #[serde(rename = "expires")]
     pub expires: ::std::string::String,
+    #[serde(rename = "hide", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hide: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
 }
@@ -66873,6 +66891,8 @@ pub struct PluginUploadManifestHandlersValue {
     pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "bulk", skip_serializing_if = "::std::option::Option::is_none")]
     pub bulk: ::std::option::Option<PluginUploadManifestHandlersValueBulk>,
+    #[serde(rename = "callerEmail")]
+    pub caller_email: bool,
     #[serde(rename = "change")]
     pub change: bool,
     #[serde(rename = "enabledBy")]
@@ -66902,6 +66922,8 @@ pub struct PluginUploadManifestHandlersValueApproval {
     pub approvers: ::std::string::String,
     #[serde(rename = "expires")]
     pub expires: ::std::string::String,
+    #[serde(rename = "hide", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hide: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
 }
@@ -67014,6 +67036,8 @@ pub struct PluginUploadManifestNodesItemOperationsItemApproval {
     pub approvers: ::std::string::String,
     #[serde(rename = "expires")]
     pub expires: ::std::string::String,
+    #[serde(rename = "hide", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hide: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
 }
