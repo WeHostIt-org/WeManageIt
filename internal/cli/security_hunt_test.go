@@ -17,7 +17,9 @@ import (
 // auth.log, in every output format.
 func TestSecurityHuntOffline(t *testing.T) {
 	dir := t.TempDir()
-	start := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	// The hunt looks at the last day, so the beacon is placed within it:
+	// five hours of records ending about an hour ago.
+	start := time.Now().UTC().Add(-6 * time.Hour).Truncate(time.Minute)
 	var conn strings.Builder
 	conn.WriteString("#separator \\x09\n#path\tconn\n#fields\tts\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tproto\torig_bytes\tresp_bytes\n")
 	for i := range 60 {
