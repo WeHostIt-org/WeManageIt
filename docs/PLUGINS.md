@@ -144,7 +144,7 @@ Integrations always lists every installed plugin. A plugin can also appear in on
 - **Charts** (API 4) draw a line chart over time or a bar chart per category, with **Show data** for the numbers.
 - **Row details** (API 4): in a table whose first column is a link, choosing a row opens it in a dialog, such as a client with its services and invoices, or a ticket with its thread and a reply form. Replying or another action there refreshes the dialog.
 - **Downloads** (API 4): an action can hand over a file, such as an invoice PDF or a ticket's attachment.
-- **Events** (API 4): a tab lists where the plugin's events come from, each webhook's address and secret, and the latest events with what WeManageIt did about them (see [Events](#events)).
+- **Events** (API 4): a tab lists where the plugin's events come from, each webhook's address and secret, and the latest events with their **Outcome**, what WeManageIt did about them (see [Events](#events)). On a phone each source and event is a card.
 
 Every call to a handler that changes things is recorded in Activity as `plugin.call` with its outcome, and so is every file a handler hands over. Saving a connection, installing, uninstalling and catalog changes are recorded too.
 
