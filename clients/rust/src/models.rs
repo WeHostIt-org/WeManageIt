@@ -87719,6 +87719,8 @@ pub struct TenantNodeInput {
     pub confirm: ::std::option::Option<::std::string::String>,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
+    #[serde(rename = "share", skip_serializing_if = "::std::option::Option::is_none")]
+    pub share: ::std::option::Option<bool>,
     #[serde(rename = "tenantId", skip_serializing_if = "::std::option::Option::is_none")]
     pub tenant_id: ::std::option::Option<i64>,
     #[serde(rename = "version")]

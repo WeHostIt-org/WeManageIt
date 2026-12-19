@@ -636,7 +636,7 @@ class Operations:
     def offer_server_to_tenants(self, id: str, body: Any) -> Any:
         """Offer a server to tenants.
 
-        Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
+        Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read. Dedicated is the default way to offer a server: mode shared needs share: true, the explicit Share Between Tenants choice (400 otherwise) (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
 
         ``PUT /api/tenancy/nodes/{id}`` · requires administrator.
         Body schema: ``TenantNodeInput`` in the OpenAPI contract.

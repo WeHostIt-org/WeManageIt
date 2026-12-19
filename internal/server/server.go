@@ -3406,6 +3406,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// A tenant's writes on its own containers and Stacks reach agents only
 	// through the agents module's gate, as the tenant (TN5).
 	tenancyModule.TenantDocker = agentModule.TenantDocker
+	tenancyModule.TenantDisk = agentModule.TenantDisk
 	tenancyModule.TenantCompose = agentModule.TenantCompose
 	tenancyModule.Seal, tenancyModule.Open = vault.Seal, vault.Open
 	tenancyModule.ChangeAllowed = func(ctx context.Context, kind, server, label string) error {

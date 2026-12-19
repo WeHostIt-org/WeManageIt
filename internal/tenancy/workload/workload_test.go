@@ -525,3 +525,42 @@ func TestLabelsUntrusted(t *testing.T) {
 		}
 	}
 }
+
+// TestLogLimits: Core sets bounded log rotation on a tenant container or
+// Compose service that names none, and both Core and the agent refuse
+// unbounded logs (policy version 3).
+func TestLogLimits(t *testing.T) {
+	prepared, _, err := Prepare(tenantA, task("POST", "/containers/create?name=web", container(limits(map[string]any{"NetworkMode": "none"}), nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(prepared.Body), `"max-size":"10m"`) || !strings.Contains(string(prepared.Body), `"Type":"json-file"`) {
+		t.Fatalf("no default rotation: %s", prepared.Body)
+	}
+	for _, lc := range []map[string]any{
+		{"Type": "json-file"},
+		{"Type": "json-file", "Config": map[string]any{"max-size": "1g"}},
+		{"Type": "local", "Config": map[string]any{"max-file": "50"}},
+		{"Type": "json-file", "Config": map[string]any{"max-size": "abc"}},
+	} {
+		if _, _, err := Prepare(tenantA, task("POST", "/containers/create?name=web", container(limits(map[string]any{"NetworkMode": "none", "LogConfig": lc}), nil))); err == nil {
+			t.Fatalf("%v accepted", lc)
+		}
+	}
+	// The agent refuses a create that reaches it without a log limit.
+	raw := task("POST", "/containers/create?name=t7-web", container(limits(map[string]any{"NetworkMode": "none"}), map[string]any{"Labels": map[string]string{Label: "7"}}))
+	raw.Tenant = "7"
+	if _, err := Check(raw); err == nil || !strings.Contains(err.Error(), "log size") {
+		t.Fatalf("agent accepted unbounded logs: %v", err)
+	}
+	def, err := PrepareCompose(tenantA, compose(""))
+	if err != nil || !strings.Contains(def, "max-size: 10m") {
+		t.Fatalf("compose default: %v %s", err, def)
+	}
+	if _, err := CheckCompose(tenantA, def); err != nil {
+		t.Fatalf("prepared compose refused: %v", err)
+	}
+	if _, err := PrepareCompose(tenantA, compose("")+"    logging: {driver: json-file, options: {max-size: 500m}}\n"); err == nil {
+		t.Fatal("500m log size accepted")
+	}
+}

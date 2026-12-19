@@ -126,6 +126,49 @@ func (m *Module) Containers(ctx context.Context, id string) ([]Container, error)
 	return out, nil
 }
 
+// TenantDisk is the disk tenant t's containers (their writable layers) and
+// volumes take on server id, from Docker's disk usage report, asked as the
+// platform (the report is node-wide, so a tenant never reads it). An
+// object counts for t only when its label and its name both say t's.
+func (m *Module) TenantDisk(ctx context.Context, id string, t tenant.ID) (int64, error) {
+	res, err := m.stream(asPlatform(ctx), id, agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/system/df?type=container&type=volume"})
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	var df struct {
+		Containers []struct {
+			Names  []string
+			Labels map[string]string
+			SizeRw int64
+		}
+		Volumes []struct {
+			Name      string
+			Labels    map[string]string
+			UsageData *struct{ Size int64 }
+		}
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 64<<20)).Decode(&df) != nil {
+		return 0, errors.New("Could not read the server's disk use")
+	}
+	var total int64
+	for _, c := range df.Containers {
+		name := ""
+		if len(c.Names) > 0 {
+			name = c.Names[0]
+		}
+		if workload.OwnerOf(c.Labels[workload.Label], name) == int64(t) && c.SizeRw > 0 {
+			total += c.SizeRw
+		}
+	}
+	for _, v := range df.Volumes {
+		if workload.OwnerOf(v.Labels[workload.Label], v.Name) == int64(t) && v.UsageData != nil && v.UsageData.Size > 0 {
+			total += v.UsageData.Size
+		}
+	}
+	return total, nil
+}
+
 // TenantContainers lists the containers of the request's tenant on server
 // id (TN5 part three). The task runs as the tenant, so start prepares it
 // (the agent's list is filtered to the tenant's label whatever was asked)

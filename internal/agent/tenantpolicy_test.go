@@ -6,8 +6,11 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -55,6 +58,14 @@ func (f *fakeDocker) RoundTrip(r *http.Request) (*http.Response, error) {
 	case "/containers/short/json":
 		// An ID prefix Docker resolved, answered without a full ID.
 		return box("abc", "/t7-short", labels("7"))
+	case "/networks":
+		return answer(200, []any{
+			map[string]any{"Name": "t7-net", "Labels": labels("7"), "IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "172.30.7.0/24"}}}},
+			map[string]any{"Name": "t8-net", "Labels": labels("8"), "IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "fd12:3456::/64"}}}},
+			// Labelled for tenant 7 but not named by Core for it: not a
+			// tenant network, so the fence does not treat it as one.
+			map[string]any{"Name": "platform-net", "Labels": labels("7"), "IPAM": map[string]any{"Config": []any{map[string]any{"Subnet": "10.9.0.0/16"}}}},
+		})
 	case "/networks/mine":
 		return answer(200, map[string]any{"Id": idNet, "Name": "t7-net", "Labels": labels("7")})
 	case "/networks/theirs":
@@ -109,11 +120,13 @@ func tenantClient(t *testing.T) (*Client, *fakeDocker) {
 	c := testClient(t, pub)
 	f := &fakeDocker{}
 	c.docker = &http.Client{Transport: f}
+	c.config.HostRoot = t.TempDir()
+	c.fenceLoad = func(context.Context, string) error { return nil }
 	return c, f
 }
 
 func limitsBody(extra string) []byte {
-	return []byte(`{"Image":"nginx","Labels":{"io.wemanageit.tenant":"7"},"HostConfig":{"Memory":1000000,"NanoCpus":1000,"PidsLimit":10,"NetworkMode":"t7-net"` + extra + `}}`)
+	return []byte(`{"Image":"nginx","Labels":{"io.wemanageit.tenant":"7"},"HostConfig":{"Memory":1000000,"NanoCpus":1000,"PidsLimit":10,"NetworkMode":"t7-net","LogConfig":{"Type":"json-file","Config":{"max-size":"10m"}}` + extra + `}}`)
 }
 
 // TestTenantTaskRefused sends, as Core would if it were wrong or
@@ -272,5 +285,43 @@ func TestTenantSlots(t *testing.T) {
 	releases[0]()
 	if _, ok := c.tenantSlot(); !ok {
 		t.Fatal("a freed tenant slot was not reused")
+	}
+}
+
+// TestTenantFence: the fence lists each tenant network's subnet (and only
+// networks Core named for a tenant), drops traffic from them to metadata,
+// link-local and private ranges and to the node, and lets DNS to the
+// node's resolvers through. A tenant task is refused when the fence
+// cannot be loaded, and without the host root.
+func TestTenantFence(t *testing.T) {
+	c, _ := tenantClient(t)
+	if err := os.MkdirAll(filepath.Join(c.config.HostRoot, "etc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(c.config.HostRoot, "etc", "resolv.conf"), []byte("nameserver 10.0.0.2\nnameserver 127.0.0.53\nnameserver 1.2.3.4; nameserver x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var script string
+	c.fenceLoad = func(_ context.Context, s string) error { script = s; return nil }
+	ok := agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/containers/mine/json", Tenant: "7"}
+	if _, err := c.tenantTask(context.Background(), ok); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"172.30.7.0/24", "fd12:3456::/64", "169.254.0.0/16", "100.100.100.200/32", "fd00:ec2::254/128", "10.0.0.0/8", "fc00::/7",
+		"ip saddr 172.30.7.0/24 ip daddr 172.30.7.0/24 accept", "ip daddr { 10.0.0.2 } meta l4proto { tcp, udp } th dport 53 accept", "hook input", "ip saddr @tenant4 drop", "delete table inet wmi_tenants"} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("fence lacks %q:\n%s", want, script)
+		}
+	}
+	if strings.Contains(script, "10.9.0.0/16") || strings.Contains(script, "127.0.0.53") || strings.Contains(script, "1.2.3.4;") {
+		t.Fatalf("fence lists what it must not:\n%s", script)
+	}
+	c.fenceLoad = func(context.Context, string) error { return errors.New("nft: not found") }
+	if _, err := c.tenantTask(context.Background(), ok); err == nil || !strings.Contains(err.Error(), "fence") {
+		t.Fatalf("ran without a fence: %v", err)
+	}
+	c.config.HostRoot = ""
+	if _, err := c.tenantTask(context.Background(), ok); err == nil || !strings.Contains(err.Error(), "host-root") {
+		t.Fatalf("ran without the host root: %v", err)
 	}
 }

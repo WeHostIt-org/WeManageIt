@@ -531,7 +531,11 @@ func (v *validator) service(n *yaml.Node, services map[string]bool) error {
 	if err := v.labels(get(n, "labels")); err != nil {
 		return err
 	}
-	if l := get(n, "logging"); l != nil {
+	if l := get(n, "logging"); l == nil {
+		if !v.prepare {
+			return refuse("services without a log size limit (leave logging out and WeManageIt sets it)")
+		}
+	} else {
 		lp, err := pairs(l, "logging")
 		if err != nil {
 			return err
@@ -548,9 +552,10 @@ func (v *validator) service(n *yaml.Node, services map[string]bool) error {
 			return err
 		}
 		for _, p := range op {
-			opts[p[0].Value] = true
+			val, _ := scalar(p[1])
+			opts[p[0].Value] = val
 		}
-		if err := checkLogging(d, opts); err != nil {
+		if err := checkLogging(d, opts, !v.prepare); err != nil {
 			return err
 		}
 	}
@@ -1009,6 +1014,12 @@ func (v *validator) label(root *yaml.Node) {
 				*item = yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 			}
 			add(item)
+			if group == "services" && get(item, "logging") == nil {
+				str := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
+				opts := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{str("max-size"), str(DefaultLogSize), str("max-file"), str(DefaultLogFiles)}}
+				logging := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{str("driver"), str("json-file"), str("options"), opts}}
+				item.Content = append(item.Content, str("logging"), logging)
+			}
 			if group == "services" && get(item, "pull_policy") == nil {
 				item.Content = append(item.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "pull_policy"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "never"})
 			}

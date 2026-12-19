@@ -2,6 +2,7 @@ package workload
 
 import (
 	"encoding/json"
+	"errors"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -116,6 +117,9 @@ func prepareDocker(tenant int64, task agentprotocol.Task) (agentprotocol.Task, e
 		if task.Body, err = labelBody(tenant, task.Body, "Labels"); err != nil {
 			return task, err
 		}
+		if task.Body, err = defaultLogs(task.Body); err != nil {
+			return task, err
+		}
 	case task.Method == "POST" && len(parts) == 2 && parts[1] == "create" && (parts[0] == "networks" || parts[0] == "volumes"):
 		var body map[string]any
 		if json.Unmarshal(task.Body, &body) != nil || body == nil {
@@ -133,6 +137,39 @@ func prepareDocker(tenant int64, task agentprotocol.Task) (agentprotocol.Task, e
 		}
 	}
 	return task, nil
+}
+
+// DefaultLogSize and DefaultLogFiles are the log rotation Core sets on a
+// tenant container that names none: Docker's json-file driver otherwise
+// keeps logs without limit and can fill a shared node's disk.
+const (
+	DefaultLogSize  = "10m"
+	DefaultLogFiles = "3"
+	// MaxLogSize and MaxLogFiles bound what a tenant may choose instead.
+	MaxLogSize  = 100 << 20
+	MaxLogFiles = 10
+)
+
+// defaultLogs sets the default log rotation on a container create body
+// whose HostConfig names no log driver.
+func defaultLogs(raw []byte) ([]byte, error) {
+	var body map[string]any
+	if json.Unmarshal(raw, &body) != nil || body == nil {
+		return nil, refuse("an unreadable Docker request")
+	}
+	h, ok := body["HostConfig"].(map[string]any)
+	if !ok {
+		if body["HostConfig"] != nil {
+			return raw, nil
+		}
+		h = map[string]any{}
+		body["HostConfig"] = h
+	}
+	if lc, ok := h["LogConfig"].(map[string]any); ok && lc["Type"] != nil && lc["Type"] != "" {
+		return raw, nil
+	}
+	h["LogConfig"] = map[string]any{"Type": "json-file", "Config": map[string]any{"max-size": DefaultLogSize, "max-file": DefaultLogFiles}}
+	return json.Marshal(body)
 }
 
 // labelBody sets the tenant's label in a JSON body's labels field,
@@ -623,10 +660,9 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 	if num(h["OomScoreAdj"]) < 0 {
 		return nil, refuse("a negative OOM score")
 	}
-	if lc, ok := h["LogConfig"].(map[string]any); ok {
-		if err := checkLogging(lc["Type"], lc["Config"]); err != nil {
-			return nil, err
-		}
+	lc, _ := h["LogConfig"].(map[string]any)
+	if err := checkLogging(lc["Type"], lc["Config"], true); err != nil {
+		return nil, err
 	}
 	// Resource limits are required.
 	if num(h["Memory"]) <= 0 {
@@ -809,10 +845,19 @@ func checkConnect(raw []byte) (string, error) {
 
 // checkLogging allows Docker's local log drivers only: the others send
 // logs off the node, to addresses the tenant would choose.
-func checkLogging(driver, options any) error {
+//
+// The log size must be bounded (required, version 3): json-file with a
+// max-size of at most MaxLogSize, local (which rotates by default) or
+// none; max-file at most MaxLogFiles. Core sets json-file with
+// DefaultLogSize when the tenant names no driver.
+func checkLogging(driver, options any, required bool) error {
 	d, _ := driver.(string)
 	switch d {
-	case "", "json-file", "local", "none":
+	case "json-file", "local", "none":
+	case "":
+		if required {
+			return refuse("containers without a log size limit (set the json-file driver with max-size, or leave logging out and WeManageIt sets it)")
+		}
 	default:
 		return refuse("log drivers other than json-file and local")
 	}
@@ -820,14 +865,46 @@ func checkLogging(driver, options any) error {
 	if !ok && !zero(options) {
 		return refuse("these log options")
 	}
-	for k := range opts {
+	for k, v := range opts {
 		switch k {
-		case "max-size", "max-file", "compress":
+		case "max-size":
+			s, _ := v.(string)
+			if n, err := parseLogSize(s); err != nil || n <= 0 || n > MaxLogSize {
+				return refuse("a log max-size above 100m")
+			}
+		case "max-file":
+			s, _ := v.(string)
+			if n, err := strconv.Atoi(s); err != nil || n < 1 || n > MaxLogFiles {
+				return refuse("a log max-file above 10")
+			}
+		case "compress":
 		default:
 			return refuse("the log option " + k)
 		}
 	}
+	if d == "json-file" && opts["max-size"] == nil {
+		return refuse("json-file logging without max-size")
+	}
 	return nil
+}
+
+// parseLogSize reads a Docker log size: a number with an optional k, m or
+// g suffix.
+func parseLogSize(s string) (int64, error) {
+	mult := int64(1)
+	switch {
+	case strings.HasSuffix(s, "k"):
+		mult, s = 1<<10, strings.TrimSuffix(s, "k")
+	case strings.HasSuffix(s, "m"):
+		mult, s = 1<<20, strings.TrimSuffix(s, "m")
+	case strings.HasSuffix(s, "g"):
+		mult, s = 1<<30, strings.TrimSuffix(s, "g")
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 0 || n > 1<<40/mult {
+		return 0, errors.New("bad size")
+	}
+	return n * mult, nil
 }
 
 // checkNetwork checks a network create body: a bridge network of the

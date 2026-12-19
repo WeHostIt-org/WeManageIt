@@ -34,10 +34,12 @@ func (e *capError) Error() string { return e.Message }
 
 // serverCaps are a tenant's per-server caps; nil is no cap.
 type serverCaps struct {
-	containers, memory, cpus *int64
+	containers, memory, cpus, disk *int64
 }
 
-func (c serverCaps) none() bool { return c.containers == nil && c.memory == nil && c.cpus == nil }
+func (c serverCaps) none() bool {
+	return c.containers == nil && c.memory == nil && c.cpus == nil && c.disk == nil
+}
 
 // capsOf reads tenant t's effective per-server caps.
 func (m *Module) capsOf(ctx context.Context, t tenant.ID) (serverCaps, error) {
@@ -45,7 +47,7 @@ func (m *Module) capsOf(ctx context.Context, t tenant.ID) (serverCaps, error) {
 	if err != nil {
 		return serverCaps{}, err
 	}
-	return serverCaps{containers: q.Limits["containers"].Hard, memory: q.Limits["container_memory"].Hard, cpus: q.Limits["container_cpus"].Hard}, nil
+	return serverCaps{containers: q.Limits["containers"].Hard, memory: q.Limits["container_memory"].Hard, cpus: q.Limits["container_cpus"].Hard, disk: q.Limits["container_disk"].Hard}, nil
 }
 
 // withinCaps checks that what tenant t reserves on server, with need
@@ -79,6 +81,24 @@ func (m *Module) withinCaps(ctx context.Context, t tenant.ID, server string, nee
 	if err != nil {
 		release()
 		return func() {}, err
+	}
+	// Disk cannot be known before the work runs, so the cap refuses new
+	// work once what the tenant already takes there reaches it.
+	if caps.disk != nil {
+		if m.TenantDisk == nil {
+			release()
+			return func() {}, errNoAgent
+		}
+		disk, err := m.TenantDisk(ctx, server, t)
+		if err != nil {
+			release()
+			return func() {}, err
+		}
+		if disk >= *caps.disk {
+			release()
+			return func() {}, &capError{Kind: "container_disk", Limit: *caps.disk,
+				Message: "This tenant's containers and volumes use " + strconv.FormatInt(disk>>20, 10) + " MiB of its " + strconv.FormatInt(*caps.disk>>20, 10) + " MiB of disk on this server. Remove containers or volumes, or ask your provider for a higher limit. Nothing was changed."}
+		}
 	}
 	total := used.Add(need)
 	for _, c := range []struct {

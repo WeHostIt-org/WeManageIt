@@ -62,7 +62,10 @@ type Module struct {
 	// context's tenant (workloads.go); the server sets both from the agents
 	// module, whose one gate prepares and checks every tenant task against
 	// the workload policy, and the agent checks it again.
-	TenantDocker  func(ctx context.Context, server, method, path string, body []byte) (int, []byte, error)
+	TenantDocker func(ctx context.Context, server, method, path string, body []byte) (int, []byte, error)
+	// TenantDisk is the disk tenant t's containers (writable layers) and
+	// volumes take on server, as its Docker measures it (stage 8).
+	TenantDisk    func(ctx context.Context, server string, t tenant.ID) (int64, error)
 	TenantCompose func(ctx context.Context, server, action, project, definition string) (string, error)
 	// ChangeAllowed asks the Change Calendar whether a tenant's change on a
 	// server may happen now; its error is the refusal the tenant sees.

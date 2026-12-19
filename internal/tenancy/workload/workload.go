@@ -27,8 +27,11 @@ import (
 // report at least this one. Version 2 (TN5 part four review) adds the
 // CPU, process, health check, published port, replica, label and Compose
 // environment checks, so an agent that enforces only version 1 receives no
-// tenant work.
-const Version = 2
+// tenant work. Version 3 (stage 8) requires a bounded log size on every
+// tenant container and has the agent fence tenant networks off from the
+// node's own addresses, private ranges and cloud metadata
+// (tenantnet.go in the agent), so an older agent receives no tenant work.
+const Version = 3
 
 // Label marks every object Core creates for a tenant on a node with the
 // tenant's ID. It is set by Core, never taken from the tenant, and the

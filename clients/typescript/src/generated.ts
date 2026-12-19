@@ -1862,7 +1862,7 @@ export type TenantMemberInput = { role: string; username: string; };
 export type TenantMetrics = { series: ({ labels: Record<string, string> | null; points: (number[] | null)[] | null; })[] | null; };
 export type TenantNewInvitation = { acceptedBy: string; createdAt: string; createdBy: string; expiresAt: string; id: string; note: string; path: string; role: string; state: string; token: string; };
 export type TenantNode = { changedAt: string | null; changedBy: string; id: string; mode: string; name: string; online: boolean; ready: boolean; tenantId: number | null; tenantName: string; tenantSlug: string; version: number; };
-export type TenantNodeInput = { confirm?: string; mode: string; tenantId?: number | null; version: number; };
+export type TenantNodeInput = { confirm?: string; mode: string; share?: boolean; tenantId?: number | null; version: number; };
 export type TenantNodeSaved = { node: { changedAt: string | null; changedBy: string; id: string; mode: string; name: string; online: boolean; ready: boolean; tenantId: number | null; tenantName: string; tenantSlug: string; version: number; }; remaining: string[] | null; };
 export type TenantOffer = { expiresAt: string; note: string; role: string; slug: string; tenant: string; };
 export type TenantOnboarding = { dismissed: boolean; done: boolean; steps: ({ done: boolean; key: string; label: string; section: string; })[] | null; };
@@ -2605,7 +2605,7 @@ export interface Operations {
   listServersOfferedToTenants(query?: Query): Promise<TenantNode[]>;
   /**
    * Offer a server to tenants.
-   * Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
+   * Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read. Dedicated is the default way to offer a server: mode shared needs share: true, the explicit Share Between Tenants choice (400 otherwise) (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
    * `PUT /api/tenancy/nodes/{id}` · requires administrator.
    */
   offerServerToTenants(id: string, body: TenantNodeInput): Promise<TenantNodeSaved>;

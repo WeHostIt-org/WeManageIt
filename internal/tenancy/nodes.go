@@ -21,6 +21,9 @@ import (
 // one tenant. tenant_nodes holds the offer; the agents module reads it
 // before it queues any tenant task (agents.Module.TenantNode), so
 // scheduling tenant work follows it. Rows are changed, never deleted.
+// Dedicating a server to one tenant is the default way to offer it (stage
+// 8): sharing it between tenants needs the explicit Share Between Tenants
+// choice (NodeInput.Share).
 const schemaV5 = `
 CREATE TABLE tenant_nodes(
  environment_id uuid PRIMARY KEY,
@@ -61,7 +64,10 @@ type Node struct {
 // confirm, the server's name, when tenant workloads would lose the server
 // or its dedication.
 type NodeInput struct {
-	Mode     string `json:"mode"`
+	Mode string `json:"mode"`
+	// Share is the explicit Share Between Tenants choice, required to make
+	// a server shared: dedicated to one tenant is the default.
+	Share    bool   `json:"share"`
 	TenantID *int64 `json:"tenantId"`
 	Version  int    `json:"version"`
 	Confirm  string `json:"confirm"`
@@ -171,6 +177,10 @@ func (m *Module) PutNode(w http.ResponseWriter, r *http.Request) {
 	}
 	var in NodeInput
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if in.Mode == "shared" && !in.Share {
+		platform.Error(w, 400, "A server is dedicated to one tenant unless you choose Share Between Tenants")
 		return
 	}
 	switch in.Mode {

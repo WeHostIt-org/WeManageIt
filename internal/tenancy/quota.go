@@ -115,6 +115,10 @@ var Kinds = []Kind{
 	{Key: "containers", Label: "Containers per Server", Noun: "containers on this server", Unit: "count", PerServer: true},
 	{Key: "container_memory", Label: "Container Memory per Server", Noun: "bytes of container memory on this server", Unit: "bytes", PerServer: true},
 	{Key: "container_cpus", Label: "Container CPUs per Server", Noun: "thousandths of a CPU on this server", Unit: "millicpus", PerServer: true},
+	// Disk a tenant's containers (writable layers) and volumes take on a
+	// server (stage 8), measured by the server's Docker when the tenant
+	// creates a container or deploys a Stack there.
+	{Key: "container_disk", Label: "Container Disk per Server", Noun: "bytes of container and volume disk on this server", Unit: "bytes", PerServer: true},
 }
 
 // KindOf finds a kind by key.

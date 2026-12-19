@@ -103,9 +103,11 @@ Operators, Admins and Owners can also act on their containers there:
 - **Remove** a container: type its name to confirm. Choose **Also Remove Its Volumes** to remove the named volumes it uses as well; a volume another container still uses is kept.
 - **New Container**: a name, an image that is already on the server, memory, CPU and process limits (all required), and optionally published ports (1024 and above), environment variables, a command, a restart policy, a network and named volumes. WeManageIt makes the network and volumes for your tenant when they do not exist yet, then creates and starts the container.
 
-Your provider may cap, per server, how many containers your tenant has there and the total memory and CPU they may use. A container or Stack that would pass a cap is refused with a message saying which one; stopped containers count too. Your provider may also pause changes on a server for a while (for maintenance); actions are then refused until the pause ends.
+Your provider may cap, per server, how many containers your tenant has there, the total memory and CPU they may use, and the disk your containers and volumes take. Once your tenant reaches its disk cap on a server, new containers and Stack deploys there are refused until you remove containers or volumes. A container or Stack that would pass a cap is refused with a message saying which one; stopped containers count too. Your provider may also pause changes on a server for a while (for maintenance); actions are then refused until the pause ends.
 
 Images are not downloaded for tenants: use the images your provider has put on the server, and ask them for others.
+
+Your containers' networks reach the internet, but not the server's own addresses and services, private network ranges (other tenants' and your provider's containers, the provider's local network) or the cloud's instance metadata service. DNS works as usual. Your containers' logs are rotated: if you set no logging, WeManageIt keeps at most three files of 10 MB for each container; you may choose up to ten files of 100 MB (the `json-file` driver with `max-size`, or the `local` driver).
 
 ## Stacks
 
@@ -176,7 +178,7 @@ A **plan** is a named set of limits you give tenants. For each quantity it has a
 | Flow Runs per Month | New runs are refused until the month ends (UTC) |
 | API Requests per Minute | Requests answer 429 until the minute ends, on each WeManageIt server. Only requests WeManageIt lets through count; your support access is never limited |
 | Backup Storage, AI Tokens per Month, Signed-In Sessions | Owners and the platform are told; nothing is refused |
-| Containers per Server, Container Memory per Server, Container CPUs per Server | A new container, or a Stack deployed, that would pass the cap on that server is refused. These have a limit only, no warning level, and are counted on each server when the tenant makes a change there, so the Usage tabs do not show them. Memory is in bytes and CPUs in thousandths of a CPU |
+| Containers per Server, Container Memory per Server, Container CPUs per Server, Container Disk per Server | A new container, or a Stack deployed, that would pass the cap on that server is refused; for disk, once the tenant's containers and volumes there take the limit, new ones are refused. These have a limit only, no warning level, and are counted on each server when the tenant makes a change there, so the Usage tabs do not show them. Memory and disk are in bytes and CPUs in thousandths of a CPU |
 
 Lowering a limit below what a tenant uses never removes or stops anything: what exists keeps running, and only new ones are refused. If WeManageIt could not put a limit in place in its database (for example while the database was busy at start), **Instance Health** warns until a restart does.
 
@@ -206,9 +208,11 @@ Inside a tenant, Owners, Admins and Billing members see the **Billing** tab, rea
 
 A server takes no tenant work until platform staff with **Tenant Administration** offer it, on the **Servers** tab of the Tenants page:
 
-- **Platform Only**: the default. No tenant work runs on it.
-- **Shared**: every tenant may run work there. Each tenant's containers, networks and volumes are named and labelled for it, every container must set memory, CPU and process limits, and anything that reaches the server itself (privileged containers, host paths, the Docker socket, host networking, devices, extra capabilities, other tenants' objects) is refused. Images and disk are shared on the server; see the threat model in [TENANCY.md](TENANCY.md#shared-nodes-threat-model-tn5).
-- **Dedicated**: only one tenant runs work there. Use it for tenants that need private images, fixed ports or guaranteed capacity.
+- **Platform Only**: the default for a server nobody has offered. No tenant work runs on it.
+- **Offered to Tenants**: dedicated to one tenant, which you choose. Only that tenant runs work there. This is the default way to offer a server; use it for tenants that need private images, fixed ports or guaranteed capacity.
+- **Share Between Tenants**: tick it to let every tenant run work on the server instead. Tenants then share one kernel, disk and image cache: a container escape would reach every tenant on the server.
+
+On every offered server, shared or dedicated, each tenant's containers, networks and volumes are named and labelled for it, every container must set memory, CPU and process limits and a bounded log size (WeManageIt sets 3 files of 10 MB when the tenant sets none), and anything that reaches the server itself (privileged containers, host paths, the Docker socket, host networking, devices, extra capabilities, other tenants' objects) is refused. The agent also fences tenant networks off: tenant containers cannot reach the server's own addresses and services, private ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 and their IPv6 counterpart, other tenants' and the platform's container networks included) or link-local and cloud metadata addresses (169.254.169.254 and the like); DNS to the server's own resolvers still works. The fence is an nftables table of the agent's own, `wmi_tenants`, so it needs `nft` on the server and the agent's `-host-root`: an agent without them takes no tenant work. The **Container Disk per Server** limit in a plan caps the disk a tenant's containers and volumes take on each server. See the threat model in [TENANCY.md](TENANCY.md#shared-nodes-threat-model-tn5).
 
 Before saving, WeManageIt asks the server's agent what runs there, so the server must be online. A server with another tenant's containers cannot be dedicated. Ending a dedication, or taking a server back, while tenant containers run there asks you to type the server's name; those containers keep running. Each change needs a recent sign-in and is recorded in the platform's trail and in the Activity of a tenant that gains or loses a dedication.
 
@@ -216,7 +220,7 @@ Tenant containers run only from images already on the server: tenants cannot pul
 
 A tenant's changes on a server follow the **Change Calendar**: while a freeze that blocks or asks for approval covers the server, the tenant's container and Stack actions there are refused (tenants cannot ask for approvals). A freeze in warning mode lets them through.
 
-Tenant work goes only to servers whose agent enforces the tenant rules; the Servers tab marks older agents **Needs an upgrade for tenants**. Upgrading the agent is enough.
+Tenant work goes only to servers whose agent enforces the tenant rules; the Servers tab marks older agents, and agents run without `-host-root`, **Needs an upgrade for tenants**. Upgrade the agent and run it with `-host-root` on a server that has `nft`.
 
 ## Activity
 

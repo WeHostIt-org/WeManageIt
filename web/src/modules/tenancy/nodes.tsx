@@ -44,10 +44,12 @@ export function NodesPanel({ tenants }: { tenants: TenantRecord[] }) {
         <h2 id="nodes-title">Servers for Tenants</h2>
       </div>
       <p className="help-text">
-        A server takes no tenant work until you offer it. Shared servers run
-        work of every tenant, each kept to its own containers, networks and
-        volumes with limits; a dedicated server runs one tenant&apos;s work.
-        Tenant work goes only to servers whose agent enforces the tenant rules.
+        A server takes no tenant work until you offer it, and is dedicated to
+        one tenant unless you choose Share Between Tenants. Every tenant is kept
+        to its own containers, networks and volumes, with limits, its networks
+        fenced off from the server&apos;s own addresses, private ranges and
+        cloud metadata, and its logs rotated. Tenant work goes only to servers
+        whose agent enforces the tenant rules.
       </p>
       <ErrorBox error={error} />
       {notice && (
@@ -152,7 +154,11 @@ function OfferDialog({
 }) {
   const errs = useFormErrors();
   const [busy, setBusy] = useState(false),
-    [mode, setMode] = useState<NodeMode>(node.mode),
+    // Dedicated to one tenant is the default way to offer a server; sharing
+    // it between tenants is an explicit choice.
+    [mode, setMode] = useState<NodeMode>(
+      node.mode === "platform" ? "dedicated" : node.mode,
+    ),
     [tenant, setTenant] = useState(String(node.tenantId ?? "")),
     [confirm, setConfirm] = useState<string | null>(null);
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -163,6 +169,7 @@ function OfferDialog({
         await api<TenantNodeSaved>(`/tenancy/nodes/${node.id}`, "PUT", {
           mode,
           tenantId: mode === "dedicated" ? Number(tenant) : null,
+          share: mode === "shared",
           version: node.version,
           confirm: confirm ?? "",
         }),
@@ -175,23 +182,20 @@ function OfferDialog({
       setBusy(false);
     }
   }
-  const choices: { id: NodeMode; label: string; hint: string }[] = [
-    {
-      id: "platform",
-      label: "Platform Only",
-      hint: "No tenant work runs here.",
-    },
-    {
-      id: "shared",
-      label: "Shared",
-      hint: "Every tenant may run work here, within the tenant rules.",
-    },
-    {
-      id: "dedicated",
-      label: "Dedicated",
-      hint: "Only one tenant runs work here. Refused while another tenant's containers run on it.",
-    },
-  ];
+  const offered = mode !== "platform";
+  const choices: { id: "platform" | "offered"; label: string; hint: string }[] =
+    [
+      {
+        id: "platform",
+        label: "Platform Only",
+        hint: "No tenant work runs here.",
+      },
+      {
+        id: "offered",
+        label: "Offered to Tenants",
+        hint: "Dedicated to one tenant, or shared between tenants if you choose so below.",
+      },
+    ];
   return (
     <Modal title={`Offer ${node.name} to Tenants`} onClose={onClose}>
       <form onSubmit={submit} ref={errs.formRef}>
@@ -205,8 +209,10 @@ function OfferDialog({
                   type="radio"
                   name="mode"
                   value={c.id}
-                  checked={mode === c.id}
-                  onChange={() => setMode(c.id)}
+                  checked={(c.id === "offered") === offered}
+                  onChange={() =>
+                    setMode(c.id === "platform" ? "platform" : "dedicated")
+                  }
                   aria-describedby={`mode-${c.id}-hint`}
                 />{" "}
                 {c.label}
@@ -217,6 +223,26 @@ function OfferDialog({
             </div>
           ))}
         </fieldset>
+        {offered && (
+          <div className="tenancy-choice">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={mode === "shared"}
+                onChange={(e) =>
+                  setMode(e.target.checked ? "shared" : "dedicated")
+                }
+                aria-describedby="share-hint"
+              />{" "}
+              Share Between Tenants
+            </label>
+            <p id="share-hint" className="muted">
+              Every tenant may then run work here. They share one kernel, disk
+              and image cache: a container escape reaches every tenant on the
+              server. Leave it off to dedicate the server to one tenant.
+            </p>
+          </div>
+        )}
         {mode === "dedicated" && (
           <Field label="Tenant" {...errs.field("tenant")}>
             <select
