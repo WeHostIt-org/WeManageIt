@@ -2078,6 +2078,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// approved change happens as its requester, as they are now.
 	workModule.OpenApproval, workModule.CloseApproval, workModule.ApprovalByID = approvalModule.Open, approvalModule.Close, approvalModule.ByID
 	workModule.ActiveUser = a.ActiveUser
+	workModule.StepUp = a.Recent
 	// A transition's Flow carries the chain of Flows that led to it.
 	workModule.FlowChain, workModule.WithFlowChain = flows.ChainOf, flows.WithChain
 	approvalModule.RegisterKind(work.ApprovalKind, approvals.Kind{Permit: workModule.PermitApproval, Resolved: workModule.ApprovalResolved, Hidden: workModule.ApprovalHidden})

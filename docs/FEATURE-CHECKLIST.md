@@ -2863,18 +2863,18 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK1**
 
-- [ ] WMI-1821 — Projects with a key, name, lead, category, avatar and archive state, created from templates: Software (Scrum), Kanban, Task tracking, Service desk and Incident.
-- [ ] WMI-1823 — Issues with a per-project key (PROJ-123) from a sequence, summary, rich-text description in the shared editor, status, resolution, priority, reporter, assignee, labels, components, versions, due date, estimates and parent.
-- [ ] WMI-1827 — Field contexts per project and issue type, defaults, required rules, validation and field-level permissions, with the storage and indexing strategy chosen from benchmarks and documented.
-- [ ] WMI-1828 — Screens for create, view, edit and transition per issue type, with simple presets.
-- [ ] WMI-1829 — Issue view with an Infrastructure panel showing live status of linked assets, recent alerts and last deploys, and a one-click run of allowed runbooks and Actions with the viewer's own rights.
-- [ ] WMI-1830 — Development panel with GitLab branches, commits, merge requests, pipelines and deployments for the issue.
-- [ ] WMI-1831 — Rights to browse, create, edit, assign, transition, comment, delete, manage watchers and administer a project, with Applies To groups, tenant scope and a single Project Settings area with an Advanced switch.
-- [ ] WMI-1832 — Audit, OpenAPI, the `wmi work` CLI, generated clients and MCP read tools for list, get and search, with create, comment and transition tools only when an admin enables them, and every page registered with Sections.
+- [x] WMI-1821 — Projects with a key, name, lead, category, avatar and archive state, created from templates: Software (Scrum), Kanban, Task tracking, Service desk and Incident.
+- [x] WMI-1823 — Issues with a per-project key (PROJ-123) from a sequence, summary, rich-text description in the shared editor, status, resolution, priority, reporter, assignee, labels, components, versions, due date, estimates and parent.
+- [x] WMI-1827 — Field contexts per project and issue type, defaults, required rules, validation and field-level permissions, with the storage and indexing strategy chosen from benchmarks and documented.
+- [x] WMI-1828 — Screens for create, view, edit and transition per issue type, with simple presets.
+- [ ] WMI-1829 — Issue view with an Infrastructure panel showing live status of linked assets, recent alerts and last deploys, and a one-click run of allowed runbooks and Actions with the viewer's own rights. Assets, alerts, deployments and Start Run on linked Runbooks are done; Actions cannot be linked yet.
+- [x] WMI-1830 — Development panel with GitLab branches, commits, merge requests, pipelines and deployments for the issue.
+- [ ] WMI-1831 — Rights to browse, create, edit, assign, transition, comment, delete, manage watchers and administer a project, with Applies To groups, tenant scope and a single Project Settings area with an Advanced switch. The rights, groups, tenant scope and the project's Manage area are done; the Advanced switch is still to come.
+- [x] WMI-1832 — Audit, OpenAPI, the `wmi work` CLI, generated clients and MCP read tools for list, get and search, and every page registered with Sections. AI clients get no create, comment or transition tools, as AI principals read only.
 
 **Work management: WK2**
 
-- [ ] WMI-1834 — Versioned workflow drafts with publish and migration of existing issues, with publish going through Approvals, step-up and the Change Calendar where relevant.
+- [x] WMI-1834 — Versioned workflow drafts with publish and migration of existing issues, with publish going through Approvals, step-up and the Change Calendar where relevant.
 
 **Work management: WK3**
 

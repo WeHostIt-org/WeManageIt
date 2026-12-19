@@ -108,7 +108,7 @@ The **Infrastructure** panel shows what the issue is about, live and as you are 
 
 - **Inventory assets** with their current health. An asset you may not read shows as not available.
 - **Alerts** linked to the issue, and open alerts on its linked assets.
-- **Runbooks**, **deployments** and **development items** (branches, commits, merge requests and pipelines), with a title and an address.
+- **Runbooks**, **deployments** and **development items** (branches, commits, merge requests and pipelines), with a title and an address. **Start Run** on a Runbook you may run starts a run of its published version, with your own access, and opens it. Development items and deployments come in by themselves from **GitLab Events** (see [Webhooks](#webhooks)).
 
 Assets, alerts and Runbooks are checked as you when you add them: you can only link what you can see.
 
@@ -153,7 +153,7 @@ Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**
 
 The **Diagram** lays the statuses out in to do, in progress and done columns; choose a status (or Tab to it and press Enter) to see its transitions. The **Text** view shows the same as lists. **Simulate** walks a path of statuses and says which transition each step uses and what it checks.
 
-**Publishing.** Save the draft, then **Publish**. The draft becomes the next version for every issue on the workflow at once. When the version drops statuses that still hold issues, choose where those issues go (at most 10,000 at once); each move is in the issue's history. Approvals waiting on an older version close as failed when answered. **Versions** lists what was published, when, by whom and how many issues moved. **Download Markdown** and **Download Image** export the workflow for documents; webhook addresses show only their host.
+**Publishing.** Save the draft, then **Publish**. Publishing asks for a recent sign-in and checks the [Change Calendar](CHANGE-CALENDAR.md) first: during a freeze that blocks other changes, or one that would need an approval, it is refused with the freeze's reason; publish once the freeze ends. The draft becomes the next version for every issue on the workflow at once. When the version drops statuses that still hold issues, choose where those issues go (at most 10,000 at once); each move is in the issue's history. Approvals waiting on an older version close as failed when answered. **Versions** lists what was published, when, by whom and how many issues moved. **Download Markdown** and **Download Image** export the workflow for documents; webhook addresses show only their host.
 
 ## Boards
 

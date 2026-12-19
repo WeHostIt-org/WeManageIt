@@ -17344,7 +17344,7 @@ impl Client {
 
     /// Publish a workflow's draft.
     ///
-    /// Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history.
+    /// Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history. Needs a recent sign-in, and is refused (409) while the Change Calendar has a freeze that blocks, defers or needs an approval for other changes, or cannot be asked; without the Change Calendar it goes ahead.
     ///
     /// `POST /api/work/workflows/{id}/publish` · requires administrator.
     ///

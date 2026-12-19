@@ -836,6 +836,8 @@ type Module struct {
 	ApprovalByID func(ctx context.Context, id string) (approvals.Approval, error)
 	// ActiveUser is a person as they are now (auth.ActiveUser): active,
 	// not expired, with an active elevation. Nil reads the users table.
+	// StepUp asks for a recent sign-in (auth.Module.Recent).
+	StepUp     func(w http.ResponseWriter, r *http.Request) bool
 	ActiveUser func(ctx context.Context, userID string) (platform.User, bool)
 	// FlowChain and WithFlowChain read and carry the Flows that led to a
 	// call (flows.ChainOf, flows.WithChain), so a transition's Flow never

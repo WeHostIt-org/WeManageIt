@@ -1032,6 +1032,34 @@ func (m *Module) discardDraft(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, wf)
 }
 
+// publishFreeze asks the Change Calendar, as the person, whether the
+// workflow may change now. An edition without the Change Calendar does
+// not stop it; a calendar that cannot be asked does.
+func (m *Module) publishFreeze(ctx context.Context, r *http.Request, wf Workflow) error {
+	if m.API == nil {
+		return nil
+	}
+	code, body, err := m.callJSON(ctx, r, "POST", "/api/changes/check", map[string]any{"class": "other", "resource": "work-workflow:" + wf.ID, "label": "Work workflow " + wf.Name})
+	if err == nil && code == 404 {
+		return nil
+	}
+	if err != nil || code != 200 {
+		return refuse(409, "The Change Calendar could not be checked; try again later")
+	}
+	var d struct{ Outcome, Reason string }
+	if json.Unmarshal(body, &d) != nil {
+		return refuse(409, "The Change Calendar could not be checked; try again later")
+	}
+	if d.Outcome == "block" || d.Outcome == "approval" || d.Outcome == "defer" {
+		reason := Cut(d.Reason, 300)
+		if reason == "" {
+			reason = "a change freeze is on"
+		}
+		return refuse(409, "Not now: "+reason)
+	}
+	return nil
+}
+
 // publish makes the draft the published version and moves the issues of
 // statuses it drops, in one transaction.
 func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
@@ -1069,6 +1097,16 @@ func (m *Module) publish(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Every status is mapped to one of the new version's statuses")
 			return
 		}
+	}
+	// Publishing changes how every issue on the workflow moves: it asks
+	// for a recent sign-in, and waits out change freezes (a freeze that
+	// would need an approval refuses it too).
+	if m.StepUp != nil && !m.StepUp(w, r) {
+		return
+	}
+	if err := m.publishFreeze(ctx, r, wf); err != nil {
+		fail(w, err, "Workflow")
+		return
 	}
 	raw, _ := json.Marshal(def)
 	moved := 0
