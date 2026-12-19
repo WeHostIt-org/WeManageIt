@@ -1,11 +1,13 @@
 package pluginkit
 
-// ContributionHandlers are the handlers a manifest names as the source or
-// validator of a Work place: issue panels and the Work extensions. Core
-// runs them itself, after Work's checks of who may see that place and
-// with only the arguments Work gives; the generic handler call route
-// refuses them, so they cannot be reached around those checks. Other
-// Core-only handlers belong in this one list.
+// ContributionHandlers are the handlers only Core runs, for the place or
+// contribution that names them: the source or validator of a Work place
+// (issue panels and the Work extensions), which Core runs after Work's
+// checks of who may see that place and with only the arguments Work
+// gives, and the publish and mesh handlers of API 14 (CoreContribution),
+// which Core runs after its own checks (plugins/publish.go). The generic
+// handler call route refuses every one of them, so none can be reached
+// around those checks. Other Core-only handlers belong in this one list.
 //
 // Container panels and identity tabs are left out: their sources are
 // commonly the plugin page's own view sections, and the call route
@@ -20,6 +22,17 @@ func (m *Manifest) ContributionHandlers() map[string]bool {
 	c := m.Contributes
 	if c == nil {
 		return out
+	}
+	if m.API >= 14 {
+		if p := c.Publish; p != nil {
+			add(p.Options)
+			add(p.Apply)
+			add(p.Remove)
+			add(p.Status)
+		}
+		if c.Mesh != nil {
+			add(c.Mesh.Source)
+		}
 	}
 	if c.WorkIssuePanel != nil {
 		add(c.WorkIssuePanel.Source)

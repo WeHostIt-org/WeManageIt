@@ -26,3 +26,25 @@ func TestContributionHandlers(t *testing.T) {
 		t.Fatal("a manifest without contributions")
 	}
 }
+
+// TestContributionHandlersPublishMesh: API 14's publish and mesh handlers
+// are in the same one list, so the call route refuses them like Work's.
+func TestContributionHandlersPublishMesh(t *testing.T) {
+	m := api14Manifest()
+	got := m.ContributionHandlers()
+	for _, h := range []string{"publishOptions", "publishApply", "publishRemove", "publishStatus", "mesh"} {
+		if !got[h] {
+			t.Errorf("%s is not Core's only", h)
+		}
+		if m.CoreContribution(h) == "" {
+			t.Errorf("%s: the run does not refuse it either", h)
+		}
+	}
+	if got["other"] {
+		t.Fatal("a page handler is Core's only")
+	}
+	m.API = 13
+	if len(m.ContributionHandlers()) != 0 {
+		t.Fatal("api 13 has no publish or mesh handlers")
+	}
+}

@@ -627,9 +627,12 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.Manifest.ContributionHandlers()[handler] {
-		// Core runs these itself, after its own checks (pluginkit
-		// ContributionHandlers).
-		platform.Error(w, 403, fmt.Sprintf("%q runs only where WeManageIt shows it", handler))
+		// The one list of Core-only handlers (pluginkit
+		// ContributionHandlers): Work places' sources and validators, and
+		// API 14's publish and mesh handlers. Core runs them itself, after
+		// its own checks; the run itself refuses publish and mesh handlers
+		// outside their contribution too (CoreContribution, below).
+		platform.Error(w, 403, fmt.Sprintf("%q runs only where WeManageIt shows it; only WeManageIt runs it", handler))
 		return
 	}
 	g, err := m.authorize(r.Context(), &p, in.Connection, in.Scope, neededRole(h))
