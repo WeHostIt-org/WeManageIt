@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 434 | 23 |
+| Infrastructure | 435 | 22 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 188 | 51 |
 | Backup & recovery | 135 | 8 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 193 | 59 |
 | Artificial intelligence | 83 | 2 |
-| **Total** | **1613** | **317** |
+| **Total** | **1614** | **316** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -628,6 +628,7 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2647 — An outbound path per provisioning profile, with a Network Paths finding when a guest's way out differs from its profile.
 - [x] WMI-2652 — Change or remove a Proxmox guest's exposure: the proxy updates its resource in place or removes it, failed removals alert, exposures follow the guest's identity and are removed when the guest is gone, and queued requests expire after configurable hours.
 - [x] WMI-2975 — Removing a Proxmox guest's exposure withdraws the Network Paths intent it recorded, and deleting a guest through WeManageIt marks and removes its exposures at once instead of waiting for the orphan scan.
+- [x] WMI-2627 — Alert when a guest's snapshots use a large share of a storage: a percentage under Guest Settings, measured on ZFS and LVM-thin storage by each node Server's agent without changing anything.
 - [x] WMI-2971 — Proxmox firewall screens for editing a rule (every field, typed confirmation), security groups (add, open as a level, delete when empty), IP sets (add, entries in and out, delete) and aliases (add, change address with typed confirmation, delete) at the datacenter and each guest.
 - [x] WMI-2972 — MTU and VLAN-aware fields on the Proxmox node network form, with both shown in the interface list.
 - [x] WMI-2973 — Proxmox notifications on the cluster's Overview for administrators: errors and warnings of the last 24 hours, the five latest, and a way to the full list or to install the webhook.
@@ -2304,7 +2305,6 @@ Later phases of each plan follow its own order. The Work management customer por
 - [ ] WMI-2616 — Add a guest made by the create wizard to a backup policy, and link its Server, as part of the creation.
 - [ ] WMI-2617 — Declare a new guest's exposure through the proxy at creation, or mark it internal only.
 - [ ] WMI-2618 — A Flow step and an MCP tool for Proxmox provisioning.
-- [ ] WMI-2627 — Alert when a guest's snapshots use a large share of a storage.
 
 ### Automation
 
