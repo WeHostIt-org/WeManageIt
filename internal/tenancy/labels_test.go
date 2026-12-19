@@ -37,6 +37,7 @@ var labelReaders = map[string]string{
 	"modules/agents/tenantwork.go:othersPorts":                  "The tenant label, Core's mark, read with the name: Core's port clash check",
 	"modules/agents/tenantwork.go:TenantContainers":             "The tenant label, Core's mark, read with the name (workload.OwnerOf): a tenant's own containers, filtered again after the agent's list",
 	"agent/observe_containers.go:owner":                         "The tenant label, Core's mark, read with the name (workload.OwnerOf): the owner stamped on a container's logs and metrics",
+	"tenancy/archive.go:StopArchivedWork":                       "The tenant label, Core's mark, read with the name (workload.OwnerOf): which running containers belong to an archived tenant and are stopped",
 	"tenancy/nodes.go:nodeTenants":                              "The tenant label: which tenants have containers on a server before an offer changes. The label alone counts here, which errs toward refusing a dedication or asking for confirmation, never toward allowing one",
 	"tenancy/workloads.go:ownContainers":                        "The tenant label, Core's mark, read with the name (workload.OwnerOf): which containers a tenant may start, stop, remove and count against its caps",
 	"tenancy/workloads.go:ownNetworks":                          "The tenant label, Core's mark, read with the name (workload.OwnerOf): which networks count against a tenant's eight on a server",
