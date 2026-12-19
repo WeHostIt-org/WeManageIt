@@ -261,6 +261,7 @@ SSH Logins (Terminals through step-ca's short-lived SSH certificates) and reachi
 
 - `-jump-ports 22,2222` (`WMI_JUMP_PORTS`) lists the ports a jump may reach. The default is 22 only.
 - `-jump-networks 10.20.0.0/16` (`WMI_JUMP_NETWORKS`) limits jumps to these networks. Without it, only private addresses are allowed (10/8, 172.16/12, 192.168/16, 100.64/10 and fc00::/7); a public address needs a network here that names it.
+- -jump also lets the agent send [Wake-on-LAN](REMOTE-ACCESS.md#wake-on-lan) packets for a connection's host, to the broadcast addresses of its own private IPv4 networks only.
 
 Turn them on in **Change Agent Options** (**Jump Connections**, with **Jump Ports** and **Jump Networks**), which writes the command to run on the server, or with the installer: `install.sh --update-options --jump --jump-ports 22,2222 --jump-networks 10.20.0.0/16` (and the server's other options). In a container, add `-jump`, `-jump-ports=...` and `-jump-networks=...` to `compose.yaml`. The agent does not report its jump ports and networks, so enter them again whenever you change its options.
 

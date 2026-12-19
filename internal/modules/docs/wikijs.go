@@ -44,6 +44,8 @@ type sourcePage struct {
 	Public bool
 	// Notes are what could not be carried over as it was.
 	Notes []string
+	// History is its earlier versions, oldest first, when asked for.
+	History []oldVersion
 }
 
 var pageExt = map[string]string{".md": "markdown", ".markdown": "markdown", ".html": "html", ".htm": "html"}

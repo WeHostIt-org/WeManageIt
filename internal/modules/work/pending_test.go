@@ -61,6 +61,8 @@ func TestPendingChanges(t *testing.T) {
 		switch {
 		case r.Method == "GET" && r.URL.Path == "/api/flows/"+flowID && ada:
 			w.Write([]byte(`{"version":1}`))
+		case r.Method == "POST" && r.URL.Path == "/api/changes/check":
+			w.Write([]byte(`{"outcome":"allow"}`))
 		case r.Method == "POST" && r.URL.Path == "/api/flows/"+flowID+"/run" && ada:
 			mu.Lock()
 			runs = append(runs, platform.CurrentUser(r).Username)

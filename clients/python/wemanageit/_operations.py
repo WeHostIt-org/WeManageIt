@@ -8079,7 +8079,7 @@ class Operations:
     def read_knowledge_store_s_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Knowledge store's status.
 
-        Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident).
+        Whether it is on, the embedder, the last indexing (state idle, running, done or failed; items, passages, skipped, error, who started it) and the passages stored per source (docs, runbook, incident, recovery).
 
         ``GET /api/ai/knowledge`` · requires administrator.
         """
@@ -8088,7 +8088,7 @@ class Operations:
     def index_knowledge_store_again(self) -> Any:
         """Index the Knowledge store again.
 
-        Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks and incidents and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.
+        Needs the Knowledge store on in the AI policy (409 otherwise, or while an index runs). Reads Docs pages, published Runbooks, incidents and published recovery plans (with their last four quarters) and replaces every passage, in the background, with the policy's embedder: built in (nothing leaves Core) or an Ollama or OpenAI-compatible provider on the private network. Audited.
 
         ``POST /api/ai/knowledge/reindex`` · requires administrator.
         Returns the queued execution; see ``Client.wait_for_job``.
@@ -8098,7 +8098,7 @@ class Operations:
     def search_knowledge_store_by_meaning(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Search the Knowledge store by meaning.
 
-        q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook or incident; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.
+        q (2 to 200 characters), limit (1 to 20, default 10), sources (comma-separated: docs, runbook, incident, recovery). Every passage found is opened again as the caller and left out when they may not open its Docs page, Runbook, incident or recovery plan; one passage per item, read as it is now (a passage of an item changed since it was indexed is left out), masked for secrets, text cut to 300 characters. Needs Use AI (403); at most 120 per person per hour and a few at once (429). 409 when the store is off. Semantic Docs search uses sources=docs.
 
         ``GET /api/ai/knowledge/search`` · requires any role.
         """
@@ -15773,7 +15773,7 @@ class Operations:
     def import_from_git_repository_or_wiki_js_a_p_i(self, body: Any) -> Any:
         """Import from a Git repository or the Wiki.js API.
 
-        Space administrators. source git (repositoryId, a repository of the Git integration the caller may read; root, the folder; locale) or api (url, the wiki's address; workspaceId and credentialId, a stored Credential whose allowed hosts include it). Reads in the background, then waits in state ready with a preview: nothing is written before start. At most 3 imports read or run at once per tenant (429). Audited.
+        Space administrators. source git (repositoryId, a repository of the Git integration the caller may read; root, the folder; locale) or api (url, the wiki's address; workspaceId and credentialId, a stored Credential whose allowed hosts include it; history true brings each new page's newest 25 earlier versions, leaving out versions that look like they hold a secret). Reads in the background, then waits in state ready with a preview: nothing is written before start. At most 3 imports read or run at once per tenant (429). Audited.
 
         ``POST /api/docs/imports`` · requires any role.
         Body schema: ``DocsImportInput`` in the OpenAPI contract.
@@ -15855,6 +15855,15 @@ class Operations:
         """
         return self.call("POST", self._path("/api/docs/spaces/{space}/git/sync", {"space": space}), None, None)
 
+    def sign_in_to_public_site(self, slug: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Sign in to a public site.
+
+        Asked by Core's page /site-sign-in?site=<slug>, which a gated site links to, so the call is same-site and carries the session. For a site with the sign-in gate, in the caller's tenant, whose space they may read: url is the site's /_ticket with a ticket good once, for 60 seconds, on every Core (host=1 gives the site's verified host name; next is a path inside the site). The site turns it into its reader cookie for 12 hours. At most 10 a minute per person and 300 per site (429). 404 for other sites. Audited as docs.site.signin.
+
+        ``GET /api/docs/sites/{slug}/sign-in`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/sites/{slug}/sign-in", {"slug": slug}), query, None)
+
     def read_space_s_public_site(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a space's public site.
 
@@ -15867,7 +15876,7 @@ class Operations:
     def set_space_s_public_site(self, space: str, body: Any) -> Any:
         """Set a space's public site.
 
-        Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none or password (10 to 72 characters, stored hashed; a new password signs readers out). version is the one read. Audited.
+        Space administrators. Enabled only for public spaces. slug is the address /pub/docs/<slug>/ (3 to 50 lowercase letters, digits and hyphens, unique); hostname a name of its own, served once verified, never one of Core's names, a tenant's domain, a status page's, the File Share page's or under the website preview domain; a claim blocks no other site until verified and expires (hostState expired) after a week unproved; accent teal, blue, violet, green, orange or slate; gate none, password (10 to 72 characters, stored hashed; a new password signs readers out) or signin (people signed in to WeManageIt, through GET /api/docs/sites/{slug}/sign-in; changing the gate signs readers out). version is the one read. Audited.
 
         ``PUT /api/docs/spaces/{space}/site`` · requires any role.
         Body schema: ``DocsPublicSiteInput`` in the OpenAPI contract.
@@ -16697,7 +16706,7 @@ class Operations:
     def publish_workflow_s_draft(self, id: str, body: Any) -> Any:
         """Publish a workflow's draft.
 
-        Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history.
+        Administrators. The draft becomes the next version at once for every issue on the workflow. Issues in statuses the version drops move to the statuses statusMap names (old status ID to new), or to its first status. Each move is in the issue's history. Needs a recent sign-in, and is refused (409) while the Change Calendar has a freeze that blocks, defers or needs an approval for other changes, or cannot be asked; without the Change Calendar it goes ahead.
 
         ``POST /api/work/workflows/{id}/publish`` · requires administrator.
         Body schema: ``WorkPublishInput`` in the OpenAPI contract.
@@ -17163,7 +17172,7 @@ class Operations:
     def read_project_s_alert_intake(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a project's alert intake.
 
-        Project administrators. Whether alerts (security detections are alerts too) and recovery runs that need someone open issues here: sources, the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
+        Project administrators. Whether alerts (security detections are alerts too), recovery runs that need someone and security cases open issues here: sources (alert, recovery, case), the lowest alert level, alert types (empty is all), the issue type, the person issues are opened and changed as (marked work.intake:<project> in audit and history), an on-call schedule to assign from, labels, and the transition used once the alert resolves.
 
         ``GET /api/work/projects/{project}/alert-intake`` · requires any role.
         """
@@ -17172,7 +17181,7 @@ class Operations:
     def change_project_s_alert_intake(self, project: str, body: Any) -> Any:
         """Change a project's alert intake.
 
-        Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts and recovery runs they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
+        Instance administrators only, since the project's readers see what the acting person sees. actorId is the caller unless an instance administrator chooses. The person must be able to create issues in the project now; everything intake does goes through the API as them, and only alerts, recovery runs and security cases they may read now are taken, from the tenant the project is in. At most 20 issues a minute a project. One issue per alert key while it is open: repeats and escalations comment, a resolved alert comments and uses resolveTransition when set. Audited as work.project.intake.
 
         ``PUT /api/work/projects/{project}/alert-intake`` · requires any role.
         Body schema: ``WorkAlertIntake`` in the OpenAPI contract.
@@ -17583,6 +17592,74 @@ class Operations:
         ``GET /api/work/timeline`` · requires any role.
         """
         return self.call("GET", "/api/work/timeline", query, None)
+
+    def read_change_s_post_implementation_review(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a change's post-implementation review.
+
+        Browse permission. change says whether the issue is a change request (the Change type, or the built-in Change workflow or a copy); review is null until recorded.
+
+        ``GET /api/work/issues/{issue}/review`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/review", {"issue": issue}), query, None)
+
+    def record_change_s_post_implementation_review(self, issue: str, body: Any) -> Any:
+        """Record a change's post-implementation review.
+
+        Edit permission; not for AI clients. outcome is successful, issues, failed or backed_out; notes at most 4,000 characters. Only change requests (409 otherwise). The reviewer may be the person who implemented the change, unless the issue's workflow sets reviewBySomeoneElse: then the assignee is refused (403). Replaces an earlier review; recorded in the history and audited as work.issue.review.
+
+        ``PUT /api/work/issues/{issue}/review`` · requires any role.
+        Body schema: ``WorkChangeReviewInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/issues/{issue}/review", {"issue": issue}), None, body)
+
+    def read_incident_s_major_incident_record(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an incident's major-incident record.
+
+        Browse permission. eligible says whether the issue may be declared a major incident (the Incident type, or the built-in Incident workflow or a copy of it); major holds the commander, the timeline (at most 200 entries), the status page incident and the postmortem page, or null.
+
+        ``GET /api/work/issues/{issue}/major`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/major", {"issue": issue}), query, None)
+
+    def declare_major_incident(self, issue: str, body: Any) -> Any:
+        """Declare a major incident.
+
+        Edit permission; not for AI clients; 20 actions a minute a person. commanderId defaults to you and must be a person who may browse the project (400). With statusPageIds (at most 20) a pinned status page incident opens on them as you with statusTitle and statusMessage, both required (they are public; the summary is never used), needing your own right to post status incidents (403: nothing is published or saved). The status page is changed outside the save, which follows it. 409 when the issue is not an incident, is already a major incident, or another action on it is in progress. Posts to the project's chat when it posts major incidents. Audited (work.issue.major).
+
+        ``POST /api/work/issues/{issue}/major`` · requires any role.
+        Body schema: ``WorkMajorDeclareInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/major", {"issue": issue}), None, body)
+
+    def add_to_major_incident_s_timeline(self, issue: str, body: Any) -> Any:
+        """Add to a major incident's timeline.
+
+        Edit permission; not for AI clients. text (at most 2000 characters) is a note; commanderId hands over command to a person who may browse the project (posted to chat). 409 when the timeline is full or the major incident ended.
+
+        ``POST /api/work/issues/{issue}/major/notes`` · requires any role.
+        Body schema: ``WorkMajorNoteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/major/notes", {"issue": issue}), None, body)
+
+    def post_status_page_update(self, issue: str, body: Any) -> Any:
+        """Post a status page update.
+
+        Edit permission; not for AI clients. state investigating, identified or monitoring, with a message; updates the status page incident as you (403 without the right), keeping its current pages and title and reading its version again when it changed. 409 without a status page incident, or when it was removed.
+
+        ``POST /api/work/issues/{issue}/major/status`` · requires any role.
+        Body schema: ``WorkMajorStatusInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/major/status", {"issue": issue}), None, body)
+
+    def end_major_incident(self, issue: str, body: Any) -> Any:
+        """End a major incident.
+
+        Edit permission; not for AI clients. Never refused for a full timeline. Resolves the status page incident with message; when it was already resolved or removed, ends anyway with a warning. Once the end is saved, postmortemSpaceId starts a postmortem page in that Docs space as you, holding the timeline as plain text (readable by everyone who may read the space); a refusal there is a warning, not an error. warnings lists what did not go as asked. An end by someone other than the commander is recorded as such. The issue itself is not moved.
+
+        ``POST /api/work/issues/{issue}/major/end`` · requires any role.
+        Body schema: ``WorkMajorEndInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/major/end", {"issue": issue}), None, body)
 
     def reschedule_issue(self, issue: str, body: Any) -> Any:
         """Reschedule an issue.
@@ -24875,6 +24952,16 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/remote/connections/{id}/favourite", {"id": id}), None, None)
 
+    def wake_remote_connection_s_host_with_wake_on_l_a_n(self, id: str) -> Any:
+        """Wake a remote connection's host with Wake-on-LAN.
+
+        Sends a magic packet for the connection's wakeMac through its server's agent (which needs -jump) to the broadcast addresses of the server's private networks. Needs what opening the connection needs now; 404 for a connection the caller may not see, 409 without a MAC address, 429 within 30 seconds of the last Wake or after 10 Wakes in a minute through the same agent. Audited as remote.connection.wake.
+
+        ``POST /api/remote/connections/{id}/wake`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/remote/connections/{id}/wake", {"id": id}), None, None)
+
     def create_remote_connection_folder(self, body: Any) -> Any:
         """Create a remote connection folder.
 
@@ -25338,7 +25425,7 @@ class Operations:
     def add_environment_to_project(self, id: str, body: Any) -> Any:
         """Add an environment to a project.
 
-        runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses; a scheduled plan that finds changes opens a drift report and an iac_drift_detected alert. costEstimate (OpenTofu and Terraform) runs infracost breakdown on each plan inside its container, when the runner image has infracost, and keeps the totals and costliest resources on the run as cost; its pricing settings are the environment's variables. Server tags are checked against the caller's rights. A change pauses the project's webhook.
+        A Pulumi project's environment names its stack in workspaceName, with backend repository (the stack's own backend), and no cost estimate or scans. scanImages are scan images (at most one per scanner, OpenTofu and Terraform projects only) run after each plan with the commit only; scanFailAt (low, medium, high, critical or empty to warn only) is where their findings start to fail the plan. runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. For an Ansible project, serverTags and servers choose the Servers the playbook runs on (the caller needs execute rights on each named Server) and sshLogin the login SSH certificates are made for. checkLogin is an optional, meant to be unprivileged, login checks connect as; autoHostChecks (administrators only; needs checkLogin) lets webhooks, schedules and Flows check on the hosts as it; showDiff adds --diff, which can print file contents into the output. Changing Servers, tags or logins clears safe unless an administrator saves it. scheduleHours (0 to 168, 0 off) plans or checks on a schedule as the caller, never applies, and pauses when the caller loses the right; when someone else changes where or on what it runs, they take it over if they may, otherwise it pauses; a scheduled plan that finds changes opens a drift report and an iac_drift_detected alert. costEstimate (OpenTofu and Terraform) runs infracost breakdown on each plan inside its container, when the runner image has infracost, and keeps the totals and costliest resources on the run as cost; its pricing settings are the environment's variables. Server tags are checked against the caller's rights. A change pauses the project's webhook.
 
         ``POST /api/iac/projects/{id}/environments`` · requires administrator.
         Body schema: ``IacEnvironmentInput`` in the OpenAPI contract.
@@ -25558,7 +25645,7 @@ class Operations:
     def add_runner_image(self, body: Any) -> Any:
         """Add a runner image.
 
-        image must name its digest (…@sha256:<64 hex>). tool tofu, terraform or ansible.
+        image must name its digest (…@sha256:<64 hex>). tool tofu, terraform, ansible or pulumi for project images, or tflint, checkov or trivy for scan images (an environment's configuration scans); a scan image and a Pulumi image keep their kind when changed.
 
         ``POST /api/iac/runner-images`` · requires administrator.
         Body schema: ``IacRunnerImageInput`` in the OpenAPI contract.

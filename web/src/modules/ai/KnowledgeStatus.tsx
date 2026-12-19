@@ -25,6 +25,7 @@ const sourceLabels: Record<string, string> = {
   docs: "Docs pages",
   runbook: "Runbooks",
   incident: "Incidents",
+  recovery: "Recovery plans",
 };
 
 export function KnowledgeStatus({ canEdit }: { canEdit: boolean }) {

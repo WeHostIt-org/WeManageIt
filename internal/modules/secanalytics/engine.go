@@ -512,6 +512,7 @@ func (m *Module) recordHit(ctx context.Context, r *ruleRun, h *hit, now time.Tim
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
+	m.caseChanged(ctx, h.opened, "open")
 	if key != "" {
 		details := map[string]string{"rule": r.Name, "severity": r.Severity, "count": strconv.Itoa(h.Count), "detection": strconv.FormatInt(id, 10)}
 		var parts []string

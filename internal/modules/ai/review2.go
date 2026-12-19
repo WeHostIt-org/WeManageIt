@@ -64,6 +64,8 @@ func knowledgePlace(source string) (string, string) {
 		return "docs/spaces", "read.personal"
 	case "runbook":
 		return "automation/runbooks", "read.config"
+	case "recovery":
+		return "backup-recovery/recovery", "read.state"
 	}
 	return "incidents/incidents", "read.state"
 }
@@ -238,6 +240,15 @@ func (m *Module) itemNow(ctx context.Context, source, ref string) (knowledgeItem
 	case "incident":
 		err = m.DB.QueryRow(ctx, `SELECT title, title || E'\n\n' || summary || E'\n\nSeverity ' || severity || ', ' || state, false FROM incidents
  WHERE tenant_id=$1 AND number::text=$2`, tid(ctx), ref).Scan(&it.title, &it.body, &it.restricted)
+	case "recovery":
+		if m.RecoveryDoc == nil {
+			return it, false
+		}
+		d, ok := m.RecoveryDoc(ctx, ref)
+		if !ok {
+			return it, false
+		}
+		it.title, it.body = d[1], d[2]
 	default:
 		return it, false
 	}
@@ -248,6 +259,12 @@ func (m *Module) itemNow(ctx context.Context, source, ref string) (knowledgeItem
 // changed (saved, moved, a space's visibility changed) are indexed again
 // and items that are gone are removed, at most knowledgeSyncItems a pass.
 func (m *Module) syncKnowledge(ctx context.Context) {
+	// One at a time per tenant on this Core: searches that find stale
+	// passages while one runs do not start more.
+	if _, busy := m.knowledgeSyncs.LoadOrStore(tid(ctx), true); busy {
+		return
+	}
+	defer m.knowledgeSyncs.Delete(tid(ctx))
 	p, err := m.policy(ctx, nil)
 	if err != nil || !p.Knowledge || p.KillSwitch {
 		return

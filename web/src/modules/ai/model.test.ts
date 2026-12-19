@@ -46,6 +46,7 @@ const aiPages: Page[] = [
   "AI usage",
   "AI evaluations",
   "AI local models",
+  "AI knowledge",
 ];
 
 test("AI pages live in the Artificial intelligence workspace", () => {

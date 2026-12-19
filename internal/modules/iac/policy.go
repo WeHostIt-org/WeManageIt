@@ -129,6 +129,12 @@ CREATE TABLE IF NOT EXISTS iac_policy_results(id bigserial PRIMARY KEY,run_id uu
  outcome text NOT NULL CHECK(outcome IN ('pass','fail','warn','error')),enforced boolean NOT NULL DEFAULT true,messages text[] NOT NULL DEFAULT '{}',
  created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS iac_policy_results_run ON iac_policy_results(run_id);
+ALTER TABLE iac_policy_results DROP CONSTRAINT IF EXISTS iac_policy_results_source_check;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='iac_policy_results_source_v2' AND conrelid='iac_policy_results'::regclass) THEN
+  ALTER TABLE iac_policy_results ADD CONSTRAINT iac_policy_results_source_v2 CHECK(source IN ('admin','repository','scanner'));
+ END IF;
+END $$;
 CREATE TABLE IF NOT EXISTS iac_policy_waivers(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),policy_id uuid NOT NULL REFERENCES iac_policies(id) ON DELETE CASCADE,
  environment_id uuid NOT NULL REFERENCES iac_environments(id) ON DELETE CASCADE,reason text NOT NULL,expires_at timestamptz NOT NULL,
  created_by text NOT NULL DEFAULT '',created_by_id text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now(),revoked_at timestamptz,revoked_by text NOT NULL DEFAULT '');
@@ -303,12 +309,12 @@ func scanPolicies(rows pgx.Rows) ([]Policy, error) {
 // checkPolicies evaluates the environment's policies and the repository's
 // on a recorded plan and keeps their verdicts with the run. It runs after
 // the plan is recorded, outside any transaction.
-func (m *Module) checkPolicies(ctx context.Context, l loaded, d Diff, cost *CostEstimate, repo map[string]string, repoErr error, out io.Writer) error {
+func (m *Module) checkPolicies(ctx context.Context, l loaded, d Diff, cost *CostEstimate, repo map[string]string, repoErr error, scans []PolicyResult, out io.Writer) error {
 	list, err := m.policiesFor(ctx, l.Environment.ID)
 	if err != nil {
 		return err
 	}
-	if len(list) == 0 && len(repo) == 0 && repoErr == nil {
+	if len(list) == 0 && len(repo) == 0 && repoErr == nil && len(scans) == 0 {
 		return nil
 	}
 	input, complete := policyInput(l, d, cost)
@@ -339,6 +345,8 @@ func (m *Module) checkPolicies(ctx context.Context, l loaded, d Diff, cost *Cost
 		r.Outcome, r.Messages = verdict(deny, warn, err, true)
 		results = append(results, r)
 	}
+	// Configuration scans: their findings are results like the policies'.
+	results = append(results, scans...)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return err
@@ -396,7 +404,7 @@ func verdict(deny, warn []string, err error, enforced bool) (string, []string) {
 // beforeRecord keeps a plan's cost estimate, checks its policies and, for
 // a drift check, records what drifted. Policy results that cannot be kept
 // fail the run, so a plan is never applied without them.
-func (m *Module) beforeRecord(ctx context.Context, l loaded, d Diff, cost *CostEstimate, sourceFile string, out io.Writer) error {
+func (m *Module) beforeRecord(ctx context.Context, l loaded, d Diff, cost *CostEstimate, sourceFile string, scans []PolicyResult, out io.Writer) error {
 	if cost != nil {
 		if b, err := json.Marshal(cost); err == nil {
 			_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET cost=$2 WHERE id=$1`, l.Run.ID, string(b))
@@ -404,7 +412,7 @@ func (m *Module) beforeRecord(ctx context.Context, l loaded, d Diff, cost *CostE
 		}
 	}
 	repo, err := repoPolicies(sourceFile, l.Project.Path)
-	if err = m.checkPolicies(ctx, l, d, cost, repo, err, out); errors.Is(err, errTooManyPolicies) {
+	if err = m.checkPolicies(ctx, l, d, cost, repo, err, scans, out); errors.Is(err, errTooManyPolicies) {
 		return err
 	} else if err != nil {
 		return errors.New("The plan's policy results could not be kept")

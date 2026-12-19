@@ -31,6 +31,7 @@ const stepLabels: Record<string, string> = {
   links: "Linked Issues Done",
   children: "Child Issues Done",
   freeze: "No Change Freeze",
+  review: "Post-Implementation Review Recorded",
   set_field: "Set a Field",
   assign: "Assign",
   clear_resolution: "Clear the Resolution",
@@ -42,7 +43,7 @@ const stepLabels: Record<string, string> = {
 };
 const kinds = {
   conditions: ["who", "field"],
-  validators: ["required", "links", "children", "freeze"],
+  validators: ["required", "links", "children", "freeze", "review"],
   actions: [
     "set_field",
     "assign",
@@ -750,6 +751,25 @@ function TextView({
             Add Status
           </Button>
         </div>
+      )}
+      <h3>Reviews</h3>
+      {editing ? (
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={!!def.reviewBySomeoneElse}
+            onChange={(e) =>
+              onChange({ ...def, reviewBySomeoneElse: e.target.checked })
+            }
+          />{" "}
+          Review by Someone Else
+        </label>
+      ) : (
+        <p className="work-muted">
+          {def.reviewBySomeoneElse
+            ? "Someone other than the assignee records the post-implementation review."
+            : "The assignee may record the post-implementation review."}
+        </p>
       )}
       <h3>
         Transitions

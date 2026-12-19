@@ -836,6 +836,8 @@ type Module struct {
 	ApprovalByID func(ctx context.Context, id string) (approvals.Approval, error)
 	// ActiveUser is a person as they are now (auth.ActiveUser): active,
 	// not expired, with an active elevation. Nil reads the users table.
+	// StepUp asks for a recent sign-in (auth.Module.Recent).
+	StepUp     func(w http.ResponseWriter, r *http.Request) bool
 	ActiveUser func(ctx context.Context, userID string) (platform.User, bool)
 	// FlowChain and WithFlowChain read and carry the Flows that led to a
 	// call (flows.ChainOf, flows.WithChain), so a transition's Flow never
@@ -1013,6 +1015,24 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV16 {
 		if _, err = tx.Exec(ctx, schemaV16); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV17 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=17)`).Scan(&appliedV17); err != nil {
+		return nil, err
+	}
+	if !appliedV17 {
+		if _, err = tx.Exec(ctx, schemaV17); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV18 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=18)`).Scan(&appliedV18); err != nil {
+		return nil, err
+	}
+	if !appliedV18 {
+		if _, err = tx.Exec(ctx, schemaV18); err != nil {
 			return nil, err
 		}
 	}
@@ -1213,6 +1233,13 @@ func (m *Module) Register(mux *http.ServeMux) {
 	// Roadmaps and planning (WK7).
 	mux.HandleFunc("GET /api/work/timeline", m.getTimeline)
 	mux.HandleFunc("PUT /api/work/issues/{issue}/schedule", m.scheduleIssue)
+	mux.HandleFunc("GET /api/work/issues/{issue}/review", m.getReview)
+	mux.HandleFunc("PUT /api/work/issues/{issue}/review", m.putReview)
+	mux.HandleFunc("GET /api/work/issues/{issue}/major", m.getMajor)
+	mux.HandleFunc("POST /api/work/issues/{issue}/major", m.declareMajor)
+	mux.HandleFunc("POST /api/work/issues/{issue}/major/notes", m.noteMajor)
+	mux.HandleFunc("POST /api/work/issues/{issue}/major/status", m.statusMajor)
+	mux.HandleFunc("POST /api/work/issues/{issue}/major/end", m.endMajor)
 	mux.HandleFunc("GET /api/work/teams", m.listTeams)
 	mux.HandleFunc("POST /api/work/teams", m.saveTeam)
 	mux.HandleFunc("PUT /api/work/teams/{id}", m.saveTeam)

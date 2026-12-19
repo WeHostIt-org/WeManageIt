@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -88,6 +89,8 @@ type Session struct {
 	cmu    sync.Mutex
 	err    string
 	within time.Duration
+	// ID is guacd's connection ID (from ready), which a watcher joins.
+	ID string
 }
 
 // openTimeout bounds the handshake when the caller sets no deadline.
@@ -177,6 +180,108 @@ func Open(ctx context.Context, conn net.Conn, cfg Config) (*Session, error) {
 		within = time.Minute
 	}
 	s := &Session{conn: conn, rd: rd, f: newFilter(cfg.Rights, cfg.Audit), attached: make(chan struct{}), closed: make(chan struct{}), within: within,
+		in: make(chan fromGuacd, 64), wake: make(chan struct{}, 1)}
+	if len(ready.Args) > 0 && strings.HasPrefix(ready.Args[0], "$") && len(ready.Args[0]) <= 64 {
+		s.ID = ready.Args[0]
+	}
+	go s.readDesktop()
+	return s, nil
+}
+
+// JoinConfig joins a running connection read only, to watch it.
+type JoinConfig struct {
+	// ID is the connection's ID from the owner's Session.
+	ID       string
+	Width    int
+	Height   int
+	Timezone string
+	// AttachWithin ends a watch whose browser never opened.
+	AttachWithin time.Duration
+}
+
+// Join joins guacd's running connection cfg.ID on conn as a read-only
+// user: guacd's read-only argument is set, so it ignores the watcher's
+// keyboard and mouse, and Core drops them as well (and every stream the
+// watcher could open), passing only frame acknowledgements. guacd sends a
+// joining user the whole screen first, then what changes. The watcher gets
+// no clipboard, files or sound, whatever the owner may use.
+func Join(ctx context.Context, conn net.Conn, cfg JoinConfig) (*Session, error) {
+	if !strings.HasPrefix(cfg.ID, "$") || len(cfg.ID) > 64 {
+		return nil, errors.New("guac: not a connection to join")
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok || time.Until(deadline) > openTimeout {
+		deadline = time.Now().Add(openTimeout)
+	}
+	_ = conn.SetDeadline(deadline)
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
+	defer stop()
+	rd := NewReader(conn)
+	send := func(i Instruction) error {
+		_, err := conn.Write(i.Bytes())
+		return err
+	}
+	if err := send(New("select", cfg.ID)); err != nil {
+		return nil, fmt.Errorf("guac: could not reach the gateway: %w", err)
+	}
+	args, _, err := rd.Read()
+	if err != nil {
+		return nil, fmt.Errorf("guac: the gateway did not answer: %w", err)
+	}
+	if args.Opcode != "args" {
+		return nil, fmt.Errorf("guac: the gateway answered %q instead of its arguments", clean(args.Opcode, 32))
+	}
+	// A gateway that cannot join read only is not joined at all.
+	if !slices.Contains(args.Args, "read-only") {
+		return nil, errors.New("guac: the gateway cannot join a desktop read only")
+	}
+	w, h := cfg.Width, cfg.Height
+	if w < 320 || w > 8192 || h < 200 || h > 8192 {
+		w, h = 1280, 800
+	}
+	tz := cfg.Timezone
+	if tz == "" {
+		tz = "UTC"
+	}
+	for _, i := range []Instruction{New("size", strconv.Itoa(w), strconv.Itoa(h), "96"), New("audio"), New("video"),
+		New("image", "image/png", "image/jpeg", "image/webp"), New("timezone", tz)} {
+		if err := send(i); err != nil {
+			return nil, err
+		}
+	}
+	values := make([]string, len(args.Args))
+	for n, name := range args.Args {
+		switch {
+		case n == 0 && strings.HasPrefix(name, "VERSION_"):
+			values[n] = name
+		case name == "read-only":
+			values[n] = "true"
+		}
+	}
+	if err := send(New("connect", values...)); err != nil {
+		return nil, err
+	}
+	ready, _, err := rd.Read()
+	if err != nil {
+		return nil, fmt.Errorf("guac: the gateway did not let the watcher join: %w", err)
+	}
+	if ready.Opcode == "error" {
+		return nil, fmt.Errorf("guac: the gateway refused the watcher: %s", statusText(ready.Args))
+	}
+	if ready.Opcode != "ready" {
+		return nil, fmt.Errorf("guac: the gateway answered %q instead of ready", clean(ready.Opcode, 32))
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	_ = conn.SetDeadline(time.Time{})
+	within := cfg.AttachWithin
+	if within <= 0 {
+		within = time.Minute
+	}
+	f := newFilter(Rights{}, nil)
+	f.readOnly = true
+	s := &Session{conn: conn, rd: rd, f: f, attached: make(chan struct{}), closed: make(chan struct{}), within: within,
 		in: make(chan fromGuacd, 64), wake: make(chan struct{}, 1)}
 	go s.readDesktop()
 	return s, nil

@@ -20,6 +20,11 @@ type fakeWiki struct {
 	mu    sync.Mutex
 	pages map[int][2]string // path, content
 	group string
+	// history is each page's earlier versions, newest first, as Wiki.js
+	// lists them.
+	history map[int][]map[string]any
+	// historyAsked counts history reads.
+	historyAsked int
 }
 
 func (f *fakeWiki) server(t *testing.T) *httptest.Server {
@@ -44,6 +49,19 @@ func (f *fakeWiki) server(t *testing.T) *httptest.Server {
 			p := f.pages[int(q.Variables["id"].(float64))]
 			b, _ := json.Marshal(map[string]any{"path": p[0], "title": p[0], "content": p[1], "editor": "markdown", "isPublished": true, "authorName": "Ann", "creatorName": "Ann", "tags": []any{}})
 			fmt.Fprintf(w, `{"data":{"pages":{"single":%s}}}`, b)
+		case strings.Contains(q.Query, "history(id"):
+			f.historyAsked++
+			id := int(q.Variables["id"].(float64))
+			var trail []map[string]any
+			for i, v := range f.history[id] {
+				trail = append(trail, map[string]any{"versionId": i + 1, "versionDate": v["versionDate"]})
+			}
+			b, _ := json.Marshal(map[string]any{"trail": trail, "total": len(trail)})
+			fmt.Fprintf(w, `{"data":{"pages":{"history":%s}}}`, b)
+		case strings.Contains(q.Query, "version(pageId"):
+			v := f.history[int(q.Variables["p"].(float64))][int(q.Variables["v"].(float64))-1]
+			b, _ := json.Marshal(v)
+			fmt.Fprintf(w, `{"data":{"pages":{"version":%s}}}`, b)
 		case strings.Contains(q.Query, "assets"):
 			fmt.Fprint(w, `{"data":{"assets":{"folders":[],"list":[]}}}`)
 		default:

@@ -1772,6 +1772,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.PrincipalsChecked, a.Permits, agentModule.Jump
+	remoteModule.Wake = agentModule.WakeOnLAN
 	// Break-glass needs a recent sign-in in a browser or desktop session.
 	remoteModule.StepUp = a.Recent
 	remoteModule.Resources, remoteModule.Service = connModule, connModule
@@ -2151,6 +2152,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// approved change happens as its requester, as they are now.
 	workModule.OpenApproval, workModule.CloseApproval, workModule.ApprovalByID = approvalModule.Open, approvalModule.Close, approvalModule.ByID
 	workModule.ActiveUser = a.ActiveUser
+	workModule.StepUp = a.Recent
 	// A transition's Flow carries the chain of Flows that led to it.
 	workModule.FlowChain, workModule.WithFlowChain = flows.ChainOf, flows.WithChain
 	approvalModule.RegisterKind(work.ApprovalKind, approvals.Kind{Permit: workModule.PermitApproval, Resolved: workModule.ApprovalResolved, Hidden: workModule.ApprovalHidden})
@@ -2420,6 +2422,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			}
 			return id, nil
 		}
+		aiModule.RemoveOllama = func(r *http.Request, installation string) (string, error) {
+			return addonModule.UninstallFor(r, "ollama", installation)
+		}
 		aiModule.ServerAddresses = aiServerAddresses(db, agentModule)
 	}
 	mcpModule.Register(route("mcp", private))
@@ -2461,6 +2466,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// The File Share hostname gets its certificate as status domains do.
 	fileshareModule.CoreNames = certificateModule.CoreNames
 	docsModule.CoreNames = certificateModule.CoreNames
+	docsModule.CoreURL = actionModule.PublicURL
 	// Comments, mentions, watched pages and the owners' digest reach the
 	// people's inboxes (docs/DOCS-WORKSPACE.md).
 	docsModule.Inbox = func(ctx context.Context, tx pgx.Tx, userID, title, body, link string) error {
@@ -2570,6 +2576,16 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	remoteModule.Calendar = changeModule
 	changeSources{db: db, queue: queue, auth: a, approvals: approvalModule, alerts: alertModule, incidents: incidentModule, runbooks: runbookModule,
 		schedules: scheduleModule, uptime: uptimeModule, compliance: complianceModule}.wire(changeModule)
+	// Open Work change requests with a date are planned changes.
+	changeModule.Planned = append(changeModule.Planned, func(ctx context.Context, from, to time.Time) ([]changes.Planned, error) {
+		list, err := workModule.PlannedChanges(ctx, from, to)
+		out := []changes.Planned{}
+		for _, x := range list {
+			out = append(out, changes.Planned{ID: "work-change:" + x.ID, Source: "work", Class: changes.Other, Kind: "work.change",
+				Label: "Change " + x.Key + ": " + x.Summary, At: x.At, Link: "#work/" + x.Key})
+		}
+		return out, err
+	})
 	// Work versions with a release date are planned releases.
 	changeModule.Planned = append(changeModule.Planned, func(ctx context.Context, from, to time.Time) ([]changes.Planned, error) {
 		list, err := workModule.PlannedReleases(ctx, from, to)
@@ -3323,6 +3339,20 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
 	wireRecoveryReports(recoveryModule, complianceModule, actionModule.PublicURL, has)
+	// The AI Knowledge store indexes recovery plans with their last four
+	// quarters; each search opens the plan again as the person.
+	aiModule.RecoveryDocs = func(ctx context.Context) ([][3]string, error) {
+		docs, err := recoveryModule.KnowledgeDocs(ctx)
+		out := make([][3]string, len(docs))
+		for i, d := range docs {
+			out[i] = [3]string{d.Ref, d.Title, d.Body}
+		}
+		return out, err
+	}
+	aiModule.RecoveryDoc = func(ctx context.Context, ref string) ([3]string, bool) {
+		d, ok := recoveryModule.KnowledgeDoc(ctx, ref)
+		return [3]string{d.Ref, d.Title, d.Body}, ok
+	}
 	recoveryRunSources{db: db, auth: a, queue: queue, items: runbookSources{db: db, queue: queue, actions: actionModule, flows: flowModule, procedures: procedureModule},
 		policies: policyModule, agents: agentModule, approvals: approvalModule, notify: notifyModule, changes: changeModule, runbooks: runbookModule, proxmox: proxmoxModule, cloud: cloudModule, has: has}.wire(recoveryModule)
 	// Cutover steps need the plugins that switch traffic; an edition without
@@ -3360,7 +3390,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return alertModule.SendThrough(ctx, a, n)
 	}
-	wireWorkIntake(db, workModule, a, alertModule, recoveryModule)
+	wireWorkIntake(db, workModule, a, alertModule, recoveryModule, secAnalytics)
 	recoveryModule.Register(route("recovery", private))
 	lead("recovery", func(ctx context.Context) error {
 		recoveryModule.Start(ctx)

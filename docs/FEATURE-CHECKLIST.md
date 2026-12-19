@@ -13,18 +13,18 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 438 | 19 |
 | Automation | 276 | 70 |
-| Git, GitOps and integrations | 192 | 51 |
-| Backup & recovery | 141 | 3 |
-| Security & access | 246 | 31 |
+| Git, GitOps and integrations | 194 | 49 |
+| Backup & recovery | 142 | 2 |
+| Security & access | 248 | 29 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 215 | 58 |
-| Artificial intelligence | 83 | 2 |
-| **Total** | **1651** | **307** |
+| Platform | 229 | 45 |
+| Artificial intelligence | 84 | 1 |
+| **Total** | **1671** | **288** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1521,6 +1521,7 @@ Lives in the plugins repository.
 **Recovery: RO6**
 
 - [x] WMI-1490 — Quarterly reports of drills, measured RTO and RPO, gaps and trend, with PDF export for auditors.
+- [x] WMI-1492 — Recovery plans and quarterly reports in the AI Knowledge store: each published plan with its steps and its last four quarters' drills and runs, opened again as the person who searches, without cutover values.
 - [x] WMI-2500 — `wmi recovery` CLI and MCP read tools for readiness, plans, runs, drill results and the quarterly report.
 - [x] WMI-2501 — A quarterly recovery report recorded as a Compliance control's evidence, and plan documentation linked to Docs workspace pages.
 - [x] WMI-2502 — Each run's record sealed in the audit trail when it ends and with each person's action.
@@ -1826,6 +1827,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1612 — Temporary, approved port forwarding for databases and admin interfaces, reachable only by the requester through Core, from the CLI.
 - [x] WMI-1613 — Teleport sessions shown on the Sessions page for platform administrators, opening in Teleport's player; importing Teleport recordings is not feasible, as they stay in Teleport's own format and storage.
 - [x] WMI-1614 — `wmi remote` CLI (sessions, end, shared typing, files, forwards, Teleport) and MCP read tools for sessions and requests; no MCP tool opens, joins or ends a session or reads a recording's content, and no setting enables it.
+- [x] WMI-1610 — Wake-on-LAN through an agent on the same network: a connection's MAC address, Wake Host and `wmi remote wake` with the same access as opening it, the packet sent by an agent with -jump to its own private networks' broadcast addresses only, one Wake every 30 seconds, audited.
+- [x] WMI-2143 — Watching a live graphical session read only, like a terminal: the watcher joins the running desktop at the gateway with guacd's read-only setting and no Credential, Core passes only frame acknowledgements from the watcher, and the same Watch access, limits and audit apply.
 - [x] WMI-2382 — Access policies can close connections while a change freeze covers their Server, ending open sessions; break-glass still opens them.
 - [x] WMI-2383 — AI act tool to ask for Remote Access, approved by the person and then answered by the connection's approvers; never break-glass.
 - [x] WMI-2384 — Remote Access edition mapping and the licences of what it runs, in the editions guide.
@@ -2538,12 +2541,12 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **IaC runner: IC1**
 
-- [ ] WMI-2100 — Pulumi projects, with an image per version.
+- [x] WMI-2100 — Pulumi projects, with an image per version.
 
 
 **IaC runner: IC4**
 
-- [ ] WMI-2540 — Optional tflint, Checkov and Trivy configuration scans as runner steps, with their findings shown as policy results.
+- [x] WMI-2540 — Optional tflint, Checkov and Trivy configuration scans as runner steps, with their findings shown as policy results.
 
 ### Backup & recovery
 
@@ -2563,7 +2566,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Recovery: RO6**
 
 - [ ] WMI-1491 — Recovery readiness, runs and the quarterly report in the desktop app.
-- [ ] WMI-1492 — Recovery plans and quarterly reports in the AI Knowledge store.
 
 ### Security & access
 
@@ -2642,8 +2644,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Remote Access: RA4**
 
 - [ ] WMI-2142 — Several monitors for one RDP desktop.
-- [ ] WMI-2143 — Watching a live graphical session read only, like a terminal.
-- [ ] WMI-1610 — Wake-on-LAN through an agent on the same network. Needs the agent to send the packet, which it cannot yet.
 
 ### Status
 
@@ -2865,7 +2865,7 @@ Lives in the plugins repository. Check first whether it already exists.
 **Docs: DW5**
 
 - [ ] WMI-1767 — Publish a space as a public docs site with a custom domain through a Pangolin route, theme, navigation, sitemap, robots, SEO metadata and search.
-- [ ] WMI-1768 — Stable and draft states, and an optional password or SSO gate.
+- [x] WMI-1768 — Stable and draft states, and an optional password or SSO gate.
 - [ ] WMI-1769 — Static cache purged on publish, with rate limits and bot protection through Cloudflare.
 - [x] WMI-1770 — Publish-time link audit so internal links never leak.
 - [x] WMI-2300 — A public space's site at /pub/docs/<address>/, served by its own handler with no session and no API, a strict content policy and no scripts or HTML from pages.
@@ -2875,8 +2875,7 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2304 — Optional password for a site, with a signed reader cookie, limited attempts, and every reader signed out by a new password.
 - [x] WMI-2305 — Requests limited per client, conditional requests, and rendered pages cached by revision and rendered again after any publish, unpublish or rights change.
 - [x] WMI-2306 — Files only from published pages and only when the malware scanner found them clean; pages in the trash, pages with a deny and spaces no longer public are never served.
-- [ ] WMI-2307 — Single sign-on gate for a public site.
-- [x] WMI-2308 — Reverse proxy route made automatically for a site's own host name.
+
 - [x] WMI-2309 — A site's host name is served only once verified, for an online site of a Public space; a claim blocks no other site until verified and expires after a week; tenant domains, status pages, File Sharing and website previews keep their names and never take a verified one; verified names are checked again daily.
 - [x] WMI-2310 — Site search reads only the text readers see; addresses and navigation use only published pages' address parts as published; only files the published revision shows are served; search results are never indexed.
 **Docs: DW6**
@@ -2889,6 +2888,7 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-2461 — @mentions and page watchers notified in the inbox only while they may read the page, with edits at most every 15 minutes.
 - [x] WMI-2462 — Page Health per space for the pages the caller may read, checking hosts and runbooks through the API as the caller.
 - [x] WMI-2463 — Wiki.js archive imports read from a stored file entry by entry instead of unpacking the whole archive in memory.
+- [x] WMI-3000 — Wiki.js page history brought through the API as each new page's earlier versions, with authors and dates, links pointed at the imported pages and versions holding what looks like a secret left out.
 - [x] WMI-2464 — Docs notifications sent by background work after commit, each recipient decided as the request gate would (tenant role, membership, groups), watchers paged through whole and comments to a watcher batched.
 - [x] WMI-2465 — Comment edits keep their earlier text for page administrators, deletions show who deleted, and comment, mention and Page Health limits are kept in the database across Core nodes.
 
@@ -2896,18 +2896,18 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK1**
 
-- [ ] WMI-1821 — Projects with a key, name, lead, category, avatar and archive state, created from templates: Software (Scrum), Kanban, Task tracking, Service desk and Incident.
-- [ ] WMI-1823 — Issues with a per-project key (PROJ-123) from a sequence, summary, rich-text description in the shared editor, status, resolution, priority, reporter, assignee, labels, components, versions, due date, estimates and parent.
-- [ ] WMI-1827 — Field contexts per project and issue type, defaults, required rules, validation and field-level permissions, with the storage and indexing strategy chosen from benchmarks and documented.
-- [ ] WMI-1828 — Screens for create, view, edit and transition per issue type, with simple presets.
-- [ ] WMI-1829 — Issue view with an Infrastructure panel showing live status of linked assets, recent alerts and last deploys, and a one-click run of allowed runbooks and Actions with the viewer's own rights.
-- [ ] WMI-1830 — Development panel with GitLab branches, commits, merge requests, pipelines and deployments for the issue.
-- [ ] WMI-1831 — Rights to browse, create, edit, assign, transition, comment, delete, manage watchers and administer a project, with Applies To groups, tenant scope and a single Project Settings area with an Advanced switch.
-- [ ] WMI-1832 — Audit, OpenAPI, the `wmi work` CLI, generated clients and MCP read tools for list, get and search, with create, comment and transition tools only when an admin enables them, and every page registered with Sections.
+- [x] WMI-1821 — Projects with a key, name, lead, category, avatar and archive state, created from templates: Software (Scrum), Kanban, Task tracking, Service desk and Incident.
+- [x] WMI-1823 — Issues with a per-project key (PROJ-123) from a sequence, summary, rich-text description in the shared editor, status, resolution, priority, reporter, assignee, labels, components, versions, due date, estimates and parent.
+- [x] WMI-1827 — Field contexts per project and issue type, defaults, required rules, validation and field-level permissions, with the storage and indexing strategy chosen from benchmarks and documented.
+- [x] WMI-1828 — Screens for create, view, edit and transition per issue type, with simple presets.
+- [ ] WMI-1829 — Issue view with an Infrastructure panel showing live status of linked assets, recent alerts and last deploys, and a one-click run of allowed runbooks and Actions with the viewer's own rights. Assets, alerts, deployments and Start Run on linked Runbooks are done; Actions cannot be linked yet.
+- [x] WMI-1830 — Development panel with GitLab branches, commits, merge requests, pipelines and deployments for the issue.
+- [ ] WMI-1831 — Rights to browse, create, edit, assign, transition, comment, delete, manage watchers and administer a project, with Applies To groups, tenant scope and a single Project Settings area with an Advanced switch. The rights, groups, tenant scope and the project's Manage area are done; the Advanced switch is still to come.
+- [x] WMI-1832 — Audit, OpenAPI, the `wmi work` CLI, generated clients and MCP read tools for list, get and search, and every page registered with Sections. AI clients get no create, comment or transition tools, as AI principals read only.
 
 **Work management: WK2**
 
-- [ ] WMI-1834 — Versioned workflow drafts with publish and migration of existing issues, with publish going through Approvals, step-up and the Change Calendar where relevant.
+- [x] WMI-1834 — Versioned workflow drafts with publish and migration of existing issues, with publish going through Approvals, step-up and the Change Calendar where relevant.
 
 **Work management: WK3**
 
@@ -2917,14 +2917,14 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Work management: WK5**
 
-- [ ] WMI-1865 — Alert rules that open or update an issue, de-duplicated by alert fingerprint, with context attached, assets linked, assignment from on-call, and auto-resolve when the alert resolves. Opening, de-duplicating, on-call assignment, context and auto-resolve are done; linking inventory assets is still to come (alerts name Servers and Stacks).
-- [ ] WMI-1866 — The same for security alerts and cases and for recovery runs, with status posted back to the issue. Security detections (as alerts) and recovery runs are done; security cases are still to come.
+- [x] WMI-1865 — Alert rules that open or update an issue, de-duplicated by alert fingerprint, with context attached, assets linked (the alert's Server, as its inventory asset), assignment from on-call, and auto-resolve when the alert resolves.
+- [x] WMI-1866 — The same for security alerts and cases and for recovery runs, with status posted back to the issue.
 
 **Work management: WK6**
 
 - [ ] WMI-1873 — Automatic asset link on new requests and customer context in the agent view (services, servers, billing status and past tickets) through the Platform billing plugin.
-- [ ] WMI-1877 — Incident issues created from alerts with a major-incident mode: a war-room channel, status page update, timeline and postmortem template from the Docs workspace.
-- [ ] WMI-1878 — Problem records linked to incidents, and change requests with Approvals, Change Calendar entries and a post-implementation review.
+- [x] WMI-1877 — Incident issues created from alerts with a major-incident mode: a war-room channel, status page update, timeline and postmortem template from the Docs workspace.
+- [x] WMI-1878 — Problem records linked to incidents, and change requests with Approvals, Change Calendar entries and a post-implementation review.
 - [ ] WMI-1881 — On-call schedules and escalation policies, reusing existing on-call and alert routing where present. The service desk reuses Alerts' on-call through Alert Intake (documented); desk-specific schedules are still to come.
 
 **Work management: WK7**
@@ -2943,7 +2943,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI1**
 
-- [ ] WMI-1920 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace.
 
 **Artificial Intelligence: AI4**
 
@@ -2974,6 +2973,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI5**
 
+- [x] WMI-1920 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace; Knowledge shows the store's status and Index Again for administrators.
 - [x] WMI-1815 — Local models page for Ollama, vLLM, LM Studio and llama.cpp endpoints: health, latency, loaded models and tokens per second, with pull and remove.
 - [x] WMI-1816 — One-click template that deploys Ollama on a managed server with GPU detection, resource limits and private-network exposure, and registers it as a local provider.
 - [x] WMI-1817 — Local model server health and usage in Observe, with model server down and GPU memory alerts.

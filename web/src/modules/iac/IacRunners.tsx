@@ -45,6 +45,10 @@ const toolName: Record<string, string> = {
   tofu: "OpenTofu",
   terraform: "Terraform",
   ansible: "Ansible",
+  pulumi: "Pulumi",
+  tflint: "tflint",
+  checkov: "Checkov",
+  trivy: "Trivy",
 };
 
 /** IacRunners keeps the tool images plans run from, each pinned by digest,
@@ -480,6 +484,18 @@ function ImageForm({
                 Terraform (BUSL-1.1, Your Own Image)
               </option>
               <option value="ansible">Ansible (GPL-3.0, Your Own Image)</option>
+              <option value="pulumi">
+                Pulumi (Apache-2.0, Your Own Image)
+              </option>
+              <option value="tflint">
+                Scan: tflint (MPL-2.0, Your Own Image)
+              </option>
+              <option value="checkov">
+                Scan: Checkov (Apache-2.0, Your Own Image)
+              </option>
+              <option value="trivy">
+                Scan: Trivy (Apache-2.0, Your Own Image)
+              </option>
             </select>
           </Field>
           <Field label="Version" hint="For your reference, such as 1.9.0.">
@@ -530,6 +546,21 @@ function ImageForm({
               </button>
             </div>
           </div>
+        )}
+        {["tflint", "checkov", "trivy"].includes(form.tool) && (
+          <p role="note">
+            A scan image runs as a step of the plans of environments that choose
+            it, with the commit only: no variables, no Credentials and no
+            network, and with WeManageIt's own configuration for the scanner.
+            Use an image with the scanner and a shell on its path.
+          </p>
+        )}
+        {form.tool === "pulumi" && (
+          <p role="note">
+            Use an image with the Pulumi CLI and the language runtime your
+            programs need, one image per Pulumi version. Previews save an update
+            plan, and applies run only that plan.
+          </p>
         )}
         {form.tool === "ansible" && (
           <p>

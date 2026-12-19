@@ -963,16 +963,22 @@ function EnvironmentForm({
         autoHostChecks: false,
         showDiff: false,
         costEstimate: false,
+        scanImages: [],
+        scanFailAt: "",
         scheduleHours: 0,
         version: 0,
       },
     ),
     [builders, setBuilders] = useState<Option[] | null>([]),
     [credentials, setCredentials] = useState<Option[] | null>([]),
+    [scanImages, setScanImages] = useState<RunnerImage[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
     void list("/builders").then(setBuilders);
+    void loadImages()
+      .then((l) => setScanImages(l.filter((i) => isScanImage(i.tool))))
+      .catch(() => setScanImages([]));
     if (project.workspaceId)
       void list(
         "/connection-resources?workspaceId=" +
@@ -985,7 +991,9 @@ function EnvironmentForm({
     try {
       const input: EnvironmentInput = {
         ...form,
-        backend: ansible ? "none" : form.backend,
+        backend: ansible ? "none" : pulumi ? "repository" : form.backend,
+        costEstimate: pulumi ? false : form.costEstimate,
+        scanImages: pulumi ? [] : form.scanImages,
       };
       for (const k of ["scheduleOwner", "scheduleNext", "scheduleNote"])
         delete (input as Record<string, unknown>)[k];
@@ -1001,6 +1009,7 @@ function EnvironmentForm({
     setForm({ ...form, ...patch });
   const runners = form.runnerKind === "server" ? servers : builders;
   const ansible = project.tool === "ansible";
+  const pulumi = project.tool === "pulumi";
   const chosen = new Set(form.servers ?? []);
   const num =
     (key: keyof EnvironmentInput) => (e: { target: { value: string } }) =>
@@ -1257,7 +1266,7 @@ function EnvironmentForm({
           </fieldset>
         )}
         <div className="iac-form-row">
-          {!ansible && (
+          {!ansible && !pulumi && (
             <Field
               label="State"
               hint="Use the repository's backend settings, keep the state in WeManageIt (encrypted, with versions, lock and rollback), or plan without a backend."
@@ -1276,7 +1285,21 @@ function EnvironmentForm({
               </select>
             </Field>
           )}
-          {!ansible && (
+          {pulumi && (
+            <Field
+              label="Stack"
+              required
+              hint="The Pulumi stack this environment previews and updates, in the backend the project or its variables name (PULUMI_BACKEND_URL)."
+            >
+              <input
+                maxLength={90}
+                required
+                value={form.workspaceName}
+                onChange={(e) => set({ workspaceName: e.target.value.trim() })}
+              />
+            </Field>
+          )}
+          {!ansible && !pulumi && (
             <Field
               label="Tool Workspace"
               hint="Optional OpenTofu or Terraform workspace."
@@ -1376,7 +1399,7 @@ function EnvironmentForm({
             />
             <span>Ask for an Apply When a Plan of the Branch Has Changes</span>
           </label>
-          {!ansible && (
+          {!ansible && !pulumi && (
             <>
               <label className="iac-check">
                 <input
@@ -1386,6 +1409,14 @@ function EnvironmentForm({
                 />
                 <span>Estimate Costs After Each Plan</span>
               </label>
+              <ScanChoice
+                images={scanImages}
+                chosen={form.scanImages ?? []}
+                failAt={form.scanFailAt ?? ""}
+                onChange={(scanImages, scanFailAt) =>
+                  set({ scanImages, scanFailAt })
+                }
+              />
               {form.costEstimate && (
                 <p role="note">
                   Runs infracost breakdown on the plan, inside the same
@@ -1696,5 +1727,74 @@ function VariableForm({
         </div>
       </form>
     </Modal>
+  );
+}
+
+const isScanImage = (tool: string) =>
+  tool === "tflint" || tool === "checkov" || tool === "trivy";
+
+/** ScanChoice picks an environment's configuration scans (one image per
+ * scanner) and the severity from which their findings fail a plan. */
+function ScanChoice({
+  images,
+  chosen,
+  failAt,
+  onChange,
+}: {
+  images: RunnerImage[];
+  chosen: string[];
+  failAt: EnvironmentInput["scanFailAt"];
+  onChange: (images: string[], failAt: EnvironmentInput["scanFailAt"]) => void;
+}) {
+  if (images.length === 0)
+    return (
+      <p role="note">
+        Configuration scans (tflint, Checkov, Trivy) need a scan image in
+        Runners first.
+      </p>
+    );
+  const toolOf = (id: string) => images.find((i) => i.id === id)?.tool;
+  return (
+    <fieldset className="iac-form">
+      <legend>Configuration Scans</legend>
+      {images.map((i) => (
+        <label className="iac-check" key={i.id}>
+          <input
+            type="checkbox"
+            checked={chosen.includes(i.id)}
+            onChange={(e) =>
+              onChange(
+                e.target.checked
+                  ? [...chosen.filter((c) => toolOf(c) !== i.tool), i.id]
+                  : chosen.filter((c) => c !== i.id),
+                failAt,
+              )
+            }
+          />
+          <span>
+            {i.name} ({i.tool})
+          </span>
+        </label>
+      ))}
+      <Field label="Findings Fail the Plan From">
+        <select
+          value={failAt}
+          onChange={(e) =>
+            onChange(chosen, e.target.value as EnvironmentInput["scanFailAt"])
+          }
+        >
+          <option value="">Never (Findings Only Warn)</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+          <option value="critical">Critical</option>
+        </select>
+      </Field>
+      <p role="note">
+        Each scan runs after the plan in its own container, with the commit
+        only. Its findings show with the policy results; failing ones stop an
+        apply and cannot be waived.
+      </p>
+    </fieldset>
   );
 }

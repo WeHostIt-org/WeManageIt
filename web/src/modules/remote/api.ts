@@ -7,6 +7,8 @@ export type RemoteConnection = {
   rdpSecurity?: RDPSecurity;
   certificate?: CertificateCheck;
   fingerprints?: string[];
+  /** The host's MAC address for Wake-on-LAN, when it has one. */
+  wakeMac?: string;
   source: "inventory" | "saved";
   name: string;
   folderId?: string;
@@ -80,6 +82,8 @@ export type ConnectionInput = {
   rdpSecurity?: RDPSecurity | "";
   certificate?: CertificateCheck | "";
   fingerprints?: string[];
+  /** The host's MAC address for Wake-on-LAN, or empty. */
+  wakeMac?: string;
 };
 export type RDPSecurity = "nla" | "tls";
 export type CertificateCheck = "verify" | "pin" | "tofu" | "ignore";
@@ -132,6 +136,13 @@ export const saveConnection = (input: ConnectionInput, id?: string) =>
     : api<RemoteConnection>("/remote/connections", "POST", input);
 export const removeConnection = (id: string) =>
   api("/remote/connections/" + encodeURIComponent(id), "DELETE");
+/** wakeConnection sends a Wake-on-LAN packet for the connection's host
+ * through its server's agent, and answers where it went. */
+export const wakeConnection = (id: string) =>
+  api<{ sent: string[] }>(
+    "/remote/connections/" + encodeURIComponent(id) + "/wake",
+    "POST",
+  );
 export const setFavourite = (id: string, on: boolean) =>
   api(
     "/remote/connections/" + encodeURIComponent(id) + "/favourite",

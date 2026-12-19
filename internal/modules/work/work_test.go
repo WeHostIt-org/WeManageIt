@@ -436,7 +436,7 @@ func TestIssueCore(t *testing.T) {
 	if p := decode[IssuePage](t, h.call(other, "GET", "/api/work/issues", nil, 200)); p.Total != 0 {
 		t.Fatal("tenant 2 lists tenant 1 issues")
 	}
-	if l := decode[[]IssueType](t, h.call(other, "GET", "/api/work/issue-types", nil, 200)); len(l) != 7 || l[0].ID == types[0].ID {
+	if l := decode[[]IssueType](t, h.call(other, "GET", "/api/work/issue-types", nil, 200)); len(l) != 9 || l[0].ID == types[0].ID {
 		t.Fatal("tenant 2 shares issue types with the platform")
 	}
 }

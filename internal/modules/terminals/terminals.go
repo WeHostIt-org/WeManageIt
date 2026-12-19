@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -272,6 +273,9 @@ type WatchFeed struct {
 	Backlog []byte
 	Output  <-chan []byte
 	Stop    func()
+	// Desktop is a graphical session's read-only join, in place of
+	// Backlog and Output: Guacamole instructions both ways.
+	Desktop io.ReadWriteCloser
 }
 
 // Notice is written at the start of a recorded terminal, so everyone in

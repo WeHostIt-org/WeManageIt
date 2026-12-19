@@ -181,6 +181,8 @@ type hit struct {
 	Samples []*Record
 	// NewKey is the remembered value of a new_value hit.
 	NewKey string
+	// opened is the Case the hit opened, told to OnCase after commit.
+	opened string
 }
 
 const maxSamples = 5

@@ -58,6 +58,7 @@ import {
   serversFolder,
   setFavourite,
   takeHandoff,
+  wakeConnection,
   targetText,
   forwardCommand,
   service,
@@ -266,6 +267,16 @@ export default function RemoteConnections({
     try {
       await api("/terminals/" + encodeURIComponent(p.terminal), "DELETE");
       setPanes((list) => list.filter((x) => x.terminal !== p.terminal));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function wake(c: RemoteConnection) {
+    try {
+      const res = await wakeConnection(c.id);
+      setNotice(
+        "Wake-on-LAN packet sent for " + c.name + " on " + res.sent.join(", "),
+      );
     } catch (e) {
       setError(message(e));
     }
@@ -608,6 +619,16 @@ export default function RemoteConnections({
                                       },
                                     ]
                                   : []),
+                                ...(c.wakeMac
+                                  ? [
+                                      {
+                                        label: "Wake Host",
+                                        disabled: c.access !== "open",
+                                        reason: c.accessNote,
+                                        onSelect: () => void wake(c),
+                                      },
+                                    ]
+                                  : []),
                                 ...(manage && c.source === "saved"
                                   ? [
                                       {
@@ -920,6 +941,7 @@ function ConnectionDialog({
           tags: parseTags(String(f.get("tags") || "")),
           description: String(f.get("description") || "").trim(),
           recording: f.get("recording") === "required" ? "required" : "",
+          wakeMac: host ? String(f.get("wakeMac") || "").trim() : "",
           ...(host && protocol === "rdp"
             ? {
                 rdpSecurity: f.get("rdpSecurity") === "tls" ? "tls" : "nla",
@@ -1167,6 +1189,20 @@ function ConnectionDialog({
             defaultValue={connection?.description}
           />
         </Field>
+        {through === "host" && (
+          <Field
+            label="Wake-On-LAN MAC Address"
+            hint="Optional. Wake Host sends a magic packet for this network card through the server's agent, which needs Jump Connections and the host on the same network."
+          >
+            <input
+              name="wakeMac"
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="00:11:22:aa:bb:cc"
+              defaultValue={connection?.wakeMac ?? ""}
+            />
+          </Field>
+        )}
         {through === "host" && protocol === "rdp" && (
           <>
             <Field

@@ -116,6 +116,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "AI usage": "ai",
   "AI evaluations": "flows",
   "AI local models": "ai",
+  "AI knowledge": "ai",
   // Infrastructure as code (docs/IAC.md): the full app only.
   "IaC overview": "iac",
   "IaC projects": "iac",

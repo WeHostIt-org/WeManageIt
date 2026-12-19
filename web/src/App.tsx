@@ -71,6 +71,7 @@ import {
   X,
   Code2,
   Cpu,
+  Library,
   Gauge,
   Zap,
   PackageOpen,
@@ -200,6 +201,7 @@ import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { setReportingSignedIn } from "./lib/report";
 import { takeConsentReturn } from "./modules/ai/access";
+import { takeSiteSignInReturn } from "./modules/docs/siteTicket";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
 import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
@@ -524,6 +526,7 @@ const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
 const AIUsagePage = lazy(() => import("./modules/ai/AIUsagePage"));
 const AIEvaluations = lazy(() => import("./modules/ai/AIEvaluations"));
 const AILocalModels = lazy(() => import("./modules/ai/AILocalModels"));
+const AIKnowledge = lazy(() => import("./modules/ai/AIKnowledge"));
 const IacOverview = lazy(() => import("./modules/iac/IacOverview"));
 const IacProjects = lazy(() => import("./modules/iac/IacProjects"));
 const IacRuns = lazy(() => import("./modules/iac/IacRuns"));
@@ -1270,7 +1273,7 @@ export default function App() {
   // An AI client's consent page sent the person here to sign in: back to it.
   useEffect(() => {
     if (!user) return;
-    const back = takeConsentReturn();
+    const back = takeConsentReturn() || takeSiteSignInReturn();
     if (back) location.assign(back);
   }, [user]);
   useEffect(() => {
@@ -2336,6 +2339,7 @@ export default function App() {
       ? ([
           ["AI policy", SlidersHorizontal],
           ["AI local models", Cpu],
+          ["AI knowledge", Library],
         ] as [Page, typeof Server][])
       : []),
     ...(admin || automation.length > 0
@@ -3014,6 +3018,9 @@ export default function App() {
                 {page === "AI policy" && admin && <AIPolicy />}
                 {page === "AI local models" && admin && (
                   <AILocalModels admin={admin} />
+                )}
+                {page === "AI knowledge" && admin && (
+                  <AIKnowledge onOpen={go} />
                 )}
                 {page === "AI permissions" && <AIPermissions admin={admin} />}
                 {page === "AI usage" && (

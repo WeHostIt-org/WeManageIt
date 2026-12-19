@@ -551,6 +551,14 @@ func relations(ctx context.Context, tx pgx.Tx, tr Transition, issueID string) er
 			if open {
 				return refuse(409, "Child issues must be "+categoryName(val.Category)+" first")
 			}
+		case "review":
+			var reviewed bool
+			if err := tx.QueryRow(ctx, `SELECT review IS NOT NULL FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, t, issueID).Scan(&reviewed); err != nil {
+				return err
+			}
+			if !reviewed {
+				return refuse(409, "Record the post-implementation review first")
+			}
 		}
 	}
 	return nil
