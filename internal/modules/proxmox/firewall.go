@@ -379,7 +379,8 @@ type AllowRule struct {
 
 // FirewallChangeInput is one change. Op is options, add-rule, update-rule,
 // delete-rule, add-group, delete-group, add-ipset, delete-ipset,
-// add-ipset-entry, delete-ipset-entry, add-alias or delete-alias.
+// add-ipset-entry, delete-ipset-entry, add-alias, update-alias (a new
+// address for an alias rules already name) or delete-alias.
 type FirewallChangeInput struct {
 	Scope   string            `json:"scope"`
 	Op      string            `json:"op"`
@@ -628,7 +629,7 @@ func simulate(md *fwModel, s FirewallScope, in FirewallChangeInput, steps []fwSt
 			}
 		case s.Kind == "datacenter" && strings.Contains(st.Path, "/aliases"):
 			md.DC.Aliases = slices.DeleteFunc(md.DC.Aliases, func(a FirewallAlias) bool { return a.Name == in.Name })
-			if in.Op == "add-alias" {
+			if in.Op == "add-alias" || in.Op == "update-alias" {
 				md.DC.Aliases = append(md.DC.Aliases, FirewallAlias{Name: in.Name, CIDR: strings.TrimSpace(in.Value)})
 			}
 		}
@@ -769,7 +770,7 @@ func (m *Module) firewallChange(w http.ResponseWriter, r *http.Request) {
 			steps = append(steps, fwStep{"DELETE", base, nil})
 			label, needsRecent = "Delete security group "+s.Name, true
 		}
-	case "add-ipset", "delete-ipset", "add-ipset-entry", "delete-ipset-entry", "add-alias", "delete-alias":
+	case "add-ipset", "delete-ipset", "add-ipset-entry", "delete-ipset-entry", "add-alias", "update-alias", "delete-alias":
 		if s.Kind != "datacenter" && s.Kind != "guest" {
 			platform.Error(w, 400, "IP sets and aliases belong to the datacenter or a guest")
 			return
@@ -808,12 +809,23 @@ func (m *Module) firewallChange(w http.ResponseWriter, r *http.Request) {
 				steps = append(steps, fwStep{"DELETE", base + "/ipset/" + url.PathEscape(in.Name) + "/" + url.PathEscape(cidr), nil})
 				needsRecent = true
 			}
-		case "add-alias":
+		case "add-alias", "update-alias":
 			if !fwCIDR.MatchString(v) || strings.HasPrefix(v, "!") {
 				platform.Error(w, 400, "Give an address or network, such as 10.0.0.0/24")
 				return
 			}
-			steps = append(steps, fwStep{"POST", base + "/aliases", withComment(url.Values{"name": {in.Name}, "cidr": {v}})})
+			if in.Op == "add-alias" {
+				steps = append(steps, fwStep{"POST", base + "/aliases", withComment(url.Values{"name": {in.Name}, "cidr": {v}})})
+				break
+			}
+			if !slices.ContainsFunc(lvl.Aliases, func(a FirewallAlias) bool { return a.Name == in.Name }) {
+				platform.Error(w, 404, "Alias not found")
+				return
+			}
+			// Rules that name the alias follow its new address at once, so
+			// changing it is checked like a removal.
+			steps = append(steps, fwStep{"PUT", base + "/aliases/" + url.PathEscape(in.Name), withComment(url.Values{"cidr": {v}})})
+			needsRecent = true
 		case "delete-alias":
 			steps = append(steps, fwStep{"DELETE", base + "/aliases/" + url.PathEscape(in.Name), nil})
 			needsRecent = true
