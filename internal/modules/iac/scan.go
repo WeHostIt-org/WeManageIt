@@ -437,4 +437,3 @@ func scanSource(sourceName string) (string, error) {
 	}
 	return out.Name(), nil
 }
-
