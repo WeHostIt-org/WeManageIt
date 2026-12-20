@@ -285,10 +285,16 @@ func (m *Module) saveMaintenance(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "operator", "admin") {
 		return
 	}
-	var in Window
-	if !platform.Decode(w, r, &in) {
+	// The form sends the read-only updatedAt back, empty for a new window,
+	// which is not a time: it is taken and ignored.
+	var body struct {
+		Window
+		UpdatedAt any `json:"updatedAt"`
+	}
+	if !platform.Decode(w, r, &body) {
 		return
 	}
+	in := body.Window
 	if err := in.validate(); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
