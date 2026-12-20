@@ -140709,6 +140709,9 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "atCreate": {
+                      "type": "boolean"
+                    },
                     "index": {
                       "type": "integer"
                     },
@@ -140942,6 +140945,9 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "atCreate": {
+                      "type": "boolean"
+                    },
                     "index": {
                       "type": "integer"
                     },
