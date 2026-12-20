@@ -70438,6 +70438,8 @@ pub struct ProxmoxCreatePlan {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ProxmoxCreatePlanStepsItem {
+    #[serde(rename = "atCreate")]
+    pub at_create: bool,
     #[serde(rename = "index")]
     pub index: i64,
     #[serde(rename = "kind")]
@@ -70604,6 +70606,8 @@ pub struct ProxmoxDryRunInputOverridesItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ProxmoxDryRunStepsItem {
+    #[serde(rename = "atCreate")]
+    pub at_create: bool,
     #[serde(rename = "index")]
     pub index: i64,
     #[serde(rename = "kind")]
