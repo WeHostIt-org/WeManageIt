@@ -394,10 +394,16 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	var in Builder
-	if !platform.Decode(w, r, &in) {
+	// The form sends the read-only updatedAt back, empty for a new runner,
+	// which is not a time: it is taken and ignored.
+	var body struct {
+		Builder
+		UpdatedAt any `json:"updatedAt"`
+	}
+	if !platform.Decode(w, r, &body) {
 		return
 	}
+	in := body.Builder
 	id := r.PathValue("id")
 	if err := m.validate(r.Context(), &in); err != nil {
 		platform.Error(w, 400, err.Error())

@@ -14,11 +14,14 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -639,7 +642,7 @@ func (c *Client) doFull(ctx context.Context, method, p string, form url.Values, 
 	case res.StatusCode == 403:
 		return "", fmt.Errorf("The token may not read %s; give it the PVEAuditor role on /", p)
 	case res.StatusCode != 200:
-		return "", fmt.Errorf("Proxmox answered %s for %s", res.Status, p)
+		return "", fmt.Errorf("Proxmox answered %s for %s%s", res.Status, p, pveReason(res, raw))
 	}
 	var envelope struct {
 		Data    json.RawMessage
@@ -653,6 +656,55 @@ func (c *Client) doFull(ctx context.Context, method, p string, form url.Values, 
 		return changes, nil
 	}
 	return changes, json.Unmarshal(envelope.Data, out)
+}
+
+// pveReason reads why Proxmox refused a request, as ": reason" or "":
+// the status line's own reason phrase when it says more than the
+// standard text, and the body's message and per-parameter errors. Only
+// what Proxmox wrote is used, never the request; it is bounded and kept
+// to one line of plain text.
+func pveReason(res *http.Response, raw []byte) string {
+	parts := []string{}
+	add := func(s string) {
+		s = cleanText(s)
+		if s != "" && !slices.Contains(parts, s) {
+			parts = append(parts, s)
+		}
+	}
+	if code, phrase, ok := strings.Cut(res.Status, " "); ok && code == strconv.Itoa(res.StatusCode) && !strings.EqualFold(strings.TrimSpace(phrase), http.StatusText(res.StatusCode)) {
+		add(phrase)
+	}
+	var body struct {
+		Message string         `json:"message"`
+		Errors  map[string]any `json:"errors"`
+	}
+	if json.Unmarshal(raw, &body) == nil {
+		add(body.Message)
+		keys := make([]string, 0, len(body.Errors))
+		for k := range body.Errors {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			add(k + ": " + fmt.Sprint(body.Errors[k]))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return ": " + truncate(strings.Join(parts, "; "), 500)
+}
+
+// cleanText keeps text from another system to one line of printable
+// characters, with runs of space folded.
+func cleanText(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == utf8.RuneError {
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
 }
 
 // number reads Proxmox's numbers, which are sometimes strings.
