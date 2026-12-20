@@ -1144,6 +1144,12 @@ func (m *Module) buildTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, cluster, user := r.Context(), r.PathValue("id"), platform.CurrentUser(r)
+	if inv, err := m.Inventory(ctx, cluster); err == nil {
+		if err := inventoryLacks(inv, in.Node, templateNeeds(in)); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
 	if m.ChangeGate != nil {
 		if err := m.ChangeGate(ctx, user, "proxmox.provisioning.template", "Build template "+in.Name+" on "+in.Node); err != nil {
 			platform.Error(w, 409, err.Error())
@@ -1177,6 +1183,13 @@ func (m *Module) buildTemplate(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "proxmox.provisioning.template", cluster+"/"+in.Name, map[bool]string{true: "success", false: "failed"}[err == nil])
 	jobs.Accepted(w, j, err)
+}
+
+// templateNeeds are the content kinds a template build needs: the cloud
+// image is downloaded as Import content, and the template's disk and its
+// cloud-init drive are disk images.
+func templateNeeds(in TemplateInput) []contentNeed {
+	return []contentNeed{{in.ImageStorage, "import"}, {in.Storage, "images"}}
 }
 
 func (m *Module) runTemplate(ctx context.Context, raw json.RawMessage, out io.Writer) (err error) {
@@ -1216,6 +1229,9 @@ func (m *Module) runTemplate(ctx context.Context, raw json.RawMessage, out io.Wr
 		return err
 	}
 	defer release()
+	if err = storageLacks(ctx, c, in.Node, templateNeeds(in)); err != nil {
+		return err
+	}
 	vmid := in.VMID
 	if vmid != 0 {
 		if err = vmidFree(ctx, c, vmid); err != nil {
