@@ -1076,7 +1076,7 @@ func (m *Module) revealBreakGlass(w http.ResponseWriter, r *http.Request) {
 // BreakGlassHook makes a random local password for a guest and stores it
 // sealed, for the profile's break-glass step ({{breakglass.password}}).
 func (m *Module) BreakGlassHook() StepHook {
-	return StepHook{Label: "Break-glass password", Module: "proxmox",
+	return StepHook{Label: "Break-glass password", Module: "proxmox", Provides: []string{"breakglass.password"},
 		Run: func(ctx context.Context, actor platform.User, g GuestVars) (map[string]string, error) {
 			raw := make([]byte, 18)
 			if _, err := rand.Read(raw); err != nil {

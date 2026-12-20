@@ -603,7 +603,15 @@ function CreateWizard({
                       <td>{s.name}</td>
                       <td>{s.runsOn === "core" ? "WeManageIt" : "Guest"}</td>
                       <td>
-                        {s.skip ? (
+                        {s.atCreate ? (
+                          <>
+                            <Badge tone="good">Runs At Create</Badge>
+                            <div className="help-text">
+                              WeManageIt runs it when the guest fetches its
+                              script.
+                            </div>
+                          </>
+                        ) : s.skip ? (
                           <>
                             <Badge tone="warn">Skipped</Badge>
                             <div className="help-text">{s.skip}</div>

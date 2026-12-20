@@ -81,6 +81,7 @@ export type DryRunStep = {
   kind: string;
   runsOn: string;
   skip?: string;
+  atCreate?: boolean;
   missing?: string[];
 };
 export type DryRun = {

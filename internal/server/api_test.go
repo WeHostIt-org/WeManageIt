@@ -26,7 +26,9 @@ func TestAPIIntegration(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	// The whole test shares this deadline: on a loaded runner it takes
+	// close to 50 seconds, and 40 ran out before the last socket read.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	root, err := pgxpool.New(ctx, raw)
 	if err != nil {
