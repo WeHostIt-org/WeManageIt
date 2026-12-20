@@ -64,7 +64,9 @@ export default function IacOverview() {
         <div className="iac-section">
           <header>
             <h3>Recent Runs</h3>
-            <a href="#IaC%20runs">All Runs</a>
+            <a className="button" href="#IaC%20runs">
+              All Runs
+            </a>
           </header>
           <RunTable
             runs={data.recent ?? []}

@@ -46,7 +46,7 @@ Workspace admins change roles and remove members; anyone can leave. A member who
 **Workspace Home** is the workspace's catalog, and the page the Automation area opens on (it lists first in the sidebar, before the Change Calendar):
 
 - **Recent Failures**: items whose last run failed.
-- **Search content** (see below).
+- **Search Content** (see below).
 - **All items**: every Action, Flow, App, Procedure, Schedule, connection resource and pipeline, with its tags and last run; its type, folder and description sit under its name, and its modification time under its last run. You can filter by type, folder (including *No folder*), tag and text in names and descriptions.
 
 Selecting an item shows its details:
@@ -71,7 +71,7 @@ Items use the same tags as other resources: administrators edit them from an ite
 
 ## Search
 
-**Search content** looks through:
+**Search Content** looks through:
 
 - names and descriptions
 - tags and folders
@@ -139,7 +139,7 @@ A handler can post to a chat, open a ticket or retry, for example.
 - Each failed run starts the handler **once**, even when several Cores share the database. Failures are found within about five seconds. A run that failed before the handler was set, or more than an hour before Core noticed it, is not handled.
 - **Flow steps and Procedure stages** are handled through the run that started them, not one by one. The **handler's own failures never start it again**.
 - **Test runs** from the Action and Flow editors are left out, unless **Also handle failed test runs** is on. Then only test runs that fail after it was turned on are handled.
-- **Leave out** items whose failures should not start the handler.
+- **Leave Out** items whose failures should not start the handler.
 - Schedules keep their own error and recovery handlers (see [Schedules](SCHEDULES.md)). A failed scheduled run starts both.
 
 The handler runs **as the administrator who set it**, like a Schedule. Only administrators set or turn off the handler. Workspace admins see it and what it handled. When that administrator can no longer run Actions (their role changed or their account was disabled), failures are still listed, with the reason the handler did not start. Set the handler again to fix it.

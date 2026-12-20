@@ -237,7 +237,7 @@ export function InstanceWorkspaces() {
             </select>
           </Field>
           {change === "trashDays" && (
-            <Field label="Keep deleted items (days)">
+            <Field label="Keep Deleted Items (Days)">
               <input
                 type="number"
                 min={1}
@@ -327,7 +327,7 @@ export function InstanceWorkspaces() {
               ))}
             </select>
           </Field>
-          <Field label="Keep deleted items (days)">
+          <Field label="Keep Deleted Items (Days)">
             <input
               type="number"
               min={1}
@@ -376,7 +376,7 @@ export function InstanceWorkspaces() {
         )}
         {sup && (
           <div className="instance-bulk">
-            <Field label="Add a default member">
+            <Field label="Add a Default Member">
               <select
                 value={person}
                 onChange={(e) => setPerson(e.target.value)}

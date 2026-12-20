@@ -257,7 +257,7 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
                 view={{ space: "", path: "" }}
               />
             ) : (
-              <p className="help-text">No description.</p>
+              <p className="muted">No description.</p>
             )}
           </Panel>
           {visibleFields.length > 0 && (
@@ -891,7 +891,7 @@ function Comments({
       {!list ? (
         <LoadingPlaceholder label="Loading comments" />
       ) : list.length === 0 ? (
-        <p className="help-text">No comments yet.</p>
+        <p className="muted">No comments yet.</p>
       ) : (
         list.map((c) => (
           <article key={c.id} className="work-comment">
@@ -1218,7 +1218,7 @@ function WorkLog({
       {!list ? (
         <LoadingPlaceholder label="Loading the work log" />
       ) : list.length === 0 ? (
-        <p className="help-text">No work logged yet.</p>
+        <p className="muted">No work logged yet.</p>
       ) : (
         <ul className="work-list">
           {list.map((w) => (
@@ -1336,7 +1336,7 @@ function Links({ issue, writable }: { issue: Issue; writable: boolean }) {
           ))}
         </ul>
       ) : (
-        <p className="help-text">No linked issues you may see.</p>
+        <p className="muted">No linked issues you may see.</p>
       )}
       {writable && can(issue, "edit") && (
         <div className="work-filters">
@@ -1455,7 +1455,7 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
           ))}
         </ul>
       ) : (
-        <p className="help-text">No files.</p>
+        <p className="muted">No files.</p>
       )}
       {writable && can(issue, "edit") && (
         <div>

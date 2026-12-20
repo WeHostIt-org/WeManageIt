@@ -429,14 +429,14 @@ export function Versions() {
       <div className="form-grid">
         <Field
           helpDoc="settings.versions"
-          label="Release feed"
+          label="Release Feed"
           hint="An https latest-release API (GitLab or GitHub). Checking sends nothing about this installation."
         >
           <input value={feed} onChange={(e) => setFeed(e.target.value)} />
         </Field>
         <Field
           helpDoc="settings.versions"
-          label="Access token"
+          label="Access Token"
           hint={
             o.tokenSet
               ? "Stored. Enter a new one to replace it."

@@ -240,7 +240,7 @@ export function FlowBinaryData() {
           </div>
         )}
         <div className="form-grid">
-          <Field label="Largest file (MiB)" hint="From 1 to 512.">
+          <Field label="Largest File (MiB)" hint="From 1 to 512.">
             <input
               type="number"
               min={1}
@@ -250,7 +250,7 @@ export function FlowBinaryData() {
             />
           </Field>
           <Field
-            label="Files one run may write (MiB)"
+            label="Files One Run May Write (MiB)"
             hint="From 16 to 8192, in total."
           >
             <input
@@ -345,7 +345,7 @@ export function FlowPrivateHosts() {
       {s ? (
         <form onSubmit={submit}>
           <Field
-            label="Allowed private hosts"
+            label="Allowed Private Hosts"
             keepHint
             hint="One per line, without ports or paths; at most 50."
           >

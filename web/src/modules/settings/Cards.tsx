@@ -111,7 +111,7 @@ export function Workspace(props: GeneralProps) {
         </div>
       )}
       <form onSubmit={g.save}>
-        <Field label="Workspace name">
+        <Field label="Workspace Name">
           <input
             value={g.form.instanceName}
             onChange={(e) =>
@@ -122,7 +122,7 @@ export function Workspace(props: GeneralProps) {
           />
         </Field>
         <Field
-          label="Refresh interval (seconds)"
+          label="Refresh Interval (Seconds)"
           hint="How often lists refresh when live updates are unavailable."
         >
           <input
@@ -194,7 +194,7 @@ export function ContainerAccess(props: GeneralProps) {
           Kubernetes containers are removed where they are managed.
         </HelpTip>
         <Field
-          label="Who can read logs"
+          label="Who Can Read Logs"
           keepHint
           hint="Container and Compose service logs can contain sensitive output."
         >
@@ -208,7 +208,7 @@ export function ContainerAccess(props: GeneralProps) {
           </select>
         </Field>
         <Field
-          label="Who can inspect containers"
+          label="Who Can Inspect Containers"
           hint="Inspection shows the full container configuration with environment values masked."
         >
           <select
@@ -383,7 +383,7 @@ export function People({ user }: { user: User }) {
       </div>
       <form ref={add.formRef} onSubmit={create}>
         <ErrorBox error={add.error} stay />
-        <Field label="New username" {...add.field("username")}>
+        <Field label="New Username" {...add.field("username")}>
           <input
             name="username"
             value={username}
@@ -394,7 +394,7 @@ export function People({ user }: { user: User }) {
             autoComplete="off"
           />
         </Field>
-        <Field label="Initial password" {...add.field("password")}>
+        <Field label="Initial Password" {...add.field("password")}>
           <input
             name="password"
             type="password"
@@ -469,7 +469,7 @@ export function YourPassword() {
       </p>
       <ErrorBox error={error} stay />
       <form ref={errs.formRef} onSubmit={change} onInput={() => setTyped(true)}>
-        <Field label="Current password" {...errs.field("current")}>
+        <Field label="Current Password" {...errs.field("current")}>
           <input
             type="password"
             name="current"
@@ -477,7 +477,7 @@ export function YourPassword() {
             required
           />
         </Field>
-        <Field label="New password" {...errs.field("new")}>
+        <Field label="New Password" {...errs.field("new")}>
           <input
             type="password"
             name="new"

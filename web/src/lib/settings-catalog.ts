@@ -67,16 +67,16 @@ export const settingsCategories: SettingsCategory[] = [
     admin: true,
     cards: [
       card("workspace", "Workspace", [
-        "Workspace name",
-        "Refresh interval (seconds)",
+        "Workspace Name",
+        "Refresh Interval (Seconds)",
         "instance name",
       ]),
       card("workspaces", "Workspaces Across the Instance", [
         "Automation workspaces",
-        "Keep deleted items (days)",
+        "Keep Deleted Items (Days)",
         "Colour",
         "New workspaces start with",
-        "Add a default member",
+        "Add a Default Member",
       ]),
       card("datetime-defaults", "Date And Time Defaults", [
         "Time Zone",
@@ -88,7 +88,7 @@ export const settingsCategories: SettingsCategory[] = [
         "timezone",
       ]),
       card("config", "Configuration as Code", [
-        "Apply a configuration",
+        "Apply a Configuration",
         "export",
         "yaml",
         "plan",
@@ -162,7 +162,7 @@ export const settingsCategories: SettingsCategory[] = [
       card(
         "password",
         "Your Password",
-        ["Current password", "New password", "change password"],
+        ["Current Password", "New Password", "change password"],
         false,
       ),
       card(
@@ -199,8 +199,8 @@ export const settingsCategories: SettingsCategory[] = [
     admin: false,
     cards: [
       card("people", "People", [
-        "New username",
-        "Initial password",
+        "New Username",
+        "Initial Password",
         "Role",
         "Email for password resets",
         "Reset second factors",
@@ -209,8 +209,8 @@ export const settingsCategories: SettingsCategory[] = [
       ]),
       card("containers", "Container Access", [
         "Allow administrators to remove containers",
-        "Who can read logs",
-        "Who can inspect containers",
+        "Who Can Read Logs",
+        "Who Can Inspect Containers",
         "Never reveal environment values in inspections",
         "logs role",
       ]),
@@ -274,11 +274,11 @@ export const settingsCategories: SettingsCategory[] = [
     admin: true,
     cards: [
       card("https", "HTTPS Certificate", [
-        "Public names",
-        "Contact email (optional)",
-        "Hostnames and addresses",
+        "Public Names",
+        "Contact Email (Optional)",
+        "Hostnames and Addresses",
         "Certificate (PEM)",
-        "Private key (PEM)",
+        "Private Key (PEM)",
         "tls",
         "ssl",
         "acme",
@@ -318,7 +318,7 @@ export const settingsCategories: SettingsCategory[] = [
         "vault",
       ]),
       card("audit-retention", "Recording and Retention", [
-        "Keep entries for (days)",
+        "Keep Entries for (Days)",
         "audit",
         "activity",
       ]),
@@ -364,11 +364,11 @@ export const settingsCategories: SettingsCategory[] = [
     admin: true,
     cards: [
       card("mail", "Mail Server", [
-        "SMTP host",
+        "SMTP Host",
         "Port",
         "Security",
-        "SMTP username",
-        "SMTP password",
+        "SMTP Username",
+        "SMTP Password",
         "Sender",
         "Send a test message",
         "email",
@@ -419,15 +419,15 @@ export const settingsCategories: SettingsCategory[] = [
         "Core's disk",
         "S3 Backup Repository",
         "Prefix",
-        "Largest file (MiB)",
-        "Files one run may write (MiB)",
+        "Largest File (MiB)",
+        "Files One Run May Write (MiB)",
         "Test Store",
         "files",
         "uploads",
         "retention",
       ]),
       card("flow-hosts", "Private Hosts", [
-        "Allowed private hosts",
+        "Allowed Private Hosts",
         "HTTP Request",
         "private network",
       ]),
@@ -442,16 +442,16 @@ export const settingsCategories: SettingsCategory[] = [
     admin: true,
     cards: [
       card("opentelemetry", "OpenTelemetry", [
-        "Collector endpoint",
-        "Service name",
-        "Sample traces (%)",
+        "Collector Endpoint",
+        "Service Name",
+        "Sample Traces (%)",
         "otel",
         "traces",
         "headers",
       ]),
       card("metrics", "Prometheus Metrics", [
-        "New scrape token",
-        "Allowed networks",
+        "New Scrape Token",
+        "Allowed Networks",
         "scrape",
         "prometheus",
       ]),
@@ -524,8 +524,8 @@ export const settingsCategories: SettingsCategory[] = [
         "upgrade",
         "update",
         "release",
-        "Release feed",
-        "Access token",
+        "Release Feed",
+        "Access Token",
         "agent upgrades",
       ]),
       card("replicas", "Core Replicas", ["high availability", "ha", "cluster"]),

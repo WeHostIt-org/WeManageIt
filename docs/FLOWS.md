@@ -330,7 +330,7 @@ The bytes are in the instance's binary data store; only the reference travels wi
 Instance administrators set where files go, and how large they may be, in the **Binary Data** card of **Settings → Flows**:
 
 - **Store:** **Core's Disk**, or **S3 Backup Repository** with a **Backup Repository** of kind S3 and a **Prefix**. The repository's bucket and access keys are used.
-- **Largest file (MiB)** and **Files one run may write (MiB)**: the limits below.
+- **Largest File (MiB)** and **Files One Run May Write (MiB)**: the limits below.
 - **Files**, **Stored** and **Store now**: how many files the store holds, how many bytes, and where new files go.
 - **Test Store** writes a small file to the store as set, reads it back and removes it, so you can check a store before you **Save**.
 

@@ -167,7 +167,7 @@ export function ErrorHandler({
           </label>
           {candidates.length > 0 && (
             <fieldset className="error-handler-skip">
-              <legend>Leave out</legend>
+              <legend>Leave Out</legend>
               <HelpTip doc="workspaces" className="muted small">
                 Failures of these items do not start the handler.
               </HelpTip>

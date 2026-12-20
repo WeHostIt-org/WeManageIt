@@ -103,7 +103,7 @@ export default function Settings({
       <div className="workspace-settings">
         <form className="panel" onSubmit={save} aria-label="Workspace details">
           <div className="form-grid">
-            <Field label="Workspace name">
+            <Field label="Workspace Name">
               <input
                 value={form.name}
                 disabled={!manage}
@@ -136,7 +136,7 @@ export default function Settings({
               />
             </Field>
             <Field
-              label="Keep deleted items (days)"
+              label="Keep Deleted Items (Days)"
               keepHint
               hint="Items in the trash are removed for good afterwards."
             >
@@ -257,7 +257,7 @@ export default function Settings({
                 ).then(() => setInvite({ ...invite, username: "" }));
               }}
             >
-              <Field label="Invite by user name">
+              <Field label="Invite by User Name">
                 <input
                   value={invite.username}
                   required
@@ -266,7 +266,7 @@ export default function Settings({
                   }
                 />
               </Field>
-              <Field label="Invited role">
+              <Field label="Invited Role">
                 <select
                   value={invite.role}
                   onChange={(e) =>
@@ -341,7 +341,7 @@ export default function Settings({
                   .catch((e) => setError(message(e)));
               }}
             >
-              <Field label="New workspace name">
+              <Field label="New Workspace Name">
                 <input
                   value={created}
                   required

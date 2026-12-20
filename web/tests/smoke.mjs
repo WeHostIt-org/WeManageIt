@@ -882,8 +882,8 @@ try {
     .getByRole("tablist", { name: "Settings categories" })
     .getByRole("tab", { name: /^People & Access/ })
     .click();
-  await page.getByLabel("New username").fill("browser-viewer");
-  await page.getByLabel("Initial password").fill(password);
+  await page.getByLabel("New Username").fill("browser-viewer");
+  await page.getByLabel("Initial Password").fill(password);
   await page.getByRole("button", { name: "Add user" }).first().click();
   await page.getByText("User created.").waitFor();
   await go(page, "Activity");

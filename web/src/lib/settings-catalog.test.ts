@@ -144,7 +144,7 @@ test("a field label finds its card, in its category", () => {
     categoryTitle: "Notifications",
     card: "mail",
     title: "Mail Server",
-    field: "SMTP host",
+    field: "SMTP Host",
     score: first.score,
   });
 });

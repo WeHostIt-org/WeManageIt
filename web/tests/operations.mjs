@@ -246,8 +246,8 @@ try {
   // Settings: who reads logs and inspections.
   await administration().getByRole("button", { name: "Settings" }).click();
   await page.getByRole("tab", { name: "People & Access" }).click();
-  await page.getByLabel("Who can read logs").selectOption("viewer");
-  await page.getByLabel("Who can inspect containers").selectOption("operator");
+  await page.getByLabel("Who Can Read Logs").selectOption("viewer");
+  await page.getByLabel("Who Can Inspect Containers").selectOption("operator");
   await page
     .getByLabel("Never reveal environment values in inspections")
     .check();

@@ -260,8 +260,8 @@ try {
   await page.evaluate(() => (location.hash = "settings/flows"));
   const binary = page.getByRole("region", { name: "Binary Data" });
   await expect(binary.locator("dd", { hasText: "Core's disk" })).toBeVisible();
-  await expect(binary.getByLabel("Largest file (MiB)")).toHaveValue("256");
-  await binary.getByLabel("Largest file (MiB)").fill("64");
+  await expect(binary.getByLabel("Largest File (MiB)")).toHaveValue("256");
+  await binary.getByLabel("Largest File (MiB)").fill("64");
   await binary.getByRole("button", { name: "Test Store" }).click();
   await expect(binary.locator("p[role=status]")).toContainText(
     "Wrote, read back and removed a test file",
@@ -279,7 +279,7 @@ try {
   await binary.getByRole("button", { name: "Core's Disk" }).click();
 
   const hosts = page.getByRole("region", { name: "Private Hosts" });
-  await hosts.getByLabel("Allowed private hosts").fill("grafana.internal");
+  await hosts.getByLabel("Allowed Private Hosts").fill("grafana.internal");
   await hosts.getByRole("button", { name: "Save", exact: true }).click();
   await expect(hosts.locator("p[role=status]")).toContainText("Saved.");
   // Saving one card keeps the other's settings.
@@ -295,11 +295,11 @@ try {
     },
     "PUT",
   );
-  await expect(hosts.getByLabel("Allowed private hosts")).toHaveValue(
+  await expect(hosts.getByLabel("Allowed Private Hosts")).toHaveValue(
     "grafana.internal\n10.0.0.12",
     { timeout: 20000 },
   );
-  await expect(binary.getByLabel("Largest file (MiB)")).toHaveValue("128", {
+  await expect(binary.getByLabel("Largest File (MiB)")).toHaveValue("128", {
     timeout: 20000,
   });
   await shot("settings");

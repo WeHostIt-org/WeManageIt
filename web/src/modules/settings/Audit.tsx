@@ -243,13 +243,13 @@ export default function Audit() {
               <option value="interrupted">Interrupted</option>
             </select>
           </Field>
-          <Field label="Resource contains">
+          <Field label="Resource Contains">
             <input
               value={filters.resource}
               onChange={(e) => set("resource", e.target.value)}
             />
           </Field>
-          <Field label="Text anywhere">
+          <Field label="Text Anywhere">
             <input
               value={filters.q}
               onChange={(e) => set("q", e.target.value)}
@@ -505,7 +505,7 @@ export function AuditRetention() {
         <div className="form-grid">
           <Field
             helpDoc="settings.audit"
-            label="Keep entries for (days)"
+            label="Keep Entries for (Days)"
             hint="0 keeps everything. Entries leave only after every destination forwarded them."
           >
             <input
@@ -827,7 +827,7 @@ function DestinationForm({
                   <option value="splunk">Splunk HTTP Event Collector</option>
                 </select>
               </Field>
-              <Field label="Header name" hint="Such as Authorization">
+              <Field label="Header Name" hint="Such as Authorization">
                 <input
                   value={d.headerName}
                   onChange={(e) => set({ headerName: e.target.value })}
@@ -835,7 +835,7 @@ function DestinationForm({
               </Field>
               <Field
                 helpDoc="settings.audit"
-                label="Header value"
+                label="Header Value"
                 hint={id ? "Leave empty to keep the saved value" : "Write-only"}
               >
                 <input
@@ -848,7 +848,7 @@ function DestinationForm({
             </>
           )}
           <Field
-            label="Certificate authority (PEM)"
+            label="Certificate Authority (PEM)"
             hint="Empty uses the system's trusted authorities"
           >
             <textarea
