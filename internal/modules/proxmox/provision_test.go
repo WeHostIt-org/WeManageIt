@@ -257,3 +257,26 @@ func TestDocExampleImports(t *testing.T) {
 		}
 	}
 }
+
+// TestDryRunHookSteps: a dry run cannot run a Core-side step, so it shows
+// it, and the step using its variable, as running at create, and does not
+// report that variable missing.
+func TestDryRunHookSteps(t *testing.T) {
+	m := &Module{Hooks: map[string]StepHook{"wemanageit.agent": {Provides: []string{"agent.install"},
+		Run: func(context.Context, platform.User, GuestVars) (map[string]string, error) { return nil, nil }}}}
+	res := Resolved{Values: map[string]string{}, Secrets: map[string]bool{}, Steps: []ResolvedStep{
+		{Index: 1, Step: Step{Name: "WeManageIt agent", Kind: "typed", RunsOn: "core", Hook: "wemanageit.agent"}},
+		{Index: 2, Step: Step{Name: "Enrol WeManageIt agent", Kind: "typed", RunsOn: "guest", Apply: "{{agent.install}}"}},
+		{Index: 3, Step: Step{Name: "Gone hook", Kind: "typed", RunsOn: "core", Hook: "nothing"}},
+	}}
+	script, steps, missing := m.dryScript(res)
+	if len(missing) != 0 || !steps[0].AtCreate || steps[0].Skip != "" || steps[1].Skip != "" || steps[1].AtCreate {
+		t.Fatalf("steps %+v missing %v", steps, missing)
+	}
+	if steps[2].AtCreate || steps[2].Skip == "" {
+		t.Fatalf("a hook Core does not have is not run at create: %+v", steps[2])
+	}
+	if !strings.Contains(script, "step_2_apply() {\n********\n}") {
+		t.Fatalf("the enrolment step should render with its value masked:\n%s", script)
+	}
+}

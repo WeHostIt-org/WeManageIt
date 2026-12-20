@@ -1366,7 +1366,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if proxmoxModule.Hooks == nil {
 		proxmoxModule.Hooks = map[string]proxmox.StepHook{}
 	}
-	proxmoxModule.Hooks["wemanageit.agent"] = proxmox.StepHook{Label: "WeManageIt agent", Module: "agents",
+	proxmoxModule.Hooks["wemanageit.agent"] = proxmox.StepHook{Label: "WeManageIt agent", Module: "agents", Provides: []string{"agent.install"},
 		Run: func(ctx context.Context, actor platform.User, g proxmox.GuestVars) (map[string]string, error) {
 			command, err := agentModule.InstallCommand(ctx, actor, agents.InstallRequest{Name: g.Name, Method: "systemd", Hours: 24, HostManagement: true, HostScripts: true, Terminal: true})
 			if err != nil {

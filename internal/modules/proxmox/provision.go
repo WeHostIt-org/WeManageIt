@@ -194,6 +194,9 @@ type StepHook struct {
 	Module string
 	// Available says whether the module is configured, and why not.
 	Available func(ctx context.Context) (bool, string)
+	// Provides names the variables Run returns, so a dry run can stand in
+	// for them rather than report them missing.
+	Provides []string
 	// Run returns variables for the steps after it, for guest.
 	Run func(ctx context.Context, actor platform.User, guest GuestVars) (map[string]string, error)
 }
@@ -1542,6 +1545,9 @@ type DryRunStep struct {
 	RunsOn  string   `json:"runsOn"`
 	Skip    string   `json:"skip,omitempty"`
 	Missing []string `json:"missing,omitempty"`
+	// AtCreate marks a Core-side step a dry run cannot run: WeManageIt runs
+	// it when the guest fetches its script during the create.
+	AtCreate bool `json:"atCreate,omitempty"`
 }
 
 // DryRunInput renders a profile for a guest.
@@ -1577,12 +1583,40 @@ func (m *Module) profileDryRun(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, d)
 }
 
+// dryScript renders res as a dry run. Core-side steps run only when the
+// guest fetches its script, so their variables are stood in for, masked,
+// and the steps are marked as running at create rather than skipped.
+func (m *Module) dryScript(res Resolved) (string, []DryRunStep, []string) {
+	atCreate := map[int]bool{}
+	for _, rs := range res.Steps {
+		if rs.Step.RunsOn != "core" || rs.Skip != "" {
+			continue
+		}
+		if h, ok := m.Hooks[rs.Step.Hook]; ok && h.Run != nil {
+			atCreate[rs.Index] = true
+			for _, k := range h.Provides {
+				if _, set := res.Values[k]; !set {
+					res.Values[k] = "set at create"
+					res.Secrets[k] = true
+				}
+			}
+		}
+	}
+	script, steps, missing := m.script(res, bootstrapOptions{CoreURL: "https://core.example.org", Token: "DRY-RUN"}, true)
+	for i := range steps {
+		if atCreate[steps[i].Index] {
+			steps[i].Skip, steps[i].AtCreate = "", true
+		}
+	}
+	return script, steps, missing
+}
+
 func (m *Module) dryRun(ctx context.Context, profileID string, g GuestVars, overrides []Variable) (DryRun, error) {
 	res, err := m.resolve(ctx, profileID, g, overrides)
 	if err != nil {
 		return DryRun{}, err
 	}
-	script, steps, missing := m.script(res, bootstrapOptions{CoreURL: "https://core.example.org", Token: "DRY-RUN"}, true)
+	script, steps, missing := m.dryScript(res)
 	values := map[string]any{}
 	for k, v := range res.Values {
 		if res.Secrets[k] {
