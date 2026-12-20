@@ -3,6 +3,7 @@ package proxmox
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -112,5 +113,36 @@ func TestStorageContentCheck(t *testing.T) {
 	}
 	if err = inventoryLacks(inv, "n1", []contentNeed{{"new", "import"}}); err != nil {
 		t.Fatalf("unknown content is left to the live check: %v", err)
+	}
+}
+
+// TestRemoveImport: a template build removes only the exact image file an
+// earlier build of the same name left, and nothing when there is none.
+func TestRemoveImport(t *testing.T) {
+	var deleted []string
+	pve := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/api2/json/nodes/n1/storage/local/content":
+			fmt.Fprint(w, `{"data":[{"volid":"local:import/debian-13-cloud.qcow2"},{"volid":"local:import/other.qcow2"},{"volid":"local:iso/debian-13-cloud.qcow2"}]}`)
+		case r.Method == "DELETE":
+			deleted = append(deleted, r.URL.EscapedPath())
+			fmt.Fprint(w, `{"data":null}`)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer pve.Close()
+	c := &Client{base: pve.URL, token: "PVEAPIToken=x=y", http: pve.Client()}
+	note := func(string, ...any) {}
+	ctx := context.Background()
+	if err := removeImport(ctx, c, "n1", "local", "debian-13-cloud.qcow2", 0, note, &Module{}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if len(deleted) != 1 || deleted[0] != "/api2/json/nodes/n1/storage/local/content/local:import%2Fdebian-13-cloud.qcow2" {
+		t.Fatalf("deleted %v", deleted)
+	}
+	deleted = nil
+	if err := removeImport(ctx, c, "n1", "local", "new-image.qcow2", 0, note, &Module{}, io.Discard); err != nil || len(deleted) != 0 {
+		t.Fatalf("nothing to remove: %v %v", err, deleted)
 	}
 }

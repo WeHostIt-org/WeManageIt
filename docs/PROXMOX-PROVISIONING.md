@@ -104,7 +104,7 @@ The two storages need the right content types, set in Proxmox under **Datacenter
 
 WeManageIt checks both before it starts and says which storage lacks what. The download from **Storage** checks the same for the content type chosen.
 
-**When a build fails**, the execution's log shows the step that failed and Proxmox's own reason after "Proxmox answered". Common reasons are a storage without the content type above, a storage that does not exist on the node, a guest ID already in use, and too little free space on the disk storage. Fix the cause in Proxmox, then build again. A build that failed after the download leaves the image on the image storage; if Proxmox then refuses to override the existing file, remove that image under the storage's Import content (Infrastructure, Proxmox, Storage) and build again.
+**When a build fails**, the execution's log shows the step that failed and Proxmox's own reason after "Proxmox answered". Common reasons are a storage without the content type above, a storage that does not exist on the node, a guest ID already in use, and too little free space on the disk storage. Fix the cause in Proxmox, then build again. A build that failed after the download leaves its image on the image storage; the next build of the same name removes that one file first and downloads and checks the image again.
 
 ## Networks and addresses
 
