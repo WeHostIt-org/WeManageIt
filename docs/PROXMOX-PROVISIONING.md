@@ -97,6 +97,15 @@ steps:
 
 **Templates** builds a virtual machine template from a cloud image: the node downloads the image (an https address and its SHA-256 or SHA-512 checksum, both required), creates a virtual machine that imports it as its disk, adds a cloud-init drive and converts it to a template. Each template shows its age, and **Rebuild Due** after 30 days; **Rebuild** builds it again from the same image address and checksum. Building needs a recent sign-in and passes the [Change Calendar](CHANGES.md).
 
+The two storages need the right content types, set in Proxmox under **Datacenter**, **Storage**, the storage, **Edit**, **Content**:
+
+- **Image Storage** (such as `local`) holds the downloaded image and needs **Import**. The Import content type needs Proxmox VE 8.4 or newer.
+- **Disk Storage** holds the template's disk and its cloud-init drive and needs **Disk image**. It must exist on the node: a single server set up without LVM may have no `local-lvm`, and then `local` with **Disk image** ticked works.
+
+WeManageIt checks both before it starts and says which storage lacks what. The download from **Storage** checks the same for the content type chosen.
+
+**When a build fails**, the execution's log shows the step that failed and Proxmox's own reason after "Proxmox answered". Common reasons are a storage without the content type above, a storage that does not exist on the node, a guest ID already in use, and too little free space on the disk storage. Fix the cause in Proxmox, then build again. A build that failed after the download leaves the image on the image storage; if Proxmox then refuses to override the existing file, remove that image under the storage's Import content (Infrastructure, Proxmox, Storage) and build again.
+
 ## Networks and addresses
 
 The **Networks** tab is the address registry. A network has a CIDR, a gateway, DNS servers, a search domain, reserved ranges (never given out), pools (where guests get addresses), and the bridge or SDN VNet and VLAN tag guests join. Networks may not overlap, and a gateway or range outside the network is refused. The create wizard also refuses a gateway outside the guest's network.
