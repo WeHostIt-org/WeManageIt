@@ -146,6 +146,68 @@ func (m *Module) nodeStorage(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
+// contentNeed is a storage that must hold a kind of content.
+type contentNeed struct{ Storage, Content string }
+
+// contentLabels are Proxmox's own names for the content kinds, as its
+// storage dialog shows them.
+var contentLabels = map[string]string{"images": "Disk image", "rootdir": "Container", "vztmpl": "Container template", "iso": "ISO image",
+	"backup": "VZDump backup file", "snippets": "Snippets", "import": "Import"}
+
+// contentMissing says, in Proxmox's words, how to let storage on node hold
+// a kind of content.
+func contentMissing(storage, node, content string) error {
+	label := firstNonEmpty(contentLabels[content], content)
+	msg := fmt.Sprintf("Storage %s on node %s is not set to hold %s content. In Proxmox: Datacenter, Storage, %s, Edit, Content, tick %s.", storage, node, label, storage, label)
+	if content == "import" {
+		msg += " Needs Proxmox VE 8.4 or newer."
+	}
+	return errors.New(msg)
+}
+
+// inventoryLacks checks needs against the discovered inventory: a storage
+// it knows, with its content listed, that lacks a kind. What it does not
+// know is left to the live check.
+func inventoryLacks(inv Inventory, node string, needs []contentNeed) error {
+	for _, n := range needs {
+		for _, s := range inv.Storage {
+			if s.Name == n.Storage && (s.Node == node || s.Shared) && s.Content != "" && !slices.Contains(strings.Split(s.Content, ","), n.Content) {
+				return contentMissing(n.Storage, node, n.Content)
+			}
+		}
+	}
+	return nil
+}
+
+// storageLacks reads the node's storages live and refuses, in plain words,
+// a storage that is missing on the node or cannot hold the content it is
+// needed for. When the list cannot be read, Proxmox's own answer to the
+// change decides.
+func storageLacks(ctx context.Context, c *Client, node string, needs []contentNeed) error {
+	var raw []struct {
+		Storage string `json:"storage"`
+		Content string `json:"content"`
+	}
+	if c.Get(ctx, "/nodes/"+url.PathEscape(node)+"/storage", &raw) != nil {
+		return nil
+	}
+	for _, n := range needs {
+		i := slices.IndexFunc(raw, func(s struct {
+			Storage string `json:"storage"`
+			Content string `json:"content"`
+		}) bool {
+			return s.Storage == n.Storage
+		})
+		switch {
+		case i < 0:
+			return fmt.Errorf("Storage %s is not available on node %s", n.Storage, node)
+		case !slices.Contains(strings.Split(strings.ReplaceAll(raw[i].Content, " ", ""), ","), n.Content):
+			return contentMissing(n.Storage, node, n.Content)
+		}
+	}
+	return nil
+}
+
 // contentList keeps the content kinds WeManageIt knows.
 func contentList(s string) []string {
 	out := []string{}
@@ -247,7 +309,8 @@ func checkTransfer(content, file, sum, algorithm string) error {
 }
 
 func (m *Module) storageDownload(w http.ResponseWriter, r *http.Request) {
-	if _, ok := m.storageFor(w, r, true); !ok {
+	inv, ok := m.storageFor(w, r, true)
+	if !ok {
 		return
 	}
 	var in DownloadInput
@@ -277,6 +340,10 @@ func (m *Module) storageDownload(w http.ResponseWriter, r *http.Request) {
 	// address, the cluster's own addresses, or (unless the provisioning
 	// settings allow private sources) a private address.
 	ctx, cluster := r.Context(), r.PathValue("id")
+	if err := inventoryLacks(inv, r.PathValue("node"), []contentNeed{{r.PathValue("storage"), in.Content}}); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	set, _ := m.provisionSettings(ctx)
 	if err := checkDownloadHost(ctx, u.Hostname(), set.PrivateDownloads, m.clusterAddresses(ctx, cluster)); err != nil {
 		platform.Error(w, 400, err.Error())
@@ -371,6 +438,9 @@ func (m *Module) runStorageDownload(ctx context.Context, raw json.RawMessage, ou
 	note := func(format string, args ...any) { fmt.Fprintln(out, fmt.Sprintf(format, args...)) }
 	c, _, err := m.Connect(ctx, j.Integration)
 	if err != nil {
+		return err
+	}
+	if err := storageLacks(ctx, c, j.Node, []contentNeed{{j.Storage, j.Input.Content}}); err != nil {
 		return err
 	}
 	form := url.Values{"content": {j.Input.Content}, "filename": {j.Input.Filename}, "url": {j.Input.URL}, "verify-certificates": {"1"}}
@@ -519,7 +589,7 @@ func (c *Client) upload(ctx context.Context, p string, fields map[string]string,
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode != 200 {
-		return "", fmt.Errorf("Proxmox answered %s", res.Status)
+		return "", fmt.Errorf("Proxmox answered %s for %s%s", res.Status, p, pveReason(res, raw))
 	}
 	var envelope struct{ Data string }
 	if json.Unmarshal(raw, &envelope) != nil {

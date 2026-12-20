@@ -1144,6 +1144,12 @@ func (m *Module) buildTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, cluster, user := r.Context(), r.PathValue("id"), platform.CurrentUser(r)
+	if inv, err := m.Inventory(ctx, cluster); err == nil {
+		if err := inventoryLacks(inv, in.Node, templateNeeds(in)); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
 	if m.ChangeGate != nil {
 		if err := m.ChangeGate(ctx, user, "proxmox.provisioning.template", "Build template "+in.Name+" on "+in.Node); err != nil {
 			platform.Error(w, 409, err.Error())
@@ -1177,6 +1183,42 @@ func (m *Module) buildTemplate(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "proxmox.provisioning.template", cluster+"/"+in.Name, map[bool]string{true: "success", false: "failed"}[err == nil])
 	jobs.Accepted(w, j, err)
+}
+
+// removeImport deletes storage's import/file on node when it exists: only
+// that exact volume.
+func removeImport(ctx context.Context, c *Client, node, storage, file string, poll time.Duration, note func(string, ...any), m *Module, out io.Writer) error {
+	base := fmt.Sprintf("/nodes/%s/storage/%s/content", url.PathEscape(node), url.PathEscape(storage))
+	var content []struct {
+		VolID string `json:"volid"`
+	}
+	if err := c.Get(ctx, base+"?content=import", &content); err != nil {
+		return nil
+	}
+	volid := storage + ":import/" + file
+	if !slices.ContainsFunc(content, func(v struct {
+		VolID string `json:"volid"`
+	}) bool {
+		return v.VolID == volid
+	}) {
+		return nil
+	}
+	var upid string
+	if err := c.Delete(ctx, base+"/"+url.PathEscape(volid), &upid); err != nil {
+		return errors.New("Could not remove the image an earlier build left, " + volid + ": " + err.Error())
+	}
+	note("Removed %s, left by an earlier build, so the image is downloaded and checked again.", volid)
+	if pveUPID.MatchString(upid) {
+		return m.follow(ctx, c, node, upid, 10*time.Minute, poll, note, out)
+	}
+	return nil
+}
+
+// templateNeeds are the content kinds a template build needs: the cloud
+// image is downloaded as Import content, and the template's disk and its
+// cloud-init drive are disk images.
+func templateNeeds(in TemplateInput) []contentNeed {
+	return []contentNeed{{in.ImageStorage, "import"}, {in.Storage, "images"}}
 }
 
 func (m *Module) runTemplate(ctx context.Context, raw json.RawMessage, out io.Writer) (err error) {
@@ -1216,6 +1258,9 @@ func (m *Module) runTemplate(ctx context.Context, raw json.RawMessage, out io.Wr
 		return err
 	}
 	defer release()
+	if err = storageLacks(ctx, c, in.Node, templateNeeds(in)); err != nil {
+		return err
+	}
 	vmid := in.VMID
 	if vmid != 0 {
 		if err = vmidFree(ctx, c, vmid); err != nil {
@@ -1231,6 +1276,12 @@ func (m *Module) runTemplate(ctx context.Context, raw json.RawMessage, out io.Wr
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE proxmox_templates SET vmid=$2 WHERE id::text=$1`, j.Template, vmid)
 	file := imageName.ReplaceAllString(in.Name, "-") + ".qcow2"
+	// Proxmox does not download over a file: an earlier build of this name
+	// (a rebuild, or one that failed after its download) left its image, so
+	// that one file is removed first and the new download is checked again.
+	if err = removeImport(ctx, c, in.Node, in.ImageStorage, file, poll, note, m, out); err != nil {
+		return err
+	}
 	var upid string
 	if err = c.Post(ctx, fmt.Sprintf("/nodes/%s/storage/%s/download-url", url.PathEscape(in.Node), url.PathEscape(in.ImageStorage)),
 		url.Values{"content": {"import"}, "filename": {file}, "url": {in.ImageURL}, "checksum": {strings.ToLower(in.Checksum)}, "checksum-algorithm": {in.ChecksumAlgorithm}, "verify-certificates": {"1"}}, &upid); err != nil {

@@ -558,14 +558,28 @@ func checkStep(s *Step) error {
 	return nil
 }
 
+// stepBody and profileBody are a step and a profile as the editors send
+// them: they echo the read-only updatedAt back, empty for a new one, which
+// is not a time. It is taken and ignored; the server sets it.
+type stepBody struct {
+	Step
+	UpdatedAt any `json:"updatedAt"`
+}
+
+type profileBody struct {
+	Profile
+	UpdatedAt any `json:"updatedAt"`
+}
+
 func (m *Module) saveStep(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	var in Step
-	if !platform.Decode(w, r, &in) {
+	var body stepBody
+	if !platform.Decode(w, r, &body) {
 		return
 	}
+	in := body.Step
 	if m.Recent != nil && !m.Recent(w, r) {
 		return
 	}
@@ -800,10 +814,11 @@ func (m *Module) saveProfile(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	var in Profile
-	if !platform.Decode(w, r, &in) {
+	var body profileBody
+	if !platform.Decode(w, r, &body) {
 		return
 	}
+	in := body.Profile
 	// Saving a profile changes what new guests run: it needs a recent
 	// sign-in.
 	if m.Recent != nil && !m.Recent(w, r) {
@@ -941,10 +956,11 @@ func (m *Module) profileDiff(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	var in Profile
-	if !platform.Decode(w, r, &in) {
+	var body profileBody
+	if !platform.Decode(w, r, &body) {
 		return
 	}
+	in := body.Profile
 	old, err := m.profile(r.Context(), r.PathValue("profile"))
 	if err != nil {
 		platform.Error(w, 404, "Profile not found")

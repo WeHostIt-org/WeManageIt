@@ -21,6 +21,25 @@ type FreezeInput struct {
 }
 
 // defaults are a new freeze's settings before the request fills them.
+// freezeBody is a freeze as the form sends it: the read-only createdAt
+// and updatedAt come back, empty for a new freeze, which are not times.
+// They are taken and ignored.
+type freezeBody struct {
+	FreezeInput
+	CreatedAt any `json:"createdAt"`
+	UpdatedAt any `json:"updatedAt"`
+}
+
+// decodeFreeze reads a freeze over in's values.
+func decodeFreeze(w http.ResponseWriter, r *http.Request, in *FreezeInput) bool {
+	body := freezeBody{FreezeInput: *in}
+	if !platform.Decode(w, r, &body) {
+		return false
+	}
+	*in = body.FreezeInput
+	return true
+}
+
 func defaults() FreezeInput {
 	var in FreezeInput
 	in.AppliesTo, in.Mode, in.Deferred, in.Enabled = "all", "block", "wait", true
@@ -160,7 +179,7 @@ func (m *Module) createFreeze(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := defaults()
-	if !platform.Decode(w, r, &in) {
+	if !decodeFreeze(w, r, &in) {
 		return
 	}
 	f := in.Freeze
@@ -222,7 +241,7 @@ func (m *Module) saveFreeze(w http.ResponseWriter, r *http.Request) {
 	}
 	in := FreezeInput{Freeze: before}
 	in.Version = 0
-	if !platform.Decode(w, r, &in) {
+	if !decodeFreeze(w, r, &in) {
 		return
 	}
 	f := in.Freeze

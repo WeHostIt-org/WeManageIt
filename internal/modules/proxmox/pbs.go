@@ -506,14 +506,14 @@ func pbsDetail(raw []byte) string {
 	if json.Unmarshal(raw, &j) == nil && (j.Message != "" || len(j.Errors) > 0) {
 		parts := []string{}
 		if j.Message != "" {
-			parts = append(parts, strings.TrimSpace(j.Message))
+			parts = append(parts, cleanText(j.Message))
 		}
 		for k, v := range j.Errors {
-			parts = append(parts, k+": "+strings.TrimSpace(v))
+			parts = append(parts, k+": "+cleanText(v))
 		}
 		return truncate(strings.Join(parts, "; "), 400)
 	}
-	return truncate(strings.TrimSpace(string(raw)), 400)
+	return truncate(cleanText(string(raw)), 400)
 }
 
 func truncate(s string, n int) string {
@@ -524,7 +524,7 @@ func truncate(s string, n int) string {
 	for cut > 0 && !utf8Start(s[cut]) {
 		cut--
 	}
-	return s[:cut] + "â€¦"
+	return s[:cut] + "\u2026"
 }
 
 func utf8Start(b byte) bool { return b&0xC0 != 0x80 }
