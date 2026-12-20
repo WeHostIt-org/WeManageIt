@@ -2,6 +2,20 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.40.2 — 2026-12-20
+
+### Fixes and improvements
+
+- Let a template build replace the image an earlier build left ([`bade3b07`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bade3b07c4122fdf2be1ccc804fedfdc069076c0))
+- Let new Build Runners, freezes and maintenance windows save ([`70b74db6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/70b74db6b0a59b1d9834184f5729404a654aed82))
+- Show Proxmox's reason when it refuses, and check storage content first ([`1c2a1e2b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1c2a1e2b834d26e7ba2604bbb7a1efce15613828))
+- Let new steps and profiles save again ([`35ed058e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/35ed058e6f2285d785149392e002a6c3e662555d))
+
+### Documentation, tests and tooling
+
+- Explain template storage needs and fix a stale Work sentence ([`03570178`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/03570178745a6bd709ec078851c4c3b43eec303c))
+- Give the host script timeout test more time to start the shell ([`78bdfef3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/78bdfef3d9bcb1215d90d765cdfabe2c4726c55e))
+
 ## 1.40.1 — 2026-12-20
 
 ### Fixes and improvements
