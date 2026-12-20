@@ -2,6 +2,19 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.40.1 — 2026-12-20
+
+### Fixes and improvements
+
+- Keep a label's help mark on its last word, and show empty states ([`6e19c5c8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6e19c5c88dacd59abd02289c9c5ae239aacec47f))
+- Title Case the labels on Workspace Settings and the Settings pages ([`ec43e639`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ec43e6394e1b3f1044334215848cef9dcce88827))
+- Drop raw browser frames from option groups and term lists everywhere ([`99fe09d2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/99fe09d26d6a6569186b43ad651db487f32f5a1f))
+- Line up form rows, toolbars and cards across Docs, Work, AI and IaC ([`c1a3aec5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c1a3aec5d1827003476c31544ff7051d2008620d))
+
+### Documentation, tests and tooling
+
+- Keep the expose test's guest a Server through inventory correlation ([`3951c06b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3951c06bc969705b8346c9214afd22f6be9f833b))
+
 ## 1.40.0 — 2026-12-19
 
 ### Features
