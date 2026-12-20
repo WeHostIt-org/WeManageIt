@@ -2,6 +2,18 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.40.3 — 2026-12-20
+
+### Fixes and improvements
+
+- Show steps WeManageIt runs at create as such in the dry run ([`c7caaa2a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c7caaa2ad89152949be3d37ef829c771740da069))
+
+### Documentation, tests and tooling
+
+- Read the expose test's inventory IDs back instead of assuming them ([`fae6cd0e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fae6cd0ee48a402708813130996a56bc8cdb4213))
+- Give the API integration test room on a loaded runner ([`e0c7e569`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e0c7e56946577891df4b2c1c4bfd310669dae3a5))
+- Regenerate the API contract and clients for the plan's atCreate field ([`3534abd5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3534abd5290ec0c929638a93095c615e28a2d5c1))
+
 ## 1.40.2 — 2026-12-20
 
 ### Fixes and improvements
