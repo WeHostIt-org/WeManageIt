@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 229 | 125 |
+| Platform | 229 | 128 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1671** | **368** |
+| **Total** | **1671** | **371** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2270,7 +2270,7 @@ Items from WMI-1307 onwards come from fifteen feature plans. They are planned in
 6. Remote Access, recovery orchestration, the infrastructure-as-code runner and the Docs workspace.
 7. Work management (WK1 and WK2 first, then the GitLab importer, then WK3 onwards).
 
-User experience items (WMI-3043 to WMI-3122) come from an external audit. UX-P1 comes first, right after stage 8. Stage 9A: Audit Trust And Safety (UX-P2 to UX-P9) follows, before the paused stages 10 to 18. Stage 19: Audit Navigation And Clarity (UX-P10 to UX-P19) follows stage 18.
+User experience items (WMI-3043 to WMI-3125) come from an external audit and the owner's review. UX-P20 Adaptive Page Width joins Stage 9A. UX-P1 comes first, right after stage 8. Stage 9A: Audit Trust And Safety (UX-P2 to UX-P9) follows, before the paused stages 10 to 18. Stage 19: Audit Navigation And Clarity (UX-P10 to UX-P19) follows stage 18.
 
 Later phases of each plan follow its own order. The Work management customer portal waits for tenancy TN1 to TN3 unless it launches for the operator's own customers first. The Vaultwarden plugin follows CrowdSec and the Pterodactyl plugin. Tenancy TN2 to TN7 wait for the open tenancy decisions.
 
@@ -3079,6 +3079,12 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 - [ ] WMI-3120 — Loading, completion and errors are announced to screen readers.
 - [ ] WMI-3121 — Every drag reorder has a keyboard and single-pointer alternative.
 - [ ] WMI-3122 — The accessibility panel scrolls within a bounded dialog with close and reset always visible.
+
+**User Experience: UX-P20 Adaptive Page Width**
+
+- [ ] WMI-3123 — Working pages that people edit or read at length (script, flow, stack and document editors, logs, terminals, consoles, query and explore views, boards and wide tables) grow with the window and the screen resolution, in width and height.
+- [ ] WMI-3124 — Overview, summary, settings and form pages keep a bounded reading width on large screens.
+- [ ] WMI-3125 — Each page declares its width class in one shared layout setting, and a test lists every route with its class.
 
 ### Artificial intelligence
 
