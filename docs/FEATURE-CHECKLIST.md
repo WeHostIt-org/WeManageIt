@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 229 | 45 |
+| Platform | 229 | 125 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1671** | **288** |
+| **Total** | **1671** | **368** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2270,6 +2270,8 @@ Items from WMI-1307 onwards come from fifteen feature plans. They are planned in
 6. Remote Access, recovery orchestration, the infrastructure-as-code runner and the Docs workspace.
 7. Work management (WK1 and WK2 first, then the GitLab importer, then WK3 onwards).
 
+User experience items (WMI-3043 to WMI-3122) come from an external audit. UX-P1 comes first, right after stage 8. Stage 9A: Audit Trust And Safety (UX-P2 to UX-P9) follows, before the paused stages 10 to 18. Stage 19: Audit Navigation And Clarity (UX-P10 to UX-P19) follows stage 18.
+
 Later phases of each plan follow its own order. The Work management customer portal waits for tenancy TN1 to TN3 unless it launches for the operator's own customers first. The Vaultwarden plugin follows CrowdSec and the Pterodactyl plugin. Tenancy TN2 to TN7 wait for the open tenancy decisions.
 
 ### Infrastructure
@@ -2936,6 +2938,147 @@ Lives in the plugins repository. Check first whether it already exists.
 **Work management: WK9**
 
 - [ ] WMI-1899 — Work management in the desktop client.
+
+#### User Experience
+
+Items from WMI-3043 onwards come from an external user experience audit. They are grouped into packages UX-P1 to UX-P19.
+
+**User Experience: UX-P1 Copy, Link and Formatting Fixes**
+
+- [ ] WMI-3043 — View Containers on an environment card opens that server's Containers tab, with a test.
+- [ ] WMI-3044 — The Create Container form says private images use the credentials of a matching registry, as creation already does.
+- [ ] WMI-3045 — Empty states name their scope: Unattached costs say No Unattached Costs, Shares names the selected state and links to archived shares, and the uptime overview says how many monitors are up.
+- [ ] WMI-3046 — Marketplace cards for plugins without a page of their own say Flow Nodes Only.
+- [ ] WMI-3047 — Wiki titles and summaries come from the first heading outside code blocks, or from an explicit title in the Wiki catalogue, with a test for the Introduction page.
+- [ ] WMI-3048 — Vulnerability scores are shown to one decimal and exploit percentiles never read as 100%, with the exact values in the finding detail, with tests.
+- [ ] WMI-3049 — Proxmox tasks are listed by a readable action name with the original task code beside it.
+- [ ] WMI-3050 — The public status page's 90-day strip has a visible colour key and a text description for each day.
+- [ ] WMI-3051 — The Schedules Timeline names the timezone its times are shown in.
+- [ ] WMI-3052 — The Proxmox cost month field starts at the month the report shows.
+- [ ] WMI-3053 — The Git repository form shows the snapshot warning only when editing a repository that has a snapshot or pending work.
+
+**User Experience: UX-P2 Shared Loading, Empty, Error and Stale State Model**
+
+- [ ] WMI-3054 — List pages share one state model: loading, empty only after a successful response, not configured, error with Retry, and stale data kept with its age while refreshing, with tests for delayed and failed responses.
+- [ ] WMI-3055 — A response that arrives after the person has changed page, tab or filter is discarded, with a test.
+- [ ] WMI-3056 — Pages keep a stable skeleton from the start of navigation, so the footer never jumps to the top while content loads.
+- [ ] WMI-3057 — The Marketplace's Installed and Updates views load without waiting for the plugin catalogue, and a catalogue failure shows Retry.
+- [ ] WMI-3058 — Vulnerability Findings shows pending rows while a query runs and keeps the previous results until the new ones arrive.
+- [ ] WMI-3059 — Security Reports shows how long the digest has been building, stops after a set time and offers Retry.
+- [ ] WMI-3060 — Website asset thumbnails show a pending state, a fallback icon and Retry when an image fails.
+
+**User Experience: UX-P3 Freshness and Source Labels for Health and Integration Status**
+
+- [ ] WMI-3061 — The instance health banner and Instance Health show the same current reading with its check time, with a test.
+- [ ] WMI-3062 — Plugin pages show connection saved, last test result and last successful read as separate facts.
+- [ ] WMI-3063 — Resource pages show current connection state and last-known workload state, each with its own time.
+- [ ] WMI-3064 — Public status pages show the last check time apart from the page time, and a stale notice after an age set in Status settings.
+- [ ] WMI-3065 — Server metric tiles above their alert threshold use critical emphasis and link to the open alert.
+
+**User Experience: UX-P4 Background Health Polling and Request Timing**
+
+- [ ] WMI-3066 — Environment health is polled per environment with backoff for unreachable ones and never delays a page's own data, with tests.
+- [ ] WMI-3067 — Every API response carries a request ID and a Server-Timing header with handler, database, cache and agent time.
+- [ ] WMI-3068 — Time to usable data per page is measured in the browser for first and repeat visits and shown with its 50th and 95th percentiles in the Performance settings.
+
+**User Experience: UX-P5 Alert Triage: Severity, Grouping and Search**
+
+- [ ] WMI-3069 — Alerts can be filtered by severity, searched, sorted critical first and scoped to a resource or service; the critical count opens the critical alerts.
+- [ ] WMI-3070 — Repeated alerts and notification events are grouped by rule and resource by default, critical first, with count, first seen and last seen, and each person can turn grouping off.
+- [ ] WMI-3071 — Executions can be grouped by job and target, with current failures separated from past ones.
+
+**User Experience: UX-P6 Action Hierarchy and Sticky Target Context**
+
+- [ ] WMI-3072 — Rows and cards show at most two primary actions, with destructive actions in a separate, confirmed group that names the target.
+- [ ] WMI-3073 — Host and file views keep the selected server and path visible while scrolling.
+- [ ] WMI-3074 — Remote connections show reachability, the identity used and any approval needed before Open, and an unreachable target cannot be opened.
+
+**User Experience: UX-P7 Change Review Panels for Create, Bulk and Recovery Forms**
+
+- [ ] WMI-3075 — Create and bulk-change forms end with a review of target, affected resources, notifications and what runs immediately, before anything is applied.
+- [ ] WMI-3076 — Connect an Environment is a step-by-step wizard: what to connect, how it communicates and its prerequisites, capabilities, then a review of capabilities and expiry.
+- [ ] WMI-3077 — Long dialogs keep their title and action buttons visible while their content scrolls.
+
+**User Experience: UX-P8 Flow Template Gallery and Script Creation Fixes**
+
+- [ ] WMI-3078 — New Script always opens its dialog, showing loading or an error with Retry while script runtimes load.
+- [ ] WMI-3079 — An empty Scripts list shows one New Script action and one Import action.
+- [ ] WMI-3080 — Flow template cards keep their full title, badges and description at every supported width, with a test.
+
+**User Experience: UX-P9 Compose Stacks Browse-First Landing**
+
+- [ ] WMI-3081 — Compose Stacks opens on the list of saved Stacks; the editor opens only for a chosen Stack or New Stack, with the Stack and server always visible.
+- [ ] WMI-3082 — Compose Stacks explains the difference between Git drift and an available image update.
+
+**User Experience: UX-P10 Navigation Map, Tab Overflow and Header Consolidation**
+
+- [ ] WMI-3083 — Every workspace and page is reachable from a persistent sidebar map with collapsible workspace groups and a filter box, by pointer and keyboard.
+- [ ] WMI-3084 — A command menu searches every page by name and opens it from the keyboard.
+- [ ] WMI-3085 — Tab strips that do not fit move the remaining tabs into a keyboard-reachable More menu, and the Firewall, Proxmox, Identity and Compliance tabs are grouped.
+- [ ] WMI-3086 — The header keeps search, notifications and account, with help, the Wiki and Quick Access in one menu.
+- [ ] WMI-3087 — The notice to add the cache service to the Compose file is a compact header item that each administrator can acknowledge for seven days.
+- [ ] WMI-3088 — Personal sign-in settings live in Your Account, and Security & Access opens on a landing page with the instance's security posture.
+- [ ] WMI-3089 — Environment, Server, Host, Fleet and Inventory each have a short description where they first appear.
+- [ ] WMI-3090 — Global search keeps its detail levels and Choose Items in a collapsed advanced section.
+- [ ] WMI-3091 — Automation home has a descriptive page title and shows recent failures in a bounded, collapsible panel.
+
+**User Experience: UX-P11 Readiness Checklists and Guided Setup Paths**
+
+- [ ] WMI-3092 — Resource and setup pages show a readiness checklist in which every step has a Take Me There action that opens the right screen with the selected resource kept.
+- [ ] WMI-3093 — Empty pages tell apart "not set up" and "set up, nothing found", and link to the setup step.
+- [ ] WMI-3094 — Plugin connection forms save and test as separate actions and say whether a failed test kept the settings.
+- [ ] WMI-3095 — Each plugin's unconnected page lists its prerequisites, what it adds and the access it needs, with read-only access offered first.
+- [ ] WMI-3096 — Cost pages show the data source, currency, coverage and estimated against manual costs, with links to configure them.
+
+**User Experience: UX-P12 Notification Pipeline Trace and Audience Preview**
+
+- [ ] WMI-3097 — Notifications lists every event type with the routes that use it.
+- [ ] WMI-3098 — An audience shows who it resolves to now, with contact methods and quiet hours.
+- [ ] WMI-3099 — A notification can be traced from its event through route and channel to each delivery result.
+
+**User Experience: UX-P13 Readable Error Summaries With Expandable Detail**
+
+- [ ] WMI-3100 — Errors show a short summary and a fix link first, with the full original text expandable and copyable.
+- [ ] WMI-3101 — Core maps common errors (permission denied, network unreachable, repository locked, authentication failed) to plain summaries, with tests.
+- [ ] WMI-3102 — Backup failures show ages in readable units and the last successful recoverable snapshot.
+
+**User Experience: UX-P14 Access and Permission Clarity**
+
+- [ ] WMI-3103 — Permission pages can be searched and filtered, and label every section with its workspace.
+- [ ] WMI-3104 — Effective access for a person and an operation can be traced to the rule that allowed or denied it.
+- [ ] WMI-3105 — AI tools and access offer role presets with a preview of what each allows.
+
+**User Experience: UX-P15 Compact Tables, List Views and Filters**
+
+- [ ] WMI-3106 — Environments can be shown as a sortable table as well as cards, and the choice is remembered.
+- [ ] WMI-3107 — Databases can be searched and filtered by host, engine and monitoring state.
+- [ ] WMI-3108 — Each table has a compact toggle, remembered per person, while the default density stays Comfortable.
+- [ ] WMI-3109 — Tables and identifiers use a neutral typeface with tabular numerals; headings and text keep the brand typeface.
+- [ ] WMI-3110 — Charts have a compact height option and show units and sample time.
+- [ ] WMI-3111 — The Marketplace has Discover, Installed and Updates as top-level tabs with compact category filters that scroll on their own.
+
+**User Experience: UX-P16 Score and Verification Explanations**
+
+- [ ] WMI-3112 — Every score names its source, what it counted and its period, and links to the findings behind it.
+- [ ] WMI-3113 — Activity chain verification states what was checked, when and the result.
+- [ ] WMI-3114 — Incident metrics name their period and say when a metric has no data instead of showing a blank.
+
+**User Experience: UX-P17 Settings Layout and Scope Labels**
+
+- [ ] WMI-3115 — Each setting shows whether it applies to this browser, the account, the workspace or the whole instance, and each section marks unsaved changes.
+- [ ] WMI-3116 — Settings pages use responsive two or three column section cards with no clipped labels.
+
+**User Experience: UX-P18 Linked Observe Drill-Downs**
+
+- [ ] WMI-3117 — Observe moves between metrics, logs and traces keeping the time range and labels, and Back returns to the same query.
+- [ ] WMI-3118 — Empty Explore and Query Library pages offer runnable starter queries.
+
+**User Experience: UX-P19 Accessibility Verification Suite**
+
+- [ ] WMI-3119 — Automated tests check accessible names, focus order and dialog focus for the app shell, tab strips, dialogs and tables.
+- [ ] WMI-3120 — Loading, completion and errors are announced to screen readers.
+- [ ] WMI-3121 — Every drag reorder has a keyboard and single-pointer alternative.
+- [ ] WMI-3122 — The accessibility panel scrolls within a bounded dialog with close and reset always visible.
 
 ### Artificial intelligence
 
