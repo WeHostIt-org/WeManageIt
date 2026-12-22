@@ -597,7 +597,7 @@ func TestTemplateLimits(t *testing.T) {
 // is described well enough for the form and keeps its secrets.
 func TestKindRegistry(t *testing.T) {
 	groups := []string{"chat", "incident", "push", "sms", "email", "automation", "other"}
-	types := []string{"text", "url", "secret", "textarea", "select", "number", "bool"}
+	types := []string{"text", "url", "secret", "textarea", "select", "number", "bool", "chat-channel"}
 	kindsMu.RLock()
 	names := make([]string, 0, len(registry))
 	for name := range registry {
@@ -610,7 +610,8 @@ func TestKindRegistry(t *testing.T) {
 		if k.Name != name || strings.TrimSpace(k.Label) == "" || !slices.Contains(groups, k.Group) || k.Send == nil || k.Builtin {
 			t.Errorf("%s: name %q label %q group %q", name, k.Name, k.Label, k.Group)
 		}
-		if err := checkURL(k.Docs, "docs", true); err != nil {
+		// ChatOps is set up in Core, not on a provider's page.
+		if err := checkURL(k.Docs, "docs", true); err != nil && name != "chatops" {
 			t.Errorf("%s: docs %q", name, k.Docs)
 		}
 		seen := map[string]bool{}

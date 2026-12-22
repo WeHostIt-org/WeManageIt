@@ -37,6 +37,7 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/changes"
+	"wemanageit/internal/modules/chatops"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/clienterrors"
 	"wemanageit/internal/modules/cloud"
@@ -158,6 +159,8 @@ type App struct {
 	Builds     *builds.Module
 	Backups    *backups.Module
 	Alerts     *alerts.Module
+	// ChatOps answers commands from chat platforms (docs/CHATOPS.md).
+	ChatOps *chatops.Module
 	// Websites edits and publishes connected websites.
 	Websites *websites.Module
 	// WebViews keeps people's boards of embedded web pages.
@@ -2454,6 +2457,18 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Work's Infrastructure panel and references read as the reader too.
 	workModule.API = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded)))))
 	wireDocsSources(docsModule, gitModule, connModule)
+	// Commands from chat run as the linked person the same way
+	// (docs/CHATOPS.md).
+	chatModule, err := chatops.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	chatModule.API = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded)))))
+	chatModule.ActiveUser, chatModule.Recent, chatModule.Base, chatModule.Serves = a.ActiveUser, a.Recent, actionModule.PublicURL, has
+	wireChatOps(db, chatModule, alertModule, incidentModule, has)
+	chatModule.Register(route("chatops", private))
+	chatModule.RegisterPublic(route("chatops", public))
+	lead("chatops", func(ctx context.Context) error { go chatModule.Run(ctx); return nil })
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})
@@ -3642,7 +3657,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
+	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

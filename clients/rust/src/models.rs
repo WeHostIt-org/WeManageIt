@@ -12436,6 +12436,293 @@ pub struct ChangeRequestInput {
     pub stacks: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
+/// `ChatOps` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOps {
+    #[serde(rename = "base")]
+    pub base: ::std::string::String,
+    #[serde(rename = "connections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connections: ::std::option::Option<::std::vec::Vec<ChatOpsConnectionsItem>>,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "links", skip_serializing_if = "::std::option::Option::is_none")]
+    pub links: ::std::option::Option<::std::vec::Vec<ChatOpsLinksItem>>,
+    #[serde(rename = "manage")]
+    pub manage: bool,
+    #[serde(rename = "providers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub providers: ::std::option::Option<::std::vec::Vec<ChatOpsProvidersItem>>,
+    #[serde(rename = "requests", skip_serializing_if = "::std::option::Option::is_none")]
+    pub requests: ::std::option::Option<::std::vec::Vec<ChatOpsRequestsItem>>,
+}
+
+/// `ChatOpsActivity` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsActivity {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "channel")]
+    pub channel: ::std::string::String,
+    #[serde(rename = "chatName")]
+    pub chat_name: ::std::string::String,
+    #[serde(rename = "chatUser")]
+    pub chat_user: ::std::string::String,
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "outcome")]
+    pub outcome: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+}
+
+/// `ChatOpsCode` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsCode {
+    #[serde(rename = "code")]
+    pub code: ::std::string::String,
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+}
+
+/// `ChatOpsCodeInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsCodeInput {
+    #[serde(rename = "connectionId")]
+    pub connection_id: ::std::string::String,
+}
+
+/// `ChatOpsConnection` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsConnection {
+    #[serde(rename = "allowPrivate")]
+    pub allow_private: bool,
+    #[serde(rename = "channels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub channels: ::std::option::Option<::std::vec::Vec<ChatOpsConnectionChannelsItem>>,
+    #[serde(rename = "configured", skip_serializing_if = "::std::option::Option::is_none")]
+    pub configured: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "confirmIn")]
+    pub confirm_in: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "endpoint")]
+    pub endpoint: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastEventAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_event_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lastRefusedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_refused_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "settings", skip_serializing_if = "::std::option::Option::is_none")]
+    pub settings: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsConnectionChannelsItem {
+    #[serde(rename = "channel")]
+    pub channel: ::std::string::String,
+    #[serde(rename = "commands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commands: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "runnable", skip_serializing_if = "::std::option::Option::is_none")]
+    pub runnable: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `ChatOpsConnectionInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsConnectionInput {
+    #[serde(rename = "allowPrivate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_private: ::std::option::Option<bool>,
+    #[serde(rename = "channels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub channels: ::std::option::Option<::std::vec::Vec<ChatOpsConnectionInputChannelsItem>>,
+    #[serde(rename = "confirmIn", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm_in: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "secrets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secrets: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "settings", skip_serializing_if = "::std::option::Option::is_none")]
+    pub settings: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsConnectionInputChannelsItem {
+    #[serde(rename = "channel", skip_serializing_if = "::std::option::Option::is_none")]
+    pub channel: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "commands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commands: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "runnable", skip_serializing_if = "::std::option::Option::is_none")]
+    pub runnable: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsConnectionsItem {
+    #[serde(rename = "allowPrivate")]
+    pub allow_private: bool,
+    #[serde(rename = "channels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub channels: ::std::option::Option<::std::vec::Vec<ChatOpsConnectionsItemChannelsItem>>,
+    #[serde(rename = "configured", skip_serializing_if = "::std::option::Option::is_none")]
+    pub configured: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "confirmIn")]
+    pub confirm_in: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "endpoint")]
+    pub endpoint: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastEventAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_event_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lastRefusedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_refused_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "settings", skip_serializing_if = "::std::option::Option::is_none")]
+    pub settings: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsConnectionsItemChannelsItem {
+    #[serde(rename = "channel")]
+    pub channel: ::std::string::String,
+    #[serde(rename = "commands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commands: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "runnable", skip_serializing_if = "::std::option::Option::is_none")]
+    pub runnable: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsLinksItem {
+    #[serde(rename = "chatName")]
+    pub chat_name: ::std::string::String,
+    #[serde(rename = "chatUser")]
+    pub chat_user: ::std::string::String,
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastUsedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_used_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "mine")]
+    pub mine: bool,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsProvidersItem {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "secrets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secrets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "settings", skip_serializing_if = "::std::option::Option::is_none")]
+    pub settings: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `ChatOpsRegistered` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsRegistered {
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsRequestsItem {
+    #[serde(rename = "channel")]
+    pub channel: ::std::string::String,
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "confirmIn")]
+    pub confirm_in: ::std::string::String,
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
+}
+
+/// `ChatOpsResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsResult {
+    #[serde(rename = "result")]
+    pub result: ::std::string::String,
+}
+
+/// `ChatOpsTest` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsTest {
+    #[serde(rename = "channel")]
+    pub channel: ::std::string::String,
+}
+
 /// `Checkout` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

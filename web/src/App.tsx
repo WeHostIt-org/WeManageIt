@@ -12,6 +12,7 @@ import { RouteLoading, TopProgress } from "./components/TopProgress";
 import {
   Bot,
   MessageSquare,
+  MessagesSquare,
   FlaskConical,
   FileChartColumn,
   Building2,
@@ -599,6 +600,7 @@ const ChannelDeliveries = named(
   () => import("./modules/alerts/Alerts"),
   "ChannelDeliveries",
 );
+const ChatOps = lazy(() => import("./modules/chatops/ChatOps"));
 const Channels = named(() => import("./modules/alerts/Alerts"), "Channels");
 const Sources = named(() => import("./modules/notify/Sources"), "Sources");
 const Events = named(() => import("./modules/notify/Events"), "Events");
@@ -2289,6 +2291,9 @@ export default function App() {
         ] as [Page, typeof Server][])
       : []),
     ["My notifications", BellRing] as [Page, typeof Server],
+    // Everyone links their own chat account and confirms their commands;
+    // administrators manage the connections (docs/CHATOPS.md).
+    ["ChatOps", MessagesSquare] as [Page, typeof Server],
     // Observe: everyone explores and reads; administrators run ingestion,
     // storage and correlations.
     ["Explore", Telescope],
@@ -3274,6 +3279,7 @@ export default function App() {
                   <Channels user={user} environments={environments} />
                 )}
                 {page === "Deliveries" && admin && <ChannelDeliveries />}
+                {page === "ChatOps" && <ChatOps />}
                 {page === "Sources" && <Sources user={user} />}
                 {page === "Notification events" && <Events user={user} />}
                 {page === "Templates" && <Templates user={user} />}

@@ -22827,6 +22827,24 @@ class Operations:
         """
         return self.call("POST", self._path("/api/notifications/{id}/snooze", {"id": id}), None, body)
 
+    def read_chat_ops(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read ChatOps.
+
+        docs/CHATOPS.md. The chat connections, your linked chat accounts and your commands waiting for a confirmation. manage says whether you manage connections (administrators; inside a tenant, its Owners and Admins): others get only the ID, name and provider of connections that are on, and their own links. Secrets are never returned; configured names the stored ones.
+
+        ``GET /api/chatops`` · requires any role.
+        """
+        return self.call("GET", "/api/chatops", query, None)
+
+    def list_commands_from_chat(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List commands from chat.
+
+        Those who manage connections. The last 200, newest first, kept 90 days; the audit trail keeps every one. Values given to Actions are not recorded.
+
+        ``GET /api/chatops/activity`` · requires any role.
+        """
+        return self.call("GET", "/api/chatops/activity", query, None)
+
     def mark_notification_read(self, id: str) -> Any:
         """Mark a notification read.
 

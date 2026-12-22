@@ -34,6 +34,7 @@ export const helpTopics = {
   builds: { file: "BUILDS.md" },
   cache: { file: "CACHE.md" },
   changes: { file: "CHANGE-CALENDAR.md" },
+  chatops: { file: "CHATOPS.md" },
   checkouts: { file: "CHECKOUTS.md" },
   cloud: { file: "CLOUD.md" },
   compliance: { file: "COMPLIANCE.md" },

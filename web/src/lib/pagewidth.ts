@@ -173,6 +173,7 @@ export const pageWidths: Record<Page, PageWidth> = {
   Templates: "bounded",
   "My notifications": "bounded",
   Channels: "bounded",
+  ChatOps: "bounded",
   Subscribers: "wide",
   Deliveries: "wide",
   "Notification add-ons": "bounded",

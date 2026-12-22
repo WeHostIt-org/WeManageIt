@@ -1,0 +1,608 @@
+package chatops
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base32"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
+)
+
+// Bot tokens and signing secrets are write-only.
+var _ = platform.AuditSecrets("POST /api/chatops/connections", "secrets.*")
+var _ = platform.AuditSecrets("PUT /api/chatops/connections/{id}", "secrets.*")
+
+// Register adds the module's routes. Everyone signed in links their own
+// chat account and confirms their own commands; administrators (inside a
+// tenant, its Owners and Admins) manage the connections.
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/chatops", m.overview)
+	mux.HandleFunc("GET /api/chatops/activity", m.activity)
+	mux.HandleFunc("POST /api/chatops/connections", m.save)
+	mux.HandleFunc("PUT /api/chatops/connections/{id}", m.save)
+	mux.HandleFunc("DELETE /api/chatops/connections/{id}", m.remove)
+	mux.HandleFunc("POST /api/chatops/connections/{id}/register", m.register)
+	mux.HandleFunc("POST /api/chatops/connections/{id}/test", m.test)
+	mux.HandleFunc("POST /api/chatops/links/code", m.newCode)
+	mux.HandleFunc("DELETE /api/chatops/links/{id}", m.unlink)
+	mux.HandleFunc("POST /api/chatops/requests/{id}/confirm", m.confirmRequest)
+	mux.HandleFunc("POST /api/chatops/requests/{id}/cancel", m.cancelRequest)
+}
+
+func manages(ctx context.Context, u platform.User) bool {
+	if inTenant(ctx) {
+		role := tenant.Role(ctx)
+		return role == "owner" || role == "admin"
+	}
+	return u.Role == "admin"
+}
+
+func (m *Module) manager(w http.ResponseWriter, r *http.Request) bool {
+	if !manages(r.Context(), platform.CurrentUser(r)) {
+		platform.Error(w, 403, "Only administrators manage chat connections")
+		return false
+	}
+	return true
+}
+
+// LinkedAccount is a chat account that acts as a person.
+type LinkedAccount struct {
+	ID         string     `json:"id"`
+	Connection string     `json:"connection"`
+	Provider   string     `json:"provider"`
+	ChatUser   string     `json:"chatUser"`
+	ChatName   string     `json:"chatName"`
+	Username   string     `json:"username"`
+	Mine       bool       `json:"mine"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastUsedAt *time.Time `json:"lastUsedAt"`
+}
+
+// ProviderInfo describes a platform's fields for the form.
+type ProviderInfo struct {
+	Name     string   `json:"name"`
+	Label    string   `json:"label"`
+	Settings []string `json:"settings"`
+	Secrets  []string `json:"secrets"`
+}
+
+// Overview is the ChatOps page.
+type Overview struct {
+	// Manage says whether the caller manages connections; without it,
+	// connections carry only their ID, name and provider.
+	Manage      bool            `json:"manage"`
+	Connections []Connection    `json:"connections"`
+	Links       []LinkedAccount `json:"links"`
+	Requests    []Request       `json:"requests"`
+	Providers   []ProviderInfo  `json:"providers"`
+	// Groups are the command groups available here.
+	Groups []string `json:"groups"`
+	// Base is Core's public address, empty when it is not set.
+	Base string `json:"base"`
+}
+
+func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	u := platform.CurrentUser(r)
+	out := Overview{Manage: manages(ctx, u), Connections: []Connection{}, Providers: []ProviderInfo{}, Groups: []string{}, Base: m.base(ctx)}
+	list, err := m.connections(ctx, `tenant_id=$1`, tenantOf(ctx))
+	if err == nil {
+		for _, c := range list {
+			if !out.Manage {
+				if !c.Enabled {
+					continue
+				}
+				c = Connection{ID: c.ID, Name: c.Name, Provider: c.Provider, Enabled: true, Settings: map[string]string{}, Configured: []string{}, Channels: []Channel{}, CreatedAt: c.CreatedAt}
+			}
+			out.Connections = append(out.Connections, c)
+		}
+		out.Links, err = m.links(ctx, u.ID, out.Manage)
+	}
+	if err == nil {
+		out.Requests, err = m.waiting(ctx, u.ID)
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	for _, name := range []string{"discord", "slack", "telegram", "matrix", "mattermost"} {
+		p := providers[name]
+		out.Providers = append(out.Providers, ProviderInfo{Name: p.Name, Label: p.Label, Settings: slices.Clone(append([]string{}, p.Settings...)), Secrets: slices.Clone(p.Secrets)})
+	}
+	s := &session{m: m, c: Connection{tenant: tenant.Of(ctx)}}
+	for _, g := range Groups {
+		if slices.ContainsFunc(specs, func(x spec) bool { return x.group == g && s.offered(x) }) {
+			out.Groups = append(out.Groups, g)
+		}
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) links(ctx context.Context, user string, all bool) ([]LinkedAccount, error) {
+	rows, err := m.DB.Query(ctx, `SELECT l.id::text,c.name,c.provider,l.chat_user,l.chat_name,u.username,l.user_id::text=$2,l.created_at,l.last_used_at FROM chatops_links l
+ JOIN chatops_connections c ON c.id=l.connection_id JOIN users u ON u.id=l.user_id WHERE l.tenant_id=$1 AND ($3 OR l.user_id::text=$2) ORDER BY lower(u.username),lower(c.name) LIMIT 1000`, tenantOf(ctx), user, all)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (LinkedAccount, error) {
+		var l LinkedAccount
+		return l, row.Scan(&l.ID, &l.Connection, &l.Provider, &l.ChatUser, &l.ChatName, &l.Username, &l.Mine, &l.CreatedAt, &l.LastUsedAt)
+	})
+	if list == nil {
+		list = []LinkedAccount{}
+	}
+	return list, err
+}
+
+// Activity is one command from chat.
+type Activity struct {
+	ID         string    `json:"id"`
+	At         time.Time `json:"at"`
+	Connection string    `json:"connection"`
+	Provider   string    `json:"provider"`
+	Channel    string    `json:"channel"`
+	ChatUser   string    `json:"chatUser"`
+	ChatName   string    `json:"chatName"`
+	Username   string    `json:"username"`
+	Command    string    `json:"command"`
+	// Outcome is done, waiting, refused or failed.
+	Outcome string `json:"outcome"`
+	Detail  string `json:"detail"`
+}
+
+func (m *Module) activity(w http.ResponseWriter, r *http.Request) {
+	if !m.manager(w, r) {
+		return
+	}
+	ctx := r.Context()
+	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.at,c.name,c.provider,COALESCE((SELECT h.name FROM chatops_channels h WHERE h.connection_id=c.id AND h.channel=a.channel),a.channel),a.chat_user,a.chat_name,a.username,a.command,a.outcome,a.detail
+ FROM chatops_activity a JOIN chatops_connections c ON c.id=a.connection_id WHERE a.tenant_id=$1 ORDER BY a.at DESC LIMIT 200`, tenantOf(ctx))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Activity, error) {
+		var a Activity
+		return a, row.Scan(&a.ID, &a.At, &a.Connection, &a.Provider, &a.Channel, &a.ChatUser, &a.ChatName, &a.Username, &a.Command, &a.Outcome, &a.Detail)
+	})
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if list == nil {
+		list = []Activity{}
+	}
+	platform.JSON(w, 200, list)
+}
+
+// ConnectionInput makes or changes a connection. An empty or missing
+// secret keeps the stored one.
+type ConnectionInput struct {
+	Provider     string            `json:"provider"`
+	Name         string            `json:"name"`
+	Enabled      bool              `json:"enabled"`
+	Settings     map[string]string `json:"settings"`
+	Secrets      map[string]string `json:"secrets"`
+	ConfirmIn    string            `json:"confirmIn"`
+	AllowPrivate bool              `json:"allowPrivate"`
+	Channels     []Channel         `json:"channels"`
+	Version      int               `json:"version"`
+}
+
+var runnablePattern = regexp.MustCompile(`^(action|procedure):[0-9a-f-]{36}$`)
+
+// check validates in against the platform's fields. c is the stored
+// connection, or an empty one.
+func (m *Module) check(ctx context.Context, c Connection, in ConnectionInput) (Connection, error) {
+	p := providers[in.Provider]
+	if p == nil {
+		return c, refuse(400, "provider is discord, slack, telegram, matrix or mattermost")
+	}
+	if c.ID != "" && c.Provider != in.Provider {
+		return c, refuse(400, "A connection keeps its platform. Add another connection instead.")
+	}
+	c.Provider, c.Name = in.Provider, oneLine(in.Name)
+	if c.Name == "" || len([]rune(c.Name)) > 80 {
+		return c, refuse(400, "Give the connection a name of up to 80 characters")
+	}
+	if in.ConfirmIn == "" {
+		in.ConfirmIn = "app"
+	}
+	if in.ConfirmIn != "app" && in.ConfirmIn != "chat" {
+		return c, refuse(400, "confirmIn is app or chat")
+	}
+	if in.AllowPrivate && inTenant(ctx) {
+		return c, refuse(400, "Connections inside a tenant reach public addresses only")
+	}
+	c.Enabled, c.ConfirmIn, c.AllowPrivate = in.Enabled, in.ConfirmIn, in.AllowPrivate
+	server := c.Settings["server"]
+	c.Settings = map[string]string{}
+	for _, k := range p.Settings {
+		v := strings.TrimSpace(in.Settings[k])
+		if v == "" || len(v) > 500 || strings.ContainsAny(v, "\r\n") {
+			return c, refuse(400, "Fill in every setting of the connection ("+k+")")
+		}
+		c.Settings[k] = v
+	}
+	for k := range in.Settings {
+		if !slices.Contains(p.Settings, k) {
+			return c, refuse(400, p.Label+" has no setting "+clip(k, 40))
+		}
+	}
+	secrets := map[string]string{}
+	for k, v := range c.secrets {
+		secrets[k] = v
+	}
+	for k, v := range in.Secrets {
+		if !slices.Contains(p.Secrets, k) {
+			return c, refuse(400, p.Label+" has no secret "+clip(k, 40))
+		}
+		if v = strings.TrimSpace(v); v != "" {
+			if len(v) > 1000 || strings.ContainsAny(v, "\r\n") {
+				return c, refuse(400, "A secret is one line of up to 1000 characters")
+			}
+			secrets[k] = v
+		}
+	}
+	// Moving a connection to another server must not take the stored
+	// secrets there: they are typed again.
+	moved := c.ID != "" && c.Settings["server"] != server
+	for _, k := range p.Secrets {
+		if secrets[k] == "" || (moved && strings.TrimSpace(in.Secrets[k]) == "") {
+			if moved {
+				return c, refuse(400, "The server address changed, so enter the secrets again ("+k+")")
+			}
+			return c, refuse(400, "Fill in every secret of the connection ("+k+")")
+		}
+	}
+	c.secrets = secrets
+	if p.Name == "telegram" && c.secrets["webhookSecret"] == "" {
+		c.secrets["webhookSecret"] = randomHex(32)
+	}
+	if p.Check != nil {
+		if err := p.Check(c); err != nil {
+			return c, err
+		}
+	}
+	if len(in.Channels) > maxChannels {
+		return c, refuse(400, "A connection has at most 100 channels")
+	}
+	old := c.Channels
+	c.Channels = []Channel{}
+	for _, x := range in.Channels {
+		x.Channel, x.Name = strings.TrimSpace(x.Channel), oneLine(x.Name)
+		if x.Channel == "" || len(x.Channel) > 200 || strings.ContainsAny(x.Channel, " \t\r\n/?#") {
+			return c, refuse(400, "Every channel needs the platform's own channel ID. The whoami command says it.")
+		}
+		if x.Name == "" {
+			x.Name = clip(x.Channel, 80)
+		}
+		if len([]rune(x.Name)) > 80 {
+			return c, refuse(400, "A channel's name is up to 80 characters")
+		}
+		commands := []string{}
+		for _, g := range Groups {
+			if slices.Contains(x.Commands, g) {
+				commands = append(commands, g)
+			}
+		}
+		if len(commands) != len(slices.Compact(slices.Sorted(slices.Values(x.Commands)))) {
+			return c, refuse(400, "Commands are "+strings.Join(Groups, ", "))
+		}
+		x.Commands = commands
+		if x.Runnable == nil {
+			x.Runnable = []string{}
+		}
+		for _, id := range x.Runnable {
+			if !runnablePattern.MatchString(id) {
+				return c, refuse(400, "runnable lists action:<id> and procedure:<id>")
+			}
+		}
+		if len(x.Runnable) > 100 {
+			return c, refuse(400, "A channel runs at most 100 Actions and Procedures")
+		}
+		// A channel keeps its row, which Channels for alerts name, while its
+		// ID stays the same.
+		x.ID = platform.ID()
+		if i := slices.IndexFunc(old, func(o Channel) bool { return o.Channel == x.Channel }); i >= 0 {
+			x.ID = old[i].ID
+		}
+		if slices.ContainsFunc(c.Channels, func(o Channel) bool { return o.Channel == x.Channel }) {
+			return c, refuse(400, "A channel is listed twice")
+		}
+		c.Channels = append(c.Channels, x)
+	}
+	return c, nil
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+func (m *Module) save(w http.ResponseWriter, r *http.Request) {
+	if !m.manager(w, r) || !m.recent(w, r) {
+		return
+	}
+	ctx := r.Context()
+	if m.Vault == nil {
+		platform.Error(w, 503, "Chat connections need the secret store")
+		return
+	}
+	var in ConnectionInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	c, id, status := Connection{tenant: tenant.Of(ctx)}, r.PathValue("id"), 200
+	if id != "" {
+		var err error
+		if c, err = m.connection(ctx, id); err != nil {
+			fail(w, r, err)
+			return
+		}
+		if c.Version != in.Version {
+			platform.Error(w, 409, "The connection changed. Reload it and try again.")
+			return
+		}
+	}
+	before := c.state()
+	c, err := m.check(ctx, c, in)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	action := "chatops.connection.update"
+	if c.ID == "" {
+		c.ID, status, action, before = platform.ID(), 201, "chatops.connection.create", nil
+	}
+	settings, _ := json.Marshal(c.Settings)
+	secrets, _ := json.Marshal(c.secrets)
+	sealed := m.Vault.SealFor(sealPurpose, c.ID, string(secrets))
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if status == 201 {
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM chatops_connections WHERE tenant_id=$1`, tenantOf(ctx)).Scan(&n); err != nil {
+				return err
+			}
+			if n >= maxConnections {
+				return refuse(409, "There are at most 20 chat connections")
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO chatops_connections(tenant_id,id,provider,name,enabled,settings,secrets,confirm_in,allow_private,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+				tenantOf(ctx), c.ID, c.Provider, c.Name, c.Enabled, settings, sealed, c.ConfirmIn, c.AllowPrivate, platform.CurrentUser(r).Username); err != nil {
+				return err
+			}
+		} else {
+			tag, err := tx.Exec(ctx, `UPDATE chatops_connections SET name=$3,enabled=$4,settings=$5,secrets=$6,confirm_in=$7,allow_private=$8,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$9`,
+				tenantOf(ctx), c.ID, c.Name, c.Enabled, settings, sealed, c.ConfirmIn, c.AllowPrivate, c.Version)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return refuse(409, "The connection changed. Reload it and try again.")
+			}
+		}
+		keep := []string{}
+		for _, x := range c.Channels {
+			keep = append(keep, x.ID)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM chatops_channels WHERE tenant_id=$1 AND connection_id::text=$2 AND NOT id::text=ANY($3)`, tenantOf(ctx), c.ID, keep); err != nil {
+			return err
+		}
+		for i, x := range c.Channels {
+			if _, err := tx.Exec(ctx, `INSERT INTO chatops_channels(tenant_id,id,connection_id,channel,name,commands,runnable,position) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+ ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,commands=EXCLUDED.commands,runnable=EXCLUDED.runnable,position=EXCLUDED.position`, tenantOf(ctx), x.ID, c.ID, x.Channel, x.Name, x.Commands, x.Runnable, i); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	m.audit(r, action, c.Name, before, c.state())
+	out, err := m.connection(ctx, c.ID)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	platform.JSON(w, status, out)
+}
+
+// state is what the audit trail keeps of a connection: no secrets.
+func (c Connection) state() map[string]any {
+	if c.ID == "" && c.Name == "" {
+		return nil
+	}
+	channels := map[string]any{}
+	for _, x := range c.Channels {
+		channels[x.Channel] = map[string]any{"commands": x.Commands, "runnable": x.Runnable}
+	}
+	return map[string]any{"provider": c.Provider, "enabled": c.Enabled, "confirmIn": c.ConfirmIn, "allowPrivate": c.AllowPrivate, "channels": channels}
+}
+
+// audit records a change in the trail the caller's tenant reads. Confined
+// work cannot write the trail, so it is written as the platform's work in
+// that tenant.
+func (m *Module) audit(r *http.Request, action, resource string, before, after any) {
+	ctx, cancel := context.WithTimeout(tenant.With(tenant.AsPlatform(context.WithoutCancel(r.Context())), tenant.Of(r.Context())), 5*time.Second)
+	defer cancel()
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, action, resource, "success", map[string]any{"before": before, "after": after}))
+}
+
+func (m *Module) recent(w http.ResponseWriter, r *http.Request) bool {
+	return m.Recent == nil || m.Recent(w, r)
+}
+
+func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
+	if !m.manager(w, r) || !m.recent(w, r) {
+		return
+	}
+	ctx := r.Context()
+	c, err := m.connection(ctx, r.PathValue("id"))
+	if err == nil {
+		_, err = m.DB.Exec(ctx, `DELETE FROM chatops_connections WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID)
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	m.audit(r, "chatops.connection.delete", c.Name, c.state(), nil)
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// register tells the platform where to post, or checks the token.
+func (m *Module) register(w http.ResponseWriter, r *http.Request) {
+	if !m.manager(w, r) {
+		return
+	}
+	ctx := r.Context()
+	c, err := m.connection(ctx, r.PathValue("id"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	base := m.base(ctx)
+	if !strings.HasPrefix(base, "https://") {
+		platform.Error(w, 409, "Set WeManageIt's public https address in Settings first: the chat platform posts to it")
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	text, err := providers[c.Provider].Register(ctx, m, c, base+c.Endpoint)
+	if err != nil {
+		platform.Error(w, 502, clip(err.Error(), 300))
+		return
+	}
+	m.audit(r, "chatops.connection.register", c.Name, nil, nil)
+	platform.JSON(w, 200, map[string]string{"message": text})
+}
+
+// TestInput names the listed channel a test message goes to.
+type TestInput struct {
+	Channel string `json:"channel"`
+}
+
+func (m *Module) test(w http.ResponseWriter, r *http.Request) {
+	if !m.manager(w, r) {
+		return
+	}
+	ctx := r.Context()
+	var in TestInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	c, err := m.connection(ctx, r.PathValue("id"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if _, listed := c.channel(in.Channel); !listed {
+		platform.Error(w, 400, "Choose one of the connection's channels")
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if _, err := m.post(ctx, c, in.Channel, "", Message{Title: "Test Message", Lines: []string{"WeManageIt can post here."}}); err != nil {
+		platform.Error(w, 502, clip(err.Error(), 300))
+		return
+	}
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// CodeInput names the connection a link code is for.
+type CodeInput struct {
+	ConnectionID string `json:"connectionId"`
+}
+
+// Code is a one-time link code, shown once.
+type Code struct {
+	Code      string    `json:"code"`
+	Command   string    `json:"command"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+func codeDigest(connection, code string) string {
+	code = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(code), "-", ""))
+	mac := hmac.New(sha256.New, []byte("wemanageit.chatops.link"))
+	mac.Write([]byte(connection + ":" + code))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// newCode makes the caller a code that links the chat account sending it.
+// A new code replaces the old one.
+func (m *Module) newCode(w http.ResponseWriter, r *http.Request) {
+	// A link acts with the person's whole account, so making one needs
+	// them, lately signed in: never an API key.
+	if !m.recent(w, r) {
+		return
+	}
+	ctx, u := r.Context(), platform.CurrentUser(r)
+	var in CodeInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	c, err := m.connection(ctx, in.ConnectionID)
+	if err != nil || !c.Enabled {
+		platform.Error(w, 404, "Connection not found")
+		return
+	}
+	if !m.allow(ctx, "code:"+u.ID, 10) {
+		platform.Error(w, 429, "Too many codes. Wait a minute and try again.")
+		return
+	}
+	raw := make([]byte, 10)
+	if _, err := rand.Read(raw); err != nil {
+		fail(w, r, err)
+		return
+	}
+	code := base32.StdEncoding.EncodeToString(raw)
+	out := Code{Code: code[:4] + "-" + code[4:8] + "-" + code[8:12] + "-" + code[12:], ExpiresAt: m.now().Add(codeLife)}
+	out.Command = map[string]string{"matrix": "!wmi"}[c.Provider]
+	if out.Command == "" {
+		out.Command = "/wmi"
+	}
+	out.Command += " link " + out.Code
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM chatops_codes WHERE tenant_id=$1 AND connection_id::text=$2 AND user_id::text=$3`, tenantOf(ctx), c.ID, u.ID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO chatops_codes(tenant_id,id,connection_id,user_id,digest,expires_at) VALUES($1,$2,$3,$4,$5,$6)`, tenantOf(ctx), platform.ID(), c.ID, u.ID, codeDigest(c.ID, out.Code), out.ExpiresAt)
+		return err
+	})
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	m.audit(r, "chatops.link.code", c.Name, nil, nil)
+	w.Header().Set("Cache-Control", "no-store")
+	platform.JSON(w, 201, out)
+}
+
+// unlink ends a link: the caller's own, or anyone's for an administrator.
+func (m *Module) unlink(w http.ResponseWriter, r *http.Request) {
+	ctx, u := r.Context(), platform.CurrentUser(r)
+	var chat, owner string
+	if err := m.DB.QueryRow(ctx, `DELETE FROM chatops_links WHERE tenant_id=$1 AND id::text=$2 AND ($3 OR user_id::text=$4) RETURNING chat_user,user_id::text`,
+		tenantOf(ctx), r.PathValue("id"), manages(ctx, u), u.ID).Scan(&chat, &owner); err != nil {
+		platform.Error(w, 404, "Linked account not found")
+		return
+	}
+	m.audit(r, "chatops.link.delete", chat, map[string]string{"userId": owner}, nil)
+	platform.JSON(w, 200, map[string]bool{"ok": true})
+}

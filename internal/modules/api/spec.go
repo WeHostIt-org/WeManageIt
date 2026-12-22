@@ -29,6 +29,7 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/changes"
+	"wemanageit/internal/modules/chatops"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/compliance"
@@ -2891,6 +2892,17 @@ var catalog = []route{
 	{"POST", "/api/notifications/{id}/archive", "Archive a notification", "", "OK", "user", 200, "It moves to the archived tab, read. Nothing is deleted. Yours only."},
 	{"POST", "/api/notifications/{id}/unarchive", "Unarchive a notification", "", "OK", "user", 200, "Yours only."},
 	{"POST", "/api/notifications/{id}/snooze", "Snooze a notification", "InboxSnooze", "OK", "user", 200, "minutes 1–10080 (default 60): it leaves the list and comes back unread. Yours only."},
+	{"GET", "/api/chatops", "Read ChatOps", "", "ChatOps", "user", 200, "docs/CHATOPS.md. The chat connections, your linked chat accounts and your commands waiting for a confirmation. manage says whether you manage connections (administrators; inside a tenant, its Owners and Admins): others get only the ID, name and provider of connections that are on, and their own links. Secrets are never returned; configured names the stored ones."},
+	{"GET", "/api/chatops/activity", "List commands from chat", "", "ChatOpsActivity[]", "user", 200, "Those who manage connections. The last 200, newest first, kept 90 days; the audit trail keeps every one. Values given to Actions are not recorded."},
+	{"POST", "/api/chatops/connections", "Add a chat connection", "ChatOpsConnectionInput", "ChatOpsConnection", "session", 201, "Those who manage connections. Needs a sign-in in the last five minutes. provider is discord, slack, telegram, matrix or mattermost; settings and secrets are the ones GET /api/chatops lists for it. secrets are write-only and stored sealed. channels is the allow list: each has the platform's channel ID, the command groups it may use, and in runnable the Actions and Procedures it may run (action:<id>, procedure:<id>). confirmIn app (default) confirms restarts and runs in WeManageIt, chat with a button. allowPrivate reaches a private address, never inside a tenant. Audited."},
+	{"PUT", "/api/chatops/connections/{id}", "Change a chat connection", "ChatOpsConnectionInput", "ChatOpsConnection", "session", 200, "Those who manage connections. Needs a sign-in in the last five minutes and the version read. A missing or empty secret keeps the stored one, except when the server changes: then every secret is entered again. Audited."},
+	{"DELETE", "/api/chatops/connections/{id}", "Remove a chat connection", "", "OK", "session", 200, "Those who manage connections. Needs a sign-in in the last five minutes. Its channels, linked accounts and activity go with it; the audit trail stays. Audited."},
+	{"POST", "/api/chatops/connections/{id}/register", "Set up the chat platform", "", "ChatOpsRegistered", "session", 200, "Those who manage connections. Registers the command (Discord) or the webhook (Telegram), or checks the bot's token (Slack, Matrix and Mattermost). Needs the public https address. Audited."},
+	{"POST", "/api/chatops/connections/{id}/test", "Post a test message", "ChatOpsTest", "OK", "session", 200, "Those who manage connections. channel is one of the connection's channels."},
+	{"POST", "/api/chatops/links/code", "Make a chat link code", "ChatOpsCodeInput", "ChatOpsCode", "session", 201, "Needs a sign-in in the last five minutes. A one-time code, shown once and valid for ten minutes: the chat account that sends it to the bot acts as you from then on. A new code replaces the old one. Audited."},
+	{"DELETE", "/api/chatops/links/{id}", "Unlink a chat account", "", "OK", "session", 200, "Your own, or anyone's for those who manage connections. What it was waiting to do goes with it. Audited."},
+	{"POST", "/api/chatops/requests/{id}/confirm", "Confirm a command from chat", "", "ChatOpsResult", "session", 200, "Only yours, once, within ten minutes, with a sign-in in the last five minutes. The command then runs as you, with your permissions as they are now. Audited."},
+	{"POST", "/api/chatops/requests/{id}/cancel", "Cancel a command from chat", "", "ChatOpsResult", "session", 200, "Only yours. Audited."},
 	{"POST", "/api/notifications/{id}/read", "Mark a notification read", "", "OK", "user", 200, "Yours only; 404 otherwise."},
 	{"POST", "/api/notifications/read", "Mark all your notifications read", "", "ReadCount", "user", 200, "level, type and attention, as GET /api/notifications, mark only the ones they choose (snoozed ones stay unread)."},
 	{"GET", "/api/notifications/settings", "Read your notification settings", "", "InboxSettings", "user", 200, "minLevel (default warning) and types (empty: every type) of the alerts that reach your inbox. Kept in your notification preferences: the default's minimum level, and the alert types whose rows hold the inbox."},
@@ -3810,6 +3822,9 @@ func schemas() schema {
 		"WorkPrincipals": typed(work.Principals{}), "WorkMyWork": typed(work.MyWork{}), "WorkProject": typed(work.Project{}), "WorkProjectInput": required(typed(work.ProjectInput{}), "name"),
 		"WorkRules": typed(work.Rules{}), "WorkRulesInput": required(typed(work.RulesInput{}), "rules", "fingerprint"), "WorkComponent": typed(work.Component{}),
 		"WorkComponentInput": required(typed(work.ComponentInput{}), "name"), "WorkVersion": typed(work.Version{}), "WorkVersionInput": required(typed(work.VersionInput{}), "name"),
+		"ChatOps": typed(chatops.Overview{}), "ChatOpsActivity": typed(chatops.Activity{}), "ChatOpsConnection": typed(chatops.Connection{}),
+		"ChatOpsConnectionInput": required(typed(chatops.ConnectionInput{}), "provider", "name", "enabled"), "ChatOpsRegistered": fields("message"), "ChatOpsTest": required(typed(chatops.TestInput{}), "channel"),
+		"ChatOpsCodeInput": required(typed(chatops.CodeInput{}), "connectionId"), "ChatOpsCode": typed(chatops.Code{}), "ChatOpsResult": fields("result"),
 		"WorkIssueType": typed(work.IssueType{}), "WorkIssueTypeInput": required(typed(work.IssueTypeInput{}), "name", "level"), "WorkStatus": typed(work.Status{}),
 		"WorkStatusInput": required(typed(work.StatusInput{}), "name", "category"), "WorkLinkType": typed(work.LinkType{}), "WorkLinkTypeInput": required(typed(work.LinkTypeInput{}), "name", "outward", "inward"),
 		"WorkField": typed(work.Field{}), "WorkFieldInput": required(typed(work.FieldInput{}), "name", "type"), "WorkScreen": typed(work.Screen{}), "WorkScreenInput": required(typed(work.ScreenInput{}), "kind", "fields"),

@@ -233,6 +233,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Templates: "notify",
   "My notifications": "notify",
   Channels: "alerts",
+  ChatOps: "chatops",
   Subscribers: "notify",
   Deliveries: "alerts",
   "Notification add-ons": "notify",

@@ -134,6 +134,11 @@
           "pages": ["Alerts", "Channels", "Deliveries"]
         },
         {
+          "file": "CHATOPS.md",
+          "label": "ChatOps",
+          "pages": ["ChatOps"]
+        },
+        {
           "file": "COST.md",
           "label": "Cost",
           "pages": ["Cost"]

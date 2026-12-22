@@ -60,6 +60,8 @@ var moduleRules = map[string]string{
 	"/api/ci-tests":                               "delivery",
 	"/api/docs":                                   "docs",
 	"/api/work":                                   "work",
+	"/api/chatops":                                "chatops",
+	"/hooks/chatops":                              "chatops",
 	"/api/client-errors":                          "clienterrors",
 	"/api/cloud":                                  "cloud",
 	"/api/compliance":                             "compliance",
