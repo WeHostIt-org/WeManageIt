@@ -71,6 +71,9 @@ This table covers the core routes. Every route, with its role, parameters and re
 | GET, POST /stacks | Admin | List/create definitions |
 | PUT /stacks/{id} | Admin | Change definition; name/environment are immutable |
 | DELETE /stacks/{id} | Admin | Forget definition, preserving workloads |
+| POST /stacks/{id}/relocate/preview | Admin | What moving the Stack into its Server's projects directory would do; changes nothing |
+| POST /stacks/{id}/relocate | Admin | Queue the move (`version`, `checksums`, `keepStopped`); 202 Job + Location |
+| DELETE /stacks/{id}/relocate/old-directory | Admin with write access to the Server | Queue deleting the directory a moved Stack left (`path`, exactly as recorded); 202 Job + Location |
 | POST /stacks/{id}/{action} | Admin | Queue validate, deploy, start, stop, down; 202 Job + Location |
 | GET /jobs | Admin | History, optional state and before cursor; 50 items + nextCursor |
 | GET /jobs/{id} | Admin | Status, timestamps, actor, interrupted/cancel flags, decrypted bounded output |

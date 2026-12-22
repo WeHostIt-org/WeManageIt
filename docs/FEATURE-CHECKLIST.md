@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 438 | 19 |
+| Infrastructure | 442 | 19 |
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 194 | 49 |
 | Backup & recovery | 142 | 2 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 236 | 121 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1678** | **364** |
+| **Total** | **1682** | **364** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -169,6 +169,10 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1285 — Git Stacks: a saved Git repository as a Compose Stack's source, with a branch or pinned commit, a run directory, 1–8 Compose files, reclone, an environment written to the env file and additional env files, and deploy steps (pre pull, pre build, destroy before deploy); files reach agents (`-projects`) or Core's local engine.
 - [x] WMI-1286 — Git Stack updates: auto update on new images (changed services or the full Stack, with ignored services), Git polling with optional automatic deploys, and per-Stack deploy and refresh webhooks with deduplicated deliveries.
 - [x] WMI-1287 — **Convert to Git Stack** for Git repository deployments, adopting a saved Stack of the same project; Komodo imports create Git Stacks for Komodo's Git stacks.
+- [x] WMI-3126 — Relocate Stack: move a Stack that runs in another tool's directory into its Server's projects directory, on agents and Core's own engine, starting it again from the original directory when anything fails.
+- [x] WMI-3127 — Relocate Stack preview: data size and free space, containers that stop, expected downtime, mounts that move or stay, and what is in the way, without changing anything.
+- [x] WMI-3128 — Relocate Stack options: checksum verification and keeping the Stack stopped after the move, and Relocate Stacks for one Server, one Stack after another.
+- [x] WMI-3129 — The old directory is kept after a move and removed only on request, by typing its path, and never while a Stack, container, volume or link still uses it.
 
 #### Images
 

@@ -74,6 +74,35 @@ So a Git Stack can keep its **working directory** (Configuration, Advanced): the
 - **Adopting:** importing a running Stack records its containers' `com.docker.compose.project.working_dir` as its working directory. For Stacks imported before, **Adopt Running Directories** on Compose Stacks lists each Git Stack's running directory and records them (`POST /api/stacks/working-directories`); a Stack's own Working Directory setting also offers the directory its containers run from.
 - **Guard:** before a deploy recreates containers, the Server checks the project's existing containers. When they ran from another directory and bind-mount paths inside it, the deploy stops and names the directory to set, whether or not a working directory is set. Absolute bind mounts and named volumes never move, so they do not stop a deploy.
 
+### Relocating a Stack
+
+**Relocate…** moves a Stack out of another tool's directory into its Server's projects directory, so that directory no longer has to exist or be allowed with `WMI_STACK_DIRS`. It is on the Stack's page and beside Working Directory (Configuration, Advanced) for every Stack with a working directory outside the projects directory. **Relocate Stacks** on Compose Stacks does the same for the Stacks of one Server, one after another.
+
+The dialog first shows a preview, which changes nothing: the old and new directories, the data to copy and the free space, the containers that stop and the expected downtime, the relative bind mounts that move, and the absolute bind mounts and named volumes that stay. It names anything in the way:
+
+| In the way | What to do |
+| --- | --- |
+| Not enough space, or the new directory exists and is not empty | Free space, or move what is there away on the Server |
+| Another Stack or container uses the directory | Move or change that one first |
+| Files the agent cannot read, or devices | Fix them on the Server |
+| A mount names the old directory by its absolute path | Write it relative to the Compose file |
+| A relative mount leads outside the directory | Write it as an absolute path |
+| The Server has no projects directory | [Turn it on](AGENT-SETUP.md#projects-with-repository-files) |
+
+The move then runs as an execution:
+
+1. For a Git Stack, the deployed commit is fetched first, so an unreachable repository costs no downtime.
+2. The Stack stops, and its directory is copied with owners, modes, times, links and extended attributes (owners and attributes on Linux only). Other files of the repository come with the next step.
+3. The copy is compared with the original: every file with its size, mode and owner, or also its content with **Verify With Checksums**.
+4. The Stack's containers are created again from the new directory, at the same commit and without its deploy steps or scripts, and must keep running. Turn on **Keep the Stack Stopped After the Move** to only create them. A Stack that was stopped stays stopped; in a Stack that runs, all services start, as with a deploy.
+5. A Git Stack's working directory is cleared, so it uses the projects directory like any other. A Stack of host files gets the new directory as its working directory, and its files' paths follow.
+
+If a step fails, the Stack starts again from the original directory, which is never written to, and its settings stay as they were. A copy that was already in place is set aside in `.relocate/set-aside` in the projects directory; delete it there when you no longer need it.
+
+**The old directory is kept.** The Stack's page shows "Old directory kept at" with its path until you choose **Remove Old Directory…** and type the path. That deletes it permanently. The Server refuses a directory it did not record as this Stack's old one, and one that a Stack, container, volume or link still uses. The agent needs write access to delete it, so keep the directory in `WMI_STACK_DIRS` until then, or delete it on the Server yourself.
+
+Relocating takes the right to edit the Stack (and, for a Stack with [commands](#commands), the right to change those). Only an administrator with write access to the Server may remove the old directory; permissions on the Stack do not allow it. Activity records `stack.relocate`, `stack.relocated` with the outcome, and `stack.old-directory.remove`. It works on Servers with an agent and on Core's own engine. An older agent answers that it must be upgraded, before anything stops. An agent with `-docker-restricted` copies only directories below `WMI_STACK_DIRS`.
+
 ### Info
 
 A Git Stack's page has an **Info** tab showing what is deployed and what Git has now:
@@ -218,6 +247,7 @@ All routes require administrator access; mutations require the normal `X-WMI-Req
 - `POST /api/stacks` optionally accepts `import: true` to require an existing engine project.
 - Host Stacks take `hostEnvFiles` (absolute paths, up to 8) and `workingDirectory` (the directory Compose runs in, allowed with `WMI_STACK_DIRS`), as Take Over saves them. `GET /api/environments/{id}/compose-projects` returns each project's `tool` when another tool's labels show one.
 - Host Stacks with a working directory take `commands`: for `deploy`, `update`, `pull`, `stop` and `down`, `mode` (`compose` or `script`), `command`, `env` and `timeoutSeconds` (10 to 14400). Changing them needs an instance administrator (see [Who may set commands](#who-may-set-commands)); others get 403. `GET /api/stacks/{id}/commands` suggests commands from the working directory (`project`, `suggestions` with `action`, `command`, `file` and `note`).
+- `POST /api/stacks/{id}/relocate/preview` returns what [Relocate Stack](#relocating-a-stack) would do, with `blockers` and `warnings`. `POST /api/stacks/{id}/relocate` queues it (`version`, `checksums`, `keepStopped`). `DELETE /api/stacks/{id}/relocate/old-directory` takes `path` and queues its removal. Lists return `relocatable` and `keptDirectories` (`path`, `movedAt`, `to`).
 - `POST /api/stacks/{id}/{action}` optionally accepts `{"version":1,"services":["web"]}`. Service selection supports deploy/start/stop, up to 64 unique names. An empty service list targets the whole stack. Existing empty-body clients remain supported.
 - `GET /api/stacks/{id}/services` returns services and aggregate health.
 - `GET /api/stacks/status` returns every saved stack's state (running, partial, stopped or unknown) and latest finished deploy, listing each server's containers once; the Compose Stacks list filters and sorts on it.
@@ -230,7 +260,7 @@ Stack saves and shared-value mutations are transactionally audited. Stack settin
 
 ## Freeze windows
 
-Deploy, start, stop, down and Pull Images (`compose.*` executions other than validate and test) are Deploys for [freeze windows](CHANGE-CALENDAR.md). While a freeze holds them, the confirm dialog says so, the Stack shows a **Frozen** chip, and a refused action offers Request Approval or Override Freeze. Pull And Redeploy is held the same way.
+Deploy, start, stop, down and Pull Images (`compose.*` executions other than validate, test and removing an old directory, so Relocate Stack too) are Deploys for [freeze windows](CHANGE-CALENDAR.md). While a freeze holds them, the confirm dialog says so, the Stack shows a **Frozen** chip, and a refused action offers Request Approval or Override Freeze. Pull And Redeploy is held the same way.
 
 ## Verification and live acceptance
 
