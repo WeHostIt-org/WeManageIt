@@ -18,6 +18,7 @@ func credentialSecrets(prefix string) []string {
 
 var _ = platform.AuditSecrets("POST /api/environments", credentialSecrets("tls.")...)
 var _ = platform.AuditSecrets("PUT /api/environments/{id}", credentialSecrets("tls.")...)
+var _ = platform.AuditSecrets("POST /api/environments/review", credentialSecrets("tls.")...)
 
 // CloudSecrets are a managed cluster import's write-only fields under
 // prefix, for the Kubernetes module's import route.

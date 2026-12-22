@@ -12,4 +12,5 @@ var _ = platform.AuditSecrets("POST /api/backup-repositories/test", "password", 
 var _ = platform.AuditSecrets("POST /api/backup-repositories/{id}/keys/rotate", "newPassword")
 var _ = platform.AuditSecrets("POST /api/backup-policies", "env.*")
 var _ = platform.AuditSecrets("PUT /api/backup-policies/{id}", "env.*")
+var _ = platform.AuditSecrets("POST /api/backup-policies/review", "env.*")
 var _ = platform.AuditSecrets("PUT /api/backup-policies/{id}/healthcheck", "url")

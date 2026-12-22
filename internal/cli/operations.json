@@ -1392,6 +1392,18 @@
     "Status": 200
   },
   {
+    "Name": "reviewAddingEnvironment",
+    "Method": "POST",
+    "Path": "/api/environments/review",
+    "Title": "Review adding an environment",
+    "Note": "What adding it would connect: its address, whether the name is free, whether the endpoint answers and the credentials it keeps. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "admin",
+    "Input": "EnvironmentInput",
+    "Output": "Review",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "updateEnvironment",
     "Method": "PUT",
     "Path": "/api/environments/{id}",
@@ -1534,6 +1546,20 @@
     "Status": 202
   },
   {
+    "Name": "reviewNewContainer",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/containers/review",
+    "Title": "Review a new container",
+    "Note": "What creating the container would do on the Server: its name, image, registry, ports, volumes, network, shared values and restrictions. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "admin",
+    "Input": "ContainerInput",
+    "Output": "Review",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readEditableContainerDefinition",
     "Method": "GET",
     "Path": "/api/environments/{id}/containers/{container}/definition",
@@ -1562,6 +1588,21 @@
       "container"
     ],
     "Status": 202
+  },
+  {
+    "Name": "reviewContainerReplacement",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/containers/{container}/replace/review",
+    "Title": "Review a container replacement",
+    "Note": "What replacing the container would change and whether it stops meanwhile; confirm is not needed. 409 when the revision is no longer current. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "admin",
+    "Input": "ContainerReplacement",
+    "Output": "Review",
+    "Params": [
+      "id",
+      "container"
+    ],
+    "Status": 200
   },
   {
     "Name": "runContainerLifecycleAction",
@@ -3609,6 +3650,18 @@
     "Status": 200
   },
   {
+    "Name": "reviewManagedClusterConnection",
+    "Method": "POST",
+    "Path": "/api/kubernetes/cloud/review",
+    "Title": "Review a managed cluster connection",
+    "Note": "Signs in to the provider, reads the cluster's address and asks it for its version. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "admin",
+    "Input": "KubernetesCloudImport",
+    "Output": "Review",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readSideroOmniConnection",
     "Method": "GET",
     "Path": "/api/kubernetes/omni",
@@ -4400,6 +4453,18 @@
     "Access": "admin",
     "Input": "KubeconfigImport",
     "Output": "Environment",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reviewKubeconfigImport",
+    "Method": "POST",
+    "Path": "/api/kubeconfig/review",
+    "Title": "Review a kubeconfig import",
+    "Note": "The cluster the context reaches and whether it answers with its credentials. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "admin",
+    "Input": "KubeconfigImport",
+    "Output": "Review",
     "Params": [],
     "Status": 200
   },
@@ -13708,6 +13773,18 @@
     "Status": 201
   },
   {
+    "Name": "reviewAgentInstallCommand",
+    "Method": "POST",
+    "Path": "/api/agents/install/review",
+    "Title": "Review an agent install command",
+    "Note": "The capabilities the agent would have, when the command expires and whether the Server waits for approval. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet. No onboarding key is made.",
+    "Access": "admin",
+    "Input": "AgentInstallInput",
+    "Output": "Review",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listSavedComposeStacks",
     "Method": "GET",
     "Path": "/api/stacks",
@@ -17321,6 +17398,18 @@
     "Access": "admin",
     "Input": "UptimeMonitorInput",
     "Output": "UptimeMonitor",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reviewNewMonitor",
+    "Method": "POST",
+    "Path": "/api/uptime/monitors/review",
+    "Title": "Review a new monitor",
+    "Note": "What the monitor would check, from which vantage points, which Alerters hear about it (reach is public when anyone can read the destination) and where its credentials go, by name. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "admin",
+    "Input": "UptimeMonitorInput",
+    "Output": "Review",
     "Params": [],
     "Status": 200
   },
@@ -29823,6 +29912,18 @@
     "Status": 200
   },
   {
+    "Name": "reviewChangeOfRecoveryObjectives",
+    "Method": "POST",
+    "Path": "/api/recovery/objectives/review",
+    "Title": "Review a change of recovery objectives",
+    "Note": "Each service's objectives before and after, the policies that back it up and whether its newest copy meets the new RPO. Also the Recovery manage right. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "admin",
+    "Input": "RecoveryObjectivesInput",
+    "Output": "Review",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "evaluateRecoveryCoverageNow",
     "Method": "POST",
     "Path": "/api/recovery/evaluate",
@@ -30771,6 +30872,18 @@
     "Access": "admin",
     "Input": "BackupPreviewInput",
     "Output": "BackupItem[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reviewBackupPolicy",
+    "Method": "POST",
+    "Path": "/api/backup-policies/review",
+    "Title": "Review a backup policy",
+    "Note": "What the policy would back up and where to, with the Server asked which sources it can read and the repositories opened from it; id names the saved policy being changed. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "admin",
+    "Input": "BackupPolicyReviewInput",
+    "Output": "Review",
     "Params": [],
     "Status": 200
   },
@@ -31797,6 +31910,18 @@
     "Status": 201
   },
   {
+    "Name": "reviewBenchmarkAssignment",
+    "Method": "POST",
+    "Path": "/api/compliance/assignments/review",
+    "Title": "Review a benchmark assignment",
+    "Note": "The resources the benchmark would scan on its schedule. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "admin",
+    "Input": "ComplianceAssignmentInput",
+    "Output": "Review",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "changeAssignment",
     "Method": "PUT",
     "Path": "/api/compliance/assignments/{id}",
@@ -31835,6 +31960,18 @@
     "Output": "Job",
     "Params": [],
     "Status": 202
+  },
+  {
+    "Name": "reviewScan",
+    "Method": "POST",
+    "Path": "/api/compliance/scans/review",
+    "Title": "Review a scan",
+    "Note": "The resources and benchmarks a scan would run. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "operator",
+    "Input": "ComplianceScanRequest",
+    "Output": "Review",
+    "Params": [],
+    "Status": 200
   },
   {
     "Name": "listScans",
@@ -32041,6 +32178,32 @@
     "Status": 201
   },
   {
+    "Name": "reviewWaiverRequest",
+    "Method": "POST",
+    "Path": "/api/compliance/waivers/review",
+    "Title": "Review a waiver request",
+    "Note": "The open findings the waiver would cover, its highest severity and whether it waits for an approval; hidden counts findings on resources the caller may not see. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "operator",
+    "Input": "ComplianceWaiverInput",
+    "Output": "Review",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reviewWaiverDecision",
+    "Method": "GET",
+    "Path": "/api/compliance/waivers/{id}/review",
+    "Title": "Review a waiver decision",
+    "Note": "action=approve, reject or revoke: the findings the decision would waive or open again. Approving and rejecting are for administrators, or the Compliance approval right. Only reads.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "Review",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "renewWaiver",
     "Method": "POST",
     "Path": "/api/compliance/waivers/{id}/renew",
@@ -32221,6 +32384,32 @@
     "Output": "CompliancePlan",
     "Params": [],
     "Status": 201
+  },
+  {
+    "Name": "reviewNewRemediationPlan",
+    "Method": "POST",
+    "Path": "/api/compliance/plans/review",
+    "Title": "Review a new remediation plan",
+    "Note": "The steps the plan would have and the resources they fix. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "operator",
+    "Input": "CompliancePlanInput",
+    "Output": "Review",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reviewPlanSApprovalOrRun",
+    "Method": "GET",
+    "Path": "/api/compliance/plans/{id}/review",
+    "Title": "Review a plan's approval or run",
+    "Note": "action=approval or run: the resources the plan changes, whether its findings changed since, the last dry run and the approval state. run is for administrators, or the Compliance remediation right. Only reads.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "Review",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   },
   {
     "Name": "listRemediationPlans2",

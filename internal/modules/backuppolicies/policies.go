@@ -360,18 +360,12 @@ func (m *Module) getPolicy(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, PolicyDetail{Policy: p, Runs: runs})
 }
 
-func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
-	}
-	var in PolicyInput
-	if !platform.Decode(w, r, &in) {
-		return
-	}
+// checkInput checks a policy, fills in its defaults and returns its
+// repositories in order. It changes nothing and does not reach the Server.
+func (m *Module) checkInput(ctx context.Context, in *PolicyInput) ([]string, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" || len(in.Name) > 60 {
-		platform.Error(w, 400, "Use a name up to 60 characters")
-		return
+		return nil, errors.New("Use a name up to 60 characters")
 	}
 	if in.Excludes == nil {
 		in.Excludes = []string{}
@@ -395,28 +389,48 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if err != nil {
-		platform.Error(w, 400, err.Error())
-		return
+		return nil, err
 	}
-	if _, err = m.agentServer(r.Context(), in.EnvironmentID); err != nil {
-		platform.Error(w, 400, err.Error())
-		return
+	if _, err = m.agentServer(ctx, in.EnvironmentID); err != nil {
+		return nil, err
 	}
 	if len(in.Destinations) == 0 || len(in.Destinations) > 8 {
-		platform.Error(w, 400, "Choose 1–8 repositories to save to")
-		return
+		return nil, errors.New("Choose 1–8 repositories to save to")
 	}
 	repositories := []string{}
 	for _, d := range in.Destinations {
 		if slices.Contains(repositories, d.RepositoryID) {
-			platform.Error(w, 400, "Choose each repository once")
-			return
+			return nil, errors.New("Choose each repository once")
 		}
 		repositories = append(repositories, d.RepositoryID)
 	}
 	var found int
-	if err = m.DB.QueryRow(r.Context(), `SELECT count(*) FROM backup_repositories WHERE id::text=ANY($1)`, repositories).Scan(&found); err != nil || found != len(repositories) {
-		platform.Error(w, 400, "Choose existing repositories")
+	if err = m.DB.QueryRow(ctx, `SELECT count(*) FROM backup_repositories WHERE id::text=ANY($1)`, repositories).Scan(&found); err != nil || found != len(repositories) {
+		return nil, errors.New("Choose existing repositories")
+	}
+	in.Schedule = strings.Join(strings.Fields(in.Schedule), " ")
+	if in.Timezone == "" {
+		in.Timezone = "UTC"
+	}
+	if in.Schedule != "" {
+		if _, err = schedules.Next(in.Schedule, in.Timezone, m.now()); err != nil {
+			return nil, err
+		}
+	}
+	return repositories, nil
+}
+
+func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in PolicyInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	repositories, err := m.checkInput(r.Context(), &in)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
 	// The repositories must open from the policy's server: an empty one is
@@ -426,16 +440,6 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
-	}
-	in.Schedule = strings.Join(strings.Fields(in.Schedule), " ")
-	if in.Timezone == "" {
-		in.Timezone = "UTC"
-	}
-	if in.Schedule != "" {
-		if _, err = schedules.Next(in.Schedule, in.Timezone, m.now()); err != nil {
-			platform.Error(w, 400, err.Error())
-			return
-		}
 	}
 	raw, _ := json.Marshal(definition{Sources: in.Sources, Excludes: in.Excludes, Hooks: in.Hooks, Retention: in.Retention, Recovery: in.Recovery})
 	ctx := r.Context()
