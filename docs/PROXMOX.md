@@ -102,7 +102,7 @@ The Guest's menu also has:
 
 ### Tasks
 
-The **Tasks** tab lists what Proxmox ran on every node, from WeManageIt or elsewhere, with its status and user; a task's name opens its log. Choose a node to see only its failed tasks.
+The **Tasks** tab lists what Proxmox ran on every node, from WeManageIt or elsewhere, with its status and user; each task is named by what it did (**Start VM**), with Proxmox's own code (`qmstart`) beside it, and its name opens its log. Choose a node to see only its failed tasks.
 
 ### Snapshots and retention
 
@@ -300,7 +300,7 @@ The **Costs** tab splits each node's monthly cost over its guests. No price is b
 - **Average Use**: the same, from what the guest used over the month;
 - **Equal Shares**, or **Fixed Shares** you give per guest ID.
 
-A node's cost that no guest takes (free capacity) is shown as unallocated. Guests are grouped by tag, pool or node, and marked **Idle** when stopped or nearly unused, or **Oversized** when right-sizing suggests a smaller size. Choose the month to see an earlier one (from 2000-01 to this month); average use counts only the samples inside the month. Samples are kept for 35 days, so for an older month the tab says that use and idle guests cannot be worked out in full. **Download CSV** (`GET /api/proxmox/{id}/costs?format=csv`) downloads the guests and is audited as `proxmox.costs.export`. Nodes without a cost are named.
+A node's cost that no guest takes (free capacity) is shown as unallocated. Guests are grouped by tag, pool or node, and marked **Idle** when stopped or nearly unused, or **Oversized** when right-sizing suggests a smaller size. **Month** starts at the month shown; choose an earlier one to see it (from 2000-01 to this month); average use counts only the samples inside the month. Samples are kept for 35 days, so for an older month the tab says that use and idle guests cannot be worked out in full. **Download CSV** (`GET /api/proxmox/{id}/costs?format=csv`) downloads the guests and is audited as `proxmox.costs.export`. Nodes without a cost are named.
 
 ## Administration
 

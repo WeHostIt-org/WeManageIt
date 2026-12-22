@@ -389,6 +389,11 @@ pub fn server_tabs(env: &Environment) -> Vec<(&'static str, &'static str)> {
     t
 }
 
+/// A tab's place on a Server's page: 0, the Overview, when it has no such tab.
+pub fn server_tab_at(env: &Environment, id: &str) -> i32 {
+    server_tabs(env).iter().position(|t| t.0 == id).unwrap_or(0) as i32
+}
+
 /// The module a Server page tab needs.
 fn tab_module(id: &str) -> &'static str {
     match id {
@@ -1045,6 +1050,9 @@ mod tests {
         assert_eq!(clock(0, 0), "12:00 AM");
         let env = Environment { id: "e1".into(), kind: "docker".into(), endpoint: "unix:///var/run/docker.sock".into(), ..Default::default() };
         assert_eq!(server_tabs(&env).len(), 10);
+        // View Containers opens the Containers tab.
+        assert_eq!(server_tabs(&env)[server_tab_at(&env, "containers") as usize].0, "containers");
+        assert_eq!(server_tab_at(&env, "nothing"), 0);
         let c = |name: &str, project: &str, state: &str| ContainerItem {
             names: vec![format!("/{name}")],
             state: state.into(),

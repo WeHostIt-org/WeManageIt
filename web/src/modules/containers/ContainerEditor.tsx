@@ -3,6 +3,7 @@ import { api, message } from "../../lib/api";
 import { Modal, Field, ErrorBox } from "../../components/ui";
 import { serves, useEdition } from "../../lib/edition";
 import type { Job } from "../jobs/Executions";
+import { PullHint } from "./PullHint";
 import { HelpTip } from "../../components/HelpTip";
 
 type Port = { host: number; container: number; protocol: string; bind: string };
@@ -292,7 +293,7 @@ export default function ContainerEditor({
           </div>
           <label className="check-row">
             <input type="checkbox" name="pull" />
-            Pull public image before creating the container
+            Pull the image before creating the container
           </label>
           <label className="check-row">
             <input
@@ -302,10 +303,7 @@ export default function ContainerEditor({
             />
             Start the new container
           </label>
-          <p className="editor-hint">
-            Without a pull, the image must already exist on the engine. Private
-            registry credentials are not supported yet.
-          </p>
+          <PullHint />
         </fieldset>
         <fieldset disabled={busy}>
           <legend>Published ports</legend>

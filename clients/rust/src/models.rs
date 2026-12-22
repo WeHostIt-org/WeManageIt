@@ -39912,10 +39912,18 @@ pub struct HTTPRouteInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct Health {
+    #[serde(rename = "apiVersion")]
+    pub api_version: ::std::string::String,
+    #[serde(rename = "checkedAt")]
+    pub checked_at: ::std::string::String,
     #[serde(rename = "containers")]
     pub containers: i64,
     #[serde(rename = "cpus")]
     pub cpus: i64,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
     #[serde(rename = "memory")]
     pub memory: i64,
     #[serde(rename = "name")]
@@ -39924,6 +39932,10 @@ pub struct Health {
     pub os: ::std::string::String,
     #[serde(rename = "running")]
     pub running: i64,
+    #[serde(rename = "stale")]
+    pub stale: bool,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
     #[serde(rename = "version")]
     pub version: ::std::string::String,
 }
@@ -83245,6 +83257,12 @@ pub struct SessionAssurance {
 pub struct Settings {
     #[serde(rename = "allowContainerRemoval", skip_serializing_if = "::std::option::Option::is_none")]
     pub allow_container_removal: ::std::option::Option<bool>,
+    #[serde(rename = "healthRetryMaxSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub health_retry_max_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "healthRetrySeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub health_retry_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "healthTimeoutSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub health_timeout_seconds: ::std::option::Option<i64>,
     #[serde(rename = "inspectRole", skip_serializing_if = "::std::option::Option::is_none")]
     pub inspect_role: ::std::option::Option<::std::string::String>,
     #[serde(rename = "instanceName", skip_serializing_if = "::std::option::Option::is_none")]

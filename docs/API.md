@@ -78,14 +78,41 @@ This table covers the core routes. Every route, with its role, parameters and re
 | POST /jobs/{id}/cancel | Admin | Cancel pending work or request cancellation of running work; 409 if terminal |
 | GET, PUT /jobs/settings | Admin | concurrency (1–32), timeoutMinutes (1–1440), retentionDays and problemRetentionDays (0–3650; 0 keeps runs forever), coreTags, paused |
 | GET /settings | Any user | Workspace settings |
-| PUT /settings | Admin | instanceName (up to 80 characters), refreshSeconds (5–300), allowContainerRemoval, logsRole and inspectRole (viewer, operator or admin), maskEnvironment, quickAccessLimit (10–1000; 0 is 100) |
+| PUT /settings | Admin | instanceName (up to 80 characters), refreshSeconds (5–300), allowContainerRemoval, logsRole and inspectRole (viewer, operator or admin), maskEnvironment, quickAccessLimit (10–1000; 0 is 100), and for the [background health check](LIVE-UPDATES.md#environment-health) healthTimeoutSeconds (2–30; 0 is 5), healthRetrySeconds (10–600; 0 is 30) and healthRetryMaxSeconds (30–3600; 0 is 300) |
 | GET /audit | Admin | Activity history, newest first: 200 per page (`limit` 1–500), `before` cursor and filters; see [AUDIT.md](AUDIT.md) |
 
 Container creation/replacement, Compose and image-pull responses are asynchronous: HTTP 202 means accepted, not completed. Poll the returned job at `/api/jobs/{id}`. Its state is pending, running, succeeded, failed, or cancelled. A failed job with interrupted=true requires review before retrying. Duplicate active jobs for the same resource return 409. Clients must not blindly retry a submission after a network failure; inspect execution history first.
 
 Errors are `{ "error": "message", "request_id": "…" }`. Every response carries an `X-Request-ID` header, and `request_id` repeats it in errors: quote it when reporting a problem, and an administrator finds the matching lines in Core's log ([Core's own log](LOGS.md#cores-own-log)). A request may bring its own `X-Request-ID` (8–64 letters, digits, `-` or `_`, such as one a reverse proxy sets); Core keeps it, and replaces anything else with an ID of its own. Typical statuses: 400 invalid input, 401 unauthenticated, 403 forbidden, 404 unknown resource, 409 conflict, 429 login rate limit, 502 engine/Compose failure. See [Health probes](#health-probes).
 
+### Request timing
+
+Every `/api/` response also carries a `Server-Timing` header, which browsers show in their network panel, so a slow request can be read without access to the server:
+
+```
+Server-Timing: total;desc="Total";dur=412.6, db;desc="Database";dur=3.1, cache;desc="Cache";dur=0.4, agent;desc="Agent";dur=405.2
+```
+
+Times are milliseconds. `total` runs until the answer begins. `db` is PostgreSQL, with the wait for a connection; `cache` is Valkey; `agent` is waiting for a Server's engine or a cluster, directly or through its agent. A part the request did not use is left out, and work done at the same time counts once. Without a signed-in person only `total` is sent, in whole milliseconds. A standby Core passes on what the active Core measured and adds `forwarded`, its own total.
+
+### Environment health
+
+`GET /api/environments/{id}/health` answers 502 or 503 while the Server or cluster cannot be read. With `?wait=<seconds>` (1–30) it always answers 200 within that time, and says in the body what it found:
+
+| Field | Meaning |
+|---|---|
+| `state` | `connected`, or `unreachable` when the environment could not be read or did not answer in time |
+| `error` | Why it could not be read |
+| `stale` | `true` when the other fields are the last known facts, from before it stopped answering. Without known facts they are left out |
+| `checkedAt` | When the facts were read from the environment |
+
+Core goes on reading an environment that did not answer in time, so a later request finds its answer. The web app reads health this way ([Environment health](LIVE-UPDATES.md#environment-health)).
+
+### Client errors
+
 `POST /api/client-errors` is how the web app and WeManageIt Desktop report errors they catch, such as a page that crashed. The body is `{"message", "stack", "component_stack", "url", "user_agent", "app_version"}`, every field an optional string; Core writes it to its log as one `Client error` warning with the person's user ID and the request ID, answers 204 and stores nothing else. Fields are cut to their limits rather than refused, line breaks and control characters are removed so a report cannot pass for other log lines, and `url` loses its query string and fragment. It needs a browser or desktop session (API keys are refused), bodies over 16 KB answer 413, and each person may send 10 reports at once, then one every six seconds (429 beyond that). See [Core's own log](LOGS.md#cores-own-log).
+
+### API contract
 
 The complete management contract is [openapi.json](openapi.json), also served at authenticated `GET /api/openapi.json`. Open **Integrations → API** in the app for interactive documentation and requests. `GET /api/ws` supports the `wmi.v1` resource RPC and job snapshot protocol. See [API integration](API-INTEGRATION.md) for bearer keys, examples, limits, proxy setup, contract maintenance and verification. The existing `/api` prefix is retained. Execution history, activity, the resource catalog (`GET /api/resources`) and containers (`GET /api/environments/{id}/containers/page`) are paged on the server; `GET /api/search` and `GET /api/summary` serve global search and the dashboard. See [RESOURCES.md](RESOURCES.md) and [SEARCH.md](SEARCH.md). Official client libraries are described in [CLIENTS.md](CLIENTS.md).
 

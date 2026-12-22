@@ -11,6 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/platform/timing"
 )
 
 // Tenant quotas (docs/TENANCY.md, "What TN4 puts in place") are enforced by
@@ -136,19 +139,32 @@ func (w *quotaWriter) Flush() {
 func (w *quotaWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // quotaTracer is the pool's tracer: it notes quota refusals of queries,
-// batches and copies under their context (see QuotaRefusals). It does
-// nothing else and costs a nil check per statement.
+// batches and copies under their context (see QuotaRefusals), and measures
+// a request's database time, with the wait for a connection, for
+// Server-Timing. It does nothing else.
 type quotaTracer struct{}
 
+func (quotaTracer) TraceAcquireStart(ctx context.Context, _ *pgxpool.Pool, _ pgxpool.TraceAcquireStartData) context.Context {
+	timing.Begin(ctx, timing.Database)
+	return ctx
+}
+
+func (quotaTracer) TraceAcquireEnd(ctx context.Context, _ *pgxpool.Pool, _ pgxpool.TraceAcquireEndData) {
+	timing.Of(ctx).End(timing.Database)
+}
+
 func (quotaTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	timing.Begin(ctx, timing.Database)
 	return ctx
 }
 
 func (quotaTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
+	timing.Of(ctx).End(timing.Database)
 	noteQuota(ctx, data.Err)
 }
 
 func (quotaTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	timing.Begin(ctx, timing.Database)
 	return ctx
 }
 
@@ -157,14 +173,17 @@ func (quotaTracer) TraceBatchQuery(ctx context.Context, _ *pgx.Conn, data pgx.Tr
 }
 
 func (quotaTracer) TraceBatchEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceBatchEndData) {
+	timing.Of(ctx).End(timing.Database)
 	noteQuota(ctx, data.Err)
 }
 
 func (quotaTracer) TraceCopyFromStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceCopyFromStartData) context.Context {
+	timing.Begin(ctx, timing.Database)
 	return ctx
 }
 
 func (quotaTracer) TraceCopyFromEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceCopyFromEndData) {
+	timing.Of(ctx).End(timing.Database)
 	noteQuota(ctx, data.Err)
 }
 

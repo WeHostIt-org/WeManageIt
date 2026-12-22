@@ -124,6 +124,26 @@ export type Transfer = {
   detail?: string;
 };
 
+// sharesEmpty words the Shares list with no rows: its title names the
+// chosen state, and archived says whether to offer the archived shares
+// (their count is unknown to people who cannot read the summary).
+export function sharesEmpty(
+  state: string,
+  filtered: boolean,
+  archivedCount?: number,
+) {
+  return {
+    title: filtered
+      ? "No Share Matches"
+      : state === "active"
+        ? "No Active Shares"
+        : state === "archived"
+          ? "No Archived Shares"
+          : "No Shares Yet",
+    archived: state === "active" && !filtered && archivedCount !== 0,
+  };
+}
+
 export type Summary = {
   shares: number;
   archived: number;

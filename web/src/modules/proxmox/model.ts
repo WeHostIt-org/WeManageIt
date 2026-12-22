@@ -410,6 +410,110 @@ export type Task = {
   ended: string | null;
   running: boolean;
 };
+// What each of Proxmox's task codes did.
+const taskLabels: Record<string, string> = {
+  acmedeactivate: "Deactivate ACME Account",
+  acmenewcert: "Order Certificate",
+  acmerefresh: "Refresh ACME Account",
+  acmeregister: "Register ACME Account",
+  acmerenew: "Renew Certificate",
+  acmerevoke: "Revoke Certificate",
+  acmeupdate: "Update ACME Account",
+  aptupdate: "Refresh Package List",
+  "auth-realm-sync": "Sync Realm",
+  "auth-realm-sync-test": "Preview Realm Sync",
+  cephcreatemds: "Create Ceph Metadata Server",
+  cephcreatemgr: "Create Ceph Manager",
+  cephcreatemon: "Create Ceph Monitor",
+  cephcreateosd: "Create Ceph OSD",
+  cephcreatepool: "Create Ceph Pool",
+  cephdestroyfs: "Remove CephFS",
+  cephdestroymds: "Remove Ceph Metadata Server",
+  cephdestroymgr: "Remove Ceph Manager",
+  cephdestroymon: "Remove Ceph Monitor",
+  cephdestroyosd: "Remove Ceph OSD",
+  cephdestroypool: "Remove Ceph Pool",
+  cephfscreate: "Create CephFS",
+  cephsetflags: "Change Ceph Flags",
+  cephsetpool: "Edit Ceph Pool",
+  clustercreate: "Create Cluster",
+  clusterjoin: "Join Cluster",
+  dircreate: "Create Directory Storage",
+  dirremove: "Remove Directory Storage",
+  download: "Download File",
+  hamigrate: "HA Migrate",
+  hashutdown: "HA Shut Down",
+  hastart: "HA Start",
+  hastop: "HA Stop",
+  imgcopy: "Copy Disk Image",
+  imgdel: "Delete Disk Image",
+  lvmcreate: "Create LVM Storage",
+  lvmremove: "Remove Volume Group",
+  lvmthincreate: "Create LVM-Thin Storage",
+  lvmthinremove: "Remove Thin Pool",
+  migrateall: "Migrate All Guests",
+  move_volume: "Move Container Volume",
+  "pbs-download": "Download From Backup",
+  pull_file: "Pull File From Container",
+  push_file: "Push File To Container",
+  qmclone: "Clone VM",
+  qmconfig: "Configure VM",
+  qmcreate: "Create VM",
+  qmdelsnapshot: "Delete VM Snapshot",
+  qmdestroy: "Destroy VM",
+  qmigrate: "Migrate VM",
+  qmmove: "Move VM Disk",
+  qmpause: "Pause VM",
+  qmreboot: "Reboot VM",
+  qmreset: "Reset VM",
+  qmrestore: "Restore VM",
+  qmresume: "Resume VM",
+  qmrollback: "Roll Back VM",
+  qmshutdown: "Shut Down VM",
+  qmsnapshot: "Snapshot VM",
+  qmstart: "Start VM",
+  qmstop: "Stop VM",
+  qmsuspend: "Hibernate VM",
+  qmtemplate: "Convert VM To Template",
+  resize: "Resize Disk",
+  spiceproxy: "Open SPICE Console",
+  spiceshell: "Open SPICE Shell",
+  srvreload: "Reload Service",
+  srvrestart: "Restart Service",
+  srvstart: "Start Service",
+  srvstop: "Stop Service",
+  startall: "Start All Guests",
+  stopall: "Shut Down All Guests",
+  suspendall: "Suspend All Guests",
+  unknownimgdel: "Delete Unknown Disk Image",
+  vncproxy: "Open Console",
+  vncshell: "Open Node Shell",
+  vzclone: "Clone Container",
+  vzcreate: "Create Container",
+  vzdelsnapshot: "Delete Container Snapshot",
+  vzdestroy: "Destroy Container",
+  vzdump: "Back Up Guests",
+  vzmigrate: "Migrate Container",
+  vzmount: "Mount Container",
+  vzreboot: "Reboot Container",
+  vzrestore: "Restore Container",
+  vzresume: "Resume Container",
+  vzrollback: "Roll Back Container",
+  vzshutdown: "Shut Down Container",
+  vzsnapshot: "Snapshot Container",
+  vzstart: "Start Container",
+  vzstop: "Stop Container",
+  vzsuspend: "Suspend Container",
+  vztemplate: "Convert Container To Template",
+  vzumount: "Unmount Container",
+  wipedisk: "Wipe Disk",
+  zfscreate: "Create ZFS Storage",
+  zfsremove: "Remove ZFS Pool",
+};
+// taskLabel is a task's action in words; its code is shown beside it, so a
+// code not known here is still told apart.
+export const taskLabel = (type: string) =>
+  Object.hasOwn(taskLabels, type) ? taskLabels[type] : "Other Task";
 export const taskTone = (t: Pick<Task, "status" | "running">) =>
   t.running
     ? ("warn" as const)
@@ -1002,6 +1106,10 @@ export type Fit = {
   storage: StorageCapacity | null;
 };
 
+// costMonth is the month the Costs tab's field shows: the chosen one, else
+// the one the report is for.
+export const costMonth = (chosen: string, report?: { month: string } | null) =>
+  chosen || report?.month || "";
 export type Costs = {
   month: string;
   currency: string;

@@ -1,9 +1,11 @@
 import { assert, test } from "../observe/lib/testing";
 import {
   configChange,
+  costMonth,
   filterGuests,
   needsRestart,
   startLayers,
+  taskLabel,
   taskTone,
   guestActions,
   noFilters,
@@ -230,4 +232,18 @@ test("guest metrics query one guest of one cluster", () => {
   for (const c of charts)
     for (const [, expr] of c.exprs)
       assert.ok(expr.endsWith('{cluster_id="c1",vmid="101"}'), expr);
+});
+
+test("a Proxmox task reads as its action", () => {
+  assert.equal(taskLabel("qmstart"), "Start VM");
+  assert.equal(taskLabel("vzdump"), "Back Up Guests");
+  assert.equal(taskLabel("auth-realm-sync"), "Sync Realm");
+  assert.equal(taskLabel("something-new"), "Other Task");
+  assert.equal(taskLabel("constructor"), "Other Task");
+});
+
+test("the cost month field starts at the report's month", () => {
+  assert.equal(costMonth("", undefined), "");
+  assert.equal(costMonth("", { month: "2026-12" }), "2026-12");
+  assert.equal(costMonth("2026-10", { month: "2026-12" }), "2026-10");
 });

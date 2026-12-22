@@ -784,7 +784,7 @@ function History({
 
 // Timeline lists past and upcoming occurrences of every Schedule together,
 // by day.
-function Timeline({ workspace }: { workspace?: string }) {
+export function Timeline({ workspace }: { workspace?: string }) {
   const [hours, setHours] = useState(24),
     [entries, setEntries] = useState<TimelineEntry[]>([]),
     [error, setError] = useState("");
@@ -832,6 +832,7 @@ function Timeline({ workspace }: { workspace?: string }) {
           <option value={168}>7 days</option>
         </select>
       </Field>
+      <p className="muted">Times shown in {shownZone()}.</p>
       {!entries.length ? (
         <p className="muted">Nothing ran or is due in this window.</p>
       ) : (

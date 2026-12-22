@@ -619,7 +619,7 @@ export const writes = (m: Manifest) =>
 
 // lands names where a plugin shows up in WeManageIt.
 export const lands = (m: Manifest) =>
-  m.page ? `Integrations › ${m.page.title}` : "Its handlers only";
+  m.page ? `Integrations › ${m.page.title}` : "Flow Nodes Only";
 
 // adds summarizes what a plugin contributes.
 export function adds(m: Manifest) {
