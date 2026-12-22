@@ -3007,7 +3007,11 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		for i, f := range e.Attachments {
 			files[i] = alerts.Attachment{Name: f.Name, ContentType: f.ContentType, Data: f.Data, Detail: f.Detail}
 		}
-		return alerts.Event{Key: e.Key, Type: e.Type, Level: e.Level, EnvironmentID: e.EnvironmentID, Title: e.Message, Message: e.Message, Details: e.Details, Attachments: files, Route: e.Route}
+		out := alerts.Event{Key: e.Key, Type: e.Type, Level: e.Level, EnvironmentID: e.EnvironmentID, Title: e.Message, Message: e.Message, Details: e.Details, Attachments: files, Route: e.Route}
+		if e.ServiceID != "" {
+			out.ResourceKind, out.ResourceID, out.ResourceName = "service", e.ServiceID, e.Service
+		}
+		return out
 	}
 	obsModule.Raise = func(ctx context.Context, e observability.Event) error { return alertModule.Raise(ctx, toAlert(e)) }
 	obsModule.Resolve = alertModule.Resolve
@@ -3307,6 +3311,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		req, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "GET", "/", nil)
 		return a.Reach(req, level), u, nil
 	}
+	obsModule.SLO = sloSources{db: db, uptime: uptimeModule}.hooks()
+	uptimeModule.SLOs = publicSLOs(obsModule)
 	obsModule.Register(route("observability", private), route("observability", public))
 	lead("observability", obsModule.Start)
 	if has("ai") {

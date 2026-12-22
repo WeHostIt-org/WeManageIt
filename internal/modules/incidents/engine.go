@@ -156,6 +156,8 @@ func alertResources(envID, env, kind, id, name string) []Resource {
 		out = append(out, Resource{Kind: kind, ID: id, Name: name, EnvironmentID: envID})
 	case "monitor":
 		out = append(out, Resource{Kind: "uptime-monitor", ID: id, Name: name})
+	case "service":
+		out = append(out, Resource{Kind: "service", ID: id, Name: name})
 	case "container":
 		if envID != "" {
 			out[0].Name = env
@@ -199,6 +201,9 @@ func assetKey(r Resource) string {
 		return "container:" + r.ID
 	case "backup-policy":
 		return "backup-policy:" + r.ID
+	case "service":
+		// An SLO's service, by its inventory ID.
+		return r.ID
 	}
 	return ""
 }

@@ -36,6 +36,9 @@ type Event struct {
 	// Route names the Alerters that deliver the event (a report's
 	// recipients) instead of every matching one.
 	Route []string
+	// ServiceID and Service are the inventory service a burn-rate alert is
+	// about, whose on-call its incident goes to.
+	ServiceID, Service string
 }
 
 // Attachment is a file sent with a notification (mirrors alerts.Attachment).
@@ -154,6 +157,9 @@ type Module struct {
 	renders   renderJobs
 	// policy caches the notification policy tree (notifypolicy.go).
 	policy policyCache
+	// SLO holds where SLOs that are not about metrics get their events
+	// (slocollect.go).
+	SLO SLOSources
 }
 
 type cachedSource struct {
@@ -417,6 +423,7 @@ func (m *Module) Run(ctx context.Context) {
 func (m *Module) Start(ctx context.Context) error {
 	go m.maintain(ctx)
 	go m.evaluate(ctx)
+	go m.collectSLOs(ctx)
 	go m.scrapeLoop(ctx)
 	go m.healthLoop(ctx)
 	go m.reportLoop(ctx)

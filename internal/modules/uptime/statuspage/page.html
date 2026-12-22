@@ -36,7 +36,7 @@
 {{template "maintenance" .}}
 <main id="st-services" class="st-services">
 {{template "groups" .}}</main>
-{{template "past-incidents" .}}
+{{template "slos" .}}{{template "past-incidents" .}}
 <footer class="st-footer">
 {{template "footer-text" .}}{{template "feed-links" .}}{{template "updated" .}}{{template "powered-by" .}}</footer>
 </div>
@@ -99,6 +99,16 @@
 {{end}}</div>
 </div>
 {{end}}</section>
+{{end}}{{end}}
+
+{{define "slos"}}{{if .SLOs}}<section class="st-section st-slos" aria-labelledby="st-slos-title">
+<h2 class="st-section-title" id="st-slos-title">Service Levels</h2>
+<ul class="st-slo-list">
+{{range .SLOs}}<li class="st-slo" data-state="{{.State}}"><span class="st-slo-name">{{.Name}}</span>
+<span class="st-slo-result">{{.Achieved}} <span class="st-chip" data-state="{{.Chip}}">{{.Words}}</span></span>
+<span class="st-slo-target">Target {{.Target}} · {{.Window}}</span></li>
+{{end}}</ul>
+</section>
 {{end}}{{end}}
 
 {{define "groups"}}{{if .Groups}}{{range .Groups}}{{template "group" .}}{{end}}{{else}}<p class="st-empty-note">This page lists no services yet.</p>

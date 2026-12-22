@@ -109,6 +109,24 @@ CREATE INDEX obs_public_dashboards_dashboard ON obs_public_dashboards(dashboard_
  updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE obs_notification_policies(id integer PRIMARY KEY CHECK(id = 1), tree jsonb NOT NULL DEFAULT '{}', version integer NOT NULL DEFAULT 1,
  updated_by text NOT NULL DEFAULT '', provisioned_from text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now());`,
+	// Error budgets: what an SLO is about (spec), the reach its editor had
+	// (scope), its events in buckets, what is left out of them, and the
+	// times its budget was spent.
+	`ALTER TABLE obs_slos ADD COLUMN spec jsonb NOT NULL DEFAULT '{}',ADD COLUMN scope jsonb,ADD COLUMN collected_to timestamptz,
+ ADD COLUMN standing jsonb,ADD COLUMN collect_error text NOT NULL DEFAULT '';
+CREATE TABLE obs_slo_buckets(slo_id uuid NOT NULL REFERENCES obs_slos(id) ON DELETE CASCADE, at timestamptz NOT NULL,
+ good double precision NOT NULL DEFAULT 0, total double precision NOT NULL DEFAULT 0, x_good double precision NOT NULL DEFAULT 0, x_total double precision NOT NULL DEFAULT 0,
+ merged boolean NOT NULL DEFAULT false, PRIMARY KEY(slo_id, at));
+CREATE INDEX obs_slo_buckets_at ON obs_slo_buckets USING brin(at);
+CREATE TABLE obs_slo_exclusions(id uuid PRIMARY KEY, slo_id uuid NOT NULL REFERENCES obs_slos(id) ON DELETE CASCADE, incident_id uuid,
+ title text NOT NULL DEFAULT '', reason text NOT NULL, starts_at timestamptz NOT NULL, ends_at timestamptz,
+ created_by text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX obs_slo_exclusions_slo ON obs_slo_exclusions(slo_id, starts_at);
+CREATE UNIQUE INDEX obs_slo_exclusions_incident ON obs_slo_exclusions(slo_id, incident_id) WHERE incident_id IS NOT NULL;
+CREATE TABLE obs_slo_breaches(id bigserial PRIMARY KEY, slo_id uuid NOT NULL REFERENCES obs_slos(id) ON DELETE CASCADE,
+ started_at timestamptz NOT NULL, ended_at timestamptz, worst double precision NOT NULL);
+CREATE UNIQUE INDEX obs_slo_breaches_open ON obs_slo_breaches(slo_id) WHERE ended_at IS NULL;
+CREATE INDEX obs_slo_breaches_slo ON obs_slo_breaches(slo_id, started_at DESC);`,
 }
 
 // migrate applies the module's migrations.

@@ -279,6 +279,15 @@ func TestTenancyOpenModules(t *testing.T) {
 	for _, path := range []string{"/api/changes/timeline", "/api/changes/related?object=server:" + platform.ID(), "/api/changes/timeline/settings"} {
 		f.expect(ann, "GET", path, nil, nil, 404, "")
 	}
+	// SLOs measure the platform's telemetry, monitors, Flows and backups:
+	// closed.
+	slo := "/api/observe/slos/" + platform.ID()
+	for _, path := range []string{"/api/observe/slos", slo, slo + "/report", slo + "/exclusions", "/api/observe/slo-breaches", "/api/observe/slo-reports", "/api/observe/slo-reports?format=csv"} {
+		f.expect(ann, "GET", path, nil, nil, 404, "")
+	}
+	f.expect(ann, "POST", "/api/observe/slos", map[string]any{"name": "x"}, nil, 404, "")
+	f.expect(ann, "POST", slo+"/exclusions", map[string]any{"reason": "x"}, nil, 404, "")
+	f.expect(ann, "DELETE", slo, nil, nil, 404, "")
 	timing := func(name string, fn func(int) time.Duration) {
 		t.Helper()
 		const rounds = 9

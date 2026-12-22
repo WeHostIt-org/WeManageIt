@@ -53,6 +53,8 @@ var rightScopes = map[string]Scope{
 	"workers.manage":        PlatformOnly,
 	"observability.admin":   PlatformOnly, // data sources, ingest tokens and storage are platform-wide
 	"observability.write":   TenantSafe,
+	"slo.read":              PlatformOnly, // SLOs measure the platform's telemetry, monitors, Flows and backups
+	"slo.manage":            PlatformOnly,
 	"settings.read":         PlatformOnly,
 	"servers.create":        PlatformOnly,
 	"builds.create":         TenantSafe,

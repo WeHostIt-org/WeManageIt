@@ -86,6 +86,10 @@ type Module struct {
 	// CheckCanary replaces the canary checks (tests).
 	CheckCanary func(ctx context.Context, target string) Canary
 
+	// SLOs are those of the given SLOs that may be shown in public
+	// (Observe); nil where there is no Observe.
+	SLOs func(ctx context.Context, ids []string) map[string]PublicSLO
+
 	// Jobs runs uptime.import executions; API is Core's API router, which
 	// imports call in process as the importing administrator.
 	Jobs *jobs.Module
