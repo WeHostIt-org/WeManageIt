@@ -67,9 +67,29 @@ export function plain(text) {
     .replace(/&gt;/g, ">");
 }
 
+// headingAt is the line of a page's title: its first "# " heading outside
+// fenced code (a shell comment in an example is not one), or -1.
+function headingAt(lines) {
+  let fence = "";
+  for (let i = 0; i < lines.length; i++) {
+    const f = lines[i].match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+    if (f) {
+      if (!fence) fence = f[0];
+      else if (f[0] === fence) fence = "";
+    } else if (!fence && /^# ./.test(lines[i])) return i;
+  }
+  return -1;
+}
+
+// headingOf is a page's title as written, if it has one.
+function headingOf(markdown) {
+  const lines = markdown.split(/\r?\n/);
+  return lines[headingAt(lines)]?.slice(2);
+}
+
 function summaryOf(markdown) {
   const lines = markdown.split(/\r?\n/);
-  let i = lines.findIndex((l) => l.startsWith("# ")) + 1;
+  let i = headingAt(lines) + 1;
   const para = [];
   for (let fence = false; i < lines.length; i++) {
     const l = lines[i].trim();
@@ -99,14 +119,14 @@ export function build(byFile) {
   const make = (e) => {
     const markdown = byFile.get(e.file);
     const title =
-      plain(markdown.match(/^# (.+)$/m)?.[1] ?? e.label).trim() || e.label;
+      e.title ?? (plain(headingOf(markdown) ?? e.label).trim() || e.label);
     return {
       slug: slugOf(e.file),
       file: e.file,
       path: e.file === "README.md" ? "README.md" : "docs/" + e.file,
       label: titleCase(e.label),
       title,
-      summary: summaryOf(markdown),
+      summary: e.summary ?? summaryOf(markdown),
       markdown,
     };
   };
@@ -120,8 +140,7 @@ export function build(byFile) {
         return make(e);
       }),
   }));
-  const titleOf = (file) =>
-    plain(byFile.get(file).match(/^# (.+)$/m)?.[1] ?? file);
+  const titleOf = (file) => plain(headingOf(byFile.get(file)) ?? file);
   const nodes = [...byFile.keys()]
     .filter((f) => nodePage(f) && !listed.has(f))
     .map((file) => make({ file, label: titleOf(file) }))
@@ -131,7 +150,7 @@ export function build(byFile) {
     .filter((f) => !nodePage(f) && !listed.has(f))
     .sort()
     .map((file) => {
-      const heading = byFile.get(file).match(/^# (.+)$/m)?.[1];
+      const heading = headingOf(byFile.get(file));
       return make({ file, label: plain(heading ?? file) });
     });
   if (more.length) sections.push({ title: "More", docs: more });

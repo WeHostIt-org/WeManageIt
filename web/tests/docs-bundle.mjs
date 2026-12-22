@@ -95,3 +95,11 @@ test("maintainers' documents are left out", () => {
   const files = new Set(catalog.docs.map((d) => d.file));
   for (const f of spec.exclude) assert.ok(!files.has(f), f);
 });
+
+test("the README's title is the Introduction's, not a comment in its code", () => {
+  const intro = manifest.sections
+    .flatMap((s) => s.docs)
+    .find((d) => d.slug === "introduction");
+  assert.equal(intro.title, "Introduction to WeManageIt");
+  assert.match(intro.summary, /^What WeManageIt does/);
+});
