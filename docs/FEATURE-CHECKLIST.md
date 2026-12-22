@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 266 | 89 |
+| Platform | 267 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1712** | **332** |
+| **Total** | **1713** | **331** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2983,7 +2983,7 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 - [x] WMI-3066 — Environment health is polled per environment with backoff for unreachable ones and never delays a page's own data, with tests.
 - [x] WMI-3067 — Every API response carries a request ID and a Server-Timing header with handler, database, cache and agent time.
-- [ ] WMI-3068 — Time to usable data per page is measured in the browser for first and repeat visits and shown with its 50th and 95th percentiles in the Performance settings.
+- [x] WMI-3068 — Time to usable data per page is measured in the browser for first and repeat visits and shown with its 50th and 95th percentiles in the Performance settings.
 
 **User Experience: UX-P5 Alert Triage: Severity, Grouping and Search**
 

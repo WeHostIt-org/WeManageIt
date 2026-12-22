@@ -250,6 +250,7 @@ import {
 import { poll } from "./lib/poll";
 import { healthOptions, useEnvironmentHealth } from "./lib/healthpoll";
 import { setCacheScope } from "./lib/pagecache";
+import { usePageTiming } from "./lib/pagetiming";
 import { PageLayer, routeWidth, useOpenViews } from "./lib/pagewidth";
 import {
   backupServers,
@@ -895,6 +896,17 @@ export default function App() {
   // The open page's title gets the Quick Access star; a resource page, the
   // Wiki and Page Not Found have none.
   useStarPage(user && !detail && !wiki && !missing ? page : null);
+  // How long each page takes to show its data, kept in this browser
+  // (lib/pagetiming.ts; Settings, Performance).
+  usePageTiming(
+    !user || missing
+      ? null
+      : wiki
+        ? "Wiki"
+        : detail
+          ? "Resource page: " + detail.kind
+          : page,
+  );
   // A sign-in's ?auth= outcome is spent once someone is signed in; link
   // outcomes are shown, then removed, by Account & security.
   useEffect(() => {
