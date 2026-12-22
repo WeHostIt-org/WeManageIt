@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/secrets"
 )
@@ -345,6 +347,59 @@ func TestSecretsRotation(t *testing.T) {
 		t.Fatalf("after the grace period: %+v", r)
 	}
 
+	// Nobody settles a stuck one: a reminder every day, and after the days
+	// in the settings both kept values are destroyed.
+	f.source.set("verify", "revert")
+	r = f.rotate(x.ID)
+	if r.State != "stuck" || !r.KeepsValues {
+		t.Fatalf("stuck: %+v", r)
+	}
+	f.source.set()
+	reminders := func() (n int) {
+		t.Helper()
+		if err := f.app.Auth.DB.QueryRow(f.ctx, `SELECT count(*) FROM alerts WHERE type=$1 AND title LIKE '%is still stuck' AND level='critical'`, alerts.SecretRotation).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, c := range []struct {
+		after           time.Duration
+		reminders, kept int
+	}{{23 * time.Hour, 0, 1}, {25 * time.Hour, 1, 1}, {26 * time.Hour, 1, 1}, {13*24*time.Hour + time.Hour, 2, 1}, {14*24*time.Hour + time.Minute, 3, 0}, {14*24*time.Hour + time.Hour, 3, 0}, {16 * 24 * time.Hour, 4, 0}} {
+		f.app.Secrets.Now = func() time.Time { return time.Now().Add(c.after) }
+		err := f.app.Secrets.Tick(f.ctx)
+		f.app.Secrets.Now = nil
+		if err != nil || reminders() != c.reminders || f.kept(r.ID) != c.kept {
+			t.Fatalf("after %s: %d reminders, %d kept, %v", c.after, reminders(), f.kept(r.ID), err)
+		}
+	}
+	if r = f.run(r.ID); r.State != "stuck" || r.KeepsValues {
+		t.Fatalf("after the limit: %+v", r)
+	}
+	resolve(r.ID, "rollback", 409)
+	resolve(r.ID, "close", 200)
+	// The value in Shared Configuration was never touched.
+	if v := f.value("APP_DB_PASSWORD"); !f.source.accepts(v) {
+		t.Fatal("the value in use was lost")
+	}
+	r = f.rotate(x.ID)
+	if r.State != "succeeded" && r.State != "grace" {
+		t.Fatalf("after closing: %+v", r)
+	}
+	if r.State == "grace" {
+		// A value that is not bound to this run is not used, though it was
+		// sealed by this Core.
+		if _, err := f.app.Auth.DB.Exec(f.ctx, `UPDATE secret_rotation_runs SET old_value=$2 WHERE id::text=$1`, r.ID, f.vault.Seal("planted-by-somebody")); err != nil {
+			t.Fatal(err)
+		}
+		f.source.set()
+		resolve(r.ID, "rollback", 200)
+		if r = f.settle(r.ID); r.State != "stuck" || len(f.source.calls) != 0 {
+			t.Fatalf("an unbound value was used: %+v", r)
+		}
+		resolve(r.ID, "close", 200)
+	}
+
 	// Core stopped in the middle of one.
 	if _, err := f.app.Auth.DB.Exec(f.ctx, `UPDATE secret_rotation_runs SET state='running',changed=true,finished_at=NULL WHERE id::text=$1`, r.ID); err != nil {
 		t.Fatal(err)
@@ -442,11 +497,11 @@ func TestSecretsRotationStarts(t *testing.T) {
 
 	// A freeze window stops it before anything is recorded or changed.
 	frozen := f.app.Secrets.Frozen
-	f.app.Secrets.Frozen = func(ctx context.Context, c secrets.Change) error {
+	f.app.Secrets.Frozen = func(ctx context.Context, tx pgx.Tx, c secrets.Change) (func(string) error, error) {
 		if len(c.Servers) != 1 || c.Servers[0] != f.env {
 			t.Errorf("servers %v", c.Servers)
 		}
-		return errors.New("Changes are frozen")
+		return nil, errors.New("Changes are frozen")
 	}
 	before := latest().ID
 	f.call(f.admin, "POST", path+"/rotate", map[string]string{"reason": "During a freeze"}, 400)
@@ -490,6 +545,46 @@ func TestSecretsRotationStarts(t *testing.T) {
 	if plan.Started != 1 || f.settle(plan.Items[0].RunID).State != "succeeded" {
 		t.Fatalf("incident: %+v", plan)
 	}
+
+	// The Change Calendar keeps a record of a rotation it allowed.
+	var recorded int
+	if err := db.QueryRow(f.ctx, `SELECT count(*) FROM change_events WHERE kind=$1 AND job_id IS NOT NULL`, secrets.JobKind).Scan(&recorded); err != nil || recorded == 0 {
+		t.Fatalf("%d rotations in the change ledger, %v", recorded, err)
+	}
+
+	// With the second approver on for reveals, every rotation waits too,
+	// and whoever saved the policy cannot let it run.
+	var strict secrets.Settings
+	f.decode(f.call(f.admin, "GET", "/api/secrets/settings", nil, 200), &strict)
+	strict.SecondApprover = true
+	f.decode(f.call(f.admin, "PUT", "/api/secrets/settings", strict, 200), &strict)
+	held := f.value("APP_DB_PASSWORD")
+	f.call(f.admin, "POST", path+"/rotate", map[string]string{"reason": "Quarterly rotation"}, 202)
+	if r = latest(); r.State != "awaiting_approval" {
+		t.Fatalf("with a second approver: %+v", r)
+	}
+	f.approve(f.admin, "approve", 403)
+	f.approve(f.other, "reject", 200)
+	f.decode(f.call(f.admin, "POST", "/api/secret-rotations/incident", map[string]any{"serverId": f.env, "start": true, "reason": "The Server was broken into"}, 200), &plan)
+	if r = latest(); r.Trigger != "incident" || r.State != "awaiting_approval" {
+		t.Fatalf("an incident with a second approver: %+v", r)
+	}
+	f.approve(f.other, "reject", 200)
+	save(map[string]any{"approval": false}, 200)
+	later(400 * 24 * time.Hour)
+	if r = latest(); r.Trigger != "scheduled" || r.State != "awaiting_approval" || f.value("APP_DB_PASSWORD") != held {
+		t.Fatalf("due with a second approver: %+v", r)
+	}
+	f.approve(f.admin, "approve", 403)
+	// Nobody answers: the run ends with its approval.
+	later(8 * 24 * time.Hour)
+	if r = f.run(r.ID); r.State != "cancelled" {
+		t.Fatalf("an unanswered rotation: %+v", r)
+	}
+	if _, err := db.Exec(f.ctx, `UPDATE approvals SET state='cancelled' WHERE state='waiting'`); err != nil {
+		t.Fatal(err)
+	}
+	save(map[string]any{"enabled": false}, 200)
 
 	// A supplied value, and rotations that need a second administrator.
 	f.call(f.admin, "PUT", "/api/secrets/"+manual.ID+"/rotation", map[string]any{"rotator": "supplied", "everyDays": 90, "approval": true, "batch": 1}, 200)

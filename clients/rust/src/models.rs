@@ -83184,6 +83184,8 @@ pub struct SecretRotationRun {
     pub id: ::std::string::String,
     #[serde(rename = "jobId")]
     pub job_id: ::std::string::String,
+    #[serde(rename = "keepsValues")]
+    pub keeps_values: bool,
     #[serde(rename = "message")]
     pub message: ::std::string::String,
     #[serde(rename = "reason")]
@@ -83238,6 +83240,8 @@ pub struct SecretRotationRunsItem {
     pub id: ::std::string::String,
     #[serde(rename = "jobId")]
     pub job_id: ::std::string::String,
+    #[serde(rename = "keepsValues")]
+    pub keeps_values: bool,
     #[serde(rename = "message")]
     pub message: ::std::string::String,
     #[serde(rename = "reason")]
@@ -83364,6 +83368,38 @@ pub struct SecretUpdateInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SecretsSettings {
+    #[serde(rename = "alerts")]
+    pub alerts: bool,
+    #[serde(rename = "approveRotations")]
+    pub approve_rotations: bool,
+    #[serde(rename = "expiringDays")]
+    pub expiring_days: i64,
+    #[serde(rename = "hideSeconds")]
+    pub hide_seconds: i64,
+    #[serde(rename = "maxConsumers")]
+    pub max_consumers: i64,
+    #[serde(rename = "pending", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending: ::std::option::Option<SecretsSettingsPending>,
+    #[serde(rename = "revealMinutes")]
+    pub reveal_minutes: i64,
+    #[serde(rename = "scanMinutes")]
+    pub scan_minutes: i64,
+    #[serde(rename = "secondApprover")]
+    pub second_approver: bool,
+    #[serde(rename = "staleDays")]
+    pub stale_days: i64,
+    #[serde(rename = "stuckDays")]
+    pub stuck_days: i64,
+    #[serde(rename = "unusedDays")]
+    pub unused_days: i64,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `SecretsSettingsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretsSettingsInput {
     #[serde(rename = "alerts", skip_serializing_if = "::std::option::Option::is_none")]
     pub alerts: ::std::option::Option<bool>,
     #[serde(rename = "approveRotations", skip_serializing_if = "::std::option::Option::is_none")]
@@ -83374,6 +83410,8 @@ pub struct SecretsSettings {
     pub hide_seconds: ::std::option::Option<i64>,
     #[serde(rename = "maxConsumers", skip_serializing_if = "::std::option::Option::is_none")]
     pub max_consumers: ::std::option::Option<i64>,
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
     #[serde(rename = "revealMinutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub reveal_minutes: ::std::option::Option<i64>,
     #[serde(rename = "scanMinutes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -83382,10 +83420,27 @@ pub struct SecretsSettings {
     pub second_approver: ::std::option::Option<bool>,
     #[serde(rename = "staleDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub stale_days: ::std::option::Option<i64>,
+    #[serde(rename = "stuckDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stuck_days: ::std::option::Option<i64>,
     #[serde(rename = "unusedDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub unused_days: ::std::option::Option<i64>,
     #[serde(rename = "version")]
     pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretsSettingsPending {
+    #[serde(rename = "approveRotations")]
+    pub approve_rotations: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "secondApprover")]
+    pub second_approver: bool,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
 }
 
 /// `SectionPolicies` in the OpenAPI contract.
@@ -90419,8 +90474,20 @@ pub struct TenantSecretReveal {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct TenantSecretSettings {
-    #[serde(rename = "secondApprover", skip_serializing_if = "::std::option::Option::is_none")]
-    pub second_approver: ::std::option::Option<bool>,
+    #[serde(rename = "secondApprover")]
+    pub second_approver: bool,
+    #[serde(rename = "waiting")]
+    pub waiting: bool,
+}
+
+/// `TenantSecretSettingsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantSecretSettingsInput {
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "secondApprover")]
+    pub second_approver: bool,
 }
 
 /// `TenantSecrets` in the OpenAPI contract.
@@ -90465,6 +90532,8 @@ pub struct TenantSecretsRequestsItem {
     pub created_at: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
     #[serde(rename = "mine")]
     pub mine: bool,
     #[serde(rename = "reason")]

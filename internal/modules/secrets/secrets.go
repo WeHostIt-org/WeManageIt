@@ -59,7 +59,7 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema}
+var migrations = []string{schema, rotationSchema, settingsSchema}
 
 // Container is a container that names Shared Configuration values in its
 // bindings label, as its Server last reported it.
@@ -89,6 +89,8 @@ type Module struct {
 	// Raise and Resolve are the alerts module's.
 	Raise   func(ctx context.Context, e alerts.Event) error
 	Resolve func(ctx context.Context, key, message string) error
+	// Remind delivers an alert that is open already once more.
+	Remind func(ctx context.Context, e alerts.Event) error
 	// ApprovalOpen is the approvals module's.
 	ApprovalOpen func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
 	// Jobs runs rotations as executions.
@@ -100,8 +102,9 @@ type Module struct {
 	// Connect opens a Credential of the default workspace as a connection
 	// string, as whoever started the execution job.
 	Connect func(ctx context.Context, job, credential, dialect string) (string, error)
-	// Frozen refuses a rotation the Change Calendar does not allow now.
-	Frozen func(ctx context.Context, c Change) error
+	// Frozen refuses a rotation the Change Calendar does not allow now. An
+	// allowed one is written to its ledger by record, once it is queued.
+	Frozen func(ctx context.Context, tx pgx.Tx, c Change) (record func(job string) error, err error)
 	// Now is replaced in tests.
 	Now func() time.Time
 
@@ -191,19 +194,26 @@ type Settings struct {
 	// SecondApprover makes every reveal wait for another administrator.
 	SecondApprover bool `json:"secondApprover"`
 	// ApproveRotations makes every rotation someone starts wait for another
-	// administrator.
+	// administrator. SecondApprover does so too.
 	ApproveRotations bool `json:"approveRotations"`
 	// RevealMinutes is how long an approved reveal may be opened, once.
 	RevealMinutes int `json:"revealMinutes"`
 	// HideSeconds is when a revealed value is hidden again on the page.
 	HideSeconds int `json:"hideSeconds"`
-	Version     int `json:"version"`
+	// StuckDays is how long a stuck rotation keeps its two values.
+	StuckDays int `json:"stuckDays"`
+	Version   int `json:"version"`
 }
+
+// rotationsWait says whether a rotation someone starts needs another
+// administrator. It does whenever a reveal does: a rotation signs in with
+// the value where its policy says, so it can act as a reveal.
+func (s Settings) rotationsWait() bool { return s.ApproveRotations || s.SecondApprover }
 
 const settingsKey = "secrets"
 
 func defaultSettings() Settings {
-	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, RevealMinutes: 15, HideSeconds: 30}
+	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14}
 }
 
 func (s Settings) validate() error {
@@ -219,6 +229,8 @@ func (s Settings) validate() error {
 		return errors.New("An approved reveal stays open for 1 to 60 minutes")
 	case !in(s.HideSeconds, 5, 300):
 		return errors.New("A revealed value is hidden after 5 to 300 seconds")
+	case !in(s.StuckDays, 1, 90):
+		return errors.New("A stuck rotation keeps its values for 1 to 90 days")
 	}
 	return nil
 }
@@ -242,88 +254,29 @@ func (m *Module) settings(ctx context.Context, q querier) (Settings, error) {
 	return s, err
 }
 
-func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
-	}
-	s, err := m.settings(r.Context(), m.DB)
-	if err != nil {
-		platform.Error(w, 500, "Could not read the secrets settings")
-		return
-	}
-	platform.JSON(w, 200, s)
-}
-
-func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
-	if !ownAdmin(w, r) {
-		return
-	}
-	in := defaultSettings()
-	if !platform.Decode(w, r, &in) {
-		return
-	}
-	if err := in.validate(); err != nil {
-		platform.Error(w, 400, err.Error())
-		return
-	}
-	ctx := r.Context()
-	before, err := m.settings(ctx, m.DB)
-	if err != nil {
-		platform.Error(w, 500, "Could not save the secrets settings")
-		return
-	}
-	// Taking a second approver away weakens every later reveal or rotation,
-	// so it needs the same proof of identity as a reveal.
-	if m.weakens(before, in) && !m.stepUp(w, r) {
-		return
-	}
-	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.secrets.settings'))`); err != nil {
-			return err
-		}
-		if before, err = m.settings(ctx, tx); err != nil {
-			return err
-		}
-		if before.Version != in.Version {
-			return errConflict
-		}
-		in.Version++
-		raw, _ := json.Marshal(in)
-		if _, err := tx.Exec(ctx, `INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, settingsKey, raw); err != nil {
-			return err
-		}
-		return platform.AuditTx(ctx, tx, r, "secret.settings", settingsKey, "success", before, in)
-	})
-	if errors.Is(err, errConflict) {
-		platform.Error(w, 409, "The secrets settings changed since you opened them; reload and try again")
-		return
-	}
-	if err != nil {
-		platform.Error(w, 500, "Could not save the secrets settings")
-		return
-	}
-	platform.JSON(w, 200, in)
-}
-
-func (m *Module) weakens(before, after Settings) bool {
-	return before.SecondApprover && !after.SecondApprover || before.ApproveRotations && !after.ApproveRotations
-}
-
 var errConflict = errors.New("conflict")
 
 // ownAdmin requires an administrator in their own right: a right or
 // permission that raises someone for one request is not enough to see or
 // replace a secret.
 func ownAdmin(w http.ResponseWriter, r *http.Request) bool {
-	if d, ok := platform.DelegationFrom(r.Context()); ok && d.Role != "admin" {
-		platform.Error(w, 403, "This needs an administrator")
-		return false
-	}
-	if _, ai := platform.AIPrincipalFrom(r.Context()); ai {
-		platform.Error(w, 403, "AI clients may read secret metadata only")
+	if refusal := notOwn(r.Context()); refusal != "" {
+		platform.Error(w, 403, refusal)
 		return false
 	}
 	return platform.RequireRole(w, r, "admin")
+}
+
+// notOwn says why a request is not an administrator's own: an AI client's,
+// or one whose role was raised or lowered to something else.
+func notOwn(ctx context.Context) string {
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		return "AI clients may read secret metadata only"
+	}
+	if d, ok := platform.DelegationFrom(ctx); ok && d.Role != "admin" || platform.RaisedWithoutGrant(ctx) {
+		return "This needs an administrator"
+	}
+	return ""
 }
 
 func (m *Module) stepUp(w http.ResponseWriter, r *http.Request) bool {

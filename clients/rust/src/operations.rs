@@ -7052,7 +7052,7 @@ impl Client {
 
     /// Read the secrets settings.
     ///
-    /// Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver for reveals and for rotations and how long a value stays on the page.
+    /// Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver for reveals and for rotations, how long a value stays on the page and how many days a stuck rotation keeps its values. pending is a request to turn a second approver off that waits for another administrator, or null.
     ///
     /// `GET /api/secrets/settings` · requires administrator.
     pub async fn read_secrets_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -7061,11 +7061,11 @@ impl Client {
 
     /// Save the secrets settings.
     ///
-    /// Current version required (409). Turning a second approver off needs a recent sign-in. Audited as secret.settings.
+    /// Current version required (409). Turning a second approver off needs a recent sign-in, a reason and the approval of another administrator: it then answers 202, saves the rest and leaves it on (pending) until that approval. With no other active administrator it is done at once and every administrator is notified. 409 while such a request waits. Audited as secret.settings, secret.settings.request and secret.settings.unapproved.
     ///
     /// `PUT /api/secrets/settings` · requires administrator.
     ///
-    /// Body schema: `SecretsSettings` in the OpenAPI contract.
+    /// Body schema: `SecretsSettingsInput` in the OpenAPI contract.
     pub async fn save_secrets_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/secrets/settings", &[], Some(serde_json::to_value(body)?)).await
     }
@@ -7092,7 +7092,7 @@ impl Client {
 
     /// Preview a change to a secret.
     ///
-    /// Scans again and lists what uses the secret: redeploy counts what keeps a copy until it is deployed again, live what reads it on every run. fresh is false when the new scan did not finish.
+    /// Scans again and lists what uses the secret: redeploy counts what keeps a copy until it is deployed again, live what reads it on every run. fresh is false when the new scan did not finish. AI clients and delegated administrators start no scan: they get what the last one saw.
     ///
     /// `GET /api/secrets/{id}/impact` · requires administrator.
     pub async fn preview_change_to_secret(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -7152,7 +7152,7 @@ impl Client {
 
     /// Rotate a secret.
     ///
-    /// Needs a rotation policy, an administrator in their own right, a recent sign-in in a browser session and a reason. value is only for the supplied rotator. The execution checks what uses the secret, changes it at its source, verifies it, saves it, deploys its consumers a few at a time and verifies again; any failure puts the old value back. Waits for another administrator when the settings say so. 409 while another rotation of it is not finished. Audited as secret.rotate.
+    /// Needs a rotation policy, an administrator in their own right, a recent sign-in in a browser session and a reason. value is only for the supplied rotator. The execution checks what uses the secret, changes it at its source, verifies it, saves it, deploys its consumers a few at a time and verifies again; any failure puts the old value back. Waits for another administrator when the settings require one for rotations or for reveals. 409 while another rotation of it is not finished. Audited as secret.rotate.
     ///
     /// `POST /api/secrets/{id}/rotate` · requires administrator.
     ///
@@ -7191,7 +7191,7 @@ impl Client {
 
     /// Settle a rotation.
     ///
-    /// For one that is stuck or in its grace period: rollback puts the old value back, revoke stops it working now, close (stuck only) forgets both values without changing anything. Needs a recent sign-in and a reason; 409 when there is nothing to settle. Audited as secret.rotate.rollback, .revoke or .close.
+    /// For one that is stuck or in its grace period: rollback puts the old value back, revoke stops it working now, close (stuck only) forgets both values without changing anything. Needs a recent sign-in and a reason; 409 when there is nothing to settle, and for rollback and revoke once Core destroyed the values (keepsValues false). Audited as secret.rotate.rollback, .revoke or .close.
     ///
     /// `POST /api/secret-rotations/{run}/resolve` · requires administrator.
     ///

@@ -30,7 +30,8 @@ import (
 // of its Admins agreed.
 
 // secretsTables is created when missing, like the later tables of this
-// module (schema.go).
+// module (schema.go). A request without a secret asks to turn the second
+// approver off.
 const secretsTables = `
 CREATE TABLE IF NOT EXISTS tenant_secrets(
  id uuid PRIMARY KEY, tenant_id bigint NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT CHECK(tenant_id<>1),
@@ -40,11 +41,12 @@ CREATE TABLE IF NOT EXISTS tenant_secrets(
  changed_by text NOT NULL DEFAULT '', used_at timestamptz, UNIQUE(tenant_id,name));
 CREATE TABLE IF NOT EXISTS tenant_secret_requests(
  id uuid PRIMARY KEY, tenant_id bigint NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT CHECK(tenant_id<>1),
- secret_id uuid NOT NULL REFERENCES tenant_secrets(id) ON DELETE CASCADE,
+ secret_id uuid REFERENCES tenant_secrets(id) ON DELETE CASCADE,
  user_id text NOT NULL, username text NOT NULL, reason text NOT NULL,
  state text NOT NULL CHECK(state IN ('waiting','approved','done','rejected')),
  approver text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(), open_until timestamptz NOT NULL);
 CREATE INDEX IF NOT EXISTS tenant_secret_requests_recent ON tenant_secret_requests(tenant_id,created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS tenant_secret_requests_settings ON tenant_secret_requests(tenant_id) WHERE secret_id IS NULL AND state='waiting';
 CREATE TABLE IF NOT EXISTS tenant_secret_settings(
  tenant_id bigint PRIMARY KEY REFERENCES tenants(id) ON DELETE RESTRICT CHECK(tenant_id<>1),
  second_approver boolean NOT NULL DEFAULT false);`
@@ -71,9 +73,11 @@ type TenantSecret struct {
 	Stacks []string `json:"stacks"`
 }
 
-// TenantSecretRequest is an Admin asking to see a value.
+// TenantSecretRequest is an Admin asking to see a value, or to stop
+// requiring a second Admin.
 type TenantSecretRequest struct {
 	ID         string    `json:"id"`
+	Kind       string    `json:"kind"` // reveal or settings
 	SecretID   string    `json:"secretId"`
 	SecretName string    `json:"secretName"`
 	Username   string    `json:"username"`
@@ -103,9 +107,18 @@ type SecretInput struct {
 	Version  int    `json:"version"`
 }
 
-// SecretSettings are a tenant's choices about its secrets.
+// SecretSettings are a tenant's choices about its secrets. Waiting: turning
+// the second approver off was asked for, and another Admin has to agree.
 type SecretSettings struct {
 	SecondApprover bool `json:"secondApprover"`
+	Waiting        bool `json:"waiting"`
+}
+
+// SecretSettingsInput saves them; turning the second approver off needs a
+// reason.
+type SecretSettingsInput struct {
+	SecondApprover bool   `json:"secondApprover"`
+	Reason         string `json:"reason"`
 }
 
 // SecretReveal answers a reveal: the value, or that another Admin has to
@@ -197,12 +210,12 @@ func (m *Module) OwnSecrets(w http.ResponseWriter, r *http.Request) {
 		out.SecondApprover, err = m.secretApprover(ctx, a.Tenant)
 	}
 	if err == nil && a.Support == nil && roleRank(a.Role) >= roleRank("admin") {
-		rows, err = m.DB.Query(ctx, `SELECT q.id::text,q.secret_id::text,s.name,q.username,q.reason,CASE WHEN q.state IN ('waiting','approved') AND q.open_until<=now() THEN 'expired' ELSE q.state END,q.approver,q.created_at,q.user_id=$2
- FROM tenant_secret_requests q JOIN tenant_secrets s ON s.id=q.secret_id AND s.tenant_id=q.tenant_id WHERE q.tenant_id=$1 ORDER BY q.created_at DESC,q.id LIMIT 30`, int64(a.Tenant), platform.CurrentUser(r).ID)
+		rows, err = m.DB.Query(ctx, `SELECT q.id::text,CASE WHEN q.secret_id IS NULL THEN 'settings' ELSE 'reveal' END,COALESCE(q.secret_id::text,''),COALESCE(s.name,''),q.username,q.reason,CASE WHEN q.state IN ('waiting','approved') AND q.open_until<=now() THEN 'expired' ELSE q.state END,q.approver,q.created_at,q.user_id=$2
+ FROM tenant_secret_requests q LEFT JOIN tenant_secrets s ON s.id=q.secret_id AND s.tenant_id=q.tenant_id WHERE q.tenant_id=$1 ORDER BY q.created_at DESC,q.id LIMIT 30`, int64(a.Tenant), platform.CurrentUser(r).ID)
 		if err == nil {
 			out.Requests, err = pgx.AppendRows(out.Requests, rows, func(row pgx.CollectableRow) (TenantSecretRequest, error) {
 				var q TenantSecretRequest
-				err := row.Scan(&q.ID, &q.SecretID, &q.SecretName, &q.Username, &q.Reason, &q.State, &q.Approver, &q.CreatedAt, &q.Mine)
+				err := row.Scan(&q.ID, &q.Kind, &q.SecretID, &q.SecretName, &q.Username, &q.Reason, &q.State, &q.Approver, &q.CreatedAt, &q.Mine)
 				return q, err
 			})
 		}
@@ -421,9 +434,8 @@ func (m *Module) RevealSecret(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	reason := strings.TrimSpace(in.Reason)
-	if len(reason) < 5 || len(reason) > 500 || strings.ContainsRune(reason, 0) {
-		platform.Error(w, 400, "Give a reason of 5 to 500 characters")
+	reason, ok := secretReason(w, in.Reason)
+	if !ok {
 		return
 	}
 	id := r.PathValue("id")
@@ -472,26 +484,145 @@ func (m *Module) openSecret(id, sealed string) (string, error) {
 	if m.OpenFor == nil {
 		return "", errors.New("Secrets are unavailable")
 	}
-	v, _, err := m.OpenFor(tenantSecretSeal, id, sealed)
-	return v, err
+	return m.OpenFor(tenantSecretSeal, id, sealed)
 }
 
-// SaveSecretSettings turns the second approver on or off.
+func secretReason(w http.ResponseWriter, text string) (string, bool) {
+	reason := strings.TrimSpace(text)
+	if len(reason) < 5 || len(reason) > 500 || strings.ContainsRune(reason, 0) {
+		platform.Error(w, 400, "Give a reason of 5 to 500 characters")
+		return "", false
+	}
+	return reason, true
+}
+
+var errAsked = errors.New("Another Admin was already asked about this. Wait for the answer.")
+
+// SaveSecretSettings turns the second approver on or off. It constrains
+// whoever turns it off, so that needs a reason and another Owner or Admin
+// to agree. With nobody else to ask it is done directly, and every Owner
+// and Admin is told.
 func (m *Module) SaveSecretSettings(w http.ResponseWriter, r *http.Request) {
 	a, ok := m.secretAdmin(w, r)
 	if !ok {
 		return
 	}
-	var in SecretSettings
+	var in SecretSettingsInput
 	if !platform.Decode(w, r, &in) || !m.stepUpSecret(w, r) {
 		return
 	}
-	if _, err := m.DB.Exec(tenant.AsPlatform(r.Context()), `INSERT INTO tenant_secret_settings(tenant_id,second_approver) VALUES($1,$2) ON CONFLICT(tenant_id) DO UPDATE SET second_approver=EXCLUDED.second_approver`, int64(a.Tenant), in.SecondApprover); err != nil {
+	ctx, u := tenant.AsPlatform(r.Context()), platform.CurrentUser(r)
+	on, err := m.secretApprover(ctx, a.Tenant)
+	if err != nil {
 		platform.Error(w, 500, "Could not save the settings")
 		return
 	}
-	m.audit(r, a.Tenant, "tenancy.secret.settings", "secrets", nil, map[string]any{"secondApprover": in.SecondApprover})
-	platform.JSON(w, 200, map[string]bool{"secondApprover": in.SecondApprover})
+	reason := ""
+	if on && !in.SecondApprover {
+		if reason, ok = secretReason(w, in.Reason); !ok {
+			return
+		}
+	}
+	waits := false
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if reason != "" {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM tenant_members x JOIN users u ON u.id=x.user_id WHERE x.tenant_id=$1 AND x.removed_at IS NULL AND x.role IN ('owner','admin') AND u.kind='person' AND u.status='active' AND u.id::text<>$2)`,
+				int64(a.Tenant), u.ID).Scan(&waits); err != nil {
+				return err
+			}
+		}
+		if waits {
+			if _, err := tx.Exec(ctx, `UPDATE tenant_secret_requests SET state='rejected' WHERE tenant_id=$1 AND secret_id IS NULL AND state='waiting' AND open_until<=now()`, int64(a.Tenant)); err != nil {
+				return err
+			}
+			tag, err := tx.Exec(ctx, `INSERT INTO tenant_secret_requests(id,tenant_id,user_id,username,reason,state,open_until) VALUES($1,$2,$3,$4,$5,'waiting',$6) ON CONFLICT DO NOTHING`,
+				platform.ID(), int64(a.Tenant), u.ID, u.Username, reason, time.Now().Add(secretRequestWait))
+			if err == nil && tag.RowsAffected() != 1 {
+				err = errAsked
+			}
+			return err
+		}
+		if reason == "" && !in.SecondApprover {
+			// It was off when read; somebody may have turned it on since.
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO tenant_secret_settings(tenant_id,second_approver) VALUES($1,$2) ON CONFLICT(tenant_id) DO UPDATE SET second_approver=EXCLUDED.second_approver`, int64(a.Tenant), in.SecondApprover); err != nil {
+			return err
+		}
+		if reason == "" {
+			return nil
+		}
+		return tellSecretAdmins(ctx, tx, a.Tenant, u.Username+" turned it off without an approval, because there is no other active Owner or Admin. Reason: "+reason)
+	})
+	if errors.Is(err, errAsked) {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not save the settings")
+		return
+	}
+	details := map[string]any{"secondApprover": in.SecondApprover}
+	if reason != "" {
+		details["reason"] = reason
+	}
+	if waits {
+		m.audit(r, a.Tenant, "tenancy.secret.settings.request", "secrets", nil, details)
+		platform.JSON(w, 202, SecretSettings{SecondApprover: true, Waiting: true})
+		return
+	}
+	m.audit(r, a.Tenant, "tenancy.secret.settings", "secrets", nil, details)
+	if on, err = m.secretApprover(ctx, a.Tenant); err != nil {
+		platform.Error(w, 500, "Could not load the settings")
+		return
+	}
+	platform.JSON(w, 200, SecretSettings{SecondApprover: on})
+}
+
+// tellSecretAdmins puts a notice in the inbox of the tenant's Owners and
+// Admins. One whose account is not active finds it on coming back.
+func tellSecretAdmins(ctx context.Context, tx pgx.Tx, t tenant.ID, body string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO user_notifications(user_id,event_id,event,title,body,link,severity,context,tenant_id)
+ SELECT x.user_id,0,'event','Reveals no longer need a second Admin',$2,'/tenant/secrets','warning','Secrets',$1 FROM tenant_members x JOIN users u ON u.id=x.user_id
+ WHERE x.tenant_id=$1 AND x.removed_at IS NULL AND x.role IN ('owner','admin') AND u.kind='person' AND u.status<>'deleted'`, int64(t), body)
+	return err
+}
+
+// answerSecretSettings approves or rejects turning the second approver off.
+func (m *Module) answerSecretSettings(w http.ResponseWriter, r *http.Request, t tenant.ID, request, username, reason, action string) {
+	ctx, u := tenant.AsPlatform(r.Context()), platform.CurrentUser(r)
+	state := map[string]string{"approve": "done", "reject": "rejected"}[action]
+	if state == "" {
+		platform.Error(w, 409, "There is nothing to open")
+		return
+	}
+	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE tenant_secret_requests SET state=$3,approver=$4,open_until=now() WHERE id::text=$1 AND tenant_id=$2 AND secret_id IS NULL AND state='waiting' AND open_until>now() AND user_id<>$5`,
+			request, int64(t), state, u.Username, u.ID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return pgx.ErrNoRows
+		}
+		if state != "done" {
+			return nil
+		}
+		if _, err = tx.Exec(ctx, `UPDATE tenant_secret_settings SET second_approver=false WHERE tenant_id=$1`, int64(t)); err != nil {
+			return err
+		}
+		return tellSecretAdmins(ctx, tx, t, username+" turned it off, approved by "+u.Username+". Reason: "+reason)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		platform.Error(w, 409, "This request was answered or has expired. Ask again.")
+		return
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not save the answer")
+		return
+	}
+	m.audit(r, t, "tenancy.secret.settings."+action, "secrets", nil, map[string]any{"askedBy": username, "reason": reason})
+	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
 // AnswerSecretRequest approves or rejects another Admin's request, or opens
@@ -509,7 +640,7 @@ func (m *Module) AnswerSecretRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	u, ctx := platform.CurrentUser(r), tenant.AsPlatform(r.Context())
 	var secret, asker, username, reason, approver, name, sealed string
-	err := m.DB.QueryRow(ctx, `SELECT q.secret_id::text,q.user_id,q.username,q.reason,q.approver,s.name,s.value FROM tenant_secret_requests q JOIN tenant_secrets s ON s.id=q.secret_id AND s.tenant_id=q.tenant_id WHERE q.id::text=$1 AND q.tenant_id=$2`,
+	err := m.DB.QueryRow(ctx, `SELECT COALESCE(q.secret_id::text,''),q.user_id,q.username,q.reason,q.approver,COALESCE(s.name,''),COALESCE(s.value,'') FROM tenant_secret_requests q LEFT JOIN tenant_secrets s ON s.id=q.secret_id AND s.tenant_id=q.tenant_id WHERE q.id::text=$1 AND q.tenant_id=$2`,
 		request, int64(a.Tenant)).Scan(&secret, &asker, &username, &reason, &approver, &name, &sealed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 404, "Request not found")
@@ -524,6 +655,10 @@ func (m *Module) AnswerSecretRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !m.stepUpSecret(w, r) {
+		return
+	}
+	if secret == "" {
+		m.answerSecretSettings(w, r, a.Tenant, request, username, reason, action)
 		return
 	}
 	from, to, until := "waiting", "rejected", time.Now()
@@ -577,18 +712,7 @@ func (m *Module) withSecrets(ctx context.Context, t tenant.ID, definition string
 	if len(ids) > 0 {
 		_, _ = m.DB.Exec(tenant.AsPlatform(ctx), `UPDATE tenant_secrets SET used_at=now() WHERE tenant_id=$1 AND id::text=ANY($2)`, int64(t), ids)
 	}
-	// The longest first, so that a value holding another leaves no rest.
-	slices.SortFunc(values, func(a, b string) int { return len(b) - len(a) })
-	return expanded, func(s string) string {
-		for _, v := range values {
-			for _, x := range []string{strings.ReplaceAll(v, "$", "$$"), v} {
-				if x != "" {
-					s = strings.ReplaceAll(s, x, "[REDACTED]")
-				}
-			}
-		}
-		return s
-	}, nil
+	return expanded, func(s string) string { return platform.HideSecrets(s, values...) }, nil
 }
 
 // secretMissing is a Stack naming a secret the tenant does not have.

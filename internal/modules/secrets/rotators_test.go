@@ -136,6 +136,15 @@ func sshHost(t *testing.T, home, sh string) (addr, fingerprint string) {
 	return l.Addr().String(), ssh.FingerprintSHA256(signer.PublicKey())
 }
 
+func signerBlob(t *testing.T, value string) string {
+	t.Helper()
+	s, err := signerOf(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return publicBlob(s)
+}
+
 func TestSSHKeyRotation(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil {
@@ -156,8 +165,10 @@ func TestSSHKeyRotation(t *testing.T) {
 	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
 	file := filepath.Join(home, ".ssh", "authorized_keys")
 	const other = "ssh-ed25519 AAAAsomebodyelse other@example.com"
+	// The old key is limited, and an option names a key type itself.
+	const options = `from="127.0.0.1,::1",no-port-forwarding,environment="KIND=ssh-ed25519 it's" `
 	// The last line has no newline, which a careless append would join.
-	if err := os.WriteFile(file, []byte(other+"\nssh-ed25519 "+publicBlob(first)+" deploy"), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(other+"\n# ssh-ed25519 "+publicBlob(first)+" noted\n"+options+"ssh-ed25519  "+publicBlob(first)+" deploy"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	next, err := how.Generate(nil, old)
@@ -181,6 +192,10 @@ func TestSSHKeyRotation(t *testing.T) {
 	}
 	do("apply", how.Apply)
 	do("verify", how.Verify)
+	added := signerBlob(t, next)
+	if b, _ := os.ReadFile(file); strings.Count(string(b), added) != 1 || !strings.Contains(string(b), "\n"+options+"ssh-ed25519 "+added+" wemanageit\n") {
+		t.Fatalf("the new key does not have the old one's options: %s", b)
+	}
 	if !works(old) {
 		t.Fatal("the old key stopped working during the overlap")
 	}
@@ -196,15 +211,24 @@ func TestSSHKeyRotation(t *testing.T) {
 	if b, _ := os.ReadFile(file); !strings.Contains(string(b), other+"\n") {
 		t.Fatalf("another person's key was changed: %s", b)
 	}
+	// Without a line for the old key, nothing is known about its limits.
+	lost, _ := how.Generate(nil, next)
+	x.Old, x.New = next, lost
+	if err := os.WriteFile(file, []byte("# "+added+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := how.Apply(ctx, x); err == nil {
+		t.Fatal("a key was added without the old key's options")
+	}
 	x.Config["fingerprint"] = "SHA256:" + strings.Repeat("A", 43)
 	if err := how.Verify(ctx, x); err == nil || !strings.Contains(err.Error(), "host key") {
 		t.Fatalf("another host key was taken: %v", err)
 	}
 }
 
-// TestPostgresRotation changes the password of a role it creates. On a
-// server that asks for passwords it also signs in with each; one that
-// trusts everybody still shows what was stored.
+// TestPostgresRotation changes the password of a role it creates. The test
+// server has no TLS, so signIn compares with what it stored; how a password
+// is checked over the network is TestPostgresSignIn.
 func TestPostgresRotation(t *testing.T) {
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
@@ -222,7 +246,7 @@ func TestPostgresRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer admin.Exec(ctx, "DROP ROLE "+quoted)
-	how := postgresPassword{}
+	var how postgresPassword
 	x := Target{Config: map[string]string{"connection": "main", "role": role}, Old: "postgres://app:first-password-1@db.example.com/shop",
 		Connect: func(_ context.Context, credential, dialect string) (string, error) {
 			if credential != "main" || dialect != "postgresql" {
@@ -246,16 +270,15 @@ func TestPostgresRotation(t *testing.T) {
 		want, err := scramWith(passwordOf(value), salt, rounds)
 		return err == nil && want == stored()
 	}
-	asks := func() bool {
-		c, _ := pgx.ParseConfig(raw)
-		c.User, c.Password = role, "certainly-wrong"
-		conn, err := pgx.ConnectConfig(ctx, c)
-		if err == nil {
-			conn.Close(ctx)
+	if err = how.Current(ctx, x); !errors.Is(err, errNoVerifiedTLS) {
+		t.Fatalf("a password was sent to a server without TLS: %v", err)
+	}
+	how.signIn = func(_ context.Context, _ Target, password string) error {
+		if !holds(password) {
+			return errors.New("refused")
 		}
-		return err != nil
-	}()
-	t.Logf("the server asks for passwords: %v", asks)
+		return nil
+	}
 	if err = how.Current(ctx, x); err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +288,7 @@ func TestPostgresRotation(t *testing.T) {
 	if err = how.Verify(ctx, x); err != nil || !holds(x.New) {
 		t.Fatalf("the new password is not in place: %v", err)
 	}
-	if asks && how.works(ctx, x, x.Old) == nil {
+	if how.works(ctx, x, x.Old) == nil {
 		t.Fatal("the old password still works")
 	}
 	if err = how.Revert(ctx, x); err != nil || !holds(x.Old) {

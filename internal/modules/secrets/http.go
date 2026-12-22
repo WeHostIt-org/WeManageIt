@@ -278,7 +278,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) scanNow(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !ownAdmin(w, r) {
 		return
 	}
 	if err := m.Scan(r.Context()); err != nil {
@@ -348,7 +348,7 @@ func (in *UpdateInput) check() error {
 }
 
 func (m *Module) update(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !ownAdmin(w, r) {
 		return
 	}
 	var in UpdateInput
@@ -496,7 +496,12 @@ type Impact struct {
 func (m *Module) Impact(ctx context.Context, id string) (Impact, error) {
 	scanCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out := Impact{Fresh: m.Scan(scanCtx) == nil}
+	return m.lastImpact(ctx, id, m.Scan(scanCtx) == nil)
+}
+
+// lastImpact is what the last scan saw.
+func (m *Module) lastImpact(ctx context.Context, id string, fresh bool) (Impact, error) {
+	out := Impact{Fresh: fresh}
 	var err error
 	if out.Usages, err = m.usagesOf(ctx, m.DB, id); err != nil {
 		return out, err
@@ -519,7 +524,14 @@ func (m *Module) impact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := m.Impact(r.Context(), x.ID)
+	// A scan opens every secret there is and writes the inventory. That is
+	// an administrator's own to start, not an AI client's or a raised
+	// role's: they get what the last one saw.
+	see := m.Impact
+	if notOwn(r.Context()) != "" {
+		see = func(ctx context.Context, id string) (Impact, error) { return m.lastImpact(ctx, id, false) }
+	}
+	out, err := see(r.Context(), x.ID)
 	if err != nil {
 		platform.Error(w, 500, "Could not work out what uses this secret")
 		return

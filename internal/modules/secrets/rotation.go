@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,6 +50,7 @@ const (
 	RotationLimit = 4 * time.Hour
 	sealPurpose   = "secrets.rotation"
 	rollbackLimit = 30 * time.Minute
+	approvalWait  = 7 * 24 * time.Hour
 )
 
 // Policy is how one secret is rotated.
@@ -115,7 +115,10 @@ type Run struct {
 	StartedAt   *time.Time `json:"startedAt"`
 	GraceUntil  *time.Time `json:"graceUntil"`
 	FinishedAt  *time.Time `json:"finishedAt"`
-	Steps       []Step     `json:"steps,omitempty"`
+	// KeepsValues: Core still holds the two sealed values, so a stuck one
+	// can be finished or undone.
+	KeepsValues bool   `json:"keepsValues"`
+	Steps       []Step `json:"steps,omitempty"`
 
 	config                  map[string]string
 	grace, batch, pause     int
@@ -126,10 +129,11 @@ type Run struct {
 const runColumns = `r.id::text,r.secret_id::text,s.name,s.ref,r.trigger,r.state,r.reason,r.requested_by,r.approver,r.job_id,r.rotator,r.config,r.grace_minutes,r.batch,r.pause_seconds,
  r.changed,r.new_value,r.old_value,r.message,r.created_at,r.started_at,r.grace_until,r.finished_at`
 
-func scanRun(row pgx.Row) (Run, error) {
+func scanRun(row pgx.Row, more ...any) (Run, error) {
 	var r Run
-	err := row.Scan(&r.ID, &r.SecretID, &r.SecretName, &r.ref, &r.Trigger, &r.State, &r.Reason, &r.RequestedBy, &r.Approver, &r.JobID, &r.Rotator, &r.config, &r.grace, &r.batch, &r.pause,
-		&r.changed, &r.newValue, &r.oldValue, &r.Message, &r.CreatedAt, &r.StartedAt, &r.GraceUntil, &r.FinishedAt)
+	err := row.Scan(append([]any{&r.ID, &r.SecretID, &r.SecretName, &r.ref, &r.Trigger, &r.State, &r.Reason, &r.RequestedBy, &r.Approver, &r.JobID, &r.Rotator, &r.config, &r.grace, &r.batch, &r.pause,
+		&r.changed, &r.newValue, &r.oldValue, &r.Message, &r.CreatedAt, &r.StartedAt, &r.GraceUntil, &r.FinishedAt}, more...)...)
+	r.KeepsValues = r.newValue != "" || r.oldValue != ""
 	return r, err
 }
 
@@ -242,7 +246,7 @@ func (m *Module) start(ctx context.Context, x Secret, p Policy, in startInput) (
 	}
 	if in.waits {
 		q := approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: ApprovalKind, RunID: id, Key: "rotation", SourceID: x.ID, SourceName: x.Name, Title: "Rotate the secret " + x.Name,
-			Description: m.describe(ctx, x, r, in), RequireAuth: true, Roles: []string{"admin"}, Timeout: 7 * 24 * time.Hour, StepUp: true}
+			Description: m.describe(ctx, x, p, r, in), RequireAuth: true, Roles: []string{"admin"}, Timeout: approvalWait, StepUp: true}
 		if in.self {
 			q.DisallowSelf, q.StartedBy = true, in.user
 		}
@@ -254,9 +258,16 @@ func (m *Module) start(ctx context.Context, x Secret, p Policy, in startInput) (
 	return m.run(ctx, id)
 }
 
-func (m *Module) describe(ctx context.Context, x Secret, r Rotator, in startInput) string {
+func (m *Module) describe(ctx context.Context, x Secret, p Policy, r Rotator, in startInput) string {
 	out := map[string]string{"scheduled": "Its rotation is due.", "offboarding": "Its owner's account is no longer active.", "incident": "Rotation after an incident.", "manual": "Asked for by " + in.user.Username + "."}[in.trigger]
-	out += " " + r.Info().Label + "."
+	// Where the value goes decides who can read it, so the approver sees it.
+	out += " " + r.Info().Label
+	for i, f := range r.Info().Fields {
+		if v := p.Config[f.Key]; v != "" {
+			out += map[bool]string{true: ": ", false: ", "}[i == 0] + f.Label + " " + v
+		}
+	}
+	out += "."
 	if usages, err := m.usagesOf(ctx, m.DB, x.ID); err == nil {
 		n := 0
 		for _, u := range usages {
@@ -290,6 +301,7 @@ type Change struct {
 // enqueue queues a run's execution. Freeze windows can refuse a rotation,
 // but not settling one that already changed something.
 func (m *Module) enqueue(ctx context.Context, tx pgx.Tx, r Run, action string, u platform.User) error {
+	var record func(job string) error
 	if m.Frozen != nil && action == "rotate" {
 		usages, err := m.usagesOf(ctx, tx, r.SecretID)
 		if err != nil {
@@ -301,13 +313,18 @@ func (m *Module) enqueue(ctx context.Context, tx pgx.Tx, r Run, action string, u
 				servers = append(servers, x.ServerID)
 			}
 		}
-		if err = m.Frozen(ctx, Change{Resource: "secret/" + r.SecretID, Label: "Rotate " + r.SecretName, Servers: servers, Actor: u, Automatic: r.Trigger == "scheduled" || r.Trigger == "offboarding"}); err != nil {
+		if record, err = m.Frozen(ctx, tx, Change{Resource: "secret/" + r.SecretID, Label: "Rotate " + r.SecretName, Servers: servers, Actor: u, Automatic: r.Trigger == "scheduled" || r.Trigger == "offboarding"}); err != nil {
 			return err
 		}
 	}
 	j, err := m.Jobs.EnqueueTx(platform.WithChangeChecked(ctx), tx, u, JobKind, "secret/"+r.SecretID, r.SecretName, rotationJob{r.ID, action})
 	if err != nil {
 		return err
+	}
+	if record != nil {
+		if err = record(j.ID); err != nil {
+			return err
+		}
 	}
 	_, err = tx.Exec(ctx, `UPDATE secret_rotation_runs SET job_id=$2,state='running' WHERE id::text=$1`, r.ID, j.ID)
 	return err
@@ -353,9 +370,13 @@ func (m *Module) activeAdmin(ctx context.Context, id string) (platform.User, err
 
 func (m *Module) alert(ctx context.Context, r Run, level, what, message string) {
 	if m.Raise != nil {
-		_ = m.Raise(ctx, alerts.Event{Key: alerts.SecretRotation + ":" + r.SecretID, Type: alerts.SecretRotation, Level: level, ResourceKind: "secret", ResourceID: r.SecretID, ResourceName: r.SecretName,
-			Title: "Rotation of " + r.SecretName + " " + what, Message: message})
+		_ = m.Raise(ctx, rotationAlert(r, level, what, message))
 	}
+}
+
+func rotationAlert(r Run, level, what, message string) alerts.Event {
+	return alerts.Event{Key: alerts.SecretRotation + ":" + r.SecretID, Type: alerts.SecretRotation, Level: level, ResourceKind: "secret", ResourceID: r.SecretID, ResourceName: r.SecretName,
+		Title: "Rotation of " + r.SecretName + " " + what, Message: message}
 }
 
 // ---- the execution -------------------------------------------------------
@@ -406,12 +427,7 @@ func (x *rotation) step(ctx context.Context, name, target string, f func() error
 
 // safe is an error's text without either value, however it got there.
 func (x *rotation) safe(err error) string {
-	text := err.Error()
-	for _, v := range []string{x.target.New, x.target.Old, passwordOf(x.target.New), passwordOf(x.target.Old)} {
-		if v != "" {
-			text = strings.ReplaceAll(text, v, "[REDACTED]")
-		}
-	}
+	text := platform.HideSecrets(err.Error(), x.target.New, x.target.Old, passwordOf(x.target.New), passwordOf(x.target.Old))
 	if len(text) > 500 {
 		text = text[:500]
 	}
@@ -453,7 +469,7 @@ func (x *rotation) audit(ctx context.Context, outcome, state, message string) {
 // stuck keeps both values, so that a person can finish or undo it.
 func (x *rotation) stuck(ctx context.Context, message string) error {
 	ctx = context.WithoutCancel(ctx)
-	_, _ = x.DB.Exec(ctx, `UPDATE secret_rotation_runs SET state='stuck',message=$2 WHERE id::text=$1`, x.r.ID, message)
+	_, _ = x.DB.Exec(ctx, `UPDATE secret_rotation_runs SET state='stuck',message=$2,stuck_at=$3,reminded_at=$3 WHERE id::text=$1`, x.r.ID, message, x.now())
 	x.audit(ctx, "failure", "stuck", message)
 	x.alert(ctx, x.r, "critical", "is stuck", message+" Open the secret and follow the runbook in Secrets.")
 	return errors.New(message)
@@ -488,7 +504,7 @@ func (m *Module) HandleJob(ctx context.Context, raw json.RawMessage, out io.Writ
 	}}
 	open := func(sealed string) (v string) {
 		if sealed != "" && err == nil {
-			v, _, err = m.Vault.OpenFor(sealPurpose, r.ID, sealed)
+			v, err = m.Vault.OpenBound(sealPurpose, r.ID, sealed)
 		}
 		return v
 	}
@@ -513,7 +529,11 @@ func (m *Module) HandleJob(ctx context.Context, raw json.RawMessage, out io.Writ
 }
 
 func (x *rotation) hide(ctx context.Context, job string) {
-	x.Jobs.Mask(ctx, job, x.target.New, x.target.Old, passwordOf(x.target.New), passwordOf(x.target.Old))
+	forms := []string{}
+	for _, v := range []string{x.target.New, x.target.Old, passwordOf(x.target.New), passwordOf(x.target.Old)} {
+		forms = append(forms, platform.SecretForms(v)...)
+	}
+	x.Jobs.Mask(ctx, job, forms...)
 }
 
 // rotate is the safe sequence: check, create, apply, verify, update,
@@ -729,7 +749,7 @@ func (x *rotation) rollback(ctx context.Context, why string) error {
 // The leading Core calls it every minute.
 func (m *Module) Tick(ctx context.Context) error {
 	ctx = tenant.AsPlatform(ctx)
-	return errors.Join(m.interrupted(ctx), m.endGrace(ctx), m.offboarded(ctx), m.due(ctx))
+	return errors.Join(m.interrupted(ctx), m.endGrace(ctx), m.stale(ctx), m.offboarded(ctx), m.due(ctx))
 }
 
 // interrupted settles runs whose execution ended without settling them,
@@ -770,8 +790,8 @@ func (m *Module) endGrace(ctx context.Context) error {
 		x := &rotation{Module: m, r: r, out: io.Discard}
 		how, ok := m.rotator(r.Rotator)
 		var e1, e2 error
-		x.target.New, _, e1 = m.Vault.OpenFor(sealPurpose, r.ID, r.newValue)
-		x.target.Old, _, e2 = m.Vault.OpenFor(sealPurpose, r.ID, r.oldValue)
+		x.target.New, e1 = m.Vault.OpenBound(sealPurpose, r.ID, r.newValue)
+		x.target.Old, e2 = m.Vault.OpenBound(sealPurpose, r.ID, r.oldValue)
 		if !ok || e1 != nil || e2 != nil {
 			_ = x.stuck(ctx, "The new value works, but the old one could not be revoked.")
 			continue
@@ -784,6 +804,64 @@ func (m *Module) endGrace(ctx context.Context) error {
 		limited, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		_ = x.revoke(limited)
 		cancel()
+	}
+	return err
+}
+
+// stale reminds of stuck rotations once a day, and destroys the two values
+// one keeps when nobody settled it within the days the settings allow: a
+// superseded value must not stay readable for ever. The rotation stays
+// stuck until a person closes it.
+func (m *Module) stale(ctx context.Context) error {
+	s, err := m.settings(ctx, m.DB)
+	if err != nil {
+		return err
+	}
+	now, limit := m.now(), time.Duration(s.StuckDays)*24*time.Hour
+	// An approval nobody answered expires without telling anyone. The run,
+	// with the value somebody may have supplied, ends with it.
+	if _, err = m.DB.Exec(ctx, `UPDATE secret_rotation_runs SET state='cancelled',new_value='',finished_at=now(),message='Nobody answered in time' WHERE state='awaiting_approval' AND created_at<=$1`, now.Add(-approvalWait)); err != nil {
+		return err
+	}
+	rows, err := m.DB.Query(ctx, `SELECT `+runColumns+`,r.stuck_at,COALESCE(r.reminded_at,r.stuck_at) FROM secret_rotation_runs r JOIN secret_inventory s ON s.id=r.secret_id
+ WHERE r.state='stuck' AND r.stuck_at IS NOT NULL AND (COALESCE(r.reminded_at,r.stuck_at)<=$1 OR (r.stuck_at<=$2 AND (r.new_value<>'' OR r.old_value<>'')))`, now.Add(-24*time.Hour), now.Add(-limit))
+	if err != nil {
+		return err
+	}
+	type stuckRun struct {
+		Run
+		since, reminded time.Time
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (stuckRun, error) {
+		var x stuckRun
+		var err error
+		x.Run, err = scanRun(row, &x.since, &x.reminded)
+		return x, err
+	})
+	for _, r := range list {
+		destroy := r.KeepsValues && !r.since.After(now.Add(-limit))
+		// The conditions let one Core act on it, and nothing meet a person
+		// who settles it now.
+		tag, err := m.DB.Exec(ctx, `UPDATE secret_rotation_runs SET reminded_at=$2,new_value=CASE WHEN $4 THEN '' ELSE new_value END,old_value=CASE WHEN $4 THEN '' ELSE old_value END
+ WHERE id::text=$1 AND state='stuck' AND COALESCE(reminded_at,stuck_at)=$3`, r.ID, now, r.reminded, destroy)
+		if err != nil || tag.RowsAffected() != 1 {
+			continue
+		}
+		days := int(now.Sub(r.since).Hours() / 24)
+		message := fmt.Sprintf("It has been stuck for %d days. ", days)
+		switch {
+		case destroy:
+			x := &rotation{Module: m, r: r.Run}
+			x.audit(ctx, "success", "values_destroyed", fmt.Sprintf("Not settled within %d days", s.StuckDays))
+			message += "Core destroyed the old and the new value it kept for it. Check that the value in Shared Configuration works, then close the rotation."
+		case r.KeepsValues:
+			message += fmt.Sprintf("Core destroys the old and the new value it keeps for it after %d days. Open the secret and follow the runbook in Secrets.", s.StuckDays)
+		default:
+			message += "Check that the value in Shared Configuration works, then close the rotation."
+		}
+		if m.Remind != nil {
+			_ = m.Remind(ctx, rotationAlert(r.Run, "critical", "is still stuck", message))
+		}
 	}
 	return err
 }
@@ -831,15 +909,24 @@ func (m *Module) automatic(ctx context.Context, secret, trigger string) {
 	if err != nil || p == nil {
 		return
 	}
+	s, err := m.settings(ctx, m.DB)
+	if err != nil {
+		return
+	}
 	next := m.now().Add(time.Duration(p.EveryDays) * 24 * time.Hour)
-	in := startInput{trigger: trigger, waits: p.Approval, record: func(tx pgx.Tx) error {
+	// With the second approver on, whoever saved the policy cannot be the
+	// one who lets it run: a rotation can hand the value to a place the
+	// policy names.
+	in := startInput{trigger: trigger, waits: p.Approval || s.SecondApprover, self: s.SecondApprover, record: func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE secret_rotation_policies SET next_at=$2,owner_user=CASE WHEN $3='offboarding' THEN '' ELSE owner_user END WHERE secret_id::text=$1`, secret, next, trigger)
 		return err
 	}}
-	if !p.Approval {
-		var author string
-		if err = m.DB.QueryRow(ctx, `SELECT updated_by FROM secret_rotation_policies WHERE secret_id::text=$1`, secret).Scan(&author); err == nil {
-			in.user, err = m.activeAdmin(ctx, author)
+	if !in.waits || in.self {
+		var author platform.User
+		if err = m.DB.QueryRow(ctx, `SELECT updated_by,updated_by_name FROM secret_rotation_policies WHERE secret_id::text=$1`, secret).Scan(&author.ID, &author.Username); err == nil {
+			if in.user = author; !in.waits {
+				in.user, err = m.activeAdmin(ctx, author.ID)
+			}
 		}
 	}
 	if err == nil {

@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/secrets"
 	"wemanageit/internal/platform"
 )
@@ -382,21 +384,85 @@ func TestSecretsReveal(t *testing.T) {
 	f.call(f.admin, "POST", open, nil, 409)
 	f.app.Secrets.Now = nil
 
-	// Turning the second approver off needs a recent sign-in.
-	s.SecondApprover = false
+	// Turning the second approver off needs a reason, a recent sign-in and
+	// the other administrator; what else was changed is saved at once.
+	const settings = "/api/secrets/settings"
+	off := secrets.SettingsInput{Settings: s, Reason: "The team is one person now"}
+	off.SecondApprover, off.UnusedDays = false, 45
+	f.call(f.admin, "PUT", settings, secrets.SettingsInput{Settings: off.Settings}, 400)
 	old("infra-admin")
-	f.call(f.admin, "PUT", "/api/secrets/settings", s, 403)
+	f.call(f.admin, "PUT", settings, off, 403)
 	fresh("infra-admin")
-	f.call(f.admin, "PUT", "/api/secrets/settings", s, 200)
-	f.call(f.admin, "PUT", "/api/secrets/settings", s, 409)
-	s.Version, s.HideSeconds = s.Version+1, 1
-	f.call(f.admin, "PUT", "/api/secrets/settings", s, 400)
+	view := func(c *http.Client, method string, body any, want int) (out secrets.SettingsView) {
+		t.Helper()
+		f.decode(f.call(c, method, settings, body, want), &out)
+		return out
+	}
+	got2 := view(f.admin, "PUT", off, 202)
+	if !got2.SecondApprover || got2.UnusedDays != 45 || got2.Pending == nil || got2.Pending.Username != "infra-admin" || !got2.Pending.SecondApprover {
+		t.Fatalf("turned off alone: %+v", got2)
+	}
+	ask()
+	f.call(f.admin, "PUT", settings, off, 409)
+	off.Version = got2.Version
+	f.call(f.admin, "PUT", settings, off, 409)
+	answer := func(c *http.Client, decision string, want int) {
+		t.Helper()
+		var id string
+		if err := db.QueryRow(f.ctx, `SELECT id::text FROM approvals WHERE kind='secret' AND key='settings' AND state='waiting'`).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		f.call(c, "POST", "/api/approvals/"+id+"/"+decision, map[string]any{}, want)
+	}
+	notices := func(user string) (n int) {
+		t.Helper()
+		if err := db.QueryRow(f.ctx, `SELECT count(*) FROM user_notifications n JOIN users u ON u.id=n.user_id WHERE n.context='Secrets' AND u.username=$1`, user).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	answer(f.admin, "approve", 403)
+	answer(f.other, "reject", 200)
+	if got2 = view(f.admin, "GET", nil, 200); !got2.SecondApprover || got2.Pending != nil || notices("infra-admin") != 0 {
+		t.Fatalf("a rejected request: %+v", got2)
+	}
+	view(f.admin, "PUT", off, 202)
+	answer(f.other, "approve", 200)
+	if got2 = view(f.admin, "GET", nil, 200); got2.SecondApprover || got2.Pending != nil || notices("infra-admin") != 1 || notices("second-admin") != 1 {
+		t.Fatalf("an approved request: %+v", got2)
+	}
+	// With no other active administrator it is done at once, with a record
+	// and a notice, also for the one who is away.
+	on := got2.Settings
+	on.SecondApprover, on.ApproveRotations = true, true
+	got2 = view(f.admin, "PUT", on, 200)
+	if _, err := db.Exec(f.ctx, `UPDATE users SET status='disabled' WHERE username='second-admin'`); err != nil {
+		t.Fatal(err)
+	}
+	off.Settings = got2.Settings
+	off.SecondApprover, off.ApproveRotations, off.Reason = false, false, ""
+	f.call(f.admin, "PUT", settings, off, 400)
+	off.Reason = "Nobody else is left to ask"
+	if got2 = view(f.admin, "PUT", off, 200); got2.SecondApprover || got2.ApproveRotations || notices("infra-admin") != 2 || notices("second-admin") != 2 {
+		t.Fatalf("the only administrator: %+v", got2)
+	}
+	if audits("secret.settings.unapproved") != 1 || audits("secret.settings.request") != 2 {
+		t.Fatal("turning the second approver off is not audited")
+	}
+	if _, err := db.Exec(f.ctx, `UPDATE users SET status='active' WHERE username='second-admin'`); err != nil {
+		t.Fatal(err)
+	}
+	s = got2.Settings
+	s.HideSeconds = 1
+	f.call(f.admin, "PUT", settings, s, 400)
+	s.HideSeconds, s.StuckDays = 30, 0
+	f.call(f.admin, "PUT", settings, s, 400)
 
 	var detail secrets.Detail
 	body := f.call(f.admin, "GET", "/api/secrets/"+x.ID, nil, 200)
 	f.clean("detail", body)
 	f.decode(body, &detail)
-	if len(detail.Requests) != 4 || detail.Requests[3].State != "done" || detail.Requests[1].State != "rejected" {
+	if len(detail.Requests) != 5 || detail.Requests[4].State != "done" || detail.Requests[2].State != "rejected" {
 		t.Fatalf("requests: %+v", detail.Requests)
 	}
 	limited := false
@@ -415,4 +481,65 @@ func TestSecretsReveal(t *testing.T) {
 		t.Fatal("reveals are not limited")
 	}
 	f.sweep()
+}
+
+// TestSecretsOwnRight: a request whose role was raised, and one of an AI
+// client, reads metadata and starts, changes and approves nothing.
+func TestSecretsOwnRight(t *testing.T) {
+	f := newSecretsFixture(t, "secretsright")
+	x := f.secret("API_TOKEN", "Hs8kPw3nZr6tYb9cQf4m")
+	mux := http.NewServeMux()
+	f.app.Secrets.Register(mux)
+	var u platform.User
+	if err := f.app.Auth.DB.QueryRow(f.ctx, `SELECT id::text,username,role FROM users WHERE username='infra-admin'`).Scan(&u.ID, &u.Username, &u.Role); err != nil {
+		t.Fatal(err)
+	}
+	own := platform.WithUser(f.ctx, u)
+	others := map[string]context.Context{
+		"a raised role": platform.WithDelegation(own, platform.Delegation{Grant: "server:x:execute", Role: "operator"}),
+		"no grant":      platform.WithDelegation(own, platform.Delegation{Role: "viewer"}),
+		"an AI client":  platform.WithAIPrincipal(own, platform.AIPrincipal{}),
+	}
+	send := func(ctx context.Context, method, path, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader(body))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	scanned := func() (at time.Time) {
+		t.Helper()
+		if err := f.app.Auth.DB.QueryRow(f.ctx, `SELECT seen_at FROM secret_inventory WHERE id::text=$1`, x.ID).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	path := "/api/secrets/" + x.ID
+	for name, ctx := range others {
+		before := scanned()
+		for _, q := range []struct{ method, path, body string }{
+			{"PUT", path, `{"owner":"Someone","version":1}`}, {"POST", "/api/secrets/scan", ""}, {"POST", path + "/reveal", `{"reason":"Looking around"}`},
+			{"PUT", "/api/secrets/settings", `{"version":0}`}, {"POST", path + "/rotate", `{"reason":"Looking around"}`}, {"POST", path + "/delete", `{}`},
+		} {
+			if w := send(ctx, q.method, q.path, q.body); w.Code != 403 {
+				t.Errorf("%s: %s %s answers %d", name, q.method, q.path, w.Code)
+			}
+		}
+		var impact secrets.Impact
+		if w := send(ctx, "GET", path+"/impact", ""); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &impact) != nil || impact.Fresh {
+			t.Errorf("%s: the impact answers %d, fresh %v", name, w.Code, impact.Fresh)
+		}
+		if !scanned().Equal(before) {
+			t.Errorf("%s started a scan", name)
+		}
+		if ok, _ := f.app.Secrets.ApprovalPermit(ctx, approvals.Approval{Kind: secrets.ApprovalKind}, u); ok {
+			t.Errorf("%s may approve", name)
+		}
+	}
+	before := scanned()
+	if w := send(own, "GET", path+"/impact", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"fresh":true`) || scanned().Equal(before) {
+		t.Errorf("an administrator's own impact: %d", w.Code)
+	}
+	if ok, why := f.app.Secrets.ApprovalPermit(own, approvals.Approval{Kind: secrets.ApprovalKind}, u); !ok {
+		t.Errorf("an administrator may not approve: %s", why)
+	}
 }

@@ -1708,16 +1708,17 @@ export type SecretReferenceTest = { reference: string; workspaceId?: string; };
 export type SecretReferenceTestResult = { backend: string; message: string; milliseconds: number; ok: boolean; reference: string; updatedAt: string; version: number; };
 export type SecretRevealed = { hideSeconds: number; requestId: string; state: string; value: string; };
 export type SecretRotateInput = { reason: string; value?: string; };
-export type SecretRotation = { canRotate: boolean; overlap: boolean; plan: ({ name: string; target: string; })[] | null; policy: { approval: boolean; batch: number; config: Record<string, string> | null; enabled: boolean; everyDays: number; graceMinutes: number; nextAt: string | null; onOffboarding: boolean; pauseSeconds: number; rotator: string; updatedBy: string; version: number; } | null; runs: ({ approver: string; createdAt: string; finishedAt: string | null; graceUntil: string | null; id: string; jobId: string; message: string; reason: string; requestedBy: string; rotator: string; secretId: string; secretName: string; startedAt: string | null; state: string; steps: ({ finishedAt: string | null; message: string; name: string; startedAt: string; state: string; target: string; })[] | null; trigger: string; })[] | null; };
+export type SecretRotation = { canRotate: boolean; overlap: boolean; plan: ({ name: string; target: string; })[] | null; policy: { approval: boolean; batch: number; config: Record<string, string> | null; enabled: boolean; everyDays: number; graceMinutes: number; nextAt: string | null; onOffboarding: boolean; pauseSeconds: number; rotator: string; updatedBy: string; version: number; } | null; runs: ({ approver: string; createdAt: string; finishedAt: string | null; graceUntil: string | null; id: string; jobId: string; keepsValues: boolean; message: string; reason: string; requestedBy: string; rotator: string; secretId: string; secretName: string; startedAt: string | null; state: string; steps: ({ finishedAt: string | null; message: string; name: string; startedAt: string; state: string; target: string; })[] | null; trigger: string; })[] | null; };
 export type SecretRotationPolicy = { approval?: boolean; batch?: number; config?: Record<string, string> | null; enabled?: boolean; everyDays?: number; graceMinutes?: number; nextAt?: string | null; onOffboarding?: boolean; pauseSeconds?: number; rotator: string; updatedBy?: string; version: number; };
 export type SecretRotationResolve = { action: string; reason: string; };
-export type SecretRotationRun = { approver: string; createdAt: string; finishedAt: string | null; graceUntil: string | null; id: string; jobId: string; message: string; reason: string; requestedBy: string; rotator: string; secretId: string; secretName: string; startedAt: string | null; state: string; steps: ({ finishedAt: string | null; message: string; name: string; startedAt: string; state: string; target: string; })[] | null; trigger: string; };
+export type SecretRotationRun = { approver: string; createdAt: string; finishedAt: string | null; graceUntil: string | null; id: string; jobId: string; keepsValues: boolean; message: string; reason: string; requestedBy: string; rotator: string; secretId: string; secretName: string; startedAt: string | null; state: string; steps: ({ finishedAt: string | null; message: string; name: string; startedAt: string; state: string; target: string; })[] | null; trigger: string; };
 export type SecretRotator = { description: string; fields: ({ hint: string; key: string; label: string; required: boolean; })[] | null; id: string; label: string; overlap: boolean; supplied: boolean; };
 export type SecretSettings = { alertsPerDay?: number; enabled?: boolean; maskAtIngest?: boolean; version: number; };
 export type SecretStage = { bindPassword?: string; ca?: string; clientSecret?: string; };
 export type SecretStatusInput = { note?: string; status: string; };
 export type SecretUpdateInput = { expiresOn?: string | null; owner?: string; purpose?: string; sensitivity?: string; version: number; };
-export type SecretsSettings = { alerts?: boolean; approveRotations?: boolean; expiringDays?: number; hideSeconds?: number; maxConsumers?: number; revealMinutes?: number; scanMinutes?: number; secondApprover?: boolean; staleDays?: number; unusedDays?: number; version: number; };
+export type SecretsSettings = { alerts: boolean; approveRotations: boolean; expiringDays: number; hideSeconds: number; maxConsumers: number; pending: { approveRotations: boolean; createdAt: string; reason: string; secondApprover: boolean; username: string; } | null; revealMinutes: number; scanMinutes: number; secondApprover: boolean; staleDays: number; stuckDays: number; unusedDays: number; version: number; };
+export type SecretsSettingsInput = { alerts?: boolean; approveRotations?: boolean; expiringDays?: number; hideSeconds?: number; maxConsumers?: number; reason?: string; revealMinutes?: number; scanMinutes?: number; secondApprover?: boolean; staleDays?: number; stuckDays?: number; unusedDays?: number; version: number; };
 export type SectionPolicies = { policies: ({ mode: string; scope: string; scopeId: string; scopeName: string; section: string; })[] | null; };
 export type SectionPolicyInput = { modes?: Record<string, string> | null; scope?: string; scopeId?: string; };
 export type SectionPrefs = { grouped?: Record<string, boolean> | null; hidden?: string[] | null; panes?: Record<string, number> | null; sidebarCollapsed?: boolean; };
@@ -1917,8 +1918,9 @@ export type TenantRemoveInput = { confirm: string; volumes?: boolean; };
 export type TenantRoleInput = { role: string; };
 export type TenantSecretInput = { generate?: boolean; name?: string; purpose?: string; value?: string; version?: number; };
 export type TenantSecretReveal = { hideSeconds: number; state: string; value: string; };
-export type TenantSecretSettings = { secondApprover?: boolean; };
-export type TenantSecrets = { items: ({ changedAt: string; changedBy: string; id: string; name: string; purpose: string; stacks: string[] | null; usedAt: string | null; version: number; })[] | null; requests: ({ approver: string; createdAt: string; id: string; mine: boolean; reason: string; secretId: string; secretName: string; state: string; username: string; })[] | null; secondApprover: boolean; };
+export type TenantSecretSettings = { secondApprover: boolean; waiting: boolean; };
+export type TenantSecretSettingsInput = { reason?: string; secondApprover: boolean; };
+export type TenantSecrets = { items: ({ changedAt: string; changedBy: string; id: string; name: string; purpose: string; stacks: string[] | null; usedAt: string | null; version: number; })[] | null; requests: ({ approver: string; createdAt: string; id: string; kind: string; mine: boolean; reason: string; secretId: string; secretName: string; state: string; username: string; })[] | null; secondApprover: boolean; };
 export type TenantSections = { catalog: ({ billing: boolean; fixed: boolean; key: string; label: string; managers: boolean; })[] | null; roles: Record<string, string[] | null> | null; visible: string[] | null; };
 export type TenantSectionsInput = { roles?: Record<string, string[] | null> | null; };
 export type TenantServer = { id: string; mode: string; name: string; online: boolean; ready: boolean; };
@@ -6518,16 +6520,16 @@ export interface Operations {
   readSecretsUsageMap(query?: Query): Promise<SecretEdge[]>;
   /**
    * Read the secrets settings.
-   * Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver for reveals and for rotations and how long a value stays on the page.
+   * Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver for reveals and for rotations, how long a value stays on the page and how many days a stuck rotation keeps its values. pending is a request to turn a second approver off that waits for another administrator, or null.
    * `GET /api/secrets/settings` · requires administrator.
    */
   readSecretsSettings(query?: Query): Promise<SecretsSettings>;
   /**
    * Save the secrets settings.
-   * Current version required (409). Turning a second approver off needs a recent sign-in. Audited as secret.settings.
+   * Current version required (409). Turning a second approver off needs a recent sign-in, a reason and the approval of another administrator: it then answers 202, saves the rest and leaves it on (pending) until that approval. With no other active administrator it is done at once and every administrator is notified. 409 while such a request waits. Audited as secret.settings, secret.settings.request and secret.settings.unapproved.
    * `PUT /api/secrets/settings` · requires administrator.
    */
-  saveSecretsSettings(body: SecretsSettings): Promise<SecretsSettings>;
+  saveSecretsSettings(body: SecretsSettingsInput): Promise<SecretsSettings>;
   /**
    * Read a secret's details.
    * Metadata, what uses it and the last 20 requests to reveal or delete it; never the value.
@@ -6542,7 +6544,7 @@ export interface Operations {
   changeSecretSDetails(id: string, body: SecretUpdateInput): Promise<SecretEntry>;
   /**
    * Preview a change to a secret.
-   * Scans again and lists what uses the secret: redeploy counts what keeps a copy until it is deployed again, live what reads it on every run. fresh is false when the new scan did not finish.
+   * Scans again and lists what uses the secret: redeploy counts what keeps a copy until it is deployed again, live what reads it on every run. fresh is false when the new scan did not finish. AI clients and delegated administrators start no scan: they get what the last one saw.
    * `GET /api/secrets/{id}/impact` · requires administrator.
    */
   previewChangeToSecret(id: string, query?: Query): Promise<SecretImpact>;
@@ -6578,7 +6580,7 @@ export interface Operations {
   saveSecretSRotationPolicy(id: string, body: SecretRotationPolicy): Promise<SecretRotationPolicy>;
   /**
    * Rotate a secret.
-   * Needs a rotation policy, an administrator in their own right, a recent sign-in in a browser session and a reason. value is only for the supplied rotator. The execution checks what uses the secret, changes it at its source, verifies it, saves it, deploys its consumers a few at a time and verifies again; any failure puts the old value back. Waits for another administrator when the settings say so. 409 while another rotation of it is not finished. Audited as secret.rotate.
+   * Needs a rotation policy, an administrator in their own right, a recent sign-in in a browser session and a reason. value is only for the supplied rotator. The execution checks what uses the secret, changes it at its source, verifies it, saves it, deploys its consumers a few at a time and verifies again; any failure puts the old value back. Waits for another administrator when the settings require one for rotations or for reveals. 409 while another rotation of it is not finished. Audited as secret.rotate.
    * `POST /api/secrets/{id}/rotate` · requires administrator.
    */
   rotateSecret(id: string, body: SecretRotateInput): Promise<Job>;
@@ -6602,7 +6604,7 @@ export interface Operations {
   readRotation(run: string, query?: Query): Promise<SecretRotationRun>;
   /**
    * Settle a rotation.
-   * For one that is stuck or in its grace period: rollback puts the old value back, revoke stops it working now, close (stuck only) forgets both values without changing anything. Needs a recent sign-in and a reason; 409 when there is nothing to settle. Audited as secret.rotate.rollback, .revoke or .close.
+   * For one that is stuck or in its grace period: rollback puts the old value back, revoke stops it working now, close (stuck only) forgets both values without changing anything. Needs a recent sign-in and a reason; 409 when there is nothing to settle, and for rollback and revoke once Core destroyed the values (keepsValues false). Audited as secret.rotate.rollback, .revoke or .close.
    * `POST /api/secret-rotations/{run}/resolve` · requires administrator.
    */
   settleRotation(run: string, body: SecretRotationResolve): Promise<SecretRotationRun>;

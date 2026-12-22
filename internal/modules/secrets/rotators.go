@@ -8,10 +8,14 @@ import (
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"regexp"
@@ -20,6 +24,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgproto3"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -201,12 +206,22 @@ func passwordOf(value string) string {
 // postgresPassword changes the password of a PostgreSQL role. The server is
 // sent a SCRAM verifier, so no password reaches its log. PostgreSQL keeps
 // one password per role: there is no overlap.
-type postgresPassword struct{}
+//
+// Checking a password signs in as the role with it, on the server the admin
+// Credential names. Whoever may edit that Credential could name their own
+// server, so the password itself is never sent: the connection needs
+// verified TLS, and any sign-in but SCRAM is refused (scramOnly).
+type postgresPassword struct {
+	// roots replace the system's certificate authorities, and signIn the
+	// check of a password, in tests only.
+	roots  *x509.CertPool
+	signIn func(ctx context.Context, t Target, password string) error
+}
 
 func (postgresPassword) Info() RotatorInfo {
-	return RotatorInfo{ID: "postgresql", Label: "PostgreSQL Password", Description: "Changes a role's password through another account that may alter it.",
+	return RotatorInfo{ID: "postgresql", Label: "PostgreSQL Password", Description: "Changes a role's password through another account that may alter it. The Credential needs TLS set to verify-full, and the server SCRAM sign-in.",
 		Fields: []RotatorField{
-			{Key: "connection", Label: "Admin Credential", Hint: "A PostgreSQL Credential in the default workspace.", Required: true},
+			{Key: "connection", Label: "Admin Credential", Hint: "A PostgreSQL Credential in the default workspace, with TLS set to verify-full.", Required: true},
 			{Key: "role", Label: "Role", Hint: "The role whose password this is.", Required: true}, lengthField}}
 }
 func (postgresPassword) Validate(c map[string]string) error {
@@ -223,7 +238,7 @@ func (postgresPassword) Generate(c map[string]string, old string) (string, error
 // as opens the database of the admin Credential, as the role when password
 // is given. Driver errors can quote a connection string, so they are not
 // passed on.
-func (postgresPassword) as(ctx context.Context, t Target, password string) (*pgx.Conn, error) {
+func (p postgresPassword) as(ctx context.Context, t Target, password string) (*pgx.Conn, error) {
 	dsn, err := t.Connect(ctx, t.Config["connection"], "postgresql")
 	if err != nil {
 		return nil, errors.New("the admin Credential could not be opened")
@@ -236,18 +251,128 @@ func (postgresPassword) as(ctx context.Context, t Target, password string) (*pgx
 		return nil, errors.New("the admin Credential signs in as this role; use another account to change it")
 	}
 	who := "the admin Credential"
-	if password != "" {
-		c.User, c.Password, who = t.Config["role"], password, "the role"
+	if p.roots != nil && c.TLSConfig != nil {
+		c.TLSConfig.RootCAs = p.roots
 	}
 	c.ConnectTimeout = 15 * time.Second
+	refused := new(error)
+	if password != "" {
+		if !verifiedTLS(c) {
+			return nil, errNoVerifiedTLS
+		}
+		c.User, c.Password, who = t.Config["role"], password, "the role"
+		c.BuildFrontend = func(r io.Reader, w io.Writer) *pgproto3.Frontend {
+			return pgproto3.NewFrontend(&scramOnly{r: r, refused: refused}, w)
+		}
+	}
 	conn, err := pgx.ConnectConfig(ctx, c)
+	if *refused != nil {
+		if err == nil {
+			conn.Close(context.WithoutCancel(ctx))
+		}
+		return nil, *refused
+	}
 	if err != nil {
 		return nil, errors.New("PostgreSQL refused " + who + " or did not answer")
 	}
 	return conn, nil
 }
 
+var (
+	errNoVerifiedTLS = errors.New("the admin Credential does not verify the server: set its TLS to verify-full, so that the password can only reach the right server")
+	errNotSCRAM      = errors.New("the server did not ask for the password with SCRAM: use scram-sha-256 for the role in pg_hba.conf")
+)
+
+// verifiedTLS says whether every address a connection may use is only
+// reached over TLS with a certificate for its own name.
+func verifiedTLS(c *pgx.ConnConfig) bool {
+	verified := func(t *tls.Config) bool { return t != nil && !t.InsecureSkipVerify && t.ServerName != "" }
+	for _, f := range c.Fallbacks {
+		if !verified(f.TLSConfig) {
+			return false
+		}
+	}
+	return verified(c.TLSConfig)
+}
+
+// scramOnly reads what a server sends and stops the connection before the
+// driver can answer a request for the password itself or its MD5 hash. A
+// server that asks for nothing is refused too: it proves nothing about the
+// password. After the sign-in it only passes bytes on.
+type scramOnly struct {
+	r       io.Reader
+	pending []byte
+	// left is what is still to come of the message being passed on.
+	left         int
+	proved, done bool
+	refused      *error
+}
+
+func (s *scramOnly) Read(p []byte) (int, error) {
+	if *s.refused != nil {
+		return 0, *s.refused
+	}
+	if len(s.pending) == 0 && s.left == 0 && !s.done {
+		if err := s.next(); err != nil {
+			return 0, err
+		}
+	}
+	if len(s.pending) > 0 {
+		n := copy(p, s.pending)
+		s.pending = s.pending[n:]
+		return n, nil
+	}
+	if s.left > 0 && !s.done && len(p) > s.left {
+		p = p[:s.left]
+	}
+	n, err := s.r.Read(p)
+	if !s.done {
+		s.left -= n
+	}
+	return n, err
+}
+
+// next reads the start of a message and judges a request to sign in.
+func (s *scramOnly) next() error {
+	const ok, sasl, saslContinue, saslFinal = 0, 10, 11, 12
+	head := make([]byte, 5, 9)
+	if _, err := io.ReadFull(s.r, head); err != nil {
+		return err
+	}
+	size := int(binary.BigEndian.Uint32(head[1:])) - 4
+	if size < 0 || size > 1<<20 {
+		*s.refused = errNotSCRAM
+		return errNotSCRAM
+	}
+	if head[0] == 'R' {
+		head = head[:9]
+		if size < 4 {
+			*s.refused = errNotSCRAM
+			return errNotSCRAM
+		}
+		if _, err := io.ReadFull(s.r, head[5:]); err != nil {
+			return err
+		}
+		size -= 4
+		switch kind := binary.BigEndian.Uint32(head[5:]); {
+		case kind == sasl || kind == saslContinue:
+		case kind == saslFinal:
+			s.proved = true
+		case kind == ok && s.proved:
+			s.done = size == 0
+		default:
+			*s.refused = errNotSCRAM
+			return errNotSCRAM
+		}
+	}
+	s.pending, s.left = head, size
+	return nil
+}
+
 func (p postgresPassword) works(ctx context.Context, t Target, value string) error {
+	if p.signIn != nil {
+		return p.signIn(ctx, t, passwordOf(value))
+	}
 	conn, err := p.as(ctx, t, passwordOf(value))
 	if err != nil {
 		return err
@@ -428,15 +553,21 @@ func (sshKey) run(ctx context.Context, t Target, value, command string) error {
 	var ignored bytes.Buffer
 	session.Stdout, session.Stderr = &ignored, &ignored
 	if err = session.Run(command); err != nil {
-		return errors.New("the SSH host could not change authorized_keys")
+		return errors.New("the SSH host could not change authorized_keys, or it does not hold the current key")
 	}
 	return nil
 }
 
-// The commands name only a public key's base64, which needs no quoting
-// beyond the single quotes.
-func addKeyCommand(blob, kind string) string {
-	return `umask 077; mkdir -p "$HOME/.ssh" && f="$HOME/.ssh/authorized_keys" && touch "$f" && { [ -z "$(tail -c1 "$f")" ] || echo >> "$f"; } && { grep -qF '` + blob + `' "$f" || echo '` + kind + ` ` + blob + ` wemanageit' >> "$f"; }`
+// The commands name only a public key's type and base64, which need no
+// quoting beyond the single quotes.
+//
+// addKeyCommand copies the old key's line with the new key in it, so that
+// its options (from=, restrict, command= and so on) limit the new key too.
+// Without such a line it fails: what limits the old key is then not known.
+func addKeyCommand(old, oldKind, blob, kind string) string {
+	return `umask 077; f="$HOME/.ssh/authorized_keys"; [ -f "$f" ] || exit 1; grep -qF '` + blob + `' "$f" && exit 0; ` +
+		`l="$(sed -n '/^[[:space:]]*#/!s|^\(.*\)` + oldKind + `[[:space:]]\{1,\}` + old + `.*$|\1` + kind + ` ` + blob + ` wemanageit|p' "$f")"; [ -n "$l" ] || exit 1; ` +
+		`[ -z "$(tail -c1 "$f")" ] || echo >> "$f"; printf '%s\n' "$l" >> "$f"`
 }
 
 func removeKeyCommand(blob string) string {
@@ -449,7 +580,11 @@ func (k sshKey) Apply(ctx context.Context, t Target) error {
 	if err != nil {
 		return err
 	}
-	return k.run(ctx, t, t.Old, addKeyCommand(publicBlob(next), next.PublicKey().Type()))
+	old, err := signerOf(t.Old)
+	if err != nil {
+		return err
+	}
+	return k.run(ctx, t, t.Old, addKeyCommand(publicBlob(old), old.PublicKey().Type(), publicBlob(next), next.PublicKey().Type()))
 }
 func (k sshKey) Verify(ctx context.Context, t Target) error { return k.run(ctx, t, t.New, "true") }
 func (k sshKey) Revert(ctx context.Context, t Target) error {

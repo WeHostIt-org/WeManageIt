@@ -184,7 +184,7 @@ func (m *Module) ask(ctx context.Context, r *http.Request, x Secret, id, kind, r
 
 // ApprovalPermit lets only an administrator in their own right answer.
 func (m *Module) ApprovalPermit(ctx context.Context, a approvals.Approval, u platform.User) (bool, string) {
-	if _, ai := platform.AIPrincipalFrom(ctx); ai || u.Role != "admin" {
+	if u.Role != "admin" || notOwn(ctx) != "" {
 		return false, "Another administrator approves this"
 	}
 	return true, ""
@@ -196,8 +196,12 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 	if a.Kind != ApprovalKind {
 		return
 	}
-	if a.Key == "rotation" {
+	switch a.Key {
+	case "rotation":
 		m.rotationAnswered(ctx, a)
+		return
+	case "settings":
+		m.settingsAnswered(ctx, a)
 		return
 	}
 	state := "rejected"

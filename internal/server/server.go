@@ -3045,7 +3045,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	secretsModule.StepUp, secretsModule.Limited = a.Recent, a.Limited
-	secretsModule.Raise, secretsModule.Resolve = alertModule.Raise, alertModule.Resolve
+	secretsModule.Raise, secretsModule.Resolve, secretsModule.Remind = alertModule.Raise, alertModule.Resolve, alertModule.Notify
 	secretsModule.Containers = func(ctx context.Context, environmentID string) ([]secrets.Container, error) {
 		list, err := containerModule.SharedBindings(ctx, environmentID)
 		out := make([]secrets.Container, len(list))
@@ -3071,19 +3071,15 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return dsn, err
 	}
 	if has("changes") {
-		secretsModule.Frozen = func(ctx context.Context, c secrets.Change) error {
+		secretsModule.Frozen = func(ctx context.Context, tx pgx.Tx, c secrets.Change) (func(job string) error, error) {
 			origin := "manual"
 			if c.Automatic {
 				origin = "schedule"
 			}
-			d, err := changeModule.Check(ctx, changes.Request{Kind: secrets.JobKind, Resource: c.Resource, Label: c.Label, Servers: c.Servers, Actor: c.Actor, Origin: origin})
-			if err != nil {
-				return err
-			}
-			if !d.Allowed() {
-				return errors.New(d.Reason)
-			}
-			return nil
+			// Decided and recorded like every other change: a refusal, an
+			// override and an approved change request leave their entry.
+			_, record, err := changeModule.Decide(ctx, tx, changes.Request{Kind: secrets.JobKind, Resource: c.Resource, Label: c.Label, Servers: c.Servers, Actor: c.Actor, Origin: origin})
+			return record, err
 		}
 	}
 	queue.HandleLong(secrets.JobKind, secretsModule.HandleJob, secrets.RotationLimit)
@@ -3614,7 +3610,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	tenancyModule.TenantDisk = agentModule.TenantDisk
 	tenancyModule.TenantCompose = agentModule.TenantCompose
 	tenancyModule.Seal, tenancyModule.Open = vault.Seal, vault.Open
-	tenancyModule.SealFor, tenancyModule.OpenFor = vault.SealFor, vault.OpenFor
+	tenancyModule.SealFor, tenancyModule.OpenFor = vault.SealFor, vault.OpenBound
 	tenancyModule.ChangeAllowed = func(ctx context.Context, kind, server, label string) error {
 		d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: server, Label: label, Servers: []string{server}, Origin: platform.OriginManual})
 		if err != nil {

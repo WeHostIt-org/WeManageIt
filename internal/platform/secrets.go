@@ -171,6 +171,14 @@ func (v *Vault) OpenBytesFor(purpose, id, s string) ([]byte, error) {
 	return p, nil
 }
 
+// OpenBound is OpenFor without the migration: it refuses a value that is
+// not bound to a purpose and row. Tables made after SealFor existed never
+// held such a value, so one found there was put in by somebody else.
+func (v *Vault) OpenBound(purpose, id, s string) (string, error) {
+	b, err := v.OpenBytesFor(purpose, id, s)
+	return string(b), err
+}
+
 // OpenFor opens a value sealed by SealFor for the same purpose and ID. It
 // also opens a value sealed by Seal (no associated data) and reports it as
 // legacy, so the caller re-seals it with SealFor: that is the migration,

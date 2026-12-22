@@ -230,7 +230,7 @@ func (m *Module) rotateNow(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the secrets settings")
 		return
 	}
-	run, err := m.start(ctx, x, *p, startInput{trigger: "manual", reason: reason, value: in.Value, user: platform.CurrentUser(r), waits: s.ApproveRotations, self: true, record: m.requested(ctx, r, x, "manual", reason)})
+	run, err := m.start(ctx, x, *p, startInput{trigger: "manual", reason: reason, value: in.Value, user: platform.CurrentUser(r), waits: s.rotationsWait(), self: true, record: m.requested(ctx, r, x, "manual", reason)})
 	if err != nil {
 		startError(w, err)
 		return
@@ -312,6 +312,10 @@ func (m *Module) resolveRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if run.State != "stuck" && (run.State != "grace" || in.Action == "close") {
 		platform.Error(w, 409, "This rotation needs no decision")
+		return
+	}
+	if in.Action != "close" && !run.KeepsValues {
+		platform.Error(w, 409, "Core no longer has the values of this rotation. Check that the secret works, then close the rotation.")
 		return
 	}
 	if !m.stepUp(w, r) {
@@ -449,7 +453,7 @@ func (m *Module) incident(w http.ResponseWriter, r *http.Request) {
 			item.Rotates = true
 		}
 		if item.Rotates && in.Start {
-			run, err := m.start(ctx, x, *p, startInput{trigger: "incident", reason: reason, user: platform.CurrentUser(r), waits: s.ApproveRotations, self: true, record: m.requested(ctx, r, x, "incident", reason)})
+			run, err := m.start(ctx, x, *p, startInput{trigger: "incident", reason: reason, user: platform.CurrentUser(r), waits: s.rotationsWait(), self: true, record: m.requested(ctx, r, x, "incident", reason)})
 			if err != nil {
 				item.Rotates, item.Note = false, err.Error()
 			} else {

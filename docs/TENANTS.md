@@ -139,7 +139,7 @@ Owners and Admins can:
 - **Create Secret**: give a name and a purpose, then enter a value or have a random one generated. A generated value is not shown. A tenant keeps up to 200 secrets of at most 32 KB each.
 - **Edit Secret**: change the purpose or the value. The name stays, because Stacks refer to it.
 - **Reveal**: see the value, after a recent sign-in and with a written reason. Who asked, when and why are recorded in **Activity**, never the value. The value hides itself after 30 seconds.
-- **Require a Second Admin to Reveal**: every reveal then waits until another Owner or Admin approves it on this tab. The person who asked opens the value once, within 15 minutes of the approval. An unanswered request expires after a day.
+- **Require a Second Admin to Reveal**: every reveal then waits until another Owner or Admin approves it on this tab. The person who asked opens the value once, within 15 minutes of the approval. An unanswered request expires after a day. One Owner or Admin alone cannot turn it off: give a reason, and another one approves the request on this tab. If there is no other active Owner or Admin, it is turned off at once. Every Owner and Admin gets a notification when it is turned off.
 - **Delete Secret**: only when no Stack uses it. Type its name to confirm.
 
 To use a secret in a Stack, write its name as the value of an environment variable:
@@ -151,7 +151,7 @@ services:
       DB_PASSWORD: ${secret:DB_PASSWORD}
 ```
 
-The Compose file keeps the reference. WeManageIt puts the value in only while it deploys the Stack, and removes it from the output and errors it shows. References work in `environment` and nowhere else in the file. A Stack that names a secret you do not have is refused. After you change a value, deploy the Stacks that use it.
+The Compose file keeps the reference. WeManageIt puts the value in only while it deploys the Stack, and removes it from the output and errors it shows, also where a program escaped it for JSON, YAML or a shell. References work in `environment` and nowhere else in the file. A Stack that names a secret you do not have is refused. After you change a value, deploy the Stacks that use it.
 
 Operators can put any of the tenant's secrets in a Stack, and what runs in the Stack can read them. Make someone an Operator only if they may use the secrets. Secrets cannot be changed or revealed with an API key.
 ## Logs

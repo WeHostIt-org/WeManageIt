@@ -77,9 +77,19 @@ from the page after 30 seconds. An administrator can reveal at most ten secrets 
 
 With **Require a Second Administrator** on (under **Settings**), **Reveal** first asks for approval. Another
 administrator answers under [Approvals](APPROVALS.md); the person who asked cannot. Once it is approved, the person who
-asked opens the value from the secret's page, once, within 15 minutes. Turning the setting off needs a recent sign-in.
+asked opens the value from the secret's page, once, within 15 minutes.
 
-With only one administrator in WeManageIt nobody can approve, so nobody can reveal a secret while it is on.
+Every rotation waits for another administrator too while it is on, because a rotation signs in with the value where its
+policy says. The person who starts a rotation, or who saved the policy of a scheduled one, cannot approve it. The
+approval names the host, account or Credential the rotation uses: check it before you approve.
+
+The setting limits administrators, so one alone cannot turn it off. Turning it off, or turning off **Rotations Someone
+Starts Need a Second Administrator**, needs a recent sign-in, a reason and the approval of another administrator within
+24 hours. It stays on until then; other settings you changed are saved at once.
+
+With only one active administrator nobody can approve, so nobody can reveal a secret while it is on. That administrator
+can turn it off with a recent sign-in and a reason. This is recorded in the audit trail as `secret.settings.unapproved`,
+and every administrator gets a notification, also one whose account is disabled at that time.
 
 ## Rotate a secret
 
@@ -92,8 +102,19 @@ secrets kept in Shared Configuration. Open the secret and choose **Set Up Rotati
 | --- | --- | --- |
 | Generated Value | Makes a random value that only the things using it have to agree on, such as a signing key | No |
 | Supplied Value | You change the value at its source and give the new one here | No |
-| PostgreSQL Password | Changes a role's password through a second account, named as a Credential in the default workspace. The server only receives a verifier, so the password is never in its log | No |
-| SSH Key | Makes a new Ed25519 key, adds it to the account's `authorized_keys` and removes the old one at the end. Needs the host key's fingerprint | Yes |
+| PostgreSQL Password | Changes a role's password through a second account, named as a Credential in the default workspace. The server only receives a verifier, so the password is never in its log. Needs verified TLS and SCRAM, see below | No |
+| SSH Key | Makes a new Ed25519 key, adds it to the account's `authorized_keys` and removes the old one at the end. Options in front of the old key, such as `from=` or `restrict`, are kept for the new one. Needs the host key's fingerprint | Yes |
+
+To check a PostgreSQL password, Core signs in as the role. So that the password cannot reach another server:
+
+- set **TLS** to `verify-full` in the admin Credential. The server needs a certificate for its host name from an
+  authority that Core's operating system trusts;
+- let the role sign in with `scram-sha-256` in `pg_hba.conf`. Core refuses a server that asks for the password itself or
+  its MD5 hash, or that asks for nothing.
+
+Without both, the rotation fails before anything is changed.
+
+An SSH key can only be rotated when the account's `~/.ssh/authorized_keys` has a line with the current key.
 
 When a value is a connection string such as `postgres://app:...@db.example.com/shop`, only the password in it is
 replaced. PostgreSQL keeps one password per role, so what signs in between the change and its own deployment fails until
@@ -123,9 +144,11 @@ never a value.
 | Deploy at a Time, Pause Between | How many Stacks and containers are deployed together, and the wait before the next ones |
 
 Starting a rotation by hand needs an administrator in their own right, a recent sign-in and a reason. Under
-**Settings**, **Rotations Someone Starts Need a Second Administrator** makes those wait for another administrator too.
+**Settings**, **Rotations Someone Starts Need a Second Administrator** makes those wait for another administrator too;
+[Require a Second Administrator](#require-a-second-administrator) does so for every rotation.
 A freeze window of the [Change Calendar](CHANGE-CALENDAR.md) that covers one of the Servers holds rotations; a scheduled one is
-tried again every hour.
+tried again every hour. Being an administrator does not lift a freeze: it takes an override with a reason or an approved
+change request, and each is recorded in the calendar like for any other change.
 
 ### After an incident
 
@@ -151,6 +174,11 @@ until you decide. Open the secret, choose **Decide** on the rotation and look at
 
 **Close Without Changes** forgets both kept values and touches nothing else.
 
+Core repeats the alert every day. After 14 days without a decision it destroys both kept values, so that a replaced
+secret does not stay readable for ever; the value in Shared Configuration is not touched. Then only **Close Without
+Changes** is left: check first that the value in Shared Configuration works at its source, and set a new password there
+if it does not. Change the number of days (1 to 90) under **Settings**, **Keep a Stuck Rotation's Values For**.
+
 ## Delete a secret
 
 **Delete Secret** scans again and lists what still uses it. When nothing does, type its name, give a reason and it is
@@ -164,8 +192,9 @@ Secrets kept elsewhere are deleted where they are kept.
 | Action | Who | Audit entry |
 | --- | --- | --- |
 | Read the inventory and the usage map | Administrators | |
-| Edit details, scan | Administrators | `secret.update`, `secret.scan` |
-| Create, change settings | Administrators in their own right | `secret.create`, `secret.settings` |
+| Edit details, scan, create | Administrators in their own right | `secret.update`, `secret.scan`, `secret.create` |
+| Change settings | The same | `secret.settings` |
+| Turn a second administrator off | The same, with a recent sign-in, a reason and another administrator's approval | `secret.settings.request`, `secret.settings`, `secret.settings.unapproved` |
 | Reveal | The same, with a recent sign-in and a reason | `secret.reveal`, `secret.reveal.request` |
 | Change a rotation policy | The same | `secret.rotation.policy` |
 | Rotate, settle a rotation | The same, with a recent sign-in and a reason | `secret.rotate`, `secret.rotate.request`, `secret.rotate.rollback`, `.revoke`, `.close` |

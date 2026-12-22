@@ -1,10 +1,12 @@
 package server
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
 	"strings"
 
+	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -42,8 +44,8 @@ func (f tenancyFixture) tenantSecrets(cover func(...string), clean func(string, 
 		}
 		SecondApprover bool
 		Requests       []struct {
-			ID, State string
-			Mine      bool
+			ID, Kind, State string
+			Mine            bool
 		}
 	}
 	read := func(c *http.Client) (out list) {
@@ -175,8 +177,59 @@ func (f tenancyFixture) tenantSecrets(cover func(...string), clean func(string, 
 		t.Fatal("the approved reveal did not answer with the value")
 	}
 	f.expect(ann, "POST", request+"/open", nil, nil, 409, "")
+	// The Admin it constrains cannot turn it off alone.
+	const settings = "/api/tenant/secret-settings"
+	off := map[string]any{"secondApprover": false, "reason": "The team is one person now"}
+	notices := func() (n int) {
+		t.Helper()
+		if err := db.QueryRow(tenant.AsPlatform(f.ctx), `SELECT count(*) FROM user_notifications WHERE context='Secrets' AND tenant_id=$1`, alphaID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	f.expect(ann, "PUT", settings, map[string]any{"secondApprover": false}, nil, 400, "")
+	f.expect(ann, "PUT", settings, off, nil, 202, "")
+	f.expect(ann, "PUT", settings, off, nil, 409, "")
+	ask := func() string {
+		t.Helper()
+		got := read(ann)
+		if !got.SecondApprover || got.Requests[0].Kind != "settings" || got.Requests[0].State != "waiting" {
+			t.Fatalf("turned off alone: %+v", got)
+		}
+		return "/api/tenant/secret-requests/" + got.Requests[0].ID
+	}
+	request = ask()
+	f.expect(ann, "POST", request+"/approve", nil, nil, 403, "")
+	f.expect(ann, "POST", request+"/open", nil, nil, 409, "")
+	f.expect(ben, "POST", request+"/approve", nil, nil, 404, "Request not found")
+	f.expect(otto, "POST", request+"/reject", nil, nil, 200, "")
+	if !read(ann).SecondApprover || notices() != 0 {
+		t.Fatal("a rejected request turned the second approver off")
+	}
+	f.expect(ann, "PUT", settings, off, nil, 202, "")
+	f.expect(otto, "POST", ask()+"/approve", nil, nil, 200, "")
+	if read(ann).SecondApprover || notices() == 0 {
+		t.Fatal("an approved request did not turn the second approver off, or told nobody")
+	}
+	// The only Owner or Admin can, with a reason, and everybody is told.
+	told := notices()
+	f.expect(ann, "PUT", settings, map[string]any{"secondApprover": true}, nil, 200, "")
+	var roles []byte
+	if err := db.QueryRow(tenant.AsPlatform(f.ctx), `SELECT jsonb_object_agg(user_id::text,role) FROM tenant_members WHERE tenant_id=$1 AND removed_at IS NULL`, alphaID).Scan(&roles); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(tenant.AsPlatform(f.ctx), `UPDATE tenant_members m SET role='viewer' FROM users u WHERE u.id=m.user_id AND u.username<>'ann' AND m.role IN ('owner','admin') AND m.tenant_id=$1`, alphaID); err != nil {
+		t.Fatal(err)
+	}
+	f.expect(ann, "PUT", settings, map[string]any{"secondApprover": false}, nil, 400, "")
+	f.expect(ann, "PUT", settings, off, nil, 200, "")
+	if read(ann).SecondApprover || notices() != told+1 {
+		t.Fatal("the only Admin could not turn the second approver off, or it was not told")
+	}
+	if _, err := db.Exec(tenant.AsPlatform(f.ctx), `UPDATE tenant_members SET role=$2::jsonb->>(user_id::text) WHERE tenant_id=$1 AND removed_at IS NULL`, alphaID, roles); err != nil {
+		t.Fatal(err)
+	}
 	role("operator")
-	f.expect(ann, "PUT", "/api/tenant/secret-settings", map[string]any{"secondApprover": false}, nil, 200, "")
 
 	// A new value reaches the Stack at its next deployment.
 	f.expect(ann, "PUT", path+"/"+made.ID, map[string]any{"value": second, "version": 9}, nil, 409, "")
@@ -202,6 +255,23 @@ func (f tenancyFixture) tenantSecrets(cover func(...string), clean func(string, 
 	if got := read(ann); len(got.Items) != 0 {
 		t.Fatalf("after the delete: %+v", got)
 	}
+
+	// A value sealed for no row, as an older table would have it, is
+	// refused: the platform's own values cannot be planted here.
+	platformVault, _ := platform.NewVault(bytes.Repeat([]byte{2}, 32))
+	var kept string
+	if err := db.QueryRow(tenant.AsPlatform(f.ctx), `SELECT value FROM tenant_secrets WHERE id::text=$1`, bravo.ID).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	plant := func(sealed string) {
+		t.Helper()
+		if _, err := db.Exec(tenant.AsPlatform(f.ctx), `UPDATE tenant_secrets SET value=$2 WHERE id::text=$1`, bravo.ID, sealed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plant(platformVault.Seal(core))
+	hidden("an unbound value", f.expect(ben, "POST", path+"/"+bravo.ID+"/reveal", why, nil, 500, "Could not read the secret"))
+	plant(kept)
 
 	// bravo's is untouched, and values are nowhere in the clear: the rows,
 	// both trails, the platform's inventory.
