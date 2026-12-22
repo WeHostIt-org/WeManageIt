@@ -86,7 +86,8 @@ const CONSEQUENCES: Record<BulkAction, string> = {
     "Services in these Stacks go down, then start again once each has stopped.",
 };
 
-async function follow(id: string): Promise<Job> {
+/** follow waits for an execution to end. */
+export async function follow(id: string): Promise<Job> {
   for (;;) {
     const job = await api<Job>("/jobs/" + id);
     if (job.state !== "pending" && job.state !== "running") return job;

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -70,6 +71,10 @@ type ExecutionOptions struct {
 	// CommandEnv is that command's environment, its bao:// references
 	// resolved by Core.
 	CommandEnv map[string]string `json:"commandEnv,omitempty"`
+	// RelocatedFrom is the directory Relocate Stack copied this Stack out
+	// of: its containers still run from there, and this run creates all of
+	// them again from the copy.
+	RelocatedFrom string `json:"relocatedFrom,omitempty"`
 }
 
 func composeArgs(action string) ([]string, error) {
@@ -426,7 +431,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			// Recreating containers from another directory would move their
 			// relative bind mounts.
 			if in.Action == "deploy" || in.Action == "create" {
-				if err := m.checkMovedMounts(ctx, env, in.Name, run); err != nil {
+				if err := m.checkMovedMounts(ctx, env, in.Name, run, in.Options.RelocatedFrom); err != nil {
 					return err
 				}
 			}
@@ -455,7 +460,7 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			// A project taken over in place runs from the directory its
 			// containers ran from, which the Server must allow.
 			if c.WorkingDirectory != "" {
-				dir, err := allowedHostDirectory(c.WorkingDirectory, m.StackDirs)
+				dir, err := allowedHostDirectory(c.WorkingDirectory, m.RunDirs(c.WorkingDirectory))
 				if err != nil {
 					return err
 				}
@@ -493,6 +498,10 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 				args = append(args, c.Arguments[in.Action]...)
 			}
 			args = append(args, in.Options.Services...)
+		}
+		if in.Options.RelocatedFrom != "" && (in.Action == "deploy" || in.Action == "create") {
+			args = slices.DeleteFunc(args, func(a string) bool { return a == "--no-recreate" || a == "--force-recreate" })
+			args = slices.Insert(args, 1, "--force-recreate")
 		}
 		if in.Options.Pull && in.Action == "deploy" {
 			args = append([]string{args[0], "--pull", "always"}, args[1:]...)

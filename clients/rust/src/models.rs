@@ -77530,6 +77530,85 @@ pub struct ReleaseResult {
     pub username: ::std::string::String,
 }
 
+/// `RelocateInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RelocateInput {
+    #[serde(rename = "checksums", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checksums: ::std::option::Option<bool>,
+    #[serde(rename = "keepStopped", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keep_stopped: ::std::option::Option<bool>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+/// `RelocatePreview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RelocatePreview {
+    #[serde(rename = "blockers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blockers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "composeFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub compose_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "containers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub containers: ::std::option::Option<::std::vec::Vec<RelocatePreviewContainersItem>>,
+    #[serde(rename = "destination")]
+    pub destination: ::std::string::String,
+    #[serde(rename = "downtimeSeconds")]
+    pub downtime_seconds: i64,
+    #[serde(rename = "envFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub env_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "files")]
+    pub files: i64,
+    #[serde(rename = "freeBytes")]
+    pub free_bytes: i64,
+    #[serde(rename = "moves", skip_serializing_if = "::std::option::Option::is_none")]
+    pub moves: ::std::option::Option<::std::vec::Vec<RelocatePreviewMovesItem>>,
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: i64,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "stays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stays: ::std::option::Option<::std::vec::Vec<RelocatePreviewStaysItem>>,
+    #[serde(rename = "warnings", skip_serializing_if = "::std::option::Option::is_none")]
+    pub warnings: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RelocatePreviewContainersItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "running")]
+    pub running: bool,
+    #[serde(rename = "service")]
+    pub service: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RelocatePreviewMovesItem {
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "services", skip_serializing_if = "::std::option::Option::is_none")]
+    pub services: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RelocatePreviewStaysItem {
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "services", skip_serializing_if = "::std::option::Option::is_none")]
+    pub services: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
 /// `RemediationPlan` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -79184,6 +79263,14 @@ pub struct RemoteTypistInput {
 pub struct RemoteWake {
     #[serde(rename = "sent")]
     pub sent: ::std::vec::Vec<::std::string::String>,
+}
+
+/// `RemoveOldDirectoryInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RemoveOldDirectoryInput {
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
 }
 
 /// `Removed` in the OpenAPI contract.
@@ -83772,8 +83859,12 @@ pub struct Stack {
     pub git_latest: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "keptDirectories", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kept_directories: ::std::option::Option<::std::vec::Vec<StackKeptDirectoriesItem>>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "relocatable")]
+    pub relocatable: bool,
     #[serde(rename = "services", skip_serializing_if = "::std::option::Option::is_none")]
     pub services: ::std::option::Option<::std::vec::Vec<StackServicesItem>>,
     #[serde(rename = "updated")]
@@ -84277,6 +84368,17 @@ pub struct StackInput {
     pub name: ::std::string::String,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StackKeptDirectoriesItem {
+    #[serde(rename = "movedAt")]
+    pub moved_at: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
 }
 
 /// `StackPull` in the OpenAPI contract.
