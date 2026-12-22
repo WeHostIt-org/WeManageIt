@@ -47,6 +47,7 @@ type hostRig struct {
 	answers map[string]string // by a part of the command line
 	codes   map[string]int
 	ran     []string
+	last    *exec.Cmd
 }
 
 func newHostRig(t *testing.T) *hostRig {
@@ -64,7 +65,8 @@ func newHostRig(t *testing.T) *hostRig {
 				code = r.codes[part]
 			}
 		}
-		return exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHostProgramHelper$", "host-program", file, strconv.Itoa(code))
+		r.last = exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHostProgramHelper$", "host-program", file, strconv.Itoa(code))
+		return r.last
 	}
 	r.o = c.observer()
 	r.o.now = func() time.Time { return r.now }
@@ -355,6 +357,82 @@ func TestCollectProcesses(t *testing.T) {
 	without(t, got, "SECRET3")
 	if len(got) > 4*3*topProcesses {
 		t.Fatalf("%d series", len(got))
+	}
+}
+
+// TestProcessNamesAreBounded: a program chooses its own name, so names are
+// cleaned and limited, in one reading and over the day.
+func TestProcessNamesAreBounded(t *testing.T) {
+	for in, want := range map[string]string{"nginx": "nginx", "worker-12345": "worker-#", "kworker/3:1": "kworker/#", "a\"b{c}=\u202e\x01d": "a_b_c___d", "": "unnamed", "python3.11": "python3.11"} {
+		if got := processName(in); got != want {
+			t.Errorf("%q becomes %q, want %q", in, got, want)
+		}
+	}
+	r := newHostRig(t)
+	letters := func(i int) string { return string(rune('a'+i/26%26)) + string(rune('a'+i%26)) }
+	write := func(round int) {
+		for i := range 40 {
+			// Thirty have the most memory or CPU, under a new name each time.
+			ticks, pages := 0, 1000+i
+			if i >= 30 {
+				ticks, pages = 1000*round, 1
+			}
+			r.file("proc/"+strconv.Itoa(100+i)+"/stat", fmt.Sprintf("1 (evil %s %s) S 1 1 1 0 -1 0 0 0 0 0 %d 0 0 0 20 0 1 0 5 1000 %d 0", letters(round), letters(i), ticks, pages))
+			r.file("proc/"+strconv.Itoa(100+i)+"/io", fmt.Sprintf("read_bytes: %d\n", (i%20)*1000*round))
+		}
+	}
+	names := func() map[string]bool {
+		t.Helper()
+		ms, err := collectProcesses(r.o, context.Background(), r.h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for _, m := range ms {
+			out[m.labels["process"]] = true
+		}
+		return out
+	}
+	all := map[string]bool{}
+	for round := range 30 {
+		write(round)
+		got := names()
+		if len(got) > maxProcessNames+1 || round > 0 && !got[otherProcesses] {
+			t.Fatalf("round %d sent %d names", round, len(got))
+		}
+		for n := range got {
+			all[n] = true
+		}
+		r.now = r.now.Add(time.Minute)
+	}
+	if len(all) != maxDailyNames+1 {
+		t.Fatalf("%d names in half an hour", len(all))
+	}
+	r.now = r.now.Add(25 * time.Hour)
+	write(31)
+	if got := names(); len(got) < 2 {
+		t.Fatal("names are not sent again the next day")
+	}
+}
+
+// TestHostProgramsGetNoSecrets: the agent's environment stays with it.
+func TestHostProgramsGetNoSecrets(t *testing.T) {
+	t.Setenv("WMI_ENROLLMENT_TOKEN", "do-not-show")
+	r := newHostRig(t)
+	r.file("usr/bin/tool", "")
+	r.answers["tool"] = "ok"
+	out, code, err := r.h.run(context.Background(), r.o.c, "tool", "--read")
+	if err != nil || code != 0 || string(out) != "ok" {
+		t.Fatalf("%q %d %v", out, code, err)
+	}
+	for _, e := range r.last.Env {
+		name, _, _ := strings.Cut(e, "=")
+		if !slices.Contains([]string{"PATH", "HOME", "LANG", "LC_ALL", "SYSTEMD_IGNORE_CHROOT", "SYSTEMD_PAGER", "SYSTEMD_COLORS", "SystemRoot"}, name) {
+			t.Errorf("the program is given %s", name)
+		}
+	}
+	if len(r.last.Env) == 0 {
+		t.Fatal("no environment means the agent's own")
 	}
 }
 

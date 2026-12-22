@@ -55,6 +55,7 @@ type hostCollectState struct {
 
 	smart     map[string][]metric // by device, kept while the disk sleeps
 	processes processSample
+	names     map[string]time.Time // process names sent, and when last
 	units     map[string]unitState
 }
 
@@ -177,6 +178,17 @@ func hostProgram(root, name string) string {
 	return ""
 }
 
+// hostEnviron is all a host's program is given: the agent's own environment
+// holds its settings and may hold secrets. Windows programs do not start
+// without SystemRoot; the tests run there too.
+func hostEnviron() []string {
+	env := []string{"PATH=" + strings.Join(hostDirs, ":"), "HOME=/", "LANG=C", "LC_ALL=C", "SYSTEMD_IGNORE_CHROOT=1", "SYSTEMD_PAGER=", "SYSTEMD_COLORS=0"}
+	if runtime.GOOS == "windows" {
+		env = append(env, "SystemRoot="+os.Getenv("SystemRoot"))
+	}
+	return env
+}
+
 // run runs a program of the host, read only by its arguments, and returns
 // its output and exit status. Its standard error is not kept.
 func (h *hostCollectState) run(ctx context.Context, c *Client, name string, args ...string) ([]byte, int, error) {
@@ -200,7 +212,7 @@ func (h *hostCollectState) run(ctx context.Context, c *Client, name string, args
 	cmd := start(ctx, argv[0], argv[1:]...)
 	platform.IsolateCommand(cmd)
 	// systemctl refuses to read inside a chroot unless told that it may.
-	cmd.Env = append(os.Environ(), "LANG=C", "LC_ALL=C", "SYSTEMD_IGNORE_CHROOT=1", "SYSTEMD_PAGER=", "SYSTEMD_COLORS=0")
+	cmd.Env = hostEnviron()
 	out := limitedOutput{limit: maxHostOutput}
 	cmd.Stdout = &out
 	cmd.WaitDelay = 5 * time.Second

@@ -387,8 +387,37 @@ func parseStat(raw string) (name, start string, ticks, pages float64, ok bool) {
 	return raw[open+1 : end], f[19], number(f[11]) + number(f[12]), number(f[21]), true
 }
 
-// topProcesses is how many are sent for each of CPU, memory and disk.
-const topProcesses = 10
+const (
+	// topProcesses is how many are sent for each of CPU, memory and disk.
+	topProcesses = 10
+	// maxProcessNames is how many different names one reading sends,
+	// maxDailyNames how many a day, and maxProcessGroups how many a reading
+	// keeps apart. A program may call itself anything, and something else
+	// each time, so the rest are counted together as "other".
+	maxProcessNames  = 20
+	maxDailyNames    = 200
+	maxProcessGroups = 2000
+	otherProcesses   = "other"
+)
+
+// processName makes a program's name, which it chooses itself, fit for a
+// label: plain characters only, and numbers that make each one different
+// (worker-1234, kworker/3:1) as one #.
+func processName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', strings.ContainsRune(" ._-+/:()@", r):
+			return r
+		}
+		return '_'
+	}, labelText(s, 40))
+	if s = longNumber.ReplaceAllString(s, "#"); s == "" {
+		return "unnamed"
+	}
+	return s
+}
+
+var longNumber = regexp.MustCompile(`[0-9]{3,}|[0-9]+(:[0-9]+)+`)
 
 func collectProcesses(o *observer, ctx context.Context, h *hostCollectState) ([]metric, error) {
 	if err := o.linuxOnly(); err != nil {
@@ -427,7 +456,7 @@ func collectProcesses(o *observer, ctx context.Context, h *hostCollectState) ([]
 			}
 		}
 		next[pid] = use
-		g := processGroup{name: labelText(name, 40)}
+		g := processGroup{name: processName(name)}
 		if id := cgroupContainer.FindString(string(readProc(dir, "cgroup"))); id != "" {
 			g.container = id[:12]
 			if lc, ok := containers[id]; ok {
@@ -435,6 +464,11 @@ func collectProcesses(o *observer, ctx context.Context, h *hostCollectState) ([]
 			}
 		}
 		key := g.name + "\x00" + g.container
+		if groups[key] == nil && len(groups) >= maxProcessGroups {
+			// Its container stays: it says whose the process is.
+			g.name = otherProcesses
+			key = g.name + "\x00" + g.container
+		}
 		if groups[key] == nil {
 			groups[key] = &g
 		}
@@ -472,11 +506,39 @@ func collectProcesses(o *observer, ctx context.Context, h *hostCollectState) ([]
 			}
 		}
 	}
-	out := []metric{}
+	// The last order is by disk, so names are kept in the order of memory:
+	// it is what every process uses.
+	sort.SliceStable(all, func(i, j int) bool { return all[i].memory > all[j].memory })
+	for name, sent := range h.names {
+		if now.Sub(sent) > 24*time.Hour {
+			delete(h.names, name)
+		}
+	}
+	if h.names == nil {
+		h.names = map[string]time.Time{}
+	}
+	send, others, names := []*processGroup{}, map[string]*processGroup{}, map[string]bool{otherProcesses: true}
 	for _, g := range all {
 		if !chosen[g] {
 			continue
 		}
+		_, known := h.names[g.name]
+		if g.name != otherProcesses && (names[g.name] || len(names) <= maxProcessNames && (known || len(h.names) < maxDailyNames)) {
+			names[g.name], h.names[g.name] = true, now
+			send = append(send, g)
+			continue
+		}
+		// One "other" for each owner: a tenant's stays the tenant's.
+		o := others[g.owner]
+		if o == nil {
+			o = &processGroup{name: otherProcesses, owner: g.owner}
+			others[g.owner] = o
+			send = append(send, o)
+		}
+		o.cpu, o.memory, o.io, o.count, o.hasIO = o.cpu+g.cpu, o.memory+g.memory, o.io+g.io, o.count+g.count, o.hasIO || g.hasIO
+	}
+	out := []metric{}
+	for _, g := range send {
 		l := []string{"process", g.name, "container", g.container}
 		if g.owner != "" {
 			l = append(l, agentprotocol.OwnerLabel, g.owner)

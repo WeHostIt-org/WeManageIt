@@ -37,7 +37,7 @@ Collectors only read. They never change anything on the Server, and one runs at 
 | Services | Failed systemd units and service restarts | systemd, and `-host-root` | On, every minute |
 | Time Sync | Whether the clock is synchronized, and how far it is off | Linux | On, every minute |
 | Updates and Restarts | Pending updates, security updates, and whether a restart is needed | `-host-root` | On, every hour |
-| Top Processes | Names of the processes that use the most CPU, memory and disk, with their container | | Off |
+| Top Processes | Names of the processes that use the most CPU, memory and disk, with their container. At most 20 names at a time and 200 a day, the rest as *other*; long numbers in a name show as # | | Off |
 | Certificate Files | Name and expiry date of the certificates in the folders you list | `-host-root` and folders | Off |
 | Server Hardware Sensors | The management controller's sensors, with `ipmitool` | ipmitool and `-host-root` | Off |
 | NVIDIA GPUs | Use, memory, temperature and power, with `nvidia-smi` | The NVIDIA driver and `-host-root` | Off |
