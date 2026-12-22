@@ -132,7 +132,7 @@ func TestSlots(t *testing.T) {
 		`<span class="st-response" data-monitor="` + dbID + `">No data</span>`,
 		`<figure class="st-chart" data-monitor="m1" data-range="24h">`, `<path class="st-chart-line" d="M0 `, "Average ",
 		`&lt;script&gt;alert(1)&lt;/script&gt;`,
-		`<div class="st-footer-text st-prose">`, `<p class="st-updated">Updated <time`, `href="/status/acme/feed.rss"`, "Powered by WeManageIt",
+		`<div class="st-footer-text st-prose">`, `<p class="st-updated">Page updated <time`, `href="/status/acme/feed.rss"`, "Powered by WeManageIt",
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("the page lacks %q", want)

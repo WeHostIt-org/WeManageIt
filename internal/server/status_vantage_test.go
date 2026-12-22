@@ -443,6 +443,20 @@ func TestStatusVantage(t *testing.T) {
 	if len(settings.Canaries) != 3 {
 		t.Fatal("omitted canaries were not kept")
 	}
+	// The age after which status pages say they are out of date: 10 minutes
+	// until it is set, kept when a client does not send it.
+	if settings.StaleMinutes != 10 {
+		t.Fatalf("stale after %d minutes", settings.StaleMinutes)
+	}
+	settings.StaleMinutes = 10081
+	call(admin, "PUT", "/api/uptime/settings", settings, 400)
+	settings.StaleMinutes = 45
+	decode(call(admin, "PUT", "/api/uptime/settings", settings, 200), &settings)
+	settings.StaleMinutes = 0
+	decode(call(admin, "PUT", "/api/uptime/settings", settings, 200), &settings)
+	if settings.StaleMinutes != 45 {
+		t.Fatalf("stale after %d minutes", settings.StaleMinutes)
+	}
 	waitFor("the canaries", 40*time.Second, func() bool {
 		decode(call(viewer, "GET", "/api/uptime/vantage", nil, 200), &points)
 		return len(points.Core.Canaries) == 3 && !points.Core.Degraded
