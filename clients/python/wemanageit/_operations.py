@@ -9687,6 +9687,37 @@ class Operations:
         """
         return self.call("GET", self._path("/api/stacks/{id}/source", {"id": id}), query, None)
 
+    def preview_relocate_stack(self, id: str) -> Any:
+        """Preview Relocate Stack.
+
+        Reads, on the Stack's Server, what moving it from its working directory into the Server's projects directory would do: size, free space (-1 unknown), containers that stop, expected downtime, bind mounts that move, mounts that stay, blockers and warnings. Changes nothing. 409 when the Stack has no working directory or the agent is older.
+
+        ``POST /api/stacks/{id}/relocate/preview`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/stacks/{id}/relocate/preview", {"id": id}), None, None)
+
+    def relocate_stack(self, id: str, body: Any) -> Any:
+        """Relocate a Stack.
+
+        Queues moving the Stack into its Server's projects directory: stop, copy, verify (checksums=true compares content too), start there and check. A failure starts it again from the original directory, which is always kept. keepStopped=true leaves it stopped. version, when given, must be current. A Stack with commands also needs the right to change them.
+
+        ``POST /api/stacks/{id}/relocate`` · requires administrator.
+        Body schema: ``RelocateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/stacks/{id}/relocate", {"id": id}), None, body)
+
+    def remove_relocated_stack_s_old_directory(self, id: str, body: Any) -> Any:
+        """Remove a relocated Stack's old directory.
+
+        Queues permanently deleting a directory listed in the Stack's keptDirectories, named exactly by path. Needs an administrator with write access to the Server; permissions on the Stack alone answer 403. Refused while a Stack, container, volume or link still uses it.
+
+        ``DELETE /api/stacks/{id}/relocate/old-directory`` · requires administrator.
+        Body schema: ``RemoveOldDirectoryInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("DELETE", self._path("/api/stacks/{id}/relocate/old-directory", {"id": id}), None, body)
+
     def suggest_stack_commands(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Suggest Stack commands.
 
