@@ -668,9 +668,9 @@ func (m *Module) resolveCard(ctx context.Context, r *http.Request, b LiveRef) (L
 		c.Link = "#Recovery%20plans?plan=" + url.QueryEscape(p.ID)
 	case "slo":
 		var s struct {
-			ID, Name, Description string
-			Target                float64
-			WindowDays            int
+			ID, Name, Description, Window string
+			Target                        float64
+			WindowDays                    int
 		}
 		if err := m.read(ctx, r, "/api/observe/slos/"+id, &s); err != nil {
 			return c, err
@@ -690,9 +690,12 @@ func (m *Module) resolveCard(ctx context.Context, r *http.Request, b LiveRef) (L
 		if s.WindowDays > 0 {
 			window = strconv.Itoa(s.WindowDays) + " days"
 		}
+		if s.Window == "calendar-month" {
+			window = "Calendar month"
+		}
 		c.Title, c.Status = text(s.Name), status
 		c.Facts = facts("About", s.Description, "Target", target, "Window", window, "Achieved", percent(rep.Achieved), "Error Budget Left", percent(rep.BudgetRemaining))
-		c.Link = "#SLOs"
+		c.Link = "#observe/slos?slo=" + url.QueryEscape(s.ID)
 	case "iac-project":
 		var p struct {
 			ID, Name, Branch, Path string

@@ -34,6 +34,8 @@ func TestWMINodeChecks(t *testing.T) {
 		{runbookNode{}, map[string]any{"runbook": "r", "subjectKind": "stack"}, "choose the Server or Stack"},
 		{inventoryNode{}, map[string]any{"operation": "impact", "asset": "a"}, "choose the operation to assess"},
 		{observeNode{}, map[string]any{"query": "up", "source": "traces"}, "metrics or logs"},
+		{sloNode{}, map[string]any{}, "say which SLO"},
+		{sloNode{}, map[string]any{"slo": "Shop", "minimum": 101}, "0 to 100 percent"},
 		{observeWriteNode{}, map[string]any{"kind": "metric"}, "name the metric"},
 		{observeWriteNode{}, map[string]any{"kind": "log"}, "write the log line"},
 		{observeWriteNode{}, map[string]any{"kind": "trace"}, "a metric or a log"},

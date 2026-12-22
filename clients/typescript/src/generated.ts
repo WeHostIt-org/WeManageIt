@@ -1227,15 +1227,19 @@ export type ObserveReport = { createdBy?: string; dashboardId?: string; enabled?
 export type ObserveRule = { annotations: Record<string, string> | null; condition: string; conditionMode: string; covers: { all: boolean; environments: string[] | null; instance: boolean; sources: string[] | null; }; dashboardUid: string; execErrState: string; for: number; group: { folderId: string; id: string; intervalSeconds: number; name: string; }; health: string; keepFiringFor: number; kind: string; labels: Record<string, string> | null; lastDurationMs: number; lastError: string; lastEval: string | null; muteWindows: string[] | null; noDataState: string; panelId: string; paused: boolean; provisionedFrom: string; queries: unknown[] | null; record: { from: string; metric: string; } | null; sloId: string; state: Record<string, number> | null; title: string; uid: string; updatedAt: string; updatedBy: string; version: number; };
 export type ObserveRuleImport = { content?: string; datasources?: Record<string, string> | null; dryRun?: boolean; folderId?: string; format?: string; };
 export type ObserveRuleInput = { annotations?: Record<string, string> | null; condition?: string; conditionMode?: string; dashboardUid?: string; execErrState?: string; for?: number; group?: { folderId?: string; id?: string; intervalSeconds?: number; name?: string; }; keepFiringFor?: number; kind?: string; labels?: Record<string, string> | null; muteWindows?: string[] | null; noDataState?: string; panelId?: string; paused?: boolean; queries?: unknown[] | null; record?: { from?: string; metric?: string; } | null; title?: string; version?: number; };
-export type ObserveSLO = { alerting: { annotations: Record<string, string> | null; fastBurn: boolean; labels: Record<string, string> | null; slowBurn: boolean; }; createdBy: string; description: string; folderId: string; id: string; labels: Record<string, string> | null; name: string; rules: string[] | null; sli: { good: string; op: string; query: string; threshold: number; total: string; type: string; }; target: number; updatedAt: string; version: number; windowDays: number; };
-export type ObserveSLOInput = { alerting?: { annotations?: Record<string, string> | null; fastBurn?: boolean; labels?: Record<string, string> | null; slowBurn?: boolean; }; description?: string; folderId?: string; labels?: Record<string, string> | null; name?: string; sli?: { good?: string; op?: string; query?: string; threshold?: number; total?: string; type?: string; }; target?: number; version?: number; windowDays?: number; };
-export type ObserveSLOReport = { achieved: number | null; budgetRemaining: number | null; burnRates: Record<string, number | null> | null; errors: string[] | null; sli: { good: string; op: string; query: string; threshold: number; total: string; type: string; }; target: number; window: string; };
+export type ObserveSLO = { alerting: { annotations: Record<string, string> | null; fast: { factor: number; forMinutes: number; long: string; severity: string; short: string; } | null; fastBurn: boolean; labels: Record<string, string> | null; slow: { factor: number; forMinutes: number; long: string; severity: string; short: string; } | null; slowBurn: boolean; }; collectError: string; createdBy: string; description: string; exclusions: { maintenance: string[] | null; }; folderId: string; hidden: boolean; id: string; labels: Record<string, string> | null; name: string; owner: string; public: boolean; rules: string[] | null; runbookUrl: string; serviceId: string; serviceName: string; sli: { good: string; name: string; op: string; query: string; ref: string; threshold: number; total: string; type: string; }; standing: { achieved: number | null; at: string; budgetMinutes: number; budgetRemaining: number | null; burnRates: Record<string, number | null> | null; end: string | null; excluded: number; exhaustsAt: string | null; from: string; good: number; history: ({ at: string; remaining: number; })[] | null; remainingEvents: number | null; remainingMinutes: number | null; state: string; total: number; unit: string; } | null; target: number; tier: number; timeZone: string; updatedAt: string; version: number; window: string; windowDays: number; };
+export type ObserveSLOBreach = { endedAt: string | null; serviceName: string; slo: string; sloId: string; startedAt: string; worst: number; };
+export type ObserveSLOExclusion = { createdAt: string; createdBy: string; endsAt: string | null; id: string; incidentId: string; reason: string; startsAt: string; title: string; };
+export type ObserveSLOExclusionInput = { endsAt?: string | null; incidentId?: string; reason: string; startsAt?: string | null; };
+export type ObserveSLOInput = { alerting?: { annotations?: Record<string, string> | null; fast?: { factor?: number; forMinutes?: number; long?: string; severity?: string; short?: string; } | null; fastBurn?: boolean; labels?: Record<string, string> | null; slow?: { factor?: number; forMinutes?: number; long?: string; severity?: string; short?: string; } | null; slowBurn?: boolean; }; description?: string; exclusions?: { maintenance?: string[] | null; }; folderId?: string; labels?: Record<string, string> | null; name?: string; owner?: string; public?: boolean; runbookUrl?: string; serviceId?: string; serviceName?: string; sli?: { good?: string; name?: string; op?: string; query?: string; ref?: string; threshold?: number; total?: string; type?: string; }; target?: number; tier?: number; timeZone?: string; version?: number; window?: string; windowDays?: number; };
+export type ObserveSLOReport = { achieved: number | null; budgetRemaining: number | null; burnRates: Record<string, number | null> | null; errors: string[] | null; sli: { good: string; name: string; op: string; query: string; ref: string; threshold: number; total: string; type: string; }; standing: { achieved: number | null; at: string; budgetMinutes: number; budgetRemaining: number | null; burnRates: Record<string, number | null> | null; end: string | null; excluded: number; exhaustsAt: string | null; from: string; good: number; history: ({ at: string; remaining: number; })[] | null; remainingEvents: number | null; remainingMinutes: number | null; state: string; total: number; unit: string; } | null; target: number; window: string; };
 export type ObserveSavedQuery = { canEdit: boolean; createdAt: string; datasourceType: string; datasourceUid: string; description: string; id: string; mine: boolean; owner: string; queries: unknown[] | null; shared: boolean; tags: string[] | null; title: string; updatedAt: string; version: number; };
 export type ObserveSavedQueryInput = { datasourceType?: string; datasourceUid?: string; description?: string; queries?: unknown[] | null; tags?: string[] | null; title?: string; version?: number; };
 export type ObserveSavedQueryShare = { canEdit: boolean; principal: string; };
 export type ObserveSavedQueryShares = { shares?: ({ canEdit?: boolean; principal?: string; })[] | null; };
 export type ObserveScrapeJob = { activeSeries: number; agentServer: string; allowPrivate: boolean; auth: Record<string, boolean> | null; basicUser: string; discovery: { containers: boolean; httpSd: string; }; effectiveIntervalSeconds: number; enabled: boolean; environmentId: string; honorLabels: boolean; id: string; intervalSeconds: number; lastError: string; lastScrape: string | null; metricRelabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; metricsPath: string; name: string; relabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; sampleLimit: number; scheme: string; scraper: string; targets: string[] | null; targetsDown: number; targetsUp: number; timeoutSeconds: number; version: number; };
 export type ObserveScrapeJobInput = { activeSeries?: number; agentServer?: string; allowPrivate?: boolean; auth?: Record<string, boolean> | null; basicPassword?: string | null; basicUser?: string; bearerToken?: string | null; discovery?: { containers?: boolean; httpSd?: string; }; effectiveIntervalSeconds?: number; enabled?: boolean; environmentId?: string; honorLabels?: boolean; id?: string; intervalSeconds?: number; lastError?: string; lastScrape?: string | null; metricRelabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; metricsPath?: string; name: string; relabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; sampleLimit?: number; scheme?: string; scraper: string; targets?: string[] | null; targetsDown?: number; targetsUp?: number; timeoutSeconds?: number; version?: number; };
+export type ObserveServiceLevelReport = { generatedAt: string; generatedBy: string; items: ({ achieved: number | null; allowedMinutes: number; excluded: number; exclusions: ({ createdAt: string; createdBy: string; endsAt: string | null; id: string; incidentId: string; reason: string; startsAt: string; title: string; })[] | null; from: string; good: number; id: string; maintenanceWindows: number; measuredFrom: string | null; met: boolean | null; missedMinutes: number | null; name: string; owner: string; serviceName: string; source: string; target: number; tier: number; timeZone: string; to: string; total: number; unit: string; })[] | null; period: string; };
 export type ObserveSettings = { agentLogs?: string; backends?: { logs?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; metrics?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; traces?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; }; budgets?: { concurrentPerInstance?: number; concurrentPerUser?: number; maxLines?: number; maxPoints?: number; maxSamples?: number; maxSeries?: number; seriesPerSender?: number; timeoutSeconds?: number; }; enabled?: boolean; grafanaCom?: boolean; live?: { defaultIntervalSeconds?: number; minRefreshSeconds?: number; streaming?: boolean; }; localTraces?: boolean; retention?: { fiveMinDays?: number; hourDays?: number; logDays?: number; rawDays?: number; traceDays?: number; }; selfMetrics?: boolean; sharing?: { publicDashboards?: boolean; rendering?: boolean; } | null; version?: number; };
 export type ObserveSilence = { comment: string; createdAt: string; createdBy: string; endsAt: string; expiredAt: string | null; folderId: string; id: string; matchers: ({ name: string; op: string; value: string; })[] | null; startsAt: string; state: string; };
 export type ObserveSilenceInput = { comment?: string; endsAt?: string; folderId?: string; matchers?: ({ name?: string; op?: string; value?: string; })[] | null; startsAt?: string; };
@@ -1781,10 +1785,10 @@ export type StatusDesignVersion = { author: string; createdAt: string; theme: st
 export type StatusDomain = { auto: boolean; certificate: { error: string; issuer: string; mode: string; notAfter: string | null; state: string; } | null; check: { advice: string[] | null; dns: { cloudflare: { a: string[] | null; aaaa: string[] | null; cname: string; error: string; }; google: { a: string[] | null; aaaa: string[] | null; cname: string; error: string; }; system: { a: string[] | null; aaaa: string[] | null; cname: string; error: string; }; }; pointsAtCore: boolean; proxied: string; routing: { error: string; ok: boolean; status: number; via: string; }; targets: string[] | null; txt: { found: boolean; ok: boolean; }; }; checkedAt: string | null; hostname: string; id: string; state: string; tls: string; token: string; verifiedAt: string | null; };
 export type StatusDomainInput = { hostname: string; sameSite?: boolean; tls?: string; };
 export type StatusDomainTLS = { tls: string; };
-export type StatusPage = { assets: ({ contentType: string; id: string; name: string; size: number; })[] | null; css: string; description: string; footer: string; groups: ({ id: string; monitors: ({ displayName: string; monitorId: string; showUrl: boolean; })[] | null; name: string; })[] | null; id: string; logo: string | null; monitorCount: number; name: string; options: { analytics: { id: string; integrity: string; provider: string; url: string; } | null; embed: boolean; externalImages: boolean; incidentDays: number; noindex: boolean; refreshSeconds: number; showCertExpiry: boolean; showDetails: boolean; showPoweredBy: boolean; showTags: boolean; }; published: boolean; slug: string; theme: string; title: string; updatedAt: string; version: number; };
+export type StatusPage = { assets: ({ contentType: string; id: string; name: string; size: number; })[] | null; css: string; description: string; footer: string; groups: ({ id: string; monitors: ({ displayName: string; monitorId: string; showUrl: boolean; })[] | null; name: string; })[] | null; id: string; logo: string | null; monitorCount: number; name: string; options: { analytics: { id: string; integrity: string; provider: string; url: string; } | null; embed: boolean; externalImages: boolean; incidentDays: number; noindex: boolean; refreshSeconds: number; showCertExpiry: boolean; showDetails: boolean; showPoweredBy: boolean; showTags: boolean; slos: string[] | null; }; published: boolean; slug: string; theme: string; title: string; updatedAt: string; version: number; };
 export type StatusPageAsset = { contentType: string; id: string; name: string; size: number; };
 export type StatusPageAssetInput = { data: string; name?: string; };
-export type StatusPageInput = { css?: string; description?: string; footer?: string; groups?: ({ id?: string; monitors?: ({ displayName?: string; monitorId?: string; showUrl?: boolean; })[] | null; name?: string; })[] | null; logo?: string | null; name?: string; options?: { analytics?: { id?: string; integrity?: string; provider?: string; url?: string; } | null; embed?: boolean; externalImages?: boolean; incidentDays?: number; noindex?: boolean; refreshSeconds?: number; showCertExpiry?: boolean; showDetails?: boolean; showPoweredBy?: boolean; showTags?: boolean; }; published?: boolean; slug: string; theme?: string; title: string; version?: number; };
+export type StatusPageInput = { css?: string; description?: string; footer?: string; groups?: ({ id?: string; monitors?: ({ displayName?: string; monitorId?: string; showUrl?: boolean; })[] | null; name?: string; })[] | null; logo?: string | null; name?: string; options?: { analytics?: { id?: string; integrity?: string; provider?: string; url?: string; } | null; embed?: boolean; externalImages?: boolean; incidentDays?: number; noindex?: boolean; refreshSeconds?: number; showCertExpiry?: boolean; showDetails?: boolean; showPoweredBy?: boolean; showTags?: boolean; slos?: string[] | null; }; published?: boolean; slug: string; theme?: string; title: string; version?: number; };
 export type StatusPageLink = { body?: string; monitorIds?: string[] | null; pageIds?: string[] | null; state?: string; title?: string; uptimeIncidentId?: string; };
 export type StepCAInit = { recoveryKit: StepCARecoveryKit; status: StepCAStatus; warning: string; };
 export type StepCAInitInput = { installation?: string; };
@@ -9203,34 +9207,64 @@ export interface Operations {
   applyProvisioningBundle(body: ObserveProvisionInput): Promise<ObserveProvisionResult>;
   /**
    * List SLOs.
-   * Service level objectives with their targets and windows.
+   * Service level objectives with their targets, windows and standing: what was achieved, the error budget left (budgetRemaining: 1 is all of it, below 0 overspent), burn rates and when it is spent at this rate. folderId, serviceId and state (healthy, low, exhausted or unknown) filter. SLOs about a monitor, Flow, Action or backup policy you may not read are left out; hidden marks one that measures metrics you may not read, without its standing.
    * `GET /api/observe/slos` · requires any role.
    */
   listSLOs(query?: Query): Promise<ObserveSLO[]>;
   /**
    * Create an SLO.
-   * A ratio (good and total) or threshold SLI, a target and a window of 7, 28 or 30 days. Recording rules and multi-window burn-rate alert rules are generated.
+   * sli.type is ratio (good and total) or threshold (query, op and threshold) over metrics, or uptime, latency (threshold in ms), flow, action or backup with ref, the ID of a monitor, Flow, Action or backup policy you may read. target is a ratio such as 0.999. window is rolling (windowDays 7, 28, 30 or 90) or calendar-month in timeZone. serviceId sends its alerts to that inventory service's on-call; exclusions.maintenance lists maintenance windows never held against it; public lets status pages show it. Multi-window burn-rate alert rules are generated: alerting.fast and alerting.slow replace their windows (5m to 3d), factor, wait and severity. Needs operator, or the Manage SLOs right. Audited.
    * `POST /api/observe/slos` · requires operator or administrator.
    */
   createSLO(body: ObserveSLOInput): Promise<ObserveSLO>;
   /**
    * Read an SLO.
-   * With its generated rules.
+   * With its standing and generated rules.
    * `GET /api/observe/slos/{id}` · requires any role.
    */
   readSLO(id: string, query?: Query): Promise<ObserveSLO>;
   /**
    * Update an SLO.
-   * Its generated rules are replaced.
+   * Its generated rules are replaced; a changed indicator is counted again. Audited.
    * `PUT /api/observe/slos/{id}` · requires operator or administrator.
    */
   updateSLO(id: string, body: ObserveSLOInput): Promise<ObserveSLO>;
   /**
    * Delete an SLO.
-   * Its generated rules are removed.
+   * Its generated rules, counts, exclusions and breaches are removed. Audited.
    * `DELETE /api/observe/slos/{id}` · requires operator or administrator.
    */
   deleteSLO(id: string): Promise<OK>;
+  /**
+   * List what an SLO leaves out.
+   * Times and incidents excluded one by one, with who did it and why. An incident's title shows only to people who may read it.
+   * `GET /api/observe/slos/{id}/exclusions` · requires any role.
+   */
+  listWhatSLOLeavesOut(id: string, query?: Query): Promise<ObserveSLOExclusion[]>;
+  /**
+   * Exclude a time or an incident from an SLO.
+   * reason, and either incidentId (one you may read; followed until it is resolved) or startsAt and endsAt. Its events are left out at once. Audited.
+   * `POST /api/observe/slos/{id}/exclusions` · requires operator or administrator.
+   */
+  excludeTimeOrIncidentFromSLO(id: string, body: ObserveSLOExclusionInput): Promise<ObserveSLOExclusion>;
+  /**
+   * Count an excluded time again.
+   * Audited.
+   * `DELETE /api/observe/slos/{id}/exclusions/{exclusion}` · requires operator or administrator.
+   */
+  countExcludedTimeAgain(id: string, exclusion: string): Promise<OK>;
+  /**
+   * List SLO breaches.
+   * When error budgets were spent, newest first, with the worst budget reached. sloId and open=1 filter.
+   * `GET /api/observe/slo-breaches` · requires any role.
+   */
+  listSLOBreaches(query?: Query): Promise<ObserveSLOBreach[]>;
+  /**
+   * Read a service level report.
+   * What every SLO you may read achieved over month (YYYY-MM, in each SLO's time zone) or from and to (dates, at most a year; both included); this month so far by default. Says what was left out and why. serviceId and id filter; format=csv or format=pdf downloads it. Audited.
+   * `GET /api/observe/slo-reports` · requires any role.
+   */
+  readServiceLevelReport(query?: Query): Promise<ObserveServiceLevelReport>;
   /**
    * Read an SLO's report.
    * Achieved over the window, error budget remaining and burn rates over 1 h, 6 h, 1 d and 3 d.
@@ -10107,7 +10141,7 @@ export interface Operations {
   listStatusPages(query?: Query): Promise<StatusPage[]>;
   /**
    * Create a status page.
-   * title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
+   * title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, slos (IDs of up to 20 SLOs marked public, shown with their target and result), showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
    * `POST /api/uptime/pages` · requires administrator.
    */
   createStatusPage(body: StatusPageInput): Promise<StatusPage>;
@@ -19247,6 +19281,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   convertSigmaRule: ["POST","/api/detections/sigma",[],true],
   copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
   cordonUncordonOrDrainNode: ["POST","/api/environments/{id}/kubernetes/nodes/{node}/{action}",["id","node","action"],false],
+  countExcludedTimeAgain: ["DELETE","/api/observe/slos/{id}/exclusions/{exclusion}",["id","exclusion"],false],
   createAccessPolicy: ["POST","/api/remote/policies",[],true],
   createAction: ["POST","/api/actions",[],true],
   createActiveResponseRule: ["POST","/api/firewall/response/rules",[],true],
@@ -19557,6 +19592,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   estimateCloudPool: ["POST","/api/cloud/pools/estimate",[],true],
   evaluateRecoveryCoverageNow: ["POST","/api/recovery/evaluate",[],false],
   excludeStepsOfRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/exclusions",["id"],true],
+  excludeTimeOrIncidentFromSLO: ["POST","/api/observe/slos/{id}/exclusions",["id"],true],
   expireSilence: ["DELETE","/api/observe/silences/{id}",["id"],false],
   explainUserSAccess: ["GET","/api/authentication/users/{id}/access",["id"],false],
   exportAIPermissionRules: ["GET","/api/ai/permissions/export",[],false],
@@ -20047,6 +20083,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRunbooks: ["GET","/api/runbooks",[],false],
   listRunnerImages: ["GET","/api/iac/runner-images",[],false],
   listSLACalendars: ["GET","/api/work/sla-calendars",[],false],
+  listSLOBreaches: ["GET","/api/observe/slo-breaches",[],false],
   listSLOs: ["GET","/api/observe/slos",[],false],
   listSSHLoginRules: ["GET","/api/ssh-logins",[],false],
   listSSHServers: ["GET","/api/ssh-servers",[],false],
@@ -20154,6 +20191,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWhatPlanStepsMayReferTo: ["GET","/api/recovery/catalog",[],false],
   listWhatPluginsAddOutsideTheirPages: ["GET","/api/plugins/contributions",[],false],
   listWhatRefersToProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}/decommission",["id","vmid"],false],
+  listWhatSLOLeavesOut: ["GET","/api/observe/slos/{id}/exclusions",["id"],false],
   listWhatUsesGitAccount: ["GET","/api/git/accounts/{id}/usages",["id"],false],
   listWhatUsesGitRepository: ["GET","/api/git/repositories/{id}/usages",["id"],false],
   listWhenYouAreUnavailable: ["GET","/api/me/oncall/unavailable",[],false],
@@ -20746,6 +20784,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServerSSoftware: ["GET","/api/vulnerabilities/software/servers/{id}",["id"],false],
   readServerSTeleportAccess: ["GET","/api/servers/{id}/teleport",["id"],false],
   readServiceForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],false],
+  readServiceLevelReport: ["GET","/api/observe/slo-reports",[],false],
   readServiceLogArchive: ["GET","/api/service-logs/archive",[],false],
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
   readServiceLogs: ["GET","/api/service-logs",[],false],

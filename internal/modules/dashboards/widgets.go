@@ -232,6 +232,23 @@ var specs = []Spec{
 			n, _ := limit(c, 200, 25)
 			return []string{"/api/alerts?state=open&limit=" + strconv.Itoa(n)}
 		}},
+	{Type: "slos", Category: "Status", Name: "Error budgets",
+		Description: "Service level objectives with their target, result and the error budget left",
+		MinW:        4, MinH: 4, W: 6, H: 8, Role: "viewer",
+		check: func(c config) error {
+			service, err := c.text("service", 36)
+			if service != "" && !uuidish.MatchString(service) {
+				err = errors.Join(err, errors.New("service must be an inventory service's ID"))
+			}
+			return checkAll(c.allow("service", "states", "limit"), err, ignore(c.oneOf("states", "healthy", "low", "exhausted", "unknown")), ignore(limit(c, 100, 10)))
+		},
+		keys: func(c config) []string {
+			path := "/api/observe/slos"
+			if service, _ := c.text("service", 36); service != "" {
+				path += "?serviceId=" + service
+			}
+			return []string{path}
+		}, needs: []string{"observability"}},
 	{Type: "monitors", Category: "Status", Name: "Monitor list",
 		Description: "Uptime monitors with their state, recent checks, uptime and response time",
 		MinW:        4, MinH: 5, W: 6, H: 10, Role: "viewer",

@@ -86,6 +86,7 @@ export function skipsByDefault(
     case "wmi.inventory":
     case "wmi.observe.query":
     case "wmi.change.check":
+    case "wmi.slo":
       return false;
     case "wmi.stack":
       return op !== "status";

@@ -11468,7 +11468,7 @@ impl Client {
 
     /// List SLOs.
     ///
-    /// Service level objectives with their targets and windows.
+    /// Service level objectives with their targets, windows and standing: what was achieved, the error budget left (budgetRemaining: 1 is all of it, below 0 overspent), burn rates and when it is spent at this rate. folderId, serviceId and state (healthy, low, exhausted or unknown) filter. SLOs about a monitor, Flow, Action or backup policy you may not read are left out; hidden marks one that measures metrics you may not read, without its standing.
     ///
     /// `GET /api/observe/slos` · requires any role.
     pub async fn list_s_l_os(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -11477,7 +11477,7 @@ impl Client {
 
     /// Create an SLO.
     ///
-    /// A ratio (good and total) or threshold SLI, a target and a window of 7, 28 or 30 days. Recording rules and multi-window burn-rate alert rules are generated.
+    /// sli.type is ratio (good and total) or threshold (query, op and threshold) over metrics, or uptime, latency (threshold in ms), flow, action or backup with ref, the ID of a monitor, Flow, Action or backup policy you may read. target is a ratio such as 0.999. window is rolling (windowDays 7, 28, 30 or 90) or calendar-month in timeZone. serviceId sends its alerts to that inventory service's on-call; exclusions.maintenance lists maintenance windows never held against it; public lets status pages show it. Multi-window burn-rate alert rules are generated: alerting.fast and alerting.slow replace their windows (5m to 3d), factor, wait and severity. Needs operator, or the Manage SLOs right. Audited.
     ///
     /// `POST /api/observe/slos` · requires operator or administrator.
     ///
@@ -11488,7 +11488,7 @@ impl Client {
 
     /// Read an SLO.
     ///
-    /// With its generated rules.
+    /// With its standing and generated rules.
     ///
     /// `GET /api/observe/slos/{id}` · requires any role.
     pub async fn read_s_l_o(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -11497,7 +11497,7 @@ impl Client {
 
     /// Update an SLO.
     ///
-    /// Its generated rules are replaced.
+    /// Its generated rules are replaced; a changed indicator is counted again. Audited.
     ///
     /// `PUT /api/observe/slos/{id}` · requires operator or administrator.
     ///
@@ -11508,11 +11508,58 @@ impl Client {
 
     /// Delete an SLO.
     ///
-    /// Its generated rules are removed.
+    /// Its generated rules, counts, exclusions and breaches are removed. Audited.
     ///
     /// `DELETE /api/observe/slos/{id}` · requires operator or administrator.
     pub async fn delete_s_l_o(&self, id: &str) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/observe/slos/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List what an SLO leaves out.
+    ///
+    /// Times and incidents excluded one by one, with who did it and why. An incident's title shows only to people who may read it.
+    ///
+    /// `GET /api/observe/slos/{id}/exclusions` · requires any role.
+    pub async fn list_what_s_l_o_leaves_out(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/slos/{id}/exclusions", &[("id", id)]), query, None).await
+    }
+
+    /// Exclude a time or an incident from an SLO.
+    ///
+    /// reason, and either incidentId (one you may read; followed until it is resolved) or startsAt and endsAt. Its events are left out at once. Audited.
+    ///
+    /// `POST /api/observe/slos/{id}/exclusions` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveSLOExclusionInput` in the OpenAPI contract.
+    pub async fn exclude_time_or_incident_from_s_l_o<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/observe/slos/{id}/exclusions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Count an excluded time again.
+    ///
+    /// Audited.
+    ///
+    /// `DELETE /api/observe/slos/{id}/exclusions/{exclusion}` · requires operator or administrator.
+    pub async fn count_excluded_time_again(&self, id: &str, exclusion: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/slos/{id}/exclusions/{exclusion}", &[("id", id), ("exclusion", exclusion)]), &[], None).await
+    }
+
+    /// List SLO breaches.
+    ///
+    /// When error budgets were spent, newest first, with the worst budget reached. sloId and open=1 filter.
+    ///
+    /// `GET /api/observe/slo-breaches` · requires any role.
+    pub async fn list_s_l_o_breaches(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/slo-breaches", query, None).await
+    }
+
+    /// Read a service level report.
+    ///
+    /// What every SLO you may read achieved over month (YYYY-MM, in each SLO's time zone) or from and to (dates, at most a year; both included); this month so far by default. Says what was left out and why. serviceId and id filter; format=csv or format=pdf downloads it. Audited.
+    ///
+    /// `GET /api/observe/slo-reports` · requires any role.
+    pub async fn read_service_level_report(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/slo-reports", query, None).await
     }
 
     /// Read an SLO's report.
@@ -12934,7 +12981,7 @@ impl Client {
 
     /// Create a status page.
     ///
-    /// title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
+    /// title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, slos (IDs of up to 20 SLOs marked public, shown with their target and result), showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
     ///
     /// `POST /api/uptime/pages` · requires administrator.
     ///

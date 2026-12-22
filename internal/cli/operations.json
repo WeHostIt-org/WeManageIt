@@ -15787,7 +15787,7 @@
     "Method": "GET",
     "Path": "/api/observe/slos",
     "Title": "List SLOs",
-    "Note": "Service level objectives with their targets and windows.",
+    "Note": "Service level objectives with their targets, windows and standing: what was achieved, the error budget left (budgetRemaining: 1 is all of it, below 0 overspent), burn rates and when it is spent at this rate. folderId, serviceId and state (healthy, low, exhausted or unknown) filter. SLOs about a monitor, Flow, Action or backup policy you may not read are left out; hidden marks one that measures metrics you may not read, without its standing.",
     "Access": "user",
     "Input": "",
     "Output": "ObserveSLO[]",
@@ -15799,7 +15799,7 @@
     "Method": "POST",
     "Path": "/api/observe/slos",
     "Title": "Create an SLO",
-    "Note": "A ratio (good and total) or threshold SLI, a target and a window of 7, 28 or 30 days. Recording rules and multi-window burn-rate alert rules are generated.",
+    "Note": "sli.type is ratio (good and total) or threshold (query, op and threshold) over metrics, or uptime, latency (threshold in ms), flow, action or backup with ref, the ID of a monitor, Flow, Action or backup policy you may read. target is a ratio such as 0.999. window is rolling (windowDays 7, 28, 30 or 90) or calendar-month in timeZone. serviceId sends its alerts to that inventory service's on-call; exclusions.maintenance lists maintenance windows never held against it; public lets status pages show it. Multi-window burn-rate alert rules are generated: alerting.fast and alerting.slow replace their windows (5m to 3d), factor, wait and severity. Needs operator, or the Manage SLOs right. Audited.",
     "Access": "operator",
     "Input": "ObserveSLOInput",
     "Output": "ObserveSLO",
@@ -15811,7 +15811,7 @@
     "Method": "GET",
     "Path": "/api/observe/slos/{id}",
     "Title": "Read an SLO",
-    "Note": "With its generated rules.",
+    "Note": "With its standing and generated rules.",
     "Access": "user",
     "Input": "",
     "Output": "ObserveSLO",
@@ -15825,7 +15825,7 @@
     "Method": "PUT",
     "Path": "/api/observe/slos/{id}",
     "Title": "Update an SLO",
-    "Note": "Its generated rules are replaced.",
+    "Note": "Its generated rules are replaced; a changed indicator is counted again. Audited.",
     "Access": "operator",
     "Input": "ObserveSLOInput",
     "Output": "ObserveSLO",
@@ -15839,13 +15839,80 @@
     "Method": "DELETE",
     "Path": "/api/observe/slos/{id}",
     "Title": "Delete an SLO",
-    "Note": "Its generated rules are removed.",
+    "Note": "Its generated rules, counts, exclusions and breaches are removed. Audited.",
     "Access": "operator",
     "Input": "",
     "Output": "OK",
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatSLOLeavesOut",
+    "Method": "GET",
+    "Path": "/api/observe/slos/{id}/exclusions",
+    "Title": "List what an SLO leaves out",
+    "Note": "Times and incidents excluded one by one, with who did it and why. An incident's title shows only to people who may read it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSLOExclusion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "excludeTimeOrIncidentFromSLO",
+    "Method": "POST",
+    "Path": "/api/observe/slos/{id}/exclusions",
+    "Title": "Exclude a time or an incident from an SLO",
+    "Note": "reason, and either incidentId (one you may read; followed until it is resolved) or startsAt and endsAt. Its events are left out at once. Audited.",
+    "Access": "operator",
+    "Input": "ObserveSLOExclusionInput",
+    "Output": "ObserveSLOExclusion",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "countExcludedTimeAgain",
+    "Method": "DELETE",
+    "Path": "/api/observe/slos/{id}/exclusions/{exclusion}",
+    "Title": "Count an excluded time again",
+    "Note": "Audited.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "exclusion"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSLOBreaches",
+    "Method": "GET",
+    "Path": "/api/observe/slo-breaches",
+    "Title": "List SLO breaches",
+    "Note": "When error budgets were spent, newest first, with the worst budget reached. sloId and open=1 filter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSLOBreach[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServiceLevelReport",
+    "Method": "GET",
+    "Path": "/api/observe/slo-reports",
+    "Title": "Read a service level report",
+    "Note": "What every SLO you may read achieved over month (YYYY-MM, in each SLO's time zone) or from and to (dates, at most a year; both included); this month so far by default. Says what was left out and why. serviceId and id filter; format=csv or format=pdf downloads it. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveServiceLevelReport",
+    "Params": [],
     "Status": 200
   },
   {
@@ -17732,7 +17799,7 @@
     "Method": "POST",
     "Path": "/api/uptime/pages",
     "Title": "Create a status page",
-    "Note": "title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/\u003cslug\u003e: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).",
+    "Note": "title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/\u003cslug\u003e: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, slos (IDs of up to 20 SLOs marked public, shown with their target and result), showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).",
     "Access": "admin",
     "Input": "StatusPageInput",
     "Output": "StatusPage",

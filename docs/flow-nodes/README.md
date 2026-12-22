@@ -78,6 +78,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Wait for Approval | `core.approval` | WeManageIt | Waits for someone to approve, then puts the response on each item. | [approval.md](approval.md) |
 | Start Runbook | `wmi.runbook` | WeManageIt | Starts a Runbook run for people to work through. | [start-runbook.md](start-runbook.md) |
 | Check Change Calendar | `wmi.change.check` | WeManageIt | Sends each item to **allowed** or **blocked**, by the change calendar's decision. | [check-change-calendar.md](check-change-calendar.md) |
+| Get SLO Status | `wmi.slo` | WeManageIt | Sends each item to **enough**, **low** or **unknown**, by the error budget an SLO has left. | [get-slo-status.md](get-slo-status.md) |
 | Query Observe | `wmi.observe.query` | WeManageIt | Queries Observe's metrics (PromQL) or logs (LogQL). | [query-observe.md](query-observe.md) |
 | Write to Observe | `wmi.observe.write` | WeManageIt | Writes a metric sample or a log line to Observe, labelled with a Server the run may change. | [write-observe.md](write-observe.md) |
 | Search Inventory | `wmi.inventory` | WeManageIt | Searches Inventory's assets, reads their relationships, or assesses an operation's impact. | [search-inventory.md](search-inventory.md) |

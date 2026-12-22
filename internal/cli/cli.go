@@ -258,6 +258,15 @@ Recent Changes (see docs/CHANGE-TIMELINE.md):
   changes related KIND:ID [--at T] [--minutes N] [--limit N]
                               Changes shortly before a problem, to it or near it
 
+Service Level Objectives (read-only, see docs/OBSERVABILITY.md):
+  slo list [--service ID] [--state healthy|low|exhausted|unknown] [--json]
+                              SLOs with their target, result and error budget left
+  slo show ID [--json]        One SLO with its burn rates
+  slo breaches [--open] [--json]
+                              When error budgets were spent, newest first
+  slo report [--month YYYY-MM | --from DATE --to DATE] [--service ID] [--format json|csv|pdf] [--out FILE]
+                              Results over a period (this month so far by default)
+
 Change Calendar (see docs/CHANGE-CALENDAR.md):
   changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS]
                               Make your iCal feed address (shown once; revokes the old one)
@@ -415,6 +424,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.promotions(ctx, args[1:])
 	case "changes", "change":
 		err = c.changes(ctx, args[1:])
+	case "slo", "slos":
+		err = c.slo(ctx, args[1:])
 	case "cloud":
 		err = c.cloud(ctx, args[1:])
 	case "instance":

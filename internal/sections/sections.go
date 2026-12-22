@@ -590,6 +590,7 @@ var pageSections = map[string]string{
 	"Alert rules":           "observe/alert-rules",
 	"Data sources":          "observe/data-sources",
 	"Query Library":         "observe/query-library",
+	"SLOs":                  "observe/slos",
 	"Cost":                  "overview/cost",
 	"Alerts":                "overview/alerts",
 	"Change calendar":       "automation/change-calendar",
