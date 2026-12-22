@@ -17,6 +17,9 @@ export type ChatConnection = {
   configured: string[];
   confirmIn: "app" | "chat";
   allowPrivate: boolean;
+  /** The only addresses the platform's requests are taken from; none means
+   * any. */
+  addresses: string[];
   channels: ChatChannel[];
   endpoint: string;
   version: number;
@@ -53,6 +56,9 @@ export type ChatProvider = {
   label: string;
   settings: string[];
   secrets: string[];
+  /** The platform does not prove who sent a command, so changes are always
+   * confirmed in the app. */
+  appOnly: boolean;
 };
 
 export type ChatOverview = {
@@ -170,6 +176,7 @@ export type ConnectionDraft = {
   secrets: Record<string, string>;
   confirmIn: "app" | "chat";
   allowPrivate: boolean;
+  addresses: string;
   channels: Omit<ChatChannel, "id">[];
   version: number;
 };
@@ -182,6 +189,7 @@ export const draftOf = (c?: ChatConnection): ConnectionDraft => ({
   secrets: {},
   confirmIn: c?.confirmIn ?? "app",
   allowPrivate: c?.allowPrivate ?? false,
+  addresses: (c?.addresses ?? []).join("\n"),
   channels: (c?.channels ?? []).map(
     ({ channel, name, commands, runnable }) => ({
       channel,
@@ -205,7 +213,9 @@ export function body(d: ConnectionDraft, p: ChatProvider) {
     name: d.name.trim(),
     settings: only(p.settings, d.settings),
     secrets,
+    confirmIn: p.appOnly ? "app" : d.confirmIn,
     allowPrivate: d.allowPrivate && p.settings.includes("server"),
+    addresses: d.addresses.split(/[\s,]+/).filter(Boolean),
     channels: d.channels.map((c) => ({
       ...c,
       channel: c.channel.trim(),

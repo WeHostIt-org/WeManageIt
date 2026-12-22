@@ -404,12 +404,14 @@ const answers = {
         label: "Discord",
         settings: ["applicationId", "publicKey"],
         secrets: ["botToken"],
+        appOnly: false,
       },
       {
         name: "slack",
         label: "Slack",
         settings: ["teamId"],
         secrets: ["botToken", "signingSecret"],
+        appOnly: false,
       },
     ],
     connections: [
@@ -422,6 +424,7 @@ const answers = {
         configured: ["botToken", "signingSecret"],
         confirmIn: "app",
         allowPrivate: false,
+        addresses: [],
         channels: [
           {
             id: "h1",

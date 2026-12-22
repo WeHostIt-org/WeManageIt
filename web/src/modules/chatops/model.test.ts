@@ -18,6 +18,7 @@ test("a connection's body keeps only its platform's fields", () => {
     label: "Slack",
     settings: ["teamId"],
     secrets: ["botToken", "signingSecret"],
+    appOnly: false,
   });
   assert.equal(out.name, "Ops");
   assert.deepEqual(out.settings, { teamId: "T1" });
@@ -43,6 +44,7 @@ test("editing a connection never carries its secrets", () => {
     configured: ["asToken"],
     confirmIn: "chat",
     allowPrivate: false,
+    addresses: ["203.0.113.7/32", "2001:db8::/32"],
     channels: [],
     endpoint: "/hooks/chatops/1",
     version: 3,
@@ -51,6 +53,30 @@ test("editing a connection never carries its secrets", () => {
   });
   assert.deepEqual(d.secrets, {});
   assert.equal(d.version, 3);
+  assert.equal(d.addresses, "203.0.113.7/32\n2001:db8::/32");
+});
+
+test("a platform that does not prove who asks confirms in the app", () => {
+  const p = {
+    name: "mattermost",
+    label: "Mattermost",
+    settings: ["server"],
+    secrets: [],
+    appOnly: true,
+  };
+  const d = {
+    ...draftOf(),
+    confirmIn: "chat" as const,
+    addresses: " 203.0.113.7\n\n198.51.100.0/24, 2001:db8::1 ",
+  };
+  const out = body(d, p);
+  assert.equal(out.confirmIn, "app");
+  assert.deepEqual(out.addresses, [
+    "203.0.113.7",
+    "198.51.100.0/24",
+    "2001:db8::1",
+  ]);
+  assert.equal(body(d, { ...p, appOnly: false }).confirmIn, "chat");
 });
 
 test("a chat link names the request it asks to confirm", () => {

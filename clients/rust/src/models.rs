@@ -12508,6 +12508,8 @@ pub struct ChatOpsCodeInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ChatOpsConnection {
+    #[serde(rename = "addresses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub addresses: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "allowPrivate")]
     pub allow_private: bool,
     #[serde(rename = "channels", skip_serializing_if = "::std::option::Option::is_none")]
@@ -12557,6 +12559,8 @@ pub struct ChatOpsConnectionChannelsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ChatOpsConnectionInput {
+    #[serde(rename = "addresses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub addresses: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "allowPrivate", skip_serializing_if = "::std::option::Option::is_none")]
     pub allow_private: ::std::option::Option<bool>,
     #[serde(rename = "channels", skip_serializing_if = "::std::option::Option::is_none")]
@@ -12595,6 +12599,8 @@ pub struct ChatOpsConnectionInputChannelsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ChatOpsConnectionsItem {
+    #[serde(rename = "addresses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub addresses: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "allowPrivate")]
     pub allow_private: bool,
     #[serde(rename = "channels", skip_serializing_if = "::std::option::Option::is_none")]
@@ -12666,6 +12672,8 @@ pub struct ChatOpsLinksItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ChatOpsProvidersItem {
+    #[serde(rename = "appOnly")]
+    pub app_only: bool,
     #[serde(rename = "label")]
     pub label: ::std::string::String,
     #[serde(rename = "name")]

@@ -25425,6 +25425,19 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "addresses": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "allowPrivate": {
                       "type": "boolean"
                     },
@@ -25636,6 +25649,9 @@
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "appOnly": {
+                      "type": "boolean"
+                    },
                     "label": {
                       "type": "string"
                     },
@@ -25797,6 +25813,19 @@
       "ChatOpsConnection": {
         "additionalProperties": false,
         "properties": {
+          "addresses": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "allowPrivate": {
             "type": "boolean"
           },
@@ -25930,6 +25959,19 @@
       "ChatOpsConnectionInput": {
         "additionalProperties": false,
         "properties": {
+          "addresses": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "allowPrivate": {
             "type": "boolean"
           },
@@ -262432,7 +262474,7 @@
     },
     "/api/chatops/connections": {
       "post": {
-        "description": "Those who manage connections. Needs a sign-in in the last five minutes. provider is discord, slack, telegram, matrix or mattermost; settings and secrets are the ones GET /api/chatops lists for it. secrets are write-only and stored sealed. channels is the allow list: each has the platform's channel ID, the command groups it may use, and in runnable the Actions and Procedures it may run (action:\u003cid\u003e, procedure:\u003cid\u003e). confirmIn app (default) confirms restarts and runs in WeManageIt, chat with a button. allowPrivate reaches a private address, never inside a tenant. Audited.",
+        "description": "Those who manage connections. Needs a sign-in in the last five minutes. provider is discord, slack, telegram, matrix or mattermost; settings and secrets are the ones GET /api/chatops lists for it. secrets are write-only and stored sealed. channels is the allow list: each has the platform's channel ID, the command groups it may use, and in runnable the Actions and Procedures it may run (action:\u003cid\u003e, procedure:\u003cid\u003e). confirmIn app (default) confirms restarts and runs in WeManageIt, chat with a button; a provider with appOnly (Mattermost, which does not prove who sent a command) confirms every change in WeManageIt whatever it says. addresses are the only source addresses or CIDR ranges the platform's requests are taken from, at most 50; none allows any. allowPrivate reaches a private address, never inside a tenant. Audited.",
         "operationId": "post_api_chatops_connections",
         "parameters": [
           {

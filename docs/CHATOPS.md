@@ -9,7 +9,7 @@ The rules that hold for every command:
 - It runs as the person who sent it, with that person's permissions at that moment. Chat never gives anyone more than the app does.
 - A chat account does nothing until its owner links it with a one-time code. Names are never matched.
 - It is taken only from channels an administrator listed, and only for the commands that channel allows.
-- Restarts and runs wait for a confirmation, by default in WeManageIt with a recent sign-in.
+- Restarts and runs wait for a confirmation, by default in WeManageIt with a recent sign-in. From Mattermost, every change does, always in WeManageIt.
 - It is recorded in the [audit trail](AUDIT.md) with the platform, channel and chat account.
 
 ## Before You Start
@@ -35,6 +35,8 @@ The rules that hold for every command:
 Tokens and secrets are stored encrypted and are never shown again. When you change the server address, you enter them again, so a stored token never goes to another server.
 
 **The server has a private address** lets a Matrix or Mattermost connection reach a server on your own network. It is not available inside a tenant.
+
+**Allowed Source Addresses** is optional. List the addresses or ranges the platform posts from, such as `203.0.113.7` or `203.0.113.0/24`, and requests from anywhere else are refused. Use it for Mattermost and Matrix servers, whose address you know. Behind a reverse proxy, WeManageIt sees the platform's address only when the proxy is a [trusted proxy](AUTHENTICATION.md).
 
 ### Channel IDs
 
@@ -93,6 +95,10 @@ An administrator can choose **With a Button in Chat** for a connection instead. 
 
 `approve` and `deny` always ask for a button press. Approvals that need a person in the app, such as those with step-up or four-eyes rules, are answered there: the bot sends the link.
 
+**Mattermost is different.** Its commands name the person who sent them but do not prove it: whoever has the command token can write any name. So on Mattermost every change (`ack`, `silence`, `resolve`, `restart`, `run`, `approve`, `deny` and `issue`) is confirmed in WeManageIt by the person named, and **With a Button in Chat** is not offered. Reading commands answer only the person named. Keep the command token secret, make a new one if it was seen, and allow only your server's address.
+
+What the channel allows and what you may do are checked again when you confirm. If either changed, the command is refused.
+
 Freeze windows, protection rules and required approvals apply as they do in the app.
 
 ## Alerts With Buttons
@@ -112,8 +118,9 @@ A tenant has its own connections, linked accounts and activity on its **ChatOps*
 
 ## Limits and Records
 
-- Each person can send 20 commands a minute, and each connection 240. Five wrong link codes a minute block linking for that minute.
-- A request that cannot be verified is refused and shown on the connection.
+- Each person can send 20 commands a minute, each channel 120 and each connection 240. Accounts that are not linked share 120 of their own, so they cannot use up the others. Five wrong link codes a minute block linking for that minute.
+- A request that cannot be verified is refused and shown on the connection. After 30 of them in a minute, an address gets no answer but "too many requests" until the next minute.
+- Refusals of accounts that are not linked are recorded once a minute for each account. For something that is not a command, only its first word is kept.
 - **Recent Commands** lists the last 200 commands. They are kept 90 days. The audit trail has all of them as `chatops.command`, and the change itself under the person's name with the chat source.
 
 ## How Requests Are Verified
@@ -124,9 +131,11 @@ A tenant has its own connections, linked accounts and activity on its **ChatOps*
 | Slack      | HMAC-SHA256 signature over the timestamp and body, and the workspace                    |
 | Telegram   | The secret token WeManageIt made when it registered the webhook, and the message's time |
 | Matrix     | The homeserver token, and the event's time                                              |
-| Mattermost | The command token and the time in the trigger; buttons carry WeManageIt's own signature |
+| Mattermost | The command token; buttons carry WeManageIt's own signature                         |
 
-Requests older than five minutes are not taken, and each is taken once.
+Requests older than five minutes are not taken, and each is taken once. Mattermost sends no time that can be checked. Its buttons work only under their own message, for 8 hours, or for the person who got the answer, for 10 minutes.
+
+Addresses, links and mentions inside alert texts and names are written so that chat does not turn them into links or notify anyone.
 
 ## If Something Does Not Work
 

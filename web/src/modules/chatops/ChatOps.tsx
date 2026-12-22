@@ -840,25 +840,46 @@ function ConnectionEditor({
                 </Field>
               );
             })}
-            <Field
-              label="Confirm Restarts and Runs"
-              hint="In the app needs a recent sign-in, so a stolen chat account alone cannot change anything important."
-            >
-              <select
-                value={d.confirmIn}
-                onChange={(e) =>
-                  setD({
-                    ...d,
-                    confirmIn: e.target.value as ConnectionDraft["confirmIn"],
-                  })
-                }
+            {!provider.appOnly && (
+              <Field
+                label="Confirm Restarts and Runs"
+                hint="In the app needs a recent sign-in, so a stolen chat account alone cannot change anything important."
               >
-                <option value="app">In WeManageIt</option>
-                <option value="chat">With a Button in Chat</option>
-              </select>
+                <select
+                  value={d.confirmIn}
+                  onChange={(e) =>
+                    setD({
+                      ...d,
+                      confirmIn: e.target.value as ConnectionDraft["confirmIn"],
+                    })
+                  }
+                >
+                  <option value="app">In WeManageIt</option>
+                  <option value="chat">With a Button in Chat</option>
+                </select>
+              </Field>
+            )}
+            <Field
+              label="Allowed Source Addresses (Optional)"
+              hint={`Addresses or ranges ${provider.label} posts from, one on each line. Empty allows any.`}
+            >
+              <textarea
+                rows={2}
+                className="mono"
+                value={d.addresses}
+                onChange={(e) => setD({ ...d, addresses: e.target.value })}
+              />
             </Field>
           </div>
-          {d.confirmIn === "chat" && (
+          {provider.appOnly && (
+            <p className="warning" role="note">
+              {provider.label} does not prove who sent a command: whoever has
+              the command token can use any name. Every change is therefore
+              confirmed in WeManageIt. Allow only your server's address, so that
+              others cannot send commands.
+            </p>
+          )}
+          {!provider.appOnly && d.confirmIn === "chat" && (
             <p className="warning" role="note">
               Whoever holds a linked chat account can then restart containers
               and run what the channels allow, without signing in to WeManageIt.
