@@ -24,6 +24,7 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/timing"
 )
 
 type Module struct {
@@ -297,6 +298,7 @@ func TLSConfig(c *environments.TLSCredentials) (*tls.Config, error) {
 
 // get performs one read-only API request and decodes the JSON response.
 func (m *Module) get(ctx context.Context, e environments.Environment, c *environments.TLSCredentials, path string, out any) (*time.Time, error) {
+	defer timing.Begin(ctx, timing.Agent).End(timing.Agent)
 	var res *http.Response
 	var err error
 	if id, ok := strings.CutPrefix(e.Endpoint, "agent://"); ok {

@@ -1,5 +1,5 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ArrowRight,
   BadgeCheck,
@@ -15,8 +15,6 @@ import {
   Box,
 } from "lucide-react";
 import {
-  api,
-  message,
   type Environment,
   type Health,
   type Summary,
@@ -32,7 +30,10 @@ import {
   type Tone,
 } from "../../components/workspace";
 import { Empty } from "../../components/ui";
-import { poll } from "../../lib/poll";
+import { ListState, ReadStatus, knownCount } from "../../components/ListState";
+import { useKnownList, useList, type Phase } from "../../lib/liststate";
+import { usePoll } from "../../lib/poll";
+import type { EnvironmentHealth } from "../../lib/healthpoll";
 
 export type AttentionItem = {
   source: string;
@@ -83,11 +84,16 @@ function failureSummary(error: string) {
   return error.length > 80 ? error.slice(0, 77) + "…" : error;
 }
 
+// pending is a tile's detail while its number is not known.
+const pending = (phase: Phase) =>
+  phase === "error" ? "Could not be loaded" : "Loading";
+
 export default function Overview({
   user,
   environments,
   health,
   failures,
+  checks,
   refreshing,
   refreshSeconds,
   onRefresh,
@@ -100,6 +106,7 @@ export default function Overview({
   environments: Environment[];
   health: Record<string, Health>;
   failures: Record<string, string>;
+  checks: Record<string, EnvironmentHealth>;
   refreshing: boolean;
   refreshSeconds: number;
   onRefresh: () => void;
@@ -108,23 +115,19 @@ export default function Overview({
   onVisit: (visit: Visit) => void;
   onConnect?: () => void;
 }) {
-  const [summary, setSummary] = useState<Summary | null>(null),
-    [attention, setAttention] = useState<Attention | null>(null),
-    [error, setError] = useState(""),
-    [recent] = useState(() => shownVisits(user.id));
+  const [recent] = useState(() => shownVisits(user.id));
+  // Each part shows on its own: one that fails or is slow leaves the others.
+  // The page cache keeps them between visits; the timer reads what changes
+  // without a signal.
+  const summaryRead = useList<Summary>("/summary"),
+    attentionRead = useList<Attention>("/attention", { isEmpty: () => false }),
+    // No environments here may only mean the app has not read them yet.
+    estate = useKnownList(environments, "/environments");
+  const summary = summaryRead.data,
+    attention = attentionRead.data;
   const load = () =>
-    Promise.allSettled([
-      api<Summary>("/summary").then(setSummary),
-      api<Attention>("/attention").then(setAttention),
-    ]).then((results) => {
-      const failed = results.find((r) => r.status === "rejected") as
-        PromiseRejectedResult | undefined;
-      setError(failed ? message(failed.reason) : "");
-    });
-  useEffect(() => {
-    void load();
-    return poll(load, refreshSeconds * 1000);
-  }, [refreshSeconds]);
+    Promise.all([summaryRead.reload(), attentionRead.reload()]);
+  usePoll(load, refreshSeconds * 1000);
 
   // Engines the browser could not reach are attention items too: the
   // queue never reads clear while one is down.
@@ -132,10 +135,19 @@ export default function Overview({
     (e) => e.kind !== "kubernetes" && failures[e.id],
   );
   const open = (attention?.items.length ?? 0) + offline.length;
-  const connected = environments.filter((e) => health[e.id]).length,
+  // The last known health of an unreachable engine shows in its row, not in
+  // the totals.
+  const reporting = environments.filter((e) => health[e.id] && !failures[e.id]);
+  const connected = reporting.length,
     unreachable = environments.filter((e) => failures[e.id]).length,
-    running = Object.values(health).reduce((n, h) => n + h.running, 0),
-    total = Object.values(health).reduce((n, h) => n + h.containers, 0);
+    running = reporting.reduce((n, e) => n + health[e.id].running, 0),
+    total = reporting.reduce((n, e) => n + health[e.id].containers, 0);
+  // Engines are asked once the list of them has arrived.
+  const checking =
+    estate.phase === "loading" ||
+    environments.some(
+      (e) => e.kind !== "kubernetes" && !health[e.id] && !failures[e.id],
+    );
   const critical = attention?.items.filter(
       (i) => i.level === "critical",
     ).length,
@@ -143,27 +155,31 @@ export default function Overview({
   const metrics = [
     {
       label: "Environments",
-      value: String(environments.length),
+      value: knownCount(estate, estate.data?.length),
       detail:
-        environments.length === 0
+        estate.phase === "empty"
           ? "None connected yet"
-          : [
-              `${connected} connected`,
-              unreachable ? `${unreachable} unreachable` : "",
-              environments.length - connected - unreachable > 0
-                ? `${environments.length - connected - unreachable} checking`
-                : "",
-            ]
-              .filter(Boolean)
-              .join(" · "),
+          : estate.phase !== "loaded"
+            ? pending(estate.phase)
+            : [
+                `${connected} connected`,
+                unreachable ? `${unreachable} unreachable` : "",
+                environments.length - connected - unreachable > 0
+                  ? `${environments.length - connected - unreachable} checking`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" · "),
     },
     {
       label: "Workloads",
-      value: connected ? String(total) : "Unknown",
+      value: connected ? String(total) : checking ? "…" : "Unknown",
       detail: connected
         ? `${running} running · ${total - running} stopped` +
           (unreachable ? " · excludes unreachable engines" : "")
-        : "No engine is reporting",
+        : checking
+          ? "Loading"
+          : "No engine is reporting",
     },
     summary?.backups
       ? {
@@ -179,18 +195,18 @@ export default function Overview({
         }
       : {
           label: "Servers",
-          value: summary ? String(summary.servers.total) : "…",
+          value: knownCount(summaryRead, summary?.servers.total),
           detail: summary
             ? summary.servers.offline
               ? `${summary.servers.offline} offline`
               : summary.servers.total
                 ? "All online"
                 : "No agent-managed Servers"
-            : "Loading",
+            : pending(summaryRead.phase),
         },
     {
       label: "Needs attention",
-      value: attention ? String(open) : "…",
+      value: knownCount(attentionRead, attention && open),
       detail: attention
         ? [
             critical ? `${critical} critical` : "",
@@ -199,7 +215,7 @@ export default function Overview({
           ]
             .filter(Boolean)
             .join(" · ") || "Nothing open"
-        : "Loading",
+        : pending(attentionRead.phase),
     },
   ];
 
@@ -209,9 +225,13 @@ export default function Overview({
         title="Operations Overview"
         meta={
           <>
-            {environments.length
+            {estate.phase === "loaded"
               ? plural(environments.length, "environment")
-              : "No environments yet"}
+              : estate.phase === "empty"
+                ? "No environments yet"
+                : estate.phase === "error"
+                  ? "Environments could not be loaded"
+                  : "Loading environments…"}
             {attention && (
               <>
                 {" · "}
@@ -234,11 +254,7 @@ export default function Overview({
           </button>
         }
       />
-      {error && (
-        <p className="inline-error" role="alert">
-          Part of the overview could not be loaded: {error}
-        </p>
-      )}
+      {summaryRead.error ? <ReadStatus read={summaryRead} /> : null}
       <MetricStrip label="Estate summary" items={metrics} />
       <div className="workspace-columns">
         <Panel
@@ -246,13 +262,22 @@ export default function Overview({
           meta={attention ? "Critical first, then newest" : undefined}
           flush
         >
-          {!attention ? (
-            <LoadingPlaceholder
-              label="Loading what needs attention…"
-              kind="stats"
-              inset
-            />
-          ) : open === 0 ? (
+          {(!attention || attentionRead.stale) && (
+            <div className="read-inset">
+              <ListState
+                read={attentionRead}
+                loading={
+                  <LoadingPlaceholder
+                    label="Loading what needs attention…"
+                    kind="stats"
+                    inset
+                  />
+                }
+                empty={null}
+              />
+            </div>
+          )}
+          {!attention ? null : open === 0 ? (
             <div className="quiet-state">
               <Status tone="good">No issues requiring attention</Status>
               <p>
@@ -359,20 +384,40 @@ export default function Overview({
         }
         flush
       >
-        {environments.length === 0 ? (
-          <Empty
-            title="Every Fleet Starts with One"
-            action={
-              onConnect && (
-                <button className="primary" onClick={onConnect}>
-                  Connect Your First Engine
-                </button>
-              )
-            }
-          >
-            Connect a Docker engine, an agent-managed Server or a Kubernetes
-            cluster.
-          </Empty>
+        {estate.phase !== "loaded" ? (
+          <div className="read-inset">
+            <ListState
+              read={estate}
+              loading={
+                <LoadingPlaceholder
+                  label="Loading environments…"
+                  headers={[
+                    "Resource",
+                    "State",
+                    "Workloads",
+                    "Runtime",
+                    "Tags",
+                  ]}
+                  inset
+                />
+              }
+              empty={
+                <Empty
+                  title="Every Fleet Starts with One"
+                  action={
+                    onConnect && (
+                      <button className="primary" onClick={onConnect}>
+                        Connect Your First Engine
+                      </button>
+                    )
+                  }
+                >
+                  Connect a Docker engine, an agent-managed Server or a
+                  Kubernetes cluster.
+                </Empty>
+              }
+            />
+          </div>
         ) : (
           <div className="table-scroll" tabIndex={0} aria-label="Estate health">
             <table>
@@ -391,10 +436,10 @@ export default function Overview({
                   const [tone, state]: [Tone, string] =
                     e.kind === "kubernetes"
                       ? ["neutral", "See cluster"]
-                      : h
-                        ? ["good", "Connected"]
-                        : failures[e.id]
-                          ? ["bad", "Unreachable"]
+                      : failures[e.id]
+                        ? ["bad", "Unreachable"]
+                        : h
+                          ? ["good", "Connected"]
                           : ["unknown", "Checking"];
                   return (
                     <tr key={e.id}>
@@ -419,6 +464,11 @@ export default function Overview({
                         {h
                           ? `${h.running} running of ${h.containers}`
                           : "Unknown"}
+                        {h && failures[e.id] && checks[e.id]?.healthAt && (
+                          <small className="row-detail">
+                            <Ago at={checks[e.id].healthAt!} prefix="as of " />
+                          </small>
+                        )}
                       </td>
                       <td>
                         {e.kind === "kubernetes"

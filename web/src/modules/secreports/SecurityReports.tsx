@@ -4,10 +4,13 @@
 // Secret Scanning, File Integrity and Assessments keep, on the Servers the
 // reader may read; downloads, and sending it to the Alerters by hand or
 // every week (administrators).
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Send } from "lucide-react";
-import { api, message, type User } from "../../lib/api";
+import { api, apiRead, message, type User } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
+import { useList, useRead, type Read } from "../../lib/liststate";
+import { invalidateCached } from "../../lib/pagecache";
+import { Elapsed, ListState } from "../../components/ListState";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Empty, ErrorBox, Field, SectionTitle } from "../../components/ui";
 import {
@@ -213,6 +216,43 @@ function Digest({ d }: { d: SecurityDigest }) {
   );
 }
 
+/** DIGEST_TIMEOUT is how long the page waits for a digest before it offers
+ * Retry. */
+export const DIGEST_TIMEOUT = 60_000;
+
+/** DigestView shows the digest, or how long it has been building. While
+ * another period is built the one before stays, with its own dates. */
+export function DigestView({
+  read,
+}: {
+  read: Read<SecurityDigest> & { startedAt: number };
+}) {
+  return (
+    <>
+      {read.loading && (
+        <p className="small muted">
+          Building the digest
+          {read.startedAt > 0 && (
+            <>
+              : <Elapsed since={read.startedAt} />
+            </>
+          )}
+          . This page stops waiting after {DIGEST_TIMEOUT / 1000} seconds.
+        </p>
+      )}
+      <ListState
+        read={read}
+        loading={
+          <LoadingPlaceholder label="Building the digest…" kind="overview" />
+        }
+        empty={null}
+      >
+        {read.data && <Digest d={read.data} />}
+      </ListState>
+    </>
+  );
+}
+
 function ScheduleTab() {
   const [s, setS] = useState<ReportSettings | null>(null),
     [error, setError] = useState(""),
@@ -324,52 +364,52 @@ function ScheduleTab() {
   );
 }
 
-function DeliveriesTab({ version }: { version: number }) {
-  const [list, setList] = useState<ReportDelivery[] | null>(null),
-    [error, setError] = useState("");
-  useEffect(() => {
-    api<ReportDelivery[]>("/security-reports/deliveries")
-      .then(setList)
-      .catch((e) => setError(message(e)));
-  }, [version]);
-  if (!list)
-    return error ? (
-      <ErrorBox error={error} />
-    ) : (
-      <LoadingPlaceholder label="Loading…" kind="card" />
-    );
-  if (list.length === 0)
-    return (
-      <Empty title="Nothing Sent Yet">
-        Reports sent to the Alerters, by hand or on the weekly schedule, are
-        listed here.
-      </Empty>
-    );
+function DeliveriesTab() {
+  const read = useList<ReportDelivery[]>("/security-reports/deliveries");
+  const list = read.data ?? [];
   return (
-    <Panel title="Sent Reports" flush>
-      <div className="table-scroll">
-        <table aria-label="Security reports sent">
-          <thead>
-            <tr>
-              <th>SENT</th>
-              <th>BY</th>
-              <th>REPORT</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((d) => (
-              <tr key={d.id}>
-                <td>
-                  <Ago at={d.at} />
-                </td>
-                <td>{d.actor === "schedule" ? "Weekly schedule" : d.actor}</td>
-                <td>{d.summary}</td>
+    <ListState
+      read={read}
+      loading={
+        <LoadingPlaceholder
+          label="Loading sent reports…"
+          headers={["SENT", "BY", "REPORT"]}
+        />
+      }
+      empty={
+        <Empty title="Nothing Sent Yet">
+          Reports sent to the Alerters, by hand or on the weekly schedule, are
+          listed here.
+        </Empty>
+      }
+    >
+      <Panel title="Sent Reports" flush>
+        <div className="table-scroll">
+          <table aria-label="Security reports sent">
+            <thead>
+              <tr>
+                <th>SENT</th>
+                <th>BY</th>
+                <th>REPORT</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
+            </thead>
+            <tbody>
+              {list.map((d) => (
+                <tr key={d.id}>
+                  <td>
+                    <Ago at={d.at} />
+                  </td>
+                  <td>
+                    {d.actor === "schedule" ? "Weekly schedule" : d.actor}
+                  </td>
+                  <td>{d.summary}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </ListState>
   );
 }
 
@@ -380,25 +420,15 @@ export default function SecurityReportsPage({ user }: { user: User }) {
     return t !== "digest" && !admin ? "digest" : t;
   });
   const [days, setDays] = useState(7),
-    [digest, setDigest] = useState<SecurityDigest | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [version, setVersion] = useState(0),
     [busy, setBusy] = useState(false);
-  const load = useCallback(async (d: number) => {
-    setDigest(null);
-    try {
-      setDigest(
-        await api<SecurityDigest>(`/security-reports/digest?days=${d}`),
-      );
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    }
-  }, []);
-  useEffect(() => {
-    void load(days);
-  }, [days, load]);
+  const digestPath = `/security-reports/digest?days=${days}`;
+  const digest = useRead<SecurityDigest>(
+    digestPath,
+    async (signal) => (await apiRead<SecurityDigest>(digestPath, signal)).data,
+    { timeout: DIGEST_TIMEOUT },
+  );
   const choose = (t: string) => {
     setTab(t as TabId);
     setHash(t as TabId);
@@ -414,7 +444,7 @@ export default function SecurityReportsPage({ user }: { user: User }) {
     try {
       await api("/security-reports/send", "POST", { days });
       setNotice("The digest was sent to the Alerters.");
-      setVersion((v) => v + 1);
+      invalidateCached("/security-reports/deliveries");
       setError("");
     } catch (e) {
       setError(message(e));
@@ -482,19 +512,10 @@ export default function SecurityReportsPage({ user }: { user: User }) {
                 </button>
               )}
             </div>
-            {digest ? (
-              <Digest d={digest} />
-            ) : (
-              !error && (
-                <LoadingPlaceholder
-                  label="Building the digest…"
-                  kind="overview"
-                />
-              )
-            )}
+            <DigestView read={digest} />
           </>
         )}
-        {tab === "deliveries" && admin && <DeliveriesTab version={version} />}
+        {tab === "deliveries" && admin && <DeliveriesTab />}
         {tab === "schedule" && admin && <ScheduleTab />}
       </Tabs>
     </>

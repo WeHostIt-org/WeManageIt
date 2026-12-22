@@ -34,6 +34,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"wemanageit/internal/platform/timing"
 )
 
 // Version is part of every key: raise it when an entry's shape changes.
@@ -296,6 +298,7 @@ func (c *Cache) Get(ctx context.Context, server, kind string) (Result, error) {
 		}
 	}
 	f := c.start(server, kind)
+	defer timing.Begin(ctx, timing.Agent).End(timing.Agent)
 	wait := time.NewTimer(c.dur(c.Wait, 10*time.Second))
 	defer wait.Stop()
 	select {

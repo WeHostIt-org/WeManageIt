@@ -1,7 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ScanSearch, ShieldAlert } from "lucide-react";
-import { api, message, type Environment } from "../../lib/api";
+import { api, apiRead, message, type Environment } from "../../lib/api";
 import { useLive } from "../../lib/live";
+import { useList, useRead, type Read } from "../../lib/liststate";
+import { ListState } from "../../components/ListState";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { cvss } from "./score";
 import {
   Badge,
@@ -460,6 +463,45 @@ function FindingDialog({
   );
 }
 
+type FindingPage = { items: Finding[]; total: number };
+const findingColumns = [
+  "PRIORITY",
+  "ADVISORY",
+  "PACKAGE",
+  "AFFECTED",
+  "WORKFLOW",
+];
+
+/** FindingResults is the results pane: placeholder rows until the first
+ * answer, then the findings, which stay while a new filter is read. */
+export function FindingResults({
+  read,
+  empty,
+  children,
+}: {
+  read: Read<FindingPage>;
+  empty: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div aria-busy={read.loading}>
+      <ListState
+        read={read}
+        loading={
+          <LoadingPlaceholder
+            label="Loading findings…"
+            headers={findingColumns}
+            rows={6}
+          />
+        }
+        empty={empty}
+      >
+        {children}
+      </ListState>
+    </div>
+  );
+}
+
 export type FindingFocus = {
   environment?: string;
   query?: string;
@@ -499,11 +541,8 @@ function Findings({
     [kev, setKev] = useState(false),
     [ingress, setIngress] = useState(""),
     [query, setQuery] = useState(focus?.query ?? ""),
-    [items, setItems] = useState<Finding[] | null>(null),
-    [total, setTotal] = useState(0),
-    [open, setOpen] = useState(""),
-    [error, setError] = useState("");
-  async function load(offset = 0) {
+    [open, setOpen] = useState("");
+  const pathOf = (offset: number) => {
     const params = new URLSearchParams({ state, offset: String(offset) });
     if (priority) params.set("priority", priority);
     if (severity) params.set("severity", severity);
@@ -516,34 +555,22 @@ function Findings({
     if (ingress) params.set("ingress", ingress);
     if (query.trim()) params.set("q", query.trim());
     for (const image of focus?.images ?? []) params.append("image", image);
-    try {
-      const page = await api<{ items: Finding[]; total: number }>(
-        "/vulnerabilities/findings?" + params,
-      );
-      setItems(offset ? [...(items ?? []), ...page.items] : page.items);
-      setTotal(page.total);
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-  useEffect(() => {
-    const t = setTimeout(() => void load(), 200);
-    return () => clearTimeout(t);
-  }, [
-    state,
-    priority,
-    severity,
-    environment,
-    owner,
-    workflow,
-    fixable,
-    fix,
-    kev,
-    ingress,
-    query,
-    version,
-  ]);
+    return "/vulnerabilities/findings?" + params;
+  };
+  // The findings of these filters; an answer for the ones before is dropped.
+  const read = useRead<FindingPage>(
+    pathOf(0),
+    async (signal) => (await apiRead<FindingPage>(pathOf(0), signal)).data,
+    { version, delay: 200 },
+  );
+  const items = read.data?.items ?? [],
+    total = read.data?.total ?? 0;
+  const showMore = () =>
+    read.more(async (signal, had) => {
+      const so = had?.items ?? [];
+      const next = await apiRead<FindingPage>(pathOf(so.length), signal);
+      return { ...next.data, items: [...so, ...next.data.items] };
+    });
   return (
     <>
       <div className="toolbar findings-toolbar">
@@ -670,162 +697,158 @@ function Findings({
           Known exploited
         </label>
       </div>
-      <ErrorBox error={error} />
-      {items?.length === 0 && (
-        <Empty
-          title="No Findings"
-          action={
-            priority ||
-            severity ||
-            environment ||
-            owner ||
-            workflow ||
-            fixable ||
-            fix ||
-            kev ||
-            ingress ||
-            query.trim() ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setPriority("");
-                  setSeverity("");
-                  setEnvironment("");
-                  setOwner("");
-                  setWorkflow("");
-                  setFixable(false);
-                  setFix("");
-                  setKev(false);
-                  setIngress("");
-                  setQuery("");
-                }}
-              >
-                Clear Filters
-              </button>
-            ) : undefined
-          }
-        >
-          {state === "open"
-            ? "Nothing open matches."
-            : "Nothing matches these filters."}
-        </Empty>
-      )}
-      {items && items.length > 0 && (
-        <>
-          <TableWrap>
-            <table aria-label="Findings">
-              <thead>
-                <tr>
-                  <th>PRIORITY</th>
-                  <th>ADVISORY</th>
-                  <th>PACKAGE</th>
-                  <th>AFFECTED</th>
-                  <th>WORKFLOW</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((f) => (
-                  <tr key={f.id}>
-                    <td>
-                      <PriorityBadge f={f} />
-                      <small
-                        title={f.rationale
-                          .map((r) => `${r.factor}: ${r.detail}`)
-                          .join("\n")}
-                      >
-                        {f.priority} ·{" "}
-                        <span className={"sev " + severityTone[f.severity]}>
-                          {f.severity.toLowerCase()}
-                        </span>
-                        {f.epss != null &&
-                          ` · EPSS ${(f.epss * 100).toFixed(0)}%`}
-                      </small>
-                    </td>
-                    <td>
-                      <button
-                        className="link-button mono"
-                        aria-label={`Details of ${f.advisory} in ${f.package} on ${f.artifact.name}`}
-                        onClick={() => setOpen(f.id)}
-                      >
-                        {f.advisory}
-                      </button>
-                      {f.aliases.length > 0 && (
-                        <small className="mono">{f.aliases.join(", ")}</small>
-                      )}
-                      {f.title && <small>{f.title}</small>}
-                    </td>
-                    <td>
-                      <span className="mono">{f.package}</span>
-                      <small className="mono">
-                        {f.installed} →{" "}
-                        {f.fixed || (
-                          <span className="muted">
-                            no fix ({f.status.replaceAll("_", " ")})
-                          </span>
-                        )}
-                      </small>
-                      {f.fixState &&
-                        f.fixState !== "unchecked" &&
-                        !f.resolvedAt && (
-                          <small
-                            className={"fix-line " + fixStates[f.fixState]?.[1]}
-                          >
-                            {fixStates[f.fixState]?.[0]}
-                          </small>
-                        )}
-                    </td>
-                    <td>
-                      <strong>{f.artifact.name}</strong>
-                      <Resources items={f.resources} />
-                    </td>
-                    <td>
-                      {f.resolvedAt ? (
-                        <Badge tone="good">Resolved</Badge>
-                      ) : f.exception ? (
-                        <Badge>
-                          {f.exception.kind === "accept"
-                            ? "Risk accepted"
-                            : "Suppressed"}
-                        </Badge>
-                      ) : f.disputed ? (
-                        <Badge>Disputed</Badge>
-                      ) : (
-                        <Badge tone={f.workflow === "new" ? "warn" : "neutral"}>
-                          {workflows[f.workflow]}
-                        </Badge>
-                      )}
-                      {f.overdue && <Badge tone="bad">Overdue</Badge>}
-                      {f.ingress === "unauthenticated" && (
-                        <Badge tone="bad">Public, no authentication</Badge>
-                      )}
-                      {f.ingress === "authenticated" && (
-                        <Badge tone="warn">Public</Badge>
-                      )}
-                      {f.uncertain && (
-                        <span title={f.uncertain}>
-                          <Badge tone="warn">Uncertain</Badge>
-                        </span>
-                      )}
-                      <small>
-                        {f.owner.username || "Unassigned"} · due {day(f.dueAt)}
-                      </small>
-                    </td>
-                  </tr>
+      <FindingResults
+        read={read}
+        empty={
+          <Empty
+            title="No Findings"
+            action={
+              priority ||
+              severity ||
+              environment ||
+              owner ||
+              workflow ||
+              fixable ||
+              fix ||
+              kev ||
+              ingress ||
+              query.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPriority("");
+                    setSeverity("");
+                    setEnvironment("");
+                    setOwner("");
+                    setWorkflow("");
+                    setFixable(false);
+                    setFix("");
+                    setKev(false);
+                    setIngress("");
+                    setQuery("");
+                  }}
+                >
+                  Clear Filters
+                </button>
+              ) : undefined
+            }
+          >
+            {state === "open"
+              ? "Nothing open matches."
+              : "Nothing matches these filters."}
+          </Empty>
+        }
+      >
+        <TableWrap>
+          <table aria-label="Findings">
+            <thead>
+              <tr>
+                {findingColumns.map((c) => (
+                  <th key={c}>{c}</th>
                 ))}
-              </tbody>
-            </table>
-          </TableWrap>
-          <div className="toolbar">
-            <span className="muted">
-              Showing {items.length.toLocaleString()} of{" "}
-              {total.toLocaleString()}
-            </span>
-            {items.length < total && (
-              <button onClick={() => void load(items.length)}>Show More</button>
-            )}
-          </div>
-        </>
-      )}
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((f) => (
+                <tr key={f.id}>
+                  <td>
+                    <PriorityBadge f={f} />
+                    <small
+                      title={f.rationale
+                        .map((r) => `${r.factor}: ${r.detail}`)
+                        .join("\n")}
+                    >
+                      {f.priority} ·{" "}
+                      <span className={"sev " + severityTone[f.severity]}>
+                        {f.severity.toLowerCase()}
+                      </span>
+                      {f.epss != null &&
+                        ` · EPSS ${(f.epss * 100).toFixed(0)}%`}
+                    </small>
+                  </td>
+                  <td>
+                    <button
+                      className="link-button mono"
+                      aria-label={`Details of ${f.advisory} in ${f.package} on ${f.artifact.name}`}
+                      onClick={() => setOpen(f.id)}
+                    >
+                      {f.advisory}
+                    </button>
+                    {f.aliases.length > 0 && (
+                      <small className="mono">{f.aliases.join(", ")}</small>
+                    )}
+                    {f.title && <small>{f.title}</small>}
+                  </td>
+                  <td>
+                    <span className="mono">{f.package}</span>
+                    <small className="mono">
+                      {f.installed} →{" "}
+                      {f.fixed || (
+                        <span className="muted">
+                          no fix ({f.status.replaceAll("_", " ")})
+                        </span>
+                      )}
+                    </small>
+                    {f.fixState &&
+                      f.fixState !== "unchecked" &&
+                      !f.resolvedAt && (
+                        <small
+                          className={"fix-line " + fixStates[f.fixState]?.[1]}
+                        >
+                          {fixStates[f.fixState]?.[0]}
+                        </small>
+                      )}
+                  </td>
+                  <td>
+                    <strong>{f.artifact.name}</strong>
+                    <Resources items={f.resources} />
+                  </td>
+                  <td>
+                    {f.resolvedAt ? (
+                      <Badge tone="good">Resolved</Badge>
+                    ) : f.exception ? (
+                      <Badge>
+                        {f.exception.kind === "accept"
+                          ? "Risk accepted"
+                          : "Suppressed"}
+                      </Badge>
+                    ) : f.disputed ? (
+                      <Badge>Disputed</Badge>
+                    ) : (
+                      <Badge tone={f.workflow === "new" ? "warn" : "neutral"}>
+                        {workflows[f.workflow]}
+                      </Badge>
+                    )}
+                    {f.overdue && <Badge tone="bad">Overdue</Badge>}
+                    {f.ingress === "unauthenticated" && (
+                      <Badge tone="bad">Public, no authentication</Badge>
+                    )}
+                    {f.ingress === "authenticated" && (
+                      <Badge tone="warn">Public</Badge>
+                    )}
+                    {f.uncertain && (
+                      <span title={f.uncertain}>
+                        <Badge tone="warn">Uncertain</Badge>
+                      </span>
+                    )}
+                    <small>
+                      {f.owner.username || "Unassigned"} · due {day(f.dueAt)}
+                    </small>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+        <div className="toolbar">
+          <span className="muted">
+            Showing {items.length.toLocaleString()} of {total.toLocaleString()}
+          </span>
+          {items.length < total && (
+            <button onClick={() => void showMore()}>Show More</button>
+          )}
+        </div>
+      </FindingResults>
       {open && (
         <FindingDialog
           id={open}
@@ -835,7 +858,7 @@ function Findings({
           environments={environments}
           onClose={() => setOpen("")}
           onChanged={() => {
-            void load();
+            void read.reload();
             onChanged();
           }}
           onJob={onJob}
@@ -873,8 +896,12 @@ export default function Vulnerabilities({
   onClearFocus?: () => void;
 }) {
   const admin = role === "admin";
-  const [data, setData] = useState<Overview | null>(null),
-    [tab, setTab] = useState<Tab>("findings"),
+  // The counts follow scans, fix checks, plans and runs as they happen,
+  // through the page cache. The findings list keeps its place; it reloads
+  // when an execution closes.
+  const read = useList<Overview>("/vulnerabilities", { maxAge: 300_000 });
+  const data = read.data;
+  const [tab, setTab] = useState<Tab>("findings"),
     [job, setJob] = useState(""),
     [scanning, setScanning] = useState(false),
     [target, setTarget] = useState(""),
@@ -883,22 +910,10 @@ export default function Vulnerabilities({
     [error, setError] = useState("");
   const servers = environments.filter((e) => e.kind === "docker");
   async function load() {
-    try {
-      setData(await api<Overview>("/vulnerabilities"));
-      setVersion((v) => v + 1);
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    }
+    setError("");
+    setVersion((v) => v + 1);
+    await read.reload();
   }
-  useEffect(() => {
-    void load();
-  }, []);
-  // The counts follow scans, fix checks, plans and runs as they happen. The
-  // findings list keeps its place; it reloads when an execution closes.
-  useLive(["api:/vulnerabilities"], async () =>
-    setData(await api<Overview>("/vulnerabilities")),
-  );
   async function scan(e: FormEvent) {
     e.preventDefault();
     try {
@@ -952,6 +967,16 @@ export default function Vulnerabilities({
         }
       />
       <ErrorBox error={error} />
+      <ListState
+        read={read}
+        loading={
+          <LoadingPlaceholder
+            label="Loading vulnerabilities…"
+            kind="overview"
+          />
+        }
+        empty={null}
+      />
       {d && !d.installed && (
         <div className="error" role="alert">
           No scanner: {d.error}

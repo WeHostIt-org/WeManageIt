@@ -137,7 +137,6 @@ import {
   message,
   type User,
   type Environment,
-  type Health,
   type Settings as General,
   type TerminalRequest,
   type Resource,
@@ -248,7 +247,8 @@ import {
   type Workspace,
 } from "./modules/workspaces/shared";
 import { poll } from "./lib/poll";
-import { cachedRead, invalidateCached, setCacheScope } from "./lib/pagecache";
+import { healthOptions, useEnvironmentHealth } from "./lib/healthpoll";
+import { setCacheScope } from "./lib/pagecache";
 import {
   backupServers,
   currentEdition,
@@ -727,7 +727,6 @@ export default function App() {
       const p = d ? detailParents[d.kind] : pageFromLocation();
       return p === "Settings" ? "Overview" : pageAreas[p];
     }),
-    [checkedAt, setCheckedAt] = useState<number>(),
     [stacks, setStacks] = useState<Stack[]>([]),
     [stacksLoaded, setStacksLoaded] = useState(false),
     [findingFocus, setFindingFocus] = useState<FindingFocus>(),
@@ -735,8 +734,6 @@ export default function App() {
     // backupTab opens Backups on a tab, from WeRecoverIt's Server page.
     [backupTab, setBackupTab] = useState<"policies" | "repositories">(),
     [environments, setEnvironments] = useState<Environment[]>([]),
-    [health, setHealth] = useState<Record<string, Health>>({}),
-    [failures, setFailures] = useState<Record<string, string>>({}),
     [selected, setSelected] = useState(""),
     [settings, setSettings] = useState<General>({
       instanceName: "WeManageIt",
@@ -790,6 +787,12 @@ export default function App() {
     // The signed-in person's tenancy (docs/TENANTS.md): undefined while it
     // loads, null where Core gives none (then this is the platform).
     [tenancy, setTenancy] = useState<TenancyMe | null | undefined>();
+  const {
+    checks,
+    health,
+    failures,
+    monitor: healthMonitor,
+  } = useEnvironmentHealth(settings);
   // The workspace is the platform's: someone choosing a tenant, or acting
   // in a tenant other than the platform, sees the tenant pages instead, and
   // the workspace stays signed out (it loads nothing) meanwhile.
@@ -1199,8 +1202,6 @@ export default function App() {
       setUser(null);
       setSetup(false);
       setEnvironments([]);
-      setHealth({});
-      setFailures({});
       setSelected("");
       setPage("Overview");
       setArea("Overview");
@@ -1217,9 +1218,8 @@ export default function App() {
       window.removeEventListener(maintenanceEvent, maintaining);
     };
   }, []);
-  // fresh reads each Server's health again; the timer reads it through the
-  // page cache, which reads it again only after a change signal for it
-  // (docs/LIVE-UPDATES.md#page-cache).
+  // fresh checks every environment's health now; the timer checks only what
+  // is due. Neither waits for the answers (lib/healthpoll.ts).
   async function refresh(fresh = true) {
     setRefreshing(true);
     try {
@@ -1237,26 +1237,11 @@ export default function App() {
       // A Server's health comes from its containers, which a standalone
       // app without them does not read.
       const checked = serves(edition, "containers") ? envs : [];
-      const results = await Promise.all(
-        checked.map(async (e) => {
-          const path = `/environments/${e.id}/health`;
-          try {
-            if (fresh) invalidateCached(path);
-            return { id: e.id, data: await cachedRead<Health>(path) };
-          } catch (error) {
-            return { id: e.id, error: message(error) };
-          }
-        }),
+      healthMonitor.configure(healthOptions(s));
+      healthMonitor.check(
+        checked.map((e) => e.id),
+        fresh,
       );
-      const healthy: Record<string, Health> = {},
-        failed: Record<string, string> = {};
-      results.forEach((r) => {
-        if (r.data) healthy[r.id] = r.data;
-        else failed[r.id] = r.error || "Connection failed";
-      });
-      setHealth(healthy);
-      setFailures(failed);
-      setCheckedAt(Date.now());
       setError("");
     } catch (e) {
       setError(message(e));
@@ -1280,8 +1265,13 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     void refresh();
+  }, [user?.id]);
+  useEffect(() => {
+    if (!user) return;
     return poll(() => refresh(false), settings.refreshSeconds * 1000);
   }, [user?.id, settings.refreshSeconds]);
+  // What one person saw is dropped when they sign out.
+  useEffect(() => () => healthMonitor.stop(), [user?.id]);
   const siteKey = (id: string) => "wmi.website." + id;
   async function loadSites(prefer?: string) {
     if (!user || !serves(edition, "websites")) return;
@@ -1840,7 +1830,8 @@ export default function App() {
             environment={e}
             health={health[e.id]}
             failure={failures[e.id]}
-            checkedAt={checkedAt}
+            checkedAt={checks[e.id]?.checkedAt}
+            healthAt={checks[e.id]?.healthAt}
             tab={d.tab}
             user={user!}
             settings={settings}
@@ -2873,6 +2864,7 @@ export default function App() {
                     environments={environments}
                     health={health}
                     failures={failures}
+                    checks={checks}
                     refreshing={refreshing}
                     refreshSeconds={settings.refreshSeconds}
                     onRefresh={refresh}
@@ -2912,6 +2904,7 @@ export default function App() {
                     environments={environments}
                     health={health}
                     failures={failures}
+                    checks={checks}
                     admin={admin}
                     onRefresh={refresh}
                     onSelect={openServer}

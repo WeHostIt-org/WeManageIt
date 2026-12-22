@@ -542,6 +542,11 @@
   grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
   gap: var(--space-12);
 }
+.asset-cell {
+  display: grid;
+  gap: var(--space-8);
+  align-content: start;
+}
 .asset-card {
   position: relative;
   display: flex;
@@ -574,7 +579,7 @@
   object-fit: cover;
   background: var(--panel-raised);
 }
-.asset-card > span:not(.tag-changed) {
+.asset-card > span:not(.tag-changed, .loaded-image) {
   display: block;
   padding: var(--space-8) 0.65rem;
 }

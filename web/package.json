@@ -16,6 +16,7 @@
     "format": "prettier --write src tests scripts vite.config.ts",
     "test:e2e": "node tests/smoke.mjs",
     "test:unit": "node scripts/test-unit.mjs",
+    "test:list-states": "node tests/list-states.mjs",
     "test:procedures": "node tests/procedures.mjs",
     "test:executions": "node tests/executions.mjs",
     "test:schedules": "node tests/schedules.mjs",

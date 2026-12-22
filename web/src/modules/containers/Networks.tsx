@@ -2,9 +2,10 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
-import { cachedRead, useCached } from "../../lib/pagecache";
+import { cachedRead } from "../../lib/pagecache";
 import { useScrollMemory } from "../../lib/remember";
-import { StateAge } from "../../components/StateAge";
+import { ListState, ReadStatus } from "../../components/ListState";
+import { isEngine, useKnownList, useList } from "../../lib/liststate";
 import {
   api,
   message,
@@ -246,11 +247,11 @@ export default function Networks({
     [busy, setBusy] = useState(false);
   // The page cache shows the last list at once and reads it again when the
   // Server's networks change (lib/pagecache.ts).
-  const list = useCached<Network[]>(selected ? base : null);
+  const list = useList<Network[]>(selected ? base : null);
+  // No engines here may only mean the app has not read them yet.
+  const known = useKnownList(environments, "/environments", isEngine);
   const networks = list.data ?? [],
-    loading = !!selected && !list.data && !list.error,
-    load = list.reload,
-    shown = error || (list.error ? message(list.error) : "");
+    load = list.reload;
   useScrollMemory("networks:" + selected, networks.length > 0);
   useEffect(
     () =>
@@ -290,7 +291,7 @@ export default function Networks({
       setError(message(e));
     }
   }
-  if (environments.length === 0)
+  if (known.phase !== "loaded")
     return (
       <>
         <SectionTitle
@@ -299,12 +300,20 @@ export default function Networks({
           title="Networks"
           description="How your containers reach each other and the outside world."
         />
-        <Empty
-          title="Connect an Environment First"
-          action={onConnect && <AddEnvironment onClick={onConnect} primary />}
-        >
-          No Docker engine is connected yet.
-        </Empty>
+        <ListState
+          read={known}
+          loading="Loading environments…"
+          empty={
+            <Empty
+              title="Connect an Environment First"
+              action={
+                onConnect && <AddEnvironment onClick={onConnect} primary />
+              }
+            >
+              No Docker engine is connected yet.
+            </Empty>
+          }
+        />
       </>
     );
   return (
@@ -357,14 +366,14 @@ export default function Networks({
         </select>
         <button
           aria-label="Refresh networks"
-          disabled={loading}
+          disabled={list.phase === "loading"}
           onClick={() => void load()}
         >
           <RefreshCw size={17} />
         </button>
       </div>
-      <ErrorBox error={shown} />
-      <StateAge snap={list} />
+      <ErrorBox error={error} />
+      <ReadStatus read={list} />
       {notice && (
         <div className="success" role="status">
           {notice}
@@ -438,16 +447,23 @@ export default function Networks({
             ))}
           </tbody>
         </table>
-        {networks.length === 0 &&
-          !shown &&
-          (loading ? (
-            <LoadingPlaceholder label="Loading networks…" inset />
-          ) : (
+        <ListState
+          read={list}
+          status={false}
+          loading={
+            <LoadingPlaceholder
+              label="Loading networks…"
+              headers={false}
+              inset
+            />
+          }
+          empty={
             <Empty title="No Networks">
               Docker's bridge, host and none networks appear once the engine
               answers.
             </Empty>
-          ))}
+          }
+        />
       </TableWrap>
       {creating && (
         <CreateNetwork

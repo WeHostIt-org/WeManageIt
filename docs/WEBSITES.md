@@ -4,7 +4,7 @@
 
 Sites keep their own framework, components and styling. Nothing is converted to a builder format, and WeManageIt never renders a site with its own templates. Product context is in [PRODUCT.md](../PRODUCT.md), and the interaction design is in [the Websites concept](design/websites/README.md).
 
-The **Websites** area has these pages: **Sites** (connected sites), **Content** (the site's content files as forms, edited in a draft), **Assets** (its images), **Code** (its source files, not shown to editors), **Preview** ([previews](#previews)), **Onboarding Report** (what the build, release and content checks found in the site's repository), **Changes** (the draft's changes, with **Request Review**, **Approve** and **Publish**) and **Releases** ([releases](#releases)).
+The **Websites** area has these pages: **Sites** (connected sites), **Content** (the site's content files as forms, edited in a draft), **Assets** (its images; one that cannot be loaded shows an icon and **Retry**), **Code** (its source files, not shown to editors), **Preview** ([previews](#previews)), **Onboarding Report** (what the build, release and content checks found in the site's repository), **Changes** (the draft's changes, with **Request Review**, **Approve** and **Publish**) and **Releases** ([releases](#releases)).
 
 ## Connecting a site
 

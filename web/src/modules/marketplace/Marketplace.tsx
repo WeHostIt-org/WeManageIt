@@ -4,7 +4,14 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 // bundles add more. Installing runs as an execution after a review of what
 // the plugin adds and what it can reach.
 import { PageStar } from "../../components/QuickAccessStar";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   ArrowRight,
   BadgeCheck,
@@ -23,7 +30,10 @@ import {
   Upload as UploadIcon,
   Users,
 } from "lucide-react";
-import { api, message } from "../../lib/api";
+import { api, apiRead, message } from "../../lib/api";
+import { useList, useRead, type Read } from "../../lib/liststate";
+import { ListState } from "../../components/ListState";
+import { Spinner } from "../../components/Button";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import {
   Ago,
@@ -191,14 +201,109 @@ function matches(e: Entry, q: string, cats: Category[]) {
 const tierOrder: Tier[] = ["official", "private", "community", "local"];
 const tierOf = (e: Entry) => e.installed?.tier ?? e.offer?.tier ?? "community";
 
+/** marketEntries joins what the catalogs offer with what is installed.
+ * Either may still be missing. */
+export function marketEntries(
+  offers: Offer[] = [],
+  installed: Installed[] = [],
+): Entry[] {
+  const out = new Map<string, Entry>();
+  for (const o of offers)
+    out.set(o.manifest.id, { offer: o, manifest: o.manifest, update: false });
+  for (const i of installed) {
+    const e = out.get(i.id);
+    if (e) {
+      e.installed = i;
+      e.update = compareVersions(e.offer!.manifest.version, i.version) > 0;
+    } else out.set(i.id, { installed: i, manifest: i.manifest, update: false });
+  }
+  return [...out.values()];
+}
+
+/** MarketGate shows a view once the reads it needs have answered: Installed
+ * and Updates need the installed plugins, not the catalogue; the rest need
+ * the catalogue. */
+export function MarketGate({
+  view,
+  market,
+  installed,
+  children,
+}: {
+  view: View["kind"];
+  market: Read<Market>;
+  installed: Read<Installed[]>;
+  children: ReactNode;
+}) {
+  const own = view === "installed" || view === "updates";
+  // Nothing installed is Listing's to say, with its next step.
+  const read: Read<unknown> = own ? installed : market;
+  return (
+    <ListState
+      read={read}
+      loading={
+        <LoadingPlaceholder
+          label={
+            own ? "Loading installed plugins…" : "Loading the Marketplace…"
+          }
+          kind={own ? "cards" : "detail"}
+        />
+      }
+      empty={children}
+    >
+      {children}
+    </ListState>
+  );
+}
+
+/** UpdatesPending is Updates before the catalogue has answered: what is
+ * installed is listed, and nothing is called up to date. */
+export function UpdatesPending({
+  market,
+  installed,
+}: {
+  market: Read<Market>;
+  installed: Installed[];
+}) {
+  return (
+    <section className="shelf" aria-labelledby="market-results">
+      <header>
+        <h2 id="market-results">Updates</h2>
+      </header>
+      <ListState
+        read={market}
+        loading={
+          <p role="status">
+            <Spinner /> Checking the catalogs for updates…
+          </p>
+        }
+        empty={null}
+      />
+      {market.phase === "error" && (
+        <p role="note">Updates could not be checked.</p>
+      )}
+      <Facts
+        items={installed.map((i) => [i.manifest.name, `Version ${i.version}`])}
+      />
+    </section>
+  );
+}
+
 export default function Marketplace({
   onOpenPlugin,
 }: {
   onOpenPlugin: (id: string) => void;
 }) {
-  const [market, setMarket] = useState<Market | null>(null),
-    [error, setError] = useState(""),
-    [view, setView] = useState<View>({ kind: "discover" }),
+  // Three reads, each on its own: the catalogue can take a while (Core may
+  // fetch it first) and must not hold up what is installed.
+  const marketRead = useRead<Market>(
+      "/marketplace",
+      async (signal) => (await apiRead<Market>("/marketplace", signal)).data,
+    ),
+    installedRead = useList<Installed[]>("/plugins"),
+    addonsRead = useList<AddonList>("/addons");
+  const market = marketRead.data,
+    addons = addonsRead.data ?? null;
+  const [view, setView] = useState<View>({ kind: "discover" }),
     [query, setQuery] = useState(""),
     [sort, setSort] = useState<Sort>("name"),
     [selected, setSelected] = useState<string | null>(
@@ -206,8 +311,6 @@ export default function Marketplace({
         (history.state as { marketplacePlugin?: string } | null)
           ?.marketplacePlugin ?? null,
     ),
-    [addons, setAddons] = useState<AddonList | null>(null),
-    [addonError, setAddonError] = useState(""),
     [selectedAddon, setSelectedAddon] = useState<string | null>(
       () =>
         (history.state as { marketplaceAddon?: string } | null)
@@ -219,26 +322,8 @@ export default function Marketplace({
     } | null>(null);
   const scroll = useRef(0);
   async function load() {
-    try {
-      setMarket(await api<Market>("/marketplace"));
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    }
+    await Promise.all([marketRead.reload(), installedRead.reload()]);
   }
-  // Core add-ons load on their own: a failure there leaves plugins usable.
-  async function loadAddons() {
-    try {
-      setAddons(await api<AddonList>("/addons"));
-      setAddonError("");
-    } catch (e) {
-      setAddonError(message(e));
-    }
-  }
-  useEffect(() => {
-    void load();
-    void loadAddons();
-  }, []);
 
   // Plugin pages open over the list and add a history entry, so browser
   // Back returns to the list as it was.
@@ -284,21 +369,11 @@ export default function Marketplace({
     }
   }
 
-  const entries = useMemo<Entry[]>(() => {
-    if (!market) return [];
-    const out = new Map<string, Entry>();
-    for (const o of market.offers)
-      out.set(o.manifest.id, { offer: o, manifest: o.manifest, update: false });
-    for (const i of market.installed) {
-      const e = out.get(i.id);
-      if (e) {
-        e.installed = i;
-        e.update = compareVersions(e.offer!.manifest.version, i.version) > 0;
-      } else
-        out.set(i.id, { installed: i, manifest: i.manifest, update: false });
-    }
-    return [...out.values()];
-  }, [market]);
+  const installed = installedRead.data ?? market?.installed;
+  const entries = useMemo(
+    () => marketEntries(market?.offers, installed),
+    [market, installed],
+  );
 
   const cats = market?.categories ?? [];
   const entry = entries.find((e) => e.manifest.id === selected) ?? null;
@@ -307,13 +382,6 @@ export default function Marketplace({
   const review = (e: Entry) =>
     e.offer && setReviewing({ offer: e.offer, installed: e.installed });
 
-  if (error && !market)
-    return (
-      <div className="market">
-        <MarketHead query={query} onQuery={setQuery} />
-        <ErrorBox error={error} />
-      </div>
-    );
   return (
     <div className="market">
       {entry && (
@@ -332,7 +400,11 @@ export default function Marketplace({
         />
       )}
       {addon && (
-        <AddonDetail addon={addon} onBack={close} onChanged={loadAddons} />
+        <AddonDetail
+          addon={addon}
+          onBack={close}
+          onChanged={addonsRead.reload}
+        />
       )}
       <div hidden={detail}>
         <MarketHead query={query} onQuery={setQuery} />
@@ -351,70 +423,73 @@ export default function Marketplace({
             addons={addons?.addons.length ?? 0}
           />
           <div className="market-main">
-            {!market ? (
-              <LoadingPlaceholder
-                label="Loading the Marketplace…"
-                kind="detail"
-              />
-            ) : view.kind === "addons" ? (
+            {view.kind === "addons" ? (
               <AddonsSection
-                list={addons}
-                error={addonError}
+                read={addonsRead}
                 query={query.trim()}
                 onOpen={openAddon}
               />
-            ) : view.kind === "catalogs" && !query ? (
-              <Catalogs
-                catalogs={market.catalogs}
-                onChanged={load}
-                onUploaded={(u) =>
-                  setReviewing({
-                    offer: {
-                      manifest: u.manifest,
-                      digest: u.digest,
-                      tier: "local",
-                      source: u.source,
-                      sourceName: "Uploaded file",
-                      size: u.size,
-                      operations: u.operations,
-                    },
-                    installed: market.installed.find(
-                      (i) => i.id === u.manifest.id,
-                    ),
-                  })
-                }
-              />
             ) : (
-              <>
-                <Listing
-                  view={view}
-                  entries={entries}
-                  cats={cats}
-                  query={query.trim()}
-                  sort={sort}
-                  onSort={setSort}
-                  onView={setView}
-                  onOpen={open}
-                  onReview={review}
-                  onLaunch={onOpenPlugin}
-                  onClear={() => setQuery("")}
-                />
-                {/* Core add-ons stay apart from plugins: on Discover below
+              <MarketGate
+                view={view.kind}
+                market={marketRead}
+                installed={installedRead}
+              >
+                {view.kind === "updates" && !market && !!installed?.length ? (
+                  <UpdatesPending market={marketRead} installed={installed} />
+                ) : view.kind === "catalogs" && !query && market ? (
+                  <Catalogs
+                    catalogs={market.catalogs}
+                    onChanged={load}
+                    onUploaded={(u) =>
+                      setReviewing({
+                        offer: {
+                          manifest: u.manifest,
+                          digest: u.digest,
+                          tier: "local",
+                          source: u.source,
+                          sourceName: "Uploaded file",
+                          size: u.size,
+                          operations: u.operations,
+                        },
+                        installed: installed?.find(
+                          (i) => i.id === u.manifest.id,
+                        ),
+                      })
+                    }
+                  />
+                ) : (
+                  <>
+                    <Listing
+                      view={view}
+                      entries={entries}
+                      cats={cats}
+                      query={query.trim()}
+                      sort={sort}
+                      onSort={setSort}
+                      onView={setView}
+                      onOpen={open}
+                      onReview={review}
+                      onLaunch={onOpenPlugin}
+                      onClear={() => setQuery("")}
+                    />
+                    {/* Core add-ons stay apart from plugins: on Discover below
                     the plugin shelves, and in search results when they
                     match. */}
-                {(view.kind === "discover" ||
-                  (query.trim() &&
-                    addons?.addons.some((a) =>
-                      matchesAddon(a, query.trim()),
-                    ))) && (
-                  <AddonsSection
-                    list={addons}
-                    error={addonError}
-                    query={query.trim()}
-                    onOpen={openAddon}
-                  />
+                    {(view.kind === "discover" ||
+                      (query.trim() &&
+                        addons?.addons.some((a) =>
+                          matchesAddon(a, query.trim()),
+                        ))) && (
+                      <AddonsSection
+                        read={addonsRead}
+                        query={query.trim()}
+                        onOpen={openAddon}
+                      />
+                    )}
+                  </>
                 )}
-              </>
+              </MarketGate>
             )}
           </div>
         </div>

@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"wemanageit/internal/platform/timing"
 )
 
 // Options say where a server is and how to sign in.
@@ -65,6 +67,7 @@ func New(opts Options) *Client {
 // Do runs one command and returns its reply: a string, an int64, nil, an
 // []any, or an Error.
 func (c *Client) Do(ctx context.Context, args ...string) (any, error) {
+	defer timing.Begin(ctx, timing.Cache).End(timing.Cache)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.conn == nil {

@@ -94,7 +94,14 @@ const roleOptions = (
 export function Workspace(props: GeneralProps) {
   const g = useGeneral(
     "workspace",
-    ["instanceName", "refreshSeconds", "quickAccessLimit"],
+    [
+      "instanceName",
+      "refreshSeconds",
+      "quickAccessLimit",
+      "healthTimeoutSeconds",
+      "healthRetrySeconds",
+      "healthRetryMaxSeconds",
+    ],
     props,
   );
   return (
@@ -132,6 +139,57 @@ export function Workspace(props: GeneralProps) {
             value={g.form.refreshSeconds}
             onChange={(e) =>
               g.setForm({ ...g.form, refreshSeconds: Number(e.target.value) })
+            }
+          />
+        </Field>
+        <Field
+          label="Health Check Timeout (Seconds)"
+          hint="How long the background health check waits for one environment, from 2 to 30 (5 by default)."
+        >
+          <input
+            type="number"
+            min={2}
+            max={30}
+            value={g.form.healthTimeoutSeconds || 5}
+            onChange={(e) =>
+              g.setForm({
+                ...g.form,
+                healthTimeoutSeconds: Number(e.target.value),
+              })
+            }
+          />
+        </Field>
+        <Field
+          label="First Retry of an Unreachable Environment (Seconds)"
+          hint="From 10 to 600 (30 by default). The wait doubles after each failed check."
+        >
+          <input
+            type="number"
+            min={10}
+            max={600}
+            value={g.form.healthRetrySeconds || 30}
+            onChange={(e) =>
+              g.setForm({
+                ...g.form,
+                healthRetrySeconds: Number(e.target.value),
+              })
+            }
+          />
+        </Field>
+        <Field
+          label="Longest Retry Wait (Seconds)"
+          hint="An unreachable environment is checked at least this often, from 30 to 3600 (300 by default)."
+        >
+          <input
+            type="number"
+            min={30}
+            max={3600}
+            value={g.form.healthRetryMaxSeconds || 300}
+            onChange={(e) =>
+              g.setForm({
+                ...g.form,
+                healthRetryMaxSeconds: Number(e.target.value),
+              })
             }
           />
         </Field>

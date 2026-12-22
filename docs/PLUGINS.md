@@ -17,7 +17,7 @@ The Marketplace also lists **Core add-ons** in a section of their own: services 
 **Integrations → Marketplace** lists what can be installed:
 
 - **Discover**: a spotlight, **Browse by Category** (a card per category with plugins: its name, how many plugins and what it covers; infrastructure first), then one shelf per category.
-- **Installed** and **Updates**, with counts.
+- **Installed** and **Updates**, with counts. Both show your installed plugins without waiting for the catalogs. Updates says "Checking the catalogs for updates…" until they answer; if they cannot be read, it says that updates could not be checked and offers **Retry**.
 - **Catalogs**: where plugins come from.
 - **Categories**, with counts, under four headings: Infrastructure, Security, Communication, and Business and Data (see [Categories](#categories)). A category without plugins is hidden; **Other** comes last, only when it has plugins.
 - **Trust**: filters by where plugins come from.

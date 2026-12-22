@@ -17,6 +17,9 @@ import {
   ErrorBox,
   Badge,
 } from "../../components/ui";
+import { ListState, knownCount } from "../../components/ListState";
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { useList } from "../../lib/liststate";
 import { JobDialog, type Job } from "../jobs/Executions";
 import {
   DeleteUsages,
@@ -480,9 +483,12 @@ export default function GitIntegration({
 }: {
   environments: Environment[];
 }) {
-  const [accounts, setAccounts] = useState<Account[]>([]),
-    [repos, setRepos] = useState<Repo[]>([]),
-    [describing, setDescribing] = useState<Resource | null>(null),
+  // Each list shows on its own: repositories do not wait for accounts.
+  const accountsRead = useList<Account[]>("/git/accounts"),
+    reposRead = useList<Repo[]>("/git/repositories");
+  const accounts = accountsRead.data ?? [],
+    repos = reposRead.data ?? [];
+  const [describing, setDescribing] = useState<Resource | null>(null),
     [error, setError] = useState(""),
     [tab, setTab] = useState("repositories"),
     [account, setAccount] = useState<Account | "new" | null>(null),
@@ -507,21 +513,16 @@ export default function GitIntegration({
     repos.map((r) => r.id).join(),
   );
   async function load() {
-    try {
-      const [a, r] = await Promise.all([
-        api<Account[]>("/git/accounts"),
-        api<Repo[]>("/git/repositories"),
-      ]);
-      setAccounts(a);
-      setRepos(r);
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    }
+    setError("");
+    await Promise.all([accountsRead.reload(), reposRead.reload()]);
   }
-  useEffect(() => {
-    void load();
-  }, []);
+  // accountName never calls a private repository public because the
+  // accounts are still loading.
+  const accountName = (id: string) =>
+    !id
+      ? "Public access"
+      : (accounts.find((a) => a.id === id)?.name ??
+        (accountsRead.phase === "loading" ? "…" : "Unknown account"));
   async function sync(id: string) {
     setBusy(true);
     try {
@@ -624,145 +625,36 @@ export default function GitIntegration({
           aria-pressed={tab === "repositories"}
           onClick={() => setTab("repositories")}
         >
-          Repositories ({repos.length})
+          Repositories ({knownCount(reposRead, reposRead.data?.length)})
         </button>
         <button
           aria-pressed={tab === "accounts"}
           onClick={() => setTab("accounts")}
         >
-          Accounts ({accounts.length})
+          Accounts ({knownCount(accountsRead, accountsRead.data?.length)})
         </button>
-        <button aria-label="Refresh Git integration" onClick={load}>
+        <button
+          aria-label="Refresh Git integration"
+          onClick={() => void load()}
+        >
           <RefreshCw size={16} />
         </button>
       </div>
       <ErrorBox error={error} />
-      {tab === "repositories" ? (
-        <div className="git-grid">
-          {repos.map((r) => (
-            <article className="git-card" key={r.id}>
-              <div className="git-card-heading">
-                <GitBranch size={23} />
-                <div>
-                  <h2>{r.name}</h2>
-                  <small>
-                    {r.provider} ·{" "}
-                    {accounts.find((a) => a.id === r.accountId)?.name ??
-                      "Public access"}
-                  </small>
-                </div>
-                <Badge>{r.lastCommit ? "Synced" : "Not synced"}</Badge>
-              </div>
-              <p className="git-address" title={r.url}>
-                {r.url}
-              </p>
-              {repos
-                .filter(
-                  (o) => o.id !== r.id && !!r.remote && o.remote === r.remote,
-                )
-                .map((o) => (
-                  <div className="git-same-remote" key={o.id}>
-                    <span>Same remote as {o.name}</span>
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => setRehoming({ from: r, target: o.id })}
-                    >
-                      Merge Into {o.name}
-                    </button>
-                  </div>
-                ))}
-              <Details
-                resource={details[r.id]}
-                onEdit={
-                  details[r.id] ? () => setDescribing(details[r.id]) : undefined
-                }
-              />
-              <dl>
-                <dt>Source</dt>
-                <dd>
-                  {r.commit ? "Pinned " + r.commit.slice(0, 12) : r.branch}
-                </dd>
-                <dt>Deployment</dt>
-                <dd>
-                  {r.environmentId
-                    ? r.project +
-                      " · " +
-                      (environments.find((e) => e.id === r.environmentId)
-                        ?.name ?? "Unavailable")
-                    : "Sync only"}
-                </dd>
-                <dt>Last commit</dt>
-                <dd className="mono">{r.lastCommit?.slice(0, 12) || "—"}</dd>
-                <dt>Push events</dt>
-                <dd>
-                  {r.webhook
-                    ? r.commit
-                      ? "Ignored while pinned"
-                      : r.autoDeploy
-                        ? "Sync & deploy"
-                        : "Sync only"
-                    : "Disabled"}
-                </dd>
-              </dl>
-              <div className="button-row">
-                <button disabled={busy} onClick={() => sync(r.id)}>
-                  Sync
-                </button>
-                {r.environmentId && (
-                  <button
-                    disabled={busy}
-                    className="primary"
-                    onClick={() =>
-                      setConfirm({ kind: "deploy", id: r.id, name: r.name })
-                    }
-                  >
-                    Deploy
-                  </button>
-                )}
-                {r.environmentId && (
-                  <button disabled={busy} onClick={() => setMoving(r)}>
-                    Move
-                  </button>
-                )}
-                {r.environmentId && (
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      setConfirm({ kind: "convert", id: r.id, name: r.name })
-                    }
-                  >
-                    Convert to Git Stack
-                  </button>
-                )}
-                <button onClick={() => setRepo(r)}>Edit</button>
-                {repos.length > 1 && (
-                  <button onClick={() => setRehoming({ from: r })}>
-                    Move Everything To Another Repository
-                  </button>
-                )}
-                <button onClick={() => snapshot(r)}>Snapshot</button>
-                {r.webhook && (
-                  <button
-                    onClick={() =>
-                      setConfirm({ kind: "secret", id: r.id, name: r.name })
-                    }
-                  >
-                    Webhook Secret
-                  </button>
-                )}
-                <button
-                  onClick={() =>
-                    setConfirm({ kind: "repository", id: r.id, name: r.name })
-                  }
-                >
-                  Delete
-                </button>
-              </div>
-              <UsedBy id={r.id} />
-            </article>
-          ))}
-          {repos.length === 0 && (
+      <ListState
+        read={tab === "repositories" ? reposRead : accountsRead}
+        loading={
+          <LoadingPlaceholder
+            label={
+              tab === "repositories"
+                ? "Loading repositories…"
+                : "Loading accounts…"
+            }
+            kind="cards"
+          />
+        }
+        empty={
+          tab === "repositories" ? (
             <Empty
               title="Connect Your First Repository"
               action={
@@ -773,34 +665,7 @@ export default function GitIntegration({
             >
               No repositories have been added yet.
             </Empty>
-          )}
-        </div>
-      ) : (
-        <div className="git-grid">
-          {accounts.map((a) => (
-            <article className="git-card" key={a.id}>
-              <h2>{a.name}</h2>
-              <p className="git-address" title={a.address}>
-                {a.address}
-              </p>
-              <p>
-                {a.username || "Public access"} ·{" "}
-                {a.hasToken ? "Token saved" : "No token"}
-                {a.hasCA ? " · Custom CA" : ""}
-              </p>
-              <div className="button-row">
-                <button onClick={() => setAccount(a)}>Edit Account</button>
-                <button
-                  onClick={() =>
-                    setConfirm({ kind: "account", id: a.id, name: a.name })
-                  }
-                >
-                  Remove Account
-                </button>
-              </div>
-            </article>
-          ))}
-          {accounts.length === 0 && (
+          ) : (
             <Empty
               title="Keep Credentials Organized"
               action={
@@ -811,9 +676,163 @@ export default function GitIntegration({
             >
               No Git accounts have been saved yet.
             </Empty>
-          )}
-        </div>
-      )}
+          )
+        }
+      >
+        {tab === "repositories" ? (
+          <div className="git-grid">
+            {repos.map((r) => (
+              <article className="git-card" key={r.id}>
+                <div className="git-card-heading">
+                  <GitBranch size={23} />
+                  <div>
+                    <h2>{r.name}</h2>
+                    <small>
+                      {r.provider} · {accountName(r.accountId)}
+                    </small>
+                  </div>
+                  <Badge>{r.lastCommit ? "Synced" : "Not synced"}</Badge>
+                </div>
+                <p className="git-address" title={r.url}>
+                  {r.url}
+                </p>
+                {repos
+                  .filter(
+                    (o) => o.id !== r.id && !!r.remote && o.remote === r.remote,
+                  )
+                  .map((o) => (
+                    <div className="git-same-remote" key={o.id}>
+                      <span>Same remote as {o.name}</span>
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => setRehoming({ from: r, target: o.id })}
+                      >
+                        Merge Into {o.name}
+                      </button>
+                    </div>
+                  ))}
+                <Details
+                  resource={details[r.id]}
+                  onEdit={
+                    details[r.id]
+                      ? () => setDescribing(details[r.id])
+                      : undefined
+                  }
+                />
+                <dl>
+                  <dt>Source</dt>
+                  <dd>
+                    {r.commit ? "Pinned " + r.commit.slice(0, 12) : r.branch}
+                  </dd>
+                  <dt>Deployment</dt>
+                  <dd>
+                    {r.environmentId
+                      ? r.project +
+                        " · " +
+                        (environments.find((e) => e.id === r.environmentId)
+                          ?.name ?? "Unavailable")
+                      : "Sync only"}
+                  </dd>
+                  <dt>Last commit</dt>
+                  <dd className="mono">{r.lastCommit?.slice(0, 12) || "—"}</dd>
+                  <dt>Push events</dt>
+                  <dd>
+                    {r.webhook
+                      ? r.commit
+                        ? "Ignored while pinned"
+                        : r.autoDeploy
+                          ? "Sync & deploy"
+                          : "Sync only"
+                      : "Disabled"}
+                  </dd>
+                </dl>
+                <div className="button-row">
+                  <button disabled={busy} onClick={() => sync(r.id)}>
+                    Sync
+                  </button>
+                  {r.environmentId && (
+                    <button
+                      disabled={busy}
+                      className="primary"
+                      onClick={() =>
+                        setConfirm({ kind: "deploy", id: r.id, name: r.name })
+                      }
+                    >
+                      Deploy
+                    </button>
+                  )}
+                  {r.environmentId && (
+                    <button disabled={busy} onClick={() => setMoving(r)}>
+                      Move
+                    </button>
+                  )}
+                  {r.environmentId && (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        setConfirm({ kind: "convert", id: r.id, name: r.name })
+                      }
+                    >
+                      Convert to Git Stack
+                    </button>
+                  )}
+                  <button onClick={() => setRepo(r)}>Edit</button>
+                  {repos.length > 1 && (
+                    <button onClick={() => setRehoming({ from: r })}>
+                      Move Everything To Another Repository
+                    </button>
+                  )}
+                  <button onClick={() => snapshot(r)}>Snapshot</button>
+                  {r.webhook && (
+                    <button
+                      onClick={() =>
+                        setConfirm({ kind: "secret", id: r.id, name: r.name })
+                      }
+                    >
+                      Webhook Secret
+                    </button>
+                  )}
+                  <button
+                    onClick={() =>
+                      setConfirm({ kind: "repository", id: r.id, name: r.name })
+                    }
+                  >
+                    Delete
+                  </button>
+                </div>
+                <UsedBy id={r.id} />
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="git-grid">
+            {accounts.map((a) => (
+              <article className="git-card" key={a.id}>
+                <h2>{a.name}</h2>
+                <p className="git-address" title={a.address}>
+                  {a.address}
+                </p>
+                <p>
+                  {a.username || "Public access"} ·{" "}
+                  {a.hasToken ? "Token saved" : "No token"}
+                  {a.hasCA ? " · Custom CA" : ""}
+                </p>
+                <div className="button-row">
+                  <button onClick={() => setAccount(a)}>Edit Account</button>
+                  <button
+                    onClick={() =>
+                      setConfirm({ kind: "account", id: a.id, name: a.name })
+                    }
+                  >
+                    Remove Account
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </ListState>
       {account && (
         <AccountForm
           account={account === "new" ? undefined : account}

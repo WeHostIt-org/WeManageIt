@@ -27,6 +27,8 @@ import {
   type Tone,
 } from "../../components/workspace";
 import { useLive } from "../../lib/live";
+import type { Read } from "../../lib/liststate";
+import { ListState } from "../../components/ListState";
 import { ParameterField } from "../templates/Browse";
 import { OpenBaoPanel } from "./OpenBao";
 import { StepCAPanel } from "./StepCA";
@@ -176,18 +178,17 @@ export function matchesAddon(a: Addon, q: string) {
 // AddonsSection lists add-ons apart from plugins, under its own heading
 // and explanation.
 export function AddonsSection({
-  list,
-  error,
+  read,
   query = "",
   onOpen,
   heading = 2,
 }: {
-  list: AddonList | null;
-  error: string;
+  read: Read<AddonList>;
   query?: string;
   onOpen: (id: string) => void;
   heading?: 1 | 2;
 }) {
+  const list = read.data;
   const H = heading === 1 ? "h1" : "h2";
   const shown = (list?.addons ?? []).filter(
     (a) => !query || matchesAddon(a, query),
@@ -204,17 +205,17 @@ export function AddonsSection({
           <p className="addons-explainer">{addonExplainer}</p>
         </div>
       </header>
-      {error && !list ? (
-        <ErrorBox error={error} />
-      ) : !list ? (
-        <LoadingPlaceholder label="Loading add-ons…" />
-      ) : (
+      <ListState
+        read={read}
+        loading={<LoadingPlaceholder label="Loading add-ons…" kind="cards" />}
+        empty={null}
+      >
         <div className="plugin-grid addon-grid">
           {shown.map((a) => (
             <AddonCard key={a.id} addon={a} onOpen={onOpen} />
           ))}
         </div>
-      )}
+      </ListState>
     </section>
   );
 }
