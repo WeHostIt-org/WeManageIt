@@ -55693,6 +55693,8 @@ pub struct MeSections {
     pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "locks", skip_serializing_if = "::std::option::Option::is_none")]
     pub locks: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, MeSectionsLocksValue>>,
+    #[serde(rename = "panes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub panes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, f64>>,
     #[serde(rename = "sidebarCollapsed")]
     pub sidebar_collapsed: bool,
 }
@@ -82533,6 +82535,8 @@ pub struct SectionPrefs {
     pub grouped: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, bool>>,
     #[serde(rename = "hidden", skip_serializing_if = "::std::option::Option::is_none")]
     pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "panes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub panes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, f64>>,
     #[serde(rename = "sidebarCollapsed", skip_serializing_if = "::std::option::Option::is_none")]
     pub sidebar_collapsed: ::std::option::Option<bool>,
 }
@@ -82547,6 +82551,8 @@ pub struct SectionView {
     pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "locks", skip_serializing_if = "::std::option::Option::is_none")]
     pub locks: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, SectionViewLocksValue>>,
+    #[serde(rename = "panes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub panes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, f64>>,
     #[serde(rename = "sidebarCollapsed")]
     pub sidebar_collapsed: bool,
 }
