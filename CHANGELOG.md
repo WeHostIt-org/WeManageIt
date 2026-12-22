@@ -2,6 +2,47 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.41.0 — 2026-12-22
+
+### Features
+
+- Add the shared action group, sticky context and target wording ([`6a34b137`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6a34b137149f16f5592ff16f4a6e2cbba58405f9))
+- Add a key and daily text to the status page's uptime strip ([`56c3d0af`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/56c3d0af3c73d5444b99d20685bcf10a3831422e))
+
+### Fixes and improvements
+
+- write a run's output one write at a time ([`7a552a18`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7a552a18142859bb4ac56feacb5b63171364fc8c))
+- Test the action hierarchy in a browser and follow the new controls ([`7ab39792`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ab39792625b4d01043ae938734e9ce93a78cbae))
+- Separate destructive actions on Git, backup, website, plugin and Proxmox pages ([`c22bea8c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c22bea8c939a0bb9c14a6c49858b1bc39554a391))
+- Keep the server and folder in view in Files, and separate Delete ([`52357a61`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/52357a61d13a240831a03ae9438d265ab26588d9))
+- Separate destructive actions on containers, images, volumes and networks ([`746dcde5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/746dcde5b41b2f829f35a64bbd2e61673b3306e4))
+- Save the grouping choice of Alerts, Events and Executions to the account ([`895e1f8d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/895e1f8d1728b3a1af2fc12a55c87f1481c9f2ad))
+- grouped alerts, events and executions, and an exact bell ([`552dcd2f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/552dcd2f1c4d748dd66ff2aba440c4a6d47dbcd1))
+- API contract: alert triage, event groups and job groups ([`6b2cb32c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6b2cb32ceed0d43b4dbcad60831ad7eebff43363))
+- triage lists for alerts, the inbox, events and executions ([`116a899c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/116a899cd7c655f5662f3772c9056fef4a62b7dd))
+- Bound environment health reads and report unreachable as an answer ([`f276f7a5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f276f7a5143a499b01ee36782514a4f265424ce4))
+- Send a Server-Timing header with every API response ([`9ad74ac1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9ad74ac118306f89a22ffce9c828bbb5021d4d94))
+- Check each environment's health on its own in the background ([`011b2475`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/011b2475d590e1f2c5a59538453fe2ee281006c8))
+- browser test for delayed and failed list reads ([`ee539617`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ee5396174a72f281fe9cec0fa4607b54eae68d07))
+- use the list states on list and summary pages ([`8f56f2c0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8f56f2c0784db2f4645b84a6f7013367355f5366))
+- shared list state model and components ([`e7b250bf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e7b250bf23174aca9a04d14a9353272d2685e604))
+- Fix stale and unclear wording across the web app ([`72982367`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7298236709203008956f86edf571eb91517fcd25))
+- Open the Containers tab from View Containers ([`4701b4d4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4701b4d4375fadab741883e863dfd1b905bb573a))
+- Take Wiki titles from headings outside code blocks ([`abd0631c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/abd0631c97a07b2639558b0d5493203b387f4d41))
+- Cap exploit percentiles at 99% and show CVSS to one decimal ([`17b2feb9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/17b2feb9343f241115f337a22b2c04fad9cc7403))
+
+### Documentation, tests and tooling
+
+- Terminals suite: the New Terminal dialog's submit is a button, not a menu item ([`a40c69cb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a40c69cb386a4ec71f79e6055cc7e21c39a99db6))
+- Document the action hierarchy and sticky target context ([`e29574a7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e29574a751a8d6fdf6e9ae06d151249575f25b80))
+- Tick the UX-P1 items in the feature checklist ([`a59a390e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a59a390e40a085d17c26d09366a38dbc9da7f64c))
+- Bring the wording and link fixes to the desktop client ([`681eaf37`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/681eaf37791b3a6a519410bad99fce532479def9))
+- alert triage, and tick UX-P5 in the feature checklist ([`dde6e868`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dde6e8686c28ddd366d4a8d69897c07ad9a608e0))
+- Document environment health checks and request timing ([`8ea6058b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8ea6058b99ae3ac0118cae1c7a3610b1aefcfd59))
+- list states, and tick UX-P2 in the feature checklist ([`fe740550`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fe740550b507a99fc68ca8107262c2f914ecaaa7))
+- Feature checklist: adaptive page width items (UX-P20) ([`ba452c4a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ba452c4a383d091e21a8bde0c72460bd2868511e))
+- Add user experience audit items to the feature checklist ([`b159cd45`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b159cd45dc1badda08f51cf31ac89b4a24152c8c))
+
 ## 1.40.3 — 2026-12-20
 
 ### Fixes and improvements
