@@ -21,6 +21,8 @@ import {
 } from "../../components/workspace";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
+import WhatChanged from "../changes/WhatChanged";
+import { incidentObjects } from "../changes/timeline";
 import { RunbooksPanel } from "../runbooks/Panels";
 import { runbookHash } from "../runbooks/model";
 import { SeverityTag, StateText } from "./Incidents";
@@ -292,6 +294,7 @@ function Overview({ i }: { i: Incident }) {
           ))}
         </ul>
       </Panel>
+      <WhatChanged objects={incidentObjects(i.resources)} at={i.triggeredAt} />
       {i.notify && (
         <Panel title="From Notifications" flush>
           <ul className="inc-list">

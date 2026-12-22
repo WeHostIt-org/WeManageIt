@@ -401,6 +401,11 @@
           "pages": ["Change calendar"]
         },
         {
+          "file": "CHANGE-TIMELINE.md",
+          "label": "Recent Changes",
+          "pages": ["Recent changes"]
+        },
+        {
           "file": "HTTP-ROUTES.md",
           "label": "HTTP routes",
           "pages": ["HTTP routes"]

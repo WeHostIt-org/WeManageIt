@@ -20,6 +20,7 @@ import {
   BookOpenCheck,
   CalendarClock,
   CalendarRange,
+  FileClock,
   CalendarDays,
   ChartGantt,
   Milestone,
@@ -637,6 +638,7 @@ const Wiki = lazy(() => import("./modules/wiki/Wiki"));
 // on first use too.
 const Runbooks = lazy(() => import("./modules/runbooks/Runbooks"));
 const ChangeCalendar = lazy(() => import("./modules/changes/ChangeCalendar"));
+const RecentChanges = lazy(() => import("./modules/changes/RecentChanges"));
 // Observe pages load on first use; Explore and the panels pull in Monaco,
 // uPlot and Apache Arrow, which stay out of the main bundle.
 const ObserveExplore = lazy(() => import("./modules/observe/pages/Explore"));
@@ -2380,6 +2382,7 @@ export default function App() {
       : []),
     // After the workspace pages, so Automation still opens on Workspace home.
     ["Change calendar", CalendarRange],
+    ["Recent changes", FileClock],
     ...(admin || automation.length > 0
       ? ([
           ["Approvals", BadgeCheck],
@@ -3111,6 +3114,13 @@ export default function App() {
                     }
                   >
                     <ChangeCalendar role={user.role} />
+                  </Suspense>
+                )}
+                {page === "Recent changes" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading recent changes…" />}
+                  >
+                    <RecentChanges role={user.role} servers={environments} />
                   </Suspense>
                 )}
                 {page === "Runbooks" && (

@@ -21,6 +21,7 @@ import {
   type Environment,
   type Role,
 } from "../../lib/api";
+import WhatChanged from "../changes/WhatChanged";
 import BeatBar from "./BeatBar";
 import { NewIncident } from "./Incidents";
 import MonitorEditor from "./MonitorEditor";
@@ -494,6 +495,10 @@ export default function MonitorPage({
                   />
                 </Panel>
               )}
+              <WhatChanged
+                objects={["uptime-monitor:" + m.id]}
+                at={m.state.lastChange ?? ""}
+              />
             </div>
             <Panel title="Details">
               <Facts

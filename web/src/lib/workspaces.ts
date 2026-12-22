@@ -112,6 +112,7 @@ export const pageAreas = {
   Procedures: "Automation",
   Runbooks: "Automation",
   "Change calendar": "Automation",
+  "Recent changes": "Automation",
   Actions: "Automation",
   Flows: "Automation",
   Apps: "Automation",
@@ -957,6 +958,14 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "maintenance",
     "override",
     "change window",
+  ],
+  "Recent changes": [
+    "what changed",
+    "timeline",
+    "history",
+    "deploys",
+    "restarts",
+    "audit",
   ],
 };
 
