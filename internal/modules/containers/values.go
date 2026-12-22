@@ -6,6 +6,8 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/tenancy/workload"
 )
@@ -41,6 +43,22 @@ func (m *Module) resolveInput(ctx context.Context, in CreateInput) (CreateInput,
 	}
 	in.Env = env
 	return in, nil
+}
+
+// pinBindings writes an empty bindings label on a container somebody other
+// than an administrator makes, where it binds nothing. An image can carry
+// the label too, and a later update would otherwise bind what the image
+// asks for.
+func pinBindings(ctx context.Context, in CreateInput, config map[string]any) {
+	if len(in.Bindings) > 0 || workspaces.Caller(ctx).Role == "admin" && !platform.RaisedWithoutGrant(ctx) {
+		return
+	}
+	switch labels := config["Labels"].(type) {
+	case map[string]string:
+		labels[bindingsLabel] = ""
+	case map[string]any:
+		labels[bindingsLabel] = ""
+	}
 }
 
 // Bound is a container and the Shared Configuration values and references

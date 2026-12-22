@@ -11,7 +11,9 @@ import (
 	"strings"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 type Module struct {
@@ -286,6 +288,11 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		if old, err := m.load(r.Context(), id); err == nil {
 			oldConfig = old.Configuration
 		}
+	}
+	place := sharedvalues.Place{Server: in.EnvironmentID, Stack: in.Name, StackID: id}
+	if err := workspaces.NewBindings(r.Context(), m.DB, oldConfig.Bindings, c.Bindings, place); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
 	}
 	oldCommands := oldConfig.Commands
 	commandsChanged := !sameCommands(oldCommands, c.Commands) || ((oldConfig.HasScripts() || c.HasScripts()) && !samePlace(oldConfig, c))

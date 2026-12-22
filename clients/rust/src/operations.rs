@@ -7072,7 +7072,7 @@ impl Client {
 
     /// Read a secret's details.
     ///
-    /// Metadata, what uses it and the last 20 requests to reveal or delete it; never the value.
+    /// Metadata, what uses it and the last 20 requests to reveal or delete it; never the value. Also for people with the manage right, without the requests.
     ///
     /// `GET /api/secrets/{id}` · requires administrator.
     pub async fn read_secret_s_details(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -7081,7 +7081,7 @@ impl Client {
 
     /// Change a secret's details.
     ///
-    /// Owner, purpose, sensitivity (low, normal, high or critical) and expiry. Current version required (409). Audited as secret.update.
+    /// Owner (ownerKind user, group, project, host_group or tenant with ownerRef, or only text), purpose, sensitivity (low, normal, high or critical), production mark and expiry. People with the manage right change all but the owner and the mark. Taking the mark off while the settings ask for a second administrator needs a recent sign-in, a reason and their approval: it then answers 202 and saves the rest. Current version required (409). Audited as secret.update.
     ///
     /// `PUT /api/secrets/{id}` · requires administrator.
     ///
@@ -7101,7 +7101,7 @@ impl Client {
 
     /// Reveal a secret.
     ///
-    /// Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With the second approver on it answers 202 with state waiting and no value. Audited as secret.reveal, without the value.
+    /// Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With a second approver needed (for every secret, or for production secrets only) it answers 202 with state waiting and no value. Where the settings allow it, people with the reveal right ask the same way, and an administrator always approves. The owner is told. Audited as secret.reveal, without the value.
     ///
     /// `POST /api/secrets/{id}/reveal` · requires administrator.
     ///
@@ -7128,6 +7128,85 @@ impl Client {
     /// Body schema: `SecretDeleteInput` in the OpenAPI contract.
     pub async fn delete_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/secrets/{id}/delete", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List who has access to secrets.
+    ///
+    /// What people and groups were granted (rights use, bind, reveal and manage; Applies To any, workspace, server, host_group, stack or project), what they asked for and what ended in the last 30 days.
+    ///
+    /// `GET /api/secret-access` · requires administrator.
+    pub async fn list_who_has_access_to_secrets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-access", query, None).await
+    }
+
+    /// List what access can name.
+    ///
+    /// People, groups, workspaces, Servers, host groups (Server tags), Stacks, projects and tenants, by ID and name.
+    ///
+    /// `GET /api/secret-access/choices` · requires administrator.
+    pub async fn list_what_access_can_name(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-access/choices", query, None).await
+    }
+
+    /// Read your access to secrets.
+    ///
+    /// What you and your groups were granted, what you asked for and your reveals; never a value. Needs a person's own sign-in: not for AI clients.
+    ///
+    /// `GET /api/secret-access/mine` · requires any role.
+    pub async fn read_your_access_to_secrets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-access/mine", query, None).await
+    }
+
+    /// Ask for access to a secret.
+    ///
+    /// Another person, an administrator, approves it under Approvals; it then ends by itself after hours, at most what the settings allow. One request per secret waits at a time (409). Audited as secret.access.request.
+    ///
+    /// `POST /api/secret-access/requests` · requires any role.
+    ///
+    /// Body schema: `SecretAccessRequest` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn ask_for_access_to_secret<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secret-access/requests", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End access to a secret.
+    ///
+    /// Administrators in their own right end any; people end their own and withdraw what they asked for. What is bound already stays bound. Audited as secret.access.revoke.
+    ///
+    /// `DELETE /api/secret-access/{grant}` · requires any role.
+    pub async fn end_access_to_secret(&self, grant: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/secret-access/{grant}", &[("grant", grant)]), &[], None).await
+    }
+
+    /// List who has access to a secret.
+    ///
+    /// As GET /api/secret-access, for one secret with its whole history.
+    ///
+    /// `GET /api/secrets/{id}/access` · requires administrator.
+    pub async fn list_who_has_access_to_secret(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/secrets/{id}/access", &[("id", id)]), query, None).await
+    }
+
+    /// Grant access to a secret.
+    ///
+    /// Needs an administrator in their own right, and a recent sign-in for the reveal right. principalKind is user or group. Bind lets them name the secret in a Stack, container, Action, app, Credential, event trigger or infrastructure variable there, use as an input of a run; neither shows the value. Reveal and manage apply anywhere. Shared Configuration secrets and backend references only. Audited as secret.access.grant.
+    ///
+    /// `POST /api/secrets/{id}/access` · requires administrator.
+    ///
+    /// Body schema: `SecretAccessInput` in the OpenAPI contract.
+    pub async fn grant_access_to_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/access", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reveal a secret in an emergency.
+    ///
+    /// Shows at once what needs a second administrator, where the settings allow break-glass. Needs an administrator in their own right, a recent sign-in in a browser session and a reason. A critical alert, every administrator, the owner and the audit trail (secret.break_glass) tell of it first; 409 when a normal reveal would do.
+    ///
+    /// `POST /api/secrets/{id}/break-glass` · requires administrator.
+    ///
+    /// Body schema: `SecretReason` in the OpenAPI contract.
+    pub async fn reveal_secret_in_emergency<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/break-glass", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read a secret's rotation.

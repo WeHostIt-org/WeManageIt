@@ -9868,7 +9868,7 @@
     "Method": "GET",
     "Path": "/api/secrets/{id}",
     "Title": "Read a secret's details",
-    "Note": "Metadata, what uses it and the last 20 requests to reveal or delete it; never the value.",
+    "Note": "Metadata, what uses it and the last 20 requests to reveal or delete it; never the value. Also for people with the manage right, without the requests.",
     "Access": "admin",
     "Input": "",
     "Output": "SecretDetail",
@@ -9882,7 +9882,7 @@
     "Method": "PUT",
     "Path": "/api/secrets/{id}",
     "Title": "Change a secret's details",
-    "Note": "Owner, purpose, sensitivity (low, normal, high or critical) and expiry. Current version required (409). Audited as secret.update.",
+    "Note": "Owner (ownerKind user, group, project, host_group or tenant with ownerRef, or only text), purpose, sensitivity (low, normal, high or critical), production mark and expiry. People with the manage right change all but the owner and the mark. Taking the mark off while the settings ask for a second administrator needs a recent sign-in, a reason and their approval: it then answers 202 and saves the rest. Current version required (409). Audited as secret.update.",
     "Access": "admin",
     "Input": "SecretUpdateInput",
     "Output": "SecretEntry",
@@ -9910,7 +9910,7 @@
     "Method": "POST",
     "Path": "/api/secrets/{id}/reveal",
     "Title": "Reveal a secret",
-    "Note": "Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With the second approver on it answers 202 with state waiting and no value. Audited as secret.reveal, without the value.",
+    "Note": "Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With a second approver needed (for every secret, or for production secrets only) it answers 202 with state waiting and no value. Where the settings allow it, people with the reveal right ask the same way, and an administrator always approves. The owner is told. Audited as secret.reveal, without the value.",
     "Access": "admin",
     "Input": "SecretReason",
     "Output": "SecretRevealed",
@@ -9943,6 +9943,110 @@
     "Access": "admin",
     "Input": "SecretDeleteInput",
     "Output": "SecretDeleted",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhoHasAccessToSecrets",
+    "Method": "GET",
+    "Path": "/api/secret-access",
+    "Title": "List who has access to secrets",
+    "Note": "What people and groups were granted (rights use, bind, reveal and manage; Applies To any, workspace, server, host_group, stack or project), what they asked for and what ended in the last 30 days.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretAccess[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatAccessCanName",
+    "Method": "GET",
+    "Path": "/api/secret-access/choices",
+    "Title": "List what access can name",
+    "Note": "People, groups, workspaces, Servers, host groups (Server tags), Stacks, projects and tenants, by ID and name.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretAccessChoices",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readYourAccessToSecrets",
+    "Method": "GET",
+    "Path": "/api/secret-access/mine",
+    "Title": "Read your access to secrets",
+    "Note": "What you and your groups were granted, what you asked for and your reveals; never a value. Needs a person's own sign-in: not for AI clients.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretMyAccess",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askForAccessToSecret",
+    "Method": "POST",
+    "Path": "/api/secret-access/requests",
+    "Title": "Ask for access to a secret",
+    "Note": "Another person, an administrator, approves it under Approvals; it then ends by itself after hours, at most what the settings allow. One request per secret waits at a time (409). Audited as secret.access.request.",
+    "Access": "user",
+    "Input": "SecretAccessRequest",
+    "Output": "SecretAccess",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "endAccessToSecret",
+    "Method": "DELETE",
+    "Path": "/api/secret-access/{grant}",
+    "Title": "End access to a secret",
+    "Note": "Administrators in their own right end any; people end their own and withdraw what they asked for. What is bound already stays bound. Audited as secret.access.revoke.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "grant"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhoHasAccessToSecret",
+    "Method": "GET",
+    "Path": "/api/secrets/{id}/access",
+    "Title": "List who has access to a secret",
+    "Note": "As GET /api/secret-access, for one secret with its whole history.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretAccess[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "grantAccessToSecret",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/access",
+    "Title": "Grant access to a secret",
+    "Note": "Needs an administrator in their own right, and a recent sign-in for the reveal right. principalKind is user or group. Bind lets them name the secret in a Stack, container, Action, app, Credential, event trigger or infrastructure variable there, use as an input of a run; neither shows the value. Reveal and manage apply anywhere. Shared Configuration secrets and backend references only. Audited as secret.access.grant.",
+    "Access": "admin",
+    "Input": "SecretAccessInput",
+    "Output": "SecretAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "revealSecretInEmergency",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/break-glass",
+    "Title": "Reveal a secret in an emergency",
+    "Note": "Shows at once what needs a second administrator, where the settings allow break-glass. Needs an administrator in their own right, a recent sign-in in a browser session and a reason. A critical alert, every administrator, the owner and the audit trail (secret.break_glass) tell of it first; 409 when a normal reveal would do.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "SecretRevealed",
     "Params": [
       "id"
     ],

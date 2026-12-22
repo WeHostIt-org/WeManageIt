@@ -1,8 +1,9 @@
 # Secrets
 
 **Security & Access → Secrets** lists every password, key and token WeManageIt keeps or refers to, shows what uses
-each one, and points out the ones that need attention. It is for administrators. It never lists a value: the one place
-that shows one is [Reveal](#reveal-a-secret), which needs a reason and is recorded.
+each one, and points out the ones that need attention. The inventory is for administrators; everybody else sees
+[My Access](#ask-for-access) there. It never lists a value: the one place that shows one is
+[Reveal](#reveal-a-secret), which needs a reason and is recorded.
 
 Secrets Management is not another store. Values stay where they are: in
 [Shared Configuration](SHARED-CONFIGURATION.md), in [Credentials](CREDENTIALS.md), in a
@@ -31,6 +32,54 @@ Core scans every 15 minutes, and at once with **Scan Now**. A secret that disapp
 generated value is never shown when it is made. Use the secret by name in a Stack, a container or automation as
 described under [Shared Configuration](SHARED-CONFIGURATION.md).
 
+### Owner and production
+
+An owner is a person, a group, a project, a host group or a tenant, chosen under **Edit Details**, or plain text. A
+**host group** is every Server with the same tag. The owner is told when the secret is revealed: the person, the
+members of the group, the members of the group that owns the project, or the tenant's Owners. An owner given as text is
+told when it is somebody's username. A host group has nobody to tell. Turn this off with **Tell the Owner About Each Reveal** under **Settings**.
+
+**Used in Production** marks a secret for the [second administrator](#require-a-second-administrator).
+
+## Who may use a secret
+
+Administrators may use every secret. Anybody else who may save a Stack, a container or an event trigger on a Server
+can name a secret in it only with access to that secret. **Give Access** on the secret's page gives a person or a group:
+
+| Right | Allows |
+| --- | --- |
+| Use | Naming it as the input of a run |
+| Bind | Naming it in a Stack, a container, an event trigger or infrastructure code, and using it |
+| Reveal | Asking to see the value, see [below](#reveals-somebody-else-asks-for) |
+| Manage | Changing its purpose, sensitivity and expiry. Not its owner or production mark, and nothing with the value |
+
+**Use and bind never show the value.** Compose or the container gets it when it is deployed, and output hides it. A
+person who may change what runs there can still make the workload pass its values on, so bind is trust in that person for
+that place.
+
+**Applies To** limits use and bind to one workspace, Server, host group, Stack or project, or allows them anywhere.
+Reveal and manage are about the secret itself and always apply anywhere. Access can have an end date.
+
+- A Stack and a container get only the secrets they name. Saving one that already names a secret works without access to
+  it; naming another one does not.
+- API keys, AI clients and delegated administrators count as the person they belong to: they need access as well.
+- Ending access does not take a secret out of what was already deployed.
+- The group Everyone cannot get reveal or manage.
+
+### Ask for access
+
+**My Access** lists what you may use. **Ask for Access** names a secret, the rights, where they apply, for how many
+hours and why. An administrator answers under [Approvals](APPROVALS.md), never the person who asked. The access ends by
+itself; the longest time is 720 hours unless an administrator changes it under **Settings**.
+
+### Broader than needed
+
+The scan reports a secret as **Broader Than Needed** when:
+
+- a Stack is given it in a variable its Compose file never names;
+- a workspace may use it and nothing there does;
+- a group may use or bind it anywhere, without an end.
+
 ## What uses a secret
 
 The **Usage Map** joins secrets to what uses them: Stacks, containers, Flows, Procedures and the Schedules that run
@@ -54,6 +103,7 @@ containers of a Server that does not answer keep the uses the last scan found.
 | Shared Too Widely | More than 10 things use it |
 | Reused | Two secrets have the same value |
 | Weak | The value is short, common or has little variety |
+| Broader Than Needed | More may use it than does, see [above](#broader-than-needed) |
 
 The limits are under **Settings**. Core finds reused values by comparing keyed fingerprints, which no page, API answer
 or log contains. Weak and reused are judged for Shared Configuration and Credentials.
@@ -70,26 +120,49 @@ secret), **Secrets not rotated** and **Secrets unused** (one for all). They name
 2. a sign-in within the last few minutes; WeManageIt asks for it when it is older;
 3. a written reason.
 
+An administrator can also allow [others to ask](#reveals-somebody-else-asks-for).
+
 The reveal is recorded in the [audit trail](AUDIT.md) with the reason, before the value is read. The value disappears
 from the page after 30 seconds. An administrator can reveal at most ten secrets a minute.
 
 ### Require a second administrator
 
-With **Require a Second Administrator** on (under **Settings**), **Reveal** first asks for approval. Another
+**Require a Second Administrator** under **Settings** has three choices: never (the default), for production secrets, or
+for every secret. Where it applies, **Reveal** first asks for approval. Another
 administrator answers under [Approvals](APPROVALS.md); the person who asked cannot. Once it is approved, the person who
 asked opens the value from the secret's page, once, within 15 minutes.
 
-Every rotation waits for another administrator too while it is on, because a rotation signs in with the value where its
+The rotations of those secrets wait for another administrator too, because a rotation signs in with the value where its
 policy says. The person who starts a rotation, or who saved the policy of a scheduled one, cannot approve it. The
 approval names the host, account or Credential the rotation uses: check it before you approve.
 
-The setting limits administrators, so one alone cannot turn it off. Turning it off, or turning off **Rotations Someone
-Starts Need a Second Administrator**, needs a recent sign-in, a reason and the approval of another administrator within
-24 hours. It stays on until then; other settings you changed are saved at once.
+The setting limits administrators, so one alone cannot loosen it. Turning it off, narrowing it to production secrets,
+allowing break-glass next to it, or turning off **Rotations Someone Starts Need a Second Administrator**, needs a recent sign-in, a reason and the approval of another administrator within
+24 hours. It stays on until then; other settings you changed are saved at once. Taking the **Used in Production** mark
+off a secret needs the same.
 
 With only one active administrator nobody can approve, so nobody can reveal a secret while it is on. That administrator
 can turn it off with a recent sign-in and a reason. This is recorded in the audit trail as `secret.settings.unapproved`,
 and every administrator gets a notification, also one whose account is disabled at that time.
+
+### Break-glass
+
+With **Allow Break-Glass** on, an administrator can choose **Break Glass** on a secret that needs a second
+administrator, and see the value at once. It is off by default. It still needs an administrator in their own right, a
+recent sign-in and a reason. Each use:
+
+- is recorded as `secret.break_glass`, apart from other reveals;
+- opens a critical [alert](ALERTS.md), **Secret revealed with break-glass**, for a day;
+- sends a notification to every administrator and to the owner.
+
+Rotate the secret afterwards.
+
+### Reveals somebody else asks for
+
+With **People With the Reveal Right May Ask for a Value** on, a person with the reveal right on a secret can ask for
+its value under **My Access**. It is off by default. An administrator approves each one, whatever the second
+administrator setting says, and the person opens the value once. The same rules hold: a browser, a recent sign-in, a
+reason, and a record.
 
 ## Rotate a secret
 
@@ -194,8 +267,13 @@ Secrets kept elsewhere are deleted where they are kept.
 | Read the inventory and the usage map | Administrators | |
 | Edit details, scan, create | Administrators in their own right | `secret.update`, `secret.scan`, `secret.create` |
 | Change settings | The same | `secret.settings` |
-| Turn a second administrator off | The same, with a recent sign-in, a reason and another administrator's approval | `secret.settings.request`, `secret.settings`, `secret.settings.unapproved` |
-| Reveal | The same, with a recent sign-in and a reason | `secret.reveal`, `secret.reveal.request` |
+| Give access, end access | The same | `secret.access.grant`, `secret.access.revoke` |
+| Ask for access | Everybody, for themselves | `secret.access.request` |
+| Change purpose, sensitivity and expiry | People with the manage right too | `secret.update` |
+| Take the production mark off | Administrators in their own right; with a second administrator required, a reason and another administrator's approval | `secret.production.request`, `secret.production`, `secret.production.unapproved` |
+| Loosen the second administrator | Administrators in their own right, with a recent sign-in, a reason and another administrator's approval | `secret.settings.request`, `secret.settings`, `secret.settings.unapproved` |
+| Reveal | The same, with a recent sign-in and a reason. People with the reveal right may ask, when it is allowed | `secret.reveal`, `secret.reveal.request` |
+| Break-glass | Administrators in their own right, with a recent sign-in and a reason, when it is allowed | `secret.break_glass` |
 | Change a rotation policy | The same | `secret.rotation.policy` |
 | Rotate, settle a rotation | The same, with a recent sign-in and a reason | `secret.rotate`, `secret.rotate.request`, `secret.rotate.rollback`, `.revoke`, `.close` |
 | Delete | The same, with a recent sign-in and a reason | `secret.delete`, `secret.delete.request`, `secret.delete.forced` |
@@ -204,5 +282,5 @@ The page covers the platform's own secrets. A tenant's data is not in it: tenant
 
 ## In the API
 
-`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
+`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` `/api/secret-access` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
 See the [API reference](API.md). The desktop client does not have this page yet; use the web interface.

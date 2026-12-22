@@ -14,7 +14,7 @@ import (
 // past rotations. No answer holds a value. Revealing and rotating need a
 // recent sign-in in a browser, so they are on the Secrets page only.
 func (c *CLI) secrets(ctx context.Context, args []string) error {
-	usage := errors.New("usage: wmi secrets list [--finding KIND|any] [--json] | usage [NAME] [--server ID] [--json] | rotations [NAME] [--json]")
+	usage := errors.New("usage: wmi secrets list [--finding KIND|any] [--json] | usage [NAME] [--server ID] [--json] | rotations [NAME] [--json] | access [NAME] [--json]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -119,6 +119,39 @@ func (c *CLI) secrets(ctx context.Context, args []string) error {
 			return c.printJSON(list)
 		}
 		c.table("SECRET\tUSED BY\tKIND\tSERVER\tGETS A NEW VALUE", rows)
+		return nil
+	case "access":
+		type access struct {
+			ID            string     `json:"id"`
+			SecretName    string     `json:"secretName"`
+			PrincipalKind string     `json:"principalKind"`
+			PrincipalName string     `json:"principalName"`
+			Rights        []string   `json:"rights"`
+			AppliesKind   string     `json:"appliesKind"`
+			AppliesName   string     `json:"appliesName"`
+			State         string     `json:"state"`
+			ExpiresAt     *time.Time `json:"expiresAt"`
+		}
+		var all []access
+		if err = c.api(ctx, "GET", "/api/secret-access", nil, &all); err != nil {
+			return err
+		}
+		list, rows := []access{}, [][]string{}
+		for _, a := range all {
+			if name != "" && a.SecretName != name {
+				continue
+			}
+			where := "anywhere"
+			if a.AppliesKind != "any" {
+				where = strings.ReplaceAll(a.AppliesKind, "_", " ") + " " + a.AppliesName
+			}
+			list = append(list, a)
+			rows = append(rows, []string{a.SecretName, a.PrincipalName + " (" + a.PrincipalKind + ")", strings.Join(a.Rights, ", "), where, a.State, when(a.ExpiresAt)})
+		}
+		if *asJSON {
+			return c.printJSON(list)
+		}
+		c.table("SECRET\tWHO\tMAY\tWHERE\tSTATE\tUNTIL", rows)
 		return nil
 	case "rotations":
 		type run struct {

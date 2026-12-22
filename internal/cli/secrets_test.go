@@ -23,6 +23,8 @@ func TestSecretsCommands(t *testing.T) {
 			w.Write([]byte(`[{"secretId":"a","secretName":"DB_PASSWORD","usage":{"kind":"stack","name":"shop","server":"web-1","redeploy":true}},{"secretId":"c","secretName":"OTHER","usage":{"kind":"flow","name":"nightly"}}]`))
 		case "/api/secret-rotations":
 			w.Write([]byte(`[{"id":"r","secretName":"DB_PASSWORD","trigger":"scheduled","state":"rolled_back","message":"shop reports unhealthy","createdAt":"2026-01-02T08:00:00Z"}]`))
+		case "/api/secret-access":
+			w.Write([]byte(`[{"id":"g","secretName":"DB_PASSWORD","principalKind":"group","principalName":"Web Team","rights":["bind"],"appliesKind":"host_group","appliesName":"edge","state":"active"}]`))
 		default:
 			t.Errorf("unexpected %s", r.URL)
 		}
@@ -40,6 +42,7 @@ func TestSecretsCommands(t *testing.T) {
 		{[]string{"usage", "DB_PASSWORD", "--server", "e1"}, "redeploy", "OTHER", 0},
 		{[]string{"rotations"}, "rolled back", "", 0},
 		{[]string{"rotations", "OTHER", "--json"}, "[]", "DB_PASSWORD", 0},
+		{[]string{"access", "DB_PASSWORD"}, "host group edge", "", 0},
 		{[]string{"rotate"}, "usage: wmi secrets", "", 1},
 	} {
 		var out bytes.Buffer

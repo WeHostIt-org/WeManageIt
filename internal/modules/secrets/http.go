@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/auth"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/sharedvalues"
@@ -20,8 +22,9 @@ import (
 
 var _ = platform.AuditSecrets("POST /api/secrets", "value")
 
-// Register adds the module's routes. All of them are for administrators;
-// none answers with a secret's value but reveal and reveal/open.
+// Register adds the module's routes. They are for administrators, but for
+// what people read and ask about their own access; none answers with a
+// secret's value but reveal, reveal/open and break-glass.
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/secrets", m.list)
 	mux.HandleFunc("POST /api/secrets", m.create)
@@ -36,11 +39,13 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/secrets/{id}/reveal/{request}/open", m.openReveal)
 	mux.HandleFunc("POST /api/secrets/{id}/delete", m.remove)
 	m.registerRotation(mux)
+	m.registerAccess(mux)
 }
 
 // Finding is something about a secret worth acting on.
 type Finding struct {
-	// Kind is expired, expiring, unused, stale, shared, reused or weak.
+	// Kind is expired, expiring, unused, stale, shared, reused, weak or
+	// broad.
 	Kind  string `json:"kind"`
 	Level string `json:"level"` // info, warning or critical
 	Text  string `json:"text"`
@@ -61,6 +66,13 @@ type Secret struct {
 	Owner       string `json:"owner"`
 	Purpose     string `json:"purpose"`
 	Sensitivity string `json:"sensitivity"`
+	// OwnerKind is user, group, project, host_group (a server tag) or
+	// tenant, with its ID in OwnerRef; empty when Owner is only text.
+	OwnerKind string `json:"ownerKind"`
+	OwnerRef  string `json:"ownerRef"`
+	// Production: the settings can ask for a second administrator for
+	// these only.
+	Production bool `json:"production"`
 	// ExpiresAt is the earlier of the source's own expiry and ExpiresOn,
 	// which a person set.
 	ExpiresAt  *time.Time `json:"expiresAt"`
@@ -82,6 +94,7 @@ type Secret struct {
 
 	reused []string
 	weak   string
+	broad  []string
 }
 
 // Inventory is the Secrets page's list.
@@ -97,13 +110,16 @@ const secretColumns = `s.id::text,s.source,s.ref,s.name,s.workspace_id,s.backend
  (SELECT count(*) FROM secret_usages u WHERE u.secret_id=s.id),(SELECT count(DISTINCT u.server_id) FROM secret_usages u WHERE u.secret_id=s.id AND u.server_id<>''),
  COALESCE((SELECT min(f.weak) FROM secret_fingerprints f WHERE f.secret_id=s.id AND f.weak<>''),''),
  COALESCE((SELECT array_agg(DISTINCT o.name ORDER BY o.name) FROM secret_fingerprints f JOIN secret_fingerprints g ON g.fingerprint=f.fingerprint AND g.secret_id<>f.secret_id
-  JOIN secret_inventory o ON o.id=g.secret_id AND o.gone_at IS NULL WHERE f.secret_id=s.id),'{}')`
+  JOIN secret_inventory o ON o.id=g.secret_id AND o.gone_at IS NULL WHERE f.secret_id=s.id),'{}'),
+ s.owner_kind,s.owner_ref,s.production,s.broad||ARRAY(SELECT g.principal_name||' may '||CASE WHEN 'bind'=ANY(g.rights) THEN 'bind' ELSE 'use' END||' it anywhere, with no end' FROM secret_access_grants g
+  WHERE g.secret_id=s.id AND g.state='active' AND g.principal_kind='group' AND g.applies_kind='any' AND g.expires_at IS NULL AND g.rights&&ARRAY['use','bind'] ORDER BY 1)`
 
 func scanSecret(row pgx.Row, s Settings, now time.Time) (Secret, error) {
 	var x Secret
 	var own *time.Time
 	if err := row.Scan(&x.ID, &x.Source, &x.Ref, &x.Name, &x.WorkspaceID, &x.Backend, &x.Detail, &x.Reference, &x.Owner, &x.Purpose, &x.Sensitivity, &x.ExpiresOn, &own,
-		&x.CreatedAt, &x.ChangedAt, &x.LastUsedAt, &x.FirstSeen, &x.SeenAt, &x.Gone, &x.Version, &x.Uses, &x.Servers, &x.weak, &x.reused); err != nil {
+		&x.CreatedAt, &x.ChangedAt, &x.LastUsedAt, &x.FirstSeen, &x.SeenAt, &x.Gone, &x.Version, &x.Uses, &x.Servers, &x.weak, &x.reused,
+		&x.OwnerKind, &x.OwnerRef, &x.Production, &x.broad); err != nil {
 		return x, err
 	}
 	x.SourceLabel, x.Tracked = sourceLabel(x.Source), trackedSource(x.Source)
@@ -154,6 +170,13 @@ func findings(x Secret, s Settings, now time.Time) []Finding {
 			names, more = names[:3], fmt.Sprintf(" and %d more", len(x.reused)-3)
 		}
 		add("reused", "warning", "Same value as "+strings.Join(names, ", ")+more)
+	}
+	if len(x.broad) > 0 {
+		more := ""
+		if len(x.broad) > 3 {
+			x.broad, more = x.broad[:3], fmt.Sprintf(". %d more", len(x.broad)-3)
+		}
+		add("broad", "info", strings.Join(x.broad, ". ")+more)
 	}
 	if x.Uses > s.MaxConsumers {
 		add("shared", "warning", fmt.Sprintf("Used by %d consumers", x.Uses))
@@ -250,24 +273,34 @@ type Detail struct {
 	// SecondApprover and HideSeconds are the settings a reveal follows.
 	SecondApprover bool `json:"secondApprover"`
 	HideSeconds    int  `json:"hideSeconds"`
+	// BreakGlass: it may be revealed at once in an emergency.
+	BreakGlass bool `json:"breakGlass"`
 }
 
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
+	admin := platform.CurrentUser(r).Role == "admin"
+	if !admin {
+		if _, ok := m.holder(w, r, "manage"); !ok {
+			return
+		}
 	}
 	x, ok := m.load(w, r)
 	if !ok {
 		return
 	}
 	ctx := r.Context()
+	if !admin {
+		// It names other secrets.
+		x.Findings = slices.DeleteFunc(x.Findings, func(f Finding) bool { return f.Kind == "reused" })
+	}
 	out := Detail{Secret: x}
 	s, err := m.settings(ctx, m.DB)
 	if err == nil {
-		out.SecondApprover, out.HideSeconds = s.SecondApprover, s.HideSeconds
+		out.SecondApprover, out.HideSeconds, out.BreakGlass = s.needsSecond(x), s.HideSeconds, s.BreakGlass && s.needsSecond(x)
 		out.Usages, err = m.usagesOf(ctx, m.DB, x.ID)
 	}
-	if err == nil {
+	out.Requests = []Request{}
+	if err == nil && admin {
 		out.Requests, err = m.requests(ctx, x.ID, platform.CurrentUser(r).ID)
 	}
 	if err != nil {
@@ -326,13 +359,19 @@ func (m *Module) usageMap(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-// UpdateInput is what people record about a secret.
+// UpdateInput is what people record about a secret. With OwnerKind set,
+// OwnerRef says who and Owner is their name. Reason is needed to take the
+// production mark off.
 type UpdateInput struct {
 	Owner       string     `json:"owner"`
+	OwnerKind   string     `json:"ownerKind"`
+	OwnerRef    string     `json:"ownerRef"`
 	Purpose     string     `json:"purpose"`
 	Sensitivity string     `json:"sensitivity"`
+	Production  bool       `json:"production"`
 	ExpiresOn   *time.Time `json:"expiresOn"`
 	Version     int        `json:"version"`
+	Reason      string     `json:"reason,omitempty"`
 }
 
 func (in *UpdateInput) check() error {
@@ -347,26 +386,77 @@ func (in *UpdateInput) check() error {
 	return nil
 }
 
+// checkOwner names the owner an input refers to.
+func (m *Module) checkOwner(ctx context.Context, in *UpdateInput) error {
+	if in.OwnerKind == "" {
+		in.OwnerRef = ""
+		return nil
+	}
+	if !slices.Contains([]string{"user", "group", "project", "host_group", "tenant"}, in.OwnerKind) || in.OwnerRef == auth.EveryoneID {
+		return errors.New("A secret belongs to a person, a group, a project, a host group or a tenant")
+	}
+	name, ok := m.choice(ctx, in.OwnerKind, in.OwnerRef)
+	if !ok {
+		return errors.New("Choose an existing owner")
+	}
+	in.Owner = name
+	if len(name) > 100 {
+		in.Owner = strings.ToValidUTF8(name[:100], "")
+	}
+	return nil
+}
+
 func (m *Module) update(w http.ResponseWriter, r *http.Request) {
-	if !ownAdmin(w, r) {
+	admin, ok := m.holder(w, r, "manage")
+	if !ok {
 		return
 	}
 	var in UpdateInput
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if err := in.check(); err != nil {
-		platform.Error(w, 400, err.Error())
-		return
-	}
 	before, ok := m.load(w, r)
 	if !ok {
 		return
 	}
-	ctx := r.Context()
-	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE secret_inventory SET owner=$2,purpose=$3,sensitivity=$4,expires_on=$5,version=version+1,updated_at=now(),updated_by=$6 WHERE id::text=$1 AND version=$7`,
-			before.ID, in.Owner, in.Purpose, in.Sensitivity, in.ExpiresOn, platform.CurrentUser(r).Username, in.Version)
+	ctx, u := r.Context(), platform.CurrentUser(r)
+	err := in.check()
+	switch {
+	case err != nil:
+	case !admin && (in.Production != before.Production || in.OwnerKind != before.OwnerKind || in.OwnerRef != before.OwnerRef || in.Owner != before.Owner):
+		platform.Error(w, 403, "Only administrators change a secret's owner and the production mark")
+		return
+	case in.OwnerKind != before.OwnerKind || in.OwnerRef != before.OwnerRef:
+		err = m.checkOwner(ctx, &in)
+	}
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	// Where production secrets need a second administrator, one alone
+	// could take the mark off first. That needs the second one too.
+	unmark, reason := false, ""
+	if before.Production && !in.Production {
+		s, err := m.settings(ctx, m.DB)
+		if err != nil {
+			platform.Error(w, 500, "Could not save the secret's details")
+			return
+		}
+		if unmark = strictness(s) > 0; unmark {
+			if reason, err = checkReason(in.Reason); err != nil {
+				platform.Error(w, 400, err.Error())
+				return
+			}
+			if !m.stepUp(w, r) {
+				return
+			}
+			in.Production = true
+		}
+	}
+	in.Reason = ""
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE secret_inventory SET owner=$2,purpose=$3,sensitivity=$4,expires_on=$5,version=version+1,updated_at=now(),updated_by=$6,owner_kind=$8,owner_ref=$9,production=$10 WHERE id::text=$1 AND version=$7`,
+			before.ID, in.Owner, in.Purpose, in.Sensitivity, in.ExpiresOn, u.Username, in.Version, in.OwnerKind, in.OwnerRef, in.Production)
 		if err != nil {
 			return err
 		}
@@ -374,7 +464,7 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 			return errConflict
 		}
 		return platform.AuditTx(ctx, tx, r, "secret.update", before.Source+"/"+before.Name, "success",
-			UpdateInput{before.Owner, before.Purpose, before.Sensitivity, before.ExpiresOn, before.Version}, in)
+			UpdateInput{Owner: before.Owner, OwnerKind: before.OwnerKind, OwnerRef: before.OwnerRef, Purpose: before.Purpose, Sensitivity: before.Sensitivity, Production: before.Production, ExpiresOn: before.ExpiresOn, Version: before.Version}, in)
 	})
 	switch {
 	case errors.Is(err, errConflict):
@@ -384,9 +474,68 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the secret's details")
 		return
 	}
-	if x, ok := m.load(w, r); ok {
-		platform.JSON(w, 200, x)
+	status := 200
+	if unmark {
+		waits, err := m.askUnmark(ctx, r, before, reason)
+		if errors.Is(err, errPending) {
+			platform.Error(w, 409, err.Error())
+			return
+		}
+		if err != nil {
+			platform.Error(w, 500, "Could not ask for approval. The secret stays marked as production.")
+			return
+		}
+		if waits {
+			status = 202
+		}
 	}
+	if x, ok := m.load(w, r); ok {
+		if !admin {
+			x.Findings = slices.DeleteFunc(x.Findings, func(f Finding) bool { return f.Kind == "reused" })
+		}
+		platform.JSON(w, status, x)
+	}
+}
+
+// askUnmark asks another administrator to agree that a secret is not
+// production. With nobody else to ask it is done, and everybody is told.
+func (m *Module) askUnmark(ctx context.Context, r *http.Request, x Secret, reason string) (waits bool, err error) {
+	u := platform.CurrentUser(r)
+	var asked bool
+	if err = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE role='admin' AND kind='person' AND status='active' AND id::text<>$1),
+ EXISTS(SELECT 1 FROM secret_requests WHERE secret_id::text=$2 AND kind='production' AND state='waiting' AND created_at>$3)`, u.ID, x.ID, m.now().Add(-accessWait)).Scan(&waits, &asked); err != nil {
+		return false, err
+	}
+	resource := x.Source + "/" + x.Name
+	if asked {
+		return false, errPending
+	}
+	if waits {
+		return true, m.ask(ctx, r, x, platform.ID(), "production", reason, "The secret "+x.Name+" is not production", "One administrator alone may then reveal it, unless every reveal needs a second one.", "secret.production.request", resource)
+	}
+	return false, pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE secret_inventory SET production=false,version=version+1 WHERE id::text=$1`, x.ID); err != nil {
+			return err
+		}
+		if err := platform.AuditTx(ctx, tx, r, "secret.production.unapproved", resource, "success", nil, map[string]any{"reason": reason}); err != nil {
+			return err
+		}
+		return tellAdmins(ctx, tx, "The secret "+x.Name+" is no longer marked as production", u.Username+" took the mark off without an approval, because there was no other active administrator. Reason: "+reason, "#Secrets?secret="+x.ID)
+	})
+}
+
+// unmarkProduction takes the mark off once another administrator agreed.
+func (m *Module) unmarkProduction(ctx context.Context, a approvals.Approval, secret, username string) {
+	_ = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var name string
+		if err := tx.QueryRow(ctx, `UPDATE secret_inventory SET production=false,version=version+1 WHERE id::text=$1 RETURNING source||'/'||name`, secret).Scan(&name); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE secret_requests SET state='done',done_at=now() WHERE id::text=$1`, a.RunID); err != nil {
+			return err
+		}
+		return platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: username, Action: "secret.production", Resource: name, Outcome: "success", Category: "change", Details: map[string]any{"production": false, "approver": a.Responder}})
+	})
 }
 
 // CreateInput is a new secret for Shared Configuration, given or
@@ -397,8 +546,11 @@ type CreateInput struct {
 	Generate    bool       `json:"generate"`
 	Length      int        `json:"length"`
 	Owner       string     `json:"owner"`
+	OwnerKind   string     `json:"ownerKind"`
+	OwnerRef    string     `json:"ownerRef"`
 	Purpose     string     `json:"purpose"`
 	Sensitivity string     `json:"sensitivity"`
+	Production  bool       `json:"production"`
 	ExpiresOn   *time.Time `json:"expiresOn"`
 }
 
@@ -410,8 +562,12 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	meta := UpdateInput{Owner: in.Owner, Purpose: in.Purpose, Sensitivity: in.Sensitivity, ExpiresOn: in.ExpiresOn}
-	if err := meta.check(); err != nil {
+	meta := UpdateInput{Owner: in.Owner, OwnerKind: in.OwnerKind, OwnerRef: in.OwnerRef, Purpose: in.Purpose, Sensitivity: in.Sensitivity, Production: in.Production, ExpiresOn: in.ExpiresOn}
+	err := meta.check()
+	if err == nil {
+		err = m.checkOwner(r.Context(), &meta)
+	}
+	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
@@ -440,8 +596,8 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := m.refresh(ctx, in.Name)
 	if err == nil {
-		_, err = m.DB.Exec(ctx, `UPDATE secret_inventory SET owner=$2,purpose=$3,sensitivity=$4,expires_on=$5,created_at=now(),updated_at=now(),updated_by=$6 WHERE id::text=$1`,
-			id, meta.Owner, meta.Purpose, meta.Sensitivity, meta.ExpiresOn, platform.CurrentUser(r).Username)
+		_, err = m.DB.Exec(ctx, `UPDATE secret_inventory SET owner=$2,purpose=$3,sensitivity=$4,expires_on=$5,created_at=now(),updated_at=now(),updated_by=$6,owner_kind=$7,owner_ref=$8,production=production OR $9 WHERE id::text=$1`,
+			id, meta.Owner, meta.Purpose, meta.Sensitivity, meta.ExpiresOn, platform.CurrentUser(r).Username, meta.OwnerKind, meta.OwnerRef, meta.Production)
 	}
 	var x Secret
 	if err == nil {

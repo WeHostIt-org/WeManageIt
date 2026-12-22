@@ -2159,7 +2159,7 @@ export default function App() {
     ["Cases", FolderSearch],
     ["Assessments", ClipboardCheck],
     ["Hunt", Crosshair],
-    ...(admin ? ([["Secrets", KeySquare]] as [Page, typeof Server][]) : []),
+    ["Secrets", KeySquare],
     ["Secret Scanning", KeyRound],
     ["Security Reports", ScrollText],
     ["CrowdSec", ShieldBan],
@@ -3558,7 +3558,10 @@ export default function App() {
                 {page === "Assessments" && <AssessmentsPage user={user} />}
                 {page === "Hunt" && <HuntPage user={user} />}
                 {page === "Secrets" && (
-                  <SecretsPage environments={environments} />
+                  <SecretsPage
+                    environments={environments}
+                    admin={user.role === "admin"}
+                  />
                 )}
                 {page === "Secret Scanning" && (
                   <SecretScanningPage user={user} />

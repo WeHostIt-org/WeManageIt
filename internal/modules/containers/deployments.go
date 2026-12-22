@@ -16,6 +16,7 @@ import (
 	"time"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
 )
@@ -241,6 +242,15 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 		}
 		request.Image = image
 	}
+	// Someone who may deploy here names only secrets they were granted, or
+	// that the container they replace had already.
+	place := sharedvalues.Place{Server: r.PathValue("id")}
+	if !replace {
+		if err := workspaces.NewBindings(r.Context(), m.DB, nil, request.Bindings, place); err != nil {
+			platform.Error(w, 403, err.Error())
+			return
+		}
+	}
 	resolved, err := m.resolveInput(r.Context(), request.CreateInput)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
@@ -251,6 +261,7 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	pinBindings(r.Context(), request.CreateInput, config)
 	env, tls, err := m.Environments.Get(r.Context(), r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 404, "Environment unavailable")
@@ -290,11 +301,21 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 			platform.Error(w, 409, "Container changed. Reopen the editor and review it again")
 			return
 		}
+		before, err := inputFromInspection(old)
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		if err = workspaces.NewBindings(r.Context(), m.DB, before.Bindings, request.Bindings, place); err != nil {
+			platform.Error(w, 403, err.Error())
+			return
+		}
 		config, err = replacementConfig(old, resolved)
 		if err != nil {
 			platform.Error(w, 400, err.Error())
 			return
 		}
+		pinBindings(r.Context(), request.CreateInput, config)
 		payload.Original = old
 		payload.Revision = request.Revision
 		payload.Config = config

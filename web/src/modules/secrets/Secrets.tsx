@@ -3,7 +3,7 @@
 // deleting them. Lists hold metadata only; a value is shown in RevealDialog
 // and nowhere else.
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Eye, Flame, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { useList } from "../../lib/liststate";
@@ -22,6 +22,7 @@ import {
   Status,
   Tabs,
 } from "../../components/workspace";
+import { AccessPanel, AccessTab, MyAccessTab } from "./Access";
 import { CreateDialog, DeleteDialog, EditDialog } from "./Dialogs";
 import RevealDialog from "./RevealDialog";
 import { ReasonField, RotationPanel, RotationsTab } from "./Rotation";
@@ -31,12 +32,14 @@ import {
   findingTone,
   matches,
   numberFields,
+  pendingText,
   reasonProblem,
   requestState,
   sensitivities,
   settingsChanges,
   settingsInput,
   settingsProblems,
+  strictness,
   turnsOff,
   usageKind,
   usesText,
@@ -53,12 +56,14 @@ import {
 } from "./model";
 import "./secrets.css";
 
-type TabId = "inventory" | "map" | "rotations" | "settings";
+type TabId = "inventory" | "map" | "access" | "rotations" | "settings" | "mine";
 const tabs: { id: TabId; label: string }[] = [
   { id: "inventory", label: "Inventory" },
   { id: "map", label: "Usage Map" },
+  { id: "access", label: "Access" },
   { id: "rotations", label: "Rotations" },
   { id: "settings", label: "Settings" },
+  { id: "mine", label: "My Access" },
 ];
 
 /** place reads the tab and the open secret from the address. */
@@ -131,6 +136,7 @@ export function SecretsTable({
                   {s.name}
                 </button>
                 {s.purpose && <div className="muted">{s.purpose}</div>}
+                {s.production && <Status tone="neutral">Production</Status>}
                 {s.gone && <Status tone="neutral">Deleted</Status>}
               </td>
               <td>
@@ -256,7 +262,15 @@ export function RequestsTable({
                   <Ago at={r.createdAt} />
                 </td>
                 <td>{r.username}</td>
-                <td>{r.kind === "reveal" ? "Reveal" : "Forced delete"}</td>
+                <td>
+                  {r.breakGlass
+                    ? "Break-glass reveal"
+                    : {
+                        reveal: "Reveal",
+                        delete: "Forced delete",
+                        production: "No longer production",
+                      }[r.kind]}
+                </td>
                 <td>{r.reason}</td>
                 <td>
                   <Status tone={st.tone}>{st.text}</Status>
@@ -282,6 +296,7 @@ type Dialog =
   | { kind: "create" }
   | { kind: "edit" | "delete"; secret: Secret }
   | { kind: "reveal"; secret: Secret; request?: undefined }
+  | { kind: "glass"; secret: Secret }
   | { kind: "open"; secret: Secret; request: string };
 
 function DetailView({
@@ -335,8 +350,18 @@ function DetailView({
                   onSelect: () => onDialog({ kind: "edit", secret: s }),
                 },
               ]}
-              more={
-                s.canDelete
+              more={[
+                ...(read.data?.breakGlass && s.canReveal
+                  ? [
+                      {
+                        label: "Break Glass",
+                        icon: Flame,
+                        danger: true,
+                        onSelect: () => onDialog({ kind: "glass", secret: s }),
+                      },
+                    ]
+                  : []),
+                ...(s.canDelete
                   ? [
                       {
                         label: "Delete Secret",
@@ -345,8 +370,8 @@ function DetailView({
                         onSelect: () => onDialog({ kind: "delete", secret: s }),
                       },
                     ]
-                  : []
-              }
+                  : []),
+              ]}
             />
           )
         }
@@ -364,6 +389,7 @@ function DetailView({
                   ["Findings", <Findings key="f" list={s.findings} />],
                   ["Owner", s.owner || "Not set"],
                   ["Purpose", s.purpose || "Not set"],
+                  ["Used in Production", s.production ? "Yes" : "No"],
                   [
                     "Sensitivity",
                     sensitivities.find((x) => x.value === s.sensitivity)
@@ -388,11 +414,14 @@ function DetailView({
                 </p>
               )}
             </Panel>
+            {!s.gone && (s.source === "shared" || s.source === "reference") && (
+              <AccessPanel secret={s} />
+            )}
             {!s.gone && (
               <RotationPanel secret={s} onChanged={() => void reload()} />
             )}
             {read.data.requests.length > 0 && (
-              <Panel title="Reveals and Deletes" flush>
+              <Panel title="Reveals and Requests" flush>
                 <RequestsTable
                   requests={read.data.requests}
                   onOpen={(r) =>
@@ -690,7 +719,7 @@ function SettingsTab() {
       setError(message(e));
     }
   }
-  const numbers = (group: "inventory" | "reveal" | "rotation") =>
+  const numbers = (group: "inventory" | "reveal" | "access" | "rotation") =>
     numberFields
       .filter((f) => f.group === group)
       .map((f) => (
@@ -719,9 +748,9 @@ function SettingsTab() {
       )}
       {before.pending && (
         <p className="notice warning" role="status">
-          {before.pending.username} asked to stop requiring a second
-          administrator. Another administrator has to approve it under
-          Approvals. Reason: {before.pending.reason}
+          {before.pending.username} asked that one administrator alone may{" "}
+          {pendingText(before.pending)}. Another administrator has to approve it
+          under Approvals. Reason: {before.pending.reason}
         </p>
       )}
       <Panel title="Inventory">
@@ -736,22 +765,67 @@ function SettingsTab() {
         </label>
       </Panel>
       <Panel title="Revealing">
+        <Field label="Require a Second Administrator">
+          <select
+            value={strictness(s)}
+            onChange={(e) =>
+              setS({
+                ...s,
+                secondApprover: e.target.value === "2",
+                productionApprover: e.target.value === "1",
+              })
+            }
+          >
+            <option value={0}>Never</option>
+            <option value={1}>For Production Secrets</option>
+            <option value={2}>For Every Secret</option>
+          </select>
+        </Field>
+        <p className="help-text">
+          The reveal or the rotation then waits until another administrator
+          approves it under Approvals. With only one administrator, nobody can
+          reveal such a secret.
+        </p>
         <label className="check">
           <input
             type="checkbox"
-            checked={s.secondApprover}
-            onChange={(e) => setS({ ...s, secondApprover: e.target.checked })}
+            checked={s.breakGlass}
+            onChange={(e) => setS({ ...s, breakGlass: e.target.checked })}
           />
           <span className="secret-option">
-            Require a Second Administrator
+            Allow Break-Glass
             <small className="help-text">
-              Every reveal and every rotation then waits until another
-              administrator approves it under Approvals. With only one
-              administrator, nobody can reveal a secret.
+              In an emergency one administrator may reveal at once. Every
+              administrator and the owner are told, and a critical alert opens.
             </small>
           </span>
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.notifyOwner}
+            onChange={(e) => setS({ ...s, notifyOwner: e.target.checked })}
+          />{" "}
+          Tell the Owner About Each Reveal
+        </label>
         <div className="form-grid">{numbers("reveal")}</div>
+      </Panel>
+      <Panel title="Access">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.grantedReveals}
+            onChange={(e) => setS({ ...s, grantedReveals: e.target.checked })}
+          />
+          <span className="secret-option">
+            People With the Reveal Right May Ask for a Value
+            <small className="help-text">
+              An administrator approves each time. While this is off, only
+              administrators see values.
+            </small>
+          </span>
+        </label>
+        <div className="form-grid">{numbers("access")}</div>
       </Panel>
       <Panel title="Rotation">
         <label className="check">
@@ -781,7 +855,7 @@ function SettingsTab() {
         </ul>
       )}
       {off && (
-        <Panel title="Stop Requiring a Second Administrator">
+        <Panel title="Loosen the Rules">
           <p>
             Another administrator has to approve this. If there is no other
             active administrator, it is done at once and every administrator is
@@ -807,11 +881,57 @@ function SettingsTab() {
   );
 }
 
+/** OwnAccessPage is the whole page for somebody who is no administrator. */
+function OwnAccessPage({ environments }: { environments: Environment[] }) {
+  const [version, setVersion] = useState(0),
+    [reveal, setReveal] = useState<{
+      id: string;
+      name: string;
+      request?: string;
+    } | null>(null);
+  return (
+    <>
+      <SectionTitle
+        helpDoc="secrets"
+        eyebrow="SECURITY"
+        title="Secrets"
+        description="The secrets you may use, and how to ask for one."
+      />
+      <MyAccessTab
+        environments={environments}
+        version={version}
+        onReveal={(id, name, request) => setReveal({ id, name, request })}
+      />
+      {reveal && (
+        <RevealDialog
+          {...reveal}
+          mine
+          secondApprover
+          onClose={() => {
+            setReveal(null);
+            setVersion((v) => v + 1);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 export default function SecretsPage({
   environments,
+  admin,
 }: {
   environments: Environment[];
+  admin: boolean;
 }) {
+  return admin ? (
+    <AdminPage environments={environments} />
+  ) : (
+    <OwnAccessPage environments={environments} />
+  );
+}
+
+function AdminPage({ environments }: { environments: Environment[] }) {
   const [at, setAt] = useState(() => place(location.hash)),
     [gone, setGone] = useState(false),
     [dialog, setDialog] = useState<Dialog | null>(null),
@@ -912,6 +1032,14 @@ export default function SecretsPage({
               onOpen={(id) => show("map", id)}
             />
           )}
+          {at.tab === "access" && <AccessTab />}
+          {at.tab === "mine" && (
+            <MyAccessTab
+              environments={environments}
+              version={version}
+              onReveal={(id) => show("mine", id)}
+            />
+          )}
           {at.tab === "rotations" && (
             <RotationsTab environments={environments} />
           )}
@@ -925,10 +1053,16 @@ export default function SecretsPage({
         />
       )}
       {dialog?.kind === "edit" && (
-        <EditDialog
+        <EditFor
           secret={dialog.secret}
           onClose={() => setDialog(null)}
-          onSaved={() => done("Details saved.")}
+          onSaved={(waiting) =>
+            done(
+              waiting
+                ? "Details saved. Another administrator has to approve taking the production mark off."
+                : "Details saved.",
+            )
+          }
         />
       )}
       {dialog?.kind === "delete" && (
@@ -944,10 +1078,32 @@ export default function SecretsPage({
           }
         />
       )}
+      {dialog?.kind === "glass" && (
+        <RevealDialog
+          id={dialog.secret.id}
+          name={dialog.secret.name}
+          secondApprover={false}
+          breakGlass
+          onClose={() => done()}
+        />
+      )}
       {(dialog?.kind === "reveal" || dialog?.kind === "open") && (
         <RevealFor dialog={dialog} onClose={() => done()} />
       )}
     </>
+  );
+}
+
+/** EditFor reads whether production secrets need a second administrator. */
+function EditFor(
+  props: Omit<Parameters<typeof EditDialog>[0], "secondApprover">,
+) {
+  const read = useList<Settings>("/secrets/settings");
+  return (
+    <EditDialog
+      {...props}
+      secondApprover={!!read.data && strictness(read.data) > 0}
+    />
   );
 }
 
@@ -965,7 +1121,10 @@ function RevealFor({
     <RevealDialog
       id={dialog.secret.id}
       name={dialog.secret.name}
-      secondApprover={!!read.data?.secondApprover}
+      secondApprover={
+        !!read.data &&
+        strictness(read.data) > (dialog.secret.production ? 0 : 1)
+      }
       request={dialog.request}
       onClose={onClose}
     />

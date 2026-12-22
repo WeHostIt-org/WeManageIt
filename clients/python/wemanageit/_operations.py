@@ -6773,7 +6773,7 @@ class Operations:
     def read_secret_s_details(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a secret's details.
 
-        Metadata, what uses it and the last 20 requests to reveal or delete it; never the value.
+        Metadata, what uses it and the last 20 requests to reveal or delete it; never the value. Also for people with the manage right, without the requests.
 
         ``GET /api/secrets/{id}`` · requires administrator.
         """
@@ -6782,7 +6782,7 @@ class Operations:
     def change_secret_s_details(self, id: str, body: Any) -> Any:
         """Change a secret's details.
 
-        Owner, purpose, sensitivity (low, normal, high or critical) and expiry. Current version required (409). Audited as secret.update.
+        Owner (ownerKind user, group, project, host_group or tenant with ownerRef, or only text), purpose, sensitivity (low, normal, high or critical), production mark and expiry. People with the manage right change all but the owner and the mark. Taking the mark off while the settings ask for a second administrator needs a recent sign-in, a reason and their approval: it then answers 202 and saves the rest. Current version required (409). Audited as secret.update.
 
         ``PUT /api/secrets/{id}`` · requires administrator.
         Body schema: ``SecretUpdateInput`` in the OpenAPI contract.
@@ -6801,7 +6801,7 @@ class Operations:
     def reveal_secret(self, id: str, body: Any) -> Any:
         """Reveal a secret.
 
-        Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With the second approver on it answers 202 with state waiting and no value. Audited as secret.reveal, without the value.
+        Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With a second approver needed (for every secret, or for production secrets only) it answers 202 with state waiting and no value. Where the settings allow it, people with the reveal right ask the same way, and an administrator always approves. The owner is told. Audited as secret.reveal, without the value.
 
         ``POST /api/secrets/{id}/reveal`` · requires administrator.
         Body schema: ``SecretReason`` in the OpenAPI contract.
@@ -6826,6 +6826,82 @@ class Operations:
         Body schema: ``SecretDeleteInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/secrets/{id}/delete", {"id": id}), None, body)
+
+    def list_who_has_access_to_secrets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List who has access to secrets.
+
+        What people and groups were granted (rights use, bind, reveal and manage; Applies To any, workspace, server, host_group, stack or project), what they asked for and what ended in the last 30 days.
+
+        ``GET /api/secret-access`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-access", query, None)
+
+    def list_what_access_can_name(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what access can name.
+
+        People, groups, workspaces, Servers, host groups (Server tags), Stacks, projects and tenants, by ID and name.
+
+        ``GET /api/secret-access/choices`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-access/choices", query, None)
+
+    def read_your_access_to_secrets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your access to secrets.
+
+        What you and your groups were granted, what you asked for and your reveals; never a value. Needs a person's own sign-in: not for AI clients.
+
+        ``GET /api/secret-access/mine`` · requires any role.
+        """
+        return self.call("GET", "/api/secret-access/mine", query, None)
+
+    def ask_for_access_to_secret(self, body: Any) -> Any:
+        """Ask for access to a secret.
+
+        Another person, an administrator, approves it under Approvals; it then ends by itself after hours, at most what the settings allow. One request per secret waits at a time (409). Audited as secret.access.request.
+
+        ``POST /api/secret-access/requests`` · requires any role.
+        Body schema: ``SecretAccessRequest`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/secret-access/requests", None, body)
+
+    def end_access_to_secret(self, grant: str) -> Any:
+        """End access to a secret.
+
+        Administrators in their own right end any; people end their own and withdraw what they asked for. What is bound already stays bound. Audited as secret.access.revoke.
+
+        ``DELETE /api/secret-access/{grant}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/secret-access/{grant}", {"grant": grant}), None, None)
+
+    def list_who_has_access_to_secret(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List who has access to a secret.
+
+        As GET /api/secret-access, for one secret with its whole history.
+
+        ``GET /api/secrets/{id}/access`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/secrets/{id}/access", {"id": id}), query, None)
+
+    def grant_access_to_secret(self, id: str, body: Any) -> Any:
+        """Grant access to a secret.
+
+        Needs an administrator in their own right, and a recent sign-in for the reveal right. principalKind is user or group. Bind lets them name the secret in a Stack, container, Action, app, Credential, event trigger or infrastructure variable there, use as an input of a run; neither shows the value. Reveal and manage apply anywhere. Shared Configuration secrets and backend references only. Audited as secret.access.grant.
+
+        ``POST /api/secrets/{id}/access`` · requires administrator.
+        Body schema: ``SecretAccessInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/access", {"id": id}), None, body)
+
+    def reveal_secret_in_emergency(self, id: str, body: Any) -> Any:
+        """Reveal a secret in an emergency.
+
+        Shows at once what needs a second administrator, where the settings allow break-glass. Needs an administrator in their own right, a recent sign-in in a browser session and a reason. A critical alert, every administrator, the owner and the audit trail (secret.break_glass) tell of it first; 409 when a normal reveal would do.
+
+        ``POST /api/secrets/{id}/break-glass`` · requires administrator.
+        Body schema: ``SecretReason`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/break-glass", {"id": id}), None, body)
 
     def read_secret_s_rotation(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a secret's rotation.

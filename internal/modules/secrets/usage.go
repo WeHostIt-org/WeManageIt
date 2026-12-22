@@ -150,9 +150,11 @@ func (m *Module) unseal(body string) string {
 }
 
 // collectUsages reads every consumer Core knows. It returns the usages,
-// the backend references they name, and the Servers whose containers were
-// read.
-func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]bool, all []found) (usages []Usage, refs, complete []string, err error) {
+// the backend references they name, the Servers whose containers were
+// read, and by source:ref why a binding is broader than it needs to be.
+func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]bool, all []found) (usages []Usage, refs, complete []string, broad map[string][]string, err error) {
+	broad = map[string][]string{}
+	used := map[string]bool{} // source:ref|workspace
 	x := newIndex(all)
 	seen, seenRef := map[string]bool{}, map[string]bool{}
 	add := func(u Usage) {
@@ -189,16 +191,17 @@ func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]
 		rows, err := m.DB.Query(ctx, fmt.Sprintf(`SELECT %s,%s,%s,%s,%s FROM %s t WHERE %s`,
 			d.ref, d.name, or(d.workspace, "''"), or(d.server, "''"), d.body, pgx.Identifier{d.table}.Sanitize(), filter(d.table, d.where)))
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("could not read %s: %w", d.table, err)
+			return nil, nil, nil, nil, fmt.Errorf("could not read %s: %w", d.table, err)
 		}
 		for rows.Next() {
 			u := Usage{Kind: d.kind}
 			var workspace, body string
 			if err = rows.Scan(&u.Ref, &u.Name, &workspace, &u.ServerID, &body); err != nil {
 				rows.Close()
-				return nil, nil, nil, err
+				return nil, nil, nil, nil, err
 			}
 			for _, h := range x.references(workspace, m.unseal(body)) {
+				used[h+"|"+workspace] = true
 				if h != SourceCredential+":"+u.Ref || d.kind != "credential" {
 					u.secret = h
 					add(u)
@@ -207,14 +210,14 @@ func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]
 		}
 		rows.Close()
 		if err = rows.Err(); err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 	}
 	// A schedule uses what its Procedure uses.
 	if exists["schedules"] {
 		rows, err := m.DB.Query(ctx, `SELECT t.id::text,t.name,t.procedure_id::text FROM schedules t WHERE `+filter("schedules", ""))
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		type schedule struct{ id, name string }
 		by := map[string][]schedule{}
@@ -223,7 +226,7 @@ func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]
 			var procedure string
 			if err = rows.Scan(&s.id, &s.name, &procedure); err != nil {
 				rows.Close()
-				return nil, nil, nil, err
+				return nil, nil, nil, nil, err
 			}
 			by[procedure] = append(by[procedure], s)
 		}
@@ -239,14 +242,14 @@ func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]
 	if exists["git_repositories"] {
 		rows, err := m.DB.Query(ctx, `SELECT t.id::text,t.name,t.account_id::text,COALESCE(t.environment_id::text,'') FROM git_repositories t WHERE t.account_id IS NOT NULL AND `+filter("git_repositories", ""))
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		for rows.Next() {
 			u := Usage{Kind: "git_repository"}
 			var account string
 			if err = rows.Scan(&u.Ref, &u.Name, &account, &u.ServerID); err != nil {
 				rows.Close()
-				return nil, nil, nil, err
+				return nil, nil, nil, nil, err
 			}
 			u.secret = "git_account:" + account
 			add(u)
@@ -255,16 +258,22 @@ func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]
 	}
 	rows, err := m.DB.Query(ctx, `SELECT t.id::text,t.name,t.environment_id::text,t.definition,t.configuration FROM stacks t WHERE `+filter("stacks", ""))
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	for rows.Next() {
 		u := Usage{Kind: "stack"}
 		var definition, configuration string
 		if err = rows.Scan(&u.Ref, &u.Name, &u.ServerID, &definition, &configuration); err != nil {
 			rows.Close()
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
-		for _, body := range []string{m.unseal(configuration), m.unseal(definition)} {
+		configuration, definition = m.unseal(configuration), m.unseal(definition)
+		for name, keys := range unnamed(definition, configuration) {
+			sort.Strings(keys)
+			h := SourceShared + ":" + name
+			broad[h] = append(broad[h], "The Stack "+u.Name+" gets it as "+strings.Join(keys, ", ")+", which nothing in the Stack names")
+		}
+		for _, body := range []string{configuration, definition} {
 			for _, h := range x.references("", body) {
 				u.secret = h
 				add(u)
@@ -273,12 +282,15 @@ func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]
 	}
 	rows.Close()
 	if err = rows.Err(); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
+	}
+	if err = m.unusedAllowances(ctx, used, broad); err != nil {
+		return nil, nil, nil, nil, err
 	}
 	if m.Containers != nil {
 		ids, err := m.servers(ctx, filter("environments", ""))
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		for _, id := range ids {
 			list, err := m.Containers(ctx, id)
@@ -301,7 +313,27 @@ func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]
 			}
 		}
 	}
-	return usages, refs, append([]string{}, complete...), nil
+	return usages, refs, append([]string{}, complete...), broad, nil
+}
+
+// unusedAllowances adds the values a workspace may use that nothing in it
+// names.
+func (m *Module) unusedAllowances(ctx context.Context, used map[string]bool, broad map[string][]string) error {
+	rows, err := m.DB.Query(ctx, `SELECT w.id::text,w.name,v FROM workspaces w,unnest(w.shared_values) v ORDER BY lower(w.name),v`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, workspace, name string
+		if err = rows.Scan(&id, &workspace, &name); err != nil {
+			return err
+		}
+		if h := SourceShared + ":" + name; !used[h+"|"+id] {
+			broad[h] = append(broad[h], "The workspace "+workspace+" may use it, and nothing there does")
+		}
+	}
+	return rows.Err()
 }
 
 func (m *Module) servers(ctx context.Context, where string) ([]string, error) {

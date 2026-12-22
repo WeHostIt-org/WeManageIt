@@ -600,7 +600,7 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 	if u.Role != "admin" {
 		var allowed bool
 		_ = m.DB.QueryRow(ctx, `SELECT $2=ANY(shared_values) FROM workspaces WHERE id::text=$1`, workspace, name).Scan(&allowed)
-		if !allowed {
+		if !allowed && len(sharedvalues.NotGranted(ctx, m.DB, u.ID, sharedvalues.Use, []string{name}, sharedvalues.Place{Workspace: workspace})) > 0 {
 			return nil, false, fmt.Errorf("Shared configuration value %s is not allowed in this workspace", name)
 		}
 	}

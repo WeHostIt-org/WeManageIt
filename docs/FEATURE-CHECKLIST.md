@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 274 | 61 |
+| Security & access | 279 | 56 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1738** | **364** |
+| **Total** | **1743** | **359** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1794,6 +1794,11 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3158 — Rotation history with each step, outcome, duration, who asked and who approved, without values.
 - [x] WMI-3159 — Alerts for failed, rolled back and stuck rotations, repeated daily while one is stuck, a limit on how long it keeps its values, and a runbook with the actions that settle it.
 - [x] WMI-3160 — `wmi secrets` commands to list secrets, show what uses them and list past rotations; starting one stays in the browser because it needs a recent sign-in.
+- [x] WMI-3163 — Secrets owned by a group, project, host group or tenant, with rights to use, bind, reveal and manage that each have an Applies To.
+- [x] WMI-3164 — People can bind and use a secret in an allowed place without being able to see its value.
+- [x] WMI-3165 — A second approver for production secrets only, and a notification to the owner of a secret when it is revealed.
+- [x] WMI-3166 — Access requests through Approvals that expire, and a break-glass reveal with a loud audit entry and alert.
+- [x] WMI-3167 — A Stack sees only the secrets bound to it, and bindings that are broader than needed are reported.
 
 #### Security analytics
 
@@ -2663,14 +2668,6 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-3151 — Rotation of webhook signing secrets and of Credential fields, with the receiver updated.
 - [ ] WMI-3161 — Flow steps that rotate a secret and that give a reference to one.
 - [ ] WMI-3162 — MCP read tools for secret metadata and usage that never return a value.
-
-**Secrets management: SM3**
-
-- [ ] WMI-3163 — Secrets owned by a group, project, host group or tenant, with rights to use, bind, reveal and manage that each have an Applies To.
-- [ ] WMI-3164 — People can bind and use a secret in an allowed place without being able to see its value.
-- [ ] WMI-3165 — A second approver for production secrets only, and a notification to the owner of a secret when it is revealed.
-- [ ] WMI-3166 — Access requests through Approvals that expire, and a break-glass reveal with a loud audit entry and alert.
-- [ ] WMI-3167 — A Stack sees only the secrets bound to it, and bindings that are broader than needed are reported.
 
 **Secrets management: SM4**
 

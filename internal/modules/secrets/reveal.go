@@ -36,11 +36,21 @@ type Request struct {
 	DoneAt    *time.Time `json:"doneAt"`
 	// CanOpen: the caller asked, it was approved, and it is still open.
 	CanOpen bool `json:"canOpen"`
+	// BreakGlass: revealed at once although it needed a second
+	// administrator.
+	BreakGlass bool `json:"breakGlass"`
+}
+
+// requestColumns need the time as $1 and the caller as $2.
+const requestColumns = `q.id::text,q.kind,q.username,q.reason,CASE WHEN q.state='approved' AND q.open_until<=$1 OR q.state='waiting' AND q.created_at<=$1-interval '24 hours' THEN 'expired' ELSE q.state END,
+ q.approver,q.created_at,q.open_until,q.done_at,q.kind='reveal' AND q.state='approved' AND q.open_until>$1 AND q.user_id=$2,q.break_glass`
+
+func (q *Request) fields() []any {
+	return []any{&q.ID, &q.Kind, &q.Username, &q.Reason, &q.State, &q.Approver, &q.CreatedAt, &q.OpenUntil, &q.DoneAt, &q.CanOpen, &q.BreakGlass}
 }
 
 func (m *Module) requests(ctx context.Context, id, userID string) ([]Request, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,kind,username,reason,CASE WHEN state='approved' AND open_until<=$2 THEN 'expired' ELSE state END,approver,created_at,open_until,done_at,
- kind='reveal' AND state='approved' AND open_until>$2 AND user_id=$3 FROM secret_requests WHERE secret_id::text=$1 ORDER BY created_at DESC LIMIT 20`, id, m.now(), userID)
+	rows, err := m.DB.Query(ctx, `SELECT `+requestColumns+` FROM secret_requests q WHERE q.secret_id::text=$3 ORDER BY q.created_at DESC LIMIT 20`, m.now(), userID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +58,7 @@ func (m *Module) requests(ctx context.Context, id, userID string) ([]Request, er
 	out := []Request{}
 	for rows.Next() {
 		var q Request
-		if err = rows.Scan(&q.ID, &q.Kind, &q.Username, &q.Reason, &q.State, &q.Approver, &q.CreatedAt, &q.OpenUntil, &q.DoneAt, &q.CanOpen); err != nil {
+		if err = rows.Scan(q.fields()...); err != nil {
 			return nil, err
 		}
 		out = append(out, q)
@@ -82,8 +92,11 @@ type Revealed struct {
 // reveal shows a Shared Configuration secret to an administrator with a
 // recent sign-in and a written reason. The record is written before the
 // value is read, and with the second approver on, nothing is shown yet.
+// Somebody else with the reveal right only asks: an administrator approves
+// each of their reveals, whatever the settings say.
 func (m *Module) reveal(w http.ResponseWriter, r *http.Request) {
-	if !ownAdmin(w, r) {
+	admin, ok := m.revealer(w, r)
+	if !ok {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -120,8 +133,12 @@ func (m *Module) reveal(w http.ResponseWriter, r *http.Request) {
 	}
 	id := platform.ID()
 	resource := SourceShared + "/" + x.Name
-	if s.SecondApprover {
-		if err := m.ask(ctx, r, x, id, "reveal", reason, "Reveal the secret "+x.Name, "The value is shown once to "+u.Username+".", "secret.reveal.request", resource); err != nil {
+	if !admin || s.needsSecond(x) {
+		who := u.Username
+		if !admin {
+			who += ", who is not an administrator"
+		}
+		if err := m.ask(ctx, r, x, id, "reveal", reason, "Reveal the secret "+x.Name, "The value is shown once to "+who+".", "secret.reveal.request", resource); err != nil {
 			platform.Error(w, 500, "Could not ask for approval")
 			return
 		}
@@ -132,13 +149,27 @@ func (m *Module) reveal(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `INSERT INTO secret_requests(id,secret_id,kind,user_id,username,reason,state,done_at) VALUES($1,$2::uuid,'reveal',$3,$4,$5,'done',now())`, id, x.ID, u.ID, u.Username, reason); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "secret.reveal", resource, "success", nil, map[string]any{"reason": reason})
+		if err := platform.AuditTx(ctx, tx, r, "secret.reveal", resource, "success", nil, map[string]any{"reason": reason}); err != nil {
+			return err
+		}
+		return m.tellOwner(ctx, tx, s, x, u, "The secret "+x.Name+" was revealed", false)
 	})
 	if err != nil {
 		platform.Error(w, 500, "Could not record the reveal")
 		return
 	}
 	m.show(w, r, x, id, s)
+}
+
+// revealer lets administrators in their own right reveal, and people with
+// the reveal right ask, where the settings allow that.
+func (m *Module) revealer(w http.ResponseWriter, r *http.Request) (admin, ok bool) {
+	if platform.CurrentUser(r).Role != "admin" {
+		if s, err := m.settings(r.Context(), m.DB); err != nil || !s.GrantedReveals {
+			return false, ownAdmin(w, r)
+		}
+	}
+	return m.holder(w, r, "reveal")
 }
 
 func (m *Module) show(w http.ResponseWriter, r *http.Request, x Secret, id string, s Settings) {
@@ -203,6 +234,9 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 	case "settings":
 		m.settingsAnswered(ctx, a)
 		return
+	case "access":
+		m.accessAnswered(ctx, a)
+		return
 	}
 	state := "rejected"
 	switch a.State {
@@ -222,6 +256,10 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 	var kind, secret, username string
 	err = m.DB.QueryRow(ctx, `UPDATE secret_requests SET state=$2,approver=$3,open_until=CASE WHEN $2='approved' THEN $4::timestamptz END WHERE id::text=$1 AND state='waiting' AND user_id<>$5
  RETURNING kind,secret_id::text,username`, a.RunID, state, a.Responder, m.now().Add(time.Duration(s.RevealMinutes)*time.Minute), a.ResponderID).Scan(&kind, &secret, &username)
+	if err == nil && state == "approved" && kind == "production" {
+		m.unmarkProduction(ctx, a, secret, username)
+		return
+	}
 	if err != nil || state != "approved" || kind != "delete" {
 		return
 	}
@@ -239,7 +277,7 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 // openReveal shows an approved reveal to the person who asked, once, while
 // it is open.
 func (m *Module) openReveal(w http.ResponseWriter, r *http.Request) {
-	if !ownAdmin(w, r) {
+	if _, ok := m.revealer(w, r); !ok {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -261,7 +299,10 @@ func (m *Module) openReveal(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "secret.reveal", SourceShared+"/"+x.Name, "success", nil, map[string]any{"reason": reason, "approver": approver})
+		if err := platform.AuditTx(ctx, tx, r, "secret.reveal", SourceShared+"/"+x.Name, "success", nil, map[string]any{"reason": reason, "approver": approver}); err != nil {
+			return err
+		}
+		return m.tellOwner(ctx, tx, s, x, platform.CurrentUser(r), "The secret "+x.Name+" was revealed", false)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "This reveal is not approved, was opened already or has expired. Ask again.")
@@ -368,6 +409,9 @@ func (m *Module) deleteShared(ctx context.Context, id string) error {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM secret_fingerprints WHERE secret_id::text=$1`, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE secret_access_grants SET state='revoked',ended_at=now(),ended_by='system' WHERE secret_id::text=$1 AND state IN ('waiting','active')`, id); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `DELETE FROM stack_values WHERE name=$1 AND secret`, name)

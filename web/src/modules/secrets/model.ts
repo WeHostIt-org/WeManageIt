@@ -5,7 +5,14 @@ import type { Tone } from "../../components/workspace";
 
 export type Finding = {
   kind:
-    "expired" | "expiring" | "weak" | "reused" | "shared" | "stale" | "unused";
+    | "expired"
+    | "expiring"
+    | "weak"
+    | "reused"
+    | "shared"
+    | "stale"
+    | "unused"
+    | "broad";
   level: "info" | "warning" | "critical";
   text: string;
 };
@@ -23,6 +30,9 @@ export type Secret = {
   detail: string;
   reference: boolean;
   owner: string;
+  ownerKind: OwnerKind;
+  ownerRef: string;
+  production: boolean;
   purpose: string;
   sensitivity: Sensitivity;
   expiresAt: string | null;
@@ -75,7 +85,7 @@ export type Impact = {
 
 export type SecretRequest = {
   id: string;
-  kind: "reveal" | "delete";
+  kind: "reveal" | "delete" | "production";
   username: string;
   reason: string;
   state: "waiting" | "approved" | "done" | "rejected" | "expired";
@@ -84,6 +94,7 @@ export type SecretRequest = {
   openUntil: string | null;
   doneAt: string | null;
   canOpen: boolean;
+  breakGlass: boolean;
 };
 
 export type Detail = {
@@ -92,6 +103,8 @@ export type Detail = {
   requests: SecretRequest[];
   secondApprover: boolean;
   hideSeconds: number;
+  /** breakGlass: an administrator may skip the second one in an emergency. */
+  breakGlass: boolean;
 };
 
 export type Revealed = {
@@ -110,6 +123,11 @@ export type Settings = {
   alerts: boolean;
   secondApprover: boolean;
   approveRotations: boolean;
+  productionApprover: boolean;
+  breakGlass: boolean;
+  grantedReveals: boolean;
+  notifyOwner: boolean;
+  accessHours: number;
   revealMinutes: number;
   hideSeconds: number;
   stuckDays: number;
@@ -125,6 +143,8 @@ export type SettingsView = Settings & {
     createdAt: string;
     secondApprover: boolean;
     approveRotations: boolean;
+    productionOnly: boolean;
+    breakGlass: boolean;
   } | null;
 };
 
@@ -136,6 +156,7 @@ export const findingLabels: Record<Finding["kind"], string> = {
   shared: "Shared Too Widely",
   stale: "Not Rotated",
   unused: "Unused",
+  broad: "Broader Than Needed",
 };
 
 export const findingTone = (f: Finding): Tone =>
@@ -293,11 +314,12 @@ export const numberFields: {
     | "maxConsumers"
     | "revealMinutes"
     | "hideSeconds"
+    | "accessHours"
     | "stuckDays";
   label: string;
   min: number;
   max: number;
-  group: "inventory" | "reveal" | "rotation";
+  group: "inventory" | "reveal" | "access" | "rotation";
 }[] = [
   {
     key: "scanMinutes",
@@ -349,6 +371,13 @@ export const numberFields: {
     group: "reveal",
   },
   {
+    key: "accessHours",
+    label: "Longest Access Someone May Ask For (Hours)",
+    min: 1,
+    max: 8760,
+    group: "access",
+  },
+  {
     key: "stuckDays",
     label: "Keep a Stuck Rotation's Values For (Days)",
     min: 1,
@@ -369,11 +398,32 @@ export function settingsProblems(s: Settings) {
     );
 }
 
-/** turnsOff says whether saving takes a second administrator away. That
- * needs a reason, and another administrator to approve it. */
+/** strictness is how many reveals need a second administrator: 0 none, 1
+ * those of production secrets, 2 every one. */
+export const strictness = (s: Settings) =>
+  s.secondApprover ? 2 : s.productionApprover ? 1 : 0;
+
+/** turnsOff says whether saving loosens a rule that makes two
+ * administrators agree. That needs a reason, and another administrator to
+ * approve it. */
 export const turnsOff = (a: Settings, b: Settings) =>
-  (a.secondApprover && !b.secondApprover) ||
-  (a.approveRotations && !b.approveRotations);
+  strictness(b) < strictness(a) ||
+  (a.approveRotations && !b.approveRotations) ||
+  (strictness(a) > 0 && b.breakGlass && !a.breakGlass);
+
+/** pendingText words what a waiting request would allow. */
+export function pendingText(p: NonNullable<SettingsView["pending"]>) {
+  return [
+    p.secondApprover &&
+      (p.productionOnly
+        ? "reveal secrets that are not production without a second administrator"
+        : "reveal secrets without a second administrator"),
+    p.approveRotations && "rotate secrets without a second administrator",
+    p.breakGlass && "reveal secrets at once with break-glass",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
 
 /** settingsInput is what is saved: the settings without what Core adds. */
 export function settingsInput(s: Settings, reason: string) {
@@ -388,11 +438,31 @@ export function settingsChanges(a: Settings, b: Settings) {
     .map((f) => `${f.label} from ${a[f.key]} to ${b[f.key]}`);
   if (a.alerts !== b.alerts)
     out.push(b.alerts ? "Turn alerts on" : "Turn alerts off");
-  if (a.secondApprover !== b.secondApprover)
+  if (strictness(a) !== strictness(b))
     out.push(
-      b.secondApprover
-        ? "Every reveal and rotation waits for a second administrator"
-        : "A reveal no longer needs a second administrator",
+      [
+        "A reveal no longer needs a second administrator",
+        "Reveals and rotations of production secrets wait for a second administrator, others do not",
+        "Every reveal and rotation waits for a second administrator",
+      ][strictness(b)],
+    );
+  if (a.breakGlass !== b.breakGlass)
+    out.push(
+      b.breakGlass
+        ? "One administrator may reveal at once with break-glass"
+        : "Turn break-glass off",
+    );
+  if (a.grantedReveals !== b.grantedReveals)
+    out.push(
+      b.grantedReveals
+        ? "People with the reveal right may ask for a value"
+        : "Only administrators may ask for a value",
+    );
+  if (a.notifyOwner !== b.notifyOwner)
+    out.push(
+      b.notifyOwner
+        ? "Tell the owner about each reveal"
+        : "Do not tell the owner about a reveal",
     );
   if (a.approveRotations !== b.approveRotations)
     out.push(
@@ -402,6 +472,140 @@ export function settingsChanges(a: Settings, b: Settings) {
     );
   return out;
 }
+
+// ---- access ------------------------------------------------------------------
+
+export type OwnerKind =
+  "" | "user" | "group" | "project" | "host_group" | "tenant";
+export type Right = "use" | "bind" | "reveal" | "manage";
+export type AppliesKind =
+  "any" | "workspace" | "server" | "host_group" | "stack" | "project";
+
+export type Access = {
+  id: string;
+  secretId: string;
+  secretName: string;
+  principalKind: "user" | "group";
+  principalId: string;
+  principalName: string;
+  rights: Right[];
+  appliesKind: AppliesKind;
+  appliesRef: string;
+  appliesName: string;
+  state: "waiting" | "active" | "rejected" | "expired" | "revoked";
+  reason: string;
+  createdBy: string;
+  approver: string;
+  createdAt: string;
+  expiresAt: string | null;
+  endedAt: string | null;
+  endedBy: string;
+};
+
+export type Choice = { id: string; name: string };
+export type Choices = {
+  users: Choice[];
+  groups: Choice[];
+  workspaces: Choice[];
+  servers: Choice[];
+  hostGroups: Choice[];
+  stacks: Choice[];
+  projects: Choice[];
+  tenants: Choice[];
+};
+
+export type MyAccess = {
+  access: Access[];
+  reveals: { secretId: string; secretName: string; request: SecretRequest }[];
+  reveal: boolean;
+  maxHours: number;
+};
+
+export const rights: { value: Right; label: string; help: string }[] = [
+  {
+    value: "use",
+    label: "Use",
+    help: "Name it as the input of a run. The value is not shown.",
+  },
+  {
+    value: "bind",
+    label: "Bind",
+    help: "Name it in a Stack, a container or automation, and use it. The value is not shown.",
+  },
+  {
+    value: "reveal",
+    label: "Reveal",
+    help: "Ask to see the value, where the settings allow it. An administrator approves each time.",
+  },
+  {
+    value: "manage",
+    label: "Manage",
+    help: "Change its purpose, sensitivity and expiry.",
+  },
+];
+
+/** itself: these rights are about the secret, not about a place. */
+export const itself = (list: Right[]) =>
+  list.includes("reveal") || list.includes("manage");
+
+export const placeKinds: { value: AppliesKind; label: string }[] = [
+  { value: "any", label: "Anywhere" },
+  { value: "workspace", label: "One Workspace" },
+  { value: "server", label: "One Server" },
+  { value: "host_group", label: "One Host Group" },
+  { value: "stack", label: "One Stack" },
+  { value: "project", label: "One Project" },
+];
+
+export const ownerKinds: { value: OwnerKind; label: string }[] = [
+  { value: "", label: "Text Only" },
+  { value: "user", label: "A Person" },
+  { value: "group", label: "A Group" },
+  { value: "project", label: "A Project" },
+  { value: "host_group", label: "A Host Group" },
+  { value: "tenant", label: "A Tenant" },
+];
+
+export const choicesOf = (
+  c: Choices | null | undefined,
+  kind: OwnerKind | AppliesKind,
+): Choice[] =>
+  !c || kind === "" || kind === "any"
+    ? []
+    : {
+        user: c.users,
+        group: c.groups,
+        project: c.projects,
+        host_group: c.hostGroups,
+        tenant: c.tenants,
+        workspace: c.workspaces,
+        server: c.servers,
+        stack: c.stacks,
+      }[kind];
+
+export const rightsText = (a: Pick<Access, "rights">) =>
+  a.rights.map((r) => rights.find((x) => x.value === r)?.label ?? r).join(", ");
+
+export function placeText(a: Pick<Access, "appliesKind" | "appliesName">) {
+  const kind = {
+    any: "Anywhere",
+    workspace: "Workspace",
+    server: "Server",
+    host_group: "Host group",
+    stack: "Stack",
+    project: "Project",
+  }[a.appliesKind];
+  return a.appliesKind === "any" ? kind : kind + " " + a.appliesName;
+}
+
+const accessStates: Record<Access["state"], { text: string; tone: Tone }> = {
+  waiting: { text: "Waiting for approval", tone: "warn" },
+  active: { text: "Active", tone: "good" },
+  rejected: { text: "Rejected", tone: "bad" },
+  expired: { text: "Expired", tone: "neutral" },
+  revoked: { text: "Ended", tone: "neutral" },
+};
+export const accessState = (a: Pick<Access, "state">) => accessStates[a.state];
 
 /** dateInput and fromDateInput move an expiry between Core's time and a date
  * control. */

@@ -6,6 +6,7 @@ import {
   dateInput,
   fromDateInput,
   matches,
+  pendingText,
   reasonProblem,
   revealStep,
   settingsChanges,
@@ -33,6 +34,9 @@ const secret: Secret = {
   detail: "",
   reference: false,
   owner: "Platform Team",
+  ownerKind: "",
+  ownerRef: "",
+  production: false,
   purpose: "Shop database",
   sensitivity: "high",
   expiresAt: null,
@@ -230,6 +234,7 @@ test("an approved reveal can be opened by whoever asked", () => {
     openUntil: null,
     doneAt: null,
     canOpen: true,
+    breakGlass: false,
   };
   const draw = (canOpen: boolean) =>
     renderToStaticMarkup(
@@ -249,6 +254,11 @@ test("settings are checked and their changes named", () => {
     alerts: true,
     secondApprover: true,
     approveRotations: false,
+    productionApprover: false,
+    breakGlass: false,
+    grantedReveals: false,
+    notifyOwner: true,
+    accessHours: 720,
     revealMinutes: 15,
     hideSeconds: 30,
     stuckDays: 14,
@@ -264,6 +274,29 @@ test("settings are checked and their changes named", () => {
   assert.ok(turnsOff(s, { ...s, secondApprover: false }));
   assert.ok(!turnsOff({ ...s, secondApprover: false }, s));
   assert.ok(!turnsOff(s, { ...s, hideSeconds: 60 }));
+  // So does keeping it for production only, and break-glass next to it.
+  const none = { ...s, secondApprover: false };
+  const some = { ...none, productionApprover: true };
+  assert.ok(turnsOff(s, some));
+  assert.ok(turnsOff(some, none));
+  assert.ok(!turnsOff(none, some));
+  assert.ok(turnsOff(some, { ...some, breakGlass: true }));
+  assert.ok(!turnsOff(none, { ...none, breakGlass: true }));
+  assert.deepEqual(settingsChanges(none, some), [
+    "Reveals and rotations of production secrets wait for a second administrator, others do not",
+  ]);
+  assert.equal(
+    pendingText({
+      username: "ann",
+      reason: "",
+      createdAt: "",
+      secondApprover: true,
+      approveRotations: false,
+      productionOnly: true,
+      breakGlass: true,
+    }),
+    "reveal secrets that are not production without a second administrator, reveal secrets at once with break-glass",
+  );
   const view: SettingsView = { ...s, pending: null };
   assert.deepEqual(settingsInput(view, "One person now"), {
     ...s,

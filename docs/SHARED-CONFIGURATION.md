@@ -16,6 +16,8 @@ A value of type **OpenBao reference** holds a `bao://<mount>/<path>#<key>` refer
 
 [Secrets](SECRETS.md) lists these secrets with every other one WeManageIt keeps, shows what uses each, and reveals one to an administrator who signs in again and gives a reason. A value something still uses cannot be deleted here; remove it there first, or ask for a forced delete under **Secrets**.
 
+Somebody who is not an administrator can name a secret in a Stack, a container or an event trigger only with [access to it](SECRETS.md#who-may-use-a-secret). Visible variables need none.
+
 ## Containers and deployment configurations
 
 In **Create Container** or **Edit & Redeploy**, enter **Shared value bindings**, one `ENV_KEY=SHARED_NAME` per line:

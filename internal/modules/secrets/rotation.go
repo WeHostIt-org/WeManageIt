@@ -749,7 +749,7 @@ func (x *rotation) rollback(ctx context.Context, why string) error {
 // The leading Core calls it every minute.
 func (m *Module) Tick(ctx context.Context) error {
 	ctx = tenant.AsPlatform(ctx)
-	return errors.Join(m.interrupted(ctx), m.endGrace(ctx), m.stale(ctx), m.offboarded(ctx), m.due(ctx))
+	return errors.Join(m.interrupted(ctx), m.endGrace(ctx), m.stale(ctx), m.offboarded(ctx), m.due(ctx), m.endAccess(ctx))
 }
 
 // interrupted settles runs whose execution ended without settling them,
@@ -917,7 +917,7 @@ func (m *Module) automatic(ctx context.Context, secret, trigger string) {
 	// With the second approver on, whoever saved the policy cannot be the
 	// one who lets it run: a rotation can hand the value to a place the
 	// policy names.
-	in := startInput{trigger: trigger, waits: p.Approval || s.SecondApprover, self: s.SecondApprover, record: func(tx pgx.Tx) error {
+	in := startInput{trigger: trigger, waits: p.Approval || s.needsSecond(x), self: s.needsSecond(x), record: func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE secret_rotation_policies SET next_at=$2,owner_user=CASE WHEN $3='offboarding' THEN '' ELSE owner_user END WHERE secret_id::text=$1`, secret, next, trigger)
 		return err
 	}}

@@ -22,6 +22,8 @@ export function RevealView({
   secondApprover,
   approved = false,
   tenant = false,
+  breakGlass = false,
+  mine = false,
   reason,
   onReason,
   onSend,
@@ -37,6 +39,10 @@ export function RevealView({
   approved?: boolean;
   /** tenant: one of a tenant's own secrets, answered by its Admins. */
   tenant?: boolean;
+  /** breakGlass: shown at once, and everybody hears of it. */
+  breakGlass?: boolean;
+  /** mine: asked by somebody who is no administrator. */
+  mine?: boolean;
   reason: string;
   onReason: (reason: string) => void;
   onSend: () => void;
@@ -77,7 +83,9 @@ export function RevealView({
           {state.step === "waiting"
             ? tenant
               ? "Waiting for another Owner or Admin to approve this on the Secrets tab. Once approved, open it under Reveal Requests. It can be opened once."
-              : "Waiting for another administrator to approve this under Approvals. Once approved, open it from this secret's requests. It can be opened once."
+              : mine
+                ? "Waiting for an administrator to approve this. Once approved, open it under Your Reveals. It can be opened once."
+                : "Waiting for another administrator to approve this under Approvals. Once approved, open it from this secret's requests. It can be opened once."
             : "The value is hidden again."}
         </p>
         <div className="form-actions">
@@ -100,6 +108,12 @@ export function RevealView({
         <p>This reveal is approved. The value can be opened once.</p>
       ) : (
         <>
+          {breakGlass && (
+            <p className="notice warning" role="status">
+              For emergencies. Every administrator and the owner are told at
+              once, a critical alert opens, and your reason is recorded.
+            </p>
+          )}
           <p className="help-text">
             {secondApprover
               ? "Another administrator approves the reveal first. Your name and reason are recorded in the audit trail."
@@ -129,9 +143,11 @@ export function RevealView({
         >
           {approved
             ? "Open Value"
-            : secondApprover
-              ? "Ask for Approval"
-              : "Reveal Value"}
+            : breakGlass
+              ? "Break Glass and Reveal"
+              : secondApprover
+                ? "Ask for Approval"
+                : "Reveal Value"}
         </Button>
       </div>
     </form>
@@ -144,6 +160,8 @@ export default function RevealDialog({
   secondApprover,
   request,
   tenant = false,
+  breakGlass = false,
+  mine = false,
   onClose,
 }: {
   id: string;
@@ -153,6 +171,9 @@ export default function RevealDialog({
   request?: string;
   /** tenant reveals one of the current tenant's own secrets. */
   tenant?: boolean;
+  /** breakGlass reveals at once what needs a second administrator. */
+  breakGlass?: boolean;
+  mine?: boolean;
   /** onClose hears whether anything was asked, so the page reads again. */
   onClose: (asked: boolean) => void;
 }) {
@@ -180,7 +201,11 @@ export default function RevealDialog({
               : `${base}/${id}/reveal/${request}/open`,
             "POST",
           )
-        : await api<Revealed>(`${base}/${id}/reveal`, "POST", { reason });
+        : await api<Revealed>(
+            `${base}/${id}/${breakGlass ? "break-glass" : "reveal"}`,
+            "POST",
+            { reason },
+          );
       setAsked(true);
       dispatch({ type: "answer", answer });
     } catch (e) {
@@ -197,13 +222,18 @@ export default function RevealDialog({
     }
   }
   return (
-    <Modal title={`Reveal “${name}”`} onClose={() => onClose(asked)}>
+    <Modal
+      title={`${breakGlass ? "Break Glass for" : "Reveal"} “${name}”`}
+      onClose={() => onClose(asked)}
+    >
       <RevealView
         name={name}
         state={state}
         secondApprover={secondApprover}
         approved={!!request}
         tenant={tenant}
+        breakGlass={breakGlass}
+        mine={mine}
         reason={reason}
         onReason={setReason}
         onSend={() => void send()}

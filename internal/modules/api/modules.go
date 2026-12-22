@@ -104,6 +104,7 @@ var moduleRules = map[string]string{
 	"/api/secret-scanning":                        "secanalytics",
 	"/api/secrets":                                "secrets",
 	"/api/secret-rotations":                       "secrets",
+	"/api/secret-access":                          "secrets",
 	"/api/security-reports":                       "secanalytics",
 	"/api/events":                                 "live",
 	"/api/fail2ban":                               "fail2ban",

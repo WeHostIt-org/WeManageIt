@@ -6,19 +6,28 @@ import { Button } from "../../components/Button";
 import { TargetScope } from "../../components/ConfirmDialog";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ErrorBox, Field, Modal } from "../../components/ui";
+import { useList } from "../../lib/liststate";
+import { ReasonField } from "./Rotation";
 import {
+  choicesOf,
   dateInput,
   fromDateInput,
+  ownerKinds,
   reasonProblem,
   sensitivities,
   usageKind,
+  type Choices,
   type Impact,
+  type OwnerKind,
   type Secret,
   type Sensitivity,
 } from "./model";
 
 type Meta = {
   owner: string;
+  ownerKind: OwnerKind;
+  ownerRef: string;
+  production: boolean;
   purpose: string;
   sensitivity: Sensitivity;
   expiresOn: string;
@@ -31,15 +40,52 @@ function MetaFields({
   value: Meta;
   onChange: (value: Meta) => void;
 }) {
+  const read = useList<Choices>("/secret-access/choices");
   return (
     <>
-      <Field label="Owner" hint="A person or a team.">
-        <input
-          maxLength={100}
-          value={value.owner}
-          onChange={(e) => onChange({ ...value, owner: e.target.value })}
-        />
-      </Field>
+      <div className="form-grid">
+        <Field label="Owner Is">
+          <select
+            value={value.ownerKind}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                ownerKind: e.target.value as OwnerKind,
+                ownerRef: "",
+                owner: "",
+              })
+            }
+          >
+            {ownerKinds.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Owner">
+          {value.ownerKind === "" ? (
+            <input
+              maxLength={100}
+              value={value.owner}
+              onChange={(e) => onChange({ ...value, owner: e.target.value })}
+            />
+          ) : (
+            <select
+              required
+              value={value.ownerRef}
+              onChange={(e) => onChange({ ...value, ownerRef: e.target.value })}
+            >
+              <option value="">Choose…</option>
+              {choicesOf(read.data, value.ownerKind).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      </div>
       <Field label="Purpose" hint="Never paste the value here." keepHint>
         <textarea
           rows={2}
@@ -62,6 +108,19 @@ function MetaFields({
           ))}
         </select>
       </Field>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={value.production}
+          onChange={(e) => onChange({ ...value, production: e.target.checked })}
+        />
+        <span className="secret-option">
+          Used in Production
+          <small className="help-text">
+            The settings can require a second administrator for these only.
+          </small>
+        </span>
+      </label>
       <Field label="Expires On" hint="Optional.">
         <input
           type="date"
@@ -88,6 +147,9 @@ export function CreateDialog({
     [value, setValue] = useState(""),
     [meta, setMeta] = useState<Meta>({
       owner: "",
+      ownerKind: "",
+      ownerRef: "",
+      production: false,
       purpose: "",
       sensitivity: "normal",
       expiresOn: "",
@@ -186,29 +248,39 @@ export function CreateDialog({
 
 export function EditDialog({
   secret,
+  secondApprover,
   onClose,
   onSaved,
 }: {
   secret: Secret;
+  /** secondApprover: production secrets need a second administrator, who
+   * then agrees to taking that mark off too. */
+  secondApprover: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (waiting: boolean) => void;
 }) {
   const [meta, setMeta] = useState<Meta>({
       owner: secret.owner,
+      ownerKind: secret.ownerKind,
+      ownerRef: secret.ownerRef,
+      production: secret.production,
       purpose: secret.purpose,
       sensitivity: secret.sensitivity,
       expiresOn: dateInput(secret.expiresOn),
     }),
+    [reason, setReason] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const unmark = secondApprover && secret.production && !meta.production;
   async function save() {
     setBusy(true);
     try {
-      await api(`/secrets/${secret.id}`, "PUT", {
+      const got = await api<Secret>(`/secrets/${secret.id}`, "PUT", {
         ...body(meta),
         version: secret.version,
+        ...(unmark && { reason }),
       });
-      onSaved();
+      onSaved(got.production && !meta.production);
     } catch (e) {
       setError(message(e));
       setBusy(false);
@@ -224,6 +296,15 @@ export function EditDialog({
       >
         <ErrorBox error={error} />
         <MetaFields value={meta} onChange={setMeta} />
+        {unmark && (
+          <>
+            <p className="notice warning" role="status">
+              Another administrator has to agree that this secret is not used in
+              production. Your other changes are saved at once.
+            </p>
+            <ReasonField value={reason} onChange={setReason} />
+          </>
+        )}
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel
@@ -233,6 +314,7 @@ export function EditDialog({
             className="primary"
             busy={busy}
             busyLabel="Saving…"
+            disabled={unmark && !!reasonProblem(reason)}
           >
             Save Details
           </Button>

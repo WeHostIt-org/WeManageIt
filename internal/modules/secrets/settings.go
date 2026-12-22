@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -31,6 +32,7 @@ INSERT INTO module_migrations VALUES('secrets',3);`
 const (
 	settingsWait = 24 * time.Hour
 	settingsLink = "#Secrets?tab=settings"
+	loosened     = "The rules for revealing secrets were loosened"
 )
 
 // SettingsInput saves the settings. Reason is needed to stop requiring a
@@ -49,6 +51,10 @@ type SettingsRequest struct {
 	// SecondApprover and ApproveRotations are what it turns off.
 	SecondApprover   bool `json:"secondApprover"`
 	ApproveRotations bool `json:"approveRotations"`
+	// ProductionOnly keeps it for production secrets; BreakGlass allows
+	// break-glass reveals.
+	ProductionOnly bool `json:"productionOnly"`
+	BreakGlass     bool `json:"breakGlass"`
 }
 
 // SettingsView is the settings in force, with the request that waits.
@@ -64,8 +70,8 @@ func (m *Module) settingsView(ctx context.Context) (SettingsView, error) {
 		return out, err
 	}
 	var q SettingsRequest
-	err = m.DB.QueryRow(ctx, `SELECT username,reason,created_at,second_approver,approve_rotations FROM secret_settings_requests WHERE state='waiting' AND created_at>$1`, m.now().Add(-settingsWait)).
-		Scan(&q.Username, &q.Reason, &q.CreatedAt, &q.SecondApprover, &q.ApproveRotations)
+	err = m.DB.QueryRow(ctx, `SELECT username,reason,created_at,second_approver,approve_rotations,keep_production,break_glass FROM secret_settings_requests WHERE state='waiting' AND created_at>$1`, m.now().Add(-settingsWait)).
+		Scan(&q.Username, &q.Reason, &q.CreatedAt, &q.SecondApprover, &q.ApproveRotations, &q.ProductionOnly, &q.BreakGlass)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, nil
 	}
@@ -85,23 +91,48 @@ func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, s)
 }
 
-// turnedOff are the second approvers a change of settings takes away.
-type turnedOff struct{ reveals, rotations bool }
+// turnedOff is what a change of settings takes away from the rules that
+// make two administrators agree.
+type turnedOff struct {
+	reveals, rotations, breakGlass bool
+	// production: reveals of production secrets still need the second one.
+	production bool
+}
 
-func (t turnedOff) any() bool { return t.reveals || t.rotations }
+func (t turnedOff) any() bool { return t.reveals || t.rotations || t.breakGlass }
 
+// what words it, to follow "wants to" or "may".
 func (t turnedOff) what() string {
+	out := []string{}
 	switch {
-	case t.reveals && t.rotations:
-		return "reveals and rotations"
+	case t.reveals && t.production:
+		out = append(out, "reveal secrets that are not production without a second administrator")
 	case t.reveals:
-		return "reveals"
+		out = append(out, "reveal secrets without a second administrator")
 	}
-	return "rotations"
+	if t.rotations {
+		out = append(out, "rotate secrets without a second administrator")
+	}
+	if t.breakGlass {
+		out = append(out, "reveal secrets at once with break-glass")
+	}
+	return strings.Join(out, ", ")
+}
+
+// strictness of reveals: none, production secrets only, or every secret.
+func strictness(s Settings) int {
+	switch {
+	case s.SecondApprover:
+		return 2
+	case s.ProductionApprover:
+		return 1
+	}
+	return 0
 }
 
 func turnsOff(before, after Settings) turnedOff {
-	return turnedOff{before.SecondApprover && !after.SecondApprover, before.ApproveRotations && !after.ApproveRotations}
+	was, is := strictness(before), strictness(after)
+	return turnedOff{reveals: is < was, production: is == 1, rotations: before.ApproveRotations && !after.ApproveRotations, breakGlass: was > 0 && after.BreakGlass && !before.BreakGlass}
 }
 
 var errPending = errors.New("Another administrator was already asked about this. Wait for the answer.")
@@ -120,9 +151,9 @@ func storeSettings(ctx context.Context, tx pgx.Tx, s Settings) error {
 // tellAdmins puts a notice in every administrator's inbox. One whose
 // account is not active finds it on coming back, so disabling somebody does
 // not hide it from them.
-func tellAdmins(ctx context.Context, tx pgx.Tx, title, body string) error {
+func tellAdmins(ctx context.Context, tx pgx.Tx, title, body, link string) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO user_notifications(user_id,event_id,event,title,body,link,severity,context,tenant_id)
- SELECT u.id,0,'event',$1,$2,$3,'warning','Secrets',1 FROM users u WHERE u.role='admin' AND u.kind='person' AND u.status<>'deleted'`, title, body, settingsLink); err != nil {
+ SELECT u.id,0,'event',$1,$2,$3,'warning','Secrets',1 FROM users u WHERE u.role='admin' AND u.kind='person' AND u.status<>'deleted'`, title, body, link); err != nil {
 		return err
 	}
 	return live.Publish(ctx, tx, "/notifications")
@@ -182,12 +213,15 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		details := map[string]any{"reason": reason, "turnsOff": off.what()}
 		if waits {
-			next.SecondApprover, next.ApproveRotations = next.SecondApprover || off.reveals, next.ApproveRotations || off.rotations
+			if off.reveals {
+				next.SecondApprover, next.ProductionApprover = before.SecondApprover, before.ProductionApprover
+			}
+			next.ApproveRotations, next.BreakGlass = next.ApproveRotations || off.rotations, next.BreakGlass && !off.breakGlass
 			if _, err := tx.Exec(ctx, `UPDATE secret_settings_requests SET state='expired' WHERE state='waiting' AND created_at<=$1`, m.now().Add(-settingsWait)); err != nil {
 				return err
 			}
-			tag, err := tx.Exec(ctx, `INSERT INTO secret_settings_requests(id,user_id,username,reason,second_approver,approve_rotations,state,created_at) VALUES($1,$2,$3,$4,$5,$6,'waiting',$7) ON CONFLICT DO NOTHING`,
-				id, u.ID, u.Username, reason, off.reveals, off.rotations, m.now())
+			tag, err := tx.Exec(ctx, `INSERT INTO secret_settings_requests(id,user_id,username,reason,second_approver,approve_rotations,keep_production,break_glass,state,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'waiting',$9) ON CONFLICT DO NOTHING`,
+				id, u.ID, u.Username, reason, off.reveals, off.rotations, off.production, off.breakGlass, m.now())
 			if err != nil {
 				return err
 			}
@@ -214,7 +248,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		if err := platform.AuditTx(ctx, tx, r, "secret.settings.unapproved", settingsKey, "success", nil, details); err != nil {
 			return err
 		}
-		return tellAdmins(ctx, tx, "Secrets no longer need a second administrator", u.Username+" turned the second administrator off for "+off.what()+" without an approval, because there was no other active administrator. Reason: "+reason)
+		return tellAdmins(ctx, tx, loosened, "One administrator alone may now "+off.what()+". "+u.Username+" changed this without an approval, because there was no other active administrator. Reason: "+reason, settingsLink)
 	})
 	switch {
 	case errors.Is(err, errConflict):
@@ -248,10 +282,9 @@ func (m *Module) askSettings(ctx context.Context, id, reason string, off turnedO
 	if m.ApprovalOpen == nil {
 		return errors.New("Approvals are unavailable")
 	}
-	what := off.what()
 	_, err := m.ApprovalOpen(ctx, approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: ApprovalKind, RunID: id, Key: "settings", SourceID: settingsKey, SourceName: "Secrets Settings",
-		Title:       "Stop requiring a second administrator for secret " + what,
-		Description: "One administrator alone can then do " + what + ", including " + u.Username + ".\n\nReason: " + reason,
+		Title:       "Loosen the rules for revealing secrets",
+		Description: "One administrator alone, also " + u.Username + ", may then " + off.what() + ".\n\nReason: " + reason,
 		RequireAuth: true, DisallowSelf: true, Roles: []string{"admin"}, Timeout: settingsWait, StartedBy: u, StepUp: true})
 	return err
 }
@@ -275,7 +308,7 @@ func (m *Module) settingsAnswered(ctx context.Context, a approvals.Approval) {
 		var username, reason string
 		var off turnedOff
 		if err := tx.QueryRow(ctx, `UPDATE secret_settings_requests SET state=$2,approver=$3,answered_at=now() WHERE id::text=$1 AND state='waiting' AND ($2<>'done' OR user_id<>$4)
- RETURNING username,reason,second_approver,approve_rotations`, a.RunID, state, a.Responder, a.ResponderID).Scan(&username, &reason, &off.reveals, &off.rotations); err != nil || state != "done" {
+ RETURNING username,reason,second_approver,approve_rotations,keep_production,break_glass`, a.RunID, state, a.Responder, a.ResponderID).Scan(&username, &reason, &off.reveals, &off.rotations, &off.production, &off.breakGlass); err != nil || state != "done" {
 			return err
 		}
 		before, err := m.settings(ctx, tx)
@@ -283,7 +316,10 @@ func (m *Module) settingsAnswered(ctx context.Context, a approvals.Approval) {
 			return err
 		}
 		next := before
-		next.SecondApprover, next.ApproveRotations = before.SecondApprover && !off.reveals, before.ApproveRotations && !off.rotations
+		if off.reveals {
+			next.SecondApprover, next.ProductionApprover = false, off.production
+		}
+		next.ApproveRotations, next.BreakGlass = before.ApproveRotations && !off.rotations, before.BreakGlass || off.breakGlass
 		next.Version++
 		if err = storeSettings(ctx, tx, next); err != nil {
 			return err
@@ -292,6 +328,6 @@ func (m *Module) settingsAnswered(ctx context.Context, a approvals.Approval) {
 			Details: map[string]any{"reason": reason, "approver": a.Responder, "turnsOff": off.what(), "version": next.Version}}); err != nil {
 			return err
 		}
-		return tellAdmins(ctx, tx, "Secrets no longer need a second administrator", username+" turned the second administrator off for "+off.what()+", approved by "+a.Responder+". Reason: "+reason)
+		return tellAdmins(ctx, tx, loosened, "One administrator alone may now "+off.what()+". "+username+" changed this and "+a.Responder+" approved it. Reason: "+reason, settingsLink)
 	})
 }

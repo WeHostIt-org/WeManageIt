@@ -82289,6 +82289,180 @@ pub struct Secret {
     pub secret: ::std::string::String,
 }
 
+/// `SecretAccess` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccess {
+    #[serde(rename = "appliesKind")]
+    pub applies_kind: ::std::string::String,
+    #[serde(rename = "appliesName")]
+    pub applies_name: ::std::string::String,
+    #[serde(rename = "appliesRef")]
+    pub applies_ref: ::std::string::String,
+    #[serde(rename = "approver")]
+    pub approver: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "endedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ended_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "endedBy")]
+    pub ended_by: ::std::string::String,
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "principalId")]
+    pub principal_id: ::std::string::String,
+    #[serde(rename = "principalKind")]
+    pub principal_kind: ::std::string::String,
+    #[serde(rename = "principalName")]
+    pub principal_name: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "rights", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rights: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "secretId")]
+    pub secret_id: ::std::string::String,
+    #[serde(rename = "secretName")]
+    pub secret_name: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+/// `SecretAccessChoices` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccessChoices {
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<SecretAccessChoicesGroupsItem>>,
+    #[serde(rename = "hostGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_groups: ::std::option::Option<::std::vec::Vec<SecretAccessChoicesHostGroupsItem>>,
+    #[serde(rename = "projects", skip_serializing_if = "::std::option::Option::is_none")]
+    pub projects: ::std::option::Option<::std::vec::Vec<SecretAccessChoicesProjectsItem>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<SecretAccessChoicesServersItem>>,
+    #[serde(rename = "stacks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stacks: ::std::option::Option<::std::vec::Vec<SecretAccessChoicesStacksItem>>,
+    #[serde(rename = "tenants", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenants: ::std::option::Option<::std::vec::Vec<SecretAccessChoicesTenantsItem>>,
+    #[serde(rename = "users", skip_serializing_if = "::std::option::Option::is_none")]
+    pub users: ::std::option::Option<::std::vec::Vec<SecretAccessChoicesUsersItem>>,
+    #[serde(rename = "workspaces", skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspaces: ::std::option::Option<::std::vec::Vec<SecretAccessChoicesWorkspacesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccessChoicesGroupsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccessChoicesHostGroupsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccessChoicesProjectsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccessChoicesServersItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccessChoicesStacksItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccessChoicesTenantsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccessChoicesUsersItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccessChoicesWorkspacesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `SecretAccessInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccessInput {
+    #[serde(rename = "appliesKind")]
+    pub applies_kind: ::std::string::String,
+    #[serde(rename = "appliesRef", skip_serializing_if = "::std::option::Option::is_none")]
+    pub applies_ref: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "principalId")]
+    pub principal_id: ::std::string::String,
+    #[serde(rename = "principalKind")]
+    pub principal_kind: ::std::string::String,
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "rights", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rights: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `SecretAccessRequest` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretAccessRequest {
+    #[serde(rename = "appliesKind")]
+    pub applies_kind: ::std::string::String,
+    #[serde(rename = "appliesRef", skip_serializing_if = "::std::option::Option::is_none")]
+    pub applies_ref: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hours")]
+    pub hours: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "rights", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rights: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
 /// `SecretBackend` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -82421,6 +82595,12 @@ pub struct SecretCreateInput {
     pub name: ::std::string::String,
     #[serde(rename = "owner", skip_serializing_if = "::std::option::Option::is_none")]
     pub owner: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ownerKind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ownerRef", skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_ref: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "production", skip_serializing_if = "::std::option::Option::is_none")]
+    pub production: ::std::option::Option<bool>,
     #[serde(rename = "purpose", skip_serializing_if = "::std::option::Option::is_none")]
     pub purpose: ::std::option::Option<::std::string::String>,
     #[serde(rename = "sensitivity", skip_serializing_if = "::std::option::Option::is_none")]
@@ -82455,6 +82635,8 @@ pub struct SecretDeleted {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SecretDetail {
+    #[serde(rename = "breakGlass")]
+    pub break_glass: bool,
     #[serde(rename = "hideSeconds")]
     pub hide_seconds: i64,
     #[serde(rename = "requests", skip_serializing_if = "::std::option::Option::is_none")]
@@ -82472,6 +82654,8 @@ pub struct SecretDetail {
 pub struct SecretDetailRequestsItem {
     #[serde(rename = "approver")]
     pub approver: ::std::string::String,
+    #[serde(rename = "breakGlass")]
+    pub break_glass: bool,
     #[serde(rename = "canOpen")]
     pub can_open: bool,
     #[serde(rename = "createdAt")]
@@ -82525,6 +82709,12 @@ pub struct SecretDetailSecret {
     pub name: ::std::string::String,
     #[serde(rename = "owner")]
     pub owner: ::std::string::String,
+    #[serde(rename = "ownerKind")]
+    pub owner_kind: ::std::string::String,
+    #[serde(rename = "ownerRef")]
+    pub owner_ref: ::std::string::String,
+    #[serde(rename = "production")]
+    pub production: bool,
     #[serde(rename = "purpose")]
     pub purpose: ::std::string::String,
     #[serde(rename = "ref")]
@@ -82648,6 +82838,12 @@ pub struct SecretEntry {
     pub name: ::std::string::String,
     #[serde(rename = "owner")]
     pub owner: ::std::string::String,
+    #[serde(rename = "ownerKind")]
+    pub owner_kind: ::std::string::String,
+    #[serde(rename = "ownerRef")]
+    pub owner_ref: ::std::string::String,
+    #[serde(rename = "production")]
+    pub production: bool,
     #[serde(rename = "purpose")]
     pub purpose: ::std::string::String,
     #[serde(rename = "ref")]
@@ -82842,6 +83038,12 @@ pub struct SecretInventoryItemsItem {
     pub name: ::std::string::String,
     #[serde(rename = "owner")]
     pub owner: ::std::string::String,
+    #[serde(rename = "ownerKind")]
+    pub owner_kind: ::std::string::String,
+    #[serde(rename = "ownerRef")]
+    pub owner_ref: ::std::string::String,
+    #[serde(rename = "production")]
+    pub production: bool,
     #[serde(rename = "purpose")]
     pub purpose: ::std::string::String,
     #[serde(rename = "ref")]
@@ -82877,6 +83079,99 @@ pub struct SecretInventoryItemsItemFindingsItem {
     pub level: ::std::string::String,
     #[serde(rename = "text")]
     pub text: ::std::string::String,
+}
+
+/// `SecretMyAccess` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretMyAccess {
+    #[serde(rename = "access", skip_serializing_if = "::std::option::Option::is_none")]
+    pub access: ::std::option::Option<::std::vec::Vec<SecretMyAccessAccessItem>>,
+    #[serde(rename = "maxHours")]
+    pub max_hours: i64,
+    #[serde(rename = "reveal")]
+    pub reveal: bool,
+    #[serde(rename = "reveals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reveals: ::std::option::Option<::std::vec::Vec<SecretMyAccessRevealsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretMyAccessAccessItem {
+    #[serde(rename = "appliesKind")]
+    pub applies_kind: ::std::string::String,
+    #[serde(rename = "appliesName")]
+    pub applies_name: ::std::string::String,
+    #[serde(rename = "appliesRef")]
+    pub applies_ref: ::std::string::String,
+    #[serde(rename = "approver")]
+    pub approver: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "endedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ended_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "endedBy")]
+    pub ended_by: ::std::string::String,
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "principalId")]
+    pub principal_id: ::std::string::String,
+    #[serde(rename = "principalKind")]
+    pub principal_kind: ::std::string::String,
+    #[serde(rename = "principalName")]
+    pub principal_name: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "rights", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rights: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "secretId")]
+    pub secret_id: ::std::string::String,
+    #[serde(rename = "secretName")]
+    pub secret_name: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretMyAccessRevealsItem {
+    #[serde(rename = "request")]
+    pub request: SecretMyAccessRevealsItemRequest,
+    #[serde(rename = "secretId")]
+    pub secret_id: ::std::string::String,
+    #[serde(rename = "secretName")]
+    pub secret_name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretMyAccessRevealsItemRequest {
+    #[serde(rename = "approver")]
+    pub approver: ::std::string::String,
+    #[serde(rename = "breakGlass")]
+    pub break_glass: bool,
+    #[serde(rename = "canOpen")]
+    pub can_open: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "doneAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub done_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "openUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub open_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
 }
 
 /// `SecretOverview` in the OpenAPI contract.
@@ -83356,8 +83651,16 @@ pub struct SecretUpdateInput {
     pub expires_on: ::std::option::Option<::std::string::String>,
     #[serde(rename = "owner", skip_serializing_if = "::std::option::Option::is_none")]
     pub owner: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ownerKind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ownerRef", skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_ref: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "production", skip_serializing_if = "::std::option::Option::is_none")]
+    pub production: ::std::option::Option<bool>,
     #[serde(rename = "purpose", skip_serializing_if = "::std::option::Option::is_none")]
     pub purpose: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
     #[serde(rename = "sensitivity", skip_serializing_if = "::std::option::Option::is_none")]
     pub sensitivity: ::std::option::Option<::std::string::String>,
     #[serde(rename = "version")]
@@ -83368,18 +83671,28 @@ pub struct SecretUpdateInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SecretsSettings {
+    #[serde(rename = "accessHours")]
+    pub access_hours: i64,
     #[serde(rename = "alerts")]
     pub alerts: bool,
     #[serde(rename = "approveRotations")]
     pub approve_rotations: bool,
+    #[serde(rename = "breakGlass")]
+    pub break_glass: bool,
     #[serde(rename = "expiringDays")]
     pub expiring_days: i64,
+    #[serde(rename = "grantedReveals")]
+    pub granted_reveals: bool,
     #[serde(rename = "hideSeconds")]
     pub hide_seconds: i64,
     #[serde(rename = "maxConsumers")]
     pub max_consumers: i64,
+    #[serde(rename = "notifyOwner")]
+    pub notify_owner: bool,
     #[serde(rename = "pending", skip_serializing_if = "::std::option::Option::is_none")]
     pub pending: ::std::option::Option<SecretsSettingsPending>,
+    #[serde(rename = "productionApprover")]
+    pub production_approver: bool,
     #[serde(rename = "revealMinutes")]
     pub reveal_minutes: i64,
     #[serde(rename = "scanMinutes")]
@@ -83400,16 +83713,26 @@ pub struct SecretsSettings {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SecretsSettingsInput {
+    #[serde(rename = "accessHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub access_hours: ::std::option::Option<i64>,
     #[serde(rename = "alerts", skip_serializing_if = "::std::option::Option::is_none")]
     pub alerts: ::std::option::Option<bool>,
     #[serde(rename = "approveRotations", skip_serializing_if = "::std::option::Option::is_none")]
     pub approve_rotations: ::std::option::Option<bool>,
+    #[serde(rename = "breakGlass", skip_serializing_if = "::std::option::Option::is_none")]
+    pub break_glass: ::std::option::Option<bool>,
     #[serde(rename = "expiringDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub expiring_days: ::std::option::Option<i64>,
+    #[serde(rename = "grantedReveals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub granted_reveals: ::std::option::Option<bool>,
     #[serde(rename = "hideSeconds", skip_serializing_if = "::std::option::Option::is_none")]
     pub hide_seconds: ::std::option::Option<i64>,
     #[serde(rename = "maxConsumers", skip_serializing_if = "::std::option::Option::is_none")]
     pub max_consumers: ::std::option::Option<i64>,
+    #[serde(rename = "notifyOwner", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notify_owner: ::std::option::Option<bool>,
+    #[serde(rename = "productionApprover", skip_serializing_if = "::std::option::Option::is_none")]
+    pub production_approver: ::std::option::Option<bool>,
     #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
     pub reason: ::std::option::Option<::std::string::String>,
     #[serde(rename = "revealMinutes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -83433,8 +83756,12 @@ pub struct SecretsSettingsInput {
 pub struct SecretsSettingsPending {
     #[serde(rename = "approveRotations")]
     pub approve_rotations: bool,
+    #[serde(rename = "breakGlass")]
+    pub break_glass: bool,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "productionOnly")]
+    pub production_only: bool,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
     #[serde(rename = "secondApprover")]

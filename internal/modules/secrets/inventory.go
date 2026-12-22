@@ -306,7 +306,7 @@ func (m *Module) Scan(ctx context.Context) error {
 			all[byID[id]].mark = m.fingerprint(strings.Join(list, "\n"))
 		}
 	}
-	usages, refs, complete, err := m.collectUsages(ctx, exists, tenanted, all)
+	usages, refs, complete, broad, err := m.collectUsages(ctx, exists, tenanted, all)
 	if err != nil {
 		return err
 	}
@@ -324,8 +324,15 @@ func (m *Module) Scan(ctx context.Context) error {
 				return err
 			}
 			ids[f.source+":"+f.ref] = id
+			if _, err = tx.Exec(ctx, `UPDATE secret_inventory SET broad=$2 WHERE id=$1 AND broad<>$2`, id, append([]string{}, broad[f.source+":"+f.ref]...)); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE secret_inventory SET gone_at=$1 WHERE seen_at<$1 AND gone_at IS NULL AND source<>ALL($2)`, start, failed); err != nil {
+			return err
+		}
+		// Whoever makes a secret of the same name later decides anew.
+		if _, err := tx.Exec(ctx, `UPDATE secret_access_grants g SET state='revoked',ended_at=$1,ended_by='system' FROM secret_inventory s WHERE s.id=g.secret_id AND s.gone_at IS NOT NULL AND g.state IN ('waiting','active')`, start); err != nil {
 			return err
 		}
 		for _, u := range usages {

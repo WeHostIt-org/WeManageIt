@@ -70,7 +70,7 @@ func (f *secretsFixture) clean(what string, b []byte) {
 // approvals, executions and the audit trail and fails on a planted value.
 func (f *secretsFixture) sweep() {
 	f.t.Helper()
-	for _, table := range []string{"audit", "secret_inventory", "secret_usages", "secret_fingerprints", "secret_requests", "alerts", "approvals", "jobs", "stack_values", "search_docs", "user_notifications", "service_logs"} {
+	for _, table := range []string{"audit", "secret_inventory", "secret_usages", "secret_fingerprints", "secret_requests", "secret_access_grants", "alerts", "approvals", "jobs", "stack_values", "search_docs", "user_notifications", "service_logs"} {
 		rows, err := f.app.Auth.DB.Query(f.ctx, `SELECT to_jsonb(t)::text FROM `+table+` t`)
 		if err != nil {
 			f.t.Fatal(err)
@@ -519,6 +519,7 @@ func TestSecretsOwnRight(t *testing.T) {
 		for _, q := range []struct{ method, path, body string }{
 			{"PUT", path, `{"owner":"Someone","version":1}`}, {"POST", "/api/secrets/scan", ""}, {"POST", path + "/reveal", `{"reason":"Looking around"}`},
 			{"PUT", "/api/secrets/settings", `{"version":0}`}, {"POST", path + "/rotate", `{"reason":"Looking around"}`}, {"POST", path + "/delete", `{}`},
+			{"POST", path + "/break-glass", `{"reason":"Looking around"}`}, {"POST", path + "/access", `{}`}, {"DELETE", "/api/secret-access/x", ""}, {"POST", "/api/secret-access/requests", `{}`}, {"GET", "/api/secret-access/mine", ""},
 		} {
 			if w := send(ctx, q.method, q.path, q.body); w.Code != 403 {
 				t.Errorf("%s: %s %s answers %d", name, q.method, q.path, w.Code)

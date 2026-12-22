@@ -370,6 +370,17 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Choose an existing shared secret")
 			return
 		}
+		// A trigger signs in with it at the address its settings name, so
+		// changing those counts as binding it too.
+		same := false
+		if id != "" {
+			now, _ := json.Marshal(in.Config)
+			_ = m.DB.QueryRow(r.Context(), `SELECT secret=$3 AND kind=$4 AND config=$5::jsonb FROM event_triggers WHERE id::text=$1 AND workspace_id::text=$2`, id, in.WorkspaceID, in.Secret, in.Kind, string(now)).Scan(&same)
+		}
+		if !same && len(workspaces.MayUseSharedValues(r.Context(), m.DB, in.WorkspaceID, []string{in.Secret})) > 0 {
+			platform.Error(w, 403, "This workspace may not use the shared value "+in.Secret+"; ask an administrator to allow it")
+			return
+		}
 	}
 	u := platform.CurrentUser(r)
 	config, _ := json.Marshal(in.Config)

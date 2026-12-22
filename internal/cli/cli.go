@@ -259,6 +259,8 @@ Secrets (read-only, metadata only, see docs/SECRETS.md):
                               What uses each secret
   secrets rotations [NAME] [--json]
                               Past rotations and how they ended
+  secrets access [NAME] [--json]
+                              Who may use, bind, reveal or manage a secret, and where
 
 Change Calendar (see docs/CHANGE-CALENDAR.md):
   changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS]

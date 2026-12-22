@@ -48,6 +48,8 @@ It names its resources as:
 | Status pages | The page. Write lets someone who is not an administrator edit its content, design and files ([Status pages](STATUS-PAGES.md#who-can-do-what)) |
 | Databases | Watching the database live on the Databases page. Adding, changing and removing databases stay with administrators, and Core's own databases are never covered ([Databases](DATABASES.md#who-sees-what)) |
 
+Write on a server lets its holder save Stacks and containers there, not use every secret in them: each secret needs its own [access](SECRETS.md#who-may-use-a-secret).
+
 Servers, stacks and Docker Swarms also have **specific permissions**, needed on top of the level (servers have all five, stacks Logs, Swarms Logs and Inspect):
 
 | Permission | Allows |

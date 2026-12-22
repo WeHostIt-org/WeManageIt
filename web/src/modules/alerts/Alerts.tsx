@@ -150,6 +150,7 @@ export const alertTypes: [string, string][] = [
   ["secret_stale", "Secrets not rotated"],
   ["secret_unused", "Secrets unused"],
   ["secret_rotation", "Secret rotation failed"],
+  ["secret_break_glass", "Secret revealed with break-glass"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

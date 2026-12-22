@@ -59,7 +59,7 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema, settingsSchema}
+var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema}
 
 // Container is a container that names Shared Configuration values in its
 // bindings label, as its Server last reported it.
@@ -174,8 +174,12 @@ func (m *Module) TrackUse(db *pgxpool.Pool, names []string) {
 	}()
 }
 
-// Watch makes this module hear every resolved Shared Configuration value.
-func (m *Module) Watch() { sharedvalues.OnUse(m.TrackUse) }
+// Watch makes this module hear every resolved Shared Configuration value,
+// and decide who was granted one.
+func (m *Module) Watch() {
+	sharedvalues.OnUse(m.TrackUse)
+	sharedvalues.SetGrants(m.notGranted)
+}
 
 // Settings are Secrets Management's choices, kept in the settings table.
 type Settings struct {
@@ -196,6 +200,19 @@ type Settings struct {
 	// ApproveRotations makes every rotation someone starts wait for another
 	// administrator. SecondApprover does so too.
 	ApproveRotations bool `json:"approveRotations"`
+	// ProductionApprover does what SecondApprover does for secrets marked
+	// as production only.
+	ProductionApprover bool `json:"productionApprover"`
+	// BreakGlass lets an administrator reveal at once in an emergency what
+	// needs a second one, with an alert.
+	BreakGlass bool `json:"breakGlass"`
+	// GrantedReveals lets people with the reveal right ask for a value. An
+	// administrator approves each time.
+	GrantedReveals bool `json:"grantedReveals"`
+	// NotifyOwner tells a secret's owner that somebody revealed it.
+	NotifyOwner bool `json:"notifyOwner"`
+	// AccessHours is the longest a person may ask for access.
+	AccessHours int `json:"accessHours"`
 	// RevealMinutes is how long an approved reveal may be opened, once.
 	RevealMinutes int `json:"revealMinutes"`
 	// HideSeconds is when a revealed value is hidden again on the page.
@@ -205,15 +222,21 @@ type Settings struct {
 	Version   int `json:"version"`
 }
 
+// needsSecond says whether another administrator has to agree before
+// anybody or anything outside Core may have the value.
+func (s Settings) needsSecond(x Secret) bool {
+	return s.SecondApprover || s.ProductionApprover && x.Production
+}
+
 // rotationsWait says whether a rotation someone starts needs another
 // administrator. It does whenever a reveal does: a rotation signs in with
 // the value where its policy says, so it can act as a reveal.
-func (s Settings) rotationsWait() bool { return s.ApproveRotations || s.SecondApprover }
+func (s Settings) rotationsWait(x Secret) bool { return s.ApproveRotations || s.needsSecond(x) }
 
 const settingsKey = "secrets"
 
 func defaultSettings() Settings {
-	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14}
+	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14}
 }
 
 func (s Settings) validate() error {
@@ -229,6 +252,8 @@ func (s Settings) validate() error {
 		return errors.New("An approved reveal stays open for 1 to 60 minutes")
 	case !in(s.HideSeconds, 5, 300):
 		return errors.New("A revealed value is hidden after 5 to 300 seconds")
+	case !in(s.AccessHours, 1, 8760):
+		return errors.New("People may ask for access for at most 1 to 8,760 hours")
 	case !in(s.StuckDays, 1, 90):
 		return errors.New("A stuck rotation keeps its values for 1 to 90 days")
 	}

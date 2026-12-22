@@ -134,7 +134,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "secret_expiring" | "secret_stale" | "secret_unused" | "secret_rotation" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "secret_expiring" | "secret_stale" | "secret_unused" | "secret_rotation" | "secret_break_glass" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -1683,20 +1683,25 @@ export type SearchStatus = { blind: number; documents: number; generation: numbe
 export type SearchSuggestions = { values: ({ count: number; label: string; value: string; })[] | null; };
 export type SearchTypes = { common: ({ facet: boolean; key: boolean; kind: string; label: string; name: string; ref: string; })[] | null; sources: string[] | null; types: ({ fields: ({ facet: boolean; key: boolean; kind: string; label: string; name: string; ref: string; })[] | null; icon: string; label: string; name: string; section: string; source: string; } | null)[] | null; };
 export type Secret = { path: string; secret: string; };
+export type SecretAccess = { appliesKind: string; appliesName: string; appliesRef: string; approver: string; createdAt: string; createdBy: string; endedAt: string | null; endedBy: string; expiresAt: string | null; id: string; principalId: string; principalKind: string; principalName: string; reason: string; rights: string[] | null; secretId: string; secretName: string; state: string; };
+export type SecretAccessChoices = { groups: ({ id: string; name: string; })[] | null; hostGroups: ({ id: string; name: string; })[] | null; projects: ({ id: string; name: string; })[] | null; servers: ({ id: string; name: string; })[] | null; stacks: ({ id: string; name: string; })[] | null; tenants: ({ id: string; name: string; })[] | null; users: ({ id: string; name: string; })[] | null; workspaces: ({ id: string; name: string; })[] | null; };
+export type SecretAccessInput = { appliesKind: string; appliesRef?: string; expiresAt?: string | null; principalId: string; principalKind: string; reason?: string; rights: string[] | null; };
+export type SecretAccessRequest = { appliesKind: string; appliesRef?: string; hours: number; name: string; reason: string; rights: string[] | null; };
 export type SecretBackend = { config: { accessKeyId: string; address: string; authorityHost: string; caCert: string; clientId: string; endpoint: string; mount: string; namespace: string; region: string; roleId: string; tenantId: string; vaultUrl: string; }; default: boolean; hasSecret: boolean; id: string; kind: string; managed: boolean; name: string; prefixes: Record<string, string> | null; updatedAt: string; updatedBy: string; version: number; workspaces: string[] | null; };
 export type SecretBackendInput = { config?: { accessKeyId?: string; address?: string; authorityHost?: string; caCert?: string; clientId?: string; endpoint?: string; mount?: string; namespace?: string; region?: string; roleId?: string; tenantId?: string; vaultUrl?: string; }; default?: boolean; kind: string; name: string; prefixes?: Record<string, string> | null; secret?: string; version?: number; workspaces?: string[] | null; };
 export type SecretBackendTest = { key: string; };
-export type SecretCreateInput = { expiresOn?: string | null; generate?: boolean; length?: number; name: string; owner?: string; purpose?: string; sensitivity?: string; value?: string; };
+export type SecretCreateInput = { expiresOn?: string | null; generate?: boolean; length?: number; name: string; owner?: string; ownerKind?: string; ownerRef?: string; production?: boolean; purpose?: string; sensitivity?: string; value?: string; };
 export type SecretDeleteInput = { confirm: string; force?: boolean; reason: string; };
 export type SecretDeleted = { requestId: string; state: string; };
-export type SecretDetail = { hideSeconds: number; requests: ({ approver: string; canOpen: boolean; createdAt: string; doneAt: string | null; id: string; kind: string; openUntil: string | null; reason: string; state: string; username: string; })[] | null; secondApprover: boolean; secret: { backend: string; canDelete: boolean; canReveal: boolean; changedAt: string | null; createdAt: string | null; detail: string; expiresAt: string | null; expiresOn: string | null; findings: ({ kind: string; level: string; text: string; })[] | null; firstSeen: string; gone: boolean; id: string; lastUsedAt: string | null; name: string; owner: string; purpose: string; ref: string; reference: boolean; seenAt: string; sensitivity: string; servers: number; source: string; sourceLabel: string; tracked: boolean; uses: number; version: number; workspaceId: string; }; usages: ({ detail: string; kind: string; name: string; redeploy: boolean; ref: string; server: string; serverId: string; })[] | null; };
+export type SecretDetail = { breakGlass: boolean; hideSeconds: number; requests: ({ approver: string; breakGlass: boolean; canOpen: boolean; createdAt: string; doneAt: string | null; id: string; kind: string; openUntil: string | null; reason: string; state: string; username: string; })[] | null; secondApprover: boolean; secret: { backend: string; canDelete: boolean; canReveal: boolean; changedAt: string | null; createdAt: string | null; detail: string; expiresAt: string | null; expiresOn: string | null; findings: ({ kind: string; level: string; text: string; })[] | null; firstSeen: string; gone: boolean; id: string; lastUsedAt: string | null; name: string; owner: string; ownerKind: string; ownerRef: string; production: boolean; purpose: string; ref: string; reference: boolean; seenAt: string; sensitivity: string; servers: number; source: string; sourceLabel: string; tracked: boolean; uses: number; version: number; workspaceId: string; }; usages: ({ detail: string; kind: string; name: string; redeploy: boolean; ref: string; server: string; serverId: string; })[] | null; };
 export type SecretEdge = { secretId: string; secretName: string; source: string; usage: { detail: string; kind: string; name: string; redeploy: boolean; ref: string; server: string; serverId: string; }; };
-export type SecretEntry = { backend: string; canDelete: boolean; canReveal: boolean; changedAt: string | null; createdAt: string | null; detail: string; expiresAt: string | null; expiresOn: string | null; findings: ({ kind: string; level: string; text: string; })[] | null; firstSeen: string; gone: boolean; id: string; lastUsedAt: string | null; name: string; owner: string; purpose: string; ref: string; reference: boolean; seenAt: string; sensitivity: string; servers: number; source: string; sourceLabel: string; tracked: boolean; uses: number; version: number; workspaceId: string; };
+export type SecretEntry = { backend: string; canDelete: boolean; canReveal: boolean; changedAt: string | null; createdAt: string | null; detail: string; expiresAt: string | null; expiresOn: string | null; findings: ({ kind: string; level: string; text: string; })[] | null; firstSeen: string; gone: boolean; id: string; lastUsedAt: string | null; name: string; owner: string; ownerKind: string; ownerRef: string; production: boolean; purpose: string; ref: string; reference: boolean; seenAt: string; sensitivity: string; servers: number; source: string; sourceLabel: string; tracked: boolean; uses: number; version: number; workspaceId: string; };
 export type SecretFinding = { alerted: boolean; count: number; environmentId: string; excerpt: string; firstAt: string; id: number; kind: string; kindLabel: string; lastAt: string; note: string; origin: string; server: string; status: string; statusAt: string | null; statusBy: string; truncated: boolean; };
 export type SecretImpact = { fresh: boolean; live: number; redeploy: number; scannedAt: string; usages: ({ detail: string; kind: string; name: string; redeploy: boolean; ref: string; server: string; serverId: string; })[] | null; };
 export type SecretIncidentInput = { reason?: string; serverId: string; start?: boolean; };
 export type SecretIncidentPlan = { items: ({ name: string; note: string; rotates: boolean; runId: string; secretId: string; source: string; })[] | null; started: number; };
-export type SecretInventory = { items: ({ backend: string; canDelete: boolean; canReveal: boolean; changedAt: string | null; createdAt: string | null; detail: string; expiresAt: string | null; expiresOn: string | null; findings: ({ kind: string; level: string; text: string; })[] | null; firstSeen: string; gone: boolean; id: string; lastUsedAt: string | null; name: string; owner: string; purpose: string; ref: string; reference: boolean; seenAt: string; sensitivity: string; servers: number; source: string; sourceLabel: string; tracked: boolean; uses: number; version: number; workspaceId: string; })[] | null; scannedAt: string | null; sources: Record<string, string> | null; };
+export type SecretInventory = { items: ({ backend: string; canDelete: boolean; canReveal: boolean; changedAt: string | null; createdAt: string | null; detail: string; expiresAt: string | null; expiresOn: string | null; findings: ({ kind: string; level: string; text: string; })[] | null; firstSeen: string; gone: boolean; id: string; lastUsedAt: string | null; name: string; owner: string; ownerKind: string; ownerRef: string; production: boolean; purpose: string; ref: string; reference: boolean; seenAt: string; sensitivity: string; servers: number; source: string; sourceLabel: string; tracked: boolean; uses: number; version: number; workspaceId: string; })[] | null; scannedAt: string | null; sources: Record<string, string> | null; };
+export type SecretMyAccess = { access: ({ appliesKind: string; appliesName: string; appliesRef: string; approver: string; createdAt: string; createdBy: string; endedAt: string | null; endedBy: string; expiresAt: string | null; id: string; principalId: string; principalKind: string; principalName: string; reason: string; rights: string[] | null; secretId: string; secretName: string; state: string; })[] | null; maxHours: number; reveal: boolean; reveals: ({ request: { approver: string; breakGlass: boolean; canOpen: boolean; createdAt: string; doneAt: string | null; id: string; kind: string; openUntil: string | null; reason: string; state: string; username: string; }; secretId: string; secretName: string; })[] | null; };
 export type SecretOverview = { available: boolean; byKind: ({ kind: string; label: string; open: number; })[] | null; canSettings: boolean; canTriage: boolean; enabled: boolean; falsePositives: number; kinds: ({ kind: string; label: string; open: number; })[] | null; maskAtIngest: boolean; new24h: number; open: number; resolved: number; scan: { found: number; lastRunAt: string | null; lines: number; note: string; tookMs: number; }; };
 export type SecretReason = { reason: string; };
 export type SecretReferenceBackend = { available: boolean; kind: string; managed: boolean; message: string; name: string; prefix: string; };
@@ -1716,9 +1721,9 @@ export type SecretRotator = { description: string; fields: ({ hint: string; key:
 export type SecretSettings = { alertsPerDay?: number; enabled?: boolean; maskAtIngest?: boolean; version: number; };
 export type SecretStage = { bindPassword?: string; ca?: string; clientSecret?: string; };
 export type SecretStatusInput = { note?: string; status: string; };
-export type SecretUpdateInput = { expiresOn?: string | null; owner?: string; purpose?: string; sensitivity?: string; version: number; };
-export type SecretsSettings = { alerts: boolean; approveRotations: boolean; expiringDays: number; hideSeconds: number; maxConsumers: number; pending: { approveRotations: boolean; createdAt: string; reason: string; secondApprover: boolean; username: string; } | null; revealMinutes: number; scanMinutes: number; secondApprover: boolean; staleDays: number; stuckDays: number; unusedDays: number; version: number; };
-export type SecretsSettingsInput = { alerts?: boolean; approveRotations?: boolean; expiringDays?: number; hideSeconds?: number; maxConsumers?: number; reason?: string; revealMinutes?: number; scanMinutes?: number; secondApprover?: boolean; staleDays?: number; stuckDays?: number; unusedDays?: number; version: number; };
+export type SecretUpdateInput = { expiresOn?: string | null; owner?: string; ownerKind?: string; ownerRef?: string; production?: boolean; purpose?: string; reason?: string; sensitivity?: string; version: number; };
+export type SecretsSettings = { accessHours: number; alerts: boolean; approveRotations: boolean; breakGlass: boolean; expiringDays: number; grantedReveals: boolean; hideSeconds: number; maxConsumers: number; notifyOwner: boolean; pending: { approveRotations: boolean; breakGlass: boolean; createdAt: string; productionOnly: boolean; reason: string; secondApprover: boolean; username: string; } | null; productionApprover: boolean; revealMinutes: number; scanMinutes: number; secondApprover: boolean; staleDays: number; stuckDays: number; unusedDays: number; version: number; };
+export type SecretsSettingsInput = { accessHours?: number; alerts?: boolean; approveRotations?: boolean; breakGlass?: boolean; expiringDays?: number; grantedReveals?: boolean; hideSeconds?: number; maxConsumers?: number; notifyOwner?: boolean; productionApprover?: boolean; reason?: string; revealMinutes?: number; scanMinutes?: number; secondApprover?: boolean; staleDays?: number; stuckDays?: number; unusedDays?: number; version: number; };
 export type SectionPolicies = { policies: ({ mode: string; scope: string; scopeId: string; scopeName: string; section: string; })[] | null; };
 export type SectionPolicyInput = { modes?: Record<string, string> | null; scope?: string; scopeId?: string; };
 export type SectionPrefs = { grouped?: Record<string, boolean> | null; hidden?: string[] | null; panes?: Record<string, number> | null; sidebarCollapsed?: boolean; };
@@ -6532,13 +6537,13 @@ export interface Operations {
   saveSecretsSettings(body: SecretsSettingsInput): Promise<SecretsSettings>;
   /**
    * Read a secret's details.
-   * Metadata, what uses it and the last 20 requests to reveal or delete it; never the value.
+   * Metadata, what uses it and the last 20 requests to reveal or delete it; never the value. Also for people with the manage right, without the requests.
    * `GET /api/secrets/{id}` · requires administrator.
    */
   readSecretSDetails(id: string, query?: Query): Promise<SecretDetail>;
   /**
    * Change a secret's details.
-   * Owner, purpose, sensitivity (low, normal, high or critical) and expiry. Current version required (409). Audited as secret.update.
+   * Owner (ownerKind user, group, project, host_group or tenant with ownerRef, or only text), purpose, sensitivity (low, normal, high or critical), production mark and expiry. People with the manage right change all but the owner and the mark. Taking the mark off while the settings ask for a second administrator needs a recent sign-in, a reason and their approval: it then answers 202 and saves the rest. Current version required (409). Audited as secret.update.
    * `PUT /api/secrets/{id}` · requires administrator.
    */
   changeSecretSDetails(id: string, body: SecretUpdateInput): Promise<SecretEntry>;
@@ -6550,7 +6555,7 @@ export interface Operations {
   previewChangeToSecret(id: string, query?: Query): Promise<SecretImpact>;
   /**
    * Reveal a secret.
-   * Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With the second approver on it answers 202 with state waiting and no value. Audited as secret.reveal, without the value.
+   * Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With a second approver needed (for every secret, or for production secrets only) it answers 202 with state waiting and no value. Where the settings allow it, people with the reveal right ask the same way, and an administrator always approves. The owner is told. Audited as secret.reveal, without the value.
    * `POST /api/secrets/{id}/reveal` · requires administrator.
    */
   revealSecret(id: string, body: SecretReason): Promise<SecretRevealed>;
@@ -6566,6 +6571,54 @@ export interface Operations {
    * `POST /api/secrets/{id}/delete` · requires administrator.
    */
   deleteSecret(id: string, body: SecretDeleteInput): Promise<SecretDeleted>;
+  /**
+   * List who has access to secrets.
+   * What people and groups were granted (rights use, bind, reveal and manage; Applies To any, workspace, server, host_group, stack or project), what they asked for and what ended in the last 30 days.
+   * `GET /api/secret-access` · requires administrator.
+   */
+  listWhoHasAccessToSecrets(query?: Query): Promise<SecretAccess[]>;
+  /**
+   * List what access can name.
+   * People, groups, workspaces, Servers, host groups (Server tags), Stacks, projects and tenants, by ID and name.
+   * `GET /api/secret-access/choices` · requires administrator.
+   */
+  listWhatAccessCanName(query?: Query): Promise<SecretAccessChoices>;
+  /**
+   * Read your access to secrets.
+   * What you and your groups were granted, what you asked for and your reveals; never a value. Needs a person's own sign-in: not for AI clients.
+   * `GET /api/secret-access/mine` · requires any role.
+   */
+  readYourAccessToSecrets(query?: Query): Promise<SecretMyAccess>;
+  /**
+   * Ask for access to a secret.
+   * Another person, an administrator, approves it under Approvals; it then ends by itself after hours, at most what the settings allow. One request per secret waits at a time (409). Audited as secret.access.request.
+   * `POST /api/secret-access/requests` · requires any role.
+   */
+  askForAccessToSecret(body: SecretAccessRequest): Promise<Job>;
+  /**
+   * End access to a secret.
+   * Administrators in their own right end any; people end their own and withdraw what they asked for. What is bound already stays bound. Audited as secret.access.revoke.
+   * `DELETE /api/secret-access/{grant}` · requires any role.
+   */
+  endAccessToSecret(grant: string): Promise<OK>;
+  /**
+   * List who has access to a secret.
+   * As GET /api/secret-access, for one secret with its whole history.
+   * `GET /api/secrets/{id}/access` · requires administrator.
+   */
+  listWhoHasAccessToSecret(id: string, query?: Query): Promise<SecretAccess[]>;
+  /**
+   * Grant access to a secret.
+   * Needs an administrator in their own right, and a recent sign-in for the reveal right. principalKind is user or group. Bind lets them name the secret in a Stack, container, Action, app, Credential, event trigger or infrastructure variable there, use as an input of a run; neither shows the value. Reveal and manage apply anywhere. Shared Configuration secrets and backend references only. Audited as secret.access.grant.
+   * `POST /api/secrets/{id}/access` · requires administrator.
+   */
+  grantAccessToSecret(id: string, body: SecretAccessInput): Promise<SecretAccess>;
+  /**
+   * Reveal a secret in an emergency.
+   * Shows at once what needs a second administrator, where the settings allow break-glass. Needs an administrator in their own right, a recent sign-in in a browser session and a reason. A critical alert, every administrator, the owner and the audit trail (secret.break_glass) tell of it first; 409 when a normal reveal would do.
+   * `POST /api/secrets/{id}/break-glass` · requires administrator.
+   */
+  revealSecretInEmergency(id: string, body: SecretReason): Promise<SecretRevealed>;
   /**
    * Read a secret's rotation.
    * Its policy (null without one), the steps a rotation would take, whether the old and the new value both work for a while (overlap) and the last 20 rotations. Never a value.
@@ -18977,6 +19030,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveWorkProject: ["POST","/api/work/projects/{project}/archive",["project"],false],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   askForAccessToConnection: ["POST","/api/remote/requests",[],true],
+  askForAccessToSecret: ["POST","/api/secret-access/requests",[],true],
   askForApplyOfPlan: ["POST","/api/iac/runs/{id}/apply",["id"],true],
   askForCheckOnHosts: ["POST","/api/iac/environments/{id}/check-on-hosts",["id"],true],
   askForCrowdSecChange: ["POST","/api/environments/{id}/crowdsec/changes",["id"],true],
@@ -19563,6 +19617,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enableDisableOrDraftRule: ["POST","/api/detections/rules/{id}/status",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
+  endAccessToSecret: ["DELETE","/api/secret-access/{grant}",["grant"],false],
   endMajorIncident: ["POST","/api/work/issues/{issue}/major/end",["issue"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
   endRemoteSession: ["POST","/api/remote/sessions/{id}/terminate",["id"],true],
@@ -19623,6 +19678,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   getOpenBaoInstallationSState: ["GET","/api/addons/openbao/installations/{installation}/status",["installation"],false],
   getSavedQuery: ["GET","/api/observe/queries/{id}",["id"],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
+  grantAccessToSecret: ["POST","/api/secrets/{id}/access",["id"],true],
   grantAccessToShare: ["POST","/api/file-shares/{id}/grants",["id"],true],
   grantConnectAccess: ["POST","/api/remote/access",[],true],
   grantOrRemoveProxmoxPermission: ["POST","/api/proxmox/{id}/access/acl",["id"],true],
@@ -20165,12 +20221,15 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWebsiteReleases: ["GET","/api/websites/sites/{id}/releases",["id"],false],
   listWebsiteRepositoryFiles: ["GET","/api/websites/sites/{id}/code",["id"],false],
   listWebsites: ["GET","/api/websites/sites",[],false],
+  listWhatAccessCanName: ["GET","/api/secret-access/choices",[],false],
   listWhatCostsAndBudgetsCanName: ["GET","/api/costs/options",[],false],
   listWhatPlanStepsMayReferTo: ["GET","/api/recovery/catalog",[],false],
   listWhatPluginsAddOutsideTheirPages: ["GET","/api/plugins/contributions",[],false],
   listWhatRefersToProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}/decommission",["id","vmid"],false],
   listWhatUsesGitAccount: ["GET","/api/git/accounts/{id}/usages",["id"],false],
   listWhatUsesGitRepository: ["GET","/api/git/repositories/{id}/usages",["id"],false],
+  listWhoHasAccessToSecret: ["GET","/api/secrets/{id}/access",["id"],false],
+  listWhoHasAccessToSecrets: ["GET","/api/secret-access",[],false],
   listWhoMayUseDesk: ["GET","/api/work/projects/{project}/desk-access",["project"],false],
   listWhoRightsCanApplyTo: ["GET","/api/docs/principals",[],false],
   listWorkAutomationRules: ["GET","/api/flows/work-rules",[],false],
@@ -20865,6 +20924,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceSErrorHandler: ["GET","/api/workspaces/{id}/error-handler",["id"],false],
   readWorkspaceSObjectStorage: ["GET","/api/workspaces/{id}/storage",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
+  readYourAccessToSecrets: ["GET","/api/secret-access/mine",[],false],
   readYourCalendarSubscription: ["GET","/api/changes/ical-token",[],false],
   readYourDashboardPreferences: ["GET","/api/dashboards/preferences",[],false],
   readYourDateAndTimeSettings: ["GET","/api/me/datetime",[],false],
@@ -21073,6 +21133,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revealProxmoxGuestSBreakGlassPassword: ["POST","/api/proxmox/{id}/guests/{vmid}/break-glass",["id","vmid"],true],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
   revealSecret: ["POST","/api/secrets/{id}/reveal",["id"],true],
+  revealSecretInEmergency: ["POST","/api/secrets/{id}/break-glass",["id"],true],
   revertCutoverStep: ["POST","/api/recovery/runs/{id}/steps/{step}/revert",["id","step"],true],
   revertProxmoxNodeSPendingNetworkChanges: ["POST","/api/proxmox/{id}/nodes/{node}/network/revert",["id","node"],false],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],

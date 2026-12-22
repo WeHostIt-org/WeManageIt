@@ -2,12 +2,14 @@ package workspaces
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"slices"
 	"sort"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 // Shared configuration values (variables and secrets) are instance-wide.
@@ -37,8 +39,9 @@ type SharedValuesInput struct {
 
 // MayUseSharedValues reports which of names the caller may not bind in a
 // workspace: none for instance administrators acting as themselves, and
-// those outside the workspace's list for everyone else.
-func MayUseSharedValues(ctx context.Context, db querier, workspaceID string, names []string) []string {
+// for everyone else those outside the workspace's list that nobody granted
+// them there either.
+func MayUseSharedValues(ctx context.Context, db sharedvalues.DB, workspaceID string, names []string) []string {
 	if Caller(ctx).Role == "admin" {
 		return nil
 	}
@@ -50,7 +53,43 @@ func MayUseSharedValues(ctx context.Context, db querier, workspaceID string, nam
 			missing = append(missing, n)
 		}
 	}
-	return missing
+	return sharedvalues.NotGranted(ctx, db, Caller(ctx).ID, sharedvalues.Bind, missing, sharedvalues.Place{Workspace: workspaceID})
+}
+
+// NewBindings checks the values a Stack or container would name: the
+// caller needs a grant for each secret and reference that was not named
+// there before, unless they are an administrator acting as themselves.
+// Someone allowed to deploy to a Server is not thereby allowed every
+// secret of the installation.
+func NewBindings(ctx context.Context, db sharedvalues.DB, before, after map[string]string, at sharedvalues.Place) error {
+	u := Caller(ctx)
+	if u.Role == "admin" && !platform.RaisedWithoutGrant(ctx) {
+		return nil
+	}
+	had := map[string]bool{}
+	for _, n := range before {
+		had[n] = true
+	}
+	names := []string{}
+	for _, n := range after {
+		if n != "" && !had[n] && !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	sort.Strings(names)
+	// Visible variables are no secrets, and stay free to bind.
+	var visible []string
+	if err := db.QueryRow(ctx, `SELECT COALESCE(array_agg(name),'{}') FROM stack_values WHERE name=ANY($1) AND NOT secret AND NOT reference`, names).Scan(&visible); err != nil {
+		return errors.New("Could not check who may bind these values")
+	}
+	names = slices.DeleteFunc(names, func(n string) bool { return slices.Contains(visible, n) })
+	if missing := sharedvalues.NotGranted(ctx, db, u.ID, sharedvalues.Bind, names, at); len(missing) > 0 {
+		return errors.New("You may not bind the secret " + missing[0] + " here. Ask for access under Secrets.")
+	}
+	return nil
 }
 
 func (m *Module) sharedValues(w http.ResponseWriter, r *http.Request) {
