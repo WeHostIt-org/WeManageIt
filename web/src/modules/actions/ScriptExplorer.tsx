@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   ChevronDown,
   ChevronRight,
@@ -22,6 +23,8 @@ export type ExplorerScript = {
   lastRun: { state: string } | null;
 };
 export type ExplorerFolder = { id: string; name: string };
+/** ListedState is how far reading the list got. */
+export type ListedState = "loading" | "failed" | "ready";
 
 // Short language marks for the file list, by runtime.
 const marks: Record<string, string> = {
@@ -85,6 +88,8 @@ export default function ScriptExplorer({
   scripts,
   folders,
   selected,
+  listed = "ready",
+  onRetry,
   onOpen,
   onNew,
   onImport,
@@ -93,8 +98,12 @@ export default function ScriptExplorer({
   folders: ExplorerFolder[] | null;
   selected?: string;
   onOpen: (id: string) => void;
-  onNew: () => void;
-  onImport: () => void;
+  /** listed says whether scripts is an answer yet; onRetry reads again. */
+  listed?: ListedState;
+  onRetry?: () => void;
+  /** onNew and onImport are left out where the page offers them itself. */
+  onNew?: () => void;
+  onImport?: () => void;
 }) {
   const [query, setQuery] = useState(""),
     [closed, setClosed] = useState<string[]>(readClosed);
@@ -154,25 +163,35 @@ export default function ScriptExplorer({
     <div className="studio-explorer" role="navigation" aria-label="Scripts">
       <div className="explorer-head">
         <h2>Scripts</h2>
-        <span className="explorer-count">{scripts.length}</span>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="Import from Windmill"
-          title="Import from Windmill"
-          onClick={onImport}
-        >
-          <Import size={17} />
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="New script"
-          title="New script"
-          onClick={onNew}
-        >
-          <Plus size={18} />
-        </button>
+        <span className="explorer-count">
+          {listed === "ready"
+            ? scripts.length
+            : listed === "failed"
+              ? "Unknown"
+              : "…"}
+        </span>
+        {onImport && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Import from Windmill"
+            title="Import from Windmill"
+            onClick={onImport}
+          >
+            <Import size={17} />
+          </button>
+        )}
+        {onNew && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="New script"
+            title="New script"
+            onClick={onNew}
+          >
+            <Plus size={18} />
+          </button>
+        )}
       </div>
       <label className="explorer-search">
         <Search size={15} aria-hidden />
@@ -186,17 +205,18 @@ export default function ScriptExplorer({
       </label>
       <div className="explorer-tree">
         {scripts.length === 0 ? (
-          <div className="explorer-empty">
-            <p>No scripts in this workspace yet.</p>
-            <button type="button" className="primary" onClick={onNew}>
-              <Plus size={16} />
-              New Script
-            </button>
-            <button type="button" onClick={onImport}>
-              <Import size={16} />
-              Import From Windmill
-            </button>
-          </div>
+          listed === "loading" ? (
+            <LoadingPlaceholder label="Loading scripts…" rows={3} columns={1} />
+          ) : listed === "failed" ? (
+            <div className="explorer-empty">
+              <p>The scripts could not be loaded.</p>
+              <button type="button" onClick={onRetry}>
+                Retry
+              </button>
+            </div>
+          ) : (
+            <p className="explorer-empty">No scripts in this workspace yet.</p>
+          )
         ) : groups.every((g) => g.scripts.length === 0) ? (
           <p className="explorer-empty">No scripts match “{query}”.</p>
         ) : (

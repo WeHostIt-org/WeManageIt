@@ -15,22 +15,24 @@ const None = ""
 // with that prefix; exact kinds win over prefixes.
 var kinds = map[string]string{
 	// Deploys
-	"compose.":            Deploys, // create, deploy, start, stop, down, pull (Pull Images)
-	"compose.validate":    None,
-	"compose.test":        None,
-	"swarm.stack.deploy":  Deploys,
-	"git.deploy":          Deploys,
-	"gitops.apply":        Deploys,
-	"gitops.reconcile":    Deploys,
-	"iac.apply":           Deploys, // applies an approved infrastructure plan
-	"template.kubernetes": Deploys,
-	"container.create":    Deploys,
-	"secret.rotate":       Deploys, // deploys what uses the secret again
-	"container.replace":   Deploys,
-	"app.build":           Deploys,
-	"workload.move":       Deploys,
-	"import.apply":        Deploys,
-	"plugin.import.apply": Deploys,
+	"compose.":         Deploys, // create, deploy, start, stop, down, pull (Pull Images)
+	"compose.validate": None,
+	"compose.test":     None,
+	// Clears the directory a moved Stack left; nothing that runs changes.
+	"compose.remove-old-directory": None,
+	"swarm.stack.deploy":           Deploys,
+	"git.deploy":                   Deploys,
+	"gitops.apply":                 Deploys,
+	"gitops.reconcile":             Deploys,
+	"iac.apply":                    Deploys, // applies an approved infrastructure plan
+	"template.kubernetes":          Deploys,
+	"container.create":             Deploys,
+	"secret.rotate":                Deploys, // deploys what uses the secret again
+	"container.replace":            Deploys,
+	"app.build":                    Deploys,
+	"workload.move":                Deploys,
+	"import.apply":                 Deploys,
+	"plugin.import.apply":          Deploys,
 	// Updates
 	"updates.apply":        Updates,
 	"host.packages":        Updates,

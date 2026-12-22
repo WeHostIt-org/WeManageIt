@@ -44,6 +44,8 @@ import {
 import { blockRanges } from "../wiki/markdown";
 import { errorOf, Notice } from "./ui";
 import { LiveDialog, liveTool } from "./Live";
+import { OpenView } from "../../lib/pagewidth";
+import { workPaneLeast } from "../../lib/workpane";
 
 type Mode = "write" | "split" | "preview" | "visual";
 const modeKey = "wmi.docs.editorMode";
@@ -701,7 +703,8 @@ export function Editor({
           e.target.value = "";
         }}
       />
-      <div className={"docs-editor-body " + mode}>
+      <OpenView name="Spaces/Editor" />
+      <div className={"docs-editor-body " + mode} ref={workPaneLeast}>
         {(mode === "write" || mode === "split") && (
           <textarea
             ref={area}

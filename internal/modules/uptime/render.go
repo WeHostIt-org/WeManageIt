@@ -71,12 +71,18 @@ type statusView struct {
 	Past         []incidentView
 	IncidentDays int
 	Windows      []windowView
-	Updated      time.Time
-	PoweredBy    bool
-	FeedRSS      string
-	FeedAtom     string
-	Refresh      int
-	NoIndex      bool
+	// Updated is when the page was made; LastCheck is when its services
+	// were last checked, nil before the first (Watched is false when none
+	// of them is active). Stale is set once that is too long ago.
+	Updated   time.Time
+	LastCheck *time.Time
+	Watched   bool
+	Stale     bool
+	PoweredBy bool
+	FeedRSS   string
+	FeedAtom  string
+	Refresh   int
+	NoIndex   bool
 	// Styles and Analytics are the <style> and <script> elements, whose
 	// hashes the policy lists.
 	Styles    template.HTML
@@ -458,6 +464,8 @@ type pageData struct {
 	incidents []Incident
 	windows   []WindowStatus
 	now       time.Time
+	// staleMinutes is the age in Status settings (freshness.go).
+	staleMinutes int
 	// layout is the page's sanitized template, parsed, when it has one;
 	// findings are what sanitizing it and expanding its slots changed.
 	// renderPage expands layout in place, so a pageData renders once.
@@ -497,7 +505,7 @@ func (m *Module) loadStatusPage(ctx context.Context, slug string) (*pageData, er
 // is sanitized and parsed, and what its slots need is loaded too.
 func (m *Module) pageDataFor(ctx context.Context, p Page, beats int, layout bool) (*pageData, error) {
 	var err error
-	d := &pageData{page: p, monitors: map[string]Monitor{}, days: map[string][]dayStat{}, now: m.now()}
+	d := &pageData{page: p, monitors: map[string]Monitor{}, days: map[string][]dayStat{}, now: m.now(), staleMinutes: m.staleMinutes(ctx)}
 	span := daySlots
 	var needs slotNeeds
 	if layout && strings.TrimSpace(p.Template) != "" {
@@ -779,6 +787,7 @@ func buildView(d *pageData) *statusView {
 	if p.Logo != nil {
 		v.LogoURL = "/status/" + p.Slug + "/assets/" + *p.Logo
 	}
+	v.LastCheck, v.Watched, v.Stale = pageFreshness(d.monitors, d.staleMinutes, d.now)
 	var states []string
 	v.Groups, states = buildGroups(d, defaultViewOpts)
 	names := monitorNames(d)

@@ -8,6 +8,7 @@ import {
   type WheelEvent,
 } from "react";
 import { layout, type LayoutResult } from "./layout";
+import { useWorkHeight } from "../../lib/workpane";
 
 export type GraphViewNode = {
   id: string;
@@ -53,7 +54,8 @@ export default function GraphView({
   edges,
   selected,
   onSelect,
-  height = 560,
+  height: usual = 560,
+  fill = false,
   label = "Graph",
 }: {
   nodes: GraphViewNode[];
@@ -61,8 +63,12 @@ export default function GraphView({
   selected?: string;
   onSelect?: (id: string) => void;
   height?: number;
+  // fill takes the rest of the window on a full page (lib/workpane.ts).
+  fill?: boolean;
   label?: string;
 }) {
+  const box = useRef<HTMLDivElement>(null),
+    height = useWorkHeight(box, usual, fill);
   const [result, setResult] = useState<LayoutResult | null>(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const drag = useRef<{ x: number; y: number; vx: number; vy: number } | null>(
@@ -166,12 +172,14 @@ export default function GraphView({
   }
   if (!result)
     return (
-      <div className="gv-loading" style={{ height }} role="status">
-        Laying out {nodes.length} assets…
+      <div ref={box}>
+        <div className="gv-loading" style={{ height }} role="status">
+          Laying out {nodes.length} assets…
+        </div>
       </div>
     );
   return (
-    <div className="gv" style={{ height }}>
+    <div className="gv" ref={box} style={{ height }}>
       <div className="gv-zoom">
         <button
           className="icon-button"

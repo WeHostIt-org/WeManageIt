@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useWorkPane } from "../../lib/workpane";
 import { Pause, Play, SkipBack } from "lucide-react";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -28,6 +29,7 @@ export default function ReplayPlayer({ cast }: { cast: Cast }) {
   const marks = useMemo(() => markers(cast.events), [cast]);
   const matches = useMemo(() => search(cast.events, query), [cast, query]);
 
+  useWorkPane(host, "fill");
   useEffect(() => {
     if (!host.current) return;
     const dark = resolved().theme === "dark";

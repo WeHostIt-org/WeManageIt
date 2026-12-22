@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 407 | 33 |
+| Infrastructure | 411 | 33 |
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 252 | 103 |
+| Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1720** | **378** |
+| **Total** | **1738** | **364** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -169,6 +169,10 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1285 — Git Stacks: a saved Git repository as a Compose Stack's source, with a branch or pinned commit, a run directory, 1–8 Compose files, reclone, an environment written to the env file and additional env files, and deploy steps (pre pull, pre build, destroy before deploy); files reach agents (`-projects`) or Core's local engine.
 - [x] WMI-1286 — Git Stack updates: auto update on new images (changed services or the full Stack, with ignored services), Git polling with optional automatic deploys, and per-Stack deploy and refresh webhooks with deduplicated deliveries.
 - [x] WMI-1287 — **Convert to Git Stack** for Git repository deployments, adopting a saved Stack of the same project; Komodo imports create Git Stacks for Komodo's Git stacks.
+- [x] WMI-3126 — Relocate Stack: move a Stack that runs in another tool's directory into its Server's projects directory, on agents and Core's own engine, starting it again from the original directory when anything fails.
+- [x] WMI-3127 — Relocate Stack preview: data size and free space, containers that stop, expected downtime, mounts that move or stay, and what is in the way, without changing anything.
+- [x] WMI-3128 — Relocate Stack options: checksum verification and keeping the Stack stopped after the move, and Relocate Stacks for one Server, one Stack after another.
+- [x] WMI-3129 — The old directory is kept after a move and removed only on request, by typing its path, and never while a Stack, container, volume or link still uses it.
 
 #### Images
 
@@ -1764,32 +1768,32 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 [Secrets](SECRETS.md)
 
-- [x] WMI-3126 — One inventory of every secret WeManageIt keeps or refers to: Shared Configuration, Credentials, backend references, API keys, webhook secrets, sign-in providers, registry, Git, cloud and backup passwords, and plugin secrets, with metadata only.
-- [x] WMI-3127 — Each secret has an owner, purpose, sensitivity and expiry people set, and its created, last changed and last used times; a secret that disappears keeps its history.
-- [x] WMI-3128 — Creating a secret in Shared Configuration from the Secrets page, with a generated value that is never shown.
-- [x] WMI-3129 — Usage map of the Stacks, containers, Flows, Procedures, Schedules, Actions, apps, triggers, Credentials, connections, infrastructure code and backups that use each secret, filtered by Server.
-- [x] WMI-3130 — Impact preview that scans again and says what needs a redeploy and what reads a new value on its next run.
-- [x] WMI-3131 — Deleting a secret that is in use is refused, on every page, unless another administrator approves a forced delete.
-- [x] WMI-3132 — Findings for unused, not rotated, expiring, expired, widely shared, weak and reused secrets, with reuse found by keyed fingerprints that never leave Core.
-- [x] WMI-3133 — Alerts for expiring, not rotated and unused secrets that name the secret and never its value.
-- [x] WMI-3134 — Revealing a secret needs an administrator in their own right, a recent sign-in and a written reason, is audited before the value is read, is rate limited and hides the value again after a set time.
-- [x] WMI-3135 — Optional second administrator for every reveal, opened once, only by the person who asked and within a set time.
-- [x] WMI-3136 — Automated leak tests over the API, audit trail, alerts, approvals, executions, search and the module's own tables.
-- [x] WMI-3137 — The Secrets page in Security & Access of the full app and the security edition, controlled by Sections.
-- [x] WMI-3139 — Tenants keep their own secrets, use them in their Stacks by name and reveal them under their own administrators' rules, without seeing the platform's.
-- [x] WMI-3141 — Rotation policy per secret: interval, on demand, how it is rotated, grace period, deployment batches, and approval on by default for rotations nobody started.
-- [x] WMI-3142 — Rotators for a generated value and for a value a person supplies, keeping the rest of a connection string.
-- [x] WMI-3143 — SSH key pair rotator that adds the new key, verifies it and removes the old one after the grace period.
-- [x] WMI-3144 — PostgreSQL password rotator that sends only a SCRAM verifier and tests the new sign-in.
-- [x] WMI-3148 — Safe sequence: check, create, apply at the source, verify, update Shared Configuration, deploy again, verify again, then revoke after the grace period.
-- [x] WMI-3149 — Stacks and containers that hold a copy are deployed again a few at a time, with a health check after each; stopped ones stay stopped.
-- [x] WMI-3150 — Automatic rollback of the source, Shared Configuration and the consumers already deployed when any step fails.
-- [x] WMI-3151 — Rotation of every secret a Server uses after an incident, with a plan shown first.
-- [x] WMI-3152 — Rotation when the account of a secret's owner is disabled or deleted.
-- [x] WMI-3153 — Rotations respect freeze windows of the Change Calendar.
-- [x] WMI-3154 — Rotation history with each step, outcome, duration, who asked and who approved, without values.
-- [x] WMI-3155 — Alerts for failed, rolled back and stuck rotations, and a runbook with the actions that settle a stuck one.
-- [x] WMI-3156 — `wmi secrets` commands to list secrets, show what uses them and list past rotations; starting one stays in the browser because it needs a recent sign-in.
+- [x] WMI-3130 — One inventory of every secret WeManageIt keeps or refers to: Shared Configuration, Credentials, backend references, API keys, webhook secrets, sign-in providers, registry, Git, cloud and backup passwords, and plugin secrets, with metadata only.
+- [x] WMI-3131 — Each secret has an owner, purpose, sensitivity and expiry people set, and its created, last changed and last used times; a secret that disappears keeps its history.
+- [x] WMI-3132 — Creating a secret in Shared Configuration from the Secrets page, with a generated value that is never shown.
+- [x] WMI-3133 — Usage map of the Stacks, containers, Flows, Procedures, Schedules, Actions, apps, triggers, Credentials, connections, infrastructure code and backups that use each secret, filtered by Server.
+- [x] WMI-3134 — Impact preview that scans again and says what needs a redeploy and what reads a new value on its next run.
+- [x] WMI-3135 — Deleting a secret that is in use is refused, on every page, unless another administrator approves a forced delete.
+- [x] WMI-3136 — Findings for unused, not rotated, expiring, expired, widely shared, weak and reused secrets, with reuse found by keyed fingerprints that never leave Core.
+- [x] WMI-3137 — Alerts for expiring, not rotated and unused secrets that name the secret and never its value.
+- [x] WMI-3138 — Revealing a secret needs an administrator in their own right, a recent sign-in and a written reason, is audited before the value is read, is rate limited and hides the value again after a set time.
+- [x] WMI-3139 — Optional second administrator for every reveal, opened once, only by the person who asked and within a set time.
+- [x] WMI-3140 — Automated leak tests over the API, audit trail, alerts, approvals, executions, search and the module's own tables.
+- [x] WMI-3141 — The Secrets page in Security & Access of the full app and the security edition, controlled by Sections.
+- [x] WMI-3143 — Tenants keep their own secrets, use them in their Stacks by name and reveal them under their own administrators' rules, without seeing the platform's.
+- [x] WMI-3145 — Rotation policy per secret: interval, on demand, how it is rotated, grace period, deployment batches, and approval on by default for rotations nobody started.
+- [x] WMI-3146 — Rotators for a generated value and for a value a person supplies, keeping the rest of a connection string.
+- [x] WMI-3147 — SSH key pair rotator that adds the new key, verifies it and removes the old one after the grace period.
+- [x] WMI-3148 — PostgreSQL password rotator that sends only a SCRAM verifier and tests the new sign-in.
+- [x] WMI-3152 — Safe sequence: check, create, apply at the source, verify, update Shared Configuration, deploy again, verify again, then revoke after the grace period.
+- [x] WMI-3153 — Stacks and containers that hold a copy are deployed again a few at a time, with a health check after each; stopped ones stay stopped.
+- [x] WMI-3154 — Automatic rollback of the source, Shared Configuration and the consumers already deployed when any step fails.
+- [x] WMI-3155 — Rotation of every secret a Server uses after an incident, with a plan shown first.
+- [x] WMI-3156 — Rotation when the account of a secret's owner is disabled or deleted.
+- [x] WMI-3157 — Rotations respect freeze windows of the Change Calendar.
+- [x] WMI-3158 — Rotation history with each step, outcome, duration, who asked and who approved, without values.
+- [x] WMI-3159 — Alerts for failed, rolled back and stuck rotations, and a runbook with the actions that settle a stuck one.
+- [x] WMI-3160 — `wmi secrets` commands to list secrets, show what uses them and list past rotations; starting one stays in the browser because it needs a recent sign-in.
 
 #### Security analytics
 
@@ -2649,53 +2653,53 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Secrets management: SM1**
 
-- [ ] WMI-3138 — Usage map entries for GitOps repository files and plugin settings that name a secret.
-- [ ] WMI-3140 — The Secrets page in the desktop client.
+- [ ] WMI-3142 — Usage map entries for GitOps repository files and plugin settings that name a secret.
+- [ ] WMI-3144 — The Secrets page in the desktop client.
 
 **Secrets management: SM2**
 
-- [ ] WMI-3145 — MySQL, MariaDB and Redis password rotators.
-- [ ] WMI-3146 — Provider API token rotation through plugins that can create, then revoke, a token, and a plugin API for more rotators.
-- [ ] WMI-3147 — Rotation of webhook signing secrets and of Credential fields, with the receiver updated.
-- [ ] WMI-3157 — Flow steps that rotate a secret and that give a reference to one.
-- [ ] WMI-3158 — MCP read tools for secret metadata and usage that never return a value.
+- [ ] WMI-3149 — MySQL, MariaDB and Redis password rotators.
+- [ ] WMI-3150 — Provider API token rotation through plugins that can create, then revoke, a token, and a plugin API for more rotators.
+- [ ] WMI-3151 — Rotation of webhook signing secrets and of Credential fields, with the receiver updated.
+- [ ] WMI-3161 — Flow steps that rotate a secret and that give a reference to one.
+- [ ] WMI-3162 — MCP read tools for secret metadata and usage that never return a value.
 
 **Secrets management: SM3**
 
-- [ ] WMI-3159 — Secrets owned by a group, project, host group or tenant, with rights to use, bind, reveal and manage that each have an Applies To.
-- [ ] WMI-3160 — People can bind and use a secret in an allowed place without being able to see its value.
-- [ ] WMI-3161 — A second approver for production secrets only, and a notification to the owner of a secret when it is revealed.
-- [ ] WMI-3162 — Access requests through Approvals that expire, and a break-glass reveal with a loud audit entry and alert.
-- [ ] WMI-3163 — A Stack sees only the secrets bound to it, and bindings that are broader than needed are reported.
+- [ ] WMI-3163 — Secrets owned by a group, project, host group or tenant, with rights to use, bind, reveal and manage that each have an Applies To.
+- [ ] WMI-3164 — People can bind and use a secret in an allowed place without being able to see its value.
+- [ ] WMI-3165 — A second approver for production secrets only, and a notification to the owner of a secret when it is revealed.
+- [ ] WMI-3166 — Access requests through Approvals that expire, and a break-glass reveal with a loud audit entry and alert.
+- [ ] WMI-3167 — A Stack sees only the secrets bound to it, and bindings that are broader than needed are reported.
 
 **Secrets management: SM4**
 
-- [ ] WMI-3164 — Creating, updating and deleting secrets in OpenBao from WeManageIt, with the backend as the store of record when chosen per secret.
-- [ ] WMI-3165 — Dynamic database credentials with lease renewal and revocation for Flows and database plugins.
-- [ ] WMI-3166 — Data keys wrapped by OpenBao transit, with key rotation without downtime.
-- [ ] WMI-3167 — Capability flags per backend (read, write, rotate, dynamic) for OpenBao, HashiCorp Vault, Azure Key Vault and AWS Secrets Manager.
-- [ ] WMI-3168 — Backend health, seal status and token expiry with alerts.
+- [ ] WMI-3168 — Creating, updating and deleting secrets in OpenBao from WeManageIt, with the backend as the store of record when chosen per secret.
+- [ ] WMI-3169 — Dynamic database credentials with lease renewal and revocation for Flows and database plugins.
+- [ ] WMI-3170 — Data keys wrapped by OpenBao transit, with key rotation without downtime.
+- [ ] WMI-3171 — Capability flags per backend (read, write, rotate, dynamic) for OpenBao, HashiCorp Vault, Azure Key Vault and AWS Secrets Manager.
+- [ ] WMI-3172 — Backend health, seal status and token expiry with alerts.
 
 **Secrets management: SM5**
 
-- [ ] WMI-3169 — A setting per binding that delivers a secret as an environment variable, a file or a file in memory.
-- [ ] WMI-3170 — A warning on each container whose secrets are visible to Docker inspect.
-- [ ] WMI-3171 — Scanning of GitOps repositories, container environments and mounted files for values in the inventory.
-- [ ] WMI-3172 — A warning before a secret is saved in Docs or Work text.
-- [ ] WMI-3173 — Rotation of the master key without downtime, with a verification report, and a documented backup and recovery procedure.
-- [ ] WMI-3174 — Encrypted export and import of secret metadata, with values only after a recent sign-in and with a passphrase.
-- [ ] WMI-3175 — Reports for auditors on rotation compliance, access reviews, reveals and exceptions.
+- [ ] WMI-3173 — A setting per binding that delivers a secret as an environment variable, a file or a file in memory.
+- [ ] WMI-3174 — A warning on each container whose secrets are visible to Docker inspect.
+- [ ] WMI-3175 — Scanning of GitOps repositories, container environments and mounted files for values in the inventory.
+- [ ] WMI-3176 — A warning before a secret is saved in Docs or Work text.
+- [ ] WMI-3177 — Rotation of the master key without downtime, with a verification report, and a documented backup and recovery procedure.
+- [ ] WMI-3178 — Encrypted export and import of secret metadata, with values only after a recent sign-in and with a passphrase.
+- [ ] WMI-3179 — Reports for auditors on rotation compliance, access reviews, reveals and exceptions.
 
 **Secrets management: SM6**
 
-- [ ] WMI-3176 — Trees of configuration files per environment, where children inherit from their parent and may override it.
-- [ ] WMI-3177 — Templates that refer to secrets, rendered at delivery and never stored rendered; an unresolved reference fails the delivery and writes nothing.
-- [ ] WMI-3178 — Delivery to hosts into memory-backed storage by the agent, with atomic replace, a content hash and a reload hook.
-- [ ] WMI-3179 — Assignments of a tree to hosts, host groups or Stacks, cut off when access ends, with the last delivered version and drift per host.
-- [ ] WMI-3180 — Versions, named checkpoints, compare and restore of a tree, with approval for assignments marked production.
-- [ ] WMI-3181 — Time-limited and usage-limited onboarding keys that let hosts join a group.
-- [ ] WMI-3182 — Path allow-list, size limits and protection against symlinks and traversal for delivered files.
-- [ ] WMI-3183 — The Config Files tab, its API and its `wmi secrets files` commands.
+- [ ] WMI-3180 — Trees of configuration files per environment, where children inherit from their parent and may override it.
+- [ ] WMI-3181 — Templates that refer to secrets, rendered at delivery and never stored rendered; an unresolved reference fails the delivery and writes nothing.
+- [ ] WMI-3182 — Delivery to hosts into memory-backed storage by the agent, with atomic replace, a content hash and a reload hook.
+- [ ] WMI-3183 — Assignments of a tree to hosts, host groups or Stacks, cut off when access ends, with the last delivered version and drift per host.
+- [ ] WMI-3184 — Versions, named checkpoints, compare and restore of a tree, with approval for assignments marked production.
+- [ ] WMI-3185 — Time-limited and usage-limited onboarding keys that let hosts join a group.
+- [ ] WMI-3186 — Path allow-list, size limits and protection against symlinks and traversal for delivered files.
+- [ ] WMI-3187 — The Config Files tab, its API and its `wmi secrets files` commands.
 
 #### Security analytics
 
@@ -3052,11 +3056,11 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P3 Freshness and Source Labels for Health and Integration Status**
 
-- [ ] WMI-3061 — The instance health banner and Instance Health show the same current reading with its check time, with a test.
-- [ ] WMI-3062 — Plugin pages show connection saved, last test result and last successful read as separate facts.
-- [ ] WMI-3063 — Resource pages show current connection state and last-known workload state, each with its own time.
-- [ ] WMI-3064 — Public status pages show the last check time apart from the page time, and a stale notice after an age set in Status settings.
-- [ ] WMI-3065 — Server metric tiles above their alert threshold use critical emphasis and link to the open alert.
+- [x] WMI-3061 — The instance health banner and Instance Health show the same current reading with its check time, with a test.
+- [x] WMI-3062 — Plugin pages show connection saved, last test result and last successful read as separate facts.
+- [x] WMI-3063 — Resource pages show current connection state and last-known workload state, each with its own time.
+- [x] WMI-3064 — Public status pages show the last check time apart from the page time, and a stale notice after an age set in Status settings.
+- [x] WMI-3065 — Server metric tiles above their alert threshold use critical emphasis and link to the open alert.
 
 **User Experience: UX-P4 Background Health Polling and Request Timing**
 
@@ -3074,7 +3078,7 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 - [x] WMI-3072 — Rows and cards show at most two primary actions, with destructive actions in a separate, confirmed group that names the target.
 - [x] WMI-3073 — Host and file views keep the selected server and path visible while scrolling.
-- [ ] WMI-3074 — Remote connections show reachability, the identity used and any approval needed before Open, and an unreachable target cannot be opened.
+- [x] WMI-3074 — Remote connections show reachability, the identity used and any approval needed before Open, and an unreachable target cannot be opened.
 
 **User Experience: UX-P7 Change Review Panels for Create, Bulk and Recovery Forms**
 
@@ -3084,14 +3088,14 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P8 Flow Template Gallery and Script Creation Fixes**
 
-- [ ] WMI-3078 — New Script always opens its dialog, showing loading or an error with Retry while script runtimes load.
-- [ ] WMI-3079 — An empty Scripts list shows one New Script action and one Import action.
-- [ ] WMI-3080 — Flow template cards keep their full title, badges and description at every supported width, with a test.
+- [x] WMI-3078 — New Script always opens its dialog, showing loading or an error with Retry while script runtimes load.
+- [x] WMI-3079 — An empty Scripts list shows one New Script action and one Import action.
+- [x] WMI-3080 — Flow template cards keep their full title, badges and description at every supported width, with a test.
 
 **User Experience: UX-P9 Compose Stacks Browse-First Landing**
 
-- [ ] WMI-3081 — Compose Stacks opens on the list of saved Stacks; the editor opens only for a chosen Stack or New Stack, with the Stack and server always visible.
-- [ ] WMI-3082 — Compose Stacks explains the difference between Git drift and an available image update.
+- [x] WMI-3081 — Compose Stacks opens on the list of saved Stacks; the editor opens only for a chosen Stack or New Stack, with the Stack and server always visible.
+- [x] WMI-3082 — Compose Stacks explains the difference between Git drift and an available image update.
 
 **User Experience: UX-P10 Navigation Map, Tab Overflow and Header Consolidation**
 
@@ -3165,9 +3169,9 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P20 Adaptive Page Width**
 
-- [ ] WMI-3123 — Working pages that people edit or read at length (script, flow, stack and document editors, logs, terminals, consoles, query and explore views, boards and wide tables) grow with the window and the screen resolution, in width and height.
-- [ ] WMI-3124 — Overview, summary, settings and form pages keep a bounded reading width on large screens.
-- [ ] WMI-3125 — Each page declares its width class in one shared layout setting, and a test lists every route with its class.
+- [x] WMI-3123 — Working pages that people edit or read at length (script, flow, stack and document editors, logs, terminals, consoles, query and explore views, boards and wide tables) grow with the window and the screen resolution, in width and height.
+- [x] WMI-3124 — Overview, summary, settings and form pages keep a bounded reading width on large screens.
+- [x] WMI-3125 — Each page declares its width class in one shared layout setting, and a test lists every route with its class.
 
 ### Artificial intelligence
 

@@ -81,6 +81,14 @@ func Extract(tree *os.Root, archive io.Reader, manifestName string) (Manifest, [
 			if header.Mode&0111 != 0 {
 				mode = 0750
 			}
+			// A file already there keeps who may read it: a relocated Stack's
+			// files may be read by a container's own user.
+			if info, err := tree.Lstat(name); err == nil && info.Mode().IsRegular() {
+				mode = info.Mode().Perm() &^ 0111
+				if header.Mode&0111 != 0 {
+					mode |= mode & 0444 >> 2
+				}
+			}
 			f, err := tree.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 			if err != nil {
 				return old, nil, err

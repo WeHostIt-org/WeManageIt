@@ -43,7 +43,7 @@ import {
 } from "../../lib/api";
 import ActionGroup, { type GroupAction } from "../../components/ActionGroup";
 import { TargetScope } from "../../components/ConfirmDialog";
-import type { RowAction } from "../../components/RowMenu";
+import { blockActions, type RowAction } from "../../components/RowMenu";
 import { Field, Modal } from "../../components/ui";
 import { targetTitle } from "../../lib/target";
 import { HelpTip } from "../../components/HelpTip";
@@ -84,6 +84,7 @@ export default function ContainerActions({
   onChanged,
   onLogs,
   onRemoved,
+  blocked = "",
 }: {
   target: ActionTarget;
   environment: string;
@@ -97,6 +98,9 @@ export default function ContainerActions({
   onLogs?: () => void;
   // onRemoved replaces onChanged after the container is removed.
   onRemoved?: () => void;
+  // blocked says why no action can run now, such as a Server that cannot be
+  // reached.
+  blocked?: string;
 }) {
   const [impactReady, setImpactReady] = useState(true);
   const [confirm, setConfirm] = useState(""),
@@ -336,9 +340,14 @@ export default function ContainerActions({
       <ActionGroup
         target={target.name}
         variant={variant}
-        main={main}
-        more={more}
+        main={blockActions(main, blocked)}
+        more={blockActions(more, blocked)}
       />
+      {blocked && (
+        <small className={variant === "row" ? "sr-only" : "menu-hint"}>
+          {blocked}
+        </small>
+      )}
       {error && !confirm && !signal && !copy && (
         <span className="action-error" role="alert">
           {error}

@@ -15,6 +15,14 @@ SSH connections open as terminals, RDP and VNC connections open as desktops in t
 
 The catalogue never holds a password or key. A connection to a host names a [Credential](CONNECTIONS.md) in a workspace: an SSH Credential for SSH, a Remote Desktop Credential for RDP and VNC (optional for a VNC server that takes no password). The secret stays in the Credential, and the catalogue only shows the Credential's name.
 
+Each row says what will happen before you open it:
+
+- **Reachability:** whether the Server the connection goes through is connected now, and when its agent was last seen. A host behind the Server is only tried when you open the connection, so its own state is not shown.
+- **Identity:** who the connection signs in as. A Server's own connection uses its agent's shell, normally root; an SSH Login or a Credential signs in as that user, with that user's rights. Only administrators see the Credential's name.
+- **Approval**, beside **Open**: **No approval needed**, **Approval needed**, **Closed now**, or until when your approved or break-glass access lasts.
+
+While the Server cannot be reached, **Open**, **Open In New Tab**, **Open In Terminals** and **Wake Host** are off and the row says why. The page checks again every 30 seconds.
+
 ## Opening a connection
 
 - **Open** starts the connection in the split view below the catalogue. Up to 4 terminals show side by side, and stack on narrow screens.

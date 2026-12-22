@@ -70,6 +70,7 @@ import {
 } from "./model";
 import { views, widgetHidden, widgetServed, type Context } from "./widgets";
 import { sectionView } from "../../lib/sections";
+import { OpenView } from "../../lib/pagewidth";
 import WidgetSettings from "./Settings";
 import DashboardSettings from "./DashboardSettings";
 import Share from "./Share";
@@ -1328,6 +1329,7 @@ function DashboardView({
             />
           }
         >
+          <OpenView name="Dashboard/Panel Editor" />
           <PanelEditor
             widget={r.widget}
             library={r.library}

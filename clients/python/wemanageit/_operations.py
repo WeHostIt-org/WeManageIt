@@ -201,7 +201,7 @@ class Operations:
     def read_your_sections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your sections.
 
-        The workspaces and pages you hid (hidden; workspace or workspace/page, such as observe or observe/alert-rules), whether your sidebar is collapsed, grouped (the lists you chose to group or not: alerts, events, executions), and locks: the sections an administrator set to Always Shown or Always Hidden for you, with where it was set (user, group, instance, workspace or page) and conflict when your groups disagree. Also in GET /api/me as sections.
+        The workspaces and pages you hid (hidden; workspace or workspace/page, such as observe or observe/alert-rules), whether your sidebar is collapsed, grouped (the lists you chose to group or not: alerts, events, executions), panes (the size in percent you dragged each pane of a full-width page to, such as scripts/results), and locks: the sections an administrator set to Always Shown or Always Hidden for you, with where it was set (user, group, instance, workspace or page) and conflict when your groups disagree. Also in GET /api/me as sections.
 
         ``GET /api/me/sections`` · requires any role.
         """
@@ -210,7 +210,7 @@ class Operations:
     def save_your_sections(self, body: Any) -> Any:
         """Save your sections.
 
-        hidden (up to 500 section names), sidebarCollapsed and grouped (alerts, events or executions to true or false; lists left out keep their choice). A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
+        hidden (up to 500 section names), sidebarCollapsed, grouped (alerts, events or executions to true or false; lists left out keep their choice) and panes (page/pane to a size from 1 to 99 percent; panes left out keep theirs). A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
 
         ``PUT /api/me/sections`` · requires any role.
         Body schema: ``SectionPrefs`` in the OpenAPI contract.
@@ -9877,6 +9877,37 @@ class Operations:
         """
         return self.call("GET", self._path("/api/stacks/{id}/source", {"id": id}), query, None)
 
+    def preview_relocate_stack(self, id: str) -> Any:
+        """Preview Relocate Stack.
+
+        Reads, on the Stack's Server, what moving it from its working directory into the Server's projects directory would do: size, free space (-1 unknown), containers that stop, expected downtime, bind mounts that move, mounts that stay, blockers and warnings. Changes nothing. 409 when the Stack has no working directory or the agent is older.
+
+        ``POST /api/stacks/{id}/relocate/preview`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/stacks/{id}/relocate/preview", {"id": id}), None, None)
+
+    def relocate_stack(self, id: str, body: Any) -> Any:
+        """Relocate a Stack.
+
+        Queues moving the Stack into its Server's projects directory: stop, copy, verify (checksums=true compares content too), start there and check. A failure starts it again from the original directory, which is always kept. keepStopped=true leaves it stopped. version, when given, must be current. A Stack with commands also needs the right to change them.
+
+        ``POST /api/stacks/{id}/relocate`` · requires administrator.
+        Body schema: ``RelocateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/stacks/{id}/relocate", {"id": id}), None, body)
+
+    def remove_relocated_stack_s_old_directory(self, id: str, body: Any) -> Any:
+        """Remove a relocated Stack's old directory.
+
+        Queues permanently deleting a directory listed in the Stack's keptDirectories, named exactly by path. Needs an administrator with write access to the Server; permissions on the Stack alone answer 403. Refused while a Stack, container, volume or link still uses it.
+
+        ``DELETE /api/stacks/{id}/relocate/old-directory`` · requires administrator.
+        Body schema: ``RemoveOldDirectoryInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("DELETE", self._path("/api/stacks/{id}/relocate/old-directory", {"id": id}), None, body)
+
     def suggest_stack_commands(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Suggest Stack commands.
 
@@ -12889,7 +12920,7 @@ class Operations:
     def update_status_settings(self, body: Any) -> Any:
         """Update Status settings.
 
-        canaries (up to 10: gateway, public, host:port over TCP or an http(s) URL; omitted keeps them) are what Core checks every 30 seconds to tell its own network trouble from services'. retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks; baseDomain (every published page is also served at <slug>.<baseDomain>, verified like any domain; empty for none) with baseTls (acme, internal or proxy); domainTargets (up to 10 IP addresses or host names status domains should point at; empty uses the public URL's host). Current version required.
+        canaries (up to 10: gateway, public, host:port over TCP or an http(s) URL; omitted keeps them) are what Core checks every 30 seconds to tell its own network trouble from services'. retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks; baseDomain (every published page is also served at <slug>.<baseDomain>, verified like any domain; empty for none) with baseTls (acme, internal or proxy); domainTargets (up to 10 IP addresses or host names status domains should point at; empty uses the public URL's host); staleMinutes (1–10080, 10 by default; 0 or omitted keeps it), the age of the last check after which a public status page says its results may be out of date. Current version required.
 
         ``PUT /api/uptime/settings`` · requires administrator.
         Body schema: ``UptimeSettings`` in the OpenAPI contract.

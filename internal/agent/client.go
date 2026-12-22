@@ -1246,7 +1246,7 @@ func (w *resultWriter) Write(p []byte) (int, error) {
 }
 func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	deadline, limit := task.Deadline, 2*time.Hour
-	if task.Kind == "backup" || task.Kind == "os-update" || task.Kind == agentprotocol.HostScriptTask {
+	if task.Kind == "backup" || task.Kind == "os-update" || task.Kind == agentprotocol.HostScriptTask || task.Kind == agentprotocol.StackRelocateTask {
 		limit = 24 * time.Hour
 	}
 	if deadline.IsZero() || time.Until(deadline) > limit {
@@ -1391,7 +1391,7 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if len(task.Definition)+len(task.Body) > 2<<20 {
 			err = errors.New("Compose bundle too large")
 		} else {
-			err = (&stacks.Module{StackDirs: c.config.StackDirs}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
+			err = (&stacks.Module{ProjectsDir: c.config.Projects, StackDirs: c.config.StackDirs}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
 		}
 	case "stats":
 		// Aggregate usage only; unlike host management this needs no -host-root.
@@ -1616,10 +1616,12 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			break
 		}
 		var body []byte
-		if body, err = json.Marshal(stacks.DetectCommands(in.Directory, c.config.StackDirs)); err == nil {
+		if body, err = json.Marshal(stacks.DetectCommands(in.Directory, (&stacks.Module{ProjectsDir: c.config.Projects, StackDirs: c.config.StackDirs}).RunDirs(in.Directory))); err == nil {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
+	case agentprotocol.StackRelocateTask:
+		err = c.relocateStack(ctx, task, out)
 	case "http":
 		err = c.relay(ctx, task, out)
 	case agentprotocol.PreviewTask:

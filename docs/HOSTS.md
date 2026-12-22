@@ -64,7 +64,13 @@ Upgrading and restarting need the agent's `-host-root` and `-os-updates`. In a c
 
 ## Server pages
 
-Opening a Server from **Infrastructure → Servers**, **Environments**, the Infrastructure **Overview** or search opens its page (`#server/<environment>/<tab>`). The header shows the connection (**Agent connected**, **Engine connected** or **Unreachable**, with the reason and when it last answered), when it was checked ([Environment health](LIVE-UPDATES.md#environment-health)) and when telemetry last arrived; administrators of agent-managed Servers get **Open Host Terminal**. A summary strip shows CPU, memory, storage (usage needs an agent-managed Server, see [Monitoring](MONITORING.md)) and workloads. Its tabs:
+Opening a Server from **Infrastructure → Servers**, **Environments**, the Infrastructure **Overview** or search opens its page (`#server/<environment>/<tab>`). The header shows the connection now (**Connected** or **Unreachable**, with the reason and when it last answered) and when it was checked ([Environment health](LIVE-UPDATES.md#environment-health)), apart from when its workloads were read and when telemetry last arrived; administrators of agent-managed Servers get **Open Host Terminal**. A summary strip shows CPU, memory, storage (usage needs an agent-managed Server, see [Monitoring](MONITORING.md)) and workloads. A value at or above its [alert threshold](MONITORING.md#thresholds-and-alerts) is marked **Warning** or **Critical**, with a link to the open alert.
+
+### When a Server cannot be reached
+
+The pages of a Server, its Stacks and its containers show two facts, each with its own time: the **connection** now, and the **last known state** of what runs there. A container last seen running is not reported as running now. Actions that need the Server, such as Start, Stop, Logs, terminals and **Review and Deploy**, are off with the reason until it is connected again. An [asynchronous agent](CONNECTIONS.md#standard-and-asynchronous-agents) between check-ins counts as connected. A Stack's definition can still be edited and saved in its **Configuration** tab.
+
+Its tabs:
 
 | Tab | Shows |
 |---|---|

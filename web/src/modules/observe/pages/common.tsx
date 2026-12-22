@@ -28,6 +28,7 @@ import {
 } from "./api";
 import type { Completions } from "./CodeField";
 import { HelpTip } from "../../../components/HelpTip";
+import { useWorkHeight } from "../../../lib/workpane";
 
 export const CodeField = lazy(() => import("./CodeField"));
 
@@ -212,7 +213,8 @@ export function Viz({
   frames,
   title,
   range,
-  height = 280,
+  height: usual = 280,
+  fill = false,
   options,
   fieldConfig,
   error,
@@ -229,6 +231,8 @@ export function Viz({
   title: string;
   range: Range | { from: number; to: number };
   height?: number;
+  /** Takes the rest of the window on a full page (lib/workpane.ts). */
+  fill?: boolean;
   options?: unknown;
   fieldConfig?: unknown;
   error?: string;
@@ -241,6 +245,7 @@ export function Viz({
   annotations?: Annotation[];
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
+  const height = useWorkHeight(ref, usual, fill);
   const timeRange =
     typeof range.from === "number"
       ? (range as { from: number; to: number })

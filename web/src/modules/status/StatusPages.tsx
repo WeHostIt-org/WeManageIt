@@ -15,6 +15,7 @@ import {
   type PageView,
   type StatusPage,
 } from "./model";
+import { OpenView } from "../../lib/pagewidth";
 
 const listHash = "#" + encodeURIComponent("Status pages");
 
@@ -128,6 +129,7 @@ export default function StatusPages({ role }: { role: Role }) {
           hidden={designing}
         />
       )}
+      {designing && <OpenView name="Status pages/Design" />}
       {designing && (
         <DesignEditor
           key={route + "/design"}
