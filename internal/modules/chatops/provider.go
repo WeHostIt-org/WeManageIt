@@ -248,13 +248,19 @@ func clip(s string, n int) string {
 	return string([]rune(s)[:n-1]) + "…"
 }
 
-var mention = regexp.MustCompile(`@`)
+// www is what platforms link without a scheme.
+var www = regexp.MustCompile(`(?i)\bwww\.`)
 
-// plain makes text from Core safe in a platform's markup: it cannot
-// mention anyone, open a link under another name or end a code block.
+// inert breaks up markup with a character that does not show: a mention of
+// one person or of everyone (@here, @channel, @all, @everyone, @room, and
+// Discord's <@…>), a link or image under another name ([a](b), [a][b] and
+// the [b]: that defines it), a bare address, and a code block's end.
+var inert = strings.NewReplacer("@", "@\u200b", "](", "]\u200b(", "][", "]\u200b[", "]:", "]\u200b:", "://", ":\u200b//", "`", "'")
+
+// plain makes text from Core safe in a platform's markup. Slack's own
+// markup (<!here>, <address|name>) is escaped in slackMessage.
 func plain(s string) string {
-	s = mention.ReplaceAllString(s, "@\u200b")
-	return strings.NewReplacer("](", "]\u200b(", "`", "'").Replace(s)
+	return inert.Replace(www.ReplaceAllString(s, "www\u200b."))
 }
 
 // markdown writes a message for the platforms that read Markdown; bold is

@@ -93,7 +93,8 @@ func slackMessage(msg Message) map[string]any {
 		esc.Lines[i] = slackEscape.Replace(l)
 	}
 	text := markdown(esc, "*", 2900)
-	blocks := []map[string]any{{"type": "section", "text": map[string]string{"type": "mrkdwn", "text": text}}}
+	// verbatim and parse stop Slack from making links and mentions itself.
+	blocks := []map[string]any{{"type": "section", "text": map[string]any{"type": "mrkdwn", "text": text, "verbatim": true}}}
 	elements := []map[string]any{}
 	for i, b := range msg.Buttons {
 		x := map[string]any{"type": "button", "action_id": "wmi_" + strconv.Itoa(i), "value": b.Value, "text": map[string]string{"type": "plain_text", "text": clip(b.Label, 75)}}
@@ -108,7 +109,7 @@ func slackMessage(msg Message) map[string]any {
 	if len(elements) > 0 {
 		blocks = append(blocks, map[string]any{"type": "actions", "elements": elements})
 	}
-	return map[string]any{"text": text, "blocks": blocks, "unfurl_links": false, "unfurl_media": false}
+	return map[string]any{"text": text, "blocks": blocks, "parse": "none", "link_names": false, "unfurl_links": false, "unfurl_media": false}
 }
 
 func slackSignature(secret, ts string, body []byte) string {

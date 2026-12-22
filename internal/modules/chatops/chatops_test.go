@@ -984,8 +984,15 @@ func TestText(t *testing.T) {
 			t.Errorf("Scrub(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if s := plain("@everyone [x](https://example.com) ```"); strings.Contains(s, "@everyone") || strings.Contains(s, "](") || strings.Contains(s, "```") {
-		t.Fatal(s)
+	for _, bad := range []string{"@everyone", "@here", "@channel", "@all", "@room", "<@U0ANN>", "<@&123456>", "[x](https://example.com)", "![x](https://example.com/a.png)", "[x][y]", "![x][y]",
+		"[y]: https://example.com", "https://example.com", "http://example.com", "tg://user", "WWW.example.com", "```"} {
+		if s := plain("a " + bad + " b"); strings.Contains(s, bad) || strings.Contains(s, "://") || strings.Contains(s, "][") || strings.Contains(s, "]:") {
+			t.Errorf("%q stays live: %q", bad, s)
+		}
+	}
+	s := slackMessage(Message{Title: "<!here>", Lines: []string{"<!channel> <https://example.com|x>"}})
+	if b := fmt.Sprint(s); strings.Contains(b, "<!") || strings.Contains(b, "<http") || s["parse"] != "none" {
+		t.Fatal(b)
 	}
 	for name, p := range providers {
 		if p.Verify == nil || p.Reply == nil || p.Post == nil || p.Edit == nil || p.Register == nil || p.Label == "" {
