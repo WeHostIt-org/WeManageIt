@@ -65,7 +65,7 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
   - A step can choose its methods: push, SMS, email or chat. Someone who has none of them is paged through their own rules. With none ticked, everyone's own rules decide.
   - A step can also post to up to 5 Alerters, such as a service that makes voice calls. Administrators choose them.
   - **Test** on a step sends a message marked as a test to whoever it would page now and says how each went. No incident opens. Each person can send 3 in 10 minutes.
-- **Page On-Call.** Operators page a policy, whoever is on call on a schedule, or one person, from the On-Call page, `POST /api/oncall/page` or the [Page On-Call](flow-nodes/page-on-call.md) Flow node. It opens an incident. With a `key`, a second page about the same thing joins the open incident and pages nobody again.
+- **Page On-Call.** Operators page a policy, whoever is on call on a schedule, or one person, from the On-Call page, `POST /api/oncall/page` or the [Page On-Call](flow-nodes/page-on-call.md) Flow node. It opens an incident. With a `key`, a second page about the same thing joins the open incident and pages nobody again. One person or key opens at most 20 new pages in 10 minutes.
 - **Contact methods.** These are your own: a browser or phone with [push notifications](NOTIFICATIONS.md#push-notifications) on, email, SMS, ntfy, Pushover, Slack, Discord, Teams, Telegram, Matrix, Apprise or a webhook.
   - They are stored sealed, and only a hint is ever shown. The audit trail never keeps their fields.
   - Addresses on private networks are refused unless an administrator allows the host.
@@ -73,7 +73,7 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
   - Email and SMS are verified with a code; the others by a test that succeeds.
 - **Notification rules** say which method is paged at once and which after a delay, for each urgency. Pages not sent yet are cancelled once someone acknowledges.
 - **Paging providers.** Email and SMS go out through a paging provider. That is the incident's team's provider, then its asset owner's, then its workspace's, then the instance's. Email falls back to the instance mail settings.
-- **Acknowledge links.** Every page carries an acknowledge link, and push notifications and ntfy show it as a button. Opening the link changes nothing until you press **Acknowledge**. Links only ever acknowledge, never resolve. They expire after 24 hours by default.
+- **Acknowledge links.** Every page carries an acknowledge link, and push notifications and ntfy show it as a button. Opening the link changes nothing until you press **Acknowledge**. Links only ever acknowledge, never resolve. Each works once, for the person who was paged; an incident that is triggered again needs the link of its next page. They expire after 24 hours by default.
 - **Maintenance windows** (Status → Maintenance) can cover servers, stacks, services and incident rules as well as monitors. Incidents about them still open, but nobody is paged. When the window ends, incidents still open are paged, unless the window says not to. The Maintenance page picks monitors only; the other targets (`targets`), and the switches `suppressPaging` and `pageAfter` (both on by default), are set through `/api/uptime/maintenance`.
 - **When Core itself is down**, Core cannot page anyone. Give the uptime **watchers** a dedicated ntfy topic or Pushover group, and subscribe the on-call phone to it. Watchers never receive people's contact methods.
 

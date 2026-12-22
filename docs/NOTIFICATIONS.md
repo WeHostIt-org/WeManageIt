@@ -398,7 +398,7 @@ Every browser needs WeManageIt over HTTPS with a certificate it trusts. A phone'
 - **When a device ends.** **Turn Off** removes it, and so does signing out in that browser, being signed out everywhere, or losing the account. Core also removes a device whose browser no longer accepts messages, or that was unused for 180 days, and says so in your inbox. The last way to page someone who is on a schedule cannot be turned off.
 - **Inside a tenant**, a device turned on there gets what lands in your inbox in that tenant, and nothing from elsewhere.
 
-Administrators turn push on or off for everyone in [Settings](#settings), set a contact address for push services, and can **Replace Keys**, which ends every device. The private key is stored sealed and is never shown.
+Administrators turn push on or off for everyone in [Settings](#settings), set a contact address for push services, and can **Replace Keys**, which ends every device. The private key is stored sealed and is never shown. A browser whose push service is on a private address is refused, unless an administrator allows the host in Incident Settings under **Private hosts people may page through**.
 
 ### Unsubscribing
 

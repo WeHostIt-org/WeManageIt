@@ -1987,6 +1987,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	pushModule.Contacts, pushModule.Client, pushModule.Base = incidentModule, incidentModule.Client, actionModule.PublicURL
+	pushModule.Guard = incidentModule.GuardHost
 	pushModule.Session, pushModule.Recent = auth.SessionOf, a.Recent
 	pushModule.Register(route("push", private))
 	lead("push", func(ctx context.Context) error { go pushModule.Run(ctx); return nil })

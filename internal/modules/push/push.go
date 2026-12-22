@@ -77,6 +77,10 @@ type Module struct {
 	// Client is the outbound client pages use: private addresses are
 	// refused unless an administrator allowed the host.
 	Client func(ctx context.Context) *http.Client
+	// Guard refuses a push service's host on a private, loopback,
+	// link-local or metadata address when a browser registers, by the same
+	// rules Client applies to every connection.
+	Guard func(ctx context.Context, host string) error
 	// Base is the public address of the app.
 	Base func(ctx context.Context) string
 	// Session is the browser session a request came with, "" for an API

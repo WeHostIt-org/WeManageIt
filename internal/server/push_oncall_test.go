@@ -121,6 +121,7 @@ func newPushFixture(t *testing.T) (*incidentFixture, *pushService) {
 	p := newPushService(t)
 	f := newIncidentFixtureWith(t, func(app *App) {
 		app.Push.Client = func(context.Context) *http.Client { return p.srv.Client() }
+		app.Push.Guard = nil
 	})
 	return f, p
 }
@@ -320,6 +321,30 @@ func TestPushDevices(t *testing.T) {
 		t.Fatal("an approval was announced to someone who may not answer it")
 	}
 
+	// A push service on a private address is refused when the browser
+	// registers, and again when Core connects, unless an administrator
+	// allowed its host.
+	f.app.Push.Guard = f.app.Incidents.GuardHost
+	for _, host := range []string{"127.0.0.1", "localhost", "10.0.0.7", "169.254.169.254", "[::1]", "[fe80::1]", "[::ffff:192.168.1.4]", "100.64.0.1"} {
+		inside := p.browser("inside")
+		inside["endpoint"] = "https://" + host + "/x"
+		f.call(f.viewer, "POST", "/api/me/push/devices", inside, 400)
+	}
+	var conf incidents.Settings
+	f.decode(f.call(f.admin, "GET", "/api/incidents/settings", nil, 200), &conf)
+	conf.PrivateHosts = []string{"127.0.0.1"}
+	f.decode(f.call(f.admin, "PUT", "/api/incidents/settings", conf, 200), &conf)
+	f.decode(f.call(f.viewer, "POST", "/api/me/push/devices", p.browser("lan"), 201), &d)
+	conf.PrivateHosts = []string{}
+	f.call(f.admin, "PUT", "/api/incidents/settings", conf, 200)
+	stand := f.app.Push.Client
+	f.app.Push.Client = f.app.Incidents.Client
+	f.decode(f.call(f.viewer, "POST", "/api/me/push/devices/"+d.ID+"/test", nil, 200), &tested)
+	if tested.OK || !strings.Contains(tested.Message, "private address blocked") || len(p.messages("lan")) != 0 {
+		t.Fatalf("sent to a private address: %+v", tested)
+	}
+	f.app.Push.Client, f.app.Push.Guard = stand, nil
+
 	// At most ten devices each; new keys end every device.
 	for i := range push.MaxDevices {
 		f.call(f.admin, "POST", "/api/me/push/devices", p.browser("many"+strconv.Itoa(i)), 201)
@@ -471,6 +496,28 @@ func TestOnCallPush(t *testing.T) {
 	if i.State != "acknowledged" || i.AcknowledgedBy != "inc-operator" || !slices.Equal(delivery("inc-operator"), []string{"acknowledged"}) || slices.Contains(delivery("inc-viewer"), "acknowledged") {
 		t.Fatalf("acknowledged %+v %v", i, pages())
 	}
+	// The link worked once: triggered again, the incident needs a new page.
+	if _, err := f.app.Incidents.DB.Exec(f.ctx, `UPDATE incidents SET state='triggered' WHERE id::text=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	post(msg["ack"].(string), 410)
+	if res, err := http.Get(f.srv.URL + msg["ack"].(string)); err != nil {
+		t.Fatal(err)
+	} else {
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if !strings.Contains(string(body), "used before") || strings.Contains(string(body), "<form") {
+			t.Fatalf("a used link offers to acknowledge: %s", body)
+		}
+	}
+	f.decode(f.call(f.admin, "GET", "/api/incidents/"+id, nil, 200), &i)
+	if i.State != "triggered" {
+		t.Fatalf("a used link acknowledged again: %+v", i)
+	}
+	if _, err := f.app.Incidents.DB.Exec(f.ctx, `UPDATE incidents SET state='acknowledged' WHERE id::text=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	post(msg["ack"].(string), 200)
 	var report incidents.IncidentReport
 	f.decode(f.call(f.admin, "GET", "/api/incidents/reports", nil, 200), &report)
 	load := map[string]incidents.PersonLoad{}
@@ -505,6 +552,20 @@ func TestOnCallPush(t *testing.T) {
 	f.decode(f.call(f.admin, "POST", "/api/oncall/page", map[string]any{"title": "Second", "escalationPolicyId": solo.ID}, 201), &made)
 	until(t, "the step after an unavailable person", func() bool { f.app.Incidents.EscalateNow(f.ctx); return len(p.messages("vphone")) == before+1 })
 
+	// Links end with their time, and with the person's access.
+	late := p.messages("vphone")[before]["ack"].(string)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := f.app.Incidents.DB.Exec(f.ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE users SET expires_at=now()-interval '1 minute' WHERE id::text=$1`, viewer)
+	post(late, 404)
+	exec(`UPDATE users SET expires_at=NULL WHERE id::text=$1`, viewer)
+	exec(`UPDATE incident_links SET expires_at=now()-interval '1 minute' WHERE incident_id::text=$1`, made.Incident.ID)
+	post(late, 410)
+
 	// A group, its managers and the person in it are one page, beside the
 	// step's Alerter.
 	var grp, voice struct{ ID string }
@@ -526,6 +587,12 @@ func TestOnCallPush(t *testing.T) {
 	if n := len(p.messages("vphone")) - before; n != 1 {
 		t.Fatalf("one person got %d pages from one step", n)
 	}
+
+	// New pages are limited per person; joining an open one is not a page.
+	exec(`INSERT INTO audit(actor,actor_id,action,resource,outcome) SELECT 'inc-admin',(SELECT id::text FROM users WHERE username='inc-admin'),'oncall.page','x','success' FROM generate_series(1,20)`)
+	f.call(f.admin, "POST", "/api/oncall/page", map[string]any{"title": "One more", "userId": viewer}, 429)
+	f.call(f.admin, "POST", "/api/oncall/page", page, 200)
+	f.call(f.operator, "POST", "/api/oncall/page", map[string]any{"title": "Someone else pages", "userId": viewer}, 201)
 }
 
 // TestOnCallPeople covers what people on call do for themselves: being

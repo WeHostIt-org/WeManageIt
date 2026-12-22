@@ -194,6 +194,9 @@ func (m *Module) guardHost(ctx context.Context, host string) error {
 	return nil
 }
 
+// GuardHost is guardHost for the push module.
+func (m *Module) GuardHost(ctx context.Context, host string) error { return m.guardHost(ctx, host) }
+
 // Client is pageClient for the push module, which sends to addresses
 // browsers give.
 func (m *Module) Client(ctx context.Context) *http.Client { return m.pageClient(ctx) }

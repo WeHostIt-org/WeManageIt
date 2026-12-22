@@ -156,6 +156,15 @@ func (s Subscription) Validate() error {
 	return nil
 }
 
+// Host is the push service's host, without a port.
+func (s Subscription) Host() string {
+	u, err := url.Parse(s.Endpoint)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
 func (s Subscription) keys() (*ecdh.PublicKey, []byte, error) {
 	raw, err := decode(s.P256dh)
 	if err != nil {

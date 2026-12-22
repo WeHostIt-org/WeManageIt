@@ -194,6 +194,12 @@ func (m *Module) add(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Push notifications are turned off by an administrator")
 		return
 	}
+	if m.Guard != nil {
+		if err := m.Guard(tenant.AsPlatform(ctx), sub.Host()); err != nil {
+			platform.Error(w, 400, "The browser's push service cannot be used: "+err.Error())
+			return
+		}
+	}
 	var expires *time.Time
 	if in.ExpirationTime != nil && *in.ExpirationTime > 0 {
 		at := time.UnixMilli(*in.ExpirationTime)

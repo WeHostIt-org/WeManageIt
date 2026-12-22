@@ -22,8 +22,11 @@ import (
 
 // Acknowledge links let one paged person acknowledge one incident. GET
 // only shows a page (chat apps and mail scanners open links to preview
-// them); POST acknowledges. A link signs nobody in, and only ever
-// acknowledges (decision 7).
+// them); POST acknowledges. A link signs nobody in, only ever
+// acknowledges (decision 7), and does so once: an incident that is
+// triggered again later needs the link of its next page.
+
+var errLinkUsed = errors.New("this link was used before")
 
 func (m *Module) registerLinks(public *http.ServeMux) {
 	public.HandleFunc("GET /hooks/incidents/ack/{token}", m.ackPage)
@@ -62,7 +65,7 @@ func (m *Module) lookupLink(ctx context.Context, token string) (ackLink, error) 
 	var l ackLink
 	sum := sha256.Sum256([]byte(token))
 	err := m.DB.QueryRow(ctx, `SELECT l.incident_id::text,l.user_id::text,u.username,i.number,i.title,i.state,l.expires_at,l.used_at FROM incident_links l
- JOIN incidents i ON i.id=l.incident_id JOIN users u ON u.id=l.user_id WHERE l.token_digest=$1 AND u.status='active'`, sum[:]).
+ JOIN incidents i ON i.id=l.incident_id JOIN users u ON u.id=l.user_id WHERE l.token_digest=$1 AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, sum[:]).
 		Scan(&l.incident, &l.user, &l.username, &l.number, &l.title, &l.state, &l.expires, &l.used)
 	return l, err
 }
@@ -119,6 +122,8 @@ func (m *Module) ackPage(w http.ResponseWriter, r *http.Request) {
 		v.Message = "This link has expired. Open WeManageIt to acknowledge."
 	case l.state != "triggered":
 		v.Message = "This incident is already acknowledged."
+	case l.used != nil:
+		v.Message = "This link was used before. Use the one in the latest page, or open WeManageIt to acknowledge."
 	default:
 		v.At = m.now().Unix()
 		v.Nonce, v.Form = m.nonce(r.PathValue("token"), v.At), true
@@ -194,11 +199,17 @@ func (m *Module) ackPost(w http.ResponseWriter, r *http.Request) {
 			if err := tx.QueryRow(pctx, `SELECT EXISTS(SELECT 1 FROM incident_responders WHERE incident_id::text=$1 AND user_id::text=$2)`, l.incident, l.user).Scan(&responder); err != nil || !responder {
 				return errors.New("no longer a responder")
 			}
-			if err := m.transition(pctx, tx, l.incident, "acknowledged", a, "From a notification", ""); err != nil {
+			// Using it up first makes a second request with the same link
+			// wait, then find it used.
+			sum := sha256.Sum256([]byte(token))
+			tag, err := tx.Exec(pctx, `UPDATE incident_links SET used_at=now(),used_from=$2 WHERE token_digest=$1 AND used_at IS NULL`, sum[:], address)
+			if err != nil {
 				return err
 			}
-			sum := sha256.Sum256([]byte(token))
-			if _, err := tx.Exec(pctx, `UPDATE incident_links SET used_at=COALESCE(used_at,now()),used_from=$2 WHERE token_digest=$1`, sum[:], address); err != nil {
+			if tag.RowsAffected() == 0 {
+				return errLinkUsed
+			}
+			if err := m.transition(pctx, tx, l.incident, "acknowledged", a, "From a notification", ""); err != nil {
 				return err
 			}
 			return platform.WriteAudit(pctx, tx, platform.AuditEntry{Actor: l.username + " (acknowledge link)", ActorID: l.user, Action: "incident.acknowledge", Resource: l.incident, Outcome: "success",
@@ -206,9 +217,13 @@ func (m *Module) ackPost(w http.ResponseWriter, r *http.Request) {
 		})
 		if err != nil {
 			p.reset()
-			if errors.Is(err, errState) {
+			switch now, lookErr := m.lookupLink(ctx, token); {
+			case errors.Is(err, errState), errors.Is(err, errLinkUsed) && lookErr == nil && now.state != "triggered":
 				already = true
-			} else {
+			case errors.Is(err, errLinkUsed):
+				fail(410, "This link was used before. Use the one in the latest page.")
+				return
+			default:
 				fail(403, "This link can no longer acknowledge the incident.")
 				return
 			}

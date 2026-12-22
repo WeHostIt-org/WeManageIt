@@ -169,8 +169,21 @@ type PageResult struct {
 	Joined bool `json:"joined"`
 }
 
+// maxPages is how many incidents one person or key opens by paging in
+// pageWindow; pages that join an open incident do not count.
+const (
+	maxPages   = 20
+	pageWindow = 10 * time.Minute
+)
+
+var pageLimit = &limiter{counts: map[string]int{}}
+
 func (m *Module) pageOnCall(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin", "operator") {
+		return
+	}
+	if !pageLimit.allow(platform.CurrentUser(r).ID, time.Now(), 60) {
+		platform.Error(w, 429, "Too many pages; wait a minute")
 		return
 	}
 	var in PageInput
@@ -222,6 +235,17 @@ func (m *Module) pageOnCall(w http.ResponseWriter, r *http.Request) {
 			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM escalation_policies WHERE id::text=$1)`, in.EscalationPolicyID).Scan(&ok); err != nil || !ok {
 				return httpError{404, "Escalation policy not found"}
 			}
+		}
+		// Counted in the database, so the limit holds on every Core.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.incidents.pager:' || $1))`, u.ID); err != nil {
+			return err
+		}
+		var recent int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='oncall.page' AND outcome='success' AND actor_id=$1 AND created_at>now()-make_interval(secs=>$2)`, u.ID, pageWindow.Seconds()).Scan(&recent); err != nil {
+			return err
+		}
+		if recent >= maxPages {
+			return httpError{429, "At most 20 new pages in 10 minutes; give repeated pages about the same thing one key"}
 		}
 		person := in.UserID
 		if in.ScheduleID != "" {
