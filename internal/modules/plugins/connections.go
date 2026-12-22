@@ -34,6 +34,11 @@ type NamedConnection struct {
 	TestedAt   *time.Time        `json:"testedAt"`
 	TestOK     *bool             `json:"testOk"`
 	TestError  string            `json:"testError"`
+	// LastReadAt is when a read last succeeded with these settings, and
+	// Reads what each read handler last did (reads.go); a test counts as
+	// neither.
+	LastReadAt *time.Time    `json:"lastReadAt"`
+	Reads      []HandlerRead `json:"reads"`
 	// Workspace owns the connection; "" for an instance connection (API 6).
 	Workspace string `json:"workspace,omitempty"`
 	// ManagedBy names the Core feature that keeps it (API 6); people
@@ -73,6 +78,7 @@ func (m *Module) Connections(ctx context.Context, p *Installed) ([]NamedConnecti
 			}
 			_ = json.Unmarshal([]byte(plain), &values)
 		}
+		c.Reads = []HandlerRead{}
 		c.Values, c.Saved, c.Configured = shownValues(p, values)
 		all[c.ID] = values
 		out = append(out, c)
@@ -195,6 +201,7 @@ func (m *Module) listConnections(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load the connections")
 		return
 	}
+	m.withConnectionReads(r.Context(), &p, list)
 	if ownAdmin(r.Context()) {
 		platform.JSON(w, 200, list)
 		return
@@ -426,7 +433,7 @@ func (m *Module) removeNamedConnection(w http.ResponseWriter, r *http.Request) {
 	// Its webhook secrets go with it, so its addresses stop working; so do
 	// its scopes, sessions and the links Core data sources made to it.
 	for _, q := range []string{`DELETE FROM plugin_event_sources WHERE plugin=$1 AND connection=$2`, `DELETE FROM plugin_scopes WHERE plugin=$1 AND connection=$2`,
-		`DELETE FROM plugin_sessions WHERE plugin=$1 AND connection=$2`, `DELETE FROM plugin_connection_links WHERE plugin=$1 AND connection=$2`} {
+		`DELETE FROM plugin_sessions WHERE plugin=$1 AND connection=$2`, `DELETE FROM plugin_connection_links WHERE plugin=$1 AND connection=$2`, `DELETE FROM plugin_reads WHERE plugin=$1 AND connection=$2`} {
 		_, _ = m.DB.Exec(r.Context(), q, p.ID, conn)
 	}
 	m.unregisterAssets(context.WithoutCancel(r.Context()), p.ID, conn)
@@ -449,7 +456,7 @@ func (m *Module) testNamedConnection(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, err.Error())
 		return
 	}
-	inv := invocation{Connection: conn, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private}
+	inv := invocation{Connection: conn, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Uncounted: true}
 	if !g.Admin {
 		inv.WorkspaceRole = g.Role
 	}

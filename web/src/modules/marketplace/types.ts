@@ -391,6 +391,15 @@ export const sourceLabels = (m: Manifest) =>
       : `checks for events every ${s.every}`,
   );
 
+// HandlerRead is what one read handler last did with a connection's current
+// settings; its explicit test is not one of them.
+export type HandlerRead = {
+  handler: string;
+  okAt: string | null;
+  failedAt: string | null;
+  error: string;
+};
+
 // NamedConnection is one of a plugin's connections (connection.multiple).
 export type NamedConnection = {
   id: string;
@@ -402,6 +411,8 @@ export type NamedConnection = {
   testedAt: string | null;
   testOk: boolean | null;
   testError: string;
+  lastReadAt?: string | null;
+  reads?: HandlerRead[];
   // workspace owns the connection; absent for an instance connection.
   workspace?: string;
 };
@@ -476,6 +487,8 @@ export type Installed = {
   testedAt: string | null;
   testOk: boolean | null;
   testError: string;
+  lastReadAt?: string | null;
+  reads?: HandlerRead[];
   revision: number;
   operations: Operation[] | null;
   // Where the page is listed besides Integrations: area (areaChosen, an

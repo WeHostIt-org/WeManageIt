@@ -79,6 +79,18 @@ import {
   type View,
 } from "./types";
 import AppearsIn from "./AppearsIn";
+import {
+  ConnectionDetails,
+  ConnectionStatus,
+  connectionVerdict,
+} from "../../components/ConnectionStatus";
+import {
+  connectionRecord,
+  forgetReads,
+  merged,
+  partsOf,
+  useLiveReads,
+} from "./reads";
 import { changedGuarded, heldMessage } from "./guarded";
 import { areaTitle, type WorkspaceArea } from "../../lib/workspaces";
 import "./marketplace.css";
@@ -219,13 +231,16 @@ export default function PluginWorkspace({
     ),
     [error, setError] = useState(""),
     [setup, setSetup] = useState(false);
+  // A connection is asked for data unless its newest evidence is a failed
+  // test.
+  const usable = (s?: Installed | NamedConnection | null) =>
+    connectionVerdict(connectionRecord(s ?? undefined, {})).usable;
+  const pageReads = useLiveReads(id, selected);
   const chosen = connections?.find((c) => c.id === selected),
     caps = useCapabilities(
       plugin,
       selected,
-      plugin?.manifest.connection.multiple
-        ? !!chosen?.configured && chosen.testOk !== false
-        : !!plugin?.configured && plugin.testOk !== false,
+      usable(plugin?.manifest.connection.multiple ? chosen : plugin),
       String((chosen ?? plugin)?.testedAt ?? ""),
     );
   async function load() {
@@ -290,9 +305,9 @@ export default function PluginWorkspace({
     current = connections?.find((c) => c.id === selected),
     state = multiple ? current : plugin,
     host = state?.configured ? reaches(m, state.values).join(", ") : "",
-    connected = multiple
-      ? !!current?.configured && current.testOk !== false
-      : plugin.configured && !setup && plugin.testOk !== false,
+    connected = multiple ? usable(current) : !setup && usable(plugin),
+    reads = merged(plugin, state?.reads, pageReads),
+    record = connectionRecord(state, reads),
     // A deep link (API 5) opens a row in the tab's first table with a
     // detail.
     linked = active?.sections.findIndex((v) => v.type === "table" && v.detail);
@@ -320,15 +335,7 @@ export default function PluginWorkspace({
               <span>v{plugin.version}</span>
               {host && <span>{host}</span>}
             </span>
-            {state?.testOk === true ? (
-              <Status tone="good">Connected</Status>
-            ) : state?.testOk === false ? (
-              <Status tone="bad">Connection failed</Status>
-            ) : state?.configured ? (
-              <Status tone="unknown">Not tested</Status>
-            ) : (
-              <Status tone="warn">Not connected</Status>
-            )}
+            <ConnectionStatus record={record} />
           </>
         }
         actions={
@@ -368,6 +375,12 @@ export default function PluginWorkspace({
           )
         }
       />
+      {state?.configured && (
+        <ConnectionDetails
+          record={record}
+          parts={partsOf(plugin, tabs, reads)}
+        />
+      )}
       {multiple && editing !== undefined && (
         <NamedSetup
           plugin={plugin}
@@ -375,6 +388,7 @@ export default function PluginWorkspace({
           onClose={() => setEditing(undefined)}
           onSaved={async (saved) => {
             setEditing(undefined);
+            if (editing) forgetReads(plugin.id, editing.id);
             if (saved) choose(saved);
             await load();
           }}
@@ -419,6 +433,7 @@ export default function PluginWorkspace({
           <Setup
             plugin={plugin}
             onSaved={async () => {
+              forgetReads(plugin.id, "");
               await load();
               setSetup(false);
             }}

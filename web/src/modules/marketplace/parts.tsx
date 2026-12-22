@@ -14,6 +14,7 @@ import {
   type Values,
 } from "./Fields";
 import type { Action, Column, FileOut } from "./types";
+import { noteRead } from "./reads";
 
 export type Row = Record<string, unknown>;
 export type CallResult = { result?: unknown; error?: string; logs?: string };
@@ -28,6 +29,14 @@ export async function call(
   connection = "",
   confirmed = "",
 ) {
+  // What the handler did is kept for the connection's status (reads.ts). A
+  // refusal of Core's own says nothing about the service, except 409: the
+  // handler could not run to its end, such as when its time was up.
+  const failed = (e: unknown) => {
+    if ((e as { status?: number })?.status === 409)
+      noteRead(plugin, connection, handler, message(e));
+    throw e;
+  };
   const r = await api<CallResult>(
     `/plugins/${encodeURIComponent(plugin)}/call/${encodeURIComponent(handler)}`,
     "POST",
@@ -36,7 +45,8 @@ export async function call(
       ...(connection ? { connection } : {}),
       ...(confirmed ? { confirmed } : {}),
     },
-  );
+  ).catch(failed);
+  noteRead(plugin, connection, handler, r.error);
   if (r.error) {
     const e = new Error(r.error) as Error & { logs?: string };
     e.logs = r.logs;
