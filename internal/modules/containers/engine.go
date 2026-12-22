@@ -16,6 +16,7 @@ import (
 	"wemanageit/internal/edition"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/platform/timing"
 )
 
 // Engine uses Docker's versioned HTTP API. No arbitrary proxy routes are exposed.
@@ -180,6 +181,7 @@ func (e *Engine) CallWith(ctx context.Context, method, path string, body any, he
 	for k, v := range header {
 		req.Header[k] = v
 	}
+	defer timing.Begin(ctx, timing.Agent).End(timing.Agent)
 	res, err := e.HTTP.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("Cannot connect to Docker: %w", err)
