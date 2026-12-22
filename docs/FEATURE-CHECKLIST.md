@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 229 | 128 |
+| Platform | 240 | 117 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1671** | **371** |
+| **Total** | **1682** | **360** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2945,17 +2945,17 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P1 Copy, Link and Formatting Fixes**
 
-- [ ] WMI-3043 — View Containers on an environment card opens that server's Containers tab, with a test.
-- [ ] WMI-3044 — The Create Container form says private images use the credentials of a matching registry, as creation already does.
-- [ ] WMI-3045 — Empty states name their scope: Unattached costs say No Unattached Costs, Shares names the selected state and links to archived shares, and the uptime overview says how many monitors are up.
-- [ ] WMI-3046 — Marketplace cards for plugins without a page of their own say Flow Nodes Only.
-- [ ] WMI-3047 — Wiki titles and summaries come from the first heading outside code blocks, or from an explicit title in the Wiki catalogue, with a test for the Introduction page.
-- [ ] WMI-3048 — Vulnerability scores are shown to one decimal and exploit percentiles never read as 100%, with the exact values in the finding detail, with tests.
-- [ ] WMI-3049 — Proxmox tasks are listed by a readable action name with the original task code beside it.
-- [ ] WMI-3050 — The public status page's 90-day strip has a visible colour key and a text description for each day.
-- [ ] WMI-3051 — The Schedules Timeline names the timezone its times are shown in.
-- [ ] WMI-3052 — The Proxmox cost month field starts at the month the report shows.
-- [ ] WMI-3053 — The Git repository form shows the snapshot warning only when editing a repository that has a snapshot or pending work.
+- [x] WMI-3043 — View Containers on an environment card opens that server's Containers tab, with a test.
+- [x] WMI-3044 — The Create Container form says private images use the credentials of a matching registry, as creation already does.
+- [x] WMI-3045 — Empty states name their scope: Unattached costs say No Unattached Costs, Shares names the selected state and links to archived shares, and the uptime overview says how many monitors are up.
+- [x] WMI-3046 — Marketplace cards for plugins without a page of their own say Flow Nodes Only.
+- [x] WMI-3047 — Wiki titles and summaries come from the first heading outside code blocks, or from an explicit title in the Wiki catalogue, with a test for the Introduction page.
+- [x] WMI-3048 — Vulnerability scores are shown to one decimal and exploit percentiles never read as 100%, with the exact values in the finding detail, with tests.
+- [x] WMI-3049 — Proxmox tasks are listed by a readable action name with the original task code beside it.
+- [x] WMI-3050 — The public status page's 90-day strip has a visible colour key and a text description for each day.
+- [x] WMI-3051 — The Schedules Timeline names the timezone its times are shown in.
+- [x] WMI-3052 — The Proxmox cost month field starts at the month the report shows.
+- [x] WMI-3053 — The Git repository form shows the snapshot warning only when editing a repository that has a snapshot or pending work.
 
 **User Experience: UX-P2 Shared Loading, Empty, Error and Stale State Model**
 
