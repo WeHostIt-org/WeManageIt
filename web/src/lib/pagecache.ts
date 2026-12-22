@@ -47,6 +47,9 @@ export type Snapshot<T> = {
   /** When the data was read, in this browser's clock; 0 when never. */
   fetchedAt: number;
   state: StateInfo | null;
+  /** The data answers another question (the previous filter or page), shown
+   * until this one's arrives. */
+  kept?: boolean;
 };
 
 type Headers = { get(name: string): string | null };
@@ -572,9 +575,8 @@ export function useCached<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [c, path, maxAge, c.scope],
   );
-  let snap = useSyncExternalStore(subscribe, () =>
-    path ? c.snapshot<T>(path) : (empty as Snapshot<T>),
-  );
+  const current = () => (path ? c.snapshot<T>(path) : (empty as Snapshot<T>));
+  let snap = useSyncExternalStore(subscribe, current, current);
   const last = useRef<{ keep?: string; snap: Snapshot<T> } | null>(null);
   if (snap.data !== undefined) last.current = { keep, snap };
   else if (
@@ -583,7 +585,7 @@ export function useCached<T>(
     !snap.error &&
     !snap.waiting
   )
-    snap = { ...last.current.snap, loading: true };
+    snap = { ...last.current.snap, loading: true, kept: true };
   return {
     ...snap,
     reload: () => (path ? c.reload(path) : Promise.resolve()),
