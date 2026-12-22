@@ -40,7 +40,7 @@ The editor builds the cron expression from a frequency: every few minutes, every
 
 ## Timeline
 
-**Timeline** shows past occurrences with their outcomes and upcoming ones together, in time order and by day, for 24 hours, 3 days or 7 days before and after now.
+**Timeline** shows past occurrences with their outcomes and upcoming ones together, in time order and by day, for 24 hours, 3 days or 7 days before and after now. The line above the runs names the timezone their times are shown in: the one chosen in your [date and time settings](DATE-TIME.md), not each Schedule's own.
 
 ## Configuration
 

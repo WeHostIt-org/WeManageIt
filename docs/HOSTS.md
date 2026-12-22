@@ -64,7 +64,7 @@ Upgrading and restarting need the agent's `-host-root` and `-os-updates`. In a c
 
 ## Server pages
 
-Opening a Server from **Infrastructure → Servers**, **Environments**, the Infrastructure **Overview** or search opens its page (`#server/<environment>/<tab>`). The header shows the connection (**Agent connected**, **Engine connected** or **Unreachable**), when it was checked and when telemetry last arrived; administrators of agent-managed Servers get **Open Host Terminal**. A summary strip shows CPU, memory, storage (usage needs an agent-managed Server, see [Monitoring](MONITORING.md)) and workloads. Its tabs:
+Opening a Server from **Infrastructure → Servers**, **Environments**, the Infrastructure **Overview** or search opens its page (`#server/<environment>/<tab>`). The header shows the connection (**Agent connected**, **Engine connected** or **Unreachable**, with the reason and when it last answered), when it was checked ([Environment health](LIVE-UPDATES.md#environment-health)) and when telemetry last arrived; administrators of agent-managed Servers get **Open Host Terminal**. A summary strip shows CPU, memory, storage (usage needs an agent-managed Server, see [Monitoring](MONITORING.md)) and workloads. Its tabs:
 
 | Tab | Shows |
 |---|---|

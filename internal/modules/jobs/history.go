@@ -20,24 +20,16 @@ const maxSearched = 2000
 // history lists executions, newest first, with filters: state (one or
 // several, comma-separated), kind,
 // resource (a runnable such as action:<id>), tag, actor, resolved, a
-// date range (from, to: RFC 3339) and a content search (q) over labels
-// and decrypted output.
+// date range (from, to: RFC 3339), group (a job and target's key from
+// groups) and a content search (q) over labels and decrypted output.
 func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
 	q := r.URL.Query()
-	// state is one state or several, comma-separated.
-	states := []string{}
-	for _, s := range strings.Split(q.Get("state"), ",") {
-		switch s {
-		case "":
-		case "pending", "running", "succeeded", "failed", "cancelled":
-			states = append(states, s)
-		default:
-			platform.Error(w, 400, "Invalid execution state")
-			return
-		}
+	f, ok := parseFilter(w, r)
+	if !ok {
+		return
 	}
 	before := int64(0)
 	if raw := q.Get("before"); raw != "" {
@@ -46,25 +38,6 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Invalid page cursor")
 			return
 		}
-	}
-	var from, to *time.Time
-	for _, p := range []struct {
-		name   string
-		target **time.Time
-	}{{"from", &from}, {"to", &to}} {
-		if raw := q.Get(p.name); raw != "" {
-			t, err := time.Parse(time.RFC3339, raw)
-			if err != nil {
-				platform.Error(w, 400, "Dates are RFC 3339, such as 2026-10-11T00:00:00Z")
-				return
-			}
-			*p.target = &t
-		}
-	}
-	resolved := q.Get("resolved")
-	if resolved != "" && resolved != "true" && resolved != "false" {
-		platform.Error(w, 400, "resolved is true or false")
-		return
 	}
 	search := strings.ToLower(strings.TrimSpace(q.Get("q")))
 	limit := 50
@@ -75,7 +48,7 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+`,output FROM jobs WHERE (cardinality($1::text[])=0 OR state=ANY($1)) AND ($2::bigint=0 OR sequence<$2)
  AND ($3='' OR kind=$3) AND ($4='' OR resource=$4) AND ($5='-' OR tag=$5) AND ($6='' OR actor=$6)
  AND ($7='' OR ($7='true')=(resolved_at IS NOT NULL)) AND ($8::timestamptz IS NULL OR created_at>=$8) AND ($9::timestamptz IS NULL OR created_at<$9)
- AND kind<>ALL($11::text[]) ORDER BY sequence DESC LIMIT $10`, states, before, q.Get("kind"), q.Get("resource"), tagFilter(q), q.Get("actor"), resolved, from, to, scan, hiddenKinds(r.Context()))
+ AND kind<>ALL($11::text[]) AND ($12='' OR `+jobGroup+`=$12) ORDER BY sequence DESC LIMIT $10`, f.states, before, q.Get("kind"), q.Get("resource"), tagFilter(q), q.Get("actor"), f.resolved, f.from, f.to, scan, hiddenKinds(r.Context()), q.Get("group"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load executions")
 		return

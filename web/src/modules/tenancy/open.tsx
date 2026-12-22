@@ -90,7 +90,7 @@ export function NotificationsPanel({ readOnly }: { readOnly: boolean }) {
           >
             {t.label}
             {t.id === "unread" && inbox && inbox.unread > 0
-              ? ` (${inbox.unread})`
+              ? ` (${inbox.unread.toLocaleString()})`
               : ""}
           </button>
         ))}

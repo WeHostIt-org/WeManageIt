@@ -26,10 +26,42 @@ type General struct {
 	// QuickAccessLimit is the most Quick Access entries one person may keep
 	// (10–1000); 0 is the default, 100.
 	QuickAccessLimit int `json:"quickAccessLimit,omitempty"`
+	// HealthTimeoutSeconds is how long a Server or cluster may take to
+	// answer the app's background health check (2 to 30; 0 is the default,
+	// 5). HealthRetrySeconds is the wait before one that did not answer is
+	// tried again (10 to 600; 0 is 30); it doubles after each failure up to
+	// HealthRetryMaxSeconds (30 to 3600; 0 is 300).
+	HealthTimeoutSeconds  int `json:"healthTimeoutSeconds,omitempty"`
+	HealthRetrySeconds    int `json:"healthRetrySeconds,omitempty"`
+	HealthRetryMaxSeconds int `json:"healthRetryMaxSeconds,omitempty"`
 }
 type Module struct{ DB *pgxpool.Pool }
 
 var rank = map[string]int{"viewer": 1, "operator": 2, "admin": 3}
+
+// or is v, or d when v is not set.
+func or(v, d int) int {
+	if v == 0 {
+		return d
+	}
+	return v
+}
+
+// healthProblem says what is wrong with the health check settings, or "".
+func (g General) healthProblem() string {
+	timeout, retry, longest := or(g.HealthTimeoutSeconds, 5), or(g.HealthRetrySeconds, 30), or(g.HealthRetryMaxSeconds, 300)
+	switch {
+	case timeout < 2 || timeout > 30:
+		return "The health check timeout must be from 2 to 30 seconds"
+	case retry < 10 || retry > 600:
+		return "The first retry of an unreachable environment must be after 10 to 600 seconds"
+	case longest < 30 || longest > 3600:
+		return "The longest retry wait of an unreachable environment must be from 30 to 3600 seconds"
+	case longest < retry:
+		return "The longest retry wait cannot be shorter than the first"
+	}
+	return ""
+}
 
 // Load reads the general settings with defaults for fields saved by older
 // versions.
@@ -109,6 +141,10 @@ func (m *Module) put(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.QuickAccessLimit != 0 && (in.QuickAccessLimit < quickaccess.MinLimit || in.QuickAccessLimit > quickaccess.MaxLimit) {
 		platform.Error(w, 400, "The Quick Access limit must be from 10 to 1000 entries")
+		return
+	}
+	if problem := in.healthProblem(); problem != "" {
+		platform.Error(w, 400, problem)
 		return
 	}
 	b, _ := json.Marshal(in)

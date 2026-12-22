@@ -217,3 +217,78 @@ export const emptyText: Record<InboxTab, string> = {
   unread: "You're all caught up.",
   archived: "Nothing archived.",
 };
+
+/** Inbox is a page of the inbox. unread, attention, levels and types count
+ * every unread notification, whatever the page or the filters. */
+export type Inbox = {
+  unread: number;
+  /** Unread ones that need attention: their alert is still open at warning
+   * or critical, or they are a critical one-time event. */
+  attention: number;
+  levels: Record<Level, number>;
+  types: { type: string; unread: number }[];
+  items: InboxItem[];
+  /** Where older ones continue; 0 at the end. */
+  nextBefore: number;
+};
+export type InboxFilters = { level: Level | ""; type: string };
+
+/** badgeText is the bell's badge, which has room for two digits. The exact
+ * number is in the bell's name and the panel (unreadText). */
+export const badgeText = (unread: number) =>
+  unread > 99 ? "99+" : String(unread);
+
+/** unreadText says the exact counts, the same in the bell's name and its
+ * panel. */
+export function unreadText(i: Pick<Inbox, "unread" | "attention">) {
+  return (
+    `${i.unread.toLocaleString()} unread` +
+    (i.attention
+      ? `, ${i.attention.toLocaleString()} ${i.attention === 1 ? "needs" : "need"} attention`
+      : "")
+  );
+}
+
+/** bellName is the bell's accessible name. */
+export function bellName(
+  i: Pick<Inbox, "unread" | "attention"> | null,
+  muted: boolean,
+) {
+  return i === null
+    ? "Notifications"
+    : `Notifications: ${unreadText(i)}${muted ? ", muted" : ""}`;
+}
+
+/** inboxQuery is the filters as the API takes them. */
+export function inboxQuery(f: InboxFilters, attention?: boolean) {
+  const q = new URLSearchParams();
+  if (f.level) q.set("level", f.level);
+  if (f.type) q.set("type", f.type);
+  if (attention !== undefined) q.set("attention", String(attention));
+  return q;
+}
+
+/** inboxPath asks for the newest limit notifications of a tab. */
+export function inboxPath(
+  tab: InboxTab,
+  f: InboxFilters,
+  limit: number,
+  attention?: boolean,
+) {
+  const q = inboxQuery(f, attention);
+  q.set("tab", tab);
+  q.set("limit", String(limit));
+  return "/notifications?" + q.toString();
+}
+
+/** readPath marks what the filters choose read. */
+export function readPath(f: InboxFilters, attention?: boolean) {
+  const q = inboxQuery(f, attention).toString();
+  return "/notifications/read" + (q ? "?" + q : "");
+}
+
+/** typeName is an event type in words: alert.backup_run is Backup run. */
+export function typeName(type: string) {
+  const words = type.replace(/^alert\./, "").replace(/[._-]+/g, " ");
+  return words ? words[0].toUpperCase() + words.slice(1) : "Other";
+}

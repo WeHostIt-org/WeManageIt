@@ -12,6 +12,7 @@ import {
 } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { HelpTip } from "../../components/HelpTip";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ImpactGate } from "../../components/ImpactSummary";
 import { ChangeGateNotice } from "../changes/Gate";
 import { JobDialog, type Job } from "../jobs/Executions";
@@ -218,7 +219,9 @@ export default function RelocateDialog({
         directory, which is kept either way.
       </p>
       <ErrorBox error={error} />
-      {!plan && !error && <p role="status">Reading the directory…</p>}
+      {!plan && !error && (
+        <LoadingPlaceholder label="Reading the directory…" kind="card" inset />
+      )}
       {plan && <RelocatePlan plan={plan} />}
       {possible && (
         <>

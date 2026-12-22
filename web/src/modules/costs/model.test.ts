@@ -2,6 +2,7 @@ import { assert, test } from "../observe/lib/testing";
 import {
   amount,
   basisText,
+  breakdownTitle,
   changeText,
   formatMoney,
   forbidden,
@@ -114,6 +115,11 @@ test("ratesNote formats the ISO date and keeps other notes", () => {
   assert.ok(!note.includes("2026-12-07"));
   assert.ok(note.startsWith("ECB rates of "));
   assert.equal(ratesNote("No ECB rates yet"), "No ECB rates yet");
+});
+
+test("breakdownTitle names the Unattached tab's rows", () => {
+  assert.equal(breakdownTitle("server", "Server"), "Costs by Server");
+  assert.equal(breakdownTitle("unattached", "Cost"), "Unattached Costs");
 });
 
 test("unattachedRef finds the resource of an unattached row", () => {

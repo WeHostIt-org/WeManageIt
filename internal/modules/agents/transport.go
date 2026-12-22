@@ -30,6 +30,7 @@ import (
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/platform/timing"
 )
 
 // pending is a task from queueing until it ends. Its hand-over and lease
@@ -1142,6 +1143,8 @@ type streamBody struct {
 
 func (b *streamBody) Close() error { b.cancel(); return b.PipeReader.Close() }
 func (m *Module) stream(ctx context.Context, id string, task agentprotocol.Task) (*http.Response, error) {
+	// Until the agent's first answer; a stream's body is not counted.
+	defer timing.Begin(ctx, timing.Agent).End(timing.Agent)
 	// A server not offered to a tenant is not woken for it either.
 	reach := ctx
 	if t, ok := tenantWork(ctx); ok {
