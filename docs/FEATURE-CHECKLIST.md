@@ -21,10 +21,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Status | 22 | 7 |
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
-| Observe | 5 | 85 |
+| Observe | 11 | 79 |
 | Platform | 267 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1731** | **373** |
+| **Total** | **1737** | **367** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2846,12 +2846,12 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### What changed
 
-- [ ] WMI-3254 — One view of changes from audit entries, deployments, container restarts, Flow and Action runs, firewall and secret changes, upgrades, backups, cloud servers, users and the Change Calendar, by reference and without copying values.
-- [ ] WMI-3255 — **Changes** page with filters, showing only what the viewer may read and never a secret's value.
-- [ ] WMI-3256 — **What Changed** panel on alerts, incidents, monitors and services, ranked by time and by distance on the service map, marked as likely related and never as the cause.
-- [ ] WMI-3257 — Change markers on Observe charts, and the top changes in notifications by choice.
-- [ ] WMI-3258 — Change event types from plugins, with a documented contract.
-- [ ] WMI-3259 — Changes in the API, CLI and MCP, with tenant isolation and a query budget on large audit trails.
+- [x] WMI-3254 — One view of changes from audit entries, deployments, container restarts, Flow and Action runs, firewall and secret changes, upgrades, backups, cloud servers, users and the Change Calendar, by reference and without copying values.
+- [x] WMI-3255 — **Recent Changes** page with filters, showing only what the viewer may read and never a secret's value.
+- [x] WMI-3256 — **What Changed** panel on alerts, incidents, monitors and services, ranked by time and by distance on the service map, marked as likely related and never as the cause.
+- [x] WMI-3257 — Change markers on Observe charts, and the top changes in notifications by choice.
+- [x] WMI-3258 — Change event types from plugins, with a documented contract.
+- [x] WMI-3259 — Changes in the API, CLI and MCP, with tenant isolation and a query budget on large audit trails.
 
 ### Platform
 

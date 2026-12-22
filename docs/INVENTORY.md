@@ -50,6 +50,8 @@ Agents report their machine identity while **host management** is on for the ser
 
 **Infrastructure → Service map** draws the estate left to right: entry points, then workloads, compute and storage. Focus on an asset with a depth and direction, or group the whole estate by kind, project, owner, stage, server, workspace or site and expand groups. Filters narrow it by owner, project and stage. Layers add incidents, compliance findings and recent changes, and the **Network Paths** layer how each Server is reached, with filters by path, Server, network and finding ([Network Paths](NETWORK-PATHS.md#on-the-service-map)). Health is shown by icon and word: down, degraded, maintenance, OK or unknown, and an outline marks assets at risk because something they rely on is down. Arrow keys move along relationships; **Table** shows the same map as a table. Views can be saved and shared with a group or the organization.
 
+An asset's page also shows [What Changed](CHANGE-TIMELINE.md#what-changed): the latest changes to it or near it on the map.
+
 ## Impact before disruptive actions
 
 Stopping, restarting or removing a container, and stopping, deploying or taking down a stack, show what else goes down, is interrupted, at risk, unprotected or will alert, who owns it and who is on call. Assets you may not see are counted, never named. Missing impact never blocks the action. **Sources and Settings → Impact Policy** can require typing the name or giving a reason; it is off by default and never replaces step-up or approvals. `POST /api/inventory/impact` answers the same for any asset and operation.

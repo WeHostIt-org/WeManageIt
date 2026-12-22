@@ -114,6 +114,8 @@ Asking for a swap, its answer and the start of a shift reach people through thei
 - **Runbooks.** An incident's page suggests [Runbooks](RUNBOOKS.md#where-runbooks-are-offered) linked to its alert types, Servers, Stacks, assets and tags, and lists runs started from it. Their steps appear on the timeline, and the commander and responders may do a run's manual steps. Incident notifications link to the best match.
 - **Change freezes.** An [emergency override](CHANGE-CALENDAR.md#emergency-overrides) of a freeze can name the incident it is for (by number or ID), and some freezes require one. The override, `OVR-<n>`, is noted on the incident's timeline with its freezes, end time and reason.
 
+**What Changed**, on the incident's **Overview**, lists the changes in the two hours before it was triggered, to what it affects or near it on the service map. They are likely related, not the cause. An administrator can have pages list the top ones, for each person only what they may read. See [Recent Changes](CHANGE-TIMELINE.md#what-changed).
+
 ## Automated responders
 
 - **Scoped keys.** API keys can carry **scopes**: one model for every route, `group:verb`. The verb is read for GET and write otherwise, or a finer verb. `GET /api/auth/scopes` lists them. The incident scopes are:

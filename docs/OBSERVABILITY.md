@@ -127,6 +127,8 @@ Every Server, Stack and container page has an **Observe** tab. It needs no setup
 
 The tab shows the last hour (change it with the time picker); it refreshes every 30 seconds or on the Server's refresh interval. Each panel has **Open in Explore** with the same query. The Stack and container **Logs** tabs, which read the engine live, also have **Open in Explore** for the stored lines.
 
+**All changes**: the events source's `changes` type reads [Recent Changes](CHANGE-TIMELINE.md) as the viewer, with the same `environment`, `stack` and `container` fields. On a **Telemetry** tab, **Mark All Changes** adds them to the charts.
+
 **Deploys**: the events source (`wmi-annotations`) has a `deploys` type: Compose operations, container creation and replacement, applied image updates, template deploys and moves. Its `environment` (a Server's ID or name), `stack` and `container` fields narrow it to one object; a container's deploys include its Stack's. The Observe tabs mark the object's deploys on their charts and list them under **Recent Deploys**. Every dashboard with Observe panels gets a **Deploys** annotation, on by default and switchable like the others; it follows a single-valued `server` (or `environment`, `wmi_environment`), `stack` (or `compose_project`) or `container` variable. Deploys and the `jobs` type need the right to list executions; without it they are empty rather than an error.
 
 `npm run test:inventory-observe` (in `web/`, with `WMI_BASE_URL` and `WMI_SETUP_TOKEN` for a fresh workspace) checks that each Observe tab opens Explore with its scoped query, that a Stack's deploy is listed and marked, and that a stored log line offers Related.
