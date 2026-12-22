@@ -565,7 +565,9 @@ try {
   const workRepo = page.locator(".git-card").filter({
     has: page.getByRole("heading", { name: "Work repository", exact: true }),
   });
-  await workRepo.getByRole("button", { name: "Sync", exact: true }).click();
+  await workRepo
+    .getByRole("button", { name: "Sync Work repository", exact: true })
+    .click();
   await page
     .getByRole("dialog")
     .getByText("pending", { exact: true })
@@ -581,16 +583,22 @@ try {
     .getByText("cancelled", { exact: true })
     .waitFor();
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
-  await workRepo.getByRole("button", { name: "Edit", exact: true }).click();
+  const more = (name) =>
+    page.getByRole("button", { name: "More actions for " + name, exact: true });
+  const choose = (name) =>
+    page.getByRole("menuitem", { name, exact: true }).click();
+  await more("Work repository").click();
+  await choose("Edit");
   await page.getByLabel(fieldLabel("Branch")).fill("release/stable");
   await page
     .getByRole("button", { name: "Save Repository", exact: true })
     .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await workRepo
-    .getByRole("button", { name: "Webhook Secret", exact: true })
+  await more("Work repository").click();
+  await choose("New Webhook Secret");
+  await page
+    .getByRole("button", { name: "Generate New Secret", exact: true })
     .click();
-  await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await page
     .getByRole("heading", {
       name: "Webhook Setup \u2014 Copy the Secret Now",
@@ -623,11 +631,8 @@ try {
     });
   await page.setViewportSize({ width: 1440, height: 1000 });
   for (const name of ["Work repository", "Other repository"]) {
-    await page
-      .locator(".git-card")
-      .filter({ has: page.getByRole("heading", { name, exact: true }) })
-      .getByRole("button", { name: "Delete", exact: true })
-      .click();
+    await more(name).click();
+    await choose("Delete");
     // Delete turns on once the dialog has checked that nothing uses it.
     await page
       .getByRole("dialog")
@@ -641,7 +646,7 @@ try {
     .filter({
       has: page.getByRole("heading", { name: "Work account", exact: true }),
     })
-    .getByRole("button", { name: "Edit Account", exact: true })
+    .getByRole("button", { name: "Edit Account Work account", exact: true })
     .click();
   assert.equal(
     await page.getByLabel(fieldLabel("Access token")).inputValue(),
@@ -650,11 +655,8 @@ try {
   await page.getByRole("button", { name: "Save Account", exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   for (const name of ["Work account", "Other account"]) {
-    await page
-      .locator(".git-card")
-      .filter({ has: page.getByRole("heading", { name, exact: true }) })
-      .getByRole("button", { name: "Remove Account", exact: true })
-      .click();
+    await more(name).click();
+    await choose("Remove Account");
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "Remove Account", exact: true })
@@ -774,7 +776,7 @@ try {
     .first()
     .click();
   await page
-    .getByRole("button", { name: "Edit / redeploy", exact: true })
+    .getByRole("menuitem", { name: "Edit / Redeploy", exact: true })
     .click();
   assert.equal(
     await page.getByLabel(fieldLabel("Environment variables")).inputValue(),

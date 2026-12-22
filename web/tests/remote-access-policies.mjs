@@ -318,7 +318,9 @@ async function fits(page) {
   await page
     .getByRole("button", { name: "More actions for Payments shell" })
     .click();
-  await page.getByRole("button", { name: "Break Glass", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "Break Glass", exact: true })
+    .click();
   await dialog.waitFor();
   await dialog.getByLabel("Reason").fill("too short");
   await dialog.getByRole("button", { name: "Break Glass" }).click();

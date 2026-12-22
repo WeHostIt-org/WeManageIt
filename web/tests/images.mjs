@@ -324,17 +324,18 @@ try {
 
   // Layers and inspection.
   const appRow = table.locator("tbody tr", { hasText: "team/app:1.0" });
-  await appRow.getByRole("button", { name: "View image layers" }).click();
+  await appRow.getByRole("button", { name: /^Layers / }).click();
   const layers = page.getByRole("table", { name: "Image layers" });
   await expect(layers).toContainText("ADD rootfs.tar /");
   await expect(layers).toContainText("50.0 MiB");
   await page.getByRole("button", { name: "Close dialog" }).click();
-  await appRow.getByRole("button", { name: "Inspect image" }).click();
+  await appRow.getByRole("button", { name: /^Inspect / }).click();
   await expect(page.locator("dialog pre")).toContainText("BUILD=1");
   await page.getByRole("button", { name: "Close dialog" }).click();
 
   // Removal: refused while in use, then untag one tag with force.
-  await appRow.getByRole("button", { name: "Remove image" }).click();
+  await appRow.getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: "Remove image" }).click();
   const removeDialog = page.locator("dialog", { hasText: "Remove " });
   await expect(removeDialog).toContainText("2 containers use this image");
   await removeDialog.getByRole("button", { name: "Remove image" }).click();
@@ -373,7 +374,7 @@ try {
     operator.page.getByRole("button", { name: "Prune" }),
   ).toHaveCount(0);
   await expect(
-    operator.page.getByRole("button", { name: "Remove image" }),
+    operator.page.getByRole("button", { name: /^More actions for / }),
   ).toHaveCount(0);
   await operator.context.close();
   const viewer = await signIn("images-viewer", "browser-images-viewer-2026");

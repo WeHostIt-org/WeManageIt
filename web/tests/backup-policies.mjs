@@ -474,7 +474,10 @@ try {
         "rest-vault stores 1.2 GiB (3.4 GiB before compression) in 40 snapshots.\n",
     }),
   );
-  await page.getByRole("button", { name: "Measure rest-vault" }).click();
+  await page
+    .getByRole("button", { name: "More actions for rest-vault" })
+    .click();
+  await page.getByRole("menuitem", { name: "Measure Stored Size" }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Measure", exact: true }).click();
   await expect(page.getByLabel("Execution output")).toContainText(
@@ -544,8 +547,9 @@ try {
     }),
   );
   await page
-    .getByRole("button", { name: "Check integrity of rest-vault" })
+    .getByRole("button", { name: "More actions for rest-vault" })
     .click();
+  await page.getByRole("menuitem", { name: "Check Integrity" }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel(fieldLabel("Check")).selectOption("sampled");
   await dialog.getByLabel("Sample (%)").fill("25");
@@ -568,8 +572,9 @@ try {
     },
   );
   await page
-    .getByRole("button", { name: "Check schedule of rest-vault" })
+    .getByRole("button", { name: "More actions for rest-vault" })
     .click();
+  await page.getByRole("menuitem", { name: "Check Schedule" }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Repository check: rest-vault");
   await dialog.getByLabel("Cron schedule").fill("30 3 * * 6");
@@ -632,8 +637,9 @@ try {
   ).toContainText("restic repair packs " + damagedPack);
   await page.unroute(/\/api\/backup-repositories$/);
   await page
-    .getByRole("button", { name: "Sync catalog of rest-vault" })
+    .getByRole("button", { name: "More actions for rest-vault" })
     .click();
+  await page.getByRole("menuitem", { name: "Sync Catalog" }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Nothing in the repository changes");
   await dialog.getByRole("button", { name: "Sync", exact: true }).click();
@@ -724,7 +730,10 @@ try {
       });
     },
   );
-  await page.getByRole("button", { name: "Keys of rest-vault" }).click();
+  await page
+    .getByRole("button", { name: "More actions for rest-vault" })
+    .click();
+  await page.getByRole("menuitem", { name: "Keys" }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("separate from Core's master.key");
   await dialog.getByLabel("New password").fill("brought-my-own-key-1");
@@ -764,7 +773,10 @@ try {
   ).toContainText(
     "rest-vault: upload 2,048 KiB/s (repository), download unlimited",
   );
-  await page.getByRole("button", { name: "Restore from rest-vault" }).click();
+  await page
+    .getByRole("button", { name: "More actions for rest-vault" })
+    .click();
+  await page.getByRole("menuitem", { name: "Restore" }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel(fieldLabel("Snapshot"))).toHaveValue("latest");
   await dialog.getByLabel("Directory in the snapshot").fill("/srv/app");
@@ -791,9 +803,9 @@ try {
     }),
   );
   await page
-    .getByRole("button", { name: "Import history of rest-vault" })
-    .first()
+    .getByRole("button", { name: "More actions for rest-vault" })
     .click();
+  await page.getByRole("menuitem", { name: "Import History" }).click();
   dialog = page.getByRole("dialog");
   await dialog
     .getByRole("button", { name: "Import snapshots" })
@@ -956,7 +968,8 @@ try {
       });
     },
   );
-  await page.getByRole("button", { name: "Health check of nightly" }).click();
+  await page.getByRole("button", { name: "More actions for nightly" }).click();
+  await page.getByRole("menuitem", { name: "Health Check" }).click();
   let hcDialog = page.getByRole("dialog");
   await expect(hcDialog).toContainText(
     "Each run pings a Healthchecks.io check",
@@ -1084,8 +1097,9 @@ try {
     return json(route, { ok: true });
   });
   await catalogTable
-    .getByRole("button", { name: "Remove record of 2a1b2c3d" })
+    .getByRole("button", { name: "More actions for 2a1b2c3d" })
     .click();
+  await page.getByRole("menuitem", { name: "Remove Record" }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(
     "The snapshot and its data stay in primary",
@@ -1154,7 +1168,10 @@ try {
     });
     return json(route, { id: recoveryJob, state: "pending" }, 202);
   });
-  await catalogTable.getByRole("button", { name: "Restore 1a1b2c3d" }).click();
+  await catalogTable
+    .getByRole("button", { name: "More actions for 1a1b2c3d" })
+    .click();
+  await page.getByRole("menuitem", { name: "Restore" }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Back to the original location").check();
   await dialog.getByLabel("Existing files").selectOption("if-newer");
@@ -1198,7 +1215,10 @@ try {
   });
   await page.getByRole("button", { name: "Close dialog" }).click();
   // Selected paths into a directory, through a replacement server.
-  await catalogTable.getByRole("button", { name: "Restore 2a1b2c3d" }).click();
+  await catalogTable
+    .getByRole("button", { name: "More actions for 2a1b2c3d" })
+    .click();
+  await page.getByRole("menuitem", { name: "Restore" }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Selected files and directories").check();
   await dialog

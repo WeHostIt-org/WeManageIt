@@ -132,7 +132,7 @@ try {
   await page.keyboard.press("Enter");
   await page
     .locator(".action-menu-list")
-    .getByRole("button", { name: "Move or resize…" })
+    .getByRole("menuitem", { name: "Move or resize…" })
     .click();
   const arrange = page.getByRole("dialog", {
     name: "Move or resize Berlin time",

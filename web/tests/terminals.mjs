@@ -206,7 +206,7 @@ try {
     .getByRole("button", { name: /^More actions for / })
     .first()
     .click();
-  await page.getByRole("button", { name: "Open terminal" }).click();
+  await page.getByRole("menuitem", { name: "Open terminal" }).click();
   await expect(page.getByRole("heading", { name: "Terminals" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("Connected", {
     timeout: 20000,
@@ -289,7 +289,7 @@ try {
   await dialog.getByLabel(fieldLabel("Container")).selectOption("web-1");
   await dialog.getByLabel("Name").fill("maintenance");
   await dialog.getByLabel("Shell").fill("/bin/sh");
-  await dialog.getByRole("button", { name: "Open terminal" }).click();
+  await dialog.getByRole("menuitem", { name: "Open terminal" }).click();
   await expect(sessions).toContainText("maintenance");
   await expect(page.locator(".terminal-toolbar")).toContainText("/bin/sh");
   await expect(page.getByRole("status")).toHaveText("Connected", {
@@ -308,7 +308,7 @@ try {
     .getByRole("button", { name: /^More actions for / })
     .first()
     .click();
-  await page.getByRole("button", { name: "Open terminal" }).click();
+  await page.getByRole("menuitem", { name: "Open terminal" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "disabled container terminals",
   );
@@ -345,7 +345,7 @@ try {
   await openPage(viewer, "Containers");
   await expect(viewer.getByText("web-1")).toBeVisible();
   await expect(
-    viewer.getByRole("button", { name: "Open terminal" }),
+    viewer.getByRole("menuitem", { name: "Open terminal" }),
   ).toHaveCount(0);
   assert.equal(
     (await request("/terminals", "GET", undefined, viewerContext)).status,
@@ -359,7 +359,7 @@ try {
     .getByRole("button", { name: /^More actions for / })
     .first()
     .click();
-  await page.getByRole("button", { name: "Open terminal" }).click();
+  await page.getByRole("menuitem", { name: "Open terminal" }).click();
   await expect(page.getByRole("status")).toHaveText("Connected", {
     timeout: 20000,
   });
