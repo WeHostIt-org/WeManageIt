@@ -289,7 +289,7 @@ try {
   await dialog.getByLabel(fieldLabel("Container")).selectOption("web-1");
   await dialog.getByLabel("Name").fill("maintenance");
   await dialog.getByLabel("Shell").fill("/bin/sh");
-  await dialog.getByRole("menuitem", { name: "Open terminal" }).click();
+  await dialog.getByRole("button", { name: "Open terminal" }).click();
   await expect(sessions).toContainText("maintenance");
   await expect(page.locator(".terminal-toolbar")).toContainText("/bin/sh");
   await expect(page.getByRole("status")).toHaveText("Connected", {
