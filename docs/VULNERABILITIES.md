@@ -134,7 +134,7 @@ The finding shows how it got there: each factor, its points, where the informati
 |---|---|---|
 | Severity | 40% of the CVSS base score ×10, or of the severity when there is no score | The scanner and its advisory database |
 | Known exploitation | +30 | The CISA Known Exploited Vulnerabilities (KEV) catalog, with the date listed, CISA's due date and ransomware use |
-| Exploit likelihood | up to +20 (the EPSS probability ×20) | FIRST EPSS, with its score date and percentile |
+| Exploit likelihood | up to +20 (the EPSS probability ×20) | FIRST EPSS, with its score date and percentile. The percentile reads as "higher than 99% of CVEs" at most, with the exact one after it (`0.99997`) |
 | Exposure | +10 if running and publishing ports, +5 if running or on a server's own packages, 0 if present but stopped, −10 if nothing uses it | The last scan |
 | Fix | +5 when a fixed version exists | The advisory |
 | Ingress | From plugins that report exposure, such as the [Pangolin plugin](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md): +15 if a container using it is public through Pangolin with no authentication (including raw TCP and UDP), +8 if public behind Pangolin sign-in or similar, +2 if reachable only by Pangolin clients; 0 and *Unknown* when the server's Pangolin evidence is stale, failed or ambiguous and no route is known | The plugin's evidence, with its time |

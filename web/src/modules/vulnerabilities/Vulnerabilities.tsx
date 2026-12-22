@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ScanSearch, ShieldAlert } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { useLive } from "../../lib/live";
+import { cvss } from "./score";
 import {
   Badge,
   Empty,
@@ -154,7 +155,7 @@ function FindingDialog({
           <p>
             <PriorityBadge f={f} />{" "}
             <Badge tone={severityTone[f.severity]}>{f.severity}</Badge>{" "}
-            {f.score > 0 && <span className="muted">CVSS {f.score}</span>}{" "}
+            {f.score > 0 && <span className="muted">{cvss(f.score)}</span>}{" "}
             {f.resolvedAt && <Badge tone="good">Resolved</Badge>}{" "}
             {f.disputed && <Badge>Disputed</Badge>}{" "}
             {f.overdue && <Badge tone="bad">Overdue</Badge>}
