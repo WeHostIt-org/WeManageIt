@@ -146,6 +146,9 @@ export const alertTypes: [string, string][] = [
   ["security_case_overdue", "Security Case overdue"],
   ["security_secret_leak", "Secret seen in logs"],
   ["security_report", "Security report"],
+  ["secret_expiring", "Secret expired or expiring"],
+  ["secret_stale", "Secrets not rotated"],
+  ["secret_unused", "Secrets unused"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

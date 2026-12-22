@@ -14,6 +14,8 @@ A value of type **OpenBao reference** holds a `bao://<mount>/<path>#<key>` refer
 
 **Hand-offs**: some features save a credential they create straight into a secret Shared Value, so that no person needs to see it. CrowdSec's **Register Again** saves a new bouncer key or machine credentials this way (see [CrowdSec](CROWDSEC.md#registrations)), and CrowdSec notifications read their webhook address from a secret Shared Value. A hand-off creates a secret, or replaces an existing plain secret only when asked; it is audited as `stack-value.save` with the name only.
 
+[Secrets](SECRETS.md) lists these secrets with every other one WeManageIt keeps, shows what uses each, and reveals one to an administrator who signs in again and gives a reason. A value something still uses cannot be deleted here; remove it there first, or ask for a forced delete under **Secrets**.
+
 ## Containers and deployment configurations
 
 In **Create Container** or **Edit & Redeploy**, enter **Shared value bindings**, one `ENV_KEY=SHARED_NAME` per line:

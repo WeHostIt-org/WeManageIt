@@ -46,6 +46,7 @@ const secureIt = editionFromStatus({
     "resources",
     "schedules",
     "secanalytics",
+    "secrets",
     "servicelogs",
     "settings",
     "software",
@@ -74,6 +75,7 @@ test("WeSecureIt opens on Vulnerabilities and keeps the pages fixes need", () =>
     "Cases",
     "Assessments",
     "Hunt",
+    "Secrets",
     "Secret Scanning",
     "Security Reports",
   ])

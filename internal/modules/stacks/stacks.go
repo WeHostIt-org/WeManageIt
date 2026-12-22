@@ -22,8 +22,11 @@ type Module struct {
 	// RegistryConfig returns a Docker config.json with registry credentials for an environment.
 	RegistryConfig func(ctx context.Context, environmentID string) ([]byte, error)
 	// Guard refuses manual changes to stacks deployed only from Git.
-	Guard   platform.Guard
-	command func(context.Context, string, ...string) *exec.Cmd
+	Guard platform.Guard
+	// ValueInUse refuses deleting a Shared Configuration value something
+	// still uses (Secrets Management); nil allows it.
+	ValueInUse func(ctx context.Context, name string) error
+	command    func(context.Context, string, ...string) *exec.Cmd
 	// Gate, when set, checks a deployment's images against the vulnerability
 	// policy before deploying; compose runs pull or images for the project.
 	Gate func(ctx context.Context, env environments.Environment, project string, compose func(action string, out io.Writer) error, out io.Writer) error

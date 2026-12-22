@@ -170,6 +170,9 @@ reads Observe's logs, which WeSecureIt does not keep, so its page says the scann
 The [behaviour detectors](SECURITY-BEHAVIOUR.md) run there too, over flows, DNS records from the IDS add-ons and
 sign-ins, with Flow Replay in Hunt and the offline `wmi security hunt`.
 
+[Secrets](SECRETS.md) lists the passwords, keys and tokens WeSecureIt keeps, such as registry passwords and API keys, with
+what uses them and what needs attention.
+
 Detections' [Retention](DETECTIONS.md#retention) tab and the read-only [`wmi security`](CLI.md) commands work in
 WeSecureIt as in the full WeManageIt. WeSecureIt serves no MCP endpoint, so the
 [MCP tools](MCP.md#security-analytics) for Security analytics need the full WeManageIt. See

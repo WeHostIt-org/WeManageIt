@@ -93,6 +93,7 @@ import (
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
 	"wemanageit/internal/modules/secanalytics"
+	"wemanageit/internal/modules/secrets"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/software"
@@ -211,6 +212,8 @@ type App struct {
 	Incidents *incidents.Module
 	// IaC runs infrastructure plans (docs/IAC.md); tests swap its runner.
 	IaC *iac.Module
+	// Secrets is Secrets Management (its inventory, for tests).
+	Secrets *secrets.Module
 	// Notifications routes events to Channels, people and incidents.
 	Notifications *notify.Module
 	// Runbooks holds Runbooks and their runs.
@@ -3034,6 +3037,35 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	secAnalytics.Register(route("secanalytics", private))
 	lead("secanalytics", func(ctx context.Context) error { go secAnalytics.Run(ctx); return nil })
+	// Secrets Management (docs/SECRETS.md): the inventory of what the other
+	// modules keep, revealing and rotating it. It holds no values itself.
+	secretsModule, err := secrets.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	secretsModule.StepUp, secretsModule.Limited = a.Recent, a.Limited
+	secretsModule.Raise, secretsModule.Resolve = alertModule.Raise, alertModule.Resolve
+	secretsModule.Containers = func(ctx context.Context, environmentID string) ([]secrets.Container, error) {
+		list, err := containerModule.SharedBindings(ctx, environmentID)
+		out := make([]secrets.Container, len(list))
+		for i, c := range list {
+			out[i] = secrets.Container(c)
+		}
+		return out, err
+	}
+	secretsModule.Credentials = func(ctx context.Context, visit func(secrets.CredentialValue)) error {
+		return connModule.EachSecret(ctx, func(id, field, value string) {
+			visit(secrets.CredentialValue{ID: id, Field: field, Value: value})
+		})
+	}
+	secretsModule.ApprovalOpen = approvalModule.Open
+	approvalModule.RegisterKind(secrets.ApprovalKind, approvals.Kind{StepUp: true, Permit: secretsModule.ApprovalPermit, Resolved: secretsModule.ApprovalResolved})
+	secretsModule.Watch()
+	secretsModule.Register(route("secrets", private))
+	lead("secrets", func(ctx context.Context) error { go secretsModule.Run(ctx); return nil })
+	if has("secrets") {
+		stackModule.ValueInUse = secretsModule.InUse
+	}
 	// A standalone edition keeps Observe to what it serves: no storage
 	// engines, collectors or profiles without add-ons, no container
 	// discovery without containers (WeObserveIt; observability/edition.go),
@@ -3641,7 +3673,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
+	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Secrets: secretsModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

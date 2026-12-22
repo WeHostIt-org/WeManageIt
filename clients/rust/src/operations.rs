@@ -7012,6 +7012,124 @@ impl Client {
         self.call("PUT", "/api/secret-scanning/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List secrets.
+    ///
+    /// Every secret WeManageIt keeps or refers to, with metadata, how many things use it and findings (expired, expiring, weak, reused, shared, stale, unused); never a value. gone=true includes secrets that no longer exist.
+    ///
+    /// `GET /api/secrets` · requires administrator.
+    pub async fn list_secrets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secrets", query, None).await
+    }
+
+    /// Create a secret.
+    ///
+    /// Saves a secret in Shared Configuration, given or generated (16 to 256 characters). The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.
+    ///
+    /// `POST /api/secrets` · requires administrator.
+    ///
+    /// Body schema: `SecretCreateInput` in the OpenAPI contract.
+    pub async fn create_secret_2<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secrets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Scan secrets now.
+    ///
+    /// Rebuilds the inventory and the usage map, then answers with the list. Audited as secret.scan.
+    ///
+    /// `POST /api/secrets/scan` · requires administrator.
+    pub async fn scan_secrets_now(&self) -> Result<Value> {
+        self.call("POST", "/api/secrets/scan", &[], None).await
+    }
+
+    /// Read the secrets usage map.
+    ///
+    /// Each secret and each thing that uses it: Stacks, containers, Flows, Procedures, Schedules, Actions, apps, event triggers, Credentials, connections, infrastructure code and backups. server keeps one Server's.
+    ///
+    /// `GET /api/secrets/usages` · requires administrator.
+    pub async fn read_secrets_usage_map(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secrets/usages", query, None).await
+    }
+
+    /// Read the secrets settings.
+    ///
+    /// Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver and how long a value stays on the page.
+    ///
+    /// `GET /api/secrets/settings` · requires administrator.
+    pub async fn read_secrets_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secrets/settings", query, None).await
+    }
+
+    /// Save the secrets settings.
+    ///
+    /// Current version required (409). Turning the second approver off needs a recent sign-in. Audited as secret.settings.
+    ///
+    /// `PUT /api/secrets/settings` · requires administrator.
+    ///
+    /// Body schema: `SecretsSettings` in the OpenAPI contract.
+    pub async fn save_secrets_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/secrets/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a secret's details.
+    ///
+    /// Metadata, what uses it and the last 20 requests to reveal or delete it; never the value.
+    ///
+    /// `GET /api/secrets/{id}` · requires administrator.
+    pub async fn read_secret_s_details(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/secrets/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a secret's details.
+    ///
+    /// Owner, purpose, sensitivity (low, normal, high or critical) and expiry. Current version required (409). Audited as secret.update.
+    ///
+    /// `PUT /api/secrets/{id}` · requires administrator.
+    ///
+    /// Body schema: `SecretUpdateInput` in the OpenAPI contract.
+    pub async fn change_secret_s_details<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/secrets/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview a change to a secret.
+    ///
+    /// Scans again and lists what uses the secret: redeploy counts what keeps a copy until it is deployed again, live what reads it on every run. fresh is false when the new scan did not finish.
+    ///
+    /// `GET /api/secrets/{id}/impact` · requires administrator.
+    pub async fn preview_change_to_secret(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/secrets/{id}/impact", &[("id", id)]), query, None).await
+    }
+
+    /// Reveal a secret.
+    ///
+    /// Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With the second approver on it answers 202 with state waiting and no value. Audited as secret.reveal, without the value.
+    ///
+    /// `POST /api/secrets/{id}/reveal` · requires administrator.
+    ///
+    /// Body schema: `SecretReason` in the OpenAPI contract.
+    pub async fn reveal_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/reveal", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Open an approved reveal.
+    ///
+    /// Answers with the value once, to the person who asked, within the minutes the settings allow after another administrator approved it; 409 otherwise. Needs a recent sign-in.
+    ///
+    /// `POST /api/secrets/{id}/reveal/{request}/open` · requires administrator.
+    pub async fn open_approved_reveal(&self, id: &str, request: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/reveal/{request}/open", &[("id", id), ("request", request)]), &[], None).await
+    }
+
+    /// Delete a secret.
+    ///
+    /// Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. Audited as secret.delete.
+    ///
+    /// `POST /api/secrets/{id}/delete` · requires administrator.
+    ///
+    /// Body schema: `SecretDeleteInput` in the OpenAPI contract.
+    pub async fn delete_secret<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secrets/{id}/delete", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the security digest.
     ///
     /// days=7 (default) or 30; format=json (default), md or csv (downloads audited as security.report.download). Detection hits against the period before, by severity, false positives and the top 10 rules; Cases opened, closed, open and overdue with mean time to acknowledge (leaving New) and to resolve; open exposure findings at the start and now; the vulnerability burn-down (only Servers the reader may see in Vulnerabilities; null when none); secrets seen in logs, file changes and assessment scores. All on the Servers the reader may read.

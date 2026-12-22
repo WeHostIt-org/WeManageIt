@@ -34,6 +34,7 @@ import {
   ScanSearch,
   Crosshair,
   KeyRound,
+  KeySquare,
   LockKeyhole,
   Globe,
   FileText,
@@ -584,6 +585,7 @@ const HuntPage = lazy(() => import("./modules/hunt/Hunt"));
 const SecretScanningPage = lazy(
   () => import("./modules/secretscan/SecretScanning"),
 );
+const SecretsPage = lazy(() => import("./modules/secrets/Secrets"));
 const SecurityReportsPage = lazy(
   () => import("./modules/secreports/SecurityReports"),
 );
@@ -2143,6 +2145,7 @@ export default function App() {
     ["Cases", FolderSearch],
     ["Assessments", ClipboardCheck],
     ["Hunt", Crosshair],
+    ...(admin ? ([["Secrets", KeySquare]] as [Page, typeof Server][]) : []),
     ["Secret Scanning", KeyRound],
     ["Security Reports", ScrollText],
     ["CrowdSec", ShieldBan],
@@ -3530,6 +3533,9 @@ export default function App() {
                 {page === "Cases" && <CasesPage user={user} />}
                 {page === "Assessments" && <AssessmentsPage user={user} />}
                 {page === "Hunt" && <HuntPage user={user} />}
+                {page === "Secrets" && (
+                  <SecretsPage environments={environments} />
+                )}
                 {page === "Secret Scanning" && (
                   <SecretScanningPage user={user} />
                 )}

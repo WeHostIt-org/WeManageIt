@@ -1,0 +1,905 @@
+// Secrets (docs/SECRETS.md): every secret WeManageIt keeps or refers to,
+// what uses each one, what needs attention, and revealing, creating and
+// deleting them. Lists hold metadata only; a value is shown in RevealDialog
+// and nowhere else.
+import { useEffect, useMemo, useState } from "react";
+import { Eye, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { api, message, type Environment } from "../../lib/api";
+import { formatDateTime } from "../../lib/datetime";
+import { useList } from "../../lib/liststate";
+import ActionGroup from "../../components/ActionGroup";
+import { Button } from "../../components/Button";
+import { confirmAction } from "../../components/ConfirmDialog";
+import { knownCount, ListState } from "../../components/ListState";
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Empty, ErrorBox, Field, SectionTitle } from "../../components/ui";
+import {
+  Ago,
+  Facts,
+  MetricStrip,
+  Panel,
+  ResourceHeader,
+  Status,
+  Tabs,
+} from "../../components/workspace";
+import { CreateDialog, DeleteDialog, EditDialog } from "./Dialogs";
+import RevealDialog from "./RevealDialog";
+import {
+  counts,
+  findingLabels,
+  findingTone,
+  matches,
+  numberFields,
+  requestState,
+  sensitivities,
+  settingsChanges,
+  settingsProblems,
+  usageKind,
+  usesText,
+  type Detail,
+  type Edge,
+  type Filter,
+  type Finding,
+  type Inventory,
+  type Secret,
+  type SecretRequest,
+  type Settings,
+  type Usage,
+} from "./model";
+import "./secrets.css";
+
+type TabId = "inventory" | "map" | "settings";
+const tabs: { id: TabId; label: string }[] = [
+  { id: "inventory", label: "Inventory" },
+  { id: "map", label: "Usage Map" },
+  { id: "settings", label: "Settings" },
+];
+
+/** place reads the tab and the open secret from the address. */
+export function place(hash: string): { tab: TabId; secret: string } {
+  const q = new URLSearchParams(hash.split("?")[1] ?? "");
+  const tab = tabs.find((t) => t.id === q.get("tab"));
+  return { tab: tab?.id ?? "inventory", secret: q.get("secret") ?? "" };
+}
+
+function go(tab: TabId, secret = "") {
+  const q = new URLSearchParams();
+  if (tab !== "inventory") q.set("tab", tab);
+  if (secret) q.set("secret", secret);
+  const s = q.toString();
+  history.replaceState(null, "", "#Secrets" + (s ? "?" + s : ""));
+}
+
+export function Findings({ list }: { list: Finding[] }) {
+  if (list.length === 0) return <Status tone="good">None</Status>;
+  return (
+    <ul className="secret-findings">
+      {list.map((f) => (
+        <li key={f.kind}>
+          <Status tone={findingTone(f)}>{f.text}</Status>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** SecretsTable is the inventory's list: metadata, never a value. */
+export function SecretsTable({
+  items,
+  onOpen,
+  onReveal,
+  onEdit,
+  onDelete,
+}: {
+  items: Secret[];
+  onOpen: (s: Secret) => void;
+  onReveal: (s: Secret) => void;
+  onEdit: (s: Secret) => void;
+  onDelete: (s: Secret) => void;
+}) {
+  return (
+    <div className="table-scroll">
+      <table aria-label="Secrets">
+        <thead>
+          <tr>
+            <th>NAME</th>
+            <th>KEPT IN</th>
+            <th>OWNER</th>
+            <th>USED BY</th>
+            <th>LAST CHANGED</th>
+            <th>FINDINGS</th>
+            <th>
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((s) => (
+            <tr key={s.id}>
+              <td>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => onOpen(s)}
+                >
+                  {s.name}
+                </button>
+                {s.purpose && <div className="muted">{s.purpose}</div>}
+                {s.gone && <Status tone="neutral">Deleted</Status>}
+              </td>
+              <td>
+                {s.sourceLabel}
+                {s.detail && <div className="muted">{s.detail}</div>}
+              </td>
+              <td>{s.owner || <span className="muted">Not set</span>}</td>
+              <td>{usesText(s)}</td>
+              <td>
+                {s.changedAt || s.createdAt ? (
+                  <Ago at={(s.changedAt ?? s.createdAt)!} />
+                ) : (
+                  <span className="muted">Unknown</span>
+                )}
+              </td>
+              <td>
+                <Findings list={s.findings} />
+              </td>
+              <td>
+                {!s.gone && (
+                  <ActionGroup
+                    target={s.name}
+                    main={
+                      s.canReveal
+                        ? [
+                            {
+                              label: "Reveal",
+                              icon: Eye,
+                              onSelect: () => onReveal(s),
+                            },
+                          ]
+                        : []
+                    }
+                    more={[
+                      {
+                        label: "Edit Details",
+                        icon: Pencil,
+                        onSelect: () => onEdit(s),
+                      },
+                      {
+                        label: "Delete Secret",
+                        icon: Trash2,
+                        danger: true,
+                        disabled: !s.canDelete,
+                        reason: s.canDelete
+                          ? undefined
+                          : "Delete it where it is kept.",
+                        showReason: true,
+                        onSelect: () => onDelete(s),
+                      },
+                    ]}
+                  />
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function UsageTable({ usages }: { usages: Usage[] }) {
+  return (
+    <div className="table-scroll">
+      <table aria-label="What uses this secret">
+        <thead>
+          <tr>
+            <th>NAME</th>
+            <th>KIND</th>
+            <th>SERVER</th>
+            <th>A NEW VALUE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {usages.map((u) => (
+            <tr key={u.kind + u.ref}>
+              <td>
+                {u.name}
+                {u.detail && <div className="muted">{u.detail}</div>}
+              </td>
+              <td>{usageKind(u.kind)}</td>
+              <td>{u.server || <span className="muted">None</span>}</td>
+              <td>
+                {u.redeploy ? "Needs a redeploy" : "Is read on the next run"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function RequestsTable({
+  requests,
+  onOpen,
+}: {
+  requests: SecretRequest[];
+  onOpen: (r: SecretRequest) => void;
+}) {
+  return (
+    <div className="table-scroll">
+      <table aria-label="Reveals and deletes">
+        <thead>
+          <tr>
+            <th>WHEN</th>
+            <th>WHO</th>
+            <th>WHAT</th>
+            <th>REASON</th>
+            <th>STATE</th>
+            <th>
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {requests.map((r) => {
+            const st = requestState(r);
+            return (
+              <tr key={r.id}>
+                <td>
+                  <Ago at={r.createdAt} />
+                </td>
+                <td>{r.username}</td>
+                <td>{r.kind === "reveal" ? "Reveal" : "Forced delete"}</td>
+                <td>{r.reason}</td>
+                <td>
+                  <Status tone={st.tone}>{st.text}</Status>
+                  {r.approver && <div className="muted">by {r.approver}</div>}
+                </td>
+                <td>
+                  {r.canOpen && (
+                    <button type="button" onClick={() => onOpen(r)}>
+                      Open Value
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+type Dialog =
+  | { kind: "create" }
+  | { kind: "edit" | "delete"; secret: Secret }
+  | { kind: "reveal"; secret: Secret; request?: undefined }
+  | { kind: "open"; secret: Secret; request: string };
+
+function DetailView({
+  id,
+  version,
+  onBack,
+  onDialog,
+}: {
+  id: string;
+  version: number;
+  onBack: () => void;
+  onDialog: (d: Dialog) => void;
+}) {
+  const read = useList<Detail>(`/secrets/${id}`);
+  const { reload } = read;
+  useEffect(() => {
+    if (version) void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version]);
+  const s = read.data?.secret;
+  const when = (at: string | null) => (at ? formatDateTime(at) : "Unknown");
+  return (
+    <>
+      <ResourceHeader
+        crumbs={[
+          { label: "Secrets", onClick: onBack },
+          { label: s?.name ?? "Secret" },
+        ]}
+        title={s?.name ?? "Secret"}
+        kind="Secret"
+        meta={s && s.sourceLabel + (s.detail ? ", " + s.detail : "")}
+        actions={
+          s &&
+          !s.gone && (
+            <ActionGroup
+              variant="header"
+              target={s.name}
+              main={[
+                ...(s.canReveal
+                  ? [
+                      {
+                        label: "Reveal",
+                        icon: Eye,
+                        onSelect: () => onDialog({ kind: "reveal", secret: s }),
+                      },
+                    ]
+                  : []),
+                {
+                  label: "Edit Details",
+                  icon: Pencil,
+                  onSelect: () => onDialog({ kind: "edit", secret: s }),
+                },
+              ]}
+              more={
+                s.canDelete
+                  ? [
+                      {
+                        label: "Delete Secret",
+                        icon: Trash2,
+                        danger: true,
+                        onSelect: () => onDialog({ kind: "delete", secret: s }),
+                      },
+                    ]
+                  : []
+              }
+            />
+          )
+        }
+      />
+      <ListState
+        read={read}
+        loading={<LoadingPlaceholder label="Loading the secret…" kind="card" />}
+        empty={null}
+      >
+        {s && read.data && (
+          <>
+            <Panel title="Details">
+              <Facts
+                items={[
+                  ["Findings", <Findings key="f" list={s.findings} />],
+                  ["Owner", s.owner || "Not set"],
+                  ["Purpose", s.purpose || "Not set"],
+                  [
+                    "Sensitivity",
+                    sensitivities.find((x) => x.value === s.sensitivity)
+                      ?.label ?? s.sensitivity,
+                  ],
+                  ["Expires", s.expiresAt ? when(s.expiresAt) : "Not set"],
+                  ["Created", when(s.createdAt)],
+                  ["Last Changed", when(s.changedAt)],
+                  ["Last Used", when(s.lastUsedAt)],
+                  ["Last Scanned", when(s.seenAt)],
+                ]}
+              />
+            </Panel>
+            <Panel title="Used By" flush={read.data.usages.length > 0}>
+              {read.data.usages.length ? (
+                <UsageTable usages={read.data.usages} />
+              ) : (
+                <p>
+                  {s.tracked
+                    ? "The last scan found nothing that uses this secret."
+                    : "The usage map does not follow this kind of secret."}
+                </p>
+              )}
+            </Panel>
+            {read.data.requests.length > 0 && (
+              <Panel title="Reveals and Deletes" flush>
+                <RequestsTable
+                  requests={read.data.requests}
+                  onOpen={(r) =>
+                    onDialog({ kind: "open", secret: s, request: r.id })
+                  }
+                />
+              </Panel>
+            )}
+          </>
+        )}
+      </ListState>
+    </>
+  );
+}
+
+function InventoryTab({
+  read,
+  gone,
+  onGone,
+  onOpen,
+  onDialog,
+}: {
+  read: ReturnType<typeof useList<Inventory>>;
+  gone: boolean;
+  onGone: (gone: boolean) => void;
+  onOpen: (s: Secret) => void;
+  onDialog: (d: Dialog) => void;
+}) {
+  const [filter, setFilter] = useState<Filter>({
+    text: "",
+    source: "",
+    finding: "",
+  });
+  const items = useMemo(
+    () => (read.data?.items ?? []).filter((s) => matches(s, filter)),
+    [read.data, filter],
+  );
+  const n = read.data && counts(read.data.items);
+  return (
+    <>
+      <MetricStrip
+        label="Secrets"
+        items={[
+          { label: "Secrets", value: knownCount(read, n?.secrets) },
+          { label: "Need Attention", value: knownCount(read, n?.attention) },
+          {
+            label: "Expired or Expiring",
+            value: knownCount(read, n?.expiring),
+          },
+          { label: "Unused", value: knownCount(read, n?.unused) },
+        ]}
+      />
+      <div className="toolbar" role="group" aria-label="Filter secrets">
+        <Field label="Search">
+          <input
+            type="search"
+            value={filter.text}
+            onChange={(e) => setFilter({ ...filter, text: e.target.value })}
+          />
+        </Field>
+        <Field label="Kept In">
+          <select
+            value={filter.source}
+            onChange={(e) => setFilter({ ...filter, source: e.target.value })}
+          >
+            <option value="">Everywhere</option>
+            {Object.entries(read.data?.sources ?? {})
+              .sort((a, b) => a[1].localeCompare(b[1]))
+              .map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+          </select>
+        </Field>
+        <Field label="Finding">
+          <select
+            value={filter.finding}
+            onChange={(e) =>
+              setFilter({
+                ...filter,
+                finding: e.target.value as Filter["finding"],
+              })
+            }
+          >
+            <option value="">All Secrets</option>
+            <option value="any">Any Finding</option>
+            {Object.entries(findingLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={gone}
+            onChange={(e) => onGone(e.target.checked)}
+          />{" "}
+          Show Deleted
+        </label>
+      </div>
+      <ListState
+        read={read}
+        loading="Loading secrets…"
+        empty={
+          <Empty title="No Secrets Yet">
+            Nothing in WeManageIt keeps a secret, or the first scan has not run.
+          </Empty>
+        }
+      >
+        {items.length ? (
+          <Panel title="Secrets" flush>
+            <SecretsTable
+              items={items}
+              onOpen={onOpen}
+              onReveal={(secret) => onDialog({ kind: "reveal", secret })}
+              onEdit={(secret) => onDialog({ kind: "edit", secret })}
+              onDelete={(secret) => onDialog({ kind: "delete", secret })}
+            />
+          </Panel>
+        ) : (
+          <Empty
+            title="No Secret Matches"
+            action={
+              <button
+                type="button"
+                onClick={() => setFilter({ text: "", source: "", finding: "" })}
+              >
+                Clear Filters
+              </button>
+            }
+          >
+            Change the search or the filters.
+          </Empty>
+        )}
+      </ListState>
+      {read.data?.scannedAt && (
+        <p className="help-text">
+          Last scan <Ago at={read.data.scannedAt} />.
+        </p>
+      )}
+    </>
+  );
+}
+
+export function MapTable({
+  edges,
+  onOpen,
+}: {
+  edges: Edge[];
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <div className="table-scroll">
+      <table aria-label="Usage map">
+        <thead>
+          <tr>
+            <th>SECRET</th>
+            <th>USED BY</th>
+            <th>KIND</th>
+            <th>SERVER</th>
+            <th>A NEW VALUE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {edges.map((e) => (
+            <tr key={e.secretId + e.usage.kind + e.usage.ref}>
+              <td>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => onOpen(e.secretId)}
+                >
+                  {e.secretName}
+                </button>
+              </td>
+              <td>{e.usage.name}</td>
+              <td>{usageKind(e.usage.kind)}</td>
+              <td>{e.usage.server || <span className="muted">None</span>}</td>
+              <td>
+                {e.usage.redeploy
+                  ? "Needs a redeploy"
+                  : "Is read on the next run"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function MapTab({
+  environments,
+  onOpen,
+}: {
+  environments: Environment[];
+  onOpen: (id: string) => void;
+}) {
+  const [server, setServer] = useState("");
+  const read = useList<Edge[]>(
+    "/secrets/usages" + (server ? "?server=" + encodeURIComponent(server) : ""),
+    { keep: "secrets-usages" },
+  );
+  return (
+    <>
+      <div className="toolbar" role="group" aria-label="Filter the usage map">
+        <Field label="Server">
+          <select value={server} onChange={(e) => setServer(e.target.value)}>
+            <option value="">Every Server</option>
+            {environments.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <ListState
+        read={read}
+        loading="Loading the usage map…"
+        empty={
+          <Empty title="No Uses Found">
+            The last scan found nothing here that uses a secret.
+          </Empty>
+        }
+      >
+        <Panel title="Usage Map" flush>
+          <MapTable edges={read.data ?? []} onOpen={onOpen} />
+        </Panel>
+      </ListState>
+    </>
+  );
+}
+
+function SettingsTab() {
+  const [before, setBefore] = useState<Settings | null>(null),
+    [s, setS] = useState<Settings | null>(null),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState("");
+  const load = () =>
+    api<Settings>("/secrets/settings")
+      .then((got) => {
+        setBefore(got);
+        setS(got);
+        setError("");
+      })
+      .catch((e) => setError(message(e)));
+  useEffect(() => void load(), []);
+  if (!s || !before)
+    return error ? (
+      <>
+        <ErrorBox error={error} />
+        <button type="button" onClick={() => void load()}>
+          Retry
+        </button>
+      </>
+    ) : (
+      <LoadingPlaceholder label="Loading settings…" kind="card" />
+    );
+  const problems = settingsProblems(s),
+    changes = settingsChanges(before, s);
+  async function save() {
+    if (
+      !(await confirmAction({
+        title: "Save Secrets Settings?",
+        body: changes.join(". ") + ".",
+        confirmLabel: "Save Settings",
+      }))
+    )
+      return;
+    setNotice("");
+    try {
+      const got = await api<Settings>("/secrets/settings", "PUT", s);
+      setBefore(got);
+      setS(got);
+      setError("");
+      setNotice("Settings saved.");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  const numbers = (group: "inventory" | "reveal") =>
+    numberFields
+      .filter((f) => f.group === group)
+      .map((f) => (
+        <Field key={f.key} label={f.label}>
+          <input
+            type="number"
+            min={f.min}
+            max={f.max}
+            value={s[f.key]}
+            onChange={(e) => setS({ ...s, [f.key]: Number(e.target.value) })}
+          />
+        </Field>
+      ));
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <ErrorBox error={error} />
+      {notice && (
+        <div className="notice" role="status">
+          {notice}
+        </div>
+      )}
+      <Panel title="Inventory">
+        <div className="form-grid">{numbers("inventory")}</div>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.alerts}
+            onChange={(e) => setS({ ...s, alerts: e.target.checked })}
+          />{" "}
+          Alert About Expiring, Unused and Not Rotated Secrets
+        </label>
+      </Panel>
+      <Panel title="Revealing">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.secondApprover}
+            onChange={(e) => setS({ ...s, secondApprover: e.target.checked })}
+          />{" "}
+          Require a Second Administrator
+          <small className="help-text">
+            Every reveal then waits until another administrator approves it
+            under Approvals. With only one administrator, nobody can reveal a
+            secret.
+          </small>
+        </label>
+        <div className="form-grid">{numbers("reveal")}</div>
+      </Panel>
+      {problems.length > 0 && (
+        <ul className="notice warning plain-list" role="status">
+          {problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+      <div className="form-actions">
+        <button
+          type="submit"
+          className="primary"
+          disabled={problems.length > 0 || changes.length === 0}
+        >
+          Review and Save
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function SecretsPage({
+  environments,
+}: {
+  environments: Environment[];
+}) {
+  const [at, setAt] = useState(() => place(location.hash)),
+    [gone, setGone] = useState(false),
+    [dialog, setDialog] = useState<Dialog | null>(null),
+    [version, setVersion] = useState(0),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState("");
+  const read = useList<Inventory>("/secrets" + (gone ? "?gone=true" : ""), {
+    keep: "secrets",
+  });
+  useEffect(() => {
+    const follow = () => {
+      if (/^#Secrets(\?|$)/.test(location.hash)) setAt(place(location.hash));
+    };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  const show = (tab: TabId, secret = "") => {
+    go(tab, secret);
+    setAt({ tab, secret });
+  };
+  const changed = () => {
+    setVersion((v) => v + 1);
+    void read.reload();
+  };
+  const done = (text = "") => {
+    setDialog(null);
+    setNotice(text);
+    changed();
+  };
+  async function scan() {
+    setNotice("");
+    try {
+      await api("/secrets/scan", "POST");
+      setError("");
+      setNotice("Scan finished.");
+    } catch (e) {
+      setError(message(e));
+    }
+    changed();
+  }
+  return (
+    <>
+      {at.secret ? (
+        <DetailView
+          key={at.secret}
+          id={at.secret}
+          version={version}
+          onBack={() => show(at.tab)}
+          onDialog={setDialog}
+        />
+      ) : (
+        <SectionTitle
+          helpDoc="secrets"
+          eyebrow="SECURITY"
+          title="Secrets"
+          description="Every password, key and token WeManageIt keeps or refers to, and what uses it. Values are never listed."
+          action={
+            <>
+              <Button type="button" busyLabel="Scanning…" onClick={scan}>
+                <RefreshCw size={16} aria-hidden="true" /> Scan Now
+              </Button>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setDialog({ kind: "create" })}
+              >
+                <Plus size={16} aria-hidden="true" /> Create Secret
+              </button>
+            </>
+          }
+        />
+      )}
+      <ErrorBox error={error} />
+      {notice && (
+        <div className="notice" role="status">
+          {notice}
+        </div>
+      )}
+      {!at.secret && (
+        <Tabs
+          label="Secrets"
+          tabs={tabs}
+          active={at.tab}
+          onChange={(t) => show(t as TabId)}
+        >
+          {at.tab === "inventory" && (
+            <InventoryTab
+              read={read}
+              gone={gone}
+              onGone={setGone}
+              onOpen={(s) => show("inventory", s.id)}
+              onDialog={setDialog}
+            />
+          )}
+          {at.tab === "map" && (
+            <MapTab
+              environments={environments}
+              onOpen={(id) => show("map", id)}
+            />
+          )}
+          {at.tab === "settings" && <SettingsTab />}
+        </Tabs>
+      )}
+      {dialog?.kind === "create" && (
+        <CreateDialog
+          onClose={() => setDialog(null)}
+          onSaved={(name) => done(`Secret “${name}” created.`)}
+        />
+      )}
+      {dialog?.kind === "edit" && (
+        <EditDialog
+          secret={dialog.secret}
+          onClose={() => setDialog(null)}
+          onSaved={() => done("Details saved.")}
+        />
+      )}
+      {dialog?.kind === "delete" && (
+        <DeleteDialog
+          secret={dialog.secret}
+          onClose={() => setDialog(null)}
+          onDone={(state) =>
+            done(
+              state === "deleted"
+                ? `Secret “${dialog.secret.name}” deleted.`
+                : "Another administrator has to approve the delete under Approvals.",
+            )
+          }
+        />
+      )}
+      {(dialog?.kind === "reveal" || dialog?.kind === "open") && (
+        <RevealFor dialog={dialog} onClose={() => done()} />
+      )}
+    </>
+  );
+}
+
+/** RevealFor reads whether a second administrator is needed, so the dialog
+ * says what will happen before anything is asked. */
+function RevealFor({
+  dialog,
+  onClose,
+}: {
+  dialog: { kind: "reveal" | "open"; secret: Secret; request?: string };
+  onClose: () => void;
+}) {
+  const read = useList<Settings>("/secrets/settings");
+  return (
+    <RevealDialog
+      id={dialog.secret.id}
+      name={dialog.secret.name}
+      secondApprover={!!read.data?.secondApprover}
+      request={dialog.request}
+      onClose={onClose}
+    />
+  );
+}

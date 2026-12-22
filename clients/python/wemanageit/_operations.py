@@ -6714,6 +6714,119 @@ class Operations:
         """
         return self.call("PUT", "/api/secret-scanning/settings", None, body)
 
+    def list_secrets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List secrets.
+
+        Every secret WeManageIt keeps or refers to, with metadata, how many things use it and findings (expired, expiring, weak, reused, shared, stale, unused); never a value. gone=true includes secrets that no longer exist.
+
+        ``GET /api/secrets`` · requires administrator.
+        """
+        return self.call("GET", "/api/secrets", query, None)
+
+    def create_secret_2(self, body: Any) -> Any:
+        """Create a secret.
+
+        Saves a secret in Shared Configuration, given or generated (16 to 256 characters). The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.
+
+        ``POST /api/secrets`` · requires administrator.
+        Body schema: ``SecretCreateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secrets", None, body)
+
+    def scan_secrets_now(self) -> Any:
+        """Scan secrets now.
+
+        Rebuilds the inventory and the usage map, then answers with the list. Audited as secret.scan.
+
+        ``POST /api/secrets/scan`` · requires administrator.
+        """
+        return self.call("POST", "/api/secrets/scan", None, None)
+
+    def read_secrets_usage_map(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the secrets usage map.
+
+        Each secret and each thing that uses it: Stacks, containers, Flows, Procedures, Schedules, Actions, apps, event triggers, Credentials, connections, infrastructure code and backups. server keeps one Server's.
+
+        ``GET /api/secrets/usages`` · requires administrator.
+        """
+        return self.call("GET", "/api/secrets/usages", query, None)
+
+    def read_secrets_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the secrets settings.
+
+        Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver and how long a value stays on the page.
+
+        ``GET /api/secrets/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/secrets/settings", query, None)
+
+    def save_secrets_settings(self, body: Any) -> Any:
+        """Save the secrets settings.
+
+        Current version required (409). Turning the second approver off needs a recent sign-in. Audited as secret.settings.
+
+        ``PUT /api/secrets/settings`` · requires administrator.
+        Body schema: ``SecretsSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/secrets/settings", None, body)
+
+    def read_secret_s_details(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a secret's details.
+
+        Metadata, what uses it and the last 20 requests to reveal or delete it; never the value.
+
+        ``GET /api/secrets/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/secrets/{id}", {"id": id}), query, None)
+
+    def change_secret_s_details(self, id: str, body: Any) -> Any:
+        """Change a secret's details.
+
+        Owner, purpose, sensitivity (low, normal, high or critical) and expiry. Current version required (409). Audited as secret.update.
+
+        ``PUT /api/secrets/{id}`` · requires administrator.
+        Body schema: ``SecretUpdateInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/secrets/{id}", {"id": id}), None, body)
+
+    def preview_change_to_secret(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview a change to a secret.
+
+        Scans again and lists what uses the secret: redeploy counts what keeps a copy until it is deployed again, live what reads it on every run. fresh is false when the new scan did not finish.
+
+        ``GET /api/secrets/{id}/impact`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/secrets/{id}/impact", {"id": id}), query, None)
+
+    def reveal_secret(self, id: str, body: Any) -> Any:
+        """Reveal a secret.
+
+        Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With the second approver on it answers 202 with state waiting and no value. Audited as secret.reveal, without the value.
+
+        ``POST /api/secrets/{id}/reveal`` · requires administrator.
+        Body schema: ``SecretReason`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/reveal", {"id": id}), None, body)
+
+    def open_approved_reveal(self, id: str, request: str) -> Any:
+        """Open an approved reveal.
+
+        Answers with the value once, to the person who asked, within the minutes the settings allow after another administrator approved it; 409 otherwise. Needs a recent sign-in.
+
+        ``POST /api/secrets/{id}/reveal/{request}/open`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/reveal/{request}/open", {"id": id, "request": request}), None, None)
+
+    def delete_secret(self, id: str, body: Any) -> Any:
+        """Delete a secret.
+
+        Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. Audited as secret.delete.
+
+        ``POST /api/secrets/{id}/delete`` · requires administrator.
+        Body schema: ``SecretDeleteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/delete", {"id": id}), None, body)
+
     def read_security_digest(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the security digest.
 

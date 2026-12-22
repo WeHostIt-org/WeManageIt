@@ -135,6 +135,12 @@ func (m *Module) deleteValue(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	if m.ValueInUse != nil {
+		if err := m.ValueInUse(r.Context(), r.PathValue("name")); err != nil {
+			platform.Error(w, 409, err.Error())
+			return
+		}
+	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 503, "Value storage unavailable")

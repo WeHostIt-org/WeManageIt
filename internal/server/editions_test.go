@@ -35,7 +35,7 @@ var fullLeaderLoops = []string{
 // NewWithOptions always added it.
 var fullLeaderModules = []string{
 	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "iac", "flows", "pipelines", "ai", "fail2ban",
-	"firewall", "runbooks", "docs", "work", "notify", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "costs", "observability", "stepca", "databases", "recovery", "teleport",
+	"firewall", "runbooks", "docs", "work", "notify", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "secrets", "costs", "observability", "stepca", "databases", "recovery", "teleport",
 }
 
 func loopNames(loops []Loop) []string {
@@ -142,7 +142,7 @@ func TestEditions(t *testing.T) {
 		"/api/backup-policies": "backuppolicies", "/api/flows": "flows", "/api/search": "search",
 		"/api/firewall": "firewall", "/api/detections/rules": "secanalytics", "/api/assessments": "secanalytics",
 		"/api/hunt/queries": "secanalytics", "/api/secret-scanning": "secanalytics", "/api/security-reports/digest": "secanalytics",
-		"/api/detections/retention": "secanalytics",
+		"/api/detections/retention": "secanalytics", "/api/secrets": "secrets",
 	}
 	for i, id := range edition.IDs() {
 		e := edition.MustGet(id)

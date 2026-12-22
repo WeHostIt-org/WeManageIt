@@ -122,6 +122,7 @@ var pages = []Node{
 	{"security-access/assessments", "Assessments"},
 	{"security-access/hunt", "Hunt"},
 	{"security-access/secret-scanning", "Secret Scanning"},
+	{"security-access/secrets", "Secrets"},
 	{"security-access/security-reports", "Security Reports"},
 	{"security-access/crowdsec", "CrowdSec"},
 	{"security-access/intrusion-protection", "Intrusion protection"},

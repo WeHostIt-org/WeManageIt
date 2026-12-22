@@ -9792,6 +9792,163 @@
     "Status": 200
   },
   {
+    "Name": "listSecrets",
+    "Method": "GET",
+    "Path": "/api/secrets",
+    "Title": "List secrets",
+    "Note": "Every secret WeManageIt keeps or refers to, with metadata, how many things use it and findings (expired, expiring, weak, reused, shared, stale, unused); never a value. gone=true includes secrets that no longer exist.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretInventory",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createSecret2",
+    "Method": "POST",
+    "Path": "/api/secrets",
+    "Title": "Create a secret",
+    "Note": "Saves a secret in Shared Configuration, given or generated (16 to 256 characters). The answer never holds the value. 409 when the name is taken. Not for delegated administrators or AI clients. Audited as secret.create.",
+    "Access": "admin",
+    "Input": "SecretCreateInput",
+    "Output": "SecretEntry",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "scanSecretsNow",
+    "Method": "POST",
+    "Path": "/api/secrets/scan",
+    "Title": "Scan secrets now",
+    "Note": "Rebuilds the inventory and the usage map, then answers with the list. Audited as secret.scan.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretInventory",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecretsUsageMap",
+    "Method": "GET",
+    "Path": "/api/secrets/usages",
+    "Title": "Read the secrets usage map",
+    "Note": "Each secret and each thing that uses it: Stacks, containers, Flows, Procedures, Schedules, Actions, apps, event triggers, Credentials, connections, infrastructure code and backups. server keeps one Server's.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretEdge[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecretsSettings",
+    "Method": "GET",
+    "Path": "/api/secrets/settings",
+    "Title": "Read the secrets settings",
+    "Note": "Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver and how long a value stays on the page.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveSecretsSettings",
+    "Method": "PUT",
+    "Path": "/api/secrets/settings",
+    "Title": "Save the secrets settings",
+    "Note": "Current version required (409). Turning the second approver off needs a recent sign-in. Audited as secret.settings.",
+    "Access": "admin",
+    "Input": "SecretsSettings",
+    "Output": "SecretsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecretSDetails",
+    "Method": "GET",
+    "Path": "/api/secrets/{id}",
+    "Title": "Read a secret's details",
+    "Note": "Metadata, what uses it and the last 20 requests to reveal or delete it; never the value.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeSecretSDetails",
+    "Method": "PUT",
+    "Path": "/api/secrets/{id}",
+    "Title": "Change a secret's details",
+    "Note": "Owner, purpose, sensitivity (low, normal, high or critical) and expiry. Current version required (409). Audited as secret.update.",
+    "Access": "admin",
+    "Input": "SecretUpdateInput",
+    "Output": "SecretEntry",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewChangeToSecret",
+    "Method": "GET",
+    "Path": "/api/secrets/{id}/impact",
+    "Title": "Preview a change to a secret",
+    "Note": "Scans again and lists what uses the secret: redeploy counts what keeps a copy until it is deployed again, live what reads it on every run. fresh is false when the new scan did not finish.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretImpact",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "revealSecret",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/reveal",
+    "Title": "Reveal a secret",
+    "Note": "Needs an administrator in their own right, a recent sign-in in a browser session and a reason of 5 to 500 characters; at most ten a minute. Only secrets kept in Shared Configuration. With the second approver on it answers 202 with state waiting and no value. Audited as secret.reveal, without the value.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "SecretRevealed",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "openApprovedReveal",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/reveal/{request}/open",
+    "Title": "Open an approved reveal",
+    "Note": "Answers with the value once, to the person who asked, within the minutes the settings allow after another administrator approved it; 409 otherwise. Needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretRevealed",
+    "Params": [
+      "id",
+      "request"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSecret",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/delete",
+    "Title": "Delete a secret",
+    "Note": "Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. Audited as secret.delete.",
+    "Access": "admin",
+    "Input": "SecretDeleteInput",
+    "Output": "SecretDeleted",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readSecurityDigest",
     "Method": "GET",
     "Path": "/api/security-reports/digest",

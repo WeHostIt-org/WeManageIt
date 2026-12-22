@@ -42,6 +42,40 @@ func (m *Module) resolveInput(ctx context.Context, in CreateInput) (CreateInput,
 	in.Env = env
 	return in, nil
 }
+
+// Bound is a container and the Shared Configuration values and references
+// its bindings label names, by variable.
+type Bound struct {
+	Name     string
+	Bindings map[string]string
+}
+
+// SharedBindings lists the containers of a Server that carry bindings, as
+// the engine last reported them, for Secrets Management's usage map. A
+// tenant's labels are input nobody checked, so they are left out.
+func (m *Module) SharedBindings(ctx context.Context, environmentID string) ([]Bound, error) {
+	rows, err := m.List(ctx, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	out := []Bound{}
+	for _, row := range rows {
+		labels := map[string]string{}
+		for k, v := range object(row["Labels"]) {
+			labels[k] = stringValue(v)
+		}
+		names, _ := row["Names"].([]any)
+		if labels[bindingsLabel] == "" || len(names) == 0 {
+			continue
+		}
+		b := Bound{Name: strings.TrimPrefix(stringValue(names[0]), "/")}
+		if workload.LabelsUntrusted(labels, b.Name) || json.Unmarshal([]byte(labels[bindingsLabel]), &b.Bindings) != nil || sharedvalues.Validate(b.Bindings) != nil {
+			continue
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}
 func boundValues(in CreateInput, env []string) []string {
 	out := []string{}
 	for _, entry := range env {

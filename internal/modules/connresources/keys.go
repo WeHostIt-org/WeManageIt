@@ -107,6 +107,57 @@ func (m *Module) keyStatus(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, s)
 }
 
+// EachSecret opens every Credential's sealed fields one at a time, for
+// Secrets Management's keyed fingerprints. The caller must not keep, log
+// or return a value. References into other stores are not opened, and a
+// field that cannot be decrypted is left out.
+func (m *Module) EachSecret(ctx context.Context, visit func(id, field, value string)) error {
+	rows, err := m.DB.Query(ctx, `SELECT id::text,workspace_id::text,value FROM connection_resources ORDER BY workspace_id`)
+	if err != nil {
+		return err
+	}
+	type item struct {
+		id, workspace string
+		value         map[string]any
+	}
+	list := []item{}
+	for rows.Next() {
+		var i item
+		if err = rows.Scan(&i.id, &i.workspace, &i.value); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, i)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	keys := map[string]*platform.Vault{}
+	for _, i := range list {
+		for field, v := range i.value {
+			sealed, ok := sealedValue(v)
+			if !ok {
+				continue
+			}
+			key, known := keys[i.workspace]
+			if !known {
+				if key, _, err = m.key(ctx, i.workspace); err != nil {
+					key = nil
+				}
+				keys[i.workspace] = key
+			}
+			if key == nil {
+				continue
+			}
+			if text, err := key.Open(sealed); err == nil {
+				visit(i.id, field, text)
+			}
+		}
+	}
+	return nil
+}
+
 // reseal re-encrypts the sealed fields of a stored value; n counts them.
 func reseal(value map[string]any, from, to *platform.Vault) (n int, err error) {
 	for k, v := range value {
