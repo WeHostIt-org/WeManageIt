@@ -21,10 +21,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Status | 22 | 7 |
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
-| Observe | 11 | 79 |
+| Observe | 18 | 72 |
 | Platform | 267 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1737** | **367** |
+| **Total** | **1744** | **360** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2836,13 +2836,13 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Service level objectives
 
-- [ ] WMI-3247 — Service levels as good events out of valid events, from uptime monitors, two metric series or a query, Flow and Action results, backups and plugin metrics.
-- [ ] WMI-3248 — Objectives with a target, a rolling or calendar month window in the tenant's time zone, a linked service, owner, tier, description and runbook.
-- [ ] WMI-3249 — Exclusions for planned maintenance and flagged incidents, each explained in the results.
-- [ ] WMI-3250 — Error budget view: what is left, burn rate, projected exhaustion, history, breaches, and an overview by service.
-- [ ] WMI-3251 — Burn-rate alerts over several windows with defaults that can be edited, through existing alerts, and linked to the service's on-call.
-- [ ] WMI-3252 — Service level badge on public status pages, chosen per page, and service level reports for a period as PDF, CSV and JSON.
-- [ ] WMI-3253 — Service levels in the API, CLI and MCP, with read and manage rights, audit, a Flow node, a dashboard widget and tenant isolation; nobody builds one on a series they cannot read.
+- [x] WMI-3247 — Service levels as good events out of valid events, from uptime monitors, two metric series or a query, Flow and Action results, backups and plugin metrics.
+- [x] WMI-3248 — Objectives with a target, a rolling or calendar month window in a chosen time zone, a linked service, owner, tier, description and runbook.
+- [x] WMI-3249 — Exclusions for planned maintenance and flagged incidents, each explained in the results.
+- [x] WMI-3250 — Error budget view: what is left, burn rate, projected exhaustion, history, breaches, and an overview by service.
+- [x] WMI-3251 — Burn-rate alerts over several windows with defaults that can be edited, through existing alerts, and linked to the service's on-call.
+- [x] WMI-3252 — Service level badge on public status pages, chosen per page, and service level reports for a period as PDF, CSV and JSON.
+- [x] WMI-3253 — Service levels in the API, CLI and MCP, with read and manage rights, audit, a Flow node and a dashboard widget, closed inside tenants because they measure the platform; nobody builds one on a series they cannot read.
 
 #### What changed
 

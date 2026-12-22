@@ -119,6 +119,8 @@ Rights grant features rather than resources:
 | Worker management | Worker groups, tokens and events, and service log settings |
 | Observability administration | Data sources and their credentials, ingest tokens, scrape jobs, agent log collection, correlations, telemetry storage and retention, and Grafana migrations in [Observe](OBSERVABILITY.md) |
 | Alerting and SLOs | Alert and recording rules, silences, SLOs and organization-wide annotations in Observe |
+| Read SLOs (`slo.read`) | [Service Level Objectives](OBSERVABILITY.md#slos), their error budgets, breaches and reports; never one about a monitor, Flow, Action or backup policy its holder could not otherwise read |
+| Manage SLOs (`slo.manage`) | Creating, changing and deleting SLOs, excluding times and incidents from them, and choosing which ones status pages may show; not alert rules or silences |
 | Incident management | Incident rules, inbound integrations, on-call schedules, escalation policies, paging providers, asset incident settings and runbooks across every team ([Incidents](INCIDENTS.md)); it never shows incidents its holder could not otherwise see |
 | Read notifications | The [Notifications](NOTIFICATIONS.md) workspace: its overview, event types and events; it never shows events about servers or resources its holder could not otherwise read |
 | Read instance settings | General, HTTPS, encryption status, telemetry, terminal, job, audit and permission settings, read-only |

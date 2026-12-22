@@ -389,7 +389,7 @@ areas:
     features:
       - feature: "SLOs (Grafana SLO app)"
         verdict: "Match"
-        how: "`obs_slos`: ratio (good/total) or threshold SLIs over any metric query, target, window (7/28/30 d). Generates recording rules and multi-window, multi-burn-rate alert rules (fast 1 h/5 m at 14.4×, slow 6 h/30 m at 6×). SLO dashboard template. Uptime monitors become ready-made SLIs"
+        how: "`obs_slos`: ratio (good/total) or threshold SLIs over any metric query, target, rolling window (7/28/30/90 d) or calendar month. Generates recording rules and multi-window, multi-burn-rate alert rules (fast 1 h/5 m at 14.4×, slow 6 h/30 m at 6×, both tunable). Error budgets with exclusions, breaches and reports. Uptime monitors, Flows, Actions and backup policies are ready-made SLIs"
         phases: "O9"
       - feature: "Synthetic monitoring"
         verdict: "Match"
