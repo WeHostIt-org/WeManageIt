@@ -250,7 +250,7 @@ Without a policy tree, a firing alert goes to every Alerter that matches it. **N
 
 **Time Intervals** name times in Alertmanager's format: times of day (`09:00-17:00`), weekdays (`monday:friday`), days of the month (`1:7`, `-1` for the last day), months, years and a time zone; every field given must match. A time interval used by a policy cannot be deleted or renamed until the policies stop using it. Policies and time intervals that came from provisioning files are read-only here.
 
-Operators and administrators, and people with the **Alerting and SLOs** right, change policies and time intervals; everyone who reads alert rules sees them. API: `GET` and `PUT /api/observe/policies` (the whole tree, with its `version`), `POST /api/observe/policies/test`, and `GET`, `POST`, `PUT` and `DELETE /api/observe/time-intervals`.
+Operators and administrators, and people with the **Alerting and SLOs** right, change policies and time intervals; everyone who reads alert rules sees them. API: `GET` and `PUT /api/observe/policies` (the whole tree, with its `version`), `POST /api/observe/policies/test`, `GET` and `POST /api/observe/time-intervals`, and `PUT` and `DELETE /api/observe/time-intervals/{id}`.
 
 ### Provisioning as code
 

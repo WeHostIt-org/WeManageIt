@@ -48,7 +48,7 @@ Everything else the plugin offered (namespaces, groups, notes, owners, file brow
 - A prune's dry run changes nothing, so it is a read: it needs neither Allow Changes nor the Change Calendar, and is still recorded in Activity.
 - Downloads (an archive, a file from a snapshot, a task's log, the system report) are recorded in Activity with the datastore, snapshot, path and size, never what they hold.
 - Adding remotes, users, tokens and notification targets, changing permissions and passwords, setting the subscription key, power, and changes through the API Console need a recent sign-in.
-- Every change passes the [Change Calendar](CHANGES.md) as `proxmox.pbs.<operation>` and is recorded in Activity under the same name, with the inputs it had (secrets and notification target addresses left out). These kinds are in the same change class as the plugin's `plugin.wemanageit.pbs.<operation>`, so freezes and overrides written for the plugin still hold.
+- Every change passes the [Change Calendar](CHANGE-CALENDAR.md) as `proxmox.pbs.<operation>` and is recorded in Activity under the same name, with the inputs it had (secrets and notification target addresses left out). These kinds are in the same change class as the plugin's `plugin.wemanageit.pbs.<operation>`, so freezes and overrides written for the plugin still hold.
 - Plugins can never be granted the backup server routes below `/api/proxmox-pbs/` or the carry-over.
 - Only administrators use the page. A tenant never sees backup servers: they are shared infrastructure.
 - The WeRecoverIt edition has the page and its API, with the clusters' vzdump backups; its contract, API key scopes and CLI name them, and the cluster inventory poll runs there too.

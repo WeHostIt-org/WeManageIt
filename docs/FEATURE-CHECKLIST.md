@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 266 | 96 |
+| Platform | 271 | 91 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1744** | **343** |
+| **Total** | **1749** | **338** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1270,7 +1270,7 @@ Also: 13 items [not planned](#not-planned).
 
 #### Pterodactyl plugin
 
-Lives in the plugins repository.
+Lives in the plugins repository. [Plugins](PLUGINS.md#pterodactyl)
 
 - [x] WMI-1382 — Servers list with filters and a summary, plus users, locations, nests and eggs, and allocation pools per node.
 - [x] WMI-1383 — Polling with pagination, rate-limit awareness and a request budget per panel.
@@ -1295,7 +1295,7 @@ Lives in the plugins repository.
 
 #### Platform billing plugin (Paymenter)
 
-Lives in the plugins repository.
+Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 
 - [x] WMI-1413 — Credential type with base URL, API token and webhook secret, and a connection test.
 - [x] WMI-1414 — Read-only Overview, Customers, Services and Invoices pages through the Paymenter API or a read-only adapter.
@@ -1307,7 +1307,7 @@ Lives in the plugins repository.
 
 #### Vaultwarden plugin
 
-Lives in the plugins repository.
+Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 
 - [x] WMI-1437 — Admin token stored sealed, with handlers that stay defensive against admin interface changes between versions.
 - [x] WMI-1440 — User actions: invite, disable, enable, deauthorize sessions, remove two-step login (reviewed), and delete with typed confirmation and an Approval.
@@ -2078,16 +2078,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Docs and registry checks
 
-- [ ] WMI-3444 — A pipeline job that finds broken links, docs without a title or a place in the wiki, and docs that fail the wiki build.
-- [ ] WMI-3445 — A pipeline check of the feature checklist for wrong or repeated ids and rows without a doc.
-- [ ] WMI-3446 — A pipeline check that every page and tab has a Sections key, and every key a page.
-- [ ] WMI-3447 — A pipeline check that every permission is described and used, and that add-on and plugin catalogs and the API contract are complete.
-- [ ] WMI-3448 — The checks' findings shown on the merge request.
+[Docs health](RELEASES.md#docs-health)
 
-#### Desktop client
-
-- [ ] WMI-3449 — ChatOps in the desktop client: linking a chat account, and confirming requests that wait.
-- [ ] WMI-3450 — Host health in the desktop client: problems and readings on the server page, and its collectors.
+- [x] WMI-3444 — A pipeline check of the documentation: links, headings and pictures that exist, a title and a place in the Wiki for every document, and API routes, pages and Settings named in the text that exist in the app.
+- [x] WMI-3445 — A pipeline check of the feature checklist: wrong, repeated or reused retired ids, built groups without a document, and a Summary that no longer matches.
+- [x] WMI-3446 — A pipeline check that every page opens something and has a section of its own, and every section Core names is a page or a workspace.
+- [x] WMI-3447 — A pipeline check that every right is described, documented and names routes in the API contract, and that every add-on in the catalog is documented.
+- [x] WMI-3448 — The findings of the documentation checks shown on the merge request, each at its file and line.
 
 #### Quick Access
 
@@ -2521,7 +2518,7 @@ Later phases of each plan follow its own order. The Work management customer por
 
 #### Pterodactyl plugin
 
-Lives in the plugins repository.
+Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 
 **Pterodactyl: PT1**
 
@@ -2895,6 +2892,11 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1900 — Image pulls in a tenant limited to the registries on the tenant's allow-list.
 - [ ] WMI-1901 — A tenant Metrics page built on `GET /api/tenant/metrics`.
 - [ ] WMI-1902 — Outbound billing webhooks that send tenant usage and lifecycle events to the billing system.
+
+#### Desktop client
+
+- [ ] WMI-3449 — ChatOps in the desktop client: linking a chat account, and confirming requests that wait.
+- [ ] WMI-3450 — Host health in the desktop client: problems and readings on the server page, and its collectors.
 
 #### Docs workspace
 
@@ -3379,9 +3381,9 @@ These IDs duplicated another item and are tracked under it instead.
 | WMI-0658 | WMI-0535 |
 | WMI-0659 | WMI-0182 |
 | WMI-0666 | WMI-0320, WMI-0321 |
-| WMI-0667 | [README.md#start-with-docker](../README.md#start-with-docker) |
+| WMI-0667 | [README.md#quick-start](../README.md#quick-start) |
 | WMI-0669 | WMI-0670, WMI-0671 |
-| WMI-0673 | [README.md#start-with-docker](../README.md#start-with-docker) |
+| WMI-0673 | [README.md#quick-start](../README.md#quick-start) |
 | WMI-0674 | WMI-1046 |
 | WMI-0677 | [README.md](../README.md) |
 | WMI-0683 | WMI-0303 |
@@ -3416,7 +3418,7 @@ These IDs duplicated another item and are tracked under it instead.
 | WMI-1021 | WMI-0226, WMI-0227 |
 | WMI-1023 | WMI-0575 |
 | WMI-1027 | [README.md](../README.md) |
-| WMI-1029 | [README.md#start-with-docker](../README.md#start-with-docker) |
+| WMI-1029 | [README.md#quick-start](../README.md#quick-start) |
 | WMI-1030 | WMI-0670 |
 | WMI-1033 | JE-001 |
 | WMI-1040 | WMI-0287 |

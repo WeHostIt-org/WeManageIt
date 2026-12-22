@@ -91,6 +91,10 @@
           "label": "Server state cache"
         },
         {
+          "file": "PERFORMANCE.md",
+          "label": "Performance layer"
+        },
+        {
           "file": "RELEASES.md",
           "label": "Releases and images"
         },
@@ -597,6 +601,10 @@
           "pages": ["Detections"]
         },
         {
+          "file": "SECURITY-BEHAVIOUR.md",
+          "label": "Behaviour detectors"
+        },
+        {
           "file": "FILE-INTEGRITY.md",
           "label": "File Integrity",
           "pages": ["File Integrity"]
@@ -810,6 +818,18 @@
             "Snapshots",
             "Grafana migration"
           ]
+        },
+        {
+          "file": "PANEL-OPTIONS.md",
+          "label": "Panel options"
+        },
+        {
+          "file": "GRAFANA-PARITY.md",
+          "label": "Grafana feature parity"
+        },
+        {
+          "file": "PROMQL-CONFORMANCE.md",
+          "label": "PromQL conformance"
         }
       ]
     },

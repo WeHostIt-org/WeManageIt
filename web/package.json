@@ -10,6 +10,8 @@
     "search-static": "node scripts/search-static.mjs",
     "docs:bundle": "node scripts/docs-bundle.mjs",
     "docs:publish": "node scripts/docs-publish.mjs",
+    "docs:health": "node scripts/docs-health.mjs",
+    "test:docs-health": "node --test tests/docs-health.mjs",
     "test:docs-bundle": "node --test tests/docs-bundle.mjs",
     "test:search": "node --test tests/search-unit.mjs",
     "preview": "vite preview --host 127.0.0.1",
