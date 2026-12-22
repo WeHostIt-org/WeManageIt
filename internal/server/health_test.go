@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,12 +22,14 @@ func TestInstanceHealth(t *testing.T) {
 	now := time.Now()
 	h.Now = func() time.Time { return now }
 	type report struct {
-		Checks []struct {
+		CheckedAt time.Time
+		Checks    []struct {
 			Key, Title, Level, Detail string
 			OK                        bool
 		}
 		Alerts []struct {
 			ID             int64
+			Check          string
 			Level, Title   string
 			Acknowledged   bool
 			AcknowledgedBy []string
@@ -97,6 +100,28 @@ func TestInstanceHealth(t *testing.T) {
 	}
 	if bad != 3 || r.Checks[0].OK {
 		t.Fatalf("checks %+v", r.Checks)
+	}
+	// Every alert names the check that raised it, so the banner shows what
+	// the check reads now and when, not what it read when the alert opened.
+	pending("arm", 20*time.Minute)
+	now = now.Add(time.Minute)
+	h.Evaluate(f.ctx)
+	var later report
+	f.decode(f.call(f.admin, "GET", "/api/health/instance", nil, 200), &later)
+	if !later.CheckedAt.After(r.CheckedAt) {
+		t.Fatalf("check time %v after %v", later.CheckedAt, r.CheckedAt)
+	}
+	current := map[string]string{}
+	for _, c := range later.Checks {
+		current[c.Key] = c.Title + ": " + c.Detail
+	}
+	for _, a := range later.Alerts {
+		if current[a.Check] == "" {
+			t.Fatalf("alert %q names no check in the report", a.Title)
+		}
+		if a.Check == "health:unserved:arm" && (a.Title == current[a.Check] || !strings.Contains(current[a.Check], "2 executions")) {
+			t.Fatalf("alert %q, current reading %q", a.Title, current[a.Check])
+		}
 	}
 	// Acknowledging hides an alert from one administrator only.
 	id := strconv.FormatInt(r.Alerts[0].ID, 10)
