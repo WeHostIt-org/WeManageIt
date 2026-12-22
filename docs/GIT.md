@@ -12,6 +12,8 @@ Add each repository with its direct HTTPS clone URL, provider, selected account 
 
 ### What uses a repository or account
 
+A repository card shows **Deploy** (when it has a deployment) and **Sync**. **More** has **Edit**, **Snapshot**, the moves and the conversion, and in a red group at the end **New Webhook Secret** and **Delete**, which name the repository before anything happens. An account card has **Edit Account**, with **Remove Account** under **More**.
+
 Each repository card has a **Used By** section listing what references it, grouped by kind with a link to each: Stacks (with their Server), Checkouts, Builds, Fleet Deployments, Resource Syncs, Git Webhooks and Websites. An account's users are its repositories. Items you may not open are counted ("2 items you can't view") but not named.
 
 Deleting a repository or account first checks what uses it. While anything does, the delete dialog lists those items and **Delete** stays off: point them at another repository (or move the repositories to another account) or remove them first. The API refuses such a delete with 409, a message such as "42 Stacks and 6 Checkouts" and the same list (`usages`).
@@ -67,7 +69,7 @@ An account can also be a **GitHub App** installation, for which Core mints short
 
 ## Push webhooks
 
-Turn on **Enable push webhooks** on a repository, save, then use **Webhook Secret** to generate a secret. The UI displays the secret once and shows `/hooks/git/{repository-id}`. Configure a publicly reachable HTTPS URL, JSON payloads and push events in your provider. Generating a replacement secret immediately invalidates the old one. Saving a repository does not automatically register a webhook at the provider.
+Turn on **Enable push webhooks** on a repository, save, then choose **More** › **New Webhook Secret** to generate a secret. The UI displays the secret once and shows `/hooks/git/{repository-id}`. Configure a publicly reachable HTTPS URL, JSON payloads and push events in your provider. Generating a replacement secret immediately invalidates the old one. Saving a repository does not automatically register a webhook at the provider.
 
 - GitHub: HMAC-SHA256 in `X-Hub-Signature-256`.
 - GitLab: secret token in `X-Gitlab-Token`.

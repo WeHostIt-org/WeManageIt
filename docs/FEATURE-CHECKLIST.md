@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 247 | 108 |
+| Platform | 249 | 106 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1689** | **351** |
+| **Total** | **1691** | **349** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2989,8 +2989,8 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P6 Action Hierarchy and Sticky Target Context**
 
-- [ ] WMI-3072 — Rows and cards show at most two primary actions, with destructive actions in a separate, confirmed group that names the target.
-- [ ] WMI-3073 — Host and file views keep the selected server and path visible while scrolling.
+- [x] WMI-3072 — Rows and cards show at most two primary actions, with destructive actions in a separate, confirmed group that names the target.
+- [x] WMI-3073 — Host and file views keep the selected server and path visible while scrolling.
 - [ ] WMI-3074 — Remote connections show reachability, the identity used and any approval needed before Open, and an unreachable target cannot be opened.
 
 **User Experience: UX-P7 Change Review Panels for Create, Bulk and Recovery Forms**

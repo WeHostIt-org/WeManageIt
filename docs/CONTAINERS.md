@@ -4,7 +4,7 @@ Implemented on 2026-09-29. Automated verification uses Docker API fixtures and d
 
 ## A container's page
 
-Opening a container opens its page (`#container/<environment>/<name>/<tab>`). Its tabs are **Overview** (**CPU & Memory**, **Runtime Identity**, **Risk & Recovery** and **Attached Resources**), **Logs** (for those who may read logs), **Terminal** (administrators), **Configuration** (for those who may inspect it), **Statistics**, **Networking** (**Ports and Networks**), **Storage** (**Mounts**) and **Observe** (the container's metrics, stored logs and traces with its and its Stack's deploys marked, each with **Open in Explore**; see [Inventory and Observe](OBSERVABILITY.md#inventory-and-observe)). The actions below are in its menu and in the container list.
+Opening a container opens its page (`#container/<environment>/<name>/<tab>`). Its tabs are **Overview** (**CPU & Memory**, **Runtime Identity**, **Risk & Recovery** and **Attached Resources**), **Logs** (for those who may read logs), **Terminal** (administrators), **Configuration** (for those who may inspect it), **Statistics**, **Networking** (**Ports and Networks**), **Storage** (**Mounts**) and **Observe** (the container's metrics, stored logs and traces with its and its Stack's deploys marked, each with **Open in Explore**; see [Inventory and Observe](OBSERVABILITY.md#inventory-and-observe)). The actions below are on its page and in the container list: **Restart** (or **Start**) and **Logs** as buttons, the rest under the menu beside them (**More** on the page). What stops or removes the container (**Stop**, **Kill or Send a Signal**, **Remove**) is in red in a group of its own at the end of the menu, and its question names the container and the Server. While you scroll a container's page, a bar at the top keeps its name and Server in view.
 
 ## Using the module
 
@@ -12,7 +12,7 @@ The Containers list keeps its filter, sort, page and scroll position while you v
 
 Administrators can create standalone containers from **Infrastructure → Containers → Create Container**. The editor supports image selection, optional image pull, optional startup, restart policy, TCP/UDP port bindings with IPv4/IPv6 host addresses, named volumes and Linux host bind paths with read-only access, one existing Docker network, environment variables, labels, and command arguments. Arguments use one argument per line without shell interpolation. Pulls from private registries use the credentials saved under [Registries](REGISTRIES.md).
 
-Use **Edit / redeploy** on a container to load its current configuration. Change fields or submit the unchanged form to redeploy. The name is immutable during replacement. Explicit replacement confirmation is required. Both create and replacement return a persistent execution; leaving the browser does not cancel it.
+Use **Edit / Redeploy** in a container's menu to load its current configuration. Change fields or submit the unchanged form to redeploy. The name is immutable during replacement. Explicit replacement confirmation is required. Both create and replacement return a persistent execution; leaving the browser does not cancel it.
 
 The editor retains unmodified settings it does not expose, including entrypoint, user, healthcheck, resource limits, capabilities, and restart retry limits. Runtime hostname/IP/endpoint IDs are not copied. Existing network aliases and explicit IPAM configuration are retained. Existing anonymous volume names are pinned so an unchanged deployment reuses its data. Editing storage rows rewrites bind/volume options; review those changes. Removing a mount never deletes its Docker volume, but image-declared volumes may cause Docker to allocate a new anonymous volume on the replacement.
 
@@ -75,7 +75,7 @@ The editor and create/replace APIs accept `bindings` mapping environment keys to
 
 Options with their own field (`-e`, `-p`, `-v`, `--mount`, `-l`, `--name`, `--network`, `--restart`) point to that field. Options that do not apply to managed containers (`--rm`, `-d`, `-a`, `--platform`) and unknown options are refused, so nothing is silently dropped. Values are validated: sizes, durations, IP addresses and absolute paths.
 
-The options are kept on the container in the `io.wemanageit.run-args` label, so **Edit / redeploy** shows them. A replacement re-applies changed options and resets the settings of removed ones to Docker's defaults. Settings the container got another way are kept.
+The options are kept on the container in the `io.wemanageit.run-args` label, so **Edit / Redeploy** shows them. A replacement re-applies changed options and resets the settings of removed ones to Docker's defaults. Settings the container got another way are kept.
 
 ## Deploying from a build
 
@@ -83,11 +83,11 @@ When saved [image builds](BUILDS.md) exist, the editor's **Image source** can be
 
 ## Kill and signals
 
-**Kill or send a signal** (operators and administrators, running containers) sends SIGKILL, which stops the container at once without a clean shutdown, or another signal to its main process, such as SIGHUP to reload configuration. The API is `POST …/containers/{id}/kill` with an optional `?signal=` name (SIGTERM, HUP) or number (1–64). Kills are recorded in Activity.
+**Kill or Send a Signal** (operators and administrators, running containers) sends SIGKILL, which stops the container at once without a clean shutdown, or another signal to its main process, such as SIGHUP to reload configuration. The API is `POST …/containers/{id}/kill` with an optional `?signal=` name (SIGTERM, HUP) or number (1–64). Kills are recorded in Activity.
 
 ## Removing a container
 
-**Remove** (administrators, under **More**) deletes a standalone container. It is off until **Allow administrators to remove containers** is turned on in Settings → People & Access → Container Access; until then administrators see Remove disabled, with a link to the switch, and the API answers 403. Operators and viewers do not see it.
+**Remove** (administrators, in the menu) deletes a standalone container. It is off until **Allow administrators to remove containers** is turned on in Settings → People & Access → Container Access; until then administrators see Remove disabled, with a link to the switch, and the API answers 403. Operators and viewers do not see it.
 
 - **Standalone only.** Containers of a Stack ("Managed by Stack blog; remove it from the Stack"), of a Compose project that is not a Stack yet, Swarm tasks and Kubernetes pods are refused, in the list and by the API (409 with the reason). Remove them where they are managed, or take the Compose project over as a Stack first (see [Containers from Komodo, Portainer or a hand-run Compose project](#containers-from-komodo-portainer-or-a-hand-run-compose-project)). Containers deployed only from Git keep the Git-only lock.
 - **From another tool.** A container still labelled by Komodo, Portainer or Coolify is managed here like any other: it can be removed, and its confirmation shows one warning line that the other tool may still manage it and, while it runs, recreate it or undo changes made here.

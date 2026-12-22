@@ -70,11 +70,11 @@ When discovery fails, the cluster shows why: a refused token, a role missing on 
 
 The **Guests** tab lists every virtual machine and container with its status, node, use and the **Server** it is: when the WeManageIt agent runs in a Guest, the [inventory](INVENTORY.md) links them by the Guest's SMBIOS UUID and network addresses, and the Server's name opens it. Search by ID, name, tag or Server, and filter by node, type, status and whether it is linked.
 
-Each Guest's menu, and the **Guest page** that opens from its name, offer what fits its state:
+Each Guest's menu, and the **Guest page** that opens from its name, offer what fits its state. The page shows **Start** or **Resume**, **Take Snapshot…** and **Migrate…**; the rest is under **More**. What takes the Guest down or deletes it is in red at the end of the menu and asks first, naming the Guest and its node. While you scroll the page, a bar at the top keeps the cluster, the node and the Guest's name in view.
 
 | Action | What it does | Token privilege |
 |---|---|---|
-| **Start**, **Shut Down**, **Reboot** | Shut Down and Reboot ask the Guest to stop cleanly (180 seconds) | `VM.PowerMgmt` |
+| **Start**, **Shut Down**, **Reboot** | Shut Down and Reboot ask you first, then ask the Guest to stop cleanly (180 seconds) | `VM.PowerMgmt` |
 | **Suspend**, **Resume** | Virtual machines only | `VM.PowerMgmt` |
 | **Stop**, **Reset** | Cut the power, or restart at once (Reset: virtual machines only). Type the Guest's name to confirm | `VM.PowerMgmt` |
 | **Migrate…** | Lists the other nodes and why Proxmox would refuse any. A running virtual machine moves live with its local disks; a running container restarts on the new node. With storage local to each node, disks always move with the Guest | `VM.Migrate` |
