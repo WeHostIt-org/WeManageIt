@@ -697,6 +697,7 @@
 
 /* Code. */
 .code-layout {
+  --side-min: 224px;
   display: grid;
   grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr);
   gap: var(--space-20);
@@ -774,6 +775,8 @@
   margin-left: auto;
 }
 .code-editor {
+  --work-min: 70dvh;
+  --work-below: var(--panel-pad);
   height: min(70vh, 48rem);
   border: 1px solid var(--edge);
   border-radius: var(--radius-inset);

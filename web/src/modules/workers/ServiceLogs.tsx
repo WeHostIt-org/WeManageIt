@@ -162,7 +162,7 @@ export default function ServiceLogs() {
           Follow New Lines
         </label>
       </form>
-      <TableWrap>
+      <TableWrap workPane={lines.length > 0 ? "fill" : undefined}>
         <table className="log-table">
           <thead>
             <tr>

@@ -552,6 +552,7 @@ export default function FileManager({
           )}
           <TableWrap
             className={"file-drop" + (dragging ? " dragging" : "")}
+            workPane="least"
             label={"Files in " + folder}
             onDragOver={dragOver}
             onDragLeave={() => setDragging(false)}

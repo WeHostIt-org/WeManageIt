@@ -14,6 +14,7 @@ import {
   type GuestConfig,
   type StartOrder,
 } from "./model";
+import { OpenView } from "../../lib/pagewidth";
 
 const TerminalView = lazy(() => import("../terminals/TerminalView"));
 
@@ -450,6 +451,7 @@ export function GuestConsoleTab({
           {session.note}
         </p>
       )}
+      {session && <OpenView name="Proxmox/Console" />}
       {session && (
         <>
           {state && state !== "connected" && (

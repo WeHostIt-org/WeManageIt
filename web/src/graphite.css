@@ -456,7 +456,8 @@ button:disabled {
   }
 }
 main {
-  max-width: 1800px;
+  /* The route's width class sets it (evolution.css, Page Width). */
+  max-width: var(--page-max);
   padding: var(--main-pad-y) var(--main-pad-x);
 }
 :root {
@@ -467,7 +468,10 @@ main {
    and spaced as it was inside it (45px below the content). */
 .main-shell > .main-footer {
   margin: calc(45px - var(--main-pad-y))
-    max(var(--main-pad-x), calc((100% - 1800px) / 2 + var(--main-pad-x)))
+    max(
+      var(--main-pad-x),
+      calc((100% - var(--page-max)) / 2 + var(--main-pad-x))
+    )
     var(--main-pad-y);
 }
 h1 {
