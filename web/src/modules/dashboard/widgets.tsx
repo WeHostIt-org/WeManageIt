@@ -19,6 +19,14 @@ import {
   type Beat,
   type MonitorStatus,
 } from "../status/model";
+import {
+  byBudget,
+  share as sloShare,
+  sloHref,
+  stateOf,
+  states as sloStates,
+  type SLO,
+} from "../observe/pages/slo";
 import type { AttentionItem } from "../resources/Overview";
 import type { Data, Result, Widget } from "./model";
 import { poll } from "../../lib/poll";
@@ -608,6 +616,48 @@ function Monitors(ctx: Context) {
   );
 }
 
+function SLOBudgets(ctx: Context) {
+  const r = read<SLO[]>(ctx, "/api/observe/slos");
+  const wanted = list(ctx.config.states);
+  const items = [...(r.data ?? [])]
+    .filter((s) => !wanted.length || wanted.includes(stateOf(s)))
+    .sort(byBudget)
+    .slice(0, num(ctx.config.limit, 10));
+  return (
+    <State r={r}>
+      {items.length === 0 ? (
+        <p className="dg-note">No SLOs to show.</p>
+      ) : (
+        <ul className="dg-rows">
+          {items.map((s) => {
+            const [tone, word] = sloStates[stateOf(s)];
+            const left = s.standing?.budgetRemaining;
+            return (
+              <li key={s.id}>
+                <div>
+                  <a className="row-link" href={sloHref(s.id)}>
+                    {s.name}
+                  </a>
+                  <small>
+                    <Status tone={tone}>
+                      {left === null || left === undefined
+                        ? word
+                        : `${sloShare(left, 1)} left · ${word}`}
+                    </Status>
+                    <span>
+                      {sloShare(s.standing?.achieved)} of {sloShare(s.target)}
+                    </span>
+                  </small>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </State>
+  );
+}
+
 function Clock(ctx: Context) {
   const [now, setNow] = useState(() => new Date());
   const seconds = ctx.config.seconds === true;
@@ -848,6 +898,7 @@ export const views: Record<
   servers: { view: Servers },
   alerts: { view: Alerts },
   monitors: { view: Monitors },
+  slos: { view: SLOBudgets },
   clock: { view: Clock },
   markdown: { view: Text },
   notes: { view: Notes },
@@ -863,6 +914,7 @@ export const views: Record<
 export const widgetModules: Record<string, string[]> = {
   verdict: ["uptime"],
   monitors: ["uptime"],
+  slos: ["observability"],
   approvals: ["approvals"],
   servers: ["environments", "monitoring", "agents"],
 };
@@ -876,6 +928,7 @@ export const widgetServed = (e: Edition, type: string) =>
 export const widgetSections: Record<string, string> = {
   verdict: "status",
   monitors: "status/monitors",
+  slos: "observe/slos",
   approvals: "automation/approvals",
   servers: "infrastructure/environments",
 };

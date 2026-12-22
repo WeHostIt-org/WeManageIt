@@ -495,6 +495,29 @@ function form(
           />
         </>
       );
+    case "slos":
+      return (
+        <>
+          <Choices
+            label="States"
+            value={strings(c.states)}
+            onChange={(v) => set("states", v)}
+            options={[
+              ["exhausted", "Exhausted"],
+              ["low", "Running Low"],
+              ["healthy", "Healthy"],
+              ["unknown", "Unknown"],
+            ]}
+          />
+          <NumberField
+            label="Rows"
+            value={c.limit}
+            min={1}
+            max={100}
+            onChange={(v) => set("limit", v)}
+          />
+        </>
+      );
     case "clock":
       return (
         <>

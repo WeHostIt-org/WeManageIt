@@ -83,6 +83,7 @@ export const helpTopics = {
   "marketplace.addons": { file: "ADDONS.md" },
   notify: { file: "NOTIFICATIONS.md" },
   observe: { file: "OBSERVABILITY.md" },
+  "observe.slos": { file: "OBSERVABILITY.md", heading: "SLOs" },
   procedures: { file: "PROCEDURES.md" },
   proxmox: { file: "PROXMOX.md" },
   "proxmox.admin": { file: "PROXMOX.md", heading: "Administration" },

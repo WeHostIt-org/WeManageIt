@@ -1137,6 +1137,8 @@ export type PageOptions = {
   // showDetails shows checks' own messages; off, failures read as generic
   // words such as "timed out".
   showDetails: boolean;
+  // slos are the public SLOs the page shows, in order.
+  slos?: string[];
 };
 
 export type PageMonitor = {
