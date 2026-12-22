@@ -154,7 +154,18 @@ Notifications are queued with the alert and sent by Core's worker within a few s
 
 ## Notification inbox
 
-Besides Alerters, every person has an **inbox** under the bell in the header: each alert that opens or resolves is added to the inbox of everyone it concerns, with an **unread count** on the bell. Opening a notification marks it read and shows the alerts; **Mark All Read** clears the count. Each person chooses what reaches them on **My Notifications** (see [NOTIFICATIONS.md](NOTIFICATIONS.md#the-inbox-and-my-notifications)): by default, warning and critical alerts of every type. Alerts about a server or resource you cannot read are left out of your inbox. Notifications are personal: reading one marks it read only for you. They are kept with their alert, for 90 days.
+Besides Alerters, every person has an **inbox** under the bell in the header: each alert that opens or resolves is added to the inbox of everyone it concerns, with an **unread count** on the bell. The badge stops at 99+; the panel and the bell's accessible name give the exact number and how many need attention. Opening a notification marks it read and shows the alerts; **Mark All Read** clears the count. Each person chooses what reaches them on **My Notifications** (see [NOTIFICATIONS.md](NOTIFICATIONS.md#the-inbox-and-my-notifications)): by default, warning and critical alerts of every type. Alerts about a server or resource you cannot read are left out of your inbox. Notifications are personal: reading one marks it read only for you. They are kept with their alert, for 90 days.
+
+## Triage
+
+The **Alerts** page lists open alerts, critical first and then the newest.
+
+- **Counts.** Above the list are the open alerts in all and by severity. Each severity is a button that lists exactly the alerts it counts; press it again for every severity. The counts follow the other filters.
+- **Filters.** **Search** finds words in the title, message, details, resource and Server name. **Severity**, **Server** and **Resource or Service** narrow the list, and **Show** adds resolved alerts (**Open and recent**). The filters are kept in the address, such as `#Alerts?level=critical`, so a filtered list can be bookmarked or shared.
+- **Groups.** Alerts of the same rule about the same resource are one row, with how many there are and when the first and the last opened. "3 earlier" counts resolved ones that match the filters too. Opening the row lists each alert, resolved ones included, to resolve one by one. A rule is the alert type, and for Observe, database, detection and response rules the rule itself. An alert that never repeated is a plain row.
+- **Group Repeats** switches grouping off, for a row an alert. The choice is remembered for each person in this browser, apart from the same switch on [Events](NOTIFICATIONS.md#the-events-page) and [Executions](JOBS.md#grouped-by-job).
+
+Core filters, sorts, groups and counts, 50 rows a page, so the numbers are exact however many alerts are open. Alerts about a server or resource you cannot read are neither listed nor counted.
 
 ## Roles
 
@@ -165,10 +176,11 @@ Everyone can see alerts. Operators and administrators can resolve them. Only adm
 | Method | Path | Access |
 |---|---|---|
 | GET | `/api/alerts?state=open\|all&limit=` | any role |
-| GET | `/api/notifications?tab=all|unread|archived&limit=` (0–200, default 30): your inbox and unread count | any role |
+| GET | `/api/alerts/triage?state=&level=&environment=&resource=&q=&grouped=&group=&limit=&offset=`: the Alerts page's list, with counts and groups | any role |
+| GET | `/api/notifications?tab=all\|unread\|archived&level=&type=&attention=&limit=&before=` (`limit` 0–200, default 30): your inbox, with exact unread counts by level and type | any role |
 | GET | `/api/alert-deliveries?state=unsent\|pending\|failed\|exhausted\|sent` | admin |
 | POST | `/api/alert-deliveries/{id}/retry` | admin |
-| POST | `/api/notifications/{id}/read`, `/api/notifications/read` (all) | any role |
+| POST | `/api/notifications/{id}/read`, `/api/notifications/read` (all, or those `level`, `type` and `attention` choose) | any role |
 | POST | `/api/notifications/{id}/unread`, `/archive`, `/unarchive`, `/snooze` (`minutes`, default 60) | any role |
 | GET, PUT | `/api/notifications/settings` (`minLevel`, `types`) | any role |
 | POST | `/api/alerts/{id}/resolve` | operator |
@@ -179,6 +191,8 @@ Everyone can see alerts. Operators and administrators can resolve them. Only adm
 ## Verification
 
 Go tests cover rule matching (types, levels, allowlists and blocklists for environments, stacks and containers) and container state classification. They also cover opening, escalation and resolution, and delivery to every destination against local HTTP and SMTP servers: message format, ntfy and Gotify priorities and authentication, Telegram's Bot API path, Apprise types, webhook HMAC signatures, and SMTP authentication and headers. Retry, backoff and give-up are tested, as is keeping tokens out of error messages.
+
+`TestTriage` covers the Alerts page's list on PostgreSQL: grouping, order, each filter, pages, and a critical count that equals the critical rows under every filter; what a person may not read is neither listed nor counted. `TestInboxCountsAndFilters` covers exact unread counts above 1,000, what needs attention, and marking a filtered list read. `web/src/modules/alerts/triage.test.tsx` and `npm run test:list-states` cover the page, the bell and the grouping switch.
 
 `internal/server` `TestInstanceHealth` covers the instance health checks on PostgreSQL. A worker group with waiting work and no workers is raised after two minutes; an unserved tag is raised at once once its executions have waited five minutes, and a younger one is not; a stopped dispatcher is raised. It also covers the report, per-administrator acknowledgement (403 for viewers), resolution when the conditions clear (404 when acknowledging a resolved alert), interrupted executions reported once, and the audit record.
 
