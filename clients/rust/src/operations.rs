@@ -20642,6 +20642,15 @@ impl Client {
         self.call("GET", "/api/jobs/summary", query, None).await
     }
 
+    /// Group executions by job and target.
+    ///
+    /// Executions since from (default: the last 7 days) grouped by kind and resource, or by label for work about no resource. Jobs whose last finished run failed and is not resolved come first (current), then jobs whose failures are past, then the rest, the newest first. Each has its runs, failures and unresolved failures, first and last time and latest execution. state, kind, resource, tag, actor, resolved, from and to as GET /api/jobs, where group=<key> lists a group's executions; q finds labels and resources, not output; limit 1–200 (default 50) and offset page the groups.
+    ///
+    /// `GET /api/jobs/groups` · requires administrator.
+    pub async fn group_executions_by_job_and_target(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/jobs/groups", query, None).await
+    }
+
     /// Read execution settings.
     ///
     /// `GET /api/jobs/settings` · requires administrator.
@@ -23749,7 +23758,7 @@ impl Client {
 
     /// Read your notification inbox.
     ///
-    /// Your notifications, newest first (inside a tenant, only that tenant's), with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
+    /// Your notifications, newest first (inside a tenant, only that tenant's), with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; level (one or several separated by commas), type (as types lists them) and attention (true or false) filter the list; limit 0–200 (default 30) and before (nextBefore; 0 ends) page it. unread, attention, levels and types count every unread one, whatever the filters: attention is those whose alert is still open at warning or critical, and critical one-time events. Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
     ///
     /// `GET /api/notifications` · requires any role.
     pub async fn read_your_notification_inbox(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -23804,6 +23813,8 @@ impl Client {
     }
 
     /// Mark all your notifications read.
+    ///
+    /// level, type and attention, as GET /api/notifications, mark only the ones they choose (snoozed ones stay unread).
     ///
     /// `POST /api/notifications/read` · requires any role.
     pub async fn mark_all_your_notifications_read(&self) -> Result<Value> {
@@ -23890,11 +23901,20 @@ impl Client {
 
     /// List notification events.
     ///
-    /// Newest first. type (exact, or a prefix glob such as gitlab.*), source (source ID), severity, limit 1–200 (default 50), before (continue from nextBefore; 0 ends) and digest (a digest's ID: the events it listed). counts gives, by event ID, how many routes ran for it, how many deliveries were sent, and state: digest (in a digest until until), waiting-ack (an incident a route opened waits for someone) or acknowledged. Events about servers and resources you cannot read are left out. Kept 30 days. Also the Notifications reading right.
+    /// Newest first. type (exact, or a prefix glob such as gitlab.*), source (source ID), severity, limit 1–200 (default 50), before (continue from nextBefore; 0 ends), group (a key from GET /api/notify/event-groups) and digest (a digest's ID: the events it listed). counts gives, by event ID, how many routes ran for it, how many deliveries were sent, and state: digest (in a digest until until), waiting-ack (an incident a route opened waits for someone) or acknowledged. Events about servers and resources you cannot read are left out. Kept 30 days. Also the Notifications reading right.
     ///
     /// `GET /api/notify/events` · requires operator or administrator.
     pub async fn list_notification_events(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/notify/events", query, None).await
+    }
+
+    /// Group notification events.
+    ///
+    /// Events grouped by source, type (and the alert rule within it) and subject, with count, first and last time and the latest event. Groups whose latest event is not a resolution come first, critical first within them, then the newest. type, source and severity as GET /api/notify/events, where group=<key> lists a group's events; limit 1–200 (default 50) and offset page the groups. counts is by the latest event's ID. Events about servers and resources you cannot read are left out. Also the Notifications reading right.
+    ///
+    /// `GET /api/notify/event-groups` · requires operator or administrator.
+    pub async fn group_notification_events(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/notify/event-groups", query, None).await
     }
 
     /// Read a notification event.
@@ -24468,6 +24488,15 @@ impl Client {
     /// `GET /api/alerts` · requires any role.
     pub async fn list_alerts(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/alerts", query, None).await
+    }
+
+    /// Triage alerts.
+    ///
+    /// The Alerts page's list: open alerts first, critical first within them, then the newest. state open (default) or all; level (info, warning, critical, or several separated by commas); environment (a Server's ID); resource (kind:id, as resources lists them); q (text in the title, message, details, resource or Server name, up to 200 characters). Grouped by rule and resource unless grouped=false: each group has its count, first and last occurrence, earlier resolved ones, and the alert that matters most; group=<key> lists one group's alerts. limit 1–200 (default 50) and offset page groups or alerts; total counts them. counts are the open alerts by level under the same filters except level, so each is what choosing that level lists. The same alerts are left out as in GET /api/alerts.
+    ///
+    /// `GET /api/alerts/triage` · requires any role.
+    pub async fn triage_alerts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/alerts/triage", query, None).await
     }
 
     /// Read instance health.
