@@ -3,7 +3,8 @@
 // is not retired shows no such mark.
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "../observe/lib/testing";
-import { AddonsSection, Retired, type Addon } from "./Addons";
+import { AddonsSection, Retired, type Addon, type AddonList } from "./Addons";
+import { readOf } from "../../lib/liststate-testing";
 
 function addon(patch: Partial<Addon>): Addon {
   return {
@@ -52,8 +53,9 @@ test("a retired add-on is marked with its reason", () => {
   );
   const html = renderToStaticMarkup(
     <AddonsSection
-      list={{ version: 9, addons: [addon({}), valkey] }}
-      error=""
+      read={readOf<AddonList>({
+        data: { version: 9, addons: [addon({}), valkey] },
+      })}
       onOpen={() => {}}
     />,
   );

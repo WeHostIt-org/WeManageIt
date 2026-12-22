@@ -33,6 +33,9 @@ import {
 import { currentEdition, serves, useEdition } from "../../lib/edition";
 import { useFormErrors } from "../../lib/formErrors";
 import { formatTime } from "../../lib/datetime";
+import { useKnownList } from "../../lib/liststate";
+import { ListState } from "../../components/ListState";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { HelpTip } from "../../components/HelpTip";
 // every formats a check-in interval in seconds.
 export const every = (s: number) =>
@@ -549,6 +552,8 @@ export default function Environments({
     [describing, setDescribing] = useState<Resource | null>(null),
     [securing, setSecuring] = useState<Environment | null>(null);
   const edition = useEdition();
+  // None here may only mean the app has not read them yet.
+  const known = useKnownList(environments, "/environments");
   const { details, reload } = useResourceDetails(
     "environment",
     environments.map((e) => e.id).join(),
@@ -720,21 +725,29 @@ export default function Environments({
           ))}
         </div>
       )}
-      {environments.length === 0 && (
-        <Empty
-          title="Your First Connection Starts Here"
-          action={
-            admin && (
-              <button className="primary" onClick={() => setEdit(true)}>
-                <Plus size={17} />
-                Connect Environment
-              </button>
-            )
+      {known.phase !== "loaded" && (
+        <ListState
+          read={known}
+          loading={
+            <LoadingPlaceholder label="Loading environments…" kind="cards" />
           }
-        >
-          Connect a Docker engine to see its containers, health, and
-          configuration.
-        </Empty>
+          empty={
+            <Empty
+              title="Your First Connection Starts Here"
+              action={
+                admin && (
+                  <button className="primary" onClick={() => setEdit(true)}>
+                    <Plus size={17} />
+                    Connect Environment
+                  </button>
+                )
+              }
+            >
+              Connect a Docker engine to see its containers, health, and
+              configuration.
+            </Empty>
+          }
+        />
       )}
       {admin && serves(edition, "kubernetes") && (
         <OmniPanel onChanged={onRefresh} />
