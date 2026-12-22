@@ -453,7 +453,7 @@ func (m *Module) RemoteTags(ctx context.Context, environmentID, image string) ([
 	if err != nil {
 		return nil, err
 	}
-	c, err := m.credentialFor(ctx, environmentID, host)
+	c, err := m.credentialFor(ctx, orAny(environmentID), host)
 	if err != nil {
 		return nil, err
 	}
@@ -507,7 +507,7 @@ func (m *Module) RemoteDigest(ctx context.Context, environmentID, image string) 
 	if err != nil {
 		return "", err
 	}
-	c, err := m.credentialFor(ctx, environmentID, host)
+	c, err := m.credentialFor(ctx, orAny(environmentID), host)
 	if err != nil {
 		return "", err
 	}
@@ -537,6 +537,70 @@ func (m *Module) remoteDigest(ctx context.Context, c *credential, host, repo, ta
 		return "", fmt.Errorf("%s did not report a digest", host)
 	}
 	return digest, nil
+}
+
+// Configured reports whether a registry saved under Registries covers an
+// image's host in an environment (every environment when empty).
+func (m *Module) Configured(ctx context.Context, environmentID, image string) (bool, error) {
+	c, err := m.credentialFor(ctx, orAny(environmentID), ImageHost(image))
+	if err != nil {
+		return false, err
+	}
+	return c.configured(), nil
+}
+
+// orAny is the environment registries are chosen for: none in particular
+// takes only those saved for every environment.
+func orAny(environmentID string) string {
+	if environmentID == "" {
+		return "00000000-0000-0000-0000-000000000000"
+	}
+	return environmentID
+}
+
+// Annotations reads an image index's or manifest's own annotations (its
+// source address, for one), at most 1 MB of manifest. They are whatever the
+// image's publisher wrote.
+func (m *Module) Annotations(ctx context.Context, environmentID, image string) (map[string]string, error) {
+	host, repo, tag, err := splitReference(image)
+	if err != nil {
+		return nil, err
+	}
+	c, err := m.credentialFor(ctx, orAny(environmentID), host)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	err = m.remember(ctx, perfcache.Versions, c, []string{"annotations", repo, tag}, &out, func(ctx context.Context) (any, error) {
+		res, err := m.session(c).request(ctx, "GET", "/v2/"+repo+"/manifests/"+url.PathEscape(tag), "repository:"+repo+":pull", manifestTypes)
+		if err != nil {
+			return nil, err
+		}
+		defer res.Body.Close()
+		if res.StatusCode != 200 {
+			return nil, statusError(c, res)
+		}
+		type annotated struct {
+			Annotations map[string]string `json:"annotations"`
+		}
+		var body struct {
+			annotated
+			Manifests []annotated `json:"manifests"`
+		}
+		if json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&body) != nil {
+			return nil, fmt.Errorf("%s returned an unexpected response", c.Address)
+		}
+		found := map[string]string{}
+		for _, a := range append([]annotated{body.annotated}, body.Manifests...) {
+			for k, v := range a.Annotations {
+				if _, ok := found[k]; !ok && strings.HasPrefix(k, "org.opencontainers.image.") && len(v) <= 500 {
+					found[k] = v
+				}
+			}
+		}
+		return found, nil
+	})
+	return out, err
 }
 
 // cacheScope is the performance layer's scope of a credential's answers:
