@@ -565,6 +565,12 @@ export const settingsCategories: SettingsCategory[] = [
         ["auto-check", "interval"],
       ),
       away(
+        "Update Proposals",
+        "Update proposals",
+        "Public registries, notifications, sources and update rules.",
+        ["merge request", "version", "ignore"],
+      ),
+      away(
         "Host Package Plans",
         "Hosts",
         "Maintenance windows and reboot timing for package updates.",

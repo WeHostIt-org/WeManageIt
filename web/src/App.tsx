@@ -41,6 +41,7 @@ import {
   FileCode2,
   ClipboardCheck,
   GitPullRequest,
+  GitPullRequestArrow,
   Rocket,
   MonitorPlay,
   LayoutDashboard,
@@ -388,6 +389,9 @@ const Builds = lazy(() => import("./modules/builds/Builds"));
 const Builders = lazy(() => import("./modules/builders/Builders"));
 const AzureContainers = lazy(() => import("./modules/aci/AzureContainers"));
 const ImageUpdates = lazy(() => import("./modules/updates/ImageUpdates"));
+const UpdateProposals = lazy(
+  () => import("./modules/updatebot/UpdateProposals"),
+);
 const Servers = lazy(() => import("./modules/agents/Servers"));
 const Hosts = lazy(() => import("./modules/hosts/Hosts"));
 const SSHServerWorkspace = lazy(
@@ -2146,6 +2150,7 @@ export default function App() {
     ["Networks", Network],
     ["Volumes", HardDrive],
     ["Image updates", BellRing],
+    ["Update proposals", GitPullRequestArrow],
     ["Azure containers", Cloud],
     ["Vulnerabilities", ShieldAlert],
     ["Software", PackageSearch],
@@ -3542,6 +3547,9 @@ export default function App() {
                   </>
                 )}
                 {page === "Image updates" && <ImageUpdates admin={admin} />}
+                {page === "Update proposals" && (
+                  <UpdateProposals admin={admin} />
+                )}
                 {page === "Azure containers" && <AzureContainers user={user} />}
                 {page === "Compliance" && (
                   <Compliance role={user.role} userId={user.id} />

@@ -127,6 +127,7 @@ export const helpTopics = {
   terminals: { file: "TERMINALS.md" },
   triggers: { file: "TRIGGERS.md" },
   updates: { file: "IMAGE-UPDATES.md" },
+  updatebot: { file: "UPDATE-PROPOSALS.md" },
   vulnerabilities: { file: "VULNERABILITIES.md" },
   webhooks: { file: "WEBHOOKS.md" },
   websites: { file: "WEBSITES.md" },

@@ -35,6 +35,7 @@ test("the sections Core maps notifications to exist", () => {
     "infrastructure/containers",
     "infrastructure/compose-stacks",
     "infrastructure/image-updates",
+    "infrastructure/update-proposals",
     "infrastructure/docker-swarm",
     "infrastructure/proxmox",
     "security-access/vulnerabilities",

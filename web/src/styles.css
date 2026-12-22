@@ -4072,6 +4072,54 @@ td .resource-details {
 .update-target .check {
   margin: 0;
 }
+/* Update proposals. */
+.update-versions {
+  display: block;
+  margin-bottom: var(--space-8);
+}
+.update-versions > small {
+  display: block;
+}
+/* Counts wrap inside a card on a phone. */
+@media (max-width: 600px) {
+  table[data-cards] .update-findings .badge {
+    white-space: normal;
+  }
+}
+.update-versions > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.update-window {
+  margin: var(--space-16) 0;
+  padding: var(--space-16);
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inset);
+}
+.update-window legend {
+  padding: 0 var(--space-8);
+  font-weight: 600;
+}
+.update-days {
+  margin-bottom: var(--space-16);
+}
+.update-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-14);
+}
+.update-days .check {
+  margin: 0;
+}
+.update-proposal > .action-group,
+.update-proposal > .chips {
+  margin-bottom: var(--space-16);
+}
+.update-settings {
+  max-width: 46rem;
+}
 .update-columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));

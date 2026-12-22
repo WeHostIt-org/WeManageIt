@@ -57,6 +57,7 @@ export const pageWidths: Record<Page, PageWidth> = {
   Networks: "wide",
   Volumes: "wide",
   "Image updates": "wide",
+  "Update proposals": "wide",
   "Azure containers": "wide",
   "Compose stacks": "full",
   Terminals: "full",

@@ -86,6 +86,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Networks: "containers",
   Volumes: "containers",
   "Image updates": "updates",
+  "Update proposals": "updatebot",
   "Azure containers": "aci",
   "Compose stacks": "stacks",
   Terminals: "terminals",
