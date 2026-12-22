@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 249 | 106 |
+| Platform | 252 | 103 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1691** | **349** |
+| **Total** | **1694** | **346** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2983,9 +2983,9 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P5 Alert Triage: Severity, Grouping and Search**
 
-- [ ] WMI-3069 — Alerts can be filtered by severity, searched, sorted critical first and scoped to a resource or service; the critical count opens the critical alerts.
-- [ ] WMI-3070 — Repeated alerts and notification events are grouped by rule and resource by default, critical first, with count, first seen and last seen, and each person can turn grouping off.
-- [ ] WMI-3071 — Executions can be grouped by job and target, with current failures separated from past ones.
+- [x] WMI-3069 — Alerts can be filtered by severity, searched, sorted critical first and scoped to a resource or service; the critical count opens the critical alerts.
+- [x] WMI-3070 — Repeated alerts and notification events are grouped by rule and resource by default, critical first, with count, first seen and last seen, and each person can turn grouping off.
+- [x] WMI-3071 — Executions can be grouped by job and target, with current failures separated from past ones.
 
 **User Experience: UX-P6 Action Hierarchy and Sticky Target Context**
 

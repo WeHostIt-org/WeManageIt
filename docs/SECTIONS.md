@@ -153,8 +153,8 @@ Hiding a section is a preference, not a security boundary:
 
 | Method | Path | Who | What |
 |---|---|---|---|
-| GET | `/api/me/sections` | everyone | Your hidden sections, the collapsed sidebar and the locks that apply to you. Also in `GET /api/me` as `sections`. |
-| PUT | `/api/me/sections` | everyone | Save `hidden` (section names) and `sidebarCollapsed`. |
+| GET | `/api/me/sections` | everyone | Your hidden sections, the collapsed sidebar, the lists you group (`grouped`) and the locks that apply to you. Also in `GET /api/me` as `sections`. |
+| PUT | `/api/me/sections` | everyone | Save `hidden` (section names), `sidebarCollapsed` and `grouped` (`alerts`, `events` or `executions` to true or false; lists left out keep their choice). |
 | GET | `/api/sections/policies` | administrators | Every Always Shown and Always Hidden setting. |
 | PUT | `/api/sections/policies` | administrators | Set `modes` (section to `shown`, `hidden` or `choice`) for `scope` `instance`, `group` or `user` and its `scopeId`. Audited. |
 | GET | `/api/sections/people/{id}` | administrators | What decides one person's view. |

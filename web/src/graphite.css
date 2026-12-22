@@ -841,6 +841,40 @@ td {
 .inbox-heading button {
   width: auto;
 }
+.inbox-heading small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.inbox-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-8);
+  padding: var(--space-8) 4px;
+}
+.inbox-filters select {
+  min-width: 0;
+  font-size: var(--text-detail);
+}
+.inbox-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8) 4px 0;
+}
+.inbox-section h3 {
+  margin: 0;
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+}
+.inbox-section button,
+.inbox-empty button {
+  width: auto;
+}
+.inbox-more {
+  width: 100%;
+  justify-content: center;
+}
 .inbox-level {
   flex: none;
   width: 9px;

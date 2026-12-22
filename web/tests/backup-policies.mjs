@@ -2538,29 +2538,40 @@ try {
   assert.deepEqual(k8sActions, ["snapshot", "drill", "restore"]);
 
   // Backup alerts show their details.
-  await page.route(/\/api\/alerts(\?.*)?$/, (route) =>
-    json(route, [
-      {
-        id: 7,
-        type: "backup_run",
-        level: "critical",
-        environmentId: storage.id,
-        environment: "storage-01",
-        resourceKind: "environment",
-        resourceId: storage.id,
-        resourceName: "storage-01",
-        title: "Backup failed: nightly",
-        message: "rest-vault: unreachable",
-        details: {
-          Policy: "nightly",
-          Execution: "job-1",
-          Error: "rest-vault: unreachable",
+  await page.route(/\/api\/alerts\/triage(\?.*)?$/, (route) =>
+    json(route, {
+      grouped: false,
+      groups: [],
+      total: 1,
+      matching: 1,
+      limit: 50,
+      offset: 0,
+      counts: { open: 1, critical: 1, warning: 0, info: 0 },
+      servers: [],
+      resources: [],
+      alerts: [
+        {
+          id: 7,
+          type: "backup_run",
+          level: "critical",
+          environmentId: storage.id,
+          environment: "storage-01",
+          resourceKind: "environment",
+          resourceId: storage.id,
+          resourceName: "storage-01",
+          title: "Backup failed: nightly",
+          message: "rest-vault: unreachable",
+          details: {
+            Policy: "nightly",
+            Execution: "job-1",
+            Error: "rest-vault: unreachable",
+          },
+          startedAt: new Date().toISOString(),
+          resolvedAt: null,
+          deliveries: [],
         },
-        startedAt: new Date().toISOString(),
-        resolvedAt: null,
-        deliveries: [],
-      },
-    ]),
+      ],
+    }),
   );
   // The inbox: unread count, mark all read, then all alerts.
   const inboxItems = [
@@ -2593,6 +2604,10 @@ try {
   await page.route(/\/api\/notifications(\?.*)?$/, (route) =>
     json(route, {
       unread: inboxItems.filter((i) => !i.readAt).length,
+      attention: 0,
+      levels: { critical: 1, warning: 1, info: 0 },
+      types: [],
+      nextBefore: 0,
       items: inboxItems,
     }),
   );

@@ -73,6 +73,7 @@ This table covers the core routes. Every route, with its role, parameters and re
 | DELETE /stacks/{id} | Admin | Forget definition, preserving workloads |
 | POST /stacks/{id}/{action} | Admin | Queue validate, deploy, start, stop, down; 202 Job + Location |
 | GET /jobs | Admin | History, optional state and before cursor; 50 items + nextCursor |
+| GET /jobs/groups | Admin | Executions of the last 7 days (or since `from`) by job and target, current failures first; limit and offset |
 | GET /jobs/{id} | Admin | Status, timestamps, actor, interrupted/cancel flags, decrypted bounded output |
 | POST /jobs/{id}/cancel | Admin | Cancel pending work or request cancellation of running work; 409 if terminal |
 | GET, PUT /jobs/settings | Admin | concurrency (1–32), timeoutMinutes (1–1440), retentionDays and problemRetentionDays (0–3650; 0 keeps runs forever), coreTags, paused |
@@ -189,7 +190,7 @@ Administrator routes. `/api/backup-repositories` lists, creates, updates (curren
 
 ## Alerts
 
-`GET /api/alerts` (everyone; `state=open|all`, `limit`) lists alerts with their deliveries, and operators resolve them with `POST /api/alerts/{id}/resolve`. Administrators manage Alerters under `/api/alerters`: list, create, update (current version; empty secret fields keep saved values), delete, and `POST …/{id}/test`, which sends at once (502 with the destination's error). See [ALERTS.md](ALERTS.md).
+`GET /api/alerts` (everyone; `state=open|all`, `limit`) lists alerts with their deliveries. `GET /api/alerts/triage` filters, groups, counts and pages them for the Alerts page ([Triage](ALERTS.md#triage)). Notification events group the same way with `GET /api/notify/event-groups`. Operators resolve them with `POST /api/alerts/{id}/resolve`. Administrators manage Alerters under `/api/alerters`: list, create, update (current version; empty secret fields keep saved values), delete, and `POST …/{id}/test`, which sends at once (502 with the destination's error). See [ALERTS.md](ALERTS.md).
 
 ## Logs, inspection and commands
 

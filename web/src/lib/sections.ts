@@ -33,6 +33,9 @@ export type SectionLock = {
 export type SectionView = {
   hidden: string[];
   sidebarCollapsed: boolean;
+  // Whether lists group their repeats, for each they chose for
+  // (lib/grouping.ts).
+  grouped?: Record<string, boolean>;
   locks: Record<string, SectionLock>;
 };
 export type SectionPolicy = {
@@ -158,6 +161,7 @@ export function setSectionView(v: SectionView) {
   current = {
     hidden: v.hidden ?? [],
     sidebarCollapsed: !!v.sidebarCollapsed,
+    grouped: v.grouped ?? {},
     locks: v.locks ?? {},
   };
   // The account's choice wins over this browser's copy.
@@ -185,6 +189,18 @@ export function setSidebarCollapsed(collapsed: boolean) {
   void api<SectionView>("/me/sections", "PUT", {
     hidden: current.hidden,
     sidebarCollapsed: collapsed,
+  }).catch(() => {});
+}
+
+/** Sets whether a list groups its repeats now, and saves it to the
+ * account. Core keeps the choice of every list this leaves out. */
+export function setGrouped(list: string, on: boolean) {
+  current = { ...current, grouped: { ...current.grouped, [list]: on } };
+  window.dispatchEvent(new Event(sectionsEvent));
+  void api<SectionView>("/me/sections", "PUT", {
+    hidden: current.hidden,
+    sidebarCollapsed: current.sidebarCollapsed,
+    grouped: { [list]: on },
   }).catch(() => {});
 }
 

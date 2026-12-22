@@ -53,11 +53,23 @@ type Prefs struct {
 	Hidden []string `json:"hidden"`
 	// SidebarCollapsed keeps the sidebar as a rail of icons.
 	SidebarCollapsed bool `json:"sidebarCollapsed"`
+	// Grouped says, for each list that can group its repeats (alerts,
+	// events, executions), whether they want it grouped. A list they never
+	// chose for is left out.
+	Grouped map[string]bool `json:"grouped,omitempty"`
 }
+
+// GroupedLists are the lists Grouped may name.
+var GroupedLists = []string{"alerts", "events", "executions"}
 
 // Normalize sorts and checks the hidden sections, dropping duplicates.
 func (p Prefs) Normalize() (Prefs, error) {
-	out := Prefs{Hidden: []string{}, SidebarCollapsed: p.SidebarCollapsed}
+	out := Prefs{Hidden: []string{}, SidebarCollapsed: p.SidebarCollapsed, Grouped: p.Grouped}
+	for k := range p.Grouped {
+		if !slices.Contains(GroupedLists, k) {
+			return Prefs{Hidden: []string{}}, errors.New("grouped may name alerts, events and executions")
+		}
+	}
 	for _, k := range p.Hidden {
 		k = strings.TrimSpace(k)
 		if !ValidKey(k) {
@@ -237,6 +249,14 @@ func LoadPrefs(ctx context.Context, q Querier, userID string) Prefs {
 		for _, k := range p.Hidden {
 			if ValidKey(k) {
 				out.Hidden = append(out.Hidden, k)
+			}
+		}
+		for _, k := range GroupedLists {
+			if on, ok := p.Grouped[k]; ok {
+				if out.Grouped == nil {
+					out.Grouped = map[string]bool{}
+				}
+				out.Grouped[k] = on
 			}
 		}
 	}

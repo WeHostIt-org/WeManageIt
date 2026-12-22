@@ -3242,9 +3242,7 @@ export default function App() {
                   <InfrastructureOverview admin={admin} />
                 )}
                 {page === "Monitoring" && <Monitoring admin={admin} />}
-                {page === "Alerts" && (
-                  <Alerts user={user} environments={environments} />
-                )}
+                {page === "Alerts" && <Alerts user={user} />}
                 {page === "Notifications overview" && (
                   <NotificationsOverview user={user} />
                 )}
