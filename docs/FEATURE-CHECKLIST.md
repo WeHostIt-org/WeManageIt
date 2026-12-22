@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 252 | 103 |
+| Platform | 255 | 100 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1694** | **346** |
+| **Total** | **1697** | **343** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3082,9 +3082,9 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P20 Adaptive Page Width**
 
-- [ ] WMI-3123 — Working pages that people edit or read at length (script, flow, stack and document editors, logs, terminals, consoles, query and explore views, boards and wide tables) grow with the window and the screen resolution, in width and height.
-- [ ] WMI-3124 — Overview, summary, settings and form pages keep a bounded reading width on large screens.
-- [ ] WMI-3125 — Each page declares its width class in one shared layout setting, and a test lists every route with its class.
+- [x] WMI-3123 — Working pages that people edit or read at length (script, flow, stack and document editors, logs, terminals, consoles, query and explore views, boards and wide tables) grow with the window and the screen resolution, in width and height.
+- [x] WMI-3124 — Overview, summary, settings and form pages keep a bounded reading width on large screens.
+- [x] WMI-3125 — Each page declares its width class in one shared layout setting, and a test lists every route with its class.
 
 ### Artificial intelligence
 
