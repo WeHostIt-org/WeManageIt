@@ -28,6 +28,9 @@
      .st-monitor-head .st-monitor-name .st-monitor-link .st-tags .st-tag
      .st-state[data-state] .st-state-words
      .st-days (svg) .st-day[data-state] .st-days-legend .st-uptime-90
+     .st-days-text (details)
+   .st-days-key                      the strip's colours, under its monitors
+   .st-hidden                        words for screen readers only
      .st-monitor-meta .st-beats (svg) .st-beat[data-state]
      .st-beat-cross .st-beat-outline .st-beat-empty
      .st-uptime[data-range] .st-response .st-cert[data-state=ok|warn|bad]
@@ -592,6 +595,50 @@ time {
   color: var(--st-text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+.st-days-text {
+  margin-top: 0.25rem;
+  color: var(--st-text-muted);
+  font-size: 0.8125rem;
+}
+.st-days-text summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.st-days-text ul {
+  columns: 14rem;
+  max-height: 16rem;
+  margin: 0.375rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.st-days-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  color: var(--st-text-muted);
+  font-size: 0.8125rem;
+  list-style: none;
+}
+.st-days-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.st-days-key svg {
+  width: 0.5rem;
+  height: 0.875rem;
+}
+.st-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .st-monitor-meta {
   display: flex;

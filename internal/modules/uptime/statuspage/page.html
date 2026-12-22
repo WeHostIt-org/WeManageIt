@@ -104,7 +104,7 @@
 </div>
 {{end}}{{if .Monitors}}<ul class="st-monitors">
 {{range .Monitors}}{{template "monitor" .}}{{end}}</ul>
-{{else}}<p class="st-empty-note">No services in this group.</p>
+{{if .HasDays}}{{template "days-key"}}{{end}}{{else}}<p class="st-empty-note">No services in this group.</p>
 {{end}}</section>
 {{end}}
 
@@ -118,6 +118,8 @@
 {{range .Days}}<g class="st-day" data-state="{{.State}}"><title>{{.Title}}</title>{{if eq .State "empty"}}<circle class="st-beat-empty" cx="{{.Mid}}" cy="14" r="1.5"/>{{else if eq .State "up"}}<rect x="{{.X}}" y="0" width="{{.W}}" height="28" rx="1.5"/>{{else if eq .State "down"}}<rect x="{{.X}}" y="0" width="{{.W}}" height="28" rx="1.5"/><path class="st-beat-cross" d="{{.Cross}}"/>{{else if eq .State "degraded"}}<rect class="st-day-top" x="{{.Inset}}" y="0.5" width="{{.InW}}" height="27" rx="1.5"/><rect x="{{.X}}" y="14" width="{{.W}}" height="14" rx="1.5"/>{{else}}<rect x="{{.Inset}}" y="0.5" width="{{.InW}}" height="27" rx="1.5"/>{{end}}</g>
 {{end}}</svg>
 <p class="st-days-legend"><span>{{.DaysSpan}} days ago</span><span class="st-uptime-90">{{.Uptime90}}</span><span>Today</span></p>
+<details class="st-days-text"><summary>Day by day<span class="st-hidden">, {{.Name}}</span></summary>
+<ul>{{range .Days}}<li>{{.Title}}</li>{{end}}</ul></details>
 {{end}}<p class="st-monitor-meta">
 {{if .Beats}}<span class="st-recent"><span>Recent checks</span>{{template "beats" .}}</span>
 {{end}}<span class="st-uptime" data-range="{{.UptimeRange}}">{{.UptimeLabel}}: {{.Uptime}}</span>
@@ -151,6 +153,15 @@
 
 {{define "monitor-single"}}<ul class="st-monitors st-monitors-single">
 {{template "monitor" .}}</ul>
+{{if .Days}}{{template "days-key"}}{{end}}{{end}}
+
+{{define "days-key"}}<ul class="st-days-key" aria-label="Key to the daily uptime strip">
+<li><svg viewBox="0 0 8 14" aria-hidden="true"><g class="st-day" data-state="up"><rect x="0" y="0" width="8" height="14" rx="1.5"/></g></svg>Up</li>
+<li><svg viewBox="0 0 8 14" aria-hidden="true"><g class="st-day" data-state="degraded"><rect class="st-day-top" x="0.5" y="0.5" width="7" height="13" rx="1.5"/><rect x="0" y="7" width="8" height="7" rx="1.5"/></g></svg>Degraded</li>
+<li><svg viewBox="0 0 8 14" aria-hidden="true"><g class="st-day" data-state="down"><rect x="0" y="0" width="8" height="14" rx="1.5"/><path class="st-beat-cross" d="M2 4.5L6 9.5M6 4.5L2 9.5"/></g></svg>Down</li>
+<li><svg viewBox="0 0 8 14" aria-hidden="true"><g class="st-day" data-state="maintenance"><rect x="0.5" y="0.5" width="7" height="13" rx="1.5"/></g></svg>Maintenance</li>
+<li><svg viewBox="0 0 8 14" aria-hidden="true"><g class="st-day" data-state="empty"><circle class="st-beat-empty" cx="4" cy="7" r="1.5"/></g></svg>No data</li>
+</ul>
 {{end}}
 
 {{define "monitor-status"}}<span class="st-state" data-state="{{.State}}" data-monitor="{{.ID}}">{{template "icon" .State}}<span class="st-state-words">{{.Words}}</span></span>{{end}}
