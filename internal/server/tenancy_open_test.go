@@ -239,6 +239,11 @@ func TestTenancyOpenModules(t *testing.T) {
 	// Push devices belong to the tenant they were turned on in: one person
 	// has other devices in each, and nobody reaches another's.
 	cover("GET /api/me/push", "POST /api/me/push/devices", "PATCH /api/me/push/devices/{id}", "DELETE /api/me/push/devices/{id}", "POST /api/me/push/devices/{id}/test")
+	// The administrator allows the test's private push service.
+	var paging map[string]any
+	f.decode(f.expect(f.admin, "GET", "/api/incidents/settings", nil, nil, 200, ""), &paging)
+	paging["privateHosts"] = []string{"127.0.0.1"}
+	f.expect(f.admin, "PUT", "/api/incidents/settings", paging, nil, 200, "")
 	// The key and secret are the example subscription of RFC 8291.
 	device := func(c *http.Client, name string) string {
 		t.Helper()
@@ -270,6 +275,10 @@ func TestTenancyOpenModules(t *testing.T) {
 		t.Fatalf("bravo's devices: %d of 2 left (%v)", left, err)
 	}
 	f.expect(ann, "GET", "/api/web-push/settings", nil, nil, 404, "")
+	// The change timeline ranks by the platform's service map: closed.
+	for _, path := range []string{"/api/changes/timeline", "/api/changes/related?object=server:" + platform.ID(), "/api/changes/timeline/settings"} {
+		f.expect(ann, "GET", path, nil, nil, 404, "")
+	}
 	timing := func(name string, fn func(int) time.Duration) {
 		t.Helper()
 		const rounds = 9

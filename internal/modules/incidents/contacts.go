@@ -606,6 +606,7 @@ func bodyOf(n alerts.Notification) string {
 	if n.Alert.Message != "" {
 		lines = append(lines, n.Alert.Message)
 	}
+	lines = append(lines, alerts.ChangeLines(n.Changes)...)
 	for _, l := range n.Links {
 		lines = append(lines, l.Label+": "+l.URL)
 	}

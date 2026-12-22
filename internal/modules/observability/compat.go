@@ -599,7 +599,7 @@ func (s eventsSource) Query(ctx context.Context, req sources.Request) ([]model.F
 	var out []model.Frame
 	for _, q := range req.Queries {
 		var t struct {
-			Type string   `json:"type"` // native, alerts, jobs, deploys, incidents
+			Type string   `json:"type"` // native, alerts, jobs, deploys, incidents, changes
 			Tags []string `json:"tags"`
 			eventFilter
 		}
@@ -672,6 +672,11 @@ func (s eventsSource) Query(ctx context.Context, req sources.Request) ([]model.F
 				}
 				rows = append(rows, []any{start, endv, title, fmt.Sprint(mm["state"]), t.Type})
 			}
+		case "changes":
+			var err error
+			if rows, err = s.changesIn(ctx, req.From, req.To, t.eventFilter); err != nil {
+				return nil, err
+			}
 		default:
 			return nil, fmt.Errorf("unknown event type %q", t.Type)
 		}
@@ -694,7 +699,7 @@ func tsOf(m map[string]any, keys ...string) int64 {
 }
 
 func (eventsSource) Metadata(context.Context, sources.MetaRequest) ([]string, error) {
-	return []string{"native", "alerts", "jobs", "deploys", "incidents"}, nil
+	return []string{"native", "alerts", "jobs", "deploys", "incidents", "changes"}, nil
 }
 
 func (eventsSource) Health(context.Context) error { return nil }

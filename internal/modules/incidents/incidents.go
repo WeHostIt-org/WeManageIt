@@ -99,6 +99,10 @@ type Module struct {
 	// RunbookLink is the best Runbook for an incident: its name and an
 	// in-app address (#runbook/<id>), for notifications.
 	RunbookLink func(ctx context.Context, i *Incident) (name, hash string)
+	// TopChanges are the changes shortly before an incident and near what
+	// it affects, in words, for its pages: what userID may read, or for a
+	// channel when it is empty (package changes).
+	TopChanges func(ctx context.Context, userID string, i *Incident) []string
 	// SendMail sends email through the instance's mail settings, for email
 	// pages when no paging provider applies.
 	SendMail func(ctx context.Context, to, subject, body string) error

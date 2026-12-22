@@ -166,6 +166,9 @@ func joinComma(list []string) string {
 // acknowledge link, or to a channel Alerter.
 func (m *Module) deliverOne(ctx context.Context, i Incident, pageID int64, userID, contact, alerter, event string) error {
 	n := m.notification(ctx, i, event)
+	if m.TopChanges != nil && n.Event == "open" {
+		n.Changes = m.TopChanges(ctx, userID, &i)
+	}
 	if alerter != "" {
 		if m.Alerts == nil {
 			return errPermanent
@@ -196,7 +199,7 @@ func (m *Module) deliverOne(ctx context.Context, i Incident, pageID int64, userI
 	}
 	if kind == "sms" {
 		// Short enough for one message where possible.
-		n.Alert.Message, n.Alert.Details = "", map[string]string{}
+		n.Alert.Message, n.Alert.Details, n.Changes = "", map[string]string{}, nil
 		keep := []alerts.Link{}
 		for _, l := range n.Links {
 			if l.Kind == "acknowledge" {

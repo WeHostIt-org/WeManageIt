@@ -6,7 +6,9 @@ package changes
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -244,6 +246,11 @@ type Module struct {
 	FeedUser func(ctx context.Context, userID string) (platform.User, bool)
 	// Base is WeManageIt's public address, for feed addresses and links.
 	Base func(ctx context.Context) string
+	// Map is the inventory's service map, for the change timeline; nil
+	// relates changes to an object by the object alone.
+	Map Map
+	// SourceReads counts the timeline's source queries.
+	SourceReads atomic.Int64
 	// feedLimits limits reads of each feed token.
 	feedLimits feedLimiter
 	// Now is the clock; time.Now when nil.
@@ -305,6 +312,9 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	if _, err = db.Exec(ctx, auditIndex); err != nil {
+		slog.WarnContext(ctx, "Change timeline: the audit index was not built; Core tries again on its next start", "error", err)
+	}
 	return &Module{DB: db, Interval: time.Minute, active: map[string]bool{}}, nil
 }
 
@@ -320,6 +330,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/changes/check", m.check)
 	mux.HandleFunc("GET /api/changes/calendar", m.calendar)
 	mux.HandleFunc("GET /api/changes/events", m.events)
+	mux.HandleFunc("GET /api/changes/timeline", m.timeline)
+	mux.HandleFunc("GET /api/changes/related", m.relatedChanges)
+	mux.HandleFunc("GET /api/changes/timeline/settings", m.getTimelineSettings)
+	mux.HandleFunc("PUT /api/changes/timeline/settings", m.saveTimelineSettings)
 	mux.HandleFunc("GET /api/changes/requests", m.listRequests)
 	mux.HandleFunc("POST /api/changes/requests", m.createRequest)
 	mux.HandleFunc("POST /api/changes/requests/{id}/cancel", m.cancelRequest)

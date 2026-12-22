@@ -2631,6 +2631,39 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		queue.Gate = nil
 	}
 	changeModule.Base = actionModule.PublicURL
+	// The change timeline ranks by distance on the service map, and tells
+	// notifications what changed shortly before, when its settings say so.
+	changeModule.Map = inventoryModule
+	alertModule.TopChanges = func(ctx context.Context, contact string, a alerts.Alert) []string {
+		if a.Type == "incident" || a.ResourceKind == "" && a.EnvironmentID == "" {
+			return nil // incidents add their own
+		}
+		userID := ""
+		if contact != "" && db.QueryRow(ctx, `SELECT COALESCE(user_id::text,'') FROM contact_methods WHERE id::text=$1`, contact).Scan(&userID) != nil || contact != "" && userID == "" {
+			return nil // an external subscriber
+		}
+		objects := []string{a.ResourceKind + ":" + a.ResourceID}
+		if a.ResourceKind == "" || a.ResourceKind == "environment" {
+			objects = []string{"server:" + a.EnvironmentID}
+		} else if a.ResourceKind == "monitor" {
+			objects = []string{"uptime-monitor:" + a.ResourceID}
+		}
+		return changeModule.Top(ctx, userID, objects, a.StartedAt)
+	}
+	incidentModule.TopChanges = func(ctx context.Context, userID string, i *incidents.Incident) []string {
+		objects := []string{}
+		for _, r := range i.Resources {
+			if r.AssetID != "" {
+				objects = append(objects, "asset:"+r.AssetID)
+			} else {
+				objects = append(objects, r.Kind+":"+r.ID)
+			}
+		}
+		return changeModule.Top(ctx, userID, objects, i.TriggeredAt)
+	}
+	if !has("changes") {
+		alertModule.TopChanges, incidentModule.TopChanges = nil, nil
+	}
 	changeModule.Register(route("changes", private))
 	changeModule.RegisterFeed(route("changes", public))
 	// The Work calendar feed takes the Change Calendar's subscription tokens,

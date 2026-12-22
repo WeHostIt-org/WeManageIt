@@ -439,6 +439,11 @@ type Module struct {
 	// RunbookLink is the best Runbook for an alert sent through an Alerter
 	// (package runbooks): its name and absolute address, or "".
 	RunbookLink func(ctx context.Context, alerter, alertType string) (name, url string)
+	// TopChanges are the changes shortly before an alert and near what it
+	// is about, in words, for its notification (package changes). contact
+	// is the contact method it goes to, whose person sees only what they
+	// may read, or empty for a Channel. Nil or empty adds nothing.
+	TopChanges func(ctx context.Context, contact string, a Alert) []string
 }
 
 const schema = `CREATE TABLE alerters(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,kind text NOT NULL,enabled boolean NOT NULL DEFAULT true,

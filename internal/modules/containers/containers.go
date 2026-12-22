@@ -202,12 +202,32 @@ func (m *Module) action(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		outcome = "failed"
 	}
-	platform.Audit(m.DB, r, "container."+action, r.PathValue("container"), outcome)
+	platform.Audit(m.DB, r, "container."+action, "container:"+env.ID+"/"+auditName(r.Context(), e, r.PathValue("container")), outcome)
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return
 	}
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+var engineID = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
+
+// auditName is the container's name, as the audit trail names it, when a
+// request named it by its engine ID: a name still means something once the
+// container is replaced.
+func auditName(ctx context.Context, e *Engine, container string) string {
+	if !engineID.MatchString(container) {
+		return container
+	}
+	raw, err := e.Call(ctx, "GET", "/containers/"+container+"/json", nil)
+	if err != nil {
+		return container
+	}
+	var c struct{ Name string }
+	if json.Unmarshal(raw, &c) != nil || c.Name == "" {
+		return container
+	}
+	return strings.TrimPrefix(c.Name, "/")
 }
 
 type CreateInput struct {
