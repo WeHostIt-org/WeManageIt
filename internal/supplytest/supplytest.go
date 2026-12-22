@@ -53,6 +53,10 @@ type Git struct {
 	mu sync.Mutex
 	// Requests are the merge requests, by number from 1.
 	Requests []*MergeRequest
+	// Asked counts the requests to the API; Limit, when set, answers every
+	// one with that many seconds to wait.
+	Asked int
+	Limit int
 	// Pipeline is every branch's pipeline status; empty for none.
 	Pipeline string
 	// Bodies are what the API was sent.
@@ -164,6 +168,12 @@ func (g *Git) api(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(401)
 		return
 	}
+	g.Asked++
+	if g.Limit > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(g.Limit))
+		w.WriteHeader(429)
+		return
+	}
 	raw, _ := io.ReadAll(r.Body)
 	g.Bodies = append(g.Bodies, r.Method+" "+r.URL.EscapedPath()+" "+string(raw))
 	var in struct {
@@ -179,6 +189,10 @@ func (g *Git) api(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(raw, &in)
 	if r.URL.Path == "/api/v4/users" {
 		fmt.Fprintf(w, `[{"id":42,"username":%q}]`, r.URL.Query().Get("username"))
+		return
+	}
+	if r.URL.EscapedPath() == "/api/v4/projects/team%2Finfra" && r.Method == "GET" {
+		fmt.Fprint(w, `{"id":7}`)
 		return
 	}
 	rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/api/v4/projects/team%2Finfra/merge_requests")
@@ -223,7 +237,8 @@ func (g *Git) api(w http.ResponseWriter, r *http.Request) {
 			m.State = "closed"
 		}
 	}
-	out := map[string]any{"iid": m.Number, "state": m.State, "sha": head, "web_url": "https://git.example.com/team/infra/-/merge_requests/" + strconv.Itoa(m.Number), "merge_commit_sha": m.Merged}
+	out := map[string]any{"iid": m.Number, "state": m.State, "sha": head, "web_url": "https://git.example.com/team/infra/-/merge_requests/" + strconv.Itoa(m.Number), "merge_commit_sha": m.Merged,
+		"source_branch": m.Branch, "target_branch": m.Base, "project_id": 7, "source_project_id": 7, "target_project_id": 7}
 	if g.Pipeline != "" {
 		out["head_pipeline"] = map[string]string{"status": g.Pipeline, "sha": head}
 	}

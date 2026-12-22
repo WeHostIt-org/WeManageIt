@@ -226,6 +226,8 @@ func (s updateBotSources) notify(ctx context.Context, n updatebot.Notice) {
 		title = "Image update applied: " + n.Title
 	case "blocked":
 		level, title = "warning", "Image update held back: "+n.Title
+	case "tampered":
+		level, title = "critical", "Image update request was changed: "+n.Title
 	case "failed":
 		level, title = "critical", "Image update failed: "+n.Title
 	}

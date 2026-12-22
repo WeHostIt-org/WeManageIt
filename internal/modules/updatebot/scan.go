@@ -613,6 +613,15 @@ func (m *Module) reconcile(ctx context.Context, s Source, c contents, images []I
 	if err != nil {
 		return 0, err
 	}
+	// Requests into a branch the source follows no more are closed, and what
+	// they proposed is proposed again for the new one.
+	open = slices.DeleteFunc(open, func(p Proposal) bool {
+		if s.Kind != Repository || p.State != Open || p.Number == 0 || p.request.Target == s.base {
+			return false
+		}
+		m.supersede(ctx, p, "The source follows the branch "+s.base+" now.")
+		return true
+	})
 	// An image whose registry did not answer says nothing about the
 	// proposal it is in, so that one stays as it is until the next scan.
 	unknown := func(p Proposal) bool {

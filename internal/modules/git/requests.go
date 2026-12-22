@@ -57,7 +57,58 @@ type RequestStatus struct {
 	Checks string
 	// Conflict is set when the provider says it cannot be merged as it is.
 	Conflict bool
+	// Request is where it is and what it would merge.
+	Request Request
 }
+
+// Request identifies a merge request by what it does, not only by its
+// number: whoever may edit one can point it at another branch.
+type Request struct {
+	Number int `json:"number"`
+	// Project is the provider's ID of the project it merges into, and
+	// SourceProject of the one its branch is in.
+	Project       string `json:"project"`
+	SourceProject string `json:"sourceProject"`
+	Source        string `json:"source"`
+	Target        string `json:"target"`
+}
+
+// Differs says how now is not the request it was, in a few words, or
+// returns an empty string.
+func (was Request) Differs(now Request) string {
+	switch {
+	case was.Project == "" || was.Source == "" || was.Target == "" || now.Project == "" || now.Source == "" || now.Target == "":
+		return "the provider did not say which branches it merges"
+	case was.Project != now.Project:
+		return "it belongs to another project"
+	case was.Target != now.Target:
+		return "it merges into " + shown(now.Target) + ", not " + shown(was.Target)
+	case now.SourceProject != was.SourceProject:
+		return "its branch comes from another project"
+	case was.Source != now.Source:
+		return "it merges the branch " + shown(now.Source) + ", not " + shown(was.Source)
+	}
+	return ""
+}
+
+// Landed is Differs for a request that was merged: where it went. Its
+// branch is gone by then, and some providers name it no more.
+func (was Request) Landed(now Request) string {
+	now.Source, now.SourceProject = was.Source, was.SourceProject
+	return was.Differs(now)
+}
+
+// shown is a branch name a provider sent, fit for a message.
+func shown(branch string) string {
+	if !ValidBranch(branch) {
+		return "another branch"
+	}
+	return branch
+}
+
+// ErrRequestChanged refuses to merge a request that is not the one that was
+// opened.
+var ErrRequestChanged = errors.New("The request was changed at the provider")
 
 // requestAPI is a repository's API: base is the project's address in it.
 type requestAPI struct {
@@ -134,17 +185,17 @@ func (m *Module) Snapshot(ctx context.Context, repoID, branch string) (*Tree, er
 }
 
 // ProposeUpdate commits a proposal to its branch and opens its request, or
-// updates the one it has. The request's number and address come back with
-// the commit. A request that could not be opened leaves Number 0 and a
-// note; labels and reviewers that could not be set only leave a note.
-func (m *Module) ProposeUpdate(ctx context.Context, repoID string, p Proposal) (Change, int, error) {
+// updates the one it has. The request and its address come back with the
+// commit. A request that could not be opened leaves Number 0 and a note;
+// labels and reviewers that could not be set only leave a note.
+func (m *Module) ProposeUpdate(ctx context.Context, repoID string, p Proposal) (Change, Request, error) {
 	r, c, err := m.proposalRepo(ctx, repoID, p.Base)
 	if err != nil {
-		return Change{}, 0, err
+		return Change{}, Request{}, err
 	}
 	a, err := apiFor(r, c)
 	if err != nil {
-		return Change{}, 0, err
+		return Change{}, Request{}, err
 	}
 	out := Change{Branch: p.Branch}
 	if p.Replaces == "" {
@@ -153,7 +204,7 @@ func (m *Module) ProposeUpdate(ctx context.Context, repoID string, p Proposal) (
 		out.Commit, err = ReplaceBranch(ctx, r, c, p.Branch, p.Replaces, p.Files, p.Message)
 	}
 	if err != nil {
-		return Change{}, 0, err
+		return Change{}, Request{}, err
 	}
 	if p.Number > 0 {
 		body := map[string]any{"title": p.Title, "description": p.Description}
@@ -165,50 +216,117 @@ func (m *Module) ProposeUpdate(ctx context.Context, repoID string, p Proposal) (
 		if err = a.call(ctx, method, a.request(p.Number), body, nil); err != nil {
 			out.Note = "The request's text was not updated: " + err.Error()
 		}
-		return out, p.Number, nil
+		return out, Request{Number: p.Number}, nil
 	}
-	number, link, err := a.open(ctx, p.Branch, r.Branch, p.Title, p.Description)
+	req, link, err := a.open(ctx, p.Branch, r.Branch, p.Title, p.Description)
 	if err != nil {
 		out.URL, out.Note = compareURL(r, p.Branch), "The branch was pushed, but no request was opened: "+err.Error()
-		return out, 0, nil
+		return out, Request{}, nil
 	}
 	out.URL, out.Request = link, true
 	notes := []string{}
 	if len(p.Labels) > 0 {
-		if err := a.label(ctx, number, p.Labels); err != nil {
+		if err := a.label(ctx, req.Number, p.Labels); err != nil {
 			notes = append(notes, "Labels were not set: "+err.Error())
 		}
 	}
 	if len(p.Reviewers) > 0 {
-		if err := a.review(ctx, number, p.Reviewers); err != nil {
+		if err := a.review(ctx, req.Number, p.Reviewers); err != nil {
 			notes = append(notes, "Reviewers were not asked: "+err.Error())
 		}
 	}
 	out.Note = strings.Join(notes, ". ")
-	return out, number, nil
+	return out, req, nil
 }
 
-func (a requestAPI) open(ctx context.Context, branch, base, title, description string) (int, string, error) {
-	var out struct {
-		IID     int    `json:"iid"`
-		Number  int    `json:"number"`
-		WebURL  string `json:"web_url"`
-		HTMLURL string `json:"html_url"`
+// requestBody is a request as providers answer it: GitLab's fields, then
+// those of GitHub, Gitea and Forgejo.
+type requestBody struct {
+	IID           int    `json:"iid"`
+	WebURL        string `json:"web_url"`
+	SourceBranch  string `json:"source_branch"`
+	TargetBranch  string `json:"target_branch"`
+	ProjectID     int64  `json:"project_id"`
+	SourceProject int64  `json:"source_project_id"`
+	TargetProject int64  `json:"target_project_id"`
+
+	Number  int         `json:"number"`
+	HTMLURL string      `json:"html_url"`
+	Head    requestSide `json:"head"`
+	Base    requestSide `json:"base"`
+}
+
+type requestSide struct {
+	SHA  string `json:"sha"`
+	Ref  string `json:"ref"`
+	Repo *struct {
+		ID int64 `json:"id"`
+	} `json:"repo"`
+}
+
+func (b requestBody) request(provider string) Request {
+	id := func(n int64) string {
+		if n <= 0 {
+			return ""
+		}
+		return strconv.FormatInt(n, 10)
 	}
-	var err error
+	if provider == "gitlab" {
+		target := b.TargetProject
+		if target == 0 {
+			target = b.ProjectID
+		}
+		return Request{Number: b.IID, Project: id(target), SourceProject: id(b.SourceProject), Source: b.SourceBranch, Target: b.TargetBranch}
+	}
+	r := Request{Number: b.Number, Source: b.Head.Ref, Target: b.Base.Ref}
+	if b.Base.Repo != nil {
+		r.Project = id(b.Base.Repo.ID)
+	}
+	// A deleted fork leaves no repository: another project than the base.
+	if b.Head.Repo != nil {
+		r.SourceProject = id(b.Head.Repo.ID)
+	}
+	return r
+}
+
+// project is the ID of the repository's own project at its provider.
+func (a requestAPI) project(ctx context.Context) (string, error) {
+	var out struct {
+		ID int64 `json:"id"`
+	}
+	if err := a.call(ctx, "GET", "", nil, &out); err != nil {
+		return "", err
+	}
+	if out.ID <= 0 {
+		return "", errors.New("the provider did not return the project")
+	}
+	return strconv.FormatInt(out.ID, 10), nil
+}
+
+// open opens a request and checks that the provider opened what was asked,
+// in the repository's own project.
+func (a requestAPI) open(ctx context.Context, branch, base, title, description string) (Request, string, error) {
+	project, err := a.project(ctx)
+	if err != nil {
+		return Request{}, "", err
+	}
+	var out requestBody
 	if a.provider == "gitlab" {
 		err = a.call(ctx, "POST", "/merge_requests", map[string]any{"source_branch": branch, "target_branch": base, "title": title, "description": description, "remove_source_branch": true}, &out)
 	} else {
 		err = a.call(ctx, "POST", "/pulls", map[string]any{"title": title, "head": branch, "base": base, "body": description}, &out)
 	}
 	if err != nil {
-		return 0, "", err
+		return Request{}, "", err
 	}
-	number, link := out.IID+out.Number, out.WebURL+out.HTMLURL
-	if number <= 0 || !strings.HasPrefix(link, "https://") {
-		return 0, "", errors.New("the provider did not return the request's address")
+	got, link := out.request(a.provider), out.WebURL+out.HTMLURL
+	if got.Number <= 0 || !strings.HasPrefix(link, "https://") {
+		return Request{}, "", errors.New("the provider did not return the request's address")
 	}
-	return number, link, nil
+	if why := (Request{Project: project, SourceProject: project, Source: branch, Target: base}).Differs(got); why != "" {
+		return Request{}, "", errors.New("the provider opened another request than asked: " + why)
+	}
+	return got, link, nil
 }
 
 func (a requestAPI) label(ctx context.Context, number int, labels []string) error {
@@ -285,6 +403,7 @@ func (m *Module) RequestStatus(ctx context.Context, repoID string, number int) (
 
 func (a requestAPI) status(ctx context.Context, number int) (RequestStatus, error) {
 	var in struct {
+		requestBody
 		State          string `json:"state"`
 		SHA            string `json:"sha"`
 		MergeCommit    string `json:"merge_commit_sha"`
@@ -293,10 +412,7 @@ func (a requestAPI) status(ctx context.Context, number int) (RequestStatus, erro
 		Merged         bool   `json:"merged"`
 		Mergeable      *bool  `json:"mergeable"`
 		MergeableState string `json:"mergeable_state"`
-		Head           struct {
-			SHA string `json:"sha"`
-		} `json:"head"`
-		Pipeline *struct {
+		Pipeline       *struct {
 			Status string `json:"status"`
 			SHA    string `json:"sha"`
 		} `json:"head_pipeline"`
@@ -304,7 +420,7 @@ func (a requestAPI) status(ctx context.Context, number int) (RequestStatus, erro
 	if err := a.call(ctx, "GET", a.request(number), nil, &in); err != nil {
 		return RequestStatus{}, err
 	}
-	out := RequestStatus{State: RequestOpen, Commit: in.SHA + in.Head.SHA, Checks: ChecksNone, Conflict: in.Conflicts}
+	out := RequestStatus{State: RequestOpen, Commit: in.SHA + in.Head.SHA, Checks: ChecksNone, Conflict: in.Conflicts, Request: in.request(a.provider)}
 	switch {
 	case in.Merged || in.State == "merged":
 		out.State, out.Merged = RequestMerged, in.MergeCommit
@@ -313,6 +429,9 @@ func (a requestAPI) status(ctx context.Context, number int) (RequestStatus, erro
 		}
 	case in.State == "closed":
 		out.State = RequestClosed
+	}
+	if out.Request.Number != number {
+		return RequestStatus{}, errors.New("the provider answered with another request")
 	}
 	if out.State != RequestOpen {
 		return out, nil
@@ -388,32 +507,60 @@ func checkState(s string) string {
 	return ChecksPending
 }
 
-// Merge merges a request, only while its branch is still at commit.
-func (m *Module) Merge(ctx context.Context, repoID string, number int, commit string) error {
+// Merge merges a request, only while it is still the one that was opened
+// (was) and its branch is still at commit. Providers check the commit
+// themselves but not where the request leads, so that is read right before
+// the merge and again after it: a request pointed elsewhere in between is
+// reported as changed (ErrRequestChanged), with merged set.
+func (m *Module) Merge(ctx context.Context, repoID string, was Request, commit string) (merged bool, err error) {
 	r, c, err := m.proposalRepo(ctx, repoID, "")
 	if err != nil {
-		return err
+		return false, err
 	}
 	a, err := apiFor(r, c)
 	if err != nil {
-		return err
+		return false, err
 	}
+	return a.merge(ctx, was, commit)
+}
+
+func (a requestAPI) merge(ctx context.Context, was Request, commit string) (bool, error) {
 	if !fullSHA.MatchString(commit) {
-		return errors.New("Not a commit")
+		return false, errors.New("Not a commit")
 	}
+	st, err := a.status(ctx, was.Number)
+	if err != nil {
+		return false, err
+	}
+	if why := was.Differs(st.Request); why != "" {
+		return false, fmt.Errorf("%w: %s", ErrRequestChanged, why)
+	}
+	if st.State != RequestOpen || st.Commit != commit {
+		return false, errors.New("the request is not open at the commit that was reviewed")
+	}
+	path := a.request(was.Number) + "/merge"
 	switch a.provider {
 	case "gitlab":
-		return a.call(ctx, "PUT", a.request(number)+"/merge", map[string]any{"sha": commit, "should_remove_source_branch": true}, nil)
+		err = a.call(ctx, "PUT", path, map[string]any{"sha": commit, "should_remove_source_branch": true}, nil)
 	case "github":
 		var out struct {
 			Merged bool `json:"merged"`
 		}
-		if err = a.call(ctx, "PUT", a.request(number)+"/merge", map[string]any{"sha": commit}, &out); err == nil && !out.Merged {
+		if err = a.call(ctx, "PUT", path, map[string]any{"sha": commit}, &out); err == nil && !out.Merged {
 			err = errors.New("the provider did not merge the request")
 		}
-		return err
+	default:
+		err = a.call(ctx, "POST", path, map[string]any{"Do": "merge", "head_commit_id": commit, "delete_branch_after_merge": true}, nil)
 	}
-	return a.call(ctx, "POST", a.request(number)+"/merge", map[string]any{"Do": "merge", "head_commit_id": commit, "delete_branch_after_merge": true}, nil)
+	if err != nil {
+		return false, err
+	}
+	if st, err := a.status(ctx, was.Number); err == nil {
+		if why := was.Landed(st.Request); why != "" {
+			return true, fmt.Errorf("%w while it was merged: %s", ErrRequestChanged, why)
+		}
+	}
+	return true, nil
 }
 
 // CloseRequest closes a request without merging it.

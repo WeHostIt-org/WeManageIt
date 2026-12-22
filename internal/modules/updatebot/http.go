@@ -624,7 +624,7 @@ func (m *Module) closeNow(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.Kind == Repository && p.Number > 0 && !p.Edited {
+	if s.Kind == Repository && p.Number > 0 && !p.Edited && p.Tampered == "" {
 		if err := m.Git.CloseRequest(r.Context(), s.TargetID, p.Number); err != nil {
 			platform.Error(w, 502, "The request could not be closed: "+err.Error())
 			return

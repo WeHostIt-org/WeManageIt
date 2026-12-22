@@ -261,12 +261,15 @@ func (m *Module) push(ctx context.Context, s Source, c contents, w wanted, p Pro
 			message = p.Title
 		}
 		var change git.Change
-		var number int
-		change, number, err = m.Git.ProposeUpdate(ctx, s.TargetID, git.Proposal{Branch: branch, Base: s.Branch, Replaces: last, Files: files, Message: message, Title: p.Title,
+		var request git.Request
+		change, request, err = m.Git.ProposeUpdate(ctx, s.TargetID, git.Proposal{Branch: branch, Base: s.Branch, Replaces: last, Files: files, Message: message, Title: p.Title,
 			Description: describe(s, w, p.Evidence, back), Labels: s.Policy.Labels, Reviewers: s.Policy.Reviewers, Number: p.Number})
 		if err == nil {
-			_, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE updatebot_proposals SET branch=$2,commit=$3,base=$4,files=$5,number=$6,url=CASE WHEN $7<>'' THEN $7 ELSE url END,message=$8,checks='',conflict=false,updated_at=$9 WHERE id::text=$1`,
-				p.ID, branch, change.Commit, c.base, jsonOf(hashes), number, change.URL, change.Note, m.now())
+			if p.Number > 0 {
+				request = p.request // An open request keeps where it leads.
+			}
+			_, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE updatebot_proposals SET branch=$2,commit=$3,base=$4,files=$5,number=$6,url=CASE WHEN $7<>'' THEN $7 ELSE url END,message=$8,checks='',conflict=false,updated_at=$9,request=$10 WHERE id::text=$1`,
+				p.ID, branch, change.Commit, c.base, jsonOf(hashes), request.Number, change.URL, change.Note, m.now(), jsonOf(request))
 			return err
 		}
 	}
@@ -278,8 +281,8 @@ func (m *Module) push(ctx context.Context, s Source, c contents, w wanted, p Pro
 
 // rewrite makes an open proposal say what the images call for now.
 func (m *Module) rewrite(ctx context.Context, s Source, c contents, w wanted, p Proposal) error {
-	if p.Edited {
-		return nil // Someone else works on its branch.
+	if p.Edited || p.Tampered != "" {
+		return nil // Someone else works on its branch or request.
 	}
 	title := oneLine(fill(s.Policy.Title, s, w, ""))
 	if r := []rune(title); len(r) > 200 {
@@ -307,7 +310,7 @@ func (m *Module) rewrite(ctx context.Context, s Source, c contents, w wanted, p 
 // supersede closes a proposal nothing is left of, with its request while
 // the branch is still the bot's.
 func (m *Module) supersede(ctx context.Context, p Proposal, why string) {
-	if p.Kind == Repository && p.Number > 0 && !p.Edited && m.Git != nil {
+	if p.Kind == Repository && p.Number > 0 && !p.Edited && p.Tampered == "" && m.Git != nil {
 		var repo string
 		_ = m.DB.QueryRow(ctx, `SELECT repository_id::text FROM updatebot_sources WHERE id::text=$1`, p.SourceID).Scan(&repo)
 		if err := m.Git.CloseRequest(ctx, repo, p.Number); err != nil {
@@ -365,9 +368,18 @@ func (m *Module) refresh(ctx context.Context, s Source, p Proposal) error {
 	}
 	switch st.State {
 	case git.RequestMerged:
+		if why := p.request.Landed(st.Request); why != "" {
+			m.tampered(ctx, s, p, why)
+			m.finish(ctx, p, Closed, "Merged in the Git provider, but not where it was opened for: "+why+".")
+			return nil
+		}
 		return m.merged(ctx, s, p, "Merged in the Git provider.")
 	case git.RequestClosed:
 		m.finish(ctx, p, Closed, "Closed in the Git provider, so these versions are not proposed again.")
+		return nil
+	}
+	if why := p.request.Differs(st.Request); why != "" {
+		m.tampered(ctx, s, p, why)
 		return nil
 	}
 	taken := st.Commit != p.Commit
@@ -379,6 +391,18 @@ func (m *Module) refresh(ctx context.Context, s Source, p Proposal) error {
 		_, _ = m.DB.Exec(ctx, `UPDATE updatebot_sources SET next_scan=$2 WHERE id::text=$1`, s.ID, m.now())
 	}
 	return err
+}
+
+// tampered marks a proposal whose request is not the one the bot opened:
+// it is never merged from here again, and people are told once.
+func (m *Module) tampered(ctx context.Context, s Source, p Proposal, why string) {
+	message := "The request was changed at the provider: " + why + ". Check who changed it, and close or merge it there."
+	tag, err := m.DB.Exec(context.WithoutCancel(ctx), `UPDATE updatebot_proposals SET tampered=$2,message=$3,updated_at=$4 WHERE id::text=$1 AND tampered=''`, p.ID, why, message, m.now())
+	if err != nil || tag.RowsAffected() == 0 {
+		return
+	}
+	m.event(ctx, s.ID, p.ID, "tampered", p.Title+": "+message)
+	m.notify(ctx, "tampered", p, message)
 }
 
 // merged starts watching what a merge deploys.
@@ -482,6 +506,12 @@ func (m *Module) merge(ctx context.Context, s Source, p Proposal, actor string, 
 	if p.Edited {
 		return errors.New("Someone else committed to this branch; review and merge it in the Git provider")
 	}
+	if p.Tampered != "" {
+		return errors.New("The request was changed at the provider: " + p.Tampered + ". It is not merged from here")
+	}
+	if p.request.Target != s.base {
+		return errors.New("The source follows another branch than this request merges into; look for updates again")
+	}
 	// Claimed first, so two people, or a person and the bot, merge once.
 	tag, err := m.DB.Exec(ctx, `UPDATE updatebot_proposals SET state='applying',actor=$2,automatic=$3,updated_at=$4 WHERE id::text=$1 AND state='open'`, p.ID, actor, automatic, m.now())
 	if err != nil {
@@ -490,7 +520,15 @@ func (m *Module) merge(ctx context.Context, s Source, p Proposal, actor string, 
 	if tag.RowsAffected() == 0 {
 		return errors.New("This proposal is no longer open")
 	}
-	if err = m.Git.Merge(ctx, s.TargetID, p.Number, p.Commit); err != nil {
+	done, err := m.Git.Merge(ctx, s.TargetID, p.request, p.Commit)
+	if errors.Is(err, git.ErrRequestChanged) {
+		m.tampered(ctx, s, p, err.Error()[strings.LastIndex(err.Error(), ": ")+2:])
+		if done {
+			m.finish(ctx, p, Broken, sentence(err)+" Check the branch it went to.")
+			return err
+		}
+	}
+	if err != nil {
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE updatebot_proposals SET state='open',message=$2,updated_at=$3 WHERE id::text=$1 AND state='applying'`, p.ID, "Not merged: "+sentence(err), m.now())
 		return err
 	}

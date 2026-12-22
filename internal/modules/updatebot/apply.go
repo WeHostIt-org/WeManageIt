@@ -581,6 +581,8 @@ func (m *Module) refuseAutomatic(ctx context.Context, s Source, p Proposal) stri
 	}
 	if s.Kind == Repository {
 		switch {
+		case p.Tampered != "":
+			return "Waits for a person: the request was changed at the provider."
 		case p.Number == 0 || p.Edited:
 			return "Waits for a person: its branch is not the bot's alone."
 		case p.Conflict:
