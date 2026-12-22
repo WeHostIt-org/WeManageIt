@@ -18,7 +18,7 @@ A status page tells your users how your services are doing, without signing in: 
 
 **Check details** is off by default. Failed checks then read as generic words on the page and in its JSON: *timed out*, *connection refused*, *certificate error*, *name not found*, *unexpected status 503*, *check failed*. A probe's own message can name internal addresses, database users, agents and parts of a response, so it is shown only when you turn this on. Successful checks never carry a message, and a group's "Down: …" lists only the members shown on the same page. **Show URL** links the address without its credentials, query string or fragment.
 
-The page shows an overall verdict (*All systems operational*, *Partial outage*, *Major outage*, *Under maintenance*), each group's monitors with their state in words, a bar of recent checks drawn by shape, uptime over 24 hours and 90 days with a day-by-day strip, and, as chosen, response times, certificate expiry and tags. Open incidents come first, then those resolved within the chosen days, and maintenance windows that are on or coming up for the page's monitors.
+The page shows an overall verdict (*All systems operational*, *Partial outage*, *Major outage*, *Under maintenance*), each group's monitors with their state in words, a bar of recent checks drawn by shape, uptime over 24 hours and 90 days with a day-by-day strip, and, as chosen, response times, certificate expiry and tags. Below the verdict are two times: **Last check**, when the services were last checked, and **Page updated**, when the page was made. When the last check is older than **Mark status pages as out of date after (minutes)** in **Status Settings** (10 minutes unless changed), the page says that its results may be out of date. A page whose monitors all check less often than that waits for two of their intervals. Open incidents come first, then those resolved within the chosen days, and maintenance windows that are on or coming up for the page's monitors.
 
 ## Custom domains
 
@@ -150,9 +150,9 @@ A template is ordinary HTML with **slots**: `<wmi-…>` elements that WeManageIt
 | `<wmi-chart monitor range>` | A response-time chart drawn by Core, with no script |
 | `<wmi-incidents limit state>`, `<wmi-maintenance>` | Incidents with their timelines; maintenance on now or coming up |
 | `<wmi-text field>` | The title, description or footer |
-| `<wmi-logo>`, `<wmi-updated>`, `<wmi-powered-by>`, `<wmi-feed-links>` | The logo, when the page was updated, the attribution and the feed links |
+| `<wmi-logo>`, `<wmi-updated>`, `<wmi-powered-by>`, `<wmi-feed-links>` | The logo, when the services were last checked and the page was made, the attribution and the feed links |
 
-The Reference lists every slot's attributes and allowed values. Slot output carries the same classes and `data-state` attributes as the built-in layout, so [your CSS](#styling-a-page) can style it. There are no loops, conditions or expressions in templates: slots do the repeating, so there is nothing to evaluate. An empty template uses the built-in layout.
+The Reference lists every slot's attributes and allowed values. Slot output carries the same classes and `data-state` attributes as the built-in layout, so [your CSS](#styling-a-page) can style it. There are no loops, conditions or expressions in templates: slots do the repeating, so there is nothing to evaluate. An empty template uses the built-in layout. The notice that results may be out of date shows above every design, your own included.
 
 ### What templates may contain
 

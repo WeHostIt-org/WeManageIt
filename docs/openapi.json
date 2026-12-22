@@ -88353,6 +88353,9 @@
                         }
                       ]
                     },
+                    "check": {
+                      "type": "string"
+                    },
                     "id": {
                       "type": "integer"
                     },
@@ -90061,6 +90064,17 @@
                     "kind": {
                       "type": "string"
                     },
+                    "lastSeen": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "location": {
                       "type": "string"
                     },
@@ -91400,6 +91414,17 @@
                     },
                     "kind": {
                       "type": "string"
+                    },
+                    "lastSeen": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "location": {
                       "type": "string"
@@ -101855,6 +101880,17 @@
                     "installedBy": {
                       "type": "string"
                     },
+                    "lastReadAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "manifest": {
                       "additionalProperties": false,
                       "properties": {
@@ -105931,6 +105967,50 @@
                               },
                               "title": {
                                 "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reads": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "error": {
+                                "type": "string"
+                              },
+                              "failedAt": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "handler": {
+                                "type": "string"
+                              },
+                              "okAt": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "type": "object"
@@ -126411,6 +126491,17 @@
           "installedBy": {
             "type": "string"
           },
+          "lastReadAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "manifest": {
             "additionalProperties": false,
             "properties": {
@@ -130498,6 +130589,50 @@
               }
             ]
           },
+          "reads": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "failedAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "handler": {
+                      "type": "string"
+                    },
+                    "okAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision": {
             "type": "integer"
           },
@@ -131285,11 +131420,66 @@
           "id": {
             "type": "string"
           },
+          "lastReadAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "managedBy": {
             "type": "string"
           },
           "name": {
             "type": "string"
+          },
+          "reads": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "failedAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "handler": {
+                      "type": "string"
+                    },
+                    "okAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "revision": {
             "type": "integer"
@@ -154904,6 +155094,17 @@
                     "jump": {
                       "type": "string"
                     },
+                    "lastSeen": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "launchable": {
                       "type": "boolean"
                     },
@@ -154912,6 +155113,16 @@
                     },
                     "name": {
                       "type": "string"
+                    },
+                    "online": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "port": {
                       "type": "integer"
@@ -155112,6 +155323,17 @@
           "jump": {
             "type": "string"
           },
+          "lastSeen": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "launchable": {
             "type": "boolean"
           },
@@ -155120,6 +155342,16 @@
           },
           "name": {
             "type": "string"
+          },
+          "online": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "port": {
             "type": "integer"
@@ -181064,6 +181296,9 @@
             "type": "boolean"
           },
           "retentionDays": {
+            "type": "integer"
+          },
+          "staleMinutes": {
             "type": "integer"
           },
           "updatedAt": {
@@ -558140,7 +558375,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "canaries (up to 10: gateway, public, host:port over TCP or an http(s) URL; omitted keeps them) are what Core checks every 30 seconds to tell its own network trouble from services'. retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks; baseDomain (every published page is also served at \u003cslug\u003e.\u003cbaseDomain\u003e, verified like any domain; empty for none) with baseTls (acme, internal or proxy); domainTargets (up to 10 IP addresses or host names status domains should point at; empty uses the public URL's host). Current version required.",
+        "description": "canaries (up to 10: gateway, public, host:port over TCP or an http(s) URL; omitted keeps them) are what Core checks every 30 seconds to tell its own network trouble from services'. retentionDays 1–365 for raw beats (statistics are kept 26 hours by minute, 92 days by hour and 5 years by day); certDays (1–365, up to 10) before a certificate expires to warn; concurrency 8–4096 checks at once (applies when the scheduler restarts); chromium, an absolute path for real-browser checks; baseDomain (every published page is also served at \u003cslug\u003e.\u003cbaseDomain\u003e, verified like any domain; empty for none) with baseTls (acme, internal or proxy); domainTargets (up to 10 IP addresses or host names status domains should point at; empty uses the public URL's host); staleMinutes (1–10080, 10 by default; 0 or omitted keeps it), the age of the last check after which a public status page says its results may be out of date. Current version required.",
         "operationId": "put_api_uptime_settings",
         "parameters": [
           {

@@ -29,7 +29,7 @@ The desktop app has the same page, filters, settings and dialogs (Pull Images wi
 
 ## A Stack's page
 
-Opening a Stack opens its page (`#stack/<stack>/<tab>`). The header shows the services, the Server, health, the saved version and the Stack's **Links**; **Review and Deploy** opens its configuration. A summary strip shows services (and how many are ignored for health), instances running, the source (WeManageIt, host files, the Git repository with the commit deployed or available, or the Resource Sync that owns it, with whether it drifted) and the version. Its tabs:
+Opening a Stack opens its page (`#stack/<stack>/<tab>`). The header shows the services, the Server and [its connection](HOSTS.md#when-a-server-cannot-be-reached), health and when it was read, the saved version and the Stack's **Links**; **Review and Deploy** opens its configuration. A summary strip shows services (and how many are ignored for health), instances running, the source (WeManageIt, host files, the Git repository with the commit deployed or available, or the Resource Sync that owns it, with whether it drifted) and the version. Its tabs:
 
 - **Overview**: **Services** with their containers, **Deployment Source** and **Operational Context**.
 - **Info** (Git Stacks): the repository, branch, run directory, files, the commit deployed and the latest one fetched, and the **Drift** panel with **Check Now**, **View Diff**, **Deploy From Git** and **Keep Server Changes** ([Git Stack drift](COMPLIANCE.md#bringing-a-stack-back-in-line-with-git)). On the other tabs, a drifted Stack shows a notice with **Review Git Differences**.

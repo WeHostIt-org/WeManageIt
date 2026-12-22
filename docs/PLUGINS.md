@@ -135,6 +135,12 @@ Integrations always lists every installed plugin. A plugin can also appear in on
   - A secret is never shown again; leave it blank to keep it.
   - If the test fails, the panel stays open and shows the plugin's message.
   - **Connection** in the header reopens the panel.
+- **Connection status.** The header keeps three facts apart, each with its time: that the connection is saved, the last test you ran, and the last time the plugin read live data. The state beside the name follows the newest of them:
+  - **Connected** when the last test passed or live data was read since. **Not tested** shows only when there is no test and nothing has been read yet.
+  - **Last read failed** when the latest read failed, even after an earlier test passed.
+  - **Connection failed** when the last test failed and nothing has been read since.
+  - Open the line to see each tab on its own: **Works**, **Failed** with the reason, or **Not read yet**. One tab can fail while the others work, such as when an API key may not read it.
+  - Core records this for every plugin, and starts again when the connection's settings change. A plugin needs no change for it.
 - **Tables** read the plugin's data when they open.
   - **Refresh** reads it again, and **Search** filters the rows.
   - A table with **filters**, such as a log type or a DNS zone, reads when you choose **Show**.

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 236 | 119 |
+| Platform | 241 | 114 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1678** | **362** |
+| **Total** | **1683** | **357** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2969,11 +2969,11 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P3 Freshness and Source Labels for Health and Integration Status**
 
-- [ ] WMI-3061 — The instance health banner and Instance Health show the same current reading with its check time, with a test.
-- [ ] WMI-3062 — Plugin pages show connection saved, last test result and last successful read as separate facts.
-- [ ] WMI-3063 — Resource pages show current connection state and last-known workload state, each with its own time.
-- [ ] WMI-3064 — Public status pages show the last check time apart from the page time, and a stale notice after an age set in Status settings.
-- [ ] WMI-3065 — Server metric tiles above their alert threshold use critical emphasis and link to the open alert.
+- [x] WMI-3061 — The instance health banner and Instance Health show the same current reading with its check time, with a test.
+- [x] WMI-3062 — Plugin pages show connection saved, last test result and last successful read as separate facts.
+- [x] WMI-3063 — Resource pages show current connection state and last-known workload state, each with its own time.
+- [x] WMI-3064 — Public status pages show the last check time apart from the page time, and a stale notice after an age set in Status settings.
+- [x] WMI-3065 — Server metric tiles above their alert threshold use critical emphasis and link to the open alert.
 
 **User Experience: UX-P4 Background Health Polling and Request Timing**
 

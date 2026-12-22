@@ -44575,6 +44575,8 @@ pub struct InstanceHealthAlertsItem {
     pub acknowledged: bool,
     #[serde(rename = "acknowledgedBy", skip_serializing_if = "::std::option::Option::is_none")]
     pub acknowledged_by: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "check")]
+    pub check: ::std::string::String,
     #[serde(rename = "id")]
     pub id: i64,
     #[serde(rename = "level")]
@@ -45454,6 +45456,8 @@ pub struct InventoryGraphNodesItem {
     pub key: ::std::string::String,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+    #[serde(rename = "lastSeen", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_seen: ::std::option::Option<::std::string::String>,
     #[serde(rename = "location")]
     pub location: ::std::string::String,
     #[serde(rename = "name")]
@@ -46204,6 +46208,8 @@ pub struct InventoryRelationshipsNodesItem {
     pub key: ::std::string::String,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+    #[serde(rename = "lastSeen", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_seen: ::std::option::Option<::std::string::String>,
     #[serde(rename = "location")]
     pub location: ::std::string::String,
     #[serde(rename = "name")]
@@ -51475,10 +51481,14 @@ pub struct MarketplaceInstalledItem {
     pub installed_at: ::std::string::String,
     #[serde(rename = "installedBy")]
     pub installed_by: ::std::string::String,
+    #[serde(rename = "lastReadAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_read_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "manifest")]
     pub manifest: MarketplaceInstalledItemManifest,
     #[serde(rename = "operations", skip_serializing_if = "::std::option::Option::is_none")]
     pub operations: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemOperationsItem>>,
+    #[serde(rename = "reads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reads: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemReadsItem>>,
     #[serde(rename = "revision")]
     pub revision: i64,
     #[serde(rename = "saved", skip_serializing_if = "::std::option::Option::is_none")]
@@ -53383,6 +53393,19 @@ pub struct MarketplaceInstalledItemOperationsItem {
     pub path: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemReadsItem {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "failedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub failed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "handler")]
+    pub handler: ::std::string::String,
+    #[serde(rename = "okAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok_at: ::std::option::Option<::std::string::String>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -63503,10 +63526,14 @@ pub struct Plugin {
     pub installed_at: ::std::string::String,
     #[serde(rename = "installedBy")]
     pub installed_by: ::std::string::String,
+    #[serde(rename = "lastReadAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_read_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "manifest")]
     pub manifest: PluginManifest,
     #[serde(rename = "operations", skip_serializing_if = "::std::option::Option::is_none")]
     pub operations: ::std::option::Option<::std::vec::Vec<PluginOperationsItem>>,
+    #[serde(rename = "reads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reads: ::std::option::Option<::std::vec::Vec<PluginReadsItem>>,
     #[serde(rename = "revision")]
     pub revision: i64,
     #[serde(rename = "saved", skip_serializing_if = "::std::option::Option::is_none")]
@@ -65780,10 +65807,14 @@ pub struct PluginNamedConnection {
     pub configured: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "lastReadAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_read_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "managedBy")]
     pub managed_by: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "reads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reads: ::std::option::Option<::std::vec::Vec<PluginNamedConnectionReadsItem>>,
     #[serde(rename = "revision")]
     pub revision: i64,
     #[serde(rename = "saved", skip_serializing_if = "::std::option::Option::is_none")]
@@ -65814,6 +65845,19 @@ pub struct PluginNamedConnectionInput {
     pub values: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "workspace", skip_serializing_if = "::std::option::Option::is_none")]
     pub workspace: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginNamedConnectionReadsItem {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "failedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub failed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "handler")]
+    pub handler: ::std::string::String,
+    #[serde(rename = "okAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok_at: ::std::option::Option<::std::string::String>,
 }
 
 /// `PluginNodeConnection` in the OpenAPI contract.
@@ -65904,6 +65948,19 @@ pub struct PluginProvisionerConnectionsItem {
     pub id: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginReadsItem {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "failedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub failed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "handler")]
+    pub handler: ::std::string::String,
+    #[serde(rename = "okAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok_at: ::std::option::Option<::std::string::String>,
 }
 
 /// `PluginRelayInput` in the OpenAPI contract.
@@ -77857,12 +77914,16 @@ pub struct RemoteCatalogueConnectionsItem {
     pub id: ::std::string::String,
     #[serde(rename = "jump")]
     pub jump: ::std::string::String,
+    #[serde(rename = "lastSeen", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_seen: ::std::option::Option<::std::string::String>,
     #[serde(rename = "launchable")]
     pub launchable: bool,
     #[serde(rename = "login")]
     pub login: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "online", skip_serializing_if = "::std::option::Option::is_none")]
+    pub online: ::std::option::Option<bool>,
     #[serde(rename = "port")]
     pub port: i64,
     #[serde(rename = "protocol")]
@@ -77956,12 +78017,16 @@ pub struct RemoteConnection {
     pub id: ::std::string::String,
     #[serde(rename = "jump")]
     pub jump: ::std::string::String,
+    #[serde(rename = "lastSeen", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_seen: ::std::option::Option<::std::string::String>,
     #[serde(rename = "launchable")]
     pub launchable: bool,
     #[serde(rename = "login")]
     pub login: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "online", skip_serializing_if = "::std::option::Option::is_none")]
+    pub online: ::std::option::Option<bool>,
     #[serde(rename = "port")]
     pub port: i64,
     #[serde(rename = "protocol")]
@@ -91172,6 +91237,8 @@ pub struct UptimeSettings {
     pub has_deadman: ::std::option::Option<bool>,
     #[serde(rename = "retentionDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub retention_days: ::std::option::Option<i64>,
+    #[serde(rename = "staleMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stale_minutes: ::std::option::Option<i64>,
     #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub updated_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
