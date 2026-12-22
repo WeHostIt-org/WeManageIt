@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 411 | 33 |
+| Infrastructure | 428 | 37 |
 | Automation | 291 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 266 | 89 |
+| Platform | 266 | 96 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1727** | **332** |
+| **Total** | **1744** | **343** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -93,6 +93,28 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0012 — Configurable retention/pruning of historical statistics.
 - [x] WMI-0013 — Per-server warning and critical alert thresholds (recorded as alerts; notification delivery is WMI-0213 onwards).
 - [x] WMI-0014 — Top-level statistics view with multi-server charts.
+
+#### Host health
+
+[Host health](HOST-HEALTH.md)
+
+- [x] WMI-3420 — Disk health from SMART: failing disks, wear, temperature and error counts, without waking sleeping disks and without serial numbers.
+- [x] WMI-3421 — Software RAID, ZFS pools and datasets, Btrfs devices and the Unraid array, with degraded and syncing states.
+- [x] WMI-3422 — Read-only filesystems, entries of the mount table that are not mounted, inode use, and latency, queue and throughput per disk.
+- [x] WMI-3423 — Use, steal and speed per CPU, load, slowdowns because of heat, swapping, and processes stopped because memory ran out.
+- [x] WMI-3424 — Temperatures, fans and power from the kernel, and from the management controller when turned on.
+- [x] WMI-3425 — State, speed, errors and drops per network interface, and how full the connection tracking table is.
+- [x] WMI-3426 — Failed systemd units and service restarts, with each change also sent as a log line.
+- [x] WMI-3427 — Clock synchronization and offset, pending updates and security updates, and whether a restart is needed.
+- [x] WMI-3428 — Kernel drift: servers that run an older kernel than others with the same operating system.
+- [x] WMI-3429 — Top processes with their container, off by default and never with command lines.
+- [x] WMI-3430 — Expiry dates of certificate files in folders an administrator lists, never with private keys.
+- [x] WMI-3431 — NVIDIA GPU use, memory, temperature and power, off by default.
+- [x] WMI-3432 — Collectors turned on or off per server with their own interval and a shared CPU limit, labelled with what each one reads, and audited.
+- [x] WMI-3433 — Host metrics under one name prefix, with a limit of series per collector and a count of what was left out.
+- [x] WMI-3434 — The Host Health panel on Hosts and the list of all servers on Ingestion, with the problems found, worst first.
+- [x] WMI-3435 — Ready-made alert rules for host health: failing and worn disks, degraded arrays, read-only filesystems, heat, memory, clock, services, restarts and certificates.
+- [x] WMI-3436 — A Host Health dashboard template for one server or all.
 
 #### Alerting
 
@@ -2054,6 +2076,19 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2970 — A Core that starts while another one serves retries its modules' table setup when it deadlocks with that Core's work, instead of failing to start.
 - [x] WMI-1035 — Configure high availability with PostgreSQL replication and failover: a standby takes over within seconds through a PostgreSQL advisory lock when the active Core stops, and an active Core that loses its lock connection on a database failover steps down; multi-host `DATABASE_URL` with `target_session_attrs=read-write`, managed and operator-run PostgreSQL clusters documented; mismatched master keys refused.
 
+#### Docs and registry checks
+
+- [ ] WMI-3444 — A pipeline job that finds broken links, docs without a title or a place in the wiki, and docs that fail the wiki build.
+- [ ] WMI-3445 — A pipeline check of the feature checklist for wrong or repeated ids and rows without a doc.
+- [ ] WMI-3446 — A pipeline check that every page and tab has a Sections key, and every key a page.
+- [ ] WMI-3447 — A pipeline check that every permission is described and used, and that add-on and plugin catalogs and the API contract are complete.
+- [ ] WMI-3448 — The checks' findings shown on the merge request.
+
+#### Desktop client
+
+- [ ] WMI-3449 — ChatOps in the desktop client: linking a chat account, and confirming requests that wait.
+- [ ] WMI-3450 — Host health in the desktop client: problems and readings on the server page, and its collectors.
+
 #### Quick Access
 
 [Quick Access](QUICK-ACCESS.md)
@@ -2299,6 +2334,13 @@ User experience items (WMI-3043 to WMI-3125) come from an external audit and the
 Later phases of each plan follow its own order. The Work management customer portal waits for tenancy TN1 to TN3 unless it launches for the operator's own customers first. The Vaultwarden plugin follows CrowdSec and the Pterodactyl plugin. Tenancy TN2 to TN7 wait for the open tenancy decisions.
 
 ### Infrastructure
+
+#### Capacity right-sizing
+
+- [ ] WMI-3440 — Recommended CPU and memory limits per container and Stack from observed use (p50, p95 and p99 over a chosen window), with a headroom policy and signals from out-of-memory stops, throttling and restarts.
+- [ ] WMI-3441 — Server recommendations: oversized servers, candidates to combine, and the expected monthly saving.
+- [ ] WMI-3442 — Each recommendation shown as a proposal with its confidence and evidence, never applied by itself.
+- [ ] WMI-3443 — Recommendations applied through an Action with Approvals, and a report of what was saved.
 
 #### Databases
 

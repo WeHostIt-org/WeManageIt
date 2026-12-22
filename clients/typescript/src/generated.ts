@@ -1191,6 +1191,13 @@ export type ObserveHealth = { at: string | null; error: string; failures: number
 export type ObserveHistory = { at: string; comment: string; datasource: string; id: number; queries: unknown; starred: boolean; };
 export type ObserveHistoryInput = { datasource?: string; queries?: Record<string, unknown>; };
 export type ObserveHistoryUpdate = { comment?: string; starred?: boolean; };
+export type ObserveHostCollectorSettings = { certificatePaths: string[] | null; collectors: ({ intervalSeconds: number; name: string; on: boolean; })[] | null; cpuPercent: number; default: boolean; editable: boolean; environmentId: string; name: string; version: number; };
+export type ObserveHostCollectors = { collectors: ({ defaultOn: boolean; intervalSeconds: number; maxSeries: number; minIntervalSeconds: number; name: string; needs: string; reads: string; title: string; })[] | null; servers: ({ certificatePaths: string[] | null; collectors: ({ intervalSeconds: number; name: string; on: boolean; })[] | null; cpuPercent: number; default: boolean; editable: boolean; environmentId: string; name: string; version: number; })[] | null; };
+export type ObserveHostCollectorsInput = { certificatePaths?: string[] | null; collectors: ({ intervalSeconds?: number; name?: string; on?: boolean; })[] | null; cpuPercent: number; default?: boolean; editable?: boolean; environmentId?: string; name?: string; version?: number; };
+export type ObserveHostHealth = { arrays: ({ devices: number | null; disks: ({ errors: number; healthy: boolean; name: string; role: string; temperature: number | null; })[] | null; errors: number | null; healthy: boolean; kind: string; missing: number | null; name: string; sizeBytes: number | null; state: string; syncPercent: number | null; usedBytes: number | null; })[] | null; at: string | null; certificates: ({ expires: string; name: string; path: string; })[] | null; collectors: ({ cpuSeconds: number; droppedSeries: number; name: string; seconds: number; state: string; })[] | null; conntrackEntries: number | null; conntrackLimit: number | null; cpu: { cores: ({ cpu: string; hertz: number | null; percent: number | null; stealPercent: number | null; })[] | null; load1: number | null; load15: number | null; load5: number | null; thermalThrottles: number | null; }; datasets: ({ availableBytes: number; name: string; usedBytes: number; })[] | null; disks: ({ busyPercent: number | null; device: string; healthy: boolean | null; latencyMs: number | null; mediaErrors: number | null; model: string; pendingSectors: number | null; powerOnHours: number | null; queue: number | null; readBytesPerSecond: number | null; reallocatedSectors: number | null; temperature: number | null; wearPercent: number | null; writeBytesPerSecond: number | null; })[] | null; environmentId: string; failedUnits: string[] | null; filesystems: ({ availableBytes: number | null; inodes: number | null; inodesFree: number | null; missing: boolean; mount: string; readOnly: boolean; sizeBytes: number | null; type: string; })[] | null; gpus: ({ id: string; memoryTotalBytes: number | null; memoryUsedBytes: number | null; name: string; percent: number | null; temperature: number | null; watts: number | null; })[] | null; kernel: { behind: boolean; newest: string; release: string; system: string; }; links: ({ bitsPerSecond: number | null; device: string; dropsPerSecond: number | null; errorsPerSecond: number | null; up: boolean | null; })[] | null; memory: { availableBytes: number | null; buffersBytes: number | null; cachedBytes: number | null; oomKills: number | null; swapFreeBytes: number | null; swapInBytesPerSecond: number | null; swapOutBytesPerSecond: number | null; swapTotalBytes: number | null; totalBytes: number | null; }; name: string; packageListsAgeSeconds: number | null; problems: ({ area: string; detail: string; level: string; title: string; })[] | null; processes: ({ container: string; count: number; cpuPercent: number | null; diskBytesPerSecond: number | null; memoryBytes: number; name: string; })[] | null; restartNeeded: boolean | null; restartedUnits: ({ count: number; name: string; })[] | null; securityUpdatesPending: number | null; sensors: ({ chip: string; kind: string; limit: number | null; sensor: string; value: number; })[] | null; timeOffsetSeconds: number | null; timeSynchronized: boolean | null; units: ({ count: number; name: string; })[] | null; updatesPending: number | null; };
+export type ObserveHostStarter = { description: string; expression: string; key: string; ruleUid: string; severity: string; title: string; };
+export type ObserveHostStartersInput = { keys: string[] | null; };
+export type ObserveHostSummary = { at: string | null; critical: number; environmentId: string; kernel: { behind: boolean; newest: string; release: string; system: string; }; name: string; problems: ({ area: string; detail: string; level: string; title: string; })[] | null; warnings: number; };
 export type ObserveIngestPreview = { lines: ({ input: string; labels: Record<string, string> | null; line: number; metric: string; stored: string[] | null; template: string; type: string; value: number; })[] | null; note: string; report: { accepted: number; dropped: Record<string, number> | null; rejected: number; rejections: ({ line: number; reason: string; text: string; })[] | null; }; rows: ({ body: string; labels: Record<string, string> | null; level: string; metric: string; time: string; value: number | null; })[] | null; written: boolean; };
 export type ObserveIngestPreviewInput = { body: string; config?: { boolAsNumber?: boolean; counters?: string[] | null; flushSeconds?: number; index?: string; mapping?: { body?: string; format?: string; labels?: Record<string, string> | null; level?: string; metrics?: ({ counter?: boolean; name?: string; namePath?: string; value?: string; })[] | null; records?: string; signal?: string; time?: string; timeFormat?: string; } | null; quantiles?: number[] | null; templates?: ({ labels?: Record<string, string> | null; match?: string; name?: string; })[] | null; }; contentType?: string; precision?: string; protocol: string; relabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; };
 export type ObserveIngestReport = { accepted: number; dropped: Record<string, number> | null; rejected: number; rejections: ({ line: number; reason: string; text: string; })[] | null; };
@@ -9616,6 +9623,42 @@ export interface Operations {
    * `PUT /api/observe/agent-logs/{environmentId}` · requires any role.
    */
   setServerSLogCollection(environmentId: string, body: ObserveAgentLogs): Promise<OK>;
+  /**
+   * List host collectors.
+   * What each host collector reads and needs, and per server the caller may see: which are on, how often they read (0 follows the default), their CPU limit and the certificate folders.
+   * `GET /api/observe/host-collectors` · requires any role.
+   */
+  listHostCollectors(query?: Query): Promise<ObserveHostCollectors>;
+  /**
+   * Set a server's host collectors.
+   * Needs write access to the server and the current version (409 otherwise). Only administrators add certificate folders, and folders that hold secrets are refused. Audited.
+   * `PUT /api/observe/host-collectors/{environmentId}` · requires any role.
+   */
+  setServerSHostCollectors(environmentId: string, body: ObserveHostCollectorsInput): Promise<ObserveHostCollectorSettings>;
+  /**
+   * List host health.
+   * Per server the caller may see: the problems its host metrics show, worst first, and its kernel against the newest one of the servers with the same operating system.
+   * `GET /api/observe/host-health` · requires any role.
+   */
+  listHostHealth(query?: Query): Promise<ObserveHostSummary[]>;
+  /**
+   * Read a server's host health.
+   * The latest host metrics of the last ten minutes: disks, arrays, filesystems, CPUs, memory, network links, sensors, services, clock, updates, processes, certificates and GPUs, with the problems they show and how each collector does.
+   * `GET /api/observe/host-health/{environmentId}` · requires any role.
+   */
+  readServerSHostHealth(environmentId: string, query?: Query): Promise<ObserveHostHealth>;
+  /**
+   * List host health starter rules.
+   * Ready-made alert rules for host metrics, with the rule made from each (ruleUid).
+   * `GET /api/observe/rules/host-starters` · requires any role.
+   */
+  listHostHealthStarterRules(query?: Query): Promise<ObserveHostStarter[]>;
+  /**
+   * Add host health starter rules.
+   * Creates the chosen rules that do not exist yet, in the Host Health group. They are ordinary alert rules after that and cover the servers their creator may read.
+   * `POST /api/observe/rules/host-starters` · requires operator or administrator.
+   */
+  addHostHealthStarterRules(body: ObserveHostStartersInput): Promise<ObserveHostStarter[]>;
   /**
    * List scrape jobs.
    * Prometheus scrape jobs run by Core or by an agent, with their last result, effective interval (an interval of 0 follows the instance default) and active series.
@@ -18734,6 +18777,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addGoal: ["POST","/api/work/goals",[],true],
   addGuestNetwork: ["POST","/api/proxmox-provisioning/networks",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
+  addHostHealthStarterRules: ["POST","/api/observe/rules/host-starters",[],true],
   addImageOrFileToPage: ["POST","/api/docs/pages/{id}/attachments",["id"],true],
   addInfrastructureAsCodePolicy: ["POST","/api/iac/policies",[],true],
   addIngestSource: ["POST","/api/observe/ingest-sources",[],true],
@@ -19768,6 +19812,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listHelmReleases: ["GET","/api/environments/{id}/kubernetes/helm/releases",["id"],false],
   listHelmRepositories: ["GET","/api/kubernetes/helm/repositories",[],false],
   listHostBaselines: ["GET","/api/compliance/baselines",[],false],
+  listHostCollectors: ["GET","/api/observe/host-collectors",[],false],
+  listHostHealth: ["GET","/api/observe/host-health",[],false],
+  listHostHealthStarterRules: ["GET","/api/observe/rules/host-starters",[],false],
   listHostPCIDevices: ["GET","/api/environments/{id}/host/devices",["id"],false],
   listHostRuns: ["GET","/api/actions/{id}/host-runs",["id"],false],
   listIaCManagedResources: ["GET","/api/iac/resources",[],false],
@@ -20619,6 +20666,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServerSFileSettings: ["GET","/api/environments/{id}/host/files/settings",["id"],false],
   readServerSFirewall: ["GET","/api/environments/{id}/firewall",["id"],false],
   readServerSFirewallNow: ["POST","/api/environments/{id}/firewall/refresh",["id"],false],
+  readServerSHostHealth: ["GET","/api/observe/host-health/{environmentId}",["environmentId"],false],
   readServerSIntrusionDetectionNow: ["POST","/api/environments/{id}/firewall/ids/refresh",["id"],false],
   readServerSListeningPortsNow: ["POST","/api/environments/{id}/firewall/exposure/refresh",["id"],false],
   readServerSManagedFirewallRules: ["GET","/api/environments/{id}/firewall/managed",["id"],false],
@@ -21165,6 +21213,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setScriptIsolation: ["PUT","/api/actions/isolation",[],true],
   setSectionsForInstanceGroupOrPerson: ["PUT","/api/sections/policies",[],true],
   setSecurityRestrictions: ["PUT","/api/environments/{id}/security",["id"],true],
+  setServerSHostCollectors: ["PUT","/api/observe/host-collectors/{environmentId}",["environmentId"],true],
   setServerSLogCollection: ["PUT","/api/observe/agent-logs/{environmentId}",["environmentId"],true],
   setServerSWebAddress: ["PUT","/api/environments/{id}/web-address",["id"],true],
   setShareUserSPassword: ["POST","/api/share-users/{id}/password",["id"],true],

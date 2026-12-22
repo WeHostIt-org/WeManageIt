@@ -11658,6 +11658,62 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/observe/agent-logs/{environmentId}", {"environmentId": environment_id}), None, body)
 
+    def list_host_collectors(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List host collectors.
+
+        What each host collector reads and needs, and per server the caller may see: which are on, how often they read (0 follows the default), their CPU limit and the certificate folders.
+
+        ``GET /api/observe/host-collectors`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/host-collectors", query, None)
+
+    def set_server_s_host_collectors(self, environment_id: str, body: Any) -> Any:
+        """Set a server's host collectors.
+
+        Needs write access to the server and the current version (409 otherwise). Only administrators add certificate folders, and folders that hold secrets are refused. Audited.
+
+        ``PUT /api/observe/host-collectors/{environmentId}`` · requires any role.
+        Body schema: ``ObserveHostCollectorsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/observe/host-collectors/{environmentId}", {"environmentId": environment_id}), None, body)
+
+    def list_host_health(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List host health.
+
+        Per server the caller may see: the problems its host metrics show, worst first, and its kernel against the newest one of the servers with the same operating system.
+
+        ``GET /api/observe/host-health`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/host-health", query, None)
+
+    def read_server_s_host_health(self, environment_id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a server's host health.
+
+        The latest host metrics of the last ten minutes: disks, arrays, filesystems, CPUs, memory, network links, sensors, services, clock, updates, processes, certificates and GPUs, with the problems they show and how each collector does.
+
+        ``GET /api/observe/host-health/{environmentId}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/observe/host-health/{environmentId}", {"environmentId": environment_id}), query, None)
+
+    def list_host_health_starter_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List host health starter rules.
+
+        Ready-made alert rules for host metrics, with the rule made from each (ruleUid).
+
+        ``GET /api/observe/rules/host-starters`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/rules/host-starters", query, None)
+
+    def add_host_health_starter_rules(self, body: Any) -> Any:
+        """Add host health starter rules.
+
+        Creates the chosen rules that do not exist yet, in the Host Health group. They are ordinary alert rules after that and cover the servers their creator may read.
+
+        ``POST /api/observe/rules/host-starters`` · requires operator or administrator.
+        Body schema: ``ObserveHostStartersInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/rules/host-starters", None, body)
+
     def list_scrape_jobs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List scrape jobs.
 

@@ -59615,6 +59615,563 @@ pub struct ObserveHistoryUpdate {
     pub starred: ::std::option::Option<bool>,
 }
 
+/// `ObserveHostCollectorSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostCollectorSettings {
+    #[serde(rename = "certificatePaths", skip_serializing_if = "::std::option::Option::is_none")]
+    pub certificate_paths: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "collectors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub collectors: ::std::option::Option<::std::vec::Vec<ObserveHostCollectorSettingsCollectorsItem>>,
+    #[serde(rename = "cpuPercent")]
+    pub cpu_percent: i64,
+    #[serde(rename = "default")]
+    pub default: bool,
+    #[serde(rename = "editable")]
+    pub editable: bool,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostCollectorSettingsCollectorsItem {
+    #[serde(rename = "intervalSeconds")]
+    pub interval_seconds: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "on")]
+    pub on: bool,
+}
+
+/// `ObserveHostCollectors` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostCollectors {
+    #[serde(rename = "collectors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub collectors: ::std::option::Option<::std::vec::Vec<ObserveHostCollectorsCollectorsItem>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<ObserveHostCollectorsServersItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostCollectorsCollectorsItem {
+    #[serde(rename = "defaultOn")]
+    pub default_on: bool,
+    #[serde(rename = "intervalSeconds")]
+    pub interval_seconds: i64,
+    #[serde(rename = "maxSeries")]
+    pub max_series: i64,
+    #[serde(rename = "minIntervalSeconds")]
+    pub min_interval_seconds: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "needs")]
+    pub needs: ::std::string::String,
+    #[serde(rename = "reads")]
+    pub reads: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `ObserveHostCollectorsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostCollectorsInput {
+    #[serde(rename = "certificatePaths", skip_serializing_if = "::std::option::Option::is_none")]
+    pub certificate_paths: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "collectors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub collectors: ::std::option::Option<::std::vec::Vec<ObserveHostCollectorsInputCollectorsItem>>,
+    #[serde(rename = "cpuPercent")]
+    pub cpu_percent: i64,
+    #[serde(rename = "default", skip_serializing_if = "::std::option::Option::is_none")]
+    pub default: ::std::option::Option<bool>,
+    #[serde(rename = "editable", skip_serializing_if = "::std::option::Option::is_none")]
+    pub editable: ::std::option::Option<bool>,
+    #[serde(rename = "environmentId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostCollectorsInputCollectorsItem {
+    #[serde(rename = "intervalSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub interval_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "on", skip_serializing_if = "::std::option::Option::is_none")]
+    pub on: ::std::option::Option<bool>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostCollectorsServersItem {
+    #[serde(rename = "certificatePaths", skip_serializing_if = "::std::option::Option::is_none")]
+    pub certificate_paths: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "collectors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub collectors: ::std::option::Option<::std::vec::Vec<ObserveHostCollectorsServersItemCollectorsItem>>,
+    #[serde(rename = "cpuPercent")]
+    pub cpu_percent: i64,
+    #[serde(rename = "default")]
+    pub default: bool,
+    #[serde(rename = "editable")]
+    pub editable: bool,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostCollectorsServersItemCollectorsItem {
+    #[serde(rename = "intervalSeconds")]
+    pub interval_seconds: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "on")]
+    pub on: bool,
+}
+
+/// `ObserveHostHealth` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealth {
+    #[serde(rename = "arrays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub arrays: ::std::option::Option<::std::vec::Vec<ObserveHostHealthArraysItem>>,
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "certificates", skip_serializing_if = "::std::option::Option::is_none")]
+    pub certificates: ::std::option::Option<::std::vec::Vec<ObserveHostHealthCertificatesItem>>,
+    #[serde(rename = "collectors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub collectors: ::std::option::Option<::std::vec::Vec<ObserveHostHealthCollectorsItem>>,
+    #[serde(rename = "conntrackEntries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub conntrack_entries: ::std::option::Option<f64>,
+    #[serde(rename = "conntrackLimit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub conntrack_limit: ::std::option::Option<f64>,
+    #[serde(rename = "cpu")]
+    pub cpu: ObserveHostHealthCpu,
+    #[serde(rename = "datasets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub datasets: ::std::option::Option<::std::vec::Vec<ObserveHostHealthDatasetsItem>>,
+    #[serde(rename = "disks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disks: ::std::option::Option<::std::vec::Vec<ObserveHostHealthDisksItem>>,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "failedUnits", skip_serializing_if = "::std::option::Option::is_none")]
+    pub failed_units: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "filesystems", skip_serializing_if = "::std::option::Option::is_none")]
+    pub filesystems: ::std::option::Option<::std::vec::Vec<ObserveHostHealthFilesystemsItem>>,
+    #[serde(rename = "gpus", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gpus: ::std::option::Option<::std::vec::Vec<ObserveHostHealthGpusItem>>,
+    #[serde(rename = "kernel")]
+    pub kernel: ObserveHostHealthKernel,
+    #[serde(rename = "links", skip_serializing_if = "::std::option::Option::is_none")]
+    pub links: ::std::option::Option<::std::vec::Vec<ObserveHostHealthLinksItem>>,
+    #[serde(rename = "memory")]
+    pub memory: ObserveHostHealthMemory,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "packageListsAgeSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub package_lists_age_seconds: ::std::option::Option<f64>,
+    #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
+    pub problems: ::std::option::Option<::std::vec::Vec<ObserveHostHealthProblemsItem>>,
+    #[serde(rename = "processes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub processes: ::std::option::Option<::std::vec::Vec<ObserveHostHealthProcessesItem>>,
+    #[serde(rename = "restartNeeded", skip_serializing_if = "::std::option::Option::is_none")]
+    pub restart_needed: ::std::option::Option<bool>,
+    #[serde(rename = "restartedUnits", skip_serializing_if = "::std::option::Option::is_none")]
+    pub restarted_units: ::std::option::Option<::std::vec::Vec<ObserveHostHealthRestartedUnitsItem>>,
+    #[serde(rename = "securityUpdatesPending", skip_serializing_if = "::std::option::Option::is_none")]
+    pub security_updates_pending: ::std::option::Option<f64>,
+    #[serde(rename = "sensors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sensors: ::std::option::Option<::std::vec::Vec<ObserveHostHealthSensorsItem>>,
+    #[serde(rename = "timeOffsetSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub time_offset_seconds: ::std::option::Option<f64>,
+    #[serde(rename = "timeSynchronized", skip_serializing_if = "::std::option::Option::is_none")]
+    pub time_synchronized: ::std::option::Option<bool>,
+    #[serde(rename = "units", skip_serializing_if = "::std::option::Option::is_none")]
+    pub units: ::std::option::Option<::std::vec::Vec<ObserveHostHealthUnitsItem>>,
+    #[serde(rename = "updatesPending", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updates_pending: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthArraysItem {
+    #[serde(rename = "devices", skip_serializing_if = "::std::option::Option::is_none")]
+    pub devices: ::std::option::Option<f64>,
+    #[serde(rename = "disks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disks: ::std::option::Option<::std::vec::Vec<ObserveHostHealthArraysItemDisksItem>>,
+    #[serde(rename = "errors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub errors: ::std::option::Option<f64>,
+    #[serde(rename = "healthy")]
+    pub healthy: bool,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "missing", skip_serializing_if = "::std::option::Option::is_none")]
+    pub missing: ::std::option::Option<f64>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "sizeBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub size_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "syncPercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sync_percent: ::std::option::Option<f64>,
+    #[serde(rename = "usedBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub used_bytes: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthArraysItemDisksItem {
+    #[serde(rename = "errors")]
+    pub errors: f64,
+    #[serde(rename = "healthy")]
+    pub healthy: bool,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "temperature", skip_serializing_if = "::std::option::Option::is_none")]
+    pub temperature: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthCertificatesItem {
+    #[serde(rename = "expires")]
+    pub expires: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthCollectorsItem {
+    #[serde(rename = "cpuSeconds")]
+    pub cpu_seconds: f64,
+    #[serde(rename = "droppedSeries")]
+    pub dropped_series: f64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "seconds")]
+    pub seconds: f64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthCpu {
+    #[serde(rename = "cores", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cores: ::std::option::Option<::std::vec::Vec<ObserveHostHealthCpuCoresItem>>,
+    #[serde(rename = "load1", skip_serializing_if = "::std::option::Option::is_none")]
+    pub load1: ::std::option::Option<f64>,
+    #[serde(rename = "load15", skip_serializing_if = "::std::option::Option::is_none")]
+    pub load15: ::std::option::Option<f64>,
+    #[serde(rename = "load5", skip_serializing_if = "::std::option::Option::is_none")]
+    pub load5: ::std::option::Option<f64>,
+    #[serde(rename = "thermalThrottles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub thermal_throttles: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthCpuCoresItem {
+    #[serde(rename = "cpu")]
+    pub cpu: ::std::string::String,
+    #[serde(rename = "hertz", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hertz: ::std::option::Option<f64>,
+    #[serde(rename = "percent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub percent: ::std::option::Option<f64>,
+    #[serde(rename = "stealPercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steal_percent: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthDatasetsItem {
+    #[serde(rename = "availableBytes")]
+    pub available_bytes: f64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "usedBytes")]
+    pub used_bytes: f64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthDisksItem {
+    #[serde(rename = "busyPercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub busy_percent: ::std::option::Option<f64>,
+    #[serde(rename = "device")]
+    pub device: ::std::string::String,
+    #[serde(rename = "healthy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub healthy: ::std::option::Option<bool>,
+    #[serde(rename = "latencyMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub latency_ms: ::std::option::Option<f64>,
+    #[serde(rename = "mediaErrors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub media_errors: ::std::option::Option<f64>,
+    #[serde(rename = "model")]
+    pub model: ::std::string::String,
+    #[serde(rename = "pendingSectors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending_sectors: ::std::option::Option<f64>,
+    #[serde(rename = "powerOnHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub power_on_hours: ::std::option::Option<f64>,
+    #[serde(rename = "queue", skip_serializing_if = "::std::option::Option::is_none")]
+    pub queue: ::std::option::Option<f64>,
+    #[serde(rename = "readBytesPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub read_bytes_per_second: ::std::option::Option<f64>,
+    #[serde(rename = "reallocatedSectors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reallocated_sectors: ::std::option::Option<f64>,
+    #[serde(rename = "temperature", skip_serializing_if = "::std::option::Option::is_none")]
+    pub temperature: ::std::option::Option<f64>,
+    #[serde(rename = "wearPercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub wear_percent: ::std::option::Option<f64>,
+    #[serde(rename = "writeBytesPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub write_bytes_per_second: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthFilesystemsItem {
+    #[serde(rename = "availableBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub available_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "inodes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub inodes: ::std::option::Option<f64>,
+    #[serde(rename = "inodesFree", skip_serializing_if = "::std::option::Option::is_none")]
+    pub inodes_free: ::std::option::Option<f64>,
+    #[serde(rename = "missing")]
+    pub missing: bool,
+    #[serde(rename = "mount")]
+    pub mount: ::std::string::String,
+    #[serde(rename = "readOnly")]
+    pub read_only: bool,
+    #[serde(rename = "sizeBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub size_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthGpusItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "memoryTotalBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory_total_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "memoryUsedBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory_used_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "percent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub percent: ::std::option::Option<f64>,
+    #[serde(rename = "temperature", skip_serializing_if = "::std::option::Option::is_none")]
+    pub temperature: ::std::option::Option<f64>,
+    #[serde(rename = "watts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub watts: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthKernel {
+    #[serde(rename = "behind")]
+    pub behind: bool,
+    #[serde(rename = "newest")]
+    pub newest: ::std::string::String,
+    #[serde(rename = "release")]
+    pub release: ::std::string::String,
+    #[serde(rename = "system")]
+    pub system: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthLinksItem {
+    #[serde(rename = "bitsPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bits_per_second: ::std::option::Option<f64>,
+    #[serde(rename = "device")]
+    pub device: ::std::string::String,
+    #[serde(rename = "dropsPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub drops_per_second: ::std::option::Option<f64>,
+    #[serde(rename = "errorsPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub errors_per_second: ::std::option::Option<f64>,
+    #[serde(rename = "up", skip_serializing_if = "::std::option::Option::is_none")]
+    pub up: ::std::option::Option<bool>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthMemory {
+    #[serde(rename = "availableBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub available_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "buffersBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub buffers_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "cachedBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cached_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "oomKills", skip_serializing_if = "::std::option::Option::is_none")]
+    pub oom_kills: ::std::option::Option<f64>,
+    #[serde(rename = "swapFreeBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub swap_free_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "swapInBytesPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub swap_in_bytes_per_second: ::std::option::Option<f64>,
+    #[serde(rename = "swapOutBytesPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub swap_out_bytes_per_second: ::std::option::Option<f64>,
+    #[serde(rename = "swapTotalBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub swap_total_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "totalBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub total_bytes: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthProblemsItem {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthProcessesItem {
+    #[serde(rename = "container")]
+    pub container: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: f64,
+    #[serde(rename = "cpuPercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cpu_percent: ::std::option::Option<f64>,
+    #[serde(rename = "diskBytesPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disk_bytes_per_second: ::std::option::Option<f64>,
+    #[serde(rename = "memoryBytes")]
+    pub memory_bytes: f64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthRestartedUnitsItem {
+    #[serde(rename = "count")]
+    pub count: f64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthSensorsItem {
+    #[serde(rename = "chip")]
+    pub chip: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "limit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limit: ::std::option::Option<f64>,
+    #[serde(rename = "sensor")]
+    pub sensor: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: f64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostHealthUnitsItem {
+    #[serde(rename = "count")]
+    pub count: f64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `ObserveHostStarter` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostStarter {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "expression")]
+    pub expression: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "ruleUid")]
+    pub rule_uid: ::std::string::String,
+    #[serde(rename = "severity")]
+    pub severity: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `ObserveHostStartersInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostStartersInput {
+    #[serde(rename = "keys", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keys: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `ObserveHostSummary` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostSummary {
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "critical")]
+    pub critical: i64,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "kernel")]
+    pub kernel: ObserveHostSummaryKernel,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
+    pub problems: ::std::option::Option<::std::vec::Vec<ObserveHostSummaryProblemsItem>>,
+    #[serde(rename = "warnings")]
+    pub warnings: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostSummaryKernel {
+    #[serde(rename = "behind")]
+    pub behind: bool,
+    #[serde(rename = "newest")]
+    pub newest: ::std::string::String,
+    #[serde(rename = "release")]
+    pub release: ::std::string::String,
+    #[serde(rename = "system")]
+    pub system: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveHostSummaryProblemsItem {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
 /// `ObserveIngestPreview` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

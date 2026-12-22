@@ -12167,6 +12167,64 @@ impl Client {
         self.call("PUT", &crate::path("/api/observe/agent-logs/{environmentId}", &[("environmentId", environment_id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List host collectors.
+    ///
+    /// What each host collector reads and needs, and per server the caller may see: which are on, how often they read (0 follows the default), their CPU limit and the certificate folders.
+    ///
+    /// `GET /api/observe/host-collectors` · requires any role.
+    pub async fn list_host_collectors(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/host-collectors", query, None).await
+    }
+
+    /// Set a server's host collectors.
+    ///
+    /// Needs write access to the server and the current version (409 otherwise). Only administrators add certificate folders, and folders that hold secrets are refused. Audited.
+    ///
+    /// `PUT /api/observe/host-collectors/{environmentId}` · requires any role.
+    ///
+    /// Body schema: `ObserveHostCollectorsInput` in the OpenAPI contract.
+    pub async fn set_server_s_host_collectors<B: Serialize + ?Sized>(&self, environment_id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/host-collectors/{environmentId}", &[("environmentId", environment_id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List host health.
+    ///
+    /// Per server the caller may see: the problems its host metrics show, worst first, and its kernel against the newest one of the servers with the same operating system.
+    ///
+    /// `GET /api/observe/host-health` · requires any role.
+    pub async fn list_host_health(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/host-health", query, None).await
+    }
+
+    /// Read a server's host health.
+    ///
+    /// The latest host metrics of the last ten minutes: disks, arrays, filesystems, CPUs, memory, network links, sensors, services, clock, updates, processes, certificates and GPUs, with the problems they show and how each collector does.
+    ///
+    /// `GET /api/observe/host-health/{environmentId}` · requires any role.
+    pub async fn read_server_s_host_health(&self, environment_id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/host-health/{environmentId}", &[("environmentId", environment_id)]), query, None).await
+    }
+
+    /// List host health starter rules.
+    ///
+    /// Ready-made alert rules for host metrics, with the rule made from each (ruleUid).
+    ///
+    /// `GET /api/observe/rules/host-starters` · requires any role.
+    pub async fn list_host_health_starter_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/rules/host-starters", query, None).await
+    }
+
+    /// Add host health starter rules.
+    ///
+    /// Creates the chosen rules that do not exist yet, in the Host Health group. They are ordinary alert rules after that and cover the servers their creator may read.
+    ///
+    /// `POST /api/observe/rules/host-starters` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveHostStartersInput` in the OpenAPI contract.
+    pub async fn add_host_health_starter_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/rules/host-starters", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List scrape jobs.
     ///
     /// Prometheus scrape jobs run by Core or by an agent, with their last result, effective interval (an interval of 0 follows the instance default) and active series.

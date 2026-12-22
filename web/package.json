@@ -26,6 +26,7 @@
     "test:stacks": "node tests/stacks.mjs",
     "test:pull-images": "node tests/pull-images.mjs",
     "test:hosts": "node tests/hosts.mjs",
+    "test:host-health": "node tests/host-health.mjs",
     "test:monitoring": "node tests/monitoring.mjs",
     "test:api": "node tests/api.mjs",
     "test:webhooks": "node tests/webhooks.mjs",

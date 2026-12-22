@@ -275,6 +275,11 @@
           "pages": ["Hosts"]
         },
         {
+          "file": "HOST-HEALTH.md",
+          "label": "Host Health",
+          "pages": ["Hosts", "Ingestion"]
+        },
+        {
           "file": "FILES.md",
           "label": "Files"
         },

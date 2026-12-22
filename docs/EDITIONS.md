@@ -8,7 +8,7 @@ WeManageIt runs as the full product or as one of four standalone apps. Each is a
 |---|---|---|
 | `full` | WeManageIt | Everything, including [Remote Access](REMOTE-ACCESS.md) (see [Remote Access in the editions](#remote-access-in-the-editions)) and [Infrastructure as code](IAC.md). This is the default. |
 | `status` | WeMonitorIt, the Status edition of WeManageIt | Uptime monitors, status pages and vantage points |
-| `observe` | WeObserveIt, the Observe edition of WeManageIt | Metrics, logs and traces, with dashboards, alert rules and external data sources |
+| `observe` | WeObserveIt, the Observe edition of WeManageIt | Metrics, logs and traces, with dashboards, alert rules, [host health](HOST-HEALTH.md) and external data sources |
 | `vulnerabilities` | WeSecureIt, the Vulnerabilities edition of WeManageIt | Vulnerability scans of servers, containers and registries, the software inventory, remediation, [CrowdSec](CROWDSEC.md), read-only [Firewall Management](FIREWALL.md), [Detections](DETECTIONS.md), [File Integrity](FILE-INTEGRITY.md), [Cases](CASES.md), [Assessments](ASSESSMENTS.md), [Hunt](HUNTING.md), [Secret Scanning](SECRET-SCANNING.md) findings (the scanner needs Observe) and [Security Reports](SECURITY-REPORTS.md): all of [Security analytics](SECURITY-ANALYTICS.md), with its retention and `wmi security` commands (its MCP tools are in the full edition, which serves MCP) |
 | `backup` | WeRecoverIt, the Backup edition of WeManageIt | Backup policies, repositories and restores of your servers' data |
 
