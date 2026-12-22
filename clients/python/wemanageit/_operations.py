@@ -1025,7 +1025,7 @@ class Operations:
     def read_docker_engine_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Docker engine health.
 
-        engine is Docker or Podman (from the engine's version components) with its apiVersion. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
+        engine is Docker or Podman (from the engine's version components) with its apiVersion. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending. With wait (1 to 30 seconds) the answer is always 200 and comes within that time: state is connected or unreachable, error says why it could not be read, and the other fields are then the last known facts, when there are any (stale), as of checkedAt. Clusters answer the same way.
 
         ``GET /api/environments/{id}/health`` · requires any role.
         """
@@ -20493,7 +20493,7 @@ class Operations:
     def save_workspace_settings(self, body: Any) -> Any:
         """Save workspace settings.
 
-        refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values. quickAccessLimit 10–1000 is the most Quick Access entries one person may keep; 0 or absent is 100.
+        refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values. quickAccessLimit 10–1000 is the most Quick Access entries one person may keep; 0 or absent is 100. healthTimeoutSeconds 2–30 (0 or absent is 5) is how long the app's background health check waits for one environment; healthRetrySeconds 10–600 (30) is the wait before an unreachable one is checked again, doubling up to healthRetryMaxSeconds 30–3600 (300).
 
         ``PUT /api/settings`` · requires administrator.
         Body schema: ``Settings`` in the OpenAPI contract.
