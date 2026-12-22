@@ -134,7 +134,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "secret_expiring" | "secret_stale" | "secret_unused" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "secret_expiring" | "secret_stale" | "secret_unused" | "secret_rotation" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -1691,6 +1691,8 @@ export type SecretEdge = { secretId: string; secretName: string; source: string;
 export type SecretEntry = { backend: string; canDelete: boolean; canReveal: boolean; changedAt: string | null; createdAt: string | null; detail: string; expiresAt: string | null; expiresOn: string | null; findings: ({ kind: string; level: string; text: string; })[] | null; firstSeen: string; gone: boolean; id: string; lastUsedAt: string | null; name: string; owner: string; purpose: string; ref: string; reference: boolean; seenAt: string; sensitivity: string; servers: number; source: string; sourceLabel: string; tracked: boolean; uses: number; version: number; workspaceId: string; };
 export type SecretFinding = { alerted: boolean; count: number; environmentId: string; excerpt: string; firstAt: string; id: number; kind: string; kindLabel: string; lastAt: string; note: string; origin: string; server: string; status: string; statusAt: string | null; statusBy: string; truncated: boolean; };
 export type SecretImpact = { fresh: boolean; live: number; redeploy: number; scannedAt: string; usages: ({ detail: string; kind: string; name: string; redeploy: boolean; ref: string; server: string; serverId: string; })[] | null; };
+export type SecretIncidentInput = { reason?: string; serverId: string; start?: boolean; };
+export type SecretIncidentPlan = { items: ({ name: string; note: string; rotates: boolean; runId: string; secretId: string; source: string; })[] | null; started: number; };
 export type SecretInventory = { items: ({ backend: string; canDelete: boolean; canReveal: boolean; changedAt: string | null; createdAt: string | null; detail: string; expiresAt: string | null; expiresOn: string | null; findings: ({ kind: string; level: string; text: string; })[] | null; firstSeen: string; gone: boolean; id: string; lastUsedAt: string | null; name: string; owner: string; purpose: string; ref: string; reference: boolean; seenAt: string; sensitivity: string; servers: number; source: string; sourceLabel: string; tracked: boolean; uses: number; version: number; workspaceId: string; })[] | null; scannedAt: string | null; sources: Record<string, string> | null; };
 export type SecretOverview = { available: boolean; byKind: ({ kind: string; label: string; open: number; })[] | null; canSettings: boolean; canTriage: boolean; enabled: boolean; falsePositives: number; kinds: ({ kind: string; label: string; open: number; })[] | null; maskAtIngest: boolean; new24h: number; open: number; resolved: number; scan: { found: number; lastRunAt: string | null; lines: number; note: string; tookMs: number; }; };
 export type SecretReason = { reason: string; };
@@ -1702,11 +1704,17 @@ export type SecretReferenceKeys = { keys: string[] | null; path: string; updated
 export type SecretReferenceTest = { reference: string; workspaceId?: string; };
 export type SecretReferenceTestResult = { backend: string; message: string; milliseconds: number; ok: boolean; reference: string; updatedAt: string; version: number; };
 export type SecretRevealed = { hideSeconds: number; requestId: string; state: string; value: string; };
+export type SecretRotateInput = { reason: string; value?: string; };
+export type SecretRotation = { canRotate: boolean; overlap: boolean; plan: ({ name: string; target: string; })[] | null; policy: { approval: boolean; batch: number; config: Record<string, string> | null; enabled: boolean; everyDays: number; graceMinutes: number; nextAt: string | null; onOffboarding: boolean; pauseSeconds: number; rotator: string; updatedBy: string; version: number; } | null; runs: ({ approver: string; createdAt: string; finishedAt: string | null; graceUntil: string | null; id: string; jobId: string; message: string; reason: string; requestedBy: string; rotator: string; secretId: string; secretName: string; startedAt: string | null; state: string; steps: ({ finishedAt: string | null; message: string; name: string; startedAt: string; state: string; target: string; })[] | null; trigger: string; })[] | null; };
+export type SecretRotationPolicy = { approval?: boolean; batch?: number; config?: Record<string, string> | null; enabled?: boolean; everyDays?: number; graceMinutes?: number; nextAt?: string | null; onOffboarding?: boolean; pauseSeconds?: number; rotator: string; updatedBy?: string; version: number; };
+export type SecretRotationResolve = { action: string; reason: string; };
+export type SecretRotationRun = { approver: string; createdAt: string; finishedAt: string | null; graceUntil: string | null; id: string; jobId: string; message: string; reason: string; requestedBy: string; rotator: string; secretId: string; secretName: string; startedAt: string | null; state: string; steps: ({ finishedAt: string | null; message: string; name: string; startedAt: string; state: string; target: string; })[] | null; trigger: string; };
+export type SecretRotator = { description: string; fields: ({ hint: string; key: string; label: string; required: boolean; })[] | null; id: string; label: string; overlap: boolean; supplied: boolean; };
 export type SecretSettings = { alertsPerDay?: number; enabled?: boolean; maskAtIngest?: boolean; version: number; };
 export type SecretStage = { bindPassword?: string; ca?: string; clientSecret?: string; };
 export type SecretStatusInput = { note?: string; status: string; };
 export type SecretUpdateInput = { expiresOn?: string | null; owner?: string; purpose?: string; sensitivity?: string; version: number; };
-export type SecretsSettings = { alerts?: boolean; expiringDays?: number; hideSeconds?: number; maxConsumers?: number; revealMinutes?: number; scanMinutes?: number; secondApprover?: boolean; staleDays?: number; unusedDays?: number; version: number; };
+export type SecretsSettings = { alerts?: boolean; approveRotations?: boolean; expiringDays?: number; hideSeconds?: number; maxConsumers?: number; revealMinutes?: number; scanMinutes?: number; secondApprover?: boolean; staleDays?: number; unusedDays?: number; version: number; };
 export type SectionPolicies = { policies: ({ mode: string; scope: string; scopeId: string; scopeName: string; section: string; })[] | null; };
 export type SectionPolicyInput = { modes?: Record<string, string> | null; scope?: string; scopeId?: string; };
 export type SectionPrefs = { grouped?: Record<string, boolean> | null; hidden?: string[] | null; sidebarCollapsed?: boolean; };
@@ -6503,13 +6511,13 @@ export interface Operations {
   readSecretsUsageMap(query?: Query): Promise<SecretEdge[]>;
   /**
    * Read the secrets settings.
-   * Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver and how long a value stays on the page.
+   * Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver for reveals and for rotations and how long a value stays on the page.
    * `GET /api/secrets/settings` · requires administrator.
    */
   readSecretsSettings(query?: Query): Promise<SecretsSettings>;
   /**
    * Save the secrets settings.
-   * Current version required (409). Turning the second approver off needs a recent sign-in. Audited as secret.settings.
+   * Current version required (409). Turning a second approver off needs a recent sign-in. Audited as secret.settings.
    * `PUT /api/secrets/settings` · requires administrator.
    */
   saveSecretsSettings(body: SecretsSettings): Promise<SecretsSettings>;
@@ -6549,6 +6557,54 @@ export interface Operations {
    * `POST /api/secrets/{id}/delete` · requires administrator.
    */
   deleteSecret(id: string, body: SecretDeleteInput): Promise<SecretDeleted>;
+  /**
+   * Read a secret's rotation.
+   * Its policy (null without one), the steps a rotation would take, whether the old and the new value both work for a while (overlap) and the last 20 rotations. Never a value.
+   * `GET /api/secrets/{id}/rotation` · requires administrator.
+   */
+  readSecretSRotation(id: string, query?: Query): Promise<SecretRotation>;
+  /**
+   * Save a secret's rotation policy.
+   * How it is rotated (rotator and its config), on a schedule (enabled, everyDays) or when its owner's account is disabled or deleted (onOffboarding), whether those wait for an approval (the default; turning it off needs a recent sign-in), the grace period and how many consumers are deployed at a time. Current version required (409), 0 for the first. Audited as secret.rotation.policy.
+   * `PUT /api/secrets/{id}/rotation` · requires administrator.
+   */
+  saveSecretSRotationPolicy(id: string, body: SecretRotationPolicy): Promise<SecretRotationPolicy>;
+  /**
+   * Rotate a secret.
+   * Needs a rotation policy, an administrator in their own right, a recent sign-in in a browser session and a reason. value is only for the supplied rotator. The execution checks what uses the secret, changes it at its source, verifies it, saves it, deploys its consumers a few at a time and verifies again; any failure puts the old value back. Waits for another administrator when the settings say so. 409 while another rotation of it is not finished. Audited as secret.rotate.
+   * `POST /api/secrets/{id}/rotate` · requires administrator.
+   */
+  rotateSecret(id: string, body: SecretRotateInput): Promise<Job>;
+  /**
+   * List rotations.
+   * The last 100 of every secret, newest first, without their steps.
+   * `GET /api/secret-rotations` · requires administrator.
+   */
+  listRotations(query?: Query): Promise<SecretRotationRun[]>;
+  /**
+   * List the ways to rotate.
+   * Each rotator with its settings, whether the old and the new value overlap and whether a person supplies the new value.
+   * `GET /api/secret-rotations/rotators` · requires administrator.
+   */
+  listWaysToRotate(query?: Query): Promise<SecretRotator[]>;
+  /**
+   * Read a rotation.
+   * With its steps, never a value.
+   * `GET /api/secret-rotations/{run}` · requires administrator.
+   */
+  readRotation(run: string, query?: Query): Promise<SecretRotationRun>;
+  /**
+   * Settle a rotation.
+   * For one that is stuck or in its grace period: rollback puts the old value back, revoke stops it working now, close (stuck only) forgets both values without changing anything. Needs a recent sign-in and a reason; 409 when there is nothing to settle. Audited as secret.rotate.rollback, .revoke or .close.
+   * `POST /api/secret-rotations/{run}/resolve` · requires administrator.
+   */
+  settleRotation(run: string, body: SecretRotationResolve): Promise<SecretRotationRun>;
+  /**
+   * Rotate what a Server used.
+   * Every secret something on the Server uses, and which can be rotated from here. With start, a reason and a recent sign-in, those with a rotation policy are rotated; without it nothing happens.
+   * `POST /api/secret-rotations/incident` · requires administrator.
+   */
+  rotateWhatServerUsed(body: SecretIncidentInput): Promise<SecretIncidentPlan>;
   /**
    * Read the security digest.
    * days=7 (default) or 30; format=json (default), md or csv (downloads audited as security.report.download). Detection hits against the period before, by severity, false positives and the top 10 rules; Cases opened, closed, open and overdue with mean time to acknowledge (leaving New) and to resolve; open exposure findings at the start and now; the vulnerability burn-down (only Servers the reader may see in Vulnerabilities; null when none); secrets seen in logs, file changes and assessment scores. All on the Servers the reader may read.
@@ -19969,6 +20025,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listResources: ["GET","/api/resources",[],false],
   listRoleMappingHistory: ["GET","/api/authentication/mappings/versions",[],false],
   listRoleMappings: ["GET","/api/authentication/mappings",[],false],
+  listRotations: ["GET","/api/secret-rotations",[],false],
   listRuleSSuppressions: ["GET","/api/detections/rules/{id}/suppressions",["id"],false],
   listRuleSVersions: ["GET","/api/detections/rules/{id}/versions",["id"],false],
   listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
@@ -20073,6 +20130,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listUptimeTags: ["GET","/api/uptime/tags",[],false],
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWaivers: ["GET","/api/compliance/waivers",[],false],
+  listWaysToRotate: ["GET","/api/secret-rotations/rotators",[],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
   listWebsiteImages: ["GET","/api/websites/sites/{id}/assets",["id"],false],
   listWebsiteMembers: ["GET","/api/websites/sites/{id}/members",["id"],false],
@@ -20619,6 +20677,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readRequestSCustomer: ["GET","/api/work/issues/{issue}/customer",["issue"],false],
   readResourceSyncPlan: ["GET","/api/gitops/syncs/{id}/plan",["id"],false],
   readReview: ["GET","/api/incidents/{id}/review",["id"],false],
+  readRotation: ["GET","/api/secret-rotations/{run}",["run"],false],
   readRule: ["GET","/api/observe/rules/{uid}",["uid"],false],
   readRuleSInstances: ["GET","/api/observe/rules/{uid}/state",["uid"],false],
   readRuleSStateHistory: ["GET","/api/observe/rules/{uid}/history",["uid"],false],
@@ -20642,6 +20701,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSearchSettings: ["GET","/api/search/settings",[],false],
   readSecret: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],false],
   readSecretSDetails: ["GET","/api/secrets/{id}",["id"],false],
+  readSecretSRotation: ["GET","/api/secrets/{id}/rotation",["id"],false],
   readSecretScanningOverview: ["GET","/api/secret-scanning",[],false],
   readSecretScanningSettings: ["GET","/api/secret-scanning/settings",[],false],
   readSecretsSettings: ["GET","/api/secrets/settings",[],false],
@@ -21032,11 +21092,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   rotateRepositorySKey: ["POST","/api/backup-repositories/{id}/keys/rotate",["id"],true],
   rotateRouteSSigningSecret: ["POST","/api/http-routes/{id}/secret",["id"],false],
   rotateSSHHostKey: ["POST","/api/file-protocols/sftp/rotate-key",[],false],
+  rotateSecret: ["POST","/api/secrets/{id}/rotate",["id"],true],
   rotateSourceSSecret: ["POST","/api/notify/sources/{id}/rotate-secret",["id"],false],
   rotateSwarmConfig: ["POST","/api/swarms/{id}/configs/{object}/rotate",["id","object"],true],
   rotateSwarmSecret: ["POST","/api/swarms/{id}/secrets/{object}/rotate",["id","object"],true],
   rotateWeManageItSProxmoxToken: ["POST","/api/proxmox/{id}/rotate-token",["id"],true],
   rotateWebhookSecret: ["POST","/api/webhooks/{id}/secret",["id"],true],
+  rotateWhatServerUsed: ["POST","/api/secret-rotations/incident",[],true],
   rotateWorkspaceGitWebhookSecret: ["POST","/api/workspaces/{id}/git/secret",["id"],false],
   rotateWorkspaceKey: ["POST","/api/workspaces/{id}/encryption-key",["id"],true],
   runAIHelperOnIssue: ["POST","/api/work/issues/{issue}/ai",["issue"],true],
@@ -21121,6 +21183,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveRunbook: ["PUT","/api/runbooks/{id}",["id"],true],
   saveSearch: ["POST","/api/search/saved",[],true],
   saveSearchSettings: ["PUT","/api/search/settings",[],true],
+  saveSecretSRotationPolicy: ["PUT","/api/secrets/{id}/rotation",["id"],true],
   saveSecretScanningSettings: ["PUT","/api/secret-scanning/settings",[],true],
   saveSecretsSettings: ["PUT","/api/secrets/settings",[],true],
   saveSecurityAnalyticsRetention: ["PUT","/api/detections/retention",[],true],
@@ -21229,6 +21292,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
   setWorkspaceSAILimit: ["PUT","/api/flows/ai/limits",[],true],
   setWorkspaceSErrorHandler: ["PUT","/api/workspaces/{id}/error-handler",["id"],true],
+  settleRotation: ["POST","/api/secret-rotations/{run}/resolve",["run"],true],
   shareCase: ["PUT","/api/cases/{id}/sharing",["id"],true],
   shareFolderOrItem: ["POST","/api/workspaces/{id}/permissions",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],

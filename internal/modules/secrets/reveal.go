@@ -196,6 +196,10 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 	if a.Kind != ApprovalKind {
 		return
 	}
+	if a.Key == "rotation" {
+		m.rotationAnswered(ctx, a)
+		return
+	}
 	state := "rejected"
 	switch a.State {
 	case "approved":
@@ -314,6 +318,10 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not work out what uses this secret")
 		return
 	}
+	if rotating, err := m.rotating(ctx, m.DB, x.ID); err != nil || rotating {
+		platform.Error(w, 409, "This secret is being rotated. Finish or settle the rotation first.")
+		return
+	}
 	resource := SourceShared + "/" + x.Name
 	if len(impact.Usages) > 0 {
 		if !in.Force {
@@ -348,6 +356,9 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 // gone, keeping the history.
 func (m *Module) deleteShared(ctx context.Context, id string) error {
 	return pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if rotating, err := m.rotating(ctx, tx, id); err != nil || rotating {
+			return errors.Join(err, errActive)
+		}
 		var name string
 		if err := tx.QueryRow(ctx, `UPDATE secret_inventory SET gone_at=now() WHERE id::text=$1 AND source='shared' RETURNING ref`, id).Scan(&name); err != nil {
 			return err

@@ -252,6 +252,14 @@ Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
                               The security digest (Markdown by default)
   security retention [--json] How long each kind of data is kept (administrators)
 
+Secrets (read-only, metadata only, see docs/SECRETS.md):
+  secrets list [--finding KIND|any] [--json]
+                              Every secret, where it is kept and what needs attention
+  secrets usage [NAME] [--server ID] [--json]
+                              What uses each secret
+  secrets rotations [NAME] [--json]
+                              Past rotations and how they ended
+
 Change Calendar (see docs/CHANGE-CALENDAR.md):
   changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS]
                               Make your iCal feed address (shown once; revokes the old one)
@@ -378,6 +386,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.reports(ctx, args[1:])
 	case "firewall":
 		err = c.firewall(ctx, args[1:])
+	case "secrets":
+		err = c.secrets(ctx, args[1:])
 	case "security":
 		err = c.security(ctx, args[1:])
 	case "backups", "backup":

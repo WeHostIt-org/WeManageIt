@@ -82604,6 +82604,45 @@ pub struct SecretImpactUsagesItem {
     pub server_id: ::std::string::String,
 }
 
+/// `SecretIncidentInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretIncidentInput {
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "start", skip_serializing_if = "::std::option::Option::is_none")]
+    pub start: ::std::option::Option<bool>,
+}
+
+/// `SecretIncidentPlan` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretIncidentPlan {
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<SecretIncidentPlanItemsItem>>,
+    #[serde(rename = "started")]
+    pub started: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretIncidentPlanItemsItem {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "rotates")]
+    pub rotates: bool,
+    #[serde(rename = "runId")]
+    pub run_id: ::std::string::String,
+    #[serde(rename = "secretId")]
+    pub secret_id: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
 /// `SecretInventory` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -82871,6 +82910,250 @@ pub struct SecretRevealed {
     pub value: ::std::string::String,
 }
 
+/// `SecretRotateInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotateInput {
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<::std::string::String>,
+}
+
+/// `SecretRotation` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotation {
+    #[serde(rename = "canRotate")]
+    pub can_rotate: bool,
+    #[serde(rename = "overlap")]
+    pub overlap: bool,
+    #[serde(rename = "plan", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plan: ::std::option::Option<::std::vec::Vec<SecretRotationPlanItem>>,
+    #[serde(rename = "policy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy: ::std::option::Option<SecretRotationPolicy2>,
+    #[serde(rename = "runs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub runs: ::std::option::Option<::std::vec::Vec<SecretRotationRunsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotationPlanItem {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+}
+
+/// `SecretRotationPolicy` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotationPolicy {
+    #[serde(rename = "approval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approval: ::std::option::Option<bool>,
+    #[serde(rename = "batch", skip_serializing_if = "::std::option::Option::is_none")]
+    pub batch: ::std::option::Option<i64>,
+    #[serde(rename = "config", skip_serializing_if = "::std::option::Option::is_none")]
+    pub config: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "everyDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub every_days: ::std::option::Option<i64>,
+    #[serde(rename = "graceMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub grace_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "nextAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "onOffboarding", skip_serializing_if = "::std::option::Option::is_none")]
+    pub on_offboarding: ::std::option::Option<bool>,
+    #[serde(rename = "pauseSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pause_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "rotator")]
+    pub rotator: ::std::string::String,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotationPolicy2 {
+    #[serde(rename = "approval")]
+    pub approval: bool,
+    #[serde(rename = "batch")]
+    pub batch: i64,
+    #[serde(rename = "config", skip_serializing_if = "::std::option::Option::is_none")]
+    pub config: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "everyDays")]
+    pub every_days: i64,
+    #[serde(rename = "graceMinutes")]
+    pub grace_minutes: i64,
+    #[serde(rename = "nextAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "onOffboarding")]
+    pub on_offboarding: bool,
+    #[serde(rename = "pauseSeconds")]
+    pub pause_seconds: i64,
+    #[serde(rename = "rotator")]
+    pub rotator: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `SecretRotationResolve` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotationResolve {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+/// `SecretRotationRun` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotationRun {
+    #[serde(rename = "approver")]
+    pub approver: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "graceUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub grace_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "jobId")]
+    pub job_id: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "requestedBy")]
+    pub requested_by: ::std::string::String,
+    #[serde(rename = "rotator")]
+    pub rotator: ::std::string::String,
+    #[serde(rename = "secretId")]
+    pub secret_id: ::std::string::String,
+    #[serde(rename = "secretName")]
+    pub secret_name: ::std::string::String,
+    #[serde(rename = "startedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub started_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<SecretRotationRunStepsItem>>,
+    #[serde(rename = "trigger")]
+    pub trigger: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotationRunStepsItem {
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "startedAt")]
+    pub started_at: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotationRunsItem {
+    #[serde(rename = "approver")]
+    pub approver: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "graceUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub grace_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "jobId")]
+    pub job_id: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "requestedBy")]
+    pub requested_by: ::std::string::String,
+    #[serde(rename = "rotator")]
+    pub rotator: ::std::string::String,
+    #[serde(rename = "secretId")]
+    pub secret_id: ::std::string::String,
+    #[serde(rename = "secretName")]
+    pub secret_name: ::std::string::String,
+    #[serde(rename = "startedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub started_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<SecretRotationRunsItemStepsItem>>,
+    #[serde(rename = "trigger")]
+    pub trigger: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotationRunsItemStepsItem {
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "startedAt")]
+    pub started_at: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+}
+
+/// `SecretRotator` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotator {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::vec::Vec<SecretRotatorFieldsItem>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "overlap")]
+    pub overlap: bool,
+    #[serde(rename = "supplied")]
+    pub supplied: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretRotatorFieldsItem {
+    #[serde(rename = "hint")]
+    pub hint: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "required")]
+    pub required: bool,
+}
+
 /// `SecretSettings` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -82929,6 +83212,8 @@ pub struct SecretUpdateInput {
 pub struct SecretsSettings {
     #[serde(rename = "alerts", skip_serializing_if = "::std::option::Option::is_none")]
     pub alerts: ::std::option::Option<bool>,
+    #[serde(rename = "approveRotations", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approve_rotations: ::std::option::Option<bool>,
     #[serde(rename = "expiringDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub expiring_days: ::std::option::Option<i64>,
     #[serde(rename = "hideSeconds", skip_serializing_if = "::std::option::Option::is_none")]

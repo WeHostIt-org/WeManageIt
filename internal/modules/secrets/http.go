@@ -35,6 +35,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/secrets/{id}/reveal", m.reveal)
 	mux.HandleFunc("POST /api/secrets/{id}/reveal/{request}/open", m.openReveal)
 	mux.HandleFunc("POST /api/secrets/{id}/delete", m.remove)
+	m.registerRotation(mux)
 }
 
 // Finding is something about a secret worth acting on.
@@ -540,6 +541,9 @@ func (m *Module) InUse(ctx context.Context, name string) error {
 	}
 	if err != nil {
 		return errors.New("Could not check what uses this value")
+	}
+	if rotating, err := m.rotating(ctx, m.DB, id); err != nil || rotating {
+		return errors.New("This value is being rotated. Finish or settle the rotation under Secrets first.")
 	}
 	impact, err := m.Impact(ctx, id)
 	if err != nil {

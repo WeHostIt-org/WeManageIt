@@ -9844,7 +9844,7 @@
     "Method": "GET",
     "Path": "/api/secrets/settings",
     "Title": "Read the secrets settings",
-    "Note": "Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver and how long a value stays on the page.",
+    "Note": "Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver for reveals and for rotations and how long a value stays on the page.",
     "Access": "admin",
     "Input": "",
     "Output": "SecretsSettings",
@@ -9856,7 +9856,7 @@
     "Method": "PUT",
     "Path": "/api/secrets/settings",
     "Title": "Save the secrets settings",
-    "Note": "Current version required (409). Turning the second approver off needs a recent sign-in. Audited as secret.settings.",
+    "Note": "Current version required (409). Turning a second approver off needs a recent sign-in. Audited as secret.settings.",
     "Access": "admin",
     "Input": "SecretsSettings",
     "Output": "SecretsSettings",
@@ -9946,6 +9946,112 @@
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "readSecretSRotation",
+    "Method": "GET",
+    "Path": "/api/secrets/{id}/rotation",
+    "Title": "Read a secret's rotation",
+    "Note": "Its policy (null without one), the steps a rotation would take, whether the old and the new value both work for a while (overlap) and the last 20 rotations. Never a value.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretRotation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveSecretSRotationPolicy",
+    "Method": "PUT",
+    "Path": "/api/secrets/{id}/rotation",
+    "Title": "Save a secret's rotation policy",
+    "Note": "How it is rotated (rotator and its config), on a schedule (enabled, everyDays) or when its owner's account is disabled or deleted (onOffboarding), whether those wait for an approval (the default; turning it off needs a recent sign-in), the grace period and how many consumers are deployed at a time. Current version required (409), 0 for the first. Audited as secret.rotation.policy.",
+    "Access": "admin",
+    "Input": "SecretRotationPolicy",
+    "Output": "SecretRotationPolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateSecret",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/rotate",
+    "Title": "Rotate a secret",
+    "Note": "Needs a rotation policy, an administrator in their own right, a recent sign-in in a browser session and a reason. value is only for the supplied rotator. The execution checks what uses the secret, changes it at its source, verifies it, saves it, deploys its consumers a few at a time and verifies again; any failure puts the old value back. Waits for another administrator when the settings say so. 409 while another rotation of it is not finished. Audited as secret.rotate.",
+    "Access": "admin",
+    "Input": "SecretRotateInput",
+    "Output": "SecretRotationRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listRotations",
+    "Method": "GET",
+    "Path": "/api/secret-rotations",
+    "Title": "List rotations",
+    "Note": "The last 100 of every secret, newest first, without their steps.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretRotationRun[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWaysToRotate",
+    "Method": "GET",
+    "Path": "/api/secret-rotations/rotators",
+    "Title": "List the ways to rotate",
+    "Note": "Each rotator with its settings, whether the old and the new value overlap and whether a person supplies the new value.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretRotator[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRotation",
+    "Method": "GET",
+    "Path": "/api/secret-rotations/{run}",
+    "Title": "Read a rotation",
+    "Note": "With its steps, never a value.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretRotationRun",
+    "Params": [
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "settleRotation",
+    "Method": "POST",
+    "Path": "/api/secret-rotations/{run}/resolve",
+    "Title": "Settle a rotation",
+    "Note": "For one that is stuck or in its grace period: rollback puts the old value back, revoke stops it working now, close (stuck only) forgets both values without changing anything. Needs a recent sign-in and a reason; 409 when there is nothing to settle. Audited as secret.rotate.rollback, .revoke or .close.",
+    "Access": "admin",
+    "Input": "SecretRotationResolve",
+    "Output": "SecretRotationRun",
+    "Params": [
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateWhatServerUsed",
+    "Method": "POST",
+    "Path": "/api/secret-rotations/incident",
+    "Title": "Rotate what a Server used",
+    "Note": "Every secret something on the Server uses, and which can be rotated from here. With start, a reason and a recent sign-in, those with a rotation policy are rotated; without it nothing happens.",
+    "Access": "admin",
+    "Input": "SecretIncidentInput",
+    "Output": "SecretIncidentPlan",
+    "Params": [],
     "Status": 200
   },
   {

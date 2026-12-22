@@ -120,6 +120,16 @@ wmi report vulnerabilities --format csv --out findings.csv
 wmi report send summary                     # to the Alerters (administrators)
 ```
 
+Secrets (read-only, never a value; see [Secrets](SECRETS.md)):
+
+```sh
+wmi secrets list --finding any             # secrets that need attention
+wmi secrets usage DB_PASSWORD              # what uses a secret, and what needs a redeploy
+wmi secrets rotations                      # past rotations and how they ended
+```
+
+Revealing and rotating a secret need a recent sign-in in a browser, so they are on the Secrets page only.
+
 Firewalls (read-only; see [Firewall](FIREWALL.md#command-line)):
 
 ```sh

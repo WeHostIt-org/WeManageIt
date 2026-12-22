@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -23,6 +24,7 @@ import (
 
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
 )
@@ -57,10 +59,7 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema}
-
-// tables are the module's tables, all tenant-owned (registry.go).
-var tables = []string{"secret_inventory", "secret_usages", "secret_fingerprints", "secret_requests"}
+var migrations = []string{schema, rotationSchema}
 
 // Container is a container that names Shared Configuration values in its
 // bindings label, as its Server last reported it.
@@ -90,12 +89,23 @@ type Module struct {
 	// Raise and Resolve are the alerts module's.
 	Raise   func(ctx context.Context, e alerts.Event) error
 	Resolve func(ctx context.Context, key, message string) error
-	// ApprovalOpen and ApprovalClose are the approvals module's.
-	ApprovalOpen  func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
-	ApprovalClose func(ctx context.Context, kind, run string)
+	// ApprovalOpen is the approvals module's.
+	ApprovalOpen func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
+	// Jobs runs rotations as executions.
+	Jobs *jobs.Module
+	// Redeploy deploys a consumer again with the value now in Shared
+	// Configuration and waits until it is healthy. It answers false when the
+	// consumer is not running.
+	Redeploy func(ctx context.Context, u Usage, out io.Writer) (bool, error)
+	// Connect opens a Credential of the default workspace as a connection
+	// string, as whoever started the execution job.
+	Connect func(ctx context.Context, job, credential, dialect string) (string, error)
+	// Frozen refuses a rotation the Change Calendar does not allow now.
+	Frozen func(ctx context.Context, c Change) error
 	// Now is replaced in tests.
 	Now func() time.Time
 
+	rotators []Rotator
 	scanning sync.Mutex
 	usedMu   sync.Mutex
 	used     map[string]time.Time
@@ -125,7 +135,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, used: map[string]time.Time{}}, nil
+	return &Module{DB: db, Vault: vault, used: map[string]time.Time{}, rotators: rotators()}, nil
 }
 
 func (m *Module) now() time.Time {
@@ -180,6 +190,9 @@ type Settings struct {
 	Alerts bool `json:"alerts"`
 	// SecondApprover makes every reveal wait for another administrator.
 	SecondApprover bool `json:"secondApprover"`
+	// ApproveRotations makes every rotation someone starts wait for another
+	// administrator.
+	ApproveRotations bool `json:"approveRotations"`
 	// RevealMinutes is how long an approved reveal may be opened, once.
 	RevealMinutes int `json:"revealMinutes"`
 	// HideSeconds is when a revealed value is hidden again on the page.
@@ -259,8 +272,8 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the secrets settings")
 		return
 	}
-	// Taking the second approver away weakens every later reveal, so it
-	// needs the same proof of identity as a reveal.
+	// Taking a second approver away weakens every later reveal or rotation,
+	// so it needs the same proof of identity as a reveal.
 	if m.weakens(before, in) && !m.stepUp(w, r) {
 		return
 	}
@@ -293,7 +306,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) weakens(before, after Settings) bool {
-	return before.SecondApprover && !after.SecondApprover
+	return before.SecondApprover && !after.SecondApprover || before.ApproveRotations && !after.ApproveRotations
 }
 
 var errConflict = errors.New("conflict")
@@ -333,6 +346,9 @@ func (m *Module) Run(ctx context.Context) {
 		case <-t.C:
 		}
 		t.Reset(time.Minute)
+		if err := m.Tick(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("Secrets: rotations could not be checked", "error", err)
+		}
 		s, err := m.settings(ctx, m.DB)
 		if err != nil || m.now().Sub(last) < time.Duration(s.ScanMinutes)*time.Minute {
 			continue

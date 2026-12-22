@@ -3059,6 +3059,33 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		})
 	}
 	secretsModule.ApprovalOpen = approvalModule.Open
+	secretsModule.Jobs = queue
+	secretsModule.Redeploy = redeployForSecret(queue, stackModule, containerModule)
+	secretsModule.Connect = func(ctx context.Context, job, credential, dialect string) (string, error) {
+		var actor string
+		if err := db.QueryRow(ctx, `SELECT COALESCE(actor_id::text,'') FROM jobs WHERE id::text=$1`, job).Scan(&actor); err != nil {
+			return "", err
+		}
+		dsn, _, err := connModule.Connection(ctx, workspaces.DefaultID, actor, job, credential, dialect)
+		return dsn, err
+	}
+	if has("changes") {
+		secretsModule.Frozen = func(ctx context.Context, c secrets.Change) error {
+			origin := "manual"
+			if c.Automatic {
+				origin = "schedule"
+			}
+			d, err := changeModule.Check(ctx, changes.Request{Kind: secrets.JobKind, Resource: c.Resource, Label: c.Label, Servers: c.Servers, Actor: c.Actor, Origin: origin})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
+	}
+	queue.HandleLong(secrets.JobKind, secretsModule.HandleJob, secrets.RotationLimit)
 	approvalModule.RegisterKind(secrets.ApprovalKind, approvals.Kind{StepUp: true, Permit: secretsModule.ApprovalPermit, Resolved: secretsModule.ApprovalResolved})
 	secretsModule.Watch()
 	secretsModule.Register(route("secrets", private))

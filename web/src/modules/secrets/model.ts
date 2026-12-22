@@ -109,6 +109,7 @@ export type Settings = {
   maxConsumers: number;
   alerts: boolean;
   secondApprover: boolean;
+  approveRotations: boolean;
   revealMinutes: number;
   hideSeconds: number;
   version: number;
@@ -359,6 +360,12 @@ export function settingsChanges(a: Settings, b: Settings) {
       b.secondApprover
         ? "Every reveal waits for a second administrator"
         : "A reveal no longer needs a second administrator",
+    );
+  if (a.approveRotations !== b.approveRotations)
+    out.push(
+      b.approveRotations
+        ? "Rotations someone starts wait for a second administrator"
+        : "Rotations someone starts no longer need a second administrator",
     );
   return out;
 }

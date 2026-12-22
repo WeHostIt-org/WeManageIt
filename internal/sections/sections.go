@@ -351,6 +351,7 @@ var eventSections = map[string]string{
 	"alert.secret_expiring":                  "security-access/secrets",
 	"alert.secret_stale":                     "security-access/secrets",
 	"alert.secret_unused":                    "security-access/secrets",
+	"alert.secret_rotation":                  "security-access/secrets",
 	"alert.security_report":                  "security-access/security-reports",
 	"alert.firewall_exposure":                "security-access/firewall",
 	"alert.network_path":                     "security-access/firewall",

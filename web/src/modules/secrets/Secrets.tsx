@@ -24,6 +24,7 @@ import {
 } from "../../components/workspace";
 import { CreateDialog, DeleteDialog, EditDialog } from "./Dialogs";
 import RevealDialog from "./RevealDialog";
+import { RotationPanel, RotationsTab } from "./Rotation";
 import {
   counts,
   findingLabels,
@@ -48,10 +49,11 @@ import {
 } from "./model";
 import "./secrets.css";
 
-type TabId = "inventory" | "map" | "settings";
+type TabId = "inventory" | "map" | "rotations" | "settings";
 const tabs: { id: TabId; label: string }[] = [
   { id: "inventory", label: "Inventory" },
   { id: "map", label: "Usage Map" },
+  { id: "rotations", label: "Rotations" },
   { id: "settings", label: "Settings" },
 ];
 
@@ -382,6 +384,9 @@ function DetailView({
                 </p>
               )}
             </Panel>
+            {!s.gone && (
+              <RotationPanel secret={s} onChanged={() => void reload()} />
+            )}
             {read.data.requests.length > 0 && (
               <Panel title="Reveals and Deletes" flush>
                 <RequestsTable
@@ -722,6 +727,19 @@ function SettingsTab() {
         </label>
         <div className="form-grid">{numbers("reveal")}</div>
       </Panel>
+      <Panel title="Rotation">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.approveRotations}
+            onChange={(e) => setS({ ...s, approveRotations: e.target.checked })}
+          />{" "}
+          Rotations Someone Starts Need a Second Administrator
+          <small className="help-text">
+            Scheduled rotations wait for approval by their own policy.
+          </small>
+        </label>
+      </Panel>
       {problems.length > 0 && (
         <ul className="notice warning plain-list" role="status">
           {problems.map((p) => (
@@ -846,6 +864,9 @@ export default function SecretsPage({
               environments={environments}
               onOpen={(id) => show("map", id)}
             />
+          )}
+          {at.tab === "rotations" && (
+            <RotationsTab environments={environments} />
           )}
           {at.tab === "settings" && <SettingsTab />}
         </Tabs>

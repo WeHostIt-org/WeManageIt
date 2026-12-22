@@ -6754,7 +6754,7 @@ class Operations:
     def read_secrets_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the secrets settings.
 
-        Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver and how long a value stays on the page.
+        Scan interval, when a secret counts as unused, not rotated or expiring, alerts, the second approver for reveals and for rotations and how long a value stays on the page.
 
         ``GET /api/secrets/settings`` · requires administrator.
         """
@@ -6763,7 +6763,7 @@ class Operations:
     def save_secrets_settings(self, body: Any) -> Any:
         """Save the secrets settings.
 
-        Current version required (409). Turning the second approver off needs a recent sign-in. Audited as secret.settings.
+        Current version required (409). Turning a second approver off needs a recent sign-in. Audited as secret.settings.
 
         ``PUT /api/secrets/settings`` · requires administrator.
         Body schema: ``SecretsSettings`` in the OpenAPI contract.
@@ -6826,6 +6826,83 @@ class Operations:
         Body schema: ``SecretDeleteInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/secrets/{id}/delete", {"id": id}), None, body)
+
+    def read_secret_s_rotation(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a secret's rotation.
+
+        Its policy (null without one), the steps a rotation would take, whether the old and the new value both work for a while (overlap) and the last 20 rotations. Never a value.
+
+        ``GET /api/secrets/{id}/rotation`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/secrets/{id}/rotation", {"id": id}), query, None)
+
+    def save_secret_s_rotation_policy(self, id: str, body: Any) -> Any:
+        """Save a secret's rotation policy.
+
+        How it is rotated (rotator and its config), on a schedule (enabled, everyDays) or when its owner's account is disabled or deleted (onOffboarding), whether those wait for an approval (the default; turning it off needs a recent sign-in), the grace period and how many consumers are deployed at a time. Current version required (409), 0 for the first. Audited as secret.rotation.policy.
+
+        ``PUT /api/secrets/{id}/rotation`` · requires administrator.
+        Body schema: ``SecretRotationPolicy`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/secrets/{id}/rotation", {"id": id}), None, body)
+
+    def rotate_secret(self, id: str, body: Any) -> Any:
+        """Rotate a secret.
+
+        Needs a rotation policy, an administrator in their own right, a recent sign-in in a browser session and a reason. value is only for the supplied rotator. The execution checks what uses the secret, changes it at its source, verifies it, saves it, deploys its consumers a few at a time and verifies again; any failure puts the old value back. Waits for another administrator when the settings say so. 409 while another rotation of it is not finished. Audited as secret.rotate.
+
+        ``POST /api/secrets/{id}/rotate`` · requires administrator.
+        Body schema: ``SecretRotateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/rotate", {"id": id}), None, body)
+
+    def list_rotations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List rotations.
+
+        The last 100 of every secret, newest first, without their steps.
+
+        ``GET /api/secret-rotations`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-rotations", query, None)
+
+    def list_ways_to_rotate(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the ways to rotate.
+
+        Each rotator with its settings, whether the old and the new value overlap and whether a person supplies the new value.
+
+        ``GET /api/secret-rotations/rotators`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-rotations/rotators", query, None)
+
+    def read_rotation(self, run: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a rotation.
+
+        With its steps, never a value.
+
+        ``GET /api/secret-rotations/{run}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/secret-rotations/{run}", {"run": run}), query, None)
+
+    def settle_rotation(self, run: str, body: Any) -> Any:
+        """Settle a rotation.
+
+        For one that is stuck or in its grace period: rollback puts the old value back, revoke stops it working now, close (stuck only) forgets both values without changing anything. Needs a recent sign-in and a reason; 409 when there is nothing to settle. Audited as secret.rotate.rollback, .revoke or .close.
+
+        ``POST /api/secret-rotations/{run}/resolve`` · requires administrator.
+        Body schema: ``SecretRotationResolve`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secret-rotations/{run}/resolve", {"run": run}), None, body)
+
+    def rotate_what_server_used(self, body: Any) -> Any:
+        """Rotate what a Server used.
+
+        Every secret something on the Server uses, and which can be rotated from here. With start, a reason and a recent sign-in, those with a rotation policy are rotated; without it nothing happens.
+
+        ``POST /api/secret-rotations/incident`` · requires administrator.
+        Body schema: ``SecretIncidentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secret-rotations/incident", None, body)
 
     def read_security_digest(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the security digest.

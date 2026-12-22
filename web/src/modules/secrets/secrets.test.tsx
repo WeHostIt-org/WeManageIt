@@ -245,6 +245,7 @@ test("settings are checked and their changes named", () => {
     maxConsumers: 10,
     alerts: true,
     secondApprover: true,
+    approveRotations: false,
     revealMinutes: 15,
     hideSeconds: 30,
     version: 0,

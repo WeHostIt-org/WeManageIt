@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 260 | 75 |
+| Security & access | 273 | 62 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 252 | 103 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1706** | **392** |
+| **Total** | **1719** | **379** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1776,6 +1776,19 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3135 — Optional second administrator for every reveal, opened once, only by the person who asked and within a set time.
 - [x] WMI-3136 — Automated leak tests over the API, audit trail, alerts, approvals, executions, search and the module's own tables.
 - [x] WMI-3137 — The Secrets page in Security & Access of the full app and the security edition, controlled by Sections.
+- [x] WMI-3141 — Rotation policy per secret: interval, on demand, how it is rotated, grace period, deployment batches, and approval on by default for rotations nobody started.
+- [x] WMI-3142 — Rotators for a generated value and for a value a person supplies, keeping the rest of a connection string.
+- [x] WMI-3143 — SSH key pair rotator that adds the new key, verifies it and removes the old one after the grace period.
+- [x] WMI-3144 — PostgreSQL password rotator that sends only a SCRAM verifier and tests the new sign-in.
+- [x] WMI-3148 — Safe sequence: check, create, apply at the source, verify, update Shared Configuration, deploy again, verify again, then revoke after the grace period.
+- [x] WMI-3149 — Stacks and containers that hold a copy are deployed again a few at a time, with a health check after each; stopped ones stay stopped.
+- [x] WMI-3150 — Automatic rollback of the source, Shared Configuration and the consumers already deployed when any step fails.
+- [x] WMI-3151 — Rotation of every secret a Server uses after an incident, with a plan shown first.
+- [x] WMI-3152 — Rotation when the account of a secret's owner is disabled or deleted.
+- [x] WMI-3153 — Rotations respect freeze windows of the Change Calendar.
+- [x] WMI-3154 — Rotation history with each step, outcome, duration, who asked and who approved, without values.
+- [x] WMI-3155 — Alerts for failed, rolled back and stuck rotations, and a runbook with the actions that settle a stuck one.
+- [x] WMI-3156 — `wmi secrets` commands to list secrets, show what uses them and list past rotations; starting one stays in the browser because it needs a recent sign-in.
 
 #### Security analytics
 
@@ -2641,22 +2654,9 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Secrets management: SM2**
 
-- [ ] WMI-3141 — Rotation policy per secret: interval, on demand, how it is rotated, grace period, deployment batches, and approval on by default for rotations nobody started.
-- [ ] WMI-3142 — Rotators for a generated value and for a value a person supplies, keeping the rest of a connection string.
-- [ ] WMI-3143 — SSH key pair rotator that adds the new key, verifies it and removes the old one after the grace period.
-- [ ] WMI-3144 — PostgreSQL password rotator that sends only a SCRAM verifier and tests the new sign-in.
 - [ ] WMI-3145 — MySQL, MariaDB and Redis password rotators.
 - [ ] WMI-3146 — Provider API token rotation through plugins that can create, then revoke, a token, and a plugin API for more rotators.
 - [ ] WMI-3147 — Rotation of webhook signing secrets and of Credential fields, with the receiver updated.
-- [ ] WMI-3148 — Safe sequence: check, create, apply at the source, verify, update Shared Configuration, deploy again, verify again, then revoke after the grace period.
-- [ ] WMI-3149 — Stacks and containers that hold a copy are deployed again a few at a time, with a health check after each; stopped ones stay stopped.
-- [ ] WMI-3150 — Automatic rollback of the source, Shared Configuration and the consumers already deployed when any step fails.
-- [ ] WMI-3151 — Rotation of every secret a Server uses after an incident, with a plan shown first.
-- [ ] WMI-3152 — Rotation when the account of a secret's owner is disabled or deleted.
-- [ ] WMI-3153 — Rotations respect freeze windows of the Change Calendar.
-- [ ] WMI-3154 — Rotation history with each step, outcome, duration, who asked and who approved, without values.
-- [ ] WMI-3155 — Alerts for failed, rolled back and stuck rotations, and a runbook with the actions that settle a stuck one.
-- [ ] WMI-3156 — `wmi secrets` commands to list secrets, show what uses them and start a rotation.
 - [ ] WMI-3157 — Flow steps that rotate a secret and that give a reference to one.
 - [ ] WMI-3158 — MCP read tools for secret metadata and usage that never return a value.
 

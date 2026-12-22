@@ -1,0 +1,152 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// secrets reads Secrets Management: metadata, what uses each secret and
+// past rotations. No answer holds a value. Revealing and rotating need a
+// recent sign-in in a browser, so they are on the Secrets page only.
+func (c *CLI) secrets(ctx context.Context, args []string) error {
+	usage := errors.New("usage: wmi secrets list [--finding KIND|any] [--json] | usage [NAME] [--server ID] [--json] | rotations [NAME] [--json]")
+	if len(args) == 0 {
+		return usage
+	}
+	fs := flag.NewFlagSet("secrets", flag.ContinueOnError)
+	fs.SetOutput(c.Stderr)
+	asJSON := fs.Bool("json", false, "print JSON")
+	finding := fs.String("finding", "", "list: only secrets with this finding, or any")
+	server := fs.String("server", "", "usage: only this Server's ID")
+	rest, err := parse(fs, args[1:])
+	if err != nil {
+		return err
+	}
+	if len(rest) > 1 || len(rest) == 1 && args[0] == "list" {
+		return usage
+	}
+	name := ""
+	if len(rest) == 1 {
+		name = rest[0]
+	}
+	when := func(t *time.Time) string {
+		if t == nil {
+			return "-"
+		}
+		return t.Local().Format("2006-01-02 15:04")
+	}
+	switch args[0] {
+	case "list":
+		type entry struct {
+			ID          string     `json:"id"`
+			Name        string     `json:"name"`
+			SourceLabel string     `json:"sourceLabel"`
+			Owner       string     `json:"owner"`
+			Uses        int        `json:"uses"`
+			Tracked     bool       `json:"tracked"`
+			ChangedAt   *time.Time `json:"changedAt"`
+			ExpiresAt   *time.Time `json:"expiresAt"`
+			Findings    []struct {
+				Kind string `json:"kind"`
+				Text string `json:"text"`
+			} `json:"findings"`
+		}
+		var v struct {
+			Items []entry `json:"items"`
+		}
+		if err = c.api(ctx, "GET", "/api/secrets", nil, &v); err != nil {
+			return err
+		}
+		list, rows := []entry{}, [][]string{}
+		for _, s := range v.Items {
+			texts, match := []string{}, *finding == "" || *finding == "any" && len(s.Findings) > 0
+			for _, f := range s.Findings {
+				texts = append(texts, f.Text)
+				match = match || f.Kind == *finding
+			}
+			if !match {
+				continue
+			}
+			uses := strconv.Itoa(s.Uses)
+			if s.Uses == 0 && !s.Tracked {
+				uses = "not tracked"
+			}
+			list = append(list, s)
+			rows = append(rows, []string{s.Name, s.SourceLabel, dash(s.Owner), uses, when(s.ChangedAt), when(s.ExpiresAt), dash(strings.Join(texts, "; "))})
+		}
+		if *asJSON {
+			return c.printJSON(list)
+		}
+		c.table("NAME\tKEPT IN\tOWNER\tUSES\tCHANGED\tEXPIRES\tFINDINGS", rows)
+		return nil
+	case "usage":
+		type edge struct {
+			SecretID   string `json:"secretId"`
+			SecretName string `json:"secretName"`
+			Usage      struct {
+				Kind     string `json:"kind"`
+				Name     string `json:"name"`
+				Server   string `json:"server"`
+				Redeploy bool   `json:"redeploy"`
+			} `json:"usage"`
+		}
+		var all []edge
+		path := "/api/secrets/usages"
+		if *server != "" {
+			path += "?server=" + url.QueryEscape(*server)
+		}
+		if err = c.api(ctx, "GET", path, nil, &all); err != nil {
+			return err
+		}
+		list, rows := []edge{}, [][]string{}
+		for _, e := range all {
+			if name != "" && e.SecretName != name {
+				continue
+			}
+			next := "next run"
+			if e.Usage.Redeploy {
+				next = "redeploy"
+			}
+			list = append(list, e)
+			rows = append(rows, []string{e.SecretName, e.Usage.Name, strings.ReplaceAll(e.Usage.Kind, "_", " "), dash(e.Usage.Server), next})
+		}
+		if *asJSON {
+			return c.printJSON(list)
+		}
+		c.table("SECRET\tUSED BY\tKIND\tSERVER\tGETS A NEW VALUE", rows)
+		return nil
+	case "rotations":
+		type run struct {
+			ID          string     `json:"id"`
+			SecretName  string     `json:"secretName"`
+			Trigger     string     `json:"trigger"`
+			State       string     `json:"state"`
+			RequestedBy string     `json:"requestedBy"`
+			Message     string     `json:"message"`
+			CreatedAt   *time.Time `json:"createdAt"`
+		}
+		var all []run
+		if err = c.api(ctx, "GET", "/api/secret-rotations", nil, &all); err != nil {
+			return err
+		}
+		list, rows := []run{}, [][]string{}
+		for _, r := range all {
+			if name != "" && r.SecretName != name {
+				continue
+			}
+			list = append(list, r)
+			rows = append(rows, []string{when(r.CreatedAt), r.SecretName, r.Trigger, dash(r.RequestedBy), strings.ReplaceAll(r.State, "_", " "), dash(oneLine(r.Message, 100))})
+		}
+		if *asJSON {
+			return c.printJSON(list)
+		}
+		c.table("STARTED\tSECRET\tWHY\tBY\tSTATE\tMESSAGE", rows)
+		return nil
+	}
+	return usage
+}
