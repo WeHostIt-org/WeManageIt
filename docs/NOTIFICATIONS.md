@@ -12,6 +12,7 @@ The workspace is being built in steps. This page describes what exists now. The 
 |---|---|
 | **Overview** | Events in the last 24 hours, critical and warning counts, and the newest events. Administrators also see deliveries retrying or given up, and a **Needs Attention** list of Channels that are failing. |
 | **Channels** (administrators) | The Alerters, now called Channels: each one's provider, state (**Healthy**, **Failing** while it has deliveries retrying or given up, or **Paused**), direct rules and last delivery. **Add Channel**, edit, send a test and delete work as they did on the Alerts page. |
+| **ChatOps** | Connections to team chat, linked chat accounts and commands that wait for a confirmation. Everyone can open it. See [ChatOps](CHATOPS.md). |
 | **Deliveries** (administrators) | The delivery queue: waiting, retrying, given up and sent, with **Retry Now**. |
 | **Sources** | Every source, with its kind, mode, state and events in the last 24 hours, and each source's page. See [Sources](#the-sources-page). |
 | **Events** | Every event from every source, newest first, and each event's page with its trace. See [The Events page](#the-events-page). |
