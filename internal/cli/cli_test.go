@@ -64,6 +64,38 @@ func TestOperationsMatchActionsClient(t *testing.T) {
 	}
 }
 
+// TestChangesTimeline lists what changed and what changed before a problem.
+func TestChangesTimeline(t *testing.T) {
+	calls := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.URL.String())
+		w.Write([]byte(`{"minutes":120,"hidden":2,"next":"c1","changes":[{"at":"2026-12-01T10:00:00Z","area":"restarts","summary":"Container restarted","actor":"ada","state":"succeeded","why":"On this object, 5 minutes before"}]}`))
+	}))
+	defer srv.Close()
+	run := func(args ...string) (int, string, string) {
+		env := map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test", "WMI_CONFIG": filepath.Join(t.TempDir(), "c.json")}
+		var stdout, stderr bytes.Buffer
+		c := &CLI{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return env[k] }}
+		return c.Run(context.Background(), args), stdout.String(), stderr.String()
+	}
+	code, out, errs := run("changes", "list", "--areas", "restarts", "--search", "web", "--limit", "5")
+	if code != 0 || !strings.Contains(out, "restarts\tContainer restarted\tada\tsucceeded") || !strings.Contains(errs, "2 more you may not read") || !strings.Contains(errs, "older ones") {
+		t.Fatalf("list %d %q %q", code, out, errs)
+	}
+	code, out, errs = run("changes", "related", "stack:x", "--minutes", "30")
+	if code != 0 || !strings.Contains(out, "On this object, 5 minutes before") || !strings.Contains(errs, "not known to be the cause") {
+		t.Fatalf("related %d %q %q", code, out, errs)
+	}
+	if len(calls) != 2 || calls[0] != "/api/changes/timeline?areas=restarts&limit=5&q=web" || calls[1] != "/api/changes/related?minutes=30&object=stack%3Ax" {
+		t.Fatalf("calls %q", calls)
+	}
+	for _, bad := range [][]string{{"changes", "related"}, {"changes", "related", "stack"}, {"changes", "list", "extra"}} {
+		if code, _, _ = run(bad...); code != 2 {
+			t.Fatalf("%v: %d", bad, code)
+		}
+	}
+}
+
 // TestChangesICalToken makes, shows and revokes the feed address.
 func TestChangesICalToken(t *testing.T) {
 	calls := []string{}

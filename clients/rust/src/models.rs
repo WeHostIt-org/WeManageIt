@@ -12368,6 +12368,62 @@ pub struct ChangeOverrideScope {
     pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
+/// `ChangePage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChangePage {
+    #[serde(rename = "changes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub changes: ::std::option::Option<::std::vec::Vec<ChangePageChangesItem>>,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "hidden")]
+    pub hidden: i64,
+    #[serde(rename = "next")]
+    pub next: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChangePageChangesItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "actor")]
+    pub actor: ::std::string::String,
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "jobId")]
+    pub job_id: ::std::string::String,
+    #[serde(rename = "objects", skip_serializing_if = "::std::option::Option::is_none")]
+    pub objects: ::std::option::Option<::std::vec::Vec<ChangePageChangesItemObjectsItem>>,
+    #[serde(rename = "origin")]
+    pub origin: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChangePageChangesItemObjectsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
 /// `ChangeRequest` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -12434,6 +12490,20 @@ pub struct ChangeRequestInput {
     pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "stacks", skip_serializing_if = "::std::option::Option::is_none")]
     pub stacks: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `ChangeTimelineSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChangeTimelineSettings {
+    #[serde(rename = "depth")]
+    pub depth: i64,
+    #[serde(rename = "lookbackMinutes")]
+    pub lookback_minutes: i64,
+    #[serde(rename = "notify")]
+    pub notify: bool,
+    #[serde(rename = "notifyCount")]
+    pub notify_count: i64,
 }
 
 /// `Checkout` in the OpenAPI contract.
@@ -53146,6 +53216,8 @@ pub struct MarketplaceInstalledItemManifestCredentialsItemTest {
 pub struct MarketplaceInstalledItemManifestEventsItem {
     #[serde(rename = "alert", skip_serializing_if = "::std::option::Option::is_none")]
     pub alert: ::std::option::Option<MarketplaceInstalledItemManifestEventsItemAlert>,
+    #[serde(rename = "change", skip_serializing_if = "::std::option::Option::is_none")]
+    pub change: ::std::option::Option<MarketplaceInstalledItemManifestEventsItemChange>,
     #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
     pub fields: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestEventsItemFieldsItem>>,
     #[serde(rename = "id")]
@@ -53163,6 +53235,13 @@ pub struct MarketplaceInstalledItemManifestEventsItemAlert {
     pub level_from: ::std::string::String,
     #[serde(rename = "map", skip_serializing_if = "::std::option::Option::is_none")]
     pub map: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestEventsItemChange {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -55060,6 +55139,8 @@ pub struct MarketplaceOffersItemManifestCredentialsItemTest {
 pub struct MarketplaceOffersItemManifestEventsItem {
     #[serde(rename = "alert", skip_serializing_if = "::std::option::Option::is_none")]
     pub alert: ::std::option::Option<MarketplaceOffersItemManifestEventsItemAlert>,
+    #[serde(rename = "change", skip_serializing_if = "::std::option::Option::is_none")]
+    pub change: ::std::option::Option<MarketplaceOffersItemManifestEventsItemChange>,
     #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
     pub fields: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestEventsItemFieldsItem>>,
     #[serde(rename = "id")]
@@ -55077,6 +55158,13 @@ pub struct MarketplaceOffersItemManifestEventsItemAlert {
     pub level_from: ::std::string::String,
     #[serde(rename = "map", skip_serializing_if = "::std::option::Option::is_none")]
     pub map: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestEventsItemChange {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -65910,6 +65998,8 @@ pub struct PluginManifestCredentialsItemTest {
 pub struct PluginManifestEventsItem {
     #[serde(rename = "alert", skip_serializing_if = "::std::option::Option::is_none")]
     pub alert: ::std::option::Option<PluginManifestEventsItemAlert>,
+    #[serde(rename = "change", skip_serializing_if = "::std::option::Option::is_none")]
+    pub change: ::std::option::Option<PluginManifestEventsItemChange>,
     #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
     pub fields: ::std::option::Option<::std::vec::Vec<PluginManifestEventsItemFieldsItem>>,
     #[serde(rename = "id")]
@@ -65927,6 +66017,13 @@ pub struct PluginManifestEventsItemAlert {
     pub level_from: ::std::string::String,
     #[serde(rename = "map", skip_serializing_if = "::std::option::Option::is_none")]
     pub map: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestEventsItemChange {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -68125,6 +68222,8 @@ pub struct PluginUploadManifestCredentialsItemTest {
 pub struct PluginUploadManifestEventsItem {
     #[serde(rename = "alert", skip_serializing_if = "::std::option::Option::is_none")]
     pub alert: ::std::option::Option<PluginUploadManifestEventsItemAlert>,
+    #[serde(rename = "change", skip_serializing_if = "::std::option::Option::is_none")]
+    pub change: ::std::option::Option<PluginUploadManifestEventsItemChange>,
     #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
     pub fields: ::std::option::Option<::std::vec::Vec<PluginUploadManifestEventsItemFieldsItem>>,
     #[serde(rename = "id")]
@@ -68142,6 +68241,13 @@ pub struct PluginUploadManifestEventsItemAlert {
     pub level_from: ::std::string::String,
     #[serde(rename = "map", skip_serializing_if = "::std::option::Option::is_none")]
     pub map: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestEventsItemChange {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -77996,6 +78102,72 @@ pub struct RegistryTags {
 pub struct RejectInput {
     #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
     pub message: ::std::option::Option<::std::string::String>,
+}
+
+/// `RelatedChanges` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RelatedChanges {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "changes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub changes: ::std::option::Option<::std::vec::Vec<RelatedChangesChangesItem>>,
+    #[serde(rename = "hidden")]
+    pub hidden: i64,
+    #[serde(rename = "mapped")]
+    pub mapped: bool,
+    #[serde(rename = "minutes")]
+    pub minutes: i64,
+    #[serde(rename = "others")]
+    pub others: i64,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RelatedChangesChangesItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "actor")]
+    pub actor: ::std::string::String,
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "distance")]
+    pub distance: i64,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "jobId")]
+    pub job_id: ::std::string::String,
+    #[serde(rename = "minutesBefore")]
+    pub minutes_before: i64,
+    #[serde(rename = "objects", skip_serializing_if = "::std::option::Option::is_none")]
+    pub objects: ::std::option::Option<::std::vec::Vec<RelatedChangesChangesItemObjectsItem>>,
+    #[serde(rename = "origin")]
+    pub origin: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RelatedChangesChangesItemObjectsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
 }
 
 /// `ReleaseInput` in the OpenAPI contract.

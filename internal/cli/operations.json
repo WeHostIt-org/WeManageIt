@@ -26184,6 +26184,54 @@
     "Status": 200
   },
   {
+    "Name": "listWhatChanged",
+    "Method": "GET",
+    "Path": "/api/changes/timeline",
+    "Title": "List what changed",
+    "Note": "The change timeline, newest first: deploys and other executions, audited changes, backups, upgrades, what the inventory saw appear and go, and changes plugins report, by reference and never with a value. from and to (dates or RFC 3339 times, at most 92 days; the last 24 hours by default), before (the next of the page before), limit (1–500, default 100), areas (comma-separated), server (ID), stack (ID or name), container (name), actor and q (words). People see changes to what they may read and their own; those who may read the audit trail see all. hidden counts the others on an unfiltered page. next is empty at the end; a page may be short, or empty, and still have a next.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangePage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatChangedBeforeProblem",
+    "Method": "GET",
+    "Path": "/api/changes/related",
+    "Title": "Read what changed before a problem",
+    "Note": "Changes in the minutes (5–1440, the settings' lookback by default) before at (an RFC 3339 time; now by default) to object or near it on the service map, ranked by distance and time. object is \u003ckind\u003e:\u003cID\u003e and may be repeated up to 20 times: server, stack, container (\u003cServer ID\u003e/\u003cname\u003e), uptime-monitor and other permission kinds, or asset (an inventory asset's ID). 404 when you may read none of them. limit (1–50, default 10). Likely related, not the cause. hidden counts near changes you may not read, others those elsewhere in the same time.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RelatedChanges",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readChangeTimelineSettings",
+    "Method": "GET",
+    "Path": "/api/changes/timeline/settings",
+    "Title": "Read change timeline settings",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeTimelineSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveChangeTimelineSettings",
+    "Method": "PUT",
+    "Path": "/api/changes/timeline/settings",
+    "Title": "Save change timeline settings",
+    "Note": "Administrators and the Change management right. lookbackMinutes (5–1440), depth (1–4 steps on the service map), notify adds the top notifyCount (1–5) changes to alert notifications and pages. Audited (change.timeline.settings).",
+    "Access": "admin",
+    "Input": "ChangeTimelineSettings",
+    "Output": "ChangeTimelineSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listChangeRequests",
     "Method": "GET",
     "Path": "/api/changes/requests",

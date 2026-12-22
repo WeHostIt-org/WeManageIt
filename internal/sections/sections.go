@@ -593,6 +593,7 @@ var pageSections = map[string]string{
 	"Cost":                  "overview/cost",
 	"Alerts":                "overview/alerts",
 	"Change calendar":       "automation/change-calendar",
+	"Recent changes":        "automation/recent-changes",
 	"CrowdSec":              "security-access/crowdsec",
 	"Intrusion protection":  "security-access/intrusion-protection",
 	"Recovery":              "backup-recovery/recovery",

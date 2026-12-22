@@ -252,6 +252,12 @@ Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
                               The security digest (Markdown by default)
   security retention [--json] How long each kind of data is kept (administrators)
 
+Recent Changes (see docs/CHANGE-TIMELINE.md):
+  changes list [--from T] [--to T] [--areas A] [--server ID] [--stack NAME] [--actor NAME] [--search WORDS] [--limit N]
+                              What changed, newest first (the last 24 hours by default)
+  changes related KIND:ID [--at T] [--minutes N] [--limit N]
+                              Changes shortly before a problem, to it or near it
+
 Change Calendar (see docs/CHANGE-CALENDAR.md):
   changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS]
                               Make your iCal feed address (shown once; revokes the old one)

@@ -26,6 +26,8 @@ import (
 var sourcePlaces = []struct{ prefix, node, capability string }{
 	{"/api/incidents", "incidents/incidents", "read.state"},
 	{"/api/changes", "automation/change-calendar", "read.state"},
+	{"/api/changes/timeline", "automation/recent-changes", "read.state"},
+	{"/api/changes/related", "automation/recent-changes", "read.state"},
 	{"/api/alerts", "overview/alerts", "read.state"},
 	{"/api/runbooks", "automation/runbooks", "read.config"},
 	{"/api/approvals", "automation/approvals", "read.state"},

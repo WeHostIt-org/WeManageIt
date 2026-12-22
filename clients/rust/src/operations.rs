@@ -19135,6 +19135,42 @@ impl Client {
         self.call("GET", "/api/changes/events", query, None).await
     }
 
+    /// List what changed.
+    ///
+    /// The change timeline, newest first: deploys and other executions, audited changes, backups, upgrades, what the inventory saw appear and go, and changes plugins report, by reference and never with a value. from and to (dates or RFC 3339 times, at most 92 days; the last 24 hours by default), before (the next of the page before), limit (1–500, default 100), areas (comma-separated), server (ID), stack (ID or name), container (name), actor and q (words). People see changes to what they may read and their own; those who may read the audit trail see all. hidden counts the others on an unfiltered page. next is empty at the end; a page may be short, or empty, and still have a next.
+    ///
+    /// `GET /api/changes/timeline` · requires any role.
+    pub async fn list_what_changed(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/changes/timeline", query, None).await
+    }
+
+    /// Read what changed before a problem.
+    ///
+    /// Changes in the minutes (5–1440, the settings' lookback by default) before at (an RFC 3339 time; now by default) to object or near it on the service map, ranked by distance and time. object is <kind>:<ID> and may be repeated up to 20 times: server, stack, container (<Server ID>/<name>), uptime-monitor and other permission kinds, or asset (an inventory asset's ID). 404 when you may read none of them. limit (1–50, default 10). Likely related, not the cause. hidden counts near changes you may not read, others those elsewhere in the same time.
+    ///
+    /// `GET /api/changes/related` · requires any role.
+    pub async fn read_what_changed_before_problem(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/changes/related", query, None).await
+    }
+
+    /// Read change timeline settings.
+    ///
+    /// `GET /api/changes/timeline/settings` · requires any role.
+    pub async fn read_change_timeline_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/changes/timeline/settings", query, None).await
+    }
+
+    /// Save change timeline settings.
+    ///
+    /// Administrators and the Change management right. lookbackMinutes (5–1440), depth (1–4 steps on the service map), notify adds the top notifyCount (1–5) changes to alert notifications and pages. Audited (change.timeline.settings).
+    ///
+    /// `PUT /api/changes/timeline/settings` · requires administrator.
+    ///
+    /// Body schema: `ChangeTimelineSettings` in the OpenAPI contract.
+    pub async fn save_change_timeline_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/changes/timeline/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List change requests.
     ///
     /// state filters. Yours, and those touching only what you may read.
