@@ -258,11 +258,15 @@ const (
 	// key iac-drift:<environment>), open until a run finds none or the
 	// drift is accepted. It names the project, environment and count only.
 	IacDrift = "iac_drift_detected"
-	Test     = "test"
+	// UpdateProposal is news of an image update proposal: opened or applied
+	// (information), held back (warning), or failed or rolled back
+	// (critical). It names the source, versions and request only.
+	UpdateProposal = "update_proposal"
+	Test           = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, UpdateProposal}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

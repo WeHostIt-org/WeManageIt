@@ -120,6 +120,8 @@ Resources:
   repositories verify <repository> --server S [--mode metadata|sampled|full]
   repositories restore <repository> --server S --target DIR [--snapshot ID] [--path DIR]
   repositories keys <repository> --server S
+  updates list [--past] | show <id>          Image update proposals
+  updates apply <id> | close <id> | rollback <id>
   recovery overview | plans    Recovery readiness and plans (read only)
   recovery runs [--plan ID] [--kind live|drill] [--active] | run <id>
   recovery drills [--plan ID]  Measured RTO and RPO of drills
@@ -384,6 +386,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.backups(ctx, args[1:])
 	case "recovery":
 		err = c.recovery(ctx, args[1:])
+	case "updates":
+		err = c.updates(ctx, args[1:])
 	case "backup-policies", "backup-policy":
 		err = c.policies(ctx, args[1:])
 	case "repositories", "repository", "repos":

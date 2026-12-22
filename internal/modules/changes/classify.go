@@ -34,6 +34,8 @@ var kinds = map[string]string{
 	"plugin.import.apply":          Deploys,
 	// Updates
 	"updates.apply":        Updates,
+	"updatebot.apply":      Updates,
+	"updatebot.rollback":   Updates,
 	"host.packages":        Updates,
 	"proxmox.update":       Updates,
 	"proxmox.node-upgrade": Updates, // a node's packages, as an execution
@@ -122,6 +124,7 @@ var kinds = map[string]string{
 	"gitops.plan":         None,
 	"iac.plan":            None, // the plan run only reads; nothing is applied
 	"updates.check":       None,
+	"updatebot.scan":      None, // reads files and registries, opens proposals
 	"uptime.import":       None,
 	"plugin.import.scan":  None,
 	// Test kinds of the jobs module's own tests.

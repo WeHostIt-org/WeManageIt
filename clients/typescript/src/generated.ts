@@ -134,7 +134,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "update_proposal" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -1932,6 +1932,18 @@ export type TransferJobRunResult = { actions: ({ action: string; bytes: number; 
 export type Trigger = { actionId: string; address: string; argument: string; config: Record<string, unknown> | null; description: string; enabled: boolean; endpoint: string; events: number; flowId: string; folderId: string | null; id: string; kind: string; lastError: string; lastEventAt: string | null; name: string; owner: string; secret: string; status: string; version: number; workspaceId: string; };
 export type TriggerInput = { actionId?: string; argument?: string; config?: Record<string, unknown>; description?: string; enabled?: boolean; flowId?: string; kind: string; name: string; secret?: string; version?: number; workspaceId?: string; };
 export type URL = { url: string; };
+export type UpdateBot = { applied: number; failed: number; hoursToUpdate: number | null; ignored: number; images: number; kinds: string[] | null; open: number; outdated: { digest: number; major: number; minor: number; month: number; older: number; patch: number; severe: number; total: number; week: number; }; settings: { enabled: boolean; notify: boolean; publicHosts: string[] | null; version: number; }; skipped: number; sources: number; waiting: number; };
+export type UpdateBotDecision = { id: string; kind: string; state: string; };
+export type UpdateBotEvent = { at: string; message: string; outcome: string; proposalId: string; source: string; sourceId: string; };
+export type UpdateBotIgnore = { createdAt: string; createdBy: string; expired: boolean; expiresAt: string | null; id: string; image: string; reason: string; tag: string; };
+export type UpdateBotIgnoreInput = { days?: number; image: string; reason: string; tag?: string; };
+export type UpdateBotImage = { change: string; checkedAt: string; kind: string; line: number; message: string; path: string; proposalId: string; reference: string; scanned: boolean; since: string | null; source: string; sourceId: string; state: string; target: string; vulnerabilities: { critical: number; high: number; low: number; medium: number; }; where: string; };
+export type UpdateBotProposal = { actor: string; appliedAt: string | null; automatic: boolean; branch: string; change: string; checks: string; commit: string; conflict: boolean; createdAt: string; edited: boolean; evidence: { affected: ({ alerts: number; environmentId: string; id: string; kind: string; name: string; })[] | null; downtimeSeconds: number; findings: ({ after: { critical: number; high: number; low: number; medium: number; } | null; before: { critical: number; high: number; low: number; medium: number; } | null; from: string; policy: string; source: string; to: string; })[] | null; monitors: ({ id: string; kind: string; name: string; })[] | null; rollback: string; }; id: string; jobId: string; kind: string; message: string; number: number; revert: boolean; since: string | null; source: string; sourceId: string; state: string; title: string; updatedAt: string; updates: ({ change: string; from: string; kind: string; line: number; path: string; to: string; where: string; })[] | null; url: string; };
+export type UpdateBotRule = { allow: string; enabled: boolean; group: string; id: string; image: string; pin: string; reach: string; sourceId: string; };
+export type UpdateBotRulesInput = { rules: ({ allow?: string; enabled?: boolean; group?: string; id?: string; image?: string; pin?: string; reach?: string; sourceId?: string; })[] | null; };
+export type UpdateBotSettings = { enabled?: boolean; notify?: boolean; publicHosts?: string[] | null; version?: number; };
+export type UpdateBotSource = { branch: string; enabled: boolean; environmentId: string; error: string; exclude: string[] | null; id: string; include: string[] | null; intervalMinutes: number; kind: string; lastScan: string | null; name: string; nextScan: string; owner: string; policy: { applyWindow: { days: number[] | null; end: string; start: string; timezone: string; }; auto: boolean; autoReach: string; autoRebase: boolean; autoWithoutChecks: boolean; branchPrefix: string; grouping: string; labels: string[] | null; maxOpen: number; maxPerDay: number; message: string; pin: string; proposeWindow: { days: number[] | null; end: string; start: string; timezone: string; }; reach: string; requireBackup: boolean; revertOnFailure: boolean; reviewers: string[] | null; separateMajor: boolean; title: string; watchMinutes: number; }; targetId: string; targetName: string; version: number; waiting: number; };
+export type UpdateBotSourceInput = { branch?: string; enabled?: boolean; environmentId?: string; exclude?: string[] | null; include?: string[] | null; intervalMinutes?: number; kind: string; name: string; policy: { applyWindow?: { days?: number[] | null; end?: string; start?: string; timezone?: string; }; auto?: boolean; autoReach?: string; autoRebase?: boolean; autoWithoutChecks?: boolean; branchPrefix?: string; grouping?: string; labels?: string[] | null; maxOpen?: number; maxPerDay?: number; message?: string; pin?: string; proposeWindow?: { days?: number[] | null; end?: string; start?: string; timezone?: string; }; reach?: string; requireBackup?: boolean; revertOnFailure?: boolean; reviewers?: string[] | null; separateMajor?: boolean; title?: string; watchMinutes?: number; }; targetId: string; version?: number; };
 export type UptimeApplied = { monitors: number; };
 export type UptimeBadge = string;
 export type UptimeBeat = { at: string; important: boolean; latencyMs: number | null; message: string; status: number; vantage: string; };
@@ -3128,6 +3140,118 @@ export interface Operations {
    * `POST /api/image-updates/decisions/{id}` · requires administrator.
    */
   decideAboutDataAfterRollback(id: string, body: ImageUpdateDecisionInput): Promise<ImageUpdateDecision>;
+  /**
+   * Read update proposals' settings and numbers.
+   * The source kinds this edition offers, images with a newer version by the size of the change, by age and by severity of what runs now, the backlog (open, and waiting for a window or limit), failures of the last 30 days and the mean hours from first seeing a version to running it over 90 days.
+   * `GET /api/update-bot` · requires operator or administrator.
+   */
+  readUpdateProposalsSettingsAndNumbers(query?: Query): Promise<UpdateBot>;
+  /**
+   * Save update proposals' settings.
+   * Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. notify sends news of proposals to the Alerters. enabled false stops scans and automatic updates.
+   * `PUT /api/update-bot/settings` · requires administrator.
+   */
+  saveUpdateProposalsSettings(body: UpdateBotSettings): Promise<UpdateBotSettings>;
+  /**
+   * List update sources.
+   * Where the bot looks: Git repositories, saved Compose Stacks and Servers' containers, each with its policy.
+   * `GET /api/update-bot/sources` · requires operator or administrator.
+   */
+  listUpdateSources(query?: Query): Promise<UpdateBotSource[]>;
+  /**
+   * Add an update source.
+   * kind repository (targetId is a saved repository whose account has a token), stack (a saved Stack kept in WeManageIt) or server (its containers outside Compose projects). It scans as you. policy.auto is off unless set.
+   * `POST /api/update-bot/sources` · requires administrator.
+   */
+  addUpdateSource(body: UpdateBotSourceInput): Promise<UpdateBotSource>;
+  /**
+   * Change an update source.
+   * Current version required. kind, targetId and branch stay as they are. It scans as you from now on.
+   * `PUT /api/update-bot/sources/{id}` · requires administrator.
+   */
+  changeUpdateSource(id: string, body: UpdateBotSourceInput): Promise<UpdateBotSource>;
+  /**
+   * Remove an update source.
+   * Its images, proposals and activity go with it. Open requests at the Git provider stay.
+   * `DELETE /api/update-bot/sources/{id}` · requires administrator.
+   */
+  removeUpdateSource(id: string): Promise<OK>;
+  /**
+   * Look for updates now.
+   * Reads the source, asks the registries and opens or updates proposals.
+   * `POST /api/update-bot/sources/{id}/scan` · requires administrator.
+   */
+  lookForUpdatesNow(id: string): Promise<Job>;
+  /**
+   * List images and their newer versions.
+   * Query source, state (current, outdated, ignored, held, skipped or error) and q. At most 1000, the outdated and most exposed first. vulnerabilities means something only when scanned is true.
+   * `GET /api/update-bot/images` · requires operator or administrator.
+   */
+  listImagesAndTheirNewerVersions(query?: Query): Promise<UpdateBotImage[]>;
+  /**
+   * List update rules.
+   * In order: the first enabled rule that matches an image wins.
+   * `GET /api/update-bot/rules` · requires operator or administrator.
+   */
+  listUpdateRules(query?: Query): Promise<UpdateBotRule[]>;
+  /**
+   * Save update rules.
+   * Replaces every rule, in order. image takes * for anything; reach none, patch, minor or major; pin keep or digest; allow an RE2 pattern a new tag must match in full; group puts matching images in one proposal.
+   * `PUT /api/update-bot/rules` · requires administrator.
+   */
+  saveUpdateRules(body: UpdateBotRulesInput): Promise<UpdateBotRule[]>;
+  /**
+   * List ignored images.
+   * `GET /api/update-bot/ignores` · requires operator or administrator.
+   */
+  listIgnoredImages(query?: Query): Promise<UpdateBotIgnore[]>;
+  /**
+   * Ignore an image.
+   * tag ignores one version only. days 0 has no end. A reason is required.
+   * `POST /api/update-bot/ignores` · requires administrator.
+   */
+  ignoreImage(body: UpdateBotIgnoreInput): Promise<ID>;
+  /**
+   * Stop ignoring an image.
+   * `DELETE /api/update-bot/ignores/{id}` · requires administrator.
+   */
+  stopIgnoringImage(id: string): Promise<OK>;
+  /**
+   * List update proposals.
+   * Query source and state (open or past). At most 200, open ones first.
+   * `GET /api/update-bot/proposals` · requires operator or administrator.
+   */
+  listUpdateProposals(query?: Query): Promise<UpdateBotProposal[]>;
+  /**
+   * Read an update proposal.
+   * What changes, known vulnerabilities before and after (null when an image was not scanned), what restarts, monitors, expected interruption and the way back.
+   * `GET /api/update-bot/proposals/{id}` · requires operator or administrator.
+   */
+  readUpdateProposal(id: string, query?: Query): Promise<UpdateBotProposal>;
+  /**
+   * Apply an update proposal.
+   * Merges a request (200 with the proposal) at the commit the bot wrote, when its checks passed and no change freeze holds it; or queues the update of a Stack or container (202 with the execution), which rolls back when it is not healthy. 409 with why when it cannot.
+   * `POST /api/update-bot/proposals/{id}/apply` · requires administrator.
+   */
+  applyUpdateProposal(id: string): Promise<UpdateBotDecision>;
+  /**
+   * Close an update proposal.
+   * Closes the request too. The same versions are not proposed again.
+   * `POST /api/update-bot/proposals/{id}/close` · requires administrator.
+   */
+  closeUpdateProposal(id: string): Promise<UpdateBotProposal>;
+  /**
+   * Go back from an applied update.
+   * Opens a revert request for a merged one (200), or queues putting the previous images back (202).
+   * `POST /api/update-bot/proposals/{id}/rollback` · requires administrator.
+   */
+  goBackFromAppliedUpdate(id: string): Promise<UpdateBotDecision>;
+  /**
+   * Read the update bot's activity.
+   * The last 100, of one proposal with the query proposal.
+   * `GET /api/update-bot/events` · requires operator or administrator.
+   */
+  readUpdateBotSActivity(query?: Query): Promise<UpdateBotEvent[]>;
   /**
    * List volume protection plans.
    * The cluster's plans with their 20 latest snapshot, drill and restore runs (consistency, snapshots, evidence). verified marks a plan whose latest snapshot set passed a restore drill.
@@ -18767,6 +18891,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addToMajorIncidentSTimeline: ["POST","/api/work/issues/{issue}/major/notes",["issue"],true],
   addToYourQuickAccess: ["POST","/api/me/quick-access/items",[],true],
   addTransferJob: ["POST","/api/transfer-jobs",[],true],
+  addUpdateSource: ["POST","/api/update-bot/sources",[],true],
   addVariableToProject: ["POST","/api/iac/projects/{id}/variables",["id"],true],
   addVersion: ["POST","/api/work/projects/{project}/versions",["project"],true],
   addWebhook: ["POST","/api/work/projects/{project}/hooks",["project"],true],
@@ -18793,6 +18918,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   applyProxmoxSDN: ["POST","/api/proxmox/{id}/sdn/apply",["id"],true],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   applyScenarioSDates: ["POST","/api/work/plans/{id}/scenarios/{scenario}/apply",["id","scenario"],true],
+  applyUpdateProposal: ["POST","/api/update-bot/proposals/{id}/apply",["id"],false],
   applyUptimeKumaImport: ["POST","/api/uptime/imports/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
   approveApplicationDeployment: ["POST","/api/templates/deployments/{id}/approve",["id"],false],
@@ -19018,6 +19144,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeTeleportConnection: ["PUT","/api/teleport/connections/{id}",["id"],true],
   changeThreatIntelFeed: ["PUT","/api/firewall/threat-intel/feeds/{id}",["id"],true],
   changeTransferJob: ["PUT","/api/transfer-jobs/{id}",["id"],true],
+  changeUpdateSource: ["PUT","/api/update-bot/sources/{id}",["id"],true],
   changeVersion: ["PUT","/api/work/versions/{id}",["id"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   changeWebhook: ["PUT","/api/work/projects/{project}/hooks/{id}",["project","id"],true],
@@ -19079,6 +19206,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   closeImport: ["POST","/api/work/imports/{id}/close",["id"],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
+  closeUpdateProposal: ["POST","/api/update-bot/proposals/{id}/close",["id"],false],
   collectInventorySourceNow: ["POST","/api/inventory/sources/{source}/collect",["source"],false],
   commentOnIssue: ["POST","/api/work/issues/{issue}/comments",["issue"],true],
   commentOnPage: ["POST","/api/docs/pages/{id}/comments",["id"],true],
@@ -19474,6 +19602,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   getOpenBaoInstallationSState: ["GET","/api/addons/openbao/installations/{installation}/status",["installation"],false],
   getSavedQuery: ["GET","/api/observe/queries/{id}",["id"],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
+  goBackFromAppliedUpdate: ["POST","/api/update-bot/proposals/{id}/rollback",["id"],false],
   grantAccessToShare: ["POST","/api/file-shares/{id}/grants",["id"],true],
   grantConnectAccess: ["POST","/api/remote/access",[],true],
   grantOrRemoveProxmoxPermission: ["POST","/api/proxmox/{id}/access/acl",["id"],true],
@@ -19483,6 +19612,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   holdCrowdSecHubItem: ["PUT","/api/environments/{id}/crowdsec/hub/holds",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
   huntSecurityEvents: ["GET","/api/firewall/hunt",[],false],
+  ignoreImage: ["POST","/api/update-bot/ignores",[],true],
   importAIPermissionRules: ["POST","/api/ai/permissions/import",[],true],
   importCases: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/import",["id","evaluation"],true],
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
@@ -19750,7 +19880,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listHostRuns: ["GET","/api/actions/{id}/host-runs",["id"],false],
   listIaCManagedResources: ["GET","/api/iac/resources",[],false],
   listIdentityMatches: ["GET","/api/inventory/matches",[],false],
+  listIgnoredImages: ["GET","/api/update-bot/ignores",[],false],
   listImageBuilds: ["GET","/api/builds",[],false],
+  listImagesAndTheirNewerVersions: ["GET","/api/update-bot/images",[],false],
   listImports: ["GET","/api/work/imports",[],false],
   listImports2: ["GET","/api/imports",[],false],
   listInboundIntegrations: ["GET","/api/incident-integrations",[],false],
@@ -20000,6 +20132,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTransferJobs: ["GET","/api/transfer-jobs",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
   listUnmanagedProxmoxGuests: ["GET","/api/proxmox/{id}/unmanaged",["id"],false],
+  listUpdateProposals: ["GET","/api/update-bot/proposals",[],false],
+  listUpdateRules: ["GET","/api/update-bot/rules",[],false],
+  listUpdateSources: ["GET","/api/update-bot/sources",[],false],
   listUptimeKumaImports: ["GET","/api/uptime/imports",[],false],
   listUptimeMonitors: ["GET","/api/uptime/monitors",[],false],
   listUptimeProxies: ["GET","/api/uptime/proxies",[],false],
@@ -20048,6 +20183,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   lokiCompatibleLabelNames: ["GET","/api/loki/loki/api/v1/labels",[],false],
   lokiCompatibleLabelValues: ["GET","/api/loki/loki/api/v1/label/{name}/values",["name"],false],
   lokiCompatibleRangeQuery: ["GET","/api/loki/loki/api/v1/query_range",[],false],
+  lookForUpdatesNow: ["POST","/api/update-bot/sources/{id}/scan",["id"],false],
   lookUpAddressInThreatIntel: ["GET","/api/firewall/threat-intel/lookup",[],false],
   lookUpAddressSReverseDNS: ["POST","/api/firewall/investigate/address/reverse-dns",[],true],
   lookUpImageSDigest: ["POST","/api/iac/runner-images/digest",[],true],
@@ -20654,6 +20790,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTrace: ["GET","/api/observe/traces/{traceId}",["traceId"],false],
   readTrafficView: ["GET","/api/firewall/traffic",[],false],
   readTransferJob: ["GET","/api/transfer-jobs/{id}",["id"],false],
+  readUpdateBotSActivity: ["GET","/api/update-bot/events",[],false],
+  readUpdateProposal: ["GET","/api/update-bot/proposals/{id}",["id"],false],
+  readUpdateProposalsSettingsAndNumbers: ["GET","/api/update-bot",[],false],
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
   readUptimeKuma: ["POST","/api/uptime/imports",[],true],
   readUptimeKumaImportPlan: ["GET","/api/uptime/imports/{id}",["id"],false],
@@ -20832,6 +20971,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeThreatIntelFeed: ["DELETE","/api/firewall/threat-intel/feeds/{id}",["id"],false],
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
+  removeUpdateSource: ["DELETE","/api/update-bot/sources/{id}",["id"],false],
   removeVariable: ["DELETE","/api/iac/variables/{id}",["id"],false],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWebhook: ["DELETE","/api/work/projects/{project}/hooks/{id}",["project","id"],false],
@@ -21059,6 +21199,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],
   saveStatusPageSDesignDraft: ["PUT","/api/uptime/pages/{id}/design/draft",["id"],true],
   saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
+  saveUpdateProposalsSettings: ["PUT","/api/update-bot/settings",[],true],
+  saveUpdateRules: ["PUT","/api/update-bot/rules",[],true],
   saveVulnerabilityPolicy: ["PUT","/api/vulnerabilities/policy",[],true],
   saveVulnerabilitySettings: ["PUT","/api/vulnerabilities/settings",[],true],
   saveWebsiteDraft: ["PUT","/api/websites/sites/{id}/draft",["id"],true],
@@ -21188,6 +21330,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   stopAllowingNetworkForPlans: ["DELETE","/api/iac/networks/{id}",["id"],false],
   stopAssistantReply: ["POST","/api/ai/assistant/conversations/{id}/stop",["id"],false],
   stopExternalScan: ["POST","/api/firewall/exposure/scans/{id}/stop",["id"],false],
+  stopIgnoringImage: ["DELETE","/api/update-bot/ignores/{id}",["id"],false],
   stopPlanRun: ["POST","/api/iac/runs/{id}/cancel",["id"],false],
   stopSharingSessionRecording: ["DELETE","/api/remote/recordings/{id}/shares/{share}",["id","share"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],

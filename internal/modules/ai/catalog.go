@@ -69,6 +69,7 @@ var pages = []Node{
 	{"infrastructure/networks", "Networks"},
 	{"infrastructure/volumes", "Volumes"},
 	{"infrastructure/image-updates", "Image updates"},
+	{"infrastructure/update-proposals", "Update proposals"},
 	{"infrastructure/azure-containers", "Azure containers"},
 	{"infrastructure/compose-stacks", "Compose stacks"},
 	{"infrastructure/terminals", "Terminals"},

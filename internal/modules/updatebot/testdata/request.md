@@ -1,0 +1,21 @@
+| Image | From | To | Change | File |
+| --- | --- | --- | --- | --- |
+| `registry.example.com/web` | `1.2.0@sha256:111111111111` | `1.4.0@sha256:222222222222` | minor | `shop/compose.yaml` (`web`) |
+
+## Evidence
+
+- `registry.example.com/web:1.4.0`
+  - Known vulnerabilities now: 1 critical, 3 high, 0 medium, 0 low. After: Not scanned.
+  - Source and release notes: <https://git.example.com/team/web>
+
+## Effect
+
+- shop \@everyone \[x\]\(y\) restarts: 1 open alert(s) now
+- Watched by: Shop
+- Expected interruption: about 42s, as the last updates took.
+
+## Going Back
+
+Revert the merge commit in the Git provider, or use Propose Revert in WeManageIt.
+
+WeManageIt keeps this branch up to date until someone else commits to it. Close the request to leave these versions out.

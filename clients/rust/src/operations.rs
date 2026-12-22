@@ -1486,6 +1486,184 @@ impl Client {
         self.call("POST", &crate::path("/api/image-updates/decisions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read update proposals' settings and numbers.
+    ///
+    /// The source kinds this edition offers, images with a newer version by the size of the change, by age and by severity of what runs now, the backlog (open, and waiting for a window or limit), failures of the last 30 days and the mean hours from first seeing a version to running it over 90 days.
+    ///
+    /// `GET /api/update-bot` · requires operator or administrator.
+    pub async fn read_update_proposals_settings_and_numbers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/update-bot", query, None).await
+    }
+
+    /// Save update proposals' settings.
+    ///
+    /// Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. notify sends news of proposals to the Alerters. enabled false stops scans and automatic updates.
+    ///
+    /// `PUT /api/update-bot/settings` · requires administrator.
+    ///
+    /// Body schema: `UpdateBotSettings` in the OpenAPI contract.
+    pub async fn save_update_proposals_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/update-bot/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List update sources.
+    ///
+    /// Where the bot looks: Git repositories, saved Compose Stacks and Servers' containers, each with its policy.
+    ///
+    /// `GET /api/update-bot/sources` · requires operator or administrator.
+    pub async fn list_update_sources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/update-bot/sources", query, None).await
+    }
+
+    /// Add an update source.
+    ///
+    /// kind repository (targetId is a saved repository whose account has a token), stack (a saved Stack kept in WeManageIt) or server (its containers outside Compose projects). It scans as you. policy.auto is off unless set.
+    ///
+    /// `POST /api/update-bot/sources` · requires administrator.
+    ///
+    /// Body schema: `UpdateBotSourceInput` in the OpenAPI contract.
+    pub async fn add_update_source<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/update-bot/sources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an update source.
+    ///
+    /// Current version required. kind, targetId and branch stay as they are. It scans as you from now on.
+    ///
+    /// `PUT /api/update-bot/sources/{id}` · requires administrator.
+    ///
+    /// Body schema: `UpdateBotSourceInput` in the OpenAPI contract.
+    pub async fn change_update_source<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/update-bot/sources/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an update source.
+    ///
+    /// Its images, proposals and activity go with it. Open requests at the Git provider stay.
+    ///
+    /// `DELETE /api/update-bot/sources/{id}` · requires administrator.
+    pub async fn remove_update_source(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/update-bot/sources/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Look for updates now.
+    ///
+    /// Reads the source, asks the registries and opens or updates proposals.
+    ///
+    /// `POST /api/update-bot/sources/{id}/scan` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn look_for_updates_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/update-bot/sources/{id}/scan", &[("id", id)]), &[], None).await
+    }
+
+    /// List images and their newer versions.
+    ///
+    /// Query source, state (current, outdated, ignored, held, skipped or error) and q. At most 1000, the outdated and most exposed first. vulnerabilities means something only when scanned is true.
+    ///
+    /// `GET /api/update-bot/images` · requires operator or administrator.
+    pub async fn list_images_and_their_newer_versions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/update-bot/images", query, None).await
+    }
+
+    /// List update rules.
+    ///
+    /// In order: the first enabled rule that matches an image wins.
+    ///
+    /// `GET /api/update-bot/rules` · requires operator or administrator.
+    pub async fn list_update_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/update-bot/rules", query, None).await
+    }
+
+    /// Save update rules.
+    ///
+    /// Replaces every rule, in order. image takes * for anything; reach none, patch, minor or major; pin keep or digest; allow an RE2 pattern a new tag must match in full; group puts matching images in one proposal.
+    ///
+    /// `PUT /api/update-bot/rules` · requires administrator.
+    ///
+    /// Body schema: `UpdateBotRulesInput` in the OpenAPI contract.
+    pub async fn save_update_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/update-bot/rules", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List ignored images.
+    ///
+    /// `GET /api/update-bot/ignores` · requires operator or administrator.
+    pub async fn list_ignored_images(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/update-bot/ignores", query, None).await
+    }
+
+    /// Ignore an image.
+    ///
+    /// tag ignores one version only. days 0 has no end. A reason is required.
+    ///
+    /// `POST /api/update-bot/ignores` · requires administrator.
+    ///
+    /// Body schema: `UpdateBotIgnoreInput` in the OpenAPI contract.
+    pub async fn ignore_image<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/update-bot/ignores", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop ignoring an image.
+    ///
+    /// `DELETE /api/update-bot/ignores/{id}` · requires administrator.
+    pub async fn stop_ignoring_image(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/update-bot/ignores/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List update proposals.
+    ///
+    /// Query source and state (open or past). At most 200, open ones first.
+    ///
+    /// `GET /api/update-bot/proposals` · requires operator or administrator.
+    pub async fn list_update_proposals(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/update-bot/proposals", query, None).await
+    }
+
+    /// Read an update proposal.
+    ///
+    /// What changes, known vulnerabilities before and after (null when an image was not scanned), what restarts, monitors, expected interruption and the way back.
+    ///
+    /// `GET /api/update-bot/proposals/{id}` · requires operator or administrator.
+    pub async fn read_update_proposal(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/update-bot/proposals/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Apply an update proposal.
+    ///
+    /// Merges a request (200 with the proposal) at the commit the bot wrote, when its checks passed and no change freeze holds it; or queues the update of a Stack or container (202 with the execution), which rolls back when it is not healthy. 409 with why when it cannot.
+    ///
+    /// `POST /api/update-bot/proposals/{id}/apply` · requires administrator.
+    pub async fn apply_update_proposal(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/update-bot/proposals/{id}/apply", &[("id", id)]), &[], None).await
+    }
+
+    /// Close an update proposal.
+    ///
+    /// Closes the request too. The same versions are not proposed again.
+    ///
+    /// `POST /api/update-bot/proposals/{id}/close` · requires administrator.
+    pub async fn close_update_proposal(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/update-bot/proposals/{id}/close", &[("id", id)]), &[], None).await
+    }
+
+    /// Go back from an applied update.
+    ///
+    /// Opens a revert request for a merged one (200), or queues putting the previous images back (202).
+    ///
+    /// `POST /api/update-bot/proposals/{id}/rollback` · requires administrator.
+    pub async fn go_back_from_applied_update(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/update-bot/proposals/{id}/rollback", &[("id", id)]), &[], None).await
+    }
+
+    /// Read the update bot's activity.
+    ///
+    /// The last 100, of one proposal with the query proposal.
+    ///
+    /// `GET /api/update-bot/events` · requires operator or administrator.
+    pub async fn read_update_bot_s_activity(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/update-bot/events", query, None).await
+    }
+
     /// List volume protection plans.
     ///
     /// The cluster's plans with their 20 latest snapshot, drill and restore runs (consistency, snapshots, evidence). verified marks a plan whose latest snapshot set passed a restore drill.
