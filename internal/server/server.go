@@ -3613,6 +3613,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	tenancyModule.TenantDisk = agentModule.TenantDisk
 	tenancyModule.TenantCompose = agentModule.TenantCompose
 	tenancyModule.Seal, tenancyModule.Open = vault.Seal, vault.Open
+	tenancyModule.SealFor, tenancyModule.OpenFor = vault.SealFor, vault.OpenFor
 	tenancyModule.ChangeAllowed = func(ctx context.Context, kind, server, label string) error {
 		d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: server, Label: label, Servers: []string{server}, Origin: platform.OriginManual})
 		if err != nil {

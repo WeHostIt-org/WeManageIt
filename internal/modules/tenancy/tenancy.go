@@ -95,6 +95,15 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	private.HandleFunc("PUT /api/tenant/stacks/{id}", m.UpdateStack)
 	private.HandleFunc("POST /api/tenant/stacks/{id}/{action}", m.StackAction)
 	private.HandleFunc("DELETE /api/tenant/stacks/{id}", m.RemoveStack)
+	// The tenant's own secrets: names for every member, changes and reveals
+	// for its Owners and Admins.
+	private.HandleFunc("GET /api/tenant/secrets", m.OwnSecrets)
+	private.HandleFunc("POST /api/tenant/secrets", m.CreateSecret)
+	private.HandleFunc("PUT /api/tenant/secrets/{id}", m.UpdateSecret)
+	private.HandleFunc("DELETE /api/tenant/secrets/{id}", m.DeleteSecret)
+	private.HandleFunc("POST /api/tenant/secrets/{id}/reveal", m.RevealSecret)
+	private.HandleFunc("PUT /api/tenant/secret-settings", m.SaveSecretSettings)
+	private.HandleFunc("POST /api/tenant/secret-requests/{id}/{action}", m.AnswerSecretRequest)
 	private.HandleFunc("GET /api/tenant/logs", m.OwnLogs)
 	private.HandleFunc("GET /api/tenant/metrics", m.OwnMetrics)
 	// Branding, the tenant's own domains and the getting started list (TN6).

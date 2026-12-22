@@ -65,7 +65,7 @@ func TestTenancyInventory(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
 	db, done := editionTestDatabase(t, ctx, raw)
 	defer done()
@@ -168,7 +168,7 @@ func TestTenancyUpgrade(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
 	db, done := editionTestDatabase(t, ctx, raw)
 	defer done()

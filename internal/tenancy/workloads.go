@@ -178,7 +178,10 @@ func policyRefused(err error) bool {
 // as the tenant's is missing (404), and anything else is the server's.
 func work(w http.ResponseWriter, err error) {
 	var ce *capError
+	var missing *secretMissing
 	switch {
+	case errors.As(err, &missing):
+		platform.Error(w, 400, err.Error())
 	case errors.As(err, &ce):
 		platform.JSON(w, 409, map[string]any{"error": ce.Message, "quota": platform.QuotaHit{Kind: ce.Kind, Limit: ce.Limit, Message: ce.Message}})
 	case policyRefused(err):
@@ -326,7 +329,7 @@ func (m *Module) scanStack(row pgx.Row, t tenant.ID, full bool) (TenantStack, er
 			return s, err
 		}
 	}
-	s.Services = workload.ComposeServices(def)
+	s.Services = workload.ComposeServices(workload.WithoutSecrets(def))
 	if s.Services == nil {
 		s.Services = []string{}
 	}
@@ -443,7 +446,7 @@ func (m *Module) CreateStack(w http.ResponseWriter, r *http.Request) {
 	if !m.offered(w, r, a.Tenant, in.ServerID) {
 		return
 	}
-	need, err := prepareStack(a.Tenant, in.Definition)
+	ready, err := m.ready(r.Context(), a.Tenant, in.Definition)
 	if err != nil {
 		work(w, err)
 		return
@@ -455,11 +458,11 @@ func (m *Module) CreateStack(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 423, err.Error())
 		return
 	}
-	if err := m.withinNetworks(ctx, a.Tenant, in.ServerID, project, in.Definition); err != nil {
+	if err := m.withinNetworks(ctx, a.Tenant, in.ServerID, project, ready.definition); err != nil {
 		work(w, err)
 		return
 	}
-	release, err := m.withinCaps(ctx, a.Tenant, in.ServerID, need, project)
+	release, err := m.withinCaps(ctx, a.Tenant, in.ServerID, ready.need, project)
 	if err != nil {
 		work(w, err)
 		return
@@ -482,7 +485,7 @@ func (m *Module) CreateStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := WorkResult{ID: id, Version: version, RemovedVolumes: []string{}, KeptVolumes: []string{}}
-	res.Output, err = m.deploy(ctx, a.Tenant, in.ServerID, in.Name, in.Definition)
+	res.Output, err = m.deployReady(ctx, a.Tenant, in.ServerID, in.Name, ready)
 	m.audit(r, a.Tenant, "tenancy.stack.create", resource, err, map[string]any{"server": in.ServerID, "name": in.Name})
 	if policyRefused(err) {
 		// Refused by the policy on the server's state (a taken port, an
@@ -529,7 +532,7 @@ func (m *Module) UpdateStack(w http.ResponseWriter, r *http.Request) {
 		stackError(w, err)
 		return
 	}
-	need, err := prepareStack(a.Tenant, in.Definition)
+	ready, err := m.ready(r.Context(), a.Tenant, in.Definition)
 	if err != nil {
 		work(w, err)
 		return
@@ -539,11 +542,11 @@ func (m *Module) UpdateStack(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 423, err.Error())
 		return
 	}
-	if err := m.withinNetworks(ctx, a.Tenant, s.ServerID, project, in.Definition); err != nil {
+	if err := m.withinNetworks(ctx, a.Tenant, s.ServerID, project, ready.definition); err != nil {
 		work(w, err)
 		return
 	}
-	release, err := m.withinCaps(ctx, a.Tenant, s.ServerID, need, project)
+	release, err := m.withinCaps(ctx, a.Tenant, s.ServerID, ready.need, project)
 	if err != nil {
 		work(w, err)
 		return
@@ -561,7 +564,7 @@ func (m *Module) UpdateStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := WorkResult{ID: s.ID, Version: version, RemovedVolumes: []string{}, KeptVolumes: []string{}}
-	res.Output, err = m.deploy(ctx, a.Tenant, s.ServerID, s.Name, in.Definition)
+	res.Output, err = m.deployReady(ctx, a.Tenant, s.ServerID, s.Name, ready)
 	m.audit(r, a.Tenant, "tenancy.stack.update", "server/"+s.ServerID+"/stack/"+s.Name, err, map[string]any{"server": s.ServerID, "name": s.Name})
 	res.Deployed = err == nil
 	if err != nil {
@@ -599,22 +602,22 @@ func (m *Module) StackAction(w http.ResponseWriter, r *http.Request) {
 	}
 	res := WorkResult{ID: s.ID, Version: s.Version, RemovedVolumes: []string{}, KeptVolumes: []string{}}
 	if action == "deploy" {
-		need, err := prepareStack(a.Tenant, s.Definition)
+		ready, err := m.ready(ctx, a.Tenant, s.Definition)
 		if err != nil {
 			work(w, err)
 			return
 		}
-		if err := m.withinNetworks(ctx, a.Tenant, s.ServerID, project, s.Definition); err != nil {
+		if err := m.withinNetworks(ctx, a.Tenant, s.ServerID, project, ready.definition); err != nil {
 			work(w, err)
 			return
 		}
-		release, err := m.withinCaps(ctx, a.Tenant, s.ServerID, need, project)
+		release, err := m.withinCaps(ctx, a.Tenant, s.ServerID, ready.need, project)
 		if err != nil {
 			work(w, err)
 			return
 		}
 		defer release()
-		res.Output, err = m.deploy(ctx, a.Tenant, s.ServerID, s.Name, s.Definition)
+		res.Output, err = m.deployReady(ctx, a.Tenant, s.ServerID, s.Name, ready)
 		m.audit(r, a.Tenant, "tenancy.stack.deploy", "server/"+s.ServerID+"/stack/"+s.Name, err, map[string]any{"server": s.ServerID, "name": s.Name})
 		if err != nil {
 			work(w, err)
@@ -683,7 +686,7 @@ func (m *Module) RemoveStack(w http.ResponseWriter, r *http.Request) {
 	}
 	res := WorkResult{ID: s.ID, RemovedVolumes: []string{}, KeptVolumes: []string{}}
 	downCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	res.Output, err = m.TenantCompose(tenant.With(downCtx, a.Tenant), s.ServerID, "down", s.Name, s.Definition)
+	res.Output, err = m.TenantCompose(tenant.With(downCtx, a.Tenant), s.ServerID, "down", s.Name, workload.WithoutSecrets(s.Definition))
 	cancel()
 	if err == nil && in.Volumes {
 		res.RemovedVolumes, res.KeptVolumes, err = m.removeVolumes(ctx, a.Tenant, s.ServerID, func(name string, labels map[string]string) bool {

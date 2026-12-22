@@ -171,7 +171,7 @@ Secrets kept elsewhere are deleted where they are kept.
 | Rotate, settle a rotation | The same, with a recent sign-in and a reason | `secret.rotate`, `secret.rotate.request`, `secret.rotate.rollback`, `.revoke`, `.close` |
 | Delete | The same, with a recent sign-in and a reason | `secret.delete`, `secret.delete.request`, `secret.delete.forced` |
 
-The page covers the platform's own secrets. A [tenant's](TENANTS.md) data is not in it.
+The page covers the platform's own secrets. A tenant's data is not in it: tenants keep their own secrets on their own [Secrets](TENANTS.md#secrets) tab.
 
 ## In the API
 

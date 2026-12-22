@@ -21,6 +21,7 @@ export function RevealView({
   state,
   secondApprover,
   approved = false,
+  tenant = false,
   reason,
   onReason,
   onSend,
@@ -34,6 +35,8 @@ export function RevealView({
   /** approved: another administrator said yes already, so no reason is
    * asked again. */
   approved?: boolean;
+  /** tenant: one of a tenant's own secrets, answered by its Admins. */
+  tenant?: boolean;
   reason: string;
   onReason: (reason: string) => void;
   onSend: () => void;
@@ -72,7 +75,9 @@ export function RevealView({
       <>
         <p role="status">
           {state.step === "waiting"
-            ? "Waiting for another administrator to approve this under Approvals. Once approved, open it from this secret's requests. It can be opened once."
+            ? tenant
+              ? "Waiting for another Owner or Admin to approve this on the Secrets tab. Once approved, open it under Reveal Requests. It can be opened once."
+              : "Waiting for another administrator to approve this under Approvals. Once approved, open it from this secret's requests. It can be opened once."
             : "The value is hidden again."}
         </p>
         <div className="form-actions">
@@ -138,6 +143,7 @@ export default function RevealDialog({
   name,
   secondApprover,
   request,
+  tenant = false,
   onClose,
 }: {
   id: string;
@@ -145,6 +151,8 @@ export default function RevealDialog({
   secondApprover: boolean;
   /** request is an approved request to open instead of asking anew. */
   request?: string;
+  /** tenant reveals one of the current tenant's own secrets. */
+  tenant?: boolean;
   /** onClose hears whether anything was asked, so the page reads again. */
   onClose: (asked: boolean) => void;
 }) {
@@ -164,9 +172,15 @@ export default function RevealDialog({
   async function send() {
     dispatch({ type: "send" });
     try {
+      const base = tenant ? "/tenant/secrets" : "/secrets";
       const answer = request
-        ? await api<Revealed>(`/secrets/${id}/reveal/${request}/open`, "POST")
-        : await api<Revealed>(`/secrets/${id}/reveal`, "POST", { reason });
+        ? await api<Revealed>(
+            tenant
+              ? `/tenant/secret-requests/${request}/open`
+              : `${base}/${id}/reveal/${request}/open`,
+            "POST",
+          )
+        : await api<Revealed>(`${base}/${id}/reveal`, "POST", { reason });
       setAsked(true);
       dispatch({ type: "answer", answer });
     } catch (e) {
@@ -189,6 +203,7 @@ export default function RevealDialog({
         state={state}
         secondApprover={secondApprover}
         approved={!!request}
+        tenant={tenant}
         reason={reason}
         onReason={setReason}
         onSend={() => void send()}

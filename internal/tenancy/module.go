@@ -79,6 +79,10 @@ type Module struct {
 	// module stores it (the platform's vault).
 	Seal func(string) string
 	Open func(string) (string, error)
+	// SealFor and OpenFor seal and open a tenant's secret for its own row
+	// (secrets.go), so that a value copied to another row does not open.
+	SealFor func(purpose, id, s string) string
+	OpenFor func(purpose, id, s string) (string, bool, error)
 	// Logs and Metrics answer the tenant's log and metric queries; the
 	// server sets them from the observability module, which builds the
 	// tenant's scope itself.

@@ -138,6 +138,14 @@ var opened = []Opened{
 			{"PUT /api/tenant/stacks/{id}", "operator"},
 			{"POST /api/tenant/stacks/{id}/{action}", "operator"},
 			{"DELETE /api/tenant/stacks/{id}", "operator"},
+			// The tenant's own secrets (secrets.go).
+			{"GET /api/tenant/secrets", "viewer"},
+			{"POST /api/tenant/secrets", "admin"},
+			{"PUT /api/tenant/secrets/{id}", "admin"},
+			{"DELETE /api/tenant/secrets/{id}", "admin"},
+			{"POST /api/tenant/secrets/{id}/reveal", "admin"},
+			{"PUT /api/tenant/secret-settings", "admin"},
+			{"POST /api/tenant/secret-requests/{id}/{action}", "admin"},
 			// TN6: branding, the tenant's own domains and the getting started
 			// list. Changes need a Tenant Admin; every member reads the logo
 			// and icon the tenant view shows.
@@ -220,6 +228,13 @@ var tenantSections = map[string]string{
 	"PUT /api/tenant/stacks/{id}":                                   "tenant/stacks",
 	"POST /api/tenant/stacks/{id}/{action}":                         "tenant/stacks",
 	"DELETE /api/tenant/stacks/{id}":                                "tenant/stacks",
+	"GET /api/tenant/secrets":                                       "tenant/secrets",
+	"POST /api/tenant/secrets":                                      "tenant/secrets",
+	"PUT /api/tenant/secrets/{id}":                                  "tenant/secrets",
+	"DELETE /api/tenant/secrets/{id}":                               "tenant/secrets",
+	"POST /api/tenant/secrets/{id}/reveal":                          "tenant/secrets",
+	"PUT /api/tenant/secret-settings":                               "tenant/secrets",
+	"POST /api/tenant/secret-requests/{id}/{action}":                "tenant/secrets",
 	"GET /api/tenant/branding":                                      "tenant/branding",
 	"PUT /api/tenant/branding":                                      "tenant/branding",
 	"GET /api/tenant/branding/{asset}":                              "tenant/branding",

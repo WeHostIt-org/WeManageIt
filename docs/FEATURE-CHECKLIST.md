@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 273 | 62 |
+| Security & access | 274 | 61 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 252 | 103 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1719** | **379** |
+| **Total** | **1720** | **378** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1776,6 +1776,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3135 — Optional second administrator for every reveal, opened once, only by the person who asked and within a set time.
 - [x] WMI-3136 — Automated leak tests over the API, audit trail, alerts, approvals, executions, search and the module's own tables.
 - [x] WMI-3137 — The Secrets page in Security & Access of the full app and the security edition, controlled by Sections.
+- [x] WMI-3139 — Tenants keep their own secrets, use them in their Stacks by name and reveal them under their own administrators' rules, without seeing the platform's.
 - [x] WMI-3141 — Rotation policy per secret: interval, on demand, how it is rotated, grace period, deployment batches, and approval on by default for rotations nobody started.
 - [x] WMI-3142 — Rotators for a generated value and for a value a person supplies, keeping the rest of a connection string.
 - [x] WMI-3143 — SSH key pair rotator that adds the new key, verifies it and removes the old one after the grace period.
@@ -2649,7 +2650,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Secrets management: SM1**
 
 - [ ] WMI-3138 — Usage map entries for GitOps repository files and plugin settings that name a secret.
-- [ ] WMI-3139 — Tenants keep their own secrets, use them in their Stacks by name and reveal them under their own administrators' rules, without seeing the platform's.
 - [ ] WMI-3140 — The Secrets page in the desktop client.
 
 **Secrets management: SM2**
