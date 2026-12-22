@@ -1640,6 +1640,12 @@ export type ReviewDecision = { decision: string; note?: string; };
 export type ReviewInput = { dueDays: number; name: string; providerId?: string; repeatDays?: number; role?: string; workspace?: string; };
 export type ReviewStarted = { accounts: number; id: string; };
 export type Revoked = { revoked: number; };
+export type RightSizing = { applies: boolean; approval: boolean; computedAt: string | null; containers: ({ canApply: boolean; cpu: { change: string; limit: number | null; recommended: number; usage: { p50: number; p95: number; p99: number; peak: number; }; }; evidence: { confidence: string; coverage: number; from: string; to: string; }; memory: { change: string; limit: number | null; recommended: number; usage: { p50: number; p95: number; p99: number; peak: number; }; }; name: string; outOfMemory: number | null; reasons: string[] | null; request: string; restarts: number | null; server: string; serverId: string; service: string; stack: string; stackId: string; throttledPercent: number | null; verdict: string; })[] | null; manage: boolean; saving: { amount: string; currency: string; } | null; servers: ({ combine: { cpuPercent: number; memoryPercent: number; server: string; serverId: string; } | null; combineSaving: { amount: string; currency: string; } | null; cores: number; cost: { amount: string; currency: string; } | null; cpuUsage: { p50: number; p95: number; p99: number; peak: number; }; evidence: { confidence: string; coverage: number; from: string; to: string; }; machine: string; memory: number; memoryUsage: { p50: number; p95: number; p99: number; peak: number; }; recommendedCores: number; recommendedMemory: number; saving: { amount: string; currency: string; } | null; server: string; serverId: string; verdict: string; })[] | null; stacks: ({ changes: number; confidence: string; containers: number; cpu: number; memory: number; name: string; recommendedCpu: number; recommendedMemory: number; server: string; serverId: string; stackId: string; unlimited: number; })[] | null; windowDays: number; working: boolean; };
+export type RightSizingReport = { applied: number; cpuAdded: number; cpuFreed: number; firstLimits: number; memoryAdded: number; memoryFreed: number; requests: ({ approvalId: string; container: string; cpuAfter: number; cpuBefore: number | null; createdAt: string; evidence: { confidence: string; coverage: number; from: string; to: string; }; executionId: string; finishedAt: string | null; id: string; memoryAfter: number; memoryBefore: number | null; message: string; requestedBy: string; server: string; serverId: string; state: string; })[] | null; };
+export type RightSizingRequest = { approvalId: string; container: string; cpuAfter: number; cpuBefore: number | null; createdAt: string; evidence: { confidence: string; coverage: number; from: string; to: string; }; executionId: string; finishedAt: string | null; id: string; memoryAfter: number; memoryBefore: number | null; message: string; requestedBy: string; server: string; serverId: string; state: string; };
+export type RightSizingRequestInput = { container: string; cpu: number; memory: number; serverId: string; };
+export type RightSizingSettings = { approval?: { expiresHours?: number; groups?: string[] | null; noSelfApproval?: boolean; required?: boolean; }; cpuHeadroom?: number; memoryHeadroom?: number; minCoverage?: number; minCpu?: number; minMemoryMiB?: number; refreshHours?: number; serverCpu?: number; serverMemory?: number; version?: number; windowDays?: number; };
+export type RightSizingWorking = { working: boolean; };
 export type RoleInput = { role: string; };
 export type RoleMapping = { allowAdmin: boolean; approvedBy: string; conditions: ({ claim: string; op: string; values: string[] | null; })[] | null; createdAt: string; createdBy: string; effect: string; group: string; id: string; note: string; provider: string; providerId: string; role: string; status: string; target: string; targetName: string; };
 export type RoleMappingInput = { allowAdmin?: boolean; conditions?: ({ claim?: string; op?: string; values?: string[] | null; })[] | null; effect?: string; group: string; note?: string; providerId: string; role: string; target?: string; };
@@ -7516,6 +7522,30 @@ export interface Operations {
    * `POST /api/cloud/pools/{id}/resume` · requires administrator.
    */
   resumeStoppedCloudPool(id: string): Promise<CloudPool>;
+  /**
+   * Read the right-sizing recommendations.
+   * docs/RIGHT-SIZING.md. Recommended CPU and memory limits per container, added up per Stack, and sizes for Servers, for the Servers you can read, with the use they rest on (50th, 95th and 99th percentile and peak over the window), its coverage and confidence. Recommendations only: nothing changes by itself. limit is 0 for no limit and null when the Server's agent does not report limits. Costs and savings need View Costs. A Server to combine with shows only when you can read it too.
+   * `GET /api/right-sizing` · requires any role.
+   */
+  readRightSizingRecommendations(query?: Query): Promise<RightSizing>;
+  /**
+   * Work the recommendations out now.
+   * Runs in the background; GET /api/right-sizing says working until it is done. Audited.
+   * `POST /api/right-sizing/refresh` · requires administrator.
+   */
+  workRecommendationsOutNow(): Promise<Job>;
+  /**
+   * Read the right-sizing settings.
+   * The window, headroom, least sizes, Server targets, readings needed and the Approval policy.
+   * `GET /api/right-sizing/settings` · requires administrator.
+   */
+  readRightSizingSettings(query?: Query): Promise<RightSizingSettings>;
+  /**
+   * List applied recommendations.
+   * The last 1,000 requests to apply a recommendation on the Servers you can read, newest first, with the limits before and after, and what the applied ones took back or added.
+   * `GET /api/right-sizing/requests` · requires any role.
+   */
+  listAppliedRecommendations(query?: Query): Promise<RightSizingReport>;
   /**
    * Read the Cost overview.
    * A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
@@ -19639,6 +19669,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAppSBuilds: ["GET","/api/apps/{id}/builds",["id"],false],
   listApplicationDeployments: ["GET","/api/templates/deployments",[],false],
   listApplicationTemplates: ["GET","/api/templates",[],false],
+  listAppliedRecommendations: ["GET","/api/right-sizing/requests",[],false],
   listApprovalRulesForTeleportAccessRequests: ["GET","/api/teleport/connections/{id}/rules",["id"],false],
   listApprovals: ["GET","/api/approvals",[],false],
   listApps: ["GET","/api/apps",[],false],
@@ -20621,6 +20652,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readRequestSCustomer: ["GET","/api/work/issues/{issue}/customer",["issue"],false],
   readResourceSyncPlan: ["GET","/api/gitops/syncs/{id}/plan",["id"],false],
   readReview: ["GET","/api/incidents/{id}/review",["id"],false],
+  readRightSizingRecommendations: ["GET","/api/right-sizing",[],false],
+  readRightSizingSettings: ["GET","/api/right-sizing/settings",[],false],
   readRule: ["GET","/api/observe/rules/{uid}",["uid"],false],
   readRuleSInstances: ["GET","/api/observe/rules/{uid}/state",["uid"],false],
   readRuleSStateHistory: ["GET","/api/observe/rules/{uid}/history",["uid"],false],
@@ -21493,6 +21526,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   withdrawPublishWaitingForApproval: ["POST","/api/recovery/plans/{id}/withdraw",["id"],true],
   withdrawWaitingStatusChange: ["POST","/api/work/pending/{id}/cancel",["id"],false],
   withholdSectionsFromTenant: ["PUT","/api/tenants/{id}/sections",["id"],true],
+  workRecommendationsOutNow: ["POST","/api/right-sizing/refresh",[],false],
   writeCommandThatChangesServerSAgentOptions: ["POST","/api/agents/{id}/options-command",["id"],true],
   writeSprintRetrospective: ["PUT","/api/work/sprints/{id}/retro",["id"],true],
   writeTelemetry: ["POST","/api/observe/write",[],true],

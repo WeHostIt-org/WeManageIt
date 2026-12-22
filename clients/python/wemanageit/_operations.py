@@ -8352,6 +8352,43 @@ class Operations:
         """
         return self.call("POST", self._path("/api/cloud/pools/{id}/resume", {"id": id}), None, None)
 
+    def read_right_sizing_recommendations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the right-sizing recommendations.
+
+        docs/RIGHT-SIZING.md. Recommended CPU and memory limits per container, added up per Stack, and sizes for Servers, for the Servers you can read, with the use they rest on (50th, 95th and 99th percentile and peak over the window), its coverage and confidence. Recommendations only: nothing changes by itself. limit is 0 for no limit and null when the Server's agent does not report limits. Costs and savings need View Costs. A Server to combine with shows only when you can read it too.
+
+        ``GET /api/right-sizing`` · requires any role.
+        """
+        return self.call("GET", "/api/right-sizing", query, None)
+
+    def work_recommendations_out_now(self) -> Any:
+        """Work the recommendations out now.
+
+        Runs in the background; GET /api/right-sizing says working until it is done. Audited.
+
+        ``POST /api/right-sizing/refresh`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/right-sizing/refresh", None, None)
+
+    def read_right_sizing_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the right-sizing settings.
+
+        The window, headroom, least sizes, Server targets, readings needed and the Approval policy.
+
+        ``GET /api/right-sizing/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/right-sizing/settings", query, None)
+
+    def list_applied_recommendations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List applied recommendations.
+
+        The last 1,000 requests to apply a recommendation on the Servers you can read, newest first, with the limits before and after, and what the applied ones took back or added.
+
+        ``GET /api/right-sizing/requests`` · requires any role.
+        """
+        return self.call("GET", "/api/right-sizing/requests", query, None)
+
     def read_cost_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Cost overview.
 

@@ -8725,6 +8725,43 @@ impl Client {
         self.call("POST", &crate::path("/api/cloud/pools/{id}/resume", &[("id", id)]), &[], None).await
     }
 
+    /// Read the right-sizing recommendations.
+    ///
+    /// docs/RIGHT-SIZING.md. Recommended CPU and memory limits per container, added up per Stack, and sizes for Servers, for the Servers you can read, with the use they rest on (50th, 95th and 99th percentile and peak over the window), its coverage and confidence. Recommendations only: nothing changes by itself. limit is 0 for no limit and null when the Server's agent does not report limits. Costs and savings need View Costs. A Server to combine with shows only when you can read it too.
+    ///
+    /// `GET /api/right-sizing` · requires any role.
+    pub async fn read_right_sizing_recommendations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/right-sizing", query, None).await
+    }
+
+    /// Work the recommendations out now.
+    ///
+    /// Runs in the background; GET /api/right-sizing says working until it is done. Audited.
+    ///
+    /// `POST /api/right-sizing/refresh` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn work_recommendations_out_now(&self) -> Result<Value> {
+        self.call("POST", "/api/right-sizing/refresh", &[], None).await
+    }
+
+    /// Read the right-sizing settings.
+    ///
+    /// The window, headroom, least sizes, Server targets, readings needed and the Approval policy.
+    ///
+    /// `GET /api/right-sizing/settings` · requires administrator.
+    pub async fn read_right_sizing_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/right-sizing/settings", query, None).await
+    }
+
+    /// List applied recommendations.
+    ///
+    /// The last 1,000 requests to apply a recommendation on the Servers you can read, newest first, with the limits before and after, and what the applied ones took back or added.
+    ///
+    /// `GET /api/right-sizing/requests` · requires any role.
+    pub async fn list_applied_recommendations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/right-sizing/requests", query, None).await
+    }
+
     /// Read the Cost overview.
     ///
     /// A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).

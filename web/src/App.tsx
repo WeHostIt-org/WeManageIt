@@ -74,6 +74,7 @@ import {
   Cpu,
   Library,
   Gauge,
+  Scaling,
   Zap,
   PackageOpen,
   Waypoints,
@@ -592,6 +593,7 @@ const SecurityReportsPage = lazy(
 );
 const CrowdSecPage = lazy(() => import("./modules/crowdsec/CrowdSec"));
 const IntrusionPage = lazy(() => import("./modules/crowdsec/Intrusion"));
+const RightSizing = lazy(() => import("./modules/rightsizing/RightSizing"));
 const CostPage = lazy(() => import("./modules/costs/Cost"));
 const CloudPage = lazy(() => import("./modules/cloud/Cloud"));
 const Import = lazy(() => import("./modules/imports/Import"));
@@ -2135,6 +2137,7 @@ export default function App() {
     ["Servers", Server],
     ["Hosts", Cpu],
     ["Monitoring", Gauge],
+    ["Right-sizing", Scaling],
     // Everyone: people who are not administrators see the instances they
     // have a read permission on.
     ["Databases", Database],
@@ -3298,6 +3301,14 @@ export default function App() {
                   <Upcoming
                     page={page as UpcomingPage}
                     title={pageTitle(page)}
+                  />
+                )}
+                {page === "Right-sizing" && (
+                  <RightSizing
+                    onOpenServer={openServer}
+                    onOpenStack={(id) =>
+                      openDetail({ kind: "stack", stack: id, tab: "overview" })
+                    }
                   />
                 )}
                 {page === "Cost" && (

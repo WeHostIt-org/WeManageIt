@@ -36,6 +36,7 @@ export const pageWidths: Record<Page, PageWidth> = {
   "Service logs": "full",
   Alerts: "wide",
   Cost: "bounded",
+  "Right-sizing": "bounded",
   // Infrastructure.
   "Infrastructure overview": "bounded",
   Inventory: "wide",

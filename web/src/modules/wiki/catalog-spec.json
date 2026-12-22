@@ -284,6 +284,11 @@
           "pages": ["Hosts", "Ingestion"]
         },
         {
+          "file": "RIGHT-SIZING.md",
+          "label": "Right-Sizing",
+          "pages": ["Right-sizing"]
+        },
+        {
           "file": "FILES.md",
           "label": "Files"
         },

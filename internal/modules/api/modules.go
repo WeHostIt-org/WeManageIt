@@ -67,6 +67,7 @@ var moduleRules = map[string]string{
 	"/api/compliance":                             "compliance",
 	"/api/connection-resources":                   "connresources",
 	"/api/costs":                                  "costs",
+	"/api/right-sizing":                           "rightsizing",
 	"/api/credentials":                            "connresources",
 	"/api/dashboard-folders":                      "dashboards",
 	"/api/dashboard-playlists":                    "dashboards",

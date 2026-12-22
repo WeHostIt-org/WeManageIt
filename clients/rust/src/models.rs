@@ -80616,6 +80616,470 @@ pub struct Revoked {
     pub revoked: i64,
 }
 
+/// `RightSizing` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizing {
+    #[serde(rename = "applies")]
+    pub applies: bool,
+    #[serde(rename = "approval")]
+    pub approval: bool,
+    #[serde(rename = "computedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub computed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "containers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub containers: ::std::option::Option<::std::vec::Vec<RightSizingContainersItem>>,
+    #[serde(rename = "manage")]
+    pub manage: bool,
+    #[serde(rename = "saving", skip_serializing_if = "::std::option::Option::is_none")]
+    pub saving: ::std::option::Option<RightSizingSaving>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<RightSizingServersItem>>,
+    #[serde(rename = "stacks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stacks: ::std::option::Option<::std::vec::Vec<RightSizingStacksItem>>,
+    #[serde(rename = "windowDays")]
+    pub window_days: i64,
+    #[serde(rename = "working")]
+    pub working: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingContainersItem {
+    #[serde(rename = "canApply")]
+    pub can_apply: bool,
+    #[serde(rename = "cpu")]
+    pub cpu: RightSizingContainersItemCpu,
+    #[serde(rename = "evidence")]
+    pub evidence: RightSizingContainersItemEvidence,
+    #[serde(rename = "memory")]
+    pub memory: RightSizingContainersItemMemory,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "outOfMemory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub out_of_memory: ::std::option::Option<f64>,
+    #[serde(rename = "reasons", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reasons: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "request")]
+    pub request: ::std::string::String,
+    #[serde(rename = "restarts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub restarts: ::std::option::Option<f64>,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "service")]
+    pub service: ::std::string::String,
+    #[serde(rename = "stack")]
+    pub stack: ::std::string::String,
+    #[serde(rename = "stackId")]
+    pub stack_id: ::std::string::String,
+    #[serde(rename = "throttledPercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub throttled_percent: ::std::option::Option<f64>,
+    #[serde(rename = "verdict")]
+    pub verdict: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingContainersItemCpu {
+    #[serde(rename = "change")]
+    pub change: ::std::string::String,
+    #[serde(rename = "limit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limit: ::std::option::Option<f64>,
+    #[serde(rename = "recommended")]
+    pub recommended: f64,
+    #[serde(rename = "usage")]
+    pub usage: RightSizingContainersItemCpuUsage,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingContainersItemCpuUsage {
+    #[serde(rename = "p50")]
+    pub p50: f64,
+    #[serde(rename = "p95")]
+    pub p95: f64,
+    #[serde(rename = "p99")]
+    pub p99: f64,
+    #[serde(rename = "peak")]
+    pub peak: f64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingContainersItemEvidence {
+    #[serde(rename = "confidence")]
+    pub confidence: ::std::string::String,
+    #[serde(rename = "coverage")]
+    pub coverage: f64,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingContainersItemMemory {
+    #[serde(rename = "change")]
+    pub change: ::std::string::String,
+    #[serde(rename = "limit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limit: ::std::option::Option<f64>,
+    #[serde(rename = "recommended")]
+    pub recommended: f64,
+    #[serde(rename = "usage")]
+    pub usage: RightSizingContainersItemMemoryUsage,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingContainersItemMemoryUsage {
+    #[serde(rename = "p50")]
+    pub p50: f64,
+    #[serde(rename = "p95")]
+    pub p95: f64,
+    #[serde(rename = "p99")]
+    pub p99: f64,
+    #[serde(rename = "peak")]
+    pub peak: f64,
+}
+
+/// `RightSizingReport` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingReport {
+    #[serde(rename = "applied")]
+    pub applied: i64,
+    #[serde(rename = "cpuAdded")]
+    pub cpu_added: f64,
+    #[serde(rename = "cpuFreed")]
+    pub cpu_freed: f64,
+    #[serde(rename = "firstLimits")]
+    pub first_limits: i64,
+    #[serde(rename = "memoryAdded")]
+    pub memory_added: f64,
+    #[serde(rename = "memoryFreed")]
+    pub memory_freed: f64,
+    #[serde(rename = "requests", skip_serializing_if = "::std::option::Option::is_none")]
+    pub requests: ::std::option::Option<::std::vec::Vec<RightSizingReportRequestsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingReportRequestsItem {
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "container")]
+    pub container: ::std::string::String,
+    #[serde(rename = "cpuAfter")]
+    pub cpu_after: f64,
+    #[serde(rename = "cpuBefore", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cpu_before: ::std::option::Option<f64>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "evidence")]
+    pub evidence: RightSizingReportRequestsItemEvidence,
+    #[serde(rename = "executionId")]
+    pub execution_id: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "memoryAfter")]
+    pub memory_after: f64,
+    #[serde(rename = "memoryBefore", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory_before: ::std::option::Option<f64>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "requestedBy")]
+    pub requested_by: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingReportRequestsItemEvidence {
+    #[serde(rename = "confidence")]
+    pub confidence: ::std::string::String,
+    #[serde(rename = "coverage")]
+    pub coverage: f64,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+}
+
+/// `RightSizingRequest` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingRequest {
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "container")]
+    pub container: ::std::string::String,
+    #[serde(rename = "cpuAfter")]
+    pub cpu_after: f64,
+    #[serde(rename = "cpuBefore", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cpu_before: ::std::option::Option<f64>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "evidence")]
+    pub evidence: RightSizingRequestEvidence,
+    #[serde(rename = "executionId")]
+    pub execution_id: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "memoryAfter")]
+    pub memory_after: f64,
+    #[serde(rename = "memoryBefore", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory_before: ::std::option::Option<f64>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "requestedBy")]
+    pub requested_by: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingRequestEvidence {
+    #[serde(rename = "confidence")]
+    pub confidence: ::std::string::String,
+    #[serde(rename = "coverage")]
+    pub coverage: f64,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+}
+
+/// `RightSizingRequestInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingRequestInput {
+    #[serde(rename = "container")]
+    pub container: ::std::string::String,
+    #[serde(rename = "cpu")]
+    pub cpu: f64,
+    #[serde(rename = "memory")]
+    pub memory: f64,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingSaving {
+    #[serde(rename = "amount")]
+    pub amount: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingServersItem {
+    #[serde(rename = "combine", skip_serializing_if = "::std::option::Option::is_none")]
+    pub combine: ::std::option::Option<RightSizingServersItemCombine>,
+    #[serde(rename = "combineSaving", skip_serializing_if = "::std::option::Option::is_none")]
+    pub combine_saving: ::std::option::Option<RightSizingServersItemCombineSaving>,
+    #[serde(rename = "cores")]
+    pub cores: f64,
+    #[serde(rename = "cost", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost: ::std::option::Option<RightSizingServersItemCost>,
+    #[serde(rename = "cpuUsage")]
+    pub cpu_usage: RightSizingServersItemCpuUsage,
+    #[serde(rename = "evidence")]
+    pub evidence: RightSizingServersItemEvidence,
+    #[serde(rename = "machine")]
+    pub machine: ::std::string::String,
+    #[serde(rename = "memory")]
+    pub memory: f64,
+    #[serde(rename = "memoryUsage")]
+    pub memory_usage: RightSizingServersItemMemoryUsage,
+    #[serde(rename = "recommendedCores")]
+    pub recommended_cores: f64,
+    #[serde(rename = "recommendedMemory")]
+    pub recommended_memory: f64,
+    #[serde(rename = "saving", skip_serializing_if = "::std::option::Option::is_none")]
+    pub saving: ::std::option::Option<RightSizingServersItemSaving>,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "verdict")]
+    pub verdict: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingServersItemCombine {
+    #[serde(rename = "cpuPercent")]
+    pub cpu_percent: f64,
+    #[serde(rename = "memoryPercent")]
+    pub memory_percent: f64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingServersItemCombineSaving {
+    #[serde(rename = "amount")]
+    pub amount: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingServersItemCost {
+    #[serde(rename = "amount")]
+    pub amount: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingServersItemCpuUsage {
+    #[serde(rename = "p50")]
+    pub p50: f64,
+    #[serde(rename = "p95")]
+    pub p95: f64,
+    #[serde(rename = "p99")]
+    pub p99: f64,
+    #[serde(rename = "peak")]
+    pub peak: f64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingServersItemEvidence {
+    #[serde(rename = "confidence")]
+    pub confidence: ::std::string::String,
+    #[serde(rename = "coverage")]
+    pub coverage: f64,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingServersItemMemoryUsage {
+    #[serde(rename = "p50")]
+    pub p50: f64,
+    #[serde(rename = "p95")]
+    pub p95: f64,
+    #[serde(rename = "p99")]
+    pub p99: f64,
+    #[serde(rename = "peak")]
+    pub peak: f64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingServersItemSaving {
+    #[serde(rename = "amount")]
+    pub amount: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+}
+
+/// `RightSizingSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingSettings {
+    #[serde(rename = "approval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approval: ::std::option::Option<RightSizingSettingsApproval>,
+    #[serde(rename = "cpuHeadroom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cpu_headroom: ::std::option::Option<i64>,
+    #[serde(rename = "memoryHeadroom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory_headroom: ::std::option::Option<i64>,
+    #[serde(rename = "minCoverage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_coverage: ::std::option::Option<i64>,
+    #[serde(rename = "minCpu", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_cpu: ::std::option::Option<f64>,
+    #[serde(rename = "minMemoryMiB", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_memory_mi_b: ::std::option::Option<i64>,
+    #[serde(rename = "refreshHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub refresh_hours: ::std::option::Option<i64>,
+    #[serde(rename = "serverCpu", skip_serializing_if = "::std::option::Option::is_none")]
+    pub server_cpu: ::std::option::Option<i64>,
+    #[serde(rename = "serverMemory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub server_memory: ::std::option::Option<i64>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+    #[serde(rename = "windowDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub window_days: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingSettingsApproval {
+    #[serde(rename = "expiresHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_hours: ::std::option::Option<i64>,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "noSelfApproval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub no_self_approval: ::std::option::Option<bool>,
+    #[serde(rename = "required", skip_serializing_if = "::std::option::Option::is_none")]
+    pub required: ::std::option::Option<bool>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingStacksItem {
+    #[serde(rename = "changes")]
+    pub changes: i64,
+    #[serde(rename = "confidence")]
+    pub confidence: ::std::string::String,
+    #[serde(rename = "containers")]
+    pub containers: i64,
+    #[serde(rename = "cpu")]
+    pub cpu: f64,
+    #[serde(rename = "memory")]
+    pub memory: f64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "recommendedCpu")]
+    pub recommended_cpu: f64,
+    #[serde(rename = "recommendedMemory")]
+    pub recommended_memory: f64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "stackId")]
+    pub stack_id: ::std::string::String,
+    #[serde(rename = "unlimited")]
+    pub unlimited: i64,
+}
+
+/// `RightSizingWorking` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RightSizingWorking {
+    #[serde(rename = "working")]
+    pub working: bool,
+}
+
 /// `RoleInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

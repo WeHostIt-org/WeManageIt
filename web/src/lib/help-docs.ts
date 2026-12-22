@@ -42,6 +42,7 @@ export const helpTopics = {
   connections: { file: "AUTOMATION-RESOURCES.md" },
   containers: { file: "CONTAINERS.md" },
   costs: { file: "COST.md" },
+  rightsizing: { file: "RIGHT-SIZING.md" },
   dashboard: { file: "DASHBOARDS.md" },
   databases: { file: "DATABASES.md" },
   recovery: { file: "RECOVERY.md" },

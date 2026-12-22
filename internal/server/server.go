@@ -89,6 +89,7 @@ import (
 	"wemanageit/internal/modules/remote"
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
+	"wemanageit/internal/modules/rightsizing"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/modules/schedules"
@@ -3175,6 +3176,40 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	costModule.CanRead, costModule.HasRight, costModule.StepUp = a.CanRead, a.HasRight, a.Recent
 	costModule.Register(route("costs", private))
 	lead("costs", func(ctx context.Context) error { go costModule.Run(ctx); return nil })
+	// Right-sizing reads Observe's container and host metrics and the Cost
+	// view's forecasts, and replaces a container only through Core's API as
+	// the person who asked (docs/RIGHT-SIZING.md).
+	sizingModule, err := rightsizing.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	sizingModule.Vector = func(ctx context.Context, expr string, at time.Time) ([]rightsizing.Sample, error) {
+		list, err := obsModule.Vector(ctx, expr, at)
+		out := make([]rightsizing.Sample, 0, len(list))
+		for _, s := range list {
+			out = append(out, rightsizing.Sample{Labels: s.Labels, Value: s.Value})
+		}
+		return out, err
+	}
+	sizingModule.Range = func(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]rightsizing.Points, error) {
+		list, err := obsModule.Range(ctx, expr, start, end, step)
+		out := make([]rightsizing.Points, 0, len(list))
+		for _, p := range list {
+			out = append(out, rightsizing.Points{Labels: p.Labels, Values: p.Values})
+		}
+		return out, err
+	}
+	if has("costs") {
+		sizingModule.Costs = costModule.Forecasts
+	}
+	if has("containers") && has("approvals") {
+		sizingModule.API = chatModule.API
+	}
+	sizingModule.CanRead, sizingModule.CanExecute, sizingModule.HasRight, sizingModule.StepUp = a.CanRead, a.CanExecute, a.HasRight, a.Recent
+	sizingModule.ActiveUser, sizingModule.OpenApproval = a.ActiveUser, approvalModule.Open
+	approvalModule.RegisterKind(rightsizing.ApprovalKind, approvals.Kind{StepUp: true, Permit: sizingModule.ApprovalPermit, Resolved: sizingModule.ApprovalResolved})
+	sizingModule.Register(route("rightsizing", private))
+	lead("rightsizing", func(ctx context.Context) error { go sizingModule.Run(ctx); return nil })
 	// The Alloy Gateway add-on: Observe renders its configuration and
 	// issues its token at install, and revokes the token when it goes.
 	obsModule.CoreURL, obsModule.CoreCA = actionModule.PublicURL, certificateModule.AgentTrust

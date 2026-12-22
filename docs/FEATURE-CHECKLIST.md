@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 428 | 37 |
+| Infrastructure | 432 | 33 |
 | Automation | 291 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 271 | 91 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1749** | **338** |
+| **Total** | **1753** | **334** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -115,6 +115,15 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-3434 — The Host Health panel on Hosts and the list of all servers on Ingestion, with the problems found, worst first.
 - [x] WMI-3435 — Ready-made alert rules for host health: failing and worn disks, degraded arrays, read-only filesystems, heat, memory, clock, services, restarts and certificates.
 - [x] WMI-3436 — A Host Health dashboard template for one server or all.
+
+#### Right-sizing
+
+[Right-sizing](RIGHT-SIZING.md)
+
+- [x] WMI-3440 — Recommended CPU and memory limits per container and Stack from observed use (50th, 95th and 99th percentile and peak over 7, 14 or 30 days), with a headroom policy and signals from out-of-memory stops, throttling and restarts.
+- [x] WMI-3441 — Server recommendations: oversized and too small Servers, candidates to combine, and the expected monthly saving for people who may see costs.
+- [x] WMI-3442 — Each recommendation shown as a proposal with its confidence, evidence window and readings, never applied by itself.
+- [x] WMI-3443 — A container's recommendation applied on request, after an Approval by default, as an audited replacement made as the person who asked; Compose limits to copy for a container in a Stack; and a report of what applied changes took back.
 
 #### Alerting
 
@@ -2331,13 +2340,6 @@ User experience items (WMI-3043 to WMI-3125) come from an external audit and the
 Later phases of each plan follow its own order. The Work management customer portal waits for tenancy TN1 to TN3 unless it launches for the operator's own customers first. The Vaultwarden plugin follows CrowdSec and the Pterodactyl plugin. Tenancy TN2 to TN7 wait for the open tenancy decisions.
 
 ### Infrastructure
-
-#### Capacity right-sizing
-
-- [ ] WMI-3440 — Recommended CPU and memory limits per container and Stack from observed use (p50, p95 and p99 over a chosen window), with a headroom policy and signals from out-of-memory stops, throttling and restarts.
-- [ ] WMI-3441 — Server recommendations: oversized servers, candidates to combine, and the expected monthly saving.
-- [ ] WMI-3442 — Each recommendation shown as a proposal with its confidence and evidence, never applied by itself.
-- [ ] WMI-3443 — Recommendations applied through an Action with Approvals, and a report of what was saved.
 
 #### Databases
 

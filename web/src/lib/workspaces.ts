@@ -95,6 +95,7 @@ export const pageAreas = {
   Cloud: "Infrastructure",
   Databases: "Infrastructure",
   Monitoring: "Infrastructure",
+  "Right-sizing": "Infrastructure",
   Containers: "Infrastructure",
   Images: "Infrastructure",
   Networks: "Infrastructure",
@@ -546,6 +547,15 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "mattermost",
   ],
   Deliveries: ["alert deliveries", "retries", "failed notifications"],
+  "Right-sizing": [
+    "limits",
+    "capacity",
+    "oversized",
+    "headroom",
+    "cpu",
+    "memory",
+    "recommendations",
+  ],
   Cost: ["costs", "spend", "billing", "budget", "invoice", "forecast"],
   Cloud: [
     "cloud provisioning",

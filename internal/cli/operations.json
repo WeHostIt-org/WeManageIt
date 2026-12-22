@@ -12023,6 +12023,54 @@
     "Status": 200
   },
   {
+    "Name": "readRightSizingRecommendations",
+    "Method": "GET",
+    "Path": "/api/right-sizing",
+    "Title": "Read the right-sizing recommendations",
+    "Note": "docs/RIGHT-SIZING.md. Recommended CPU and memory limits per container, added up per Stack, and sizes for Servers, for the Servers you can read, with the use they rest on (50th, 95th and 99th percentile and peak over the window), its coverage and confidence. Recommendations only: nothing changes by itself. limit is 0 for no limit and null when the Server's agent does not report limits. Costs and savings need View Costs. A Server to combine with shows only when you can read it too.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RightSizing",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "workRecommendationsOutNow",
+    "Method": "POST",
+    "Path": "/api/right-sizing/refresh",
+    "Title": "Work the recommendations out now",
+    "Note": "Runs in the background; GET /api/right-sizing says working until it is done. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RightSizingWorking",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "readRightSizingSettings",
+    "Method": "GET",
+    "Path": "/api/right-sizing/settings",
+    "Title": "Read the right-sizing settings",
+    "Note": "The window, headroom, least sizes, Server targets, readings needed and the Approval policy.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RightSizingSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAppliedRecommendations",
+    "Method": "GET",
+    "Path": "/api/right-sizing/requests",
+    "Title": "List applied recommendations",
+    "Note": "The last 1,000 requests to apply a recommendation on the Servers you can read, newest first, with the limits before and after, and what the applied ones took back or added.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RightSizingReport",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readCostOverview",
     "Method": "GET",
     "Path": "/api/costs/summary",
