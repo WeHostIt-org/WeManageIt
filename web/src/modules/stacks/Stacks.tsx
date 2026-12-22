@@ -67,6 +67,8 @@ import {
 } from "../../lib/api";
 import { useFormErrors } from "../../lib/formErrors";
 import { useLive } from "../../lib/live";
+import { isEngine, useKnownList } from "../../lib/liststate";
+import { ListState } from "../../components/ListState";
 import { commandFor } from "./commands";
 import {
   Details,
@@ -151,8 +153,13 @@ export default function Stacks({
   onOpen?: (id: string) => void;
 }) {
   const focus = only ? { stack: only } : requested;
+  // None here may only mean the app has not read them yet.
+  const known = useKnownList(environments, "/environments", isEngine);
   const [stacks, setStacks] = useState<Stack[]>([]),
+    // stacksRead is set by a successful answer only: a failed read is not
+    // an empty list.
     [stacksRead, setStacksRead] = useState(false),
+    [stacksFailed, setStacksFailed] = useState(false),
     [filters, setFilters] = useState<Filters>(() => ({
       ...filtersFromLocation(),
       ...(focus?.service ? { text: focus.service } : {}),
@@ -279,6 +286,7 @@ export default function Stacks({
       const list = await api<Stack[]>("/stacks");
       setStacks(list);
       setStacksRead(true);
+      setStacksFailed(false);
       // The list shows at once; status and image updates fill in after.
       if (!only) {
         void api<StackStatus[]>("/stacks/status")
@@ -293,7 +301,7 @@ export default function Stacks({
       return list;
     } catch (e) {
       setError(message(e));
-      setStacksRead(true);
+      setStacksFailed(true);
       return [];
     }
   }
@@ -605,22 +613,31 @@ export default function Stacks({
           }
         />
       )}
-      {environments.length === 0 ? (
-        <Empty
-          title="An Environment Comes First"
-          action={
-            // The header has New Stack as its primary.
-            onConnect && <AddEnvironment onClick={onConnect} />
+      {known.phase !== "loaded" ? (
+        <ListState
+          read={known}
+          loading="Loading environments…"
+          empty={
+            <Empty
+              title="An Environment Comes First"
+              action={
+                // The header has New Stack as its primary.
+                onConnect && <AddEnvironment onClick={onConnect} />
+              }
+            >
+              Connect a Docker engine before creating a Stack.
+            </Empty>
           }
-        >
-          Connect a Docker engine before creating a Stack.
-        </Empty>
+        />
       ) : (
         <div className={only ? "stack-layout single" : "stack-layout"}>
           {!only && (
             <aside className="stack-list">
               <div className="eyebrow">
-                SAVED STACKS <span>{stacks.length}</span>
+                SAVED STACKS{" "}
+                <span>
+                  {stacksRead ? stacks.length : stacksFailed ? "Unknown" : "…"}
+                </span>
               </div>
               {stacks.length > 0 && (
                 <FilterBar
@@ -913,14 +930,28 @@ export default function Stacks({
                   })}
                 </Fragment>
               ))}
-              {stacks.length === 0 && !stacksRead && (
+              {stacks.length === 0 && stacksFailed && (
+                <p className="muted">
+                  The Stacks could not be loaded.{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      void load();
+                    }}
+                  >
+                    Retry
+                  </button>
+                </p>
+              )}
+              {stacks.length === 0 && !stacksRead && !stacksFailed && (
                 <LoadingPlaceholder
                   label="Loading Stacks…"
                   rows={3}
                   columns={1}
                 />
               )}
-              {stacks.length === 0 && stacksRead && (
+              {stacks.length === 0 && stacksRead && !stacksFailed && (
                 <p className="muted">No Stacks yet.</p>
               )}
               {stacks.length > 0 && listed.length === 0 && (
