@@ -1,6 +1,7 @@
 // Browse first, in a real browser, no Core needed: bundles the pages, mocks
 // the API, and checks that Flow template cards never overlap, that New Script
-// answers while the script runtimes are slow or failing.
+// answers while the script runtimes are slow or failing, and that Compose
+// Stacks opens on its list, with the editor only for a chosen or new Stack.
 //
 //   node tests/browse-first.mjs [part of a check's name]
 //
@@ -32,11 +33,15 @@ import { ConfirmHost } from ${src("components/ConfirmDialog")};
 import { setCacheScope } from ${src("lib/pagecache")};
 import { TemplateGallery } from ${src("modules/flows/Templates")};
 import Actions from ${src("modules/actions/Actions")};
+import Stacks from ${src("modules/stacks/Stacks")};
 setCacheScope("u1:admin");
+const server = (id, name) => ({ id, name, endpoint: "agent://" + id, tags: [], kind: "docker" });
 const no = () => {};
 const pages = {
   gallery: () => <TemplateGallery specs={{}} specList={[]} canSave onUse={no} onClose={no} />,
   scripts: () => <Actions username="ada" />,
+  stacks: () => <Stacks environments={[server("s1", "edge"), server("s2", "production-west")]} onTerminal={no} onOpen={no} />,
+  stack: () => <div className="scoped-module"><Stacks environments={[server("s1", "edge")]} onTerminal={no} only="k1" /></div>,
 };
 const Page = pages[new URLSearchParams(location.search).get("page")];
 createRoot(document.getElementById("root")).render(
@@ -405,6 +410,245 @@ await check("A failed script list is not an empty one", async () => {
   fail = false;
   await button(p, "Retry").click();
   await p.getByText("No scripts in this workspace yet.").waitFor();
+  await p.close();
+});
+
+// ---- Compose Stacks
+
+const long = "a-very-long-stack-name-that-goes-on-".repeat(3).slice(0, 63);
+const stack = (id, name, environmentId, configuration = {}) => ({
+  id,
+  name,
+  environmentId,
+  definition: `services:\n  ${name}-app:\n    image: nginx\n`,
+  version: 1,
+  updatedAt: new Date().toISOString(),
+  services: [{ name: "web", image: "nginx" }],
+  configuration: {
+    source: "editor",
+    files: [],
+    hostFiles: [],
+    envFile: "",
+    bindings: {},
+    arguments: {},
+    ignoredServices: [],
+    ...configuration,
+  },
+});
+const git = {
+  source: "git",
+  git: {
+    repositoryId: "r1",
+    branch: "main",
+    commit: "",
+    runDirectory: "",
+    filePaths: ["compose.yaml"],
+    reclone: false,
+  },
+};
+const status = (id, state, health, lastDeploy) => ({
+  id,
+  state,
+  health,
+  running: 1,
+  containers: 1,
+  lastDeploy,
+});
+const stacks = {
+  "/stacks": [
+    stack("k1", "shop", "s1"),
+    stack("k2", "blog", "s2", git),
+    stack("k3", long, "s2"),
+  ],
+  "/stacks/status": [
+    status("k1", "running", "healthy", {
+      state: "succeeded",
+      finished: "2026-12-01T10:00:00Z",
+    }),
+    status("k2", "partial", "unhealthy", {
+      state: "failed",
+      finished: "2026-12-02T10:00:00Z",
+    }),
+    status("k3", "unknown", "unknown"),
+  ],
+  "/image-updates": {
+    images: [{ state: "available", targets: [{ kind: "stack", id: "k1" }] }],
+    policies: [],
+  },
+  "/compliance/drift": [{ asset: "stack:k2", detector: "stack", key: "image" }],
+  "/git/repositories": [{ id: "r1", name: "sites" }],
+  "/stacks/k1/services": { services: [], health: "unknown" },
+  "/stacks/k2/services": { services: [], health: "unknown" },
+  "/environments/s1/compose-projects": [
+    { name: "wiki", services: 1, containers: 1 },
+  ],
+  "/environments/s2/compose-projects": [
+    { name: "forum", services: 2, containers: 2 },
+  ],
+};
+const editor = (p) => p.getByLabel("Compose YAML");
+const row = (p, name) => p.locator(".stack-item", { hasText: name });
+
+for (const width of [1440, 768, 390])
+  await check(`Compose Stacks at ${width}px opens on the list`, async () => {
+    const p = await open("stacks", stacks, width);
+    await row(p, "shop").getByText("Running · Healthy").waitFor();
+    assert.equal(await editor(p).count(), 0);
+    assert.equal(await button(p, "Save Definition").count(), 0);
+    await row(p, "shop").getByText("edge").waitFor();
+    await row(p, "shop").getByText("Image Update Available").waitFor();
+    await row(p, "blog").getByText("Drifted from Git").waitFor();
+    await row(p, "blog").getByText("Partly Running · Unhealthy").waitFor();
+    await row(p, "blog").getByText("Git: sites").waitFor();
+    await row(p, "blog")
+      .getByText(/^Deploy Failed /)
+      .waitFor();
+    await row(p, long).getByText("Never Deployed").waitFor();
+    assert.equal(await button(p, "New Stack").count(), 1);
+    await shot(p, `stacks-${width}`);
+    await fits(p);
+    await p.close();
+  });
+
+for (const width of [1440, 390])
+  await check(`A chosen Stack at ${width}px stays named`, async () => {
+    const p = await open("stacks", stacks, width);
+    await row(p, "blog").click();
+    const head = p.locator(".stack-editor-head");
+    const heading = head.getByRole("heading", { name: "blog" });
+    await heading.waitFor();
+    assert.ok(await heading.evaluate((e) => e === document.activeElement));
+    await head.getByText("production-west").waitFor();
+    await head.getByText("Saved", { exact: true }).waitFor();
+    await shot(p, `stack-open-${width}`);
+    await p.locator(".stack-services").scrollIntoViewIfNeeded();
+    await p.evaluate(() => window.scrollTo(0, 500));
+    await p.waitForTimeout(200);
+    assert.equal(await top(head), 0);
+    await shot(p, `stack-scrolled-${width}`);
+    if (width > 800) {
+      // The actions stay in view too, at the window's bottom.
+      const bottom = await p
+        .locator(".stack-actions")
+        .evaluate((e) => Math.round(e.getBoundingClientRect().bottom));
+      assert.ok(bottom <= 800, `actions end at ${bottom}`);
+    }
+    await fits(p);
+    await button(p, "All Stacks").click();
+    await head.waitFor({ state: "detached" });
+    assert.ok(
+      await row(p, "blog").evaluate((e) => e === document.activeElement),
+      "focus is back on the Stack",
+    );
+    await p.close();
+  });
+
+await check(
+  "New Stack opens the editor and asks before discarding",
+  async () => {
+    const p = await open("stacks", stacks);
+    await row(p, "shop").waitFor();
+    await button(p, "New Stack").click();
+    const head = p.locator(".stack-editor-head");
+    await head.getByRole("heading", { name: "New Stack" }).waitFor();
+    await head.getByText("Not Saved Yet").waitFor();
+    await head.getByText("edge").waitFor();
+    await editor(p).waitFor();
+    assert.equal(await button(p, "Deploy").count(), 0);
+    await p.locator(".stack-editor").getByLabel("Server").selectOption("s2");
+    await head.getByText("production-west").waitFor();
+    await p.getByLabel("Project name").fill("wiki");
+    await head.getByText("Unsaved Changes").waitFor();
+    await shot(p, "stack-new");
+    await button(p, "All Stacks").click();
+    const ask = p.getByRole("alertdialog", {
+      name: "Discard Changes to “wiki”?",
+    });
+    await button(ask, "Cancel").click();
+    assert.equal(await p.getByLabel("Project name").inputValue(), "wiki");
+    await p
+      .locator(".stack-actions")
+      .getByRole("button", { name: "Cancel" })
+      .click();
+    await button(ask, "Discard Changes").click();
+    await head.waitFor({ state: "detached" });
+    assert.equal(await editor(p).count(), 0);
+    assert.deepEqual(p.sent, []);
+    await p.close();
+  },
+);
+
+await check("Saving a new Stack keeps it open", async () => {
+  const list = [stack("k1", "shop", "s1")];
+  const p = await open("stacks", {
+    ...stacks,
+    "/stacks": (method) => {
+      if (method !== "POST") return list;
+      list.push(stack("k9", "wiki", "s1"));
+      return { id: "k9", version: 1 };
+    },
+    "/stacks/k9/services": { services: [], health: "unknown" },
+  });
+  await row(p, "shop").waitFor();
+  await button(p, "New Stack").click();
+  await p.getByLabel("Project name").fill("wiki");
+  await button(p, "Save Definition").click();
+  await p
+    .getByText("Definition saved. Validate it before deploying.")
+    .waitFor();
+  await p
+    .locator(".stack-editor-head")
+    .getByRole("heading", { name: "wiki" })
+    .waitFor();
+  await button(p, "Validate").waitFor();
+  await p.close();
+});
+
+await check("Not Managed Yet lists the chosen Server's projects", async () => {
+  const p = await open("stacks", stacks);
+  await button(p, "Not Managed Yet").click();
+  const dialog = p.getByRole("dialog");
+  await dialog.getByText("wiki").waitFor();
+  await dialog.getByLabel("Server").selectOption("s2");
+  await dialog.getByText("forum").waitFor();
+  assert.equal(await dialog.getByText("wiki").count(), 0);
+  await shot(p, "stacks-not-managed");
+  await button(dialog, "Supply a definition for forum").click();
+  const head = p.locator(".stack-editor-head");
+  await head.getByRole("heading", { name: "forum" }).waitFor();
+  await head.getByText("production-west").waitFor();
+  await p.close();
+});
+
+await check("Compose Stacks: failed, then empty, never an editor", async () => {
+  let fail = true;
+  const p = await open("stacks", {
+    ...stacks,
+    "/stacks": () => (fail ? new Error("Stacks are down") : []),
+  });
+  await p.getByRole("alert").getByText("Stacks are down").waitFor();
+  assert.equal(await p.getByText("No Stacks Yet").count(), 0);
+  assert.equal(await editor(p).count(), 0);
+  fail = false;
+  await button(p, "Retry").click();
+  await p.getByText("No Stacks Yet").waitFor();
+  await shot(p, "stacks-empty");
+  assert.equal(await button(p, "New Stack").count(), 1);
+  assert.equal(await editor(p).count(), 0);
+  await p.close();
+});
+
+await check("A Stack's own page never shows a new Stack's editor", async () => {
+  let answer;
+  const held = new Promise((resolve) => (answer = resolve));
+  const p = await open("stack", { ...stacks, "/stacks": () => held });
+  await p.getByText("Loading Stack…").waitFor();
+  assert.equal(await editor(p).count(), 0);
+  answer(stacks["/stacks"]);
+  await editor(p).waitFor();
+  assert.match(await editor(p).inputValue(), /shop-app/);
+  assert.equal(await p.locator(".stack-editor-head").count(), 0);
+  await shot(p, "stack-page");
   await p.close();
 });
 

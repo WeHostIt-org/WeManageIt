@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 255 | 100 |
+| Platform | 257 | 98 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1697** | **343** |
+| **Total** | **1699** | **341** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3007,8 +3007,8 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P9 Compose Stacks Browse-First Landing**
 
-- [ ] WMI-3081 — Compose Stacks opens on the list of saved Stacks; the editor opens only for a chosen Stack or New Stack, with the Stack and server always visible.
-- [ ] WMI-3082 — Compose Stacks explains the difference between Git drift and an available image update.
+- [x] WMI-3081 — Compose Stacks opens on the list of saved Stacks; the editor opens only for a chosen Stack or New Stack, with the Stack and server always visible.
+- [x] WMI-3082 — Compose Stacks explains the difference between Git drift and an available image update.
 
 **User Experience: UX-P10 Navigation Map, Tab Overflow and Header Consolidation**
 

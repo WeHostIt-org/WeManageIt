@@ -805,8 +805,124 @@ td {
 .scoped-module > .section-title:not(:has(button)) {
   display: none;
 }
-.stack-layout.single {
+.stack-layout.single,
+.stack-layout.browse {
   grid-template-columns: minmax(0, 1fr);
+}
+/* The landing list has the page's width: each Stack is one line of facts. */
+.stack-layout.browse .stack-list {
+  container-type: inline-size;
+}
+.stack-layout.browse .stack-item {
+  display: grid;
+  grid-template-columns:
+    auto minmax(0, 2.4fr) minmax(0, 1.4fr) minmax(0, 1.2fr)
+    minmax(0, 1.2fr);
+  gap: 4px var(--space-16);
+  align-items: center;
+}
+.stack-fact,
+.stack-layout.browse .stack-state {
+  font-size: var(--text-detail);
+  font-weight: 400;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.stack-layout.browse .stack-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--foreground);
+}
+.stack-layout.browse .stack-state i {
+  flex: none;
+}
+@container (max-width: 640px) {
+  .stack-layout.browse .stack-item {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .stack-layout.browse .stack-item > :is(.stack-fact, .stack-state) {
+    grid-column: 2;
+  }
+}
+/* The heading, its "?" and, at the end, the count. */
+.stack-list > .eyebrow {
+  align-items: center;
+  justify-content: flex-start;
+  margin: 0;
+}
+.stack-count {
+  order: 1;
+  margin-left: auto;
+}
+.stack-list > .read-updating {
+  width: auto;
+  padding-block: 0;
+}
+.stack-item small.stack-update {
+  color: var(--cyan);
+}
+/* The open Stack and its Server stay in view above the editor, and its
+   actions below it. */
+.stack-editor-head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  margin: -23px -23px var(--gap);
+  padding: 12px 23px;
+  background: var(--panel-raised);
+  border-bottom: 1px solid var(--edge);
+  border-radius: var(--radius-inset) var(--radius-inset) 0 0;
+}
+.stack-editor-target {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stack-editor-target h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.stack-editor-target p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+.stack-editor-target svg {
+  flex: none;
+}
+html:has(.stack-editor-head) {
+  scroll-padding-block: 6rem;
+}
+.stack-layout:not(.single) .stack-settings-index {
+  top: 6rem;
+}
+@media (min-width: 801px) {
+  .stack-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    align-items: center;
+    margin: 0 -23px;
+    padding: 12px 23px;
+    background: var(--panel-raised);
+    border-top: 1px solid var(--edge);
+  }
+}
+/* On a phone the open Stack takes the page; All Stacks goes back. */
+@media (max-width: 800px) {
+  .stack-layout:not(.single, .browse) > .stack-list {
+    display: none;
+  }
+  .stack-list > .stack-drift-fix {
+    width: auto;
+  }
 }
 
 /* Stack settings: General and Advanced cards of setting rows, with an index
