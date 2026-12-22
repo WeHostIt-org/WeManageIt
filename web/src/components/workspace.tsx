@@ -83,6 +83,11 @@ export type Metric = {
   label: string;
   value: ReactNode;
   detail?: ReactNode;
+  /** level emphasises a value at or above its alert threshold; note says so
+   * in words, and link opens the alert. */
+  level?: "warning" | "critical";
+  note?: string;
+  link?: { href: string; label: string };
 };
 
 // MetricStrip shows a few key measurements divided by rules. Values that
@@ -97,11 +102,19 @@ export function MetricStrip({
   return (
     <dl className="metric-strip" aria-label={label}>
       {items.map((m) => (
-        <div key={m.label}>
+        <div key={m.label} data-level={m.level}>
           <dt>{m.label}</dt>
           <dd>
             <strong>{m.value}</strong>
             {m.detail && <span>{m.detail}</span>}
+            {m.level && (
+              <span className="metric-alert">
+                <Status tone={m.level === "critical" ? "bad" : "warn"}>
+                  {m.note ?? (m.level === "critical" ? "Critical" : "Warning")}
+                </Status>
+                {m.link && <a href={m.link.href}>{m.link.label}</a>}
+              </span>
+            )}
           </dd>
         </div>
       ))}

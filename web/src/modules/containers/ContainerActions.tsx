@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRightLeft,
   Code2,
@@ -81,6 +81,7 @@ export default function ContainerActions({
   onChanged,
   onLogs,
   onRemoved,
+  blocked = "",
 }: {
   target: ActionTarget;
   environment: string;
@@ -94,6 +95,9 @@ export default function ContainerActions({
   onLogs?: () => void;
   // onRemoved replaces onChanged after the container is removed.
   onRemoved?: () => void;
+  // blocked says why no action can run now, such as a Server that cannot be
+  // reached.
+  blocked?: string;
 }) {
   const [impactReady, setImpactReady] = useState(true);
   const [confirm, setConfirm] = useState(""),
@@ -132,6 +136,11 @@ export default function ContainerActions({
       up: boolean;
     } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const blockedId = useId();
+  // Every button here needs the Server, More too.
+  const off = blocked
+    ? { disabled: true, "aria-describedby": blockedId }
+    : { disabled: false };
   // Terminals and moves to another Server are parts of their own, which
   // standalone apps (WeSecureIt) leave out.
   const edition = useEdition();
@@ -401,7 +410,8 @@ export default function ContainerActions({
             aria-label={
               variant === "row" ? `${label} ${target.name}` : undefined
             }
-            title={variant === "row" ? label : undefined}
+            title={blocked || (variant === "row" ? label : undefined)}
+            {...off}
             onClick={() => setConfirm(a)}
           >
             <Icon size={16} aria-hidden="true" />
@@ -414,7 +424,8 @@ export default function ContainerActions({
           type="button"
           className={variant === "row" ? "icon-button" : ""}
           aria-label={variant === "row" ? `Logs of ${target.name}` : undefined}
-          title={variant === "row" ? "Logs" : undefined}
+          title={blocked || (variant === "row" ? "Logs" : undefined)}
+          {...off}
           onClick={() => (onLogs ? onLogs() : setLogs(true))}
         >
           <ScrollText size={16} aria-hidden="true" />
@@ -428,6 +439,8 @@ export default function ContainerActions({
           aria-label={`More actions for ${target.name}`}
           aria-haspopup="true"
           aria-expanded={menu !== null}
+          title={blocked || undefined}
+          {...off}
           onClick={(e) => toggle(e.currentTarget)}
           onKeyDown={(e) => {
             if (e.key === "Escape") setMenu(null);
@@ -500,6 +513,14 @@ export default function ContainerActions({
           </ul>
         )}
       </div>
+      {blocked && (
+        <small
+          id={blockedId}
+          className={variant === "row" ? "sr-only" : "menu-hint"}
+        >
+          {blocked}
+        </small>
+      )}
       {error && !confirm && !signal && !copy && (
         <span className="action-error" role="alert">
           {error}

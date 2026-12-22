@@ -223,6 +223,49 @@ td {
   color: var(--secondary);
   font-size: var(--text-detail);
 }
+/* A value at or above its alert threshold. */
+.metric-strip > div[data-level="critical"] strong {
+  color: var(--status-bad);
+}
+.metric-strip > div[data-level="warning"] strong {
+  color: var(--status-warn);
+}
+.metric-strip .metric-alert,
+.metric-strip .metric-alert .status-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-10);
+  margin-top: 0;
+}
+.metric-strip .metric-alert {
+  margin-top: var(--space-4);
+}
+.metric-strip .metric-alert .status-text {
+  gap: var(--space-6);
+}
+/* A connection's saved, tested and read facts on one line. */
+.connection-details {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.connection-details > summary {
+  min-height: 1.5rem;
+  cursor: pointer;
+}
+.connection-details > summary > span + span::before {
+  content: " · ";
+}
+.connection-details > .facts {
+  margin-top: var(--space-12);
+  color: var(--text);
+}
+/* The connection now, and what runs there as last read. */
+.host-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-20);
+}
 
 /* Panels */
 .workspace-columns {

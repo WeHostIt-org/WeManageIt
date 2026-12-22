@@ -202,6 +202,7 @@ import { setReportingSignedIn } from "./lib/report";
 import { takeConsentReturn } from "./modules/ai/access";
 import { takeSiteSignInReturn } from "./modules/docs/siteTicket";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
+import { hostConnection } from "./lib/connection";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
 import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
 import { bindAssistantUser } from "./modules/ai/assistant/store";
@@ -1846,7 +1847,10 @@ export default function App() {
             }}
           />
           {serves(edition, "inventory") && (
-            <RelatedPanel assetKey={"server:" + e.id} />
+            <RelatedPanel
+              assetKey={"server:" + e.id}
+              connection={hostConnection(e.name, checks[e.id])}
+            />
           )}
         </>
       );
@@ -1868,6 +1872,7 @@ export default function App() {
             key={s.id}
             stack={s}
             tab={d.tab}
+            connection={e && hostConnection(e.name, checks[e.id])}
             environments={docker}
             crumbs={[
               { label: "Infrastructure" },
@@ -1892,7 +1897,10 @@ export default function App() {
               go("Backups");
             }}
           />
-          <RelatedPanel assetKey={"stack:" + s.id} />
+          <RelatedPanel
+            assetKey={"stack:" + s.id}
+            connection={e && hostConnection(e.name, checks[e.id])}
+          />
         </>
       );
     }
@@ -1968,6 +1976,7 @@ export default function App() {
           environment={e}
           name={d.container}
           tab={d.tab}
+          connection={hostConnection(e.name, checks[e.id])}
           user={user!}
           settings={settings}
           environments={docker}
@@ -1992,7 +2001,10 @@ export default function App() {
           onOpen={openDetail}
           onTerminal={openTerminal}
         />
-        <RelatedPanel assetKey={"container:" + e.id + "/" + d.container} />
+        <RelatedPanel
+          assetKey={"container:" + e.id + "/" + d.container}
+          connection={hostConnection(e.name, checks[e.id])}
+        />
       </>
     );
   }

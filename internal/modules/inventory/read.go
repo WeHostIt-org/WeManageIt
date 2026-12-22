@@ -71,6 +71,9 @@ type GraphNode struct {
 	Findings             int    `json:"findings"`
 	// Changed is when it last changed, within the last 24 hours.
 	Changed *time.Time `json:"changed"`
+	// LastSeen is when its source last read it, which its health is as of;
+	// only an asset's relationships carry it.
+	LastSeen *time.Time `json:"lastSeen,omitempty"`
 }
 
 // GraphGroup is a collapsed group on the overview map.
@@ -246,7 +249,39 @@ func (m *Module) relationships(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sort.Slice(out.Nodes, func(i, j int) bool { return out.Nodes[i].Name < out.Nodes[j].Name })
+	m.seen(ctx, d.s, out.Nodes)
 	platform.JSON(w, 200, out)
+}
+
+// seen fills in when each node was last read. It is asked for apart from
+// the snapshot, which stays as it is while assets are only seen again.
+func (m *Module) seen(ctx context.Context, s *snapshot, nodes []GraphNode) {
+	at := map[string]*GraphNode{}
+	for i := range nodes {
+		at[nodes[i].ID] = &nodes[i]
+	}
+	ids := []string{}
+	for id := range s.nodes {
+		if at[s.canon(id)] != nil {
+			ids = append(ids, id)
+		}
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,last_seen FROM inventory_assets WHERE id::text=ANY($1)`, ids)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var t time.Time
+		if rows.Scan(&id, &t) != nil {
+			continue
+		}
+		// An asset several sources describe was read when the last did.
+		if n := at[s.canon(id)]; n != nil && (n.LastSeen == nil || t.After(*n.LastSeen)) {
+			n.LastSeen = &t
+		}
+	}
 }
 
 func (m *Module) graphRoute(w http.ResponseWriter, r *http.Request) {

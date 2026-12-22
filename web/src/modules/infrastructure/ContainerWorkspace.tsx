@@ -3,6 +3,7 @@ import { Compass, Eye, SquareTerminal } from "lucide-react";
 import {
   allows,
   api,
+  apiRead,
   message,
   type ContainerManager,
   type ContainerOrigin,
@@ -13,6 +14,9 @@ import {
   type User,
 } from "../../lib/api";
 import type { Detail } from "../../lib/workspaces";
+import { blockedReason, type HostConnection } from "../../lib/connection";
+import { stateInfo } from "../../lib/pagecache";
+import { HostState } from "../../components/HostState";
 import {
   Ago,
   Facts,
@@ -100,7 +104,10 @@ export default function ContainerWorkspace({
   onTerminal,
   onFindings,
   onBackups,
+  connection,
 }: {
+  /** The connection to the container's Server now. */
+  connection?: HostConnection;
   onFindings: (focus: FindingFocus) => void;
   onBackups: (server: string) => void;
   environment: Environment;
@@ -117,6 +124,14 @@ export default function ContainerWorkspace({
   onTerminal: (request: TerminalRequest) => void;
 }) {
   const [summary, setSummary] = useState<ContainerSummary | null>(null),
+    [summaryAt, setSummaryAt] = useState(0),
+    // What Core's last read of the Server's containers said of this one,
+    // for when the container itself cannot be read.
+    [listed, setListed] = useState<{
+      state: string;
+      status: string;
+      at: number;
+    } | null>(null),
     [error, setError] = useState(""),
     [samples, setSamples] = useState<
       { at: string; cpu: number; memory: number }[]
@@ -149,25 +164,34 @@ export default function ContainerWorkspace({
     return () => setPageExtra("infrastructure/containers", null);
   }, [name]);
   const load = () =>
-    api<
+    apiRead<
       {
         Id: string;
         Names: string[];
+        State: string;
+        Status: string;
         ManagedBy?: ContainerManager;
         Origin?: ContainerOrigin;
       }[]
     >(list)
-      .then((all) => {
+      .then(({ data: all, headers }) => {
+        const now = Date.now();
         const found = all.find((c) =>
           c.Names.some((n) => n.replace(/^\//, "") === name),
         );
         if (!found) {
           setGone(true);
           setSummary(null);
+          setListed(null);
           setCid("");
           throw new Error("No such container");
         }
         setGone(false);
+        setListed({
+          state: found.State,
+          status: found.Status,
+          at: stateInfo(headers, now)?.at ?? now,
+        });
         setManagedBy(found.ManagedBy);
         setOrigin(found.Origin);
         if (instance.current && instance.current !== found.Id) {
@@ -180,6 +204,7 @@ export default function ContainerWorkspace({
       })
       .then((s) => {
         setSummary(s);
+        setSummaryAt(Date.now());
         setError("");
         if (s.usage)
           setSamples((old) =>
@@ -201,6 +226,8 @@ export default function ContainerWorkspace({
       .catch((e) => setError(message(e)));
   useEffect(() => {
     setSummary(null);
+    setSummaryAt(0);
+    setListed(null);
     setSamples([]);
     setReplaced(false);
     setGone(false);
@@ -232,6 +259,7 @@ export default function ContainerWorkspace({
       )
     : undefined;
   const running = summary?.state === "running";
+  const blocked = blockedReason(connection);
   const limit = summary
     ? summary.memoryLimit || summary.usage?.memoryLimit || 0
     : 0;
@@ -255,7 +283,9 @@ export default function ContainerWorkspace({
         meta={
           summary ? (
             <>
-              <Status tone={tone(summary)}>{summary.status}</Status>
+              <HostState connection={connection} readAt={summaryAt}>
+                <Status tone={tone(summary)}>{summary.status}</Status>
+              </HostState>
               {summary.service && ` · service ${summary.service}`}
               {summary.usage && (
                 <>
@@ -266,8 +296,24 @@ export default function ContainerWorkspace({
             </>
           ) : gone ? (
             <Status tone="neutral">Removed</Status>
+          ) : error && listed ? (
+            <HostState connection={connection} readAt={listed.at}>
+              <Status
+                tone={
+                  listed.state !== "running"
+                    ? "neutral"
+                    : listed.status.includes("unhealthy")
+                      ? "warn"
+                      : "good"
+                }
+              >
+                {listed.status || listed.state}
+              </Status>
+            </HostState>
           ) : error ? (
-            <Status tone="unknown">State unknown</Status>
+            <HostState connection={connection}>
+              <Status tone="unknown">Unknown</Status>
+            </HostState>
           ) : (
             "Loading…"
           )
@@ -288,6 +334,7 @@ export default function ContainerWorkspace({
               user={user}
               settings={settings}
               variant="header"
+              blocked={blocked}
               onTerminal={onTerminal}
               onChanged={load}
               onRemoved={() => {
@@ -587,6 +634,8 @@ export default function ContainerWorkspace({
                 <button
                   type="button"
                   className="primary"
+                  disabled={!!blocked}
+                  title={blocked || undefined}
                   onClick={() =>
                     onTerminal({
                       environmentId: environment.id,
@@ -598,12 +647,13 @@ export default function ContainerWorkspace({
                   <SquareTerminal size={17} aria-hidden="true" />
                   Connect to {name}
                 </button>
-              ) : (
+              ) : blocked ? null : (
                 <Status tone="neutral">
                   Start the container to open a terminal; a stopped container
                   has no processes to attach to.
                 </Status>
               )}
+              {blocked && <Status tone="bad">{blocked}</Status>}
             </div>
           </Panel>
         )}

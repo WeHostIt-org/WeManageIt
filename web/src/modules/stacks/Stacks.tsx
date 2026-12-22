@@ -138,6 +138,7 @@ export default function Stacks({
   onTerminal,
   focus: requested,
   only,
+  blocked = "",
   onOpen,
   onConnect,
 }: {
@@ -149,6 +150,8 @@ export default function Stacks({
   focus?: { stack: string; service?: string };
   // only edits one stack, on its own page: no list or page title.
   only?: string;
+  // blocked says why the Stack's Server cannot be used now.
+  blocked?: string;
   // onOpen opens a saved stack's own page.
   onOpen?: (id: string) => void;
 }) {
@@ -1110,14 +1113,14 @@ export default function Stacks({
                     : "Save Definition"}
               </button>
               <button
-                disabled={busy || !selected || dirty}
+                disabled={busy || !selected || dirty || !!blocked}
                 onClick={() => run("validate")}
               >
                 <Check size={16} />
                 Validate
               </button>
               <button
-                disabled={busy || !selected || dirty}
+                disabled={busy || !selected || dirty || !!blocked}
                 onClick={() => {
                   setServiceTarget("");
                   setConfirm("deploy");
@@ -1128,7 +1131,7 @@ export default function Stacks({
               </button>
               <button
                 title="Pull the Stack's images again on its Server"
-                disabled={busy || !selected || dirty}
+                disabled={busy || !selected || dirty || !!blocked}
                 onClick={() => setPulling([])}
               >
                 <Download size={16} />
@@ -1137,7 +1140,7 @@ export default function Stacks({
               <button
                 title="Start existing services"
                 aria-label="Start Stack"
-                disabled={busy || !selected || dirty}
+                disabled={busy || !selected || dirty || !!blocked}
                 onClick={() => {
                   setServiceTarget("");
                   setConfirm("start");
@@ -1148,7 +1151,7 @@ export default function Stacks({
               <button
                 title="Stop services"
                 aria-label="Stop Stack"
-                disabled={busy || !selected || dirty}
+                disabled={busy || !selected || dirty || !!blocked}
                 onClick={() => {
                   setServiceTarget("");
                   setConfirm("stop");
@@ -1157,14 +1160,14 @@ export default function Stacks({
                 <Square size={16} />
               </button>
               <button
-                disabled={busy || !selected || dirty}
+                disabled={busy || !selected || dirty || !!blocked}
                 onClick={() => setConfirm("down")}
               >
                 Tear Down
               </button>
               <button
                 title="Move to another Server with its data"
-                disabled={busy || !selected || dirty}
+                disabled={busy || !selected || dirty || !!blocked}
                 onClick={() => setMoving(true)}
               >
                 <ArrowRightLeft size={16} />
@@ -1179,6 +1182,11 @@ export default function Stacks({
                 <Trash2 size={16} />
               </button>
             </div>
+            {blocked && (
+              <p className="muted small" role="status">
+                {blocked}
+              </p>
+            )}
             {output && (
               <pre className="log-output" role="status">
                 {output}
@@ -1202,7 +1210,10 @@ export default function Stacks({
                   <button disabled={busy} onClick={() => void loadServices()}>
                     Refresh Services
                   </button>
-                  <button onClick={() => setLogService("")}>
+                  <button
+                    disabled={!!blocked}
+                    onClick={() => setLogService("")}
+                  >
                     <ScrollText size={16} />
                     All Logs
                   </button>
@@ -1242,7 +1253,8 @@ export default function Stacks({
                           {c.State === "running" && (
                             <button
                               className="icon-button"
-                              title="Terminal"
+                              title={blocked || "Terminal"}
+                              disabled={!!blocked}
                               aria-label={"Open terminal in " + s.name}
                               onClick={() =>
                                 onTerminal({
@@ -1261,14 +1273,17 @@ export default function Stacks({
                         </div>
                       ))}
                       <div className="stack-service-actions">
-                        <button onClick={() => setLogService(s.name)}>
+                        <button
+                          disabled={!!blocked}
+                          onClick={() => setLogService(s.name)}
+                        >
                           <ScrollText size={16} />
                           Logs
                         </button>
                         {["deploy", "start", "stop"].map((action) => (
                           <button
                             key={action}
-                            disabled={busy || dirty}
+                            disabled={busy || dirty || !!blocked}
                             onClick={() => {
                               setServiceTarget(s.name);
                               setConfirm(action);
@@ -1278,7 +1293,7 @@ export default function Stacks({
                           </button>
                         ))}
                         <button
-                          disabled={busy || dirty}
+                          disabled={busy || dirty || !!blocked}
                           onClick={() => setPulling([s.name])}
                         >
                           <Download size={16} />
