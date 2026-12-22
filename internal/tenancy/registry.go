@@ -56,7 +56,7 @@ auth_logout_tokens auth_passkeys auth_totp auth_recovery auth_password_resets au
 contact_methods notification_rules user_notification_settings
 plugins plugin_catalogs plugin_uploads plugin_secrets plugin_store
 service_logs queue_samples worker_groups workers worker_events version_upgrades
-audit_destinations secret_backends section_policies health_acks search_state search_outbox
+audit_destinations secret_backends secret_leases section_policies health_acks search_state search_outbox
 file_protocols file_page_settings
 `
 

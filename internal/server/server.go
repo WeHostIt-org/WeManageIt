@@ -3061,6 +3061,16 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	secretsModule.ApprovalOpen = approvalModule.Open
 	secretsModule.Jobs = queue
+	// Backends are checked, and the accounts they lend renewed and ended,
+	// by the module that keeps them.
+	connModule.StepUp, connModule.HealthSettings = a.Recent, secretsModule.HealthSettings
+	connModule.Alert = func(ctx context.Context, open bool, key, id, name, level, title, message string) error {
+		if !open {
+			return alertModule.Resolve(ctx, key, message)
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.SecretBackend, Level: level, ResourceKind: "secret_backend", ResourceID: id, ResourceName: name, Title: title, Message: message})
+	}
+	lead("connresources", func(ctx context.Context) error { go connModule.Run(ctx); return nil })
 	secretsModule.Redeploy = redeployForSecret(queue, stackModule, containerModule)
 	secretsModule.Connect = func(ctx context.Context, job, credential, dialect string) (string, error) {
 		var actor string

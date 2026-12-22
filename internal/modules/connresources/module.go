@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -52,6 +53,14 @@ type Module struct {
 	// EgressClient sends requests that carry a Credential; nil uses the
 	// guarded client (egress.go). Tests replace it.
 	EgressClient func(allowPrivate bool) *http.Client
+	// StepUp requires a recent sign-in in a browser session, and answers
+	// the request when there is none.
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// Alert raises (open) or resolves a secrets backend's alert.
+	Alert func(ctx context.Context, open bool, key, id, name, level, title, message string) error
+	// HealthSettings are how often backends are checked, in minutes, and
+	// how many days before its end Core's token there is reported.
+	HealthSettings func(ctx context.Context) (minutes, tokenDays int)
 	// uses counts Credential requests per node run until Done.
 	uses tallies
 }
@@ -106,6 +115,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='connresources' AND version=6)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schemaBackendUse); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -130,6 +147,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/secret-backends/{id}", m.saveBackend)
 	mux.HandleFunc("DELETE /api/secret-backends/{id}", m.removeBackend)
 	mux.HandleFunc("POST /api/secret-backends/{id}/test", m.testBackend)
+	mux.HandleFunc("POST /api/secret-backends/check", m.checkNow)
+	mux.HandleFunc("POST /api/secret-backends/{id}/transit", m.transit)
+	mux.HandleFunc("GET /api/secret-leases", m.leases)
+	mux.HandleFunc("POST /api/secret-leases/{id}/revoke", m.revokeLease)
 	mux.HandleFunc("POST /api/workspaces/{id}/encryption-key", m.rotate)
 	m.registerReferences(mux)
 	mux.HandleFunc("GET /api/credentials", m.listCredentials)
@@ -170,8 +191,12 @@ func (m *Module) key(ctx context.Context, workspace string) (*platform.Vault, st
 		if _, err = rand.Read(raw); err != nil {
 			return nil, "", err
 		}
+		var stored string
+		if stored, err = m.wrap(ctx, m.Vault.Seal(hex.EncodeToString(raw))); err != nil {
+			return nil, "", err
+		}
 		if _, err = m.DB.Exec(ctx, `INSERT INTO workspace_keys(workspace_id,key,fingerprint) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
-			workspace, m.Vault.Seal(hex.EncodeToString(raw)), fingerprint(raw)); err != nil {
+			workspace, stored, fingerprint(raw)); err != nil {
 			return nil, "", err
 		}
 		err = m.DB.QueryRow(ctx, `SELECT key,fingerprint FROM workspace_keys WHERE workspace_id::text=$1`, workspace).Scan(&sealed, &print)
@@ -179,12 +204,17 @@ func (m *Module) key(ctx context.Context, workspace string) (*platform.Vault, st
 	if err != nil {
 		return nil, "", errors.New("Could not load the workspace key")
 	}
-	v, err := m.open(sealed)
+	v, err := m.open(ctx, sealed)
 	return v, print, err
 }
 
-// open unseals a stored workspace key.
-func (m *Module) open(sealed string) (*platform.Vault, error) {
+// open unseals a stored workspace key, asking the secrets backend that
+// wraps it first when one does (transit.go).
+func (m *Module) open(ctx context.Context, stored string) (*platform.Vault, error) {
+	sealed, err := m.unwrap(ctx, stored)
+	if err != nil {
+		return nil, fmt.Errorf("Could not unwrap the workspace key: %w", err)
+	}
 	text, err := m.Vault.Open(sealed)
 	if err != nil {
 		return nil, errors.New("Could not decrypt the workspace key")

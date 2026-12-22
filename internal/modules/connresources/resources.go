@@ -255,6 +255,9 @@ func (m *Module) prepare(ctx context.Context, u platform.User, in Input, previou
 	if err != nil {
 		return nil, "", err
 	}
+	if err = checkSignIn(in.Type, applied); err != nil {
+		return nil, "", err
+	}
 	key, print, err := m.key(ctx, in.WorkspaceID)
 	if err != nil {
 		return nil, "", err
@@ -495,6 +498,29 @@ func (m *Module) Exists(ctx context.Context, workspace, name string) bool {
 	return ok
 }
 
+// databaseTypes are the types that can borrow a short-lived account.
+var databaseTypes = []string{"postgresql", "mysql", "mssql"}
+
+// checkSignIn checks that a database resource says how it signs in: a
+// user, or for dynamic a backend and a role and a connection that checks
+// the server's certificate.
+func checkSignIn(kind string, v map[string]any) error {
+	switch {
+	case !slices.Contains(databaseTypes, kind):
+		return nil
+	case text(v, "auth") != "dynamic":
+		if text(v, "user") == "" {
+			return errors.New("User is required")
+		}
+		return nil
+	case text(v, "backend") == "" || !roleRe.MatchString(strings.Trim(text(v, "role"), "/")):
+		return errors.New("For a dynamic account, give the secrets backend and the database role as <mount>/<role>")
+	case !verified(kind, v):
+		return errVerified
+	}
+	return nil
+}
+
 // maxDepth bounds references between resources.
 const maxDepth = 5
 
@@ -560,6 +586,12 @@ func (m *Module) resolve(ctx context.Context, workspace string, u platform.User,
 			masks = append(masks, text)
 		}
 		out[k] = v
+	}
+	if text(out, "auth") == "dynamic" && slices.Contains(databaseTypes, s.Type) {
+		if out, err = m.borrow(ctx, s, job, out); err != nil {
+			return nil, "", fmt.Errorf("Resource %s: %w", name, err)
+		}
+		masks = append(masks, text(out, "password"))
 	}
 	if m.Jobs != nil {
 		m.Jobs.Mask(ctx, job, masks...)

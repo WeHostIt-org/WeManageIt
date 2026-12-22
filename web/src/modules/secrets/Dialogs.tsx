@@ -8,6 +8,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { useList } from "../../lib/liststate";
 import { ReasonField } from "./Rotation";
+import { PathField, ValueFields } from "./Store";
 import {
   choicesOf,
   dateInput,
@@ -21,6 +22,7 @@ import {
   type OwnerKind,
   type Secret,
   type Sensitivity,
+  type Store,
 } from "./model";
 
 type Meta = {
@@ -142,9 +144,9 @@ export function CreateDialog({
   onSaved: (name: string) => void;
 }) {
   const [name, setName] = useState(""),
-    [generate, setGenerate] = useState(true),
-    [length, setLength] = useState(32),
-    [value, setValue] = useState(""),
+    [input, setInput] = useState({ generate: true, length: 32, value: "" }),
+    [store, setStore] = useState<"core" | "backend">("core"),
+    [path, setPath] = useState(""),
     [meta, setMeta] = useState<Meta>({
       owner: "",
       ownerKind: "",
@@ -156,12 +158,15 @@ export function CreateDialog({
     }),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const backend = useList<Store>("/secret-stores").data;
   async function save() {
     setBusy(true);
     try {
       await api("/secrets", "POST", {
         name,
-        ...(generate ? { generate, length } : { value }),
+        ...input,
+        store,
+        ...(store === "backend" && { path }),
         ...body(meta),
       });
       onSaved(name);
@@ -180,8 +185,7 @@ export function CreateDialog({
       >
         <ErrorBox error={error} />
         <p className="help-text">
-          The secret is kept in Shared Configuration, encrypted. Stacks,
-          containers and automation use it by name.
+          Stacks, containers and automation use the secret by its name.
         </p>
         <Field label="Name" hint="Letters, digits and underscores.">
           <input
@@ -194,39 +198,19 @@ export function CreateDialog({
             onChange={(e) => setName(e.target.value)}
           />
         </Field>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={generate}
-            onChange={(e) => {
-              setGenerate(e.target.checked);
-              setValue("");
-            }}
-          />{" "}
-          Generate a Random Value
-        </label>
-        {generate ? (
-          <Field label="Length" hint="16 to 256 characters.">
-            <input
-              type="number"
-              required
-              min={16}
-              max={256}
-              value={length}
-              onChange={(e) => setLength(Number(e.target.value))}
-            />
-          </Field>
-        ) : (
-          <Field label="Value">
-            <input
-              type="password"
-              required
-              autoComplete="new-password"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-            />
+        {backend?.available && (
+          <Field label="Keep It In">
+            <select
+              value={store}
+              onChange={(e) => setStore(e.target.value as typeof store)}
+            >
+              <option value="core">Core, Encrypted</option>
+              <option value="backend">{backend.name}</option>
+            </select>
           </Field>
         )}
+        {store === "backend" && <PathField value={path} onChange={setPath} />}
+        <ValueFields {...input} onChange={setInput} />
         <MetaFields value={meta} onChange={setMeta} />
         <div className="form-actions">
           <button type="button" onClick={onClose}>
@@ -389,6 +373,7 @@ export function DeleteDialog({
   onDone: (state: "deleted" | "waiting") => void;
 }) {
   const [impact, setImpact] = useState<Impact | null>(null),
+    [backend, setBackend] = useState(false),
     [confirm, setConfirm] = useState(""),
     [reason, setReason] = useState(""),
     [error, setError] = useState(""),
@@ -405,7 +390,7 @@ export function DeleteDialog({
       const got = await api<{ state: "deleted" | "waiting" }>(
         `/secrets/${secret.id}/delete`,
         "POST",
-        { confirm, reason, force: used },
+        { confirm, reason, force: used, backend },
       );
       onDone(got.state);
     } catch (e) {
@@ -432,6 +417,16 @@ export function DeleteDialog({
         ) : (
           <>
             <DeleteView secret={secret} impact={impact} />
+            {secret.reference && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={backend}
+                  onChange={(e) => setBackend(e.target.checked)}
+                />{" "}
+                Also Delete the Value in the Backend
+              </label>
+            )}
             <Field label="Reason" hint="5 to 500 characters.">
               <textarea
                 rows={2}

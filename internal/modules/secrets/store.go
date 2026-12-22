@@ -1,0 +1,582 @@
+package secrets
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/secretref"
+	"wemanageit/internal/sharedvalues"
+)
+
+// Phase SM4: where a secret is kept. A Shared Configuration secret is kept
+// in Core, or in the default OpenBao or Vault backend, with only its
+// bao:// reference in Core. Either way it has the same name, uses and
+// rights here, and this page creates, changes and deletes it.
+//
+// Moving a value out of Core shows it to whoever may read that path in the
+// backend, so it follows the rules of a reveal: an administrator in their
+// own right, a recent sign-in, a reason, the second administrator, the
+// owner told, and the record written before the value leaves.
+
+const storeSchema = `
+ALTER TABLE secret_requests DROP CONSTRAINT secret_requests_kind_check, ADD CONSTRAINT secret_requests_kind_check CHECK(kind IN ('reveal','delete','production','store')),
+ ADD COLUMN target text NOT NULL DEFAULT '';
+INSERT INTO module_migrations VALUES('secrets',5);`
+
+var _ = platform.AuditSecrets("POST /api/secrets/{id}/value", "value")
+
+func (m *Module) registerStore(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/secret-stores", m.stores)
+	mux.HandleFunc("POST /api/secrets/{id}/store", m.keepIn)
+	mux.HandleFunc("POST /api/secrets/{id}/value", m.setValue)
+}
+
+// Store is the backend secrets can be kept in, next to Core.
+type Store struct {
+	Available bool `json:"available"`
+	// Message says why there is none, or why it cannot take a secret.
+	Message string `json:"message"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Address string `json:"address"`
+}
+
+func (m *Module) stores(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	info, err := secretref.Default(r.Context(), m.DB)
+	if err != nil {
+		platform.JSON(w, 200, Store{Message: err.Error()})
+		return
+	}
+	out := Store{Available: true, Name: info.Name, Kind: info.Kind, Address: info.Address}
+	if u, err := url.Parse(info.Address); err != nil || u.Scheme != "https" {
+		out.Available, out.Message = false, info.Name+" is not reached over https, so secrets are not sent to it"
+	}
+	platform.JSON(w, 200, out)
+}
+
+// target is where an approved request goes. The approver agreed to this
+// backend at this address: if either changed since, nothing is sent.
+type target struct {
+	Backend   string `json:"backend"`
+	Name      string `json:"name"`
+	Address   string `json:"address"`
+	Reference string `json:"reference"`
+	// Drop also deletes the value in the backend.
+	Drop bool `json:"drop"`
+}
+
+func (t target) text() string {
+	b, _ := json.Marshal(t)
+	return string(b)
+}
+
+var errMoved = errors.New("The secrets backend changed since this was asked. Ask again.")
+
+// openStore is the default backend, able to take a value.
+func (m *Module) openStore(ctx context.Context) (*secretref.Client, target, error) {
+	c, info, err := secretref.Open(ctx, m.DB, m.Vault)
+	if err != nil {
+		return nil, target{}, err
+	}
+	return c, target{Backend: info.ID, Name: info.Name, Address: info.Address}, c.Secure()
+}
+
+// openTarget opens the backend a request named, if it is still that one.
+func (m *Module) openTarget(ctx context.Context, t target) (*secretref.Client, secretref.Ref, error) {
+	ref, err := secretref.Parse(t.Reference)
+	if err != nil {
+		return nil, ref, err
+	}
+	c, now, err := m.openStore(ctx)
+	if err == nil && (now.Backend != t.Backend || now.Address != t.Address) {
+		err = errMoved
+	}
+	return c, ref, err
+}
+
+// parsePath reads <mount>/<path>#<key>, with or without bao://.
+func parsePath(s string) (secretref.Ref, error) {
+	s = strings.TrimSpace(s)
+	if !secretref.Is(s) {
+		s = secretref.Prefix + strings.TrimPrefix(s, "/")
+	}
+	return secretref.Parse(s)
+}
+
+// sealedRow is a Shared Configuration secret as stored.
+func (m *Module) sealedRow(ctx context.Context, name string) (sealed string, reference bool, err error) {
+	err = m.DB.QueryRow(ctx, `SELECT value,reference FROM stack_values WHERE name=$1 AND secret`, name).Scan(&sealed, &reference)
+	if err != nil {
+		err = errors.New("The secret is gone")
+	}
+	return sealed, reference, err
+}
+
+// referenceOf is where a backend-held secret is kept.
+func (m *Module) referenceOf(ctx context.Context, name string) (secretref.Ref, error) {
+	sealed, reference, err := m.sealedRow(ctx, name)
+	if err != nil {
+		return secretref.Ref{}, err
+	}
+	if !reference {
+		return secretref.Ref{}, errors.New("This secret is kept in Core")
+	}
+	plain, err := m.Vault.Open(sealed)
+	if err != nil {
+		return secretref.Ref{}, errors.New("The reference cannot be decrypted")
+	}
+	return secretref.Parse(plain)
+}
+
+// StoreInput says where a secret is to be kept: core, or backend with the
+// path of a new key there.
+type StoreInput struct {
+	Store  string `json:"store"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// StoreResult answers it: moved, or waiting for another administrator.
+type StoreResult struct {
+	State     string `json:"state"`
+	RequestID string `json:"requestId,omitempty"`
+}
+
+func (m *Module) keepIn(w http.ResponseWriter, r *http.Request) {
+	if !ownAdmin(w, r) {
+		return
+	}
+	ctx, u := r.Context(), platform.CurrentUser(r)
+	if m.Limited != nil && m.Limited("secret-reveal:"+u.ID) {
+		platform.Error(w, 429, "Too many tries. Try again in a minute.")
+		return
+	}
+	var in StoreInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	reason, err := checkReason(in.Reason)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	x, ok := m.load(w, r)
+	if !ok {
+		return
+	}
+	switch {
+	case x.Source != SourceShared || x.Gone:
+		platform.Error(w, 409, "Only Shared Configuration secrets can be moved")
+		return
+	case in.Store != "core" && in.Store != "backend":
+		platform.Error(w, 400, "A secret is kept in core or in the backend")
+		return
+	case (in.Store == "backend") == x.Reference:
+		platform.Error(w, 409, "The secret is kept there already")
+		return
+	}
+	if rotating, err := m.rotating(ctx, m.DB, x.ID); err != nil || rotating {
+		platform.Error(w, 409, "This secret is being rotated. Finish or settle the rotation first.")
+		return
+	}
+	resource := SourceShared + "/" + x.Name
+	if in.Store == "core" {
+		if !m.stepUp(w, r) {
+			return
+		}
+		if err = m.moveIn(ctx, r, x, reason); err != nil {
+			platform.Error(w, 409, err.Error())
+			return
+		}
+		platform.JSON(w, 200, StoreResult{State: "moved"})
+		return
+	}
+	ref, err := parsePath(in.Path)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	_, t, err := m.openStore(ctx)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	t.Reference = ref.String()
+	if !m.stepUp(w, r) {
+		return
+	}
+	s, err := m.settings(ctx, m.DB)
+	if err != nil {
+		platform.Error(w, 500, "Could not record the move")
+		return
+	}
+	id := platform.ID()
+	if s.needsSecond(x) {
+		what := "Core writes its value to " + t.Name + " at " + t.Address + ", as " + t.Reference + ". Whoever may read that path there can then see it."
+		if err := m.ask(ctx, r, x, id, "store", reason, "Keep the secret "+x.Name+" in "+t.Name, what, "secret.store.request", resource, t.text()); err != nil {
+			platform.Error(w, 500, "Could not ask for approval")
+			return
+		}
+		platform.JSON(w, 202, StoreResult{State: "waiting", RequestID: id})
+		return
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO secret_requests(id,secret_id,kind,user_id,username,reason,state,done_at,target) VALUES($1,$2::uuid,'store',$3,$4,$5,'done',now(),$6)`, id, x.ID, u.ID, u.Username, reason, t.text()); err != nil {
+			return err
+		}
+		if err := platform.AuditTx(ctx, tx, r, "secret.store", resource, "success", nil, map[string]any{"reason": reason, "store": t.Name, "reference": t.Reference}); err != nil {
+			return err
+		}
+		return m.tellMoved(ctx, tx, s, x, u, t)
+	})
+	if err != nil {
+		platform.Error(w, 500, "Could not record the move")
+		return
+	}
+	if err = m.moveOut(ctx, x, t); err != nil {
+		_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.store", resource, "failure", map[string]any{"store": t.Name, "reference": t.Reference}))
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	platform.JSON(w, 200, StoreResult{State: "moved"})
+}
+
+func (m *Module) tellMoved(ctx context.Context, tx pgx.Tx, s Settings, x Secret, by platform.User, t target) error {
+	return m.notifyOwner(ctx, tx, s, x, by, "The secret "+x.Name+" is now kept in "+t.Name, by.Username+" moved its value to "+t.Name+". Whoever may read "+t.Reference+" there can see it. You are its owner.", false)
+}
+
+// storeAnswered moves a secret out once another administrator agreed.
+func (m *Module) storeAnswered(ctx context.Context, a approvals.Approval, secret, userID, username, asked string) {
+	x, err := m.one(ctx, secret)
+	var t target
+	if err == nil {
+		err = json.Unmarshal([]byte(asked), &t)
+	}
+	s, serr := m.settings(ctx, m.DB)
+	if err = errors.Join(err, serr); err != nil {
+		return
+	}
+	// Whoever asked must still be an administrator.
+	if _, err = m.activeAdmin(ctx, userID); err != nil {
+		return
+	}
+	entry := platform.AuditEntry{Actor: username, Action: "secret.store", Resource: SourceShared + "/" + x.Name, Outcome: "success", Category: "change",
+		Details: map[string]any{"approver": a.Responder, "store": t.Name, "reference": t.Reference}}
+	// The record first, as for a reveal.
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if err := platform.WriteAudit(ctx, tx, entry); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE secret_requests SET state='done',done_at=now() WHERE id::text=$1`, a.RunID); err != nil {
+			return err
+		}
+		return m.tellMoved(ctx, tx, s, x, platform.User{ID: userID, Username: username}, t)
+	})
+	if err != nil {
+		return
+	}
+	if err = m.moveOut(ctx, x, t); err == nil {
+		return
+	}
+	entry.Outcome, entry.Details = "failure", map[string]any{"approver": a.Responder, "store": t.Name, "reference": t.Reference}
+	_ = platform.WriteAudit(ctx, m.DB, entry)
+	_ = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		return tell(ctx, tx, []string{userID}, tenant.Platform.String(), "The secret "+x.Name+" was not moved", "It is still kept in Core. "+err.Error(), "#Secrets?secret="+x.ID)
+	})
+}
+
+// moveOut writes a value to the backend, reads it back, and only then
+// replaces the one in Core by its reference. If anything fails the value
+// stays in Core and the copy is deleted again.
+func (m *Module) moveOut(ctx context.Context, x Secret, t target) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	c, ref, err := m.openTarget(ctx, t)
+	if err != nil {
+		return err
+	}
+	if rotating, err := m.rotating(ctx, m.DB, x.ID); err != nil || rotating {
+		return errors.New("The secret is being rotated")
+	}
+	sealed, reference, err := m.sealedRow(ctx, x.Ref)
+	if err != nil {
+		return err
+	}
+	if reference {
+		return errors.New("The secret is kept in a backend already")
+	}
+	value, err := m.Vault.Open(sealed)
+	if err != nil {
+		return errors.New("Could not read the secret")
+	}
+	if _, err = c.Set(ctx, ref, value, true); err != nil {
+		return err
+	}
+	undo := func(err error) error {
+		if c.Drop(context.WithoutCancel(ctx), ref) != nil {
+			return errors.New(err.Error() + " The copy at " + ref.String() + " could not be deleted: delete it there.")
+		}
+		return err
+	}
+	data, _, err := c.Read(ctx, ref.Mount, ref.Path)
+	if err != nil {
+		return undo(err)
+	}
+	if back, _ := secretref.Value(data, ref.Key); back != value {
+		return undo(errors.New("The backend did not return what was written."))
+	}
+	return undoIf(m.swap(ctx, x.Ref, sealed, ref.String(), true), undo)
+}
+
+func undoIf(err error, undo func(error) error) error {
+	if err == nil {
+		return nil
+	}
+	return undo(err)
+}
+
+// moveIn reads a backend's value into Core. The copy in the backend stays.
+func (m *Module) moveIn(ctx context.Context, r *http.Request, x Secret, reason string) error {
+	sealed, _, err := m.sealedRow(ctx, x.Ref)
+	if err != nil {
+		return err
+	}
+	ref, err := m.referenceOf(ctx, x.Ref)
+	if err != nil {
+		return err
+	}
+	if _, _, err = m.openStore(ctx); err != nil {
+		return err
+	}
+	values, err := secretref.Resolve(ctx, m.DB, m.Vault, []string{ref.String()})
+	if err != nil {
+		return err
+	}
+	value := values[ref.String()]
+	if value == "" || len(value) > 16384 || strings.ContainsRune(value, 0) {
+		return errors.New("The value does not fit Shared Configuration")
+	}
+	if err = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.store", SourceShared+"/"+x.Name, "success", map[string]any{"reason": reason, "store": "core", "reference": ref.String()})); err != nil {
+		return errors.New("Could not record the move")
+	}
+	if err = m.swap(ctx, x.Ref, sealed, value, false); err != nil {
+		_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.store", SourceShared+"/"+x.Name, "failure", map[string]any{"store": "core", "reference": ref.String()}))
+	}
+	return err
+}
+
+// swap replaces what Core holds for a secret, if nobody changed it since.
+func (m *Module) swap(ctx context.Context, name, before, plain string, reference bool) error {
+	tag, err := m.DB.Exec(ctx, `UPDATE stack_values SET value=$3,reference=$4,version=version+1 WHERE name=$1 AND secret AND value=$2`, name, before, m.Vault.Seal(plain), reference)
+	if err != nil {
+		return errors.New("Could not save the secret.")
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.New("Somebody changed the secret in the meantime.")
+	}
+	_, _ = m.refresh(ctx, name)
+	return nil
+}
+
+// ValueInput gives a backend-held secret a new value, or has one
+// generated.
+type ValueInput struct {
+	Value    string `json:"value"`
+	Generate bool   `json:"generate"`
+	Length   int    `json:"length"`
+	Reason   string `json:"reason"`
+}
+
+func pick(value string, make bool, length int) (string, error) {
+	if make {
+		if length == 0 {
+			length = 32
+		}
+		if length < 16 || length > 256 {
+			return "", errors.New("Generate 16 to 256 characters")
+		}
+		return generate(length), nil
+	}
+	if value == "" {
+		return "", errors.New("Give a value, or have one generated")
+	}
+	if len(value) > 16384 || strings.ContainsRune(value, 0) {
+		return "", errors.New("Keep the value under 16 KiB, without NUL")
+	}
+	return value, nil
+}
+
+func (m *Module) setValue(w http.ResponseWriter, r *http.Request) {
+	if !ownAdmin(w, r) {
+		return
+	}
+	var in ValueInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	reason, err := checkReason(in.Reason)
+	value := ""
+	if err == nil {
+		value, err = pick(in.Value, in.Generate, in.Length)
+	}
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	x, ok := m.load(w, r)
+	if !ok {
+		return
+	}
+	if x.Source != SourceShared || !x.Reference || x.Gone {
+		platform.Error(w, 409, "Only secrets kept in the backend are changed here. Change others under Shared Configuration, or rotate them.")
+		return
+	}
+	if !m.stepUp(w, r) {
+		return
+	}
+	ctx := r.Context()
+	resource := SourceShared + "/" + x.Name
+	ref, err := m.referenceOf(ctx, x.Ref)
+	var c *secretref.Client
+	if err == nil {
+		c, _, err = m.openStore(ctx)
+	}
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	// The record first: a value never changes without one.
+	details := map[string]any{"reason": reason, "reference": ref.String(), "generated": in.Generate}
+	if err = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.value", resource, "success", details)); err != nil {
+		platform.Error(w, 500, "Could not record the change")
+		return
+	}
+	if _, err = c.Set(ctx, ref, value, false); err != nil {
+		_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.value", resource, "failure", details))
+		platform.Error(w, 409, err.Error())
+		return
+	}
+	_, _ = m.DB.Exec(ctx, `UPDATE secret_inventory SET changed_at=$2 WHERE id::text=$1`, x.ID, m.now())
+	if x, ok = m.load(w, r); ok {
+		platform.JSON(w, 200, x)
+	}
+}
+
+// createKept makes a new secret in the backend, with its reference in
+// Shared Configuration.
+func (m *Module) createKept(ctx context.Context, name, path, value, actor string) error {
+	if err := sharedvalues.CheckSecretName(ctx, m.DB, name, false); err != nil {
+		return err
+	}
+	ref, err := parsePath(path)
+	if err != nil {
+		return err
+	}
+	c, _, err := m.openStore(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err = c.Set(ctx, ref, value, true); err != nil {
+		return err
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO stack_values(name,value,secret,reference) VALUES($1,$2,true,true)`, name, m.Vault.Seal(ref.String())); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'stack-value.save',$2,'success')`, actor, name)
+		return err
+	})
+	if err != nil {
+		if c.Drop(context.WithoutCancel(ctx), ref) != nil {
+			return errors.New("Could not save the secret. Its value is still at " + ref.String() + ": delete it there.")
+		}
+		return errors.New("Could not save the secret")
+	}
+	return nil
+}
+
+// others names what else reads the same key of the backend. The address has an
+// entry of its own, which counts when something other than a Shared
+// Configuration value names it.
+func (m *Module) others(ctx context.Context, x Secret, ref secretref.Ref) ([]string, error) {
+	rows, err := m.DB.Query(ctx, `SELECT s.name,s.detail FROM secret_inventory s WHERE s.reference AND s.gone_at IS NULL AND s.id::text<>$1
+ AND (s.source<>$2 OR EXISTS(SELECT 1 FROM secret_usages u WHERE u.secret_id=s.id AND u.kind<>'shared'))`, x.ID, SourceReference)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var name, detail string
+		if err = rows.Scan(&name, &detail); err != nil {
+			return nil, err
+		}
+		if o, err := secretref.Parse(detail); err == nil && o == ref {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out, rows.Err()
+}
+
+// dropTarget is the backend's copy a delete takes along, once nothing else
+// reads it.
+func (m *Module) dropTarget(ctx context.Context, x Secret) (target, error) {
+	if !x.Reference {
+		return target{}, errors.New("This secret is not kept in a backend")
+	}
+	ref, err := m.referenceOf(ctx, x.Ref)
+	if err != nil {
+		return target{}, err
+	}
+	names, err := m.others(ctx, x, ref)
+	if err != nil {
+		return target{}, errors.New("Could not check what else reads it")
+	}
+	if len(names) > 0 {
+		return target{}, errors.New("The value in the backend is read by others too: " + strings.Join(names[:min(3, len(names))], ", ") + ". Delete only the secret here.")
+	}
+	_, t, err := m.openStore(ctx)
+	t.Reference, t.Drop = ref.String(), true
+	return t, err
+}
+
+// deleteWith deletes a secret and, where asked, the value in the backend.
+// The backend goes first: if it refuses, nothing is lost here.
+func (m *Module) deleteWith(ctx context.Context, id string, t target) error {
+	if t.Drop {
+		x, err := m.one(ctx, id)
+		if err != nil {
+			return err
+		}
+		now, err := m.dropTarget(ctx, x)
+		if err != nil {
+			return err
+		}
+		if now != t {
+			return errMoved
+		}
+		c, ref, err := m.openTarget(ctx, t)
+		if err == nil {
+			err = c.Drop(ctx, ref)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return m.deleteShared(ctx, id)
+}

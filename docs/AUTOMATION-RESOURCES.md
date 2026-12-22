@@ -76,7 +76,9 @@ Secrets can stay in the secret manager you already run. Administrators add backe
 - Reads **fail closed**. When the backend is unreachable or refuses, the run fails with the backend's name and reason, never with an empty value.
 - **Test Read** reads one key and says whether that worked and how long it took, never with the value. It is recorded in Activity as `secret.backend.test`.
 - Credentials are never returned. Leaving them empty when editing keeps them.
-- Backends are read-only sources for `$secret:` references. The one exception is **New Secret** in the reference picker, which writes a new secret into the default backend; see below.
+- `$secret:` references only read. Core writes to the default OpenBao or HashiCorp Vault backend with **New Secret** in the reference picker, see below, and for secrets that administrators [keep there](SECRETS.md#where-a-secret-is-kept).
+- The list shows what Core can do with each backend and its [health](SECRETS.md#health). OpenBao and HashiCorp Vault can also lend [database accounts](SECRETS.md#database-accounts-for-a-run) and [wrap workspace keys](SECRETS.md#workspace-keys-wrapped-by-transit).
+- When you change where a backend's credentials are sent, give the credentials again.
 - Use **OpenBao** as the kind for an OpenBao server you run yourself. It takes the same settings as HashiCorp Vault. For Vault and OpenBao, a **CA certificate** pins the server's certificate instead of trusting the system's CAs.
 
 ### bao references
@@ -144,7 +146,7 @@ The generated [client libraries](CLIENTS.md) have the same operation (`getConnec
 
 ## Cloud database identities
 
-Database resources sign in with a password by default. Their **Authentication** field offers two cloud identities instead, with **Identity** naming the resource that holds the credentials (`$res:name`):
+Database resources sign in with a password by default. **Authentication** `dynamic` borrows a [short-lived account](SECRETS.md#database-accounts-for-a-run) from OpenBao or HashiCorp Vault for each run. The field also offers two cloud identities, with **Identity** naming the resource that holds the credentials (`$res:name`):
 
 | Authentication | For | Identity | What WeManageIt sends |
 |---|---|---|---|
@@ -191,7 +193,7 @@ Resources also appear in the workspace catalog as kind `resource`.
 
 ## Not included yet
 
-- Writing secrets into an external backend, Vault's JWT authentication and Azure workload identity federation.
+- Writing secrets into Azure Key Vault and AWS Secrets Manager, Vault's JWT authentication and Azure workload identity federation.
 - Cloud identities for app tables, which still connect with a Shared configuration secret; managed identities and workload identity federation.
 - OAuth1 and mTLS client certificate credentials ([Credentials](CREDENTIALS.md#not-included-yet)).
 - Importing types from Windmill Hub.

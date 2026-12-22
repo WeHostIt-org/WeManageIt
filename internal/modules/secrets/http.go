@@ -40,6 +40,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/secrets/{id}/delete", m.remove)
 	m.registerRotation(mux)
 	m.registerAccess(mux)
+	m.registerStore(mux)
 }
 
 // Finding is something about a secret worth acting on.
@@ -511,7 +512,7 @@ func (m *Module) askUnmark(ctx context.Context, r *http.Request, x Secret, reaso
 		return false, errPending
 	}
 	if waits {
-		return true, m.ask(ctx, r, x, platform.ID(), "production", reason, "The secret "+x.Name+" is not production", "One administrator alone may then reveal it, unless every reveal needs a second one.", "secret.production.request", resource)
+		return true, m.ask(ctx, r, x, platform.ID(), "production", reason, "The secret "+x.Name+" is not production", "One administrator alone may then reveal it, unless every reveal needs a second one.", "secret.production.request", resource, "")
 	}
 	return false, pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE secret_inventory SET production=false,version=version+1 WHERE id::text=$1`, x.ID); err != nil {
@@ -539,7 +540,8 @@ func (m *Module) unmarkProduction(ctx context.Context, a approvals.Approval, sec
 }
 
 // CreateInput is a new secret for Shared Configuration, given or
-// generated.
+// generated. Store is core, or backend to keep the value at Path
+// (<mount>/<path>#<key>) in the default OpenBao or Vault backend.
 type CreateInput struct {
 	Name        string     `json:"name"`
 	Value       string     `json:"value"`
@@ -552,6 +554,8 @@ type CreateInput struct {
 	Sensitivity string     `json:"sensitivity"`
 	Production  bool       `json:"production"`
 	ExpiresOn   *time.Time `json:"expiresOn"`
+	Store       string     `json:"store,omitempty"`
+	Path        string     `json:"path,omitempty"`
 }
 
 func (m *Module) create(w http.ResponseWriter, r *http.Request) {
@@ -571,22 +575,23 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	if in.Generate {
-		if in.Length == 0 {
-			in.Length = 32
-		}
-		if in.Length < 16 || in.Length > 256 {
-			platform.Error(w, 400, "Generate 16 to 256 characters")
-			return
-		}
-		in.Value = generate(in.Length)
-	}
-	if in.Value == "" {
-		platform.Error(w, 400, "Give a value, or have one generated")
+	if in.Value, err = pick(in.Value, in.Generate, in.Length); err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
-	ctx := r.Context()
-	if err := sharedvalues.StoreSecret(ctx, m.DB, m.Vault, in.Name, in.Value, platform.CurrentUser(r).Username, false); err != nil {
+	ctx, u := r.Context(), platform.CurrentUser(r)
+	switch in.Store {
+	case "", "core":
+		err = sharedvalues.StoreSecret(ctx, m.DB, m.Vault, in.Name, in.Value, u.Username, false)
+	case "backend":
+		if !m.stepUp(w, r) {
+			return
+		}
+		err = m.createKept(ctx, in.Name, in.Path, in.Value, u.Username)
+	default:
+		err = errors.New("A secret is kept in core or in the backend")
+	}
+	if err != nil {
 		if errors.Is(err, sharedvalues.ErrExists) {
 			platform.Error(w, 409, "A Shared Configuration value has this name already")
 			return

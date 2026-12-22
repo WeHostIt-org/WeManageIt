@@ -3,7 +3,16 @@
 // deleting them. Lists hold metadata only; a value is shown in RevealDialog
 // and nowhere else.
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Flame, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+  Archive,
+  Eye,
+  Flame,
+  KeyRound,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { useList } from "../../lib/liststate";
@@ -26,6 +35,7 @@ import { AccessPanel, AccessTab, MyAccessTab } from "./Access";
 import { CreateDialog, DeleteDialog, EditDialog } from "./Dialogs";
 import RevealDialog from "./RevealDialog";
 import { ReasonField, RotationPanel, RotationsTab } from "./Rotation";
+import { MoveDialog, ValueDialog } from "./Store";
 import {
   counts,
   findingLabels,
@@ -269,6 +279,7 @@ export function RequestsTable({
                         reveal: "Reveal",
                         delete: "Forced delete",
                         production: "No longer production",
+                        store: "Move to a backend",
                       }[r.kind]}
                 </td>
                 <td>{r.reason}</td>
@@ -294,7 +305,7 @@ export function RequestsTable({
 
 type Dialog =
   | { kind: "create" }
-  | { kind: "edit" | "delete"; secret: Secret }
+  | { kind: "edit" | "delete" | "move" | "value"; secret: Secret }
   | { kind: "reveal"; secret: Secret; request?: undefined }
   | { kind: "glass"; secret: Secret }
   | { kind: "open"; secret: Secret; request: string };
@@ -351,6 +362,24 @@ function DetailView({
                 },
               ]}
               more={[
+                ...(s.source === "shared" && s.reference
+                  ? [
+                      {
+                        label: "Set a New Value",
+                        icon: KeyRound,
+                        onSelect: () => onDialog({ kind: "value", secret: s }),
+                      },
+                    ]
+                  : []),
+                ...(s.source === "shared"
+                  ? [
+                      {
+                        label: s.reference ? "Move to Core" : "Move to Backend",
+                        icon: Archive,
+                        onSelect: () => onDialog({ kind: "move", secret: s }),
+                      },
+                    ]
+                  : []),
                 ...(read.data?.breakGlass && s.canReveal
                   ? [
                       {
@@ -387,6 +416,11 @@ function DetailView({
               <Facts
                 items={[
                   ["Findings", <Findings key="f" list={s.findings} />],
+                  ...(s.source === "shared"
+                    ? ([
+                        ["Value Kept In", s.reference ? "Backend" : "Core"],
+                      ] as [string, string][])
+                    : []),
                   ["Owner", s.owner || "Not set"],
                   ["Purpose", s.purpose || "Not set"],
                   ["Used in Production", s.production ? "Yes" : "No"],
@@ -719,7 +753,7 @@ function SettingsTab() {
       setError(message(e));
     }
   }
-  const numbers = (group: "inventory" | "reveal" | "access" | "rotation") =>
+  const numbers = (group: (typeof numberFields)[number]["group"]) =>
     numberFields
       .filter((f) => f.group === group)
       .map((f) => (
@@ -846,6 +880,9 @@ function SettingsTab() {
           Core then destroys the old and the new value it kept to finish or undo
           the rotation. The value in use stays.
         </p>
+      </Panel>
+      <Panel title="Secret Backends">
+        <div className="form-grid">{numbers("backends")}</div>
       </Panel>
       {problems.length > 0 && (
         <ul className="notice warning plain-list" role="status">
@@ -1078,6 +1115,26 @@ function AdminPage({ environments }: { environments: Environment[] }) {
           }
         />
       )}
+      {dialog?.kind === "move" && (
+        <MoveFor
+          secret={dialog.secret}
+          onClose={() => setDialog(null)}
+          onDone={(state) =>
+            done(
+              state === "moved"
+                ? `Secret “${dialog.secret.name}” moved.`
+                : "Another administrator has to approve the move under Approvals.",
+            )
+          }
+        />
+      )}
+      {dialog?.kind === "value" && (
+        <ValueDialog
+          secret={dialog.secret}
+          onClose={() => setDialog(null)}
+          onDone={() => done("New value saved.")}
+        />
+      )}
       {dialog?.kind === "glass" && (
         <RevealDialog
           id={dialog.secret.id}
@@ -1103,6 +1160,21 @@ function EditFor(
     <EditDialog
       {...props}
       secondApprover={!!read.data && strictness(read.data) > 0}
+    />
+  );
+}
+
+/** MoveFor reads whether moving the value out needs a second one. */
+function MoveFor(
+  props: Omit<Parameters<typeof MoveDialog>[0], "secondApprover">,
+) {
+  const read = useList<Settings>("/secrets/settings");
+  return (
+    <MoveDialog
+      {...props}
+      secondApprover={
+        !!read.data && strictness(read.data) > (props.secret.production ? 0 : 1)
+      }
     />
   );
 }

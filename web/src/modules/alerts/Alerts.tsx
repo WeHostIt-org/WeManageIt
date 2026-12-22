@@ -115,7 +115,7 @@ export const alertTypes: [string, string][] = [
   ["observability_rule", "Observe alert rule"],
   ["observability_datasource", "Observe data source failing"],
   ["observability_report", "Scheduled dashboard report"],
-  ["secret_backend", "OpenBao sealed or unreachable"],
+  ["secret_backend", "Secrets backend needs attention"],
   ["fail2ban", "Fail2ban ban spike or stopped"],
   ["crowdsec_decision_spike", "CrowdSec decision spike"],
   ["crowdsec_protected_banned", "CrowdSec banned a protected address"],

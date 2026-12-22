@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 279 | 56 |
+| Security & access | 284 | 51 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1743** | **359** |
+| **Total** | **1748** | **354** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1799,6 +1799,11 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3165 — A second approver for production secrets only, and a notification to the owner of a secret when it is revealed.
 - [x] WMI-3166 — Access requests through Approvals that expire, and a break-glass reveal with a loud audit entry and alert.
 - [x] WMI-3167 — A Stack sees only the secrets bound to it, and bindings that are broader than needed are reported.
+- [x] WMI-3168 — Creating, updating and deleting secrets in OpenBao from WeManageIt, with the backend as the store of record when chosen per secret.
+- [x] WMI-3169 — Dynamic database credentials with lease renewal and revocation for Flows and database plugins.
+- [x] WMI-3170 — Data keys wrapped by OpenBao transit, with key rotation without downtime.
+- [x] WMI-3171 — Capability flags per backend (read, write, rotate, dynamic) for OpenBao, HashiCorp Vault, Azure Key Vault and AWS Secrets Manager.
+- [x] WMI-3172 — Backend health, seal status and token expiry with alerts.
 
 #### Security analytics
 
@@ -2668,14 +2673,6 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-3151 — Rotation of webhook signing secrets and of Credential fields, with the receiver updated.
 - [ ] WMI-3161 — Flow steps that rotate a secret and that give a reference to one.
 - [ ] WMI-3162 — MCP read tools for secret metadata and usage that never return a value.
-
-**Secrets management: SM4**
-
-- [ ] WMI-3168 — Creating, updating and deleting secrets in OpenBao from WeManageIt, with the backend as the store of record when chosen per secret.
-- [ ] WMI-3169 — Dynamic database credentials with lease renewal and revocation for Flows and database plugins.
-- [ ] WMI-3170 — Data keys wrapped by OpenBao transit, with key rotation without downtime.
-- [ ] WMI-3171 — Capability flags per backend (read, write, rotate, dynamic) for OpenBao, HashiCorp Vault, Azure Key Vault and AWS Secrets Manager.
-- [ ] WMI-3172 — Backend health, seal status and token expiry with alerts.
 
 **Secrets management: SM5**
 

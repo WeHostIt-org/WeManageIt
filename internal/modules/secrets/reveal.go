@@ -3,6 +3,7 @@ package secrets
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"math/big"
 	"net/http"
@@ -138,7 +139,7 @@ func (m *Module) reveal(w http.ResponseWriter, r *http.Request) {
 		if !admin {
 			who += ", who is not an administrator"
 		}
-		if err := m.ask(ctx, r, x, id, "reveal", reason, "Reveal the secret "+x.Name, "The value is shown once to "+who+".", "secret.reveal.request", resource); err != nil {
+		if err := m.ask(ctx, r, x, id, "reveal", reason, "Reveal the secret "+x.Name, "The value is shown once to "+who+".", "secret.reveal.request", resource, ""); err != nil {
 			platform.Error(w, 500, "Could not ask for approval")
 			return
 		}
@@ -191,13 +192,14 @@ func (m *Module) value(ctx context.Context, name string) (string, error) {
 }
 
 // ask records a request and opens its approval.
-func (m *Module) ask(ctx context.Context, r *http.Request, x Secret, id, kind, reason, title, what, action, resource string) error {
+// target is what an approved move or delete does at a backend.
+func (m *Module) ask(ctx context.Context, r *http.Request, x Secret, id, kind, reason, title, what, action, resource, target string) error {
 	if m.ApprovalOpen == nil {
 		return errors.New("Approvals are unavailable")
 	}
 	u := platform.CurrentUser(r)
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO secret_requests(id,secret_id,kind,user_id,username,reason,state) VALUES($1,$2::uuid,$3,$4,$5,$6,'waiting')`, id, x.ID, kind, u.ID, u.Username, reason); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO secret_requests(id,secret_id,kind,user_id,username,reason,state,target) VALUES($1,$2::uuid,$3,$4,$5,$6,'waiting',$7)`, id, x.ID, kind, u.ID, u.Username, reason, target); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, action, resource, "success", nil, map[string]any{"reason": reason})
@@ -253,18 +255,26 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 	if err != nil {
 		return
 	}
-	var kind, secret, username string
+	var kind, secret, username, userID, asked string
 	err = m.DB.QueryRow(ctx, `UPDATE secret_requests SET state=$2,approver=$3,open_until=CASE WHEN $2='approved' THEN $4::timestamptz END WHERE id::text=$1 AND state='waiting' AND user_id<>$5
- RETURNING kind,secret_id::text,username`, a.RunID, state, a.Responder, m.now().Add(time.Duration(s.RevealMinutes)*time.Minute), a.ResponderID).Scan(&kind, &secret, &username)
+ RETURNING kind,secret_id::text,username,user_id,target`, a.RunID, state, a.Responder, m.now().Add(time.Duration(s.RevealMinutes)*time.Minute), a.ResponderID).Scan(&kind, &secret, &username, &userID, &asked)
 	if err == nil && state == "approved" && kind == "production" {
 		m.unmarkProduction(ctx, a, secret, username)
+		return
+	}
+	if err == nil && state == "approved" && kind == "store" {
+		m.storeAnswered(ctx, a, secret, userID, username, asked)
 		return
 	}
 	if err != nil || state != "approved" || kind != "delete" {
 		return
 	}
+	var t target
+	if asked != "" && json.Unmarshal([]byte(asked), &t) != nil {
+		return
+	}
 	outcome := "success"
-	if err := m.deleteShared(ctx, secret); err != nil {
+	if err := m.deleteWith(ctx, secret, t); err != nil {
 		outcome = "failure"
 	} else {
 		_, _ = m.DB.Exec(ctx, `UPDATE secret_requests SET state='done',done_at=now() WHERE id::text=$1`, a.RunID)
@@ -321,6 +331,8 @@ type DeleteInput struct {
 	Confirm string `json:"confirm"`
 	Reason  string `json:"reason"`
 	Force   bool   `json:"force"`
+	// Backend also deletes the value of a secret kept in a backend there.
+	Backend bool `json:"backend"`
 }
 
 // Deleted answers a delete: deleted, or waiting for approval.
@@ -368,6 +380,13 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resource := SourceShared + "/" + x.Name
+	var t target
+	if in.Backend {
+		if t, err = m.dropTarget(ctx, x); err != nil {
+			platform.Error(w, 409, err.Error())
+			return
+		}
+	}
 	if len(impact.Usages) > 0 {
 		if !in.Force {
 			platform.Error(w, 409, "This secret is still in use. Remove it from its consumers first, or force the delete, which another administrator approves.")
@@ -381,19 +400,31 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 			}
 			names = append(names, u.Name+" ("+strings.ReplaceAll(u.Kind, "_", " ")+")")
 		}
+		also, asked := "", ""
+		if t.Drop {
+			also, asked = " The value at "+t.Reference+" in "+t.Name+" is deleted too.", t.text()
+		}
 		id := platform.ID()
-		if err := m.ask(ctx, r, x, id, "delete", reason, "Delete the secret "+x.Name+" while it is in use", "These stop working at their next deployment or run: "+strings.Join(names, ", ")+".", "secret.delete.request", resource); err != nil {
+		if err := m.ask(ctx, r, x, id, "delete", reason, "Delete the secret "+x.Name+" while it is in use", "These stop working at their next deployment or run: "+strings.Join(names, ", ")+"."+also, "secret.delete.request", resource, asked); err != nil {
 			platform.Error(w, 500, "Could not ask for approval")
 			return
 		}
 		platform.JSON(w, 202, Deleted{State: "waiting", RequestID: id})
 		return
 	}
-	if err := m.deleteShared(ctx, x.ID); err != nil {
+	if err := m.deleteWith(ctx, x.ID, t); err != nil {
+		if t.Drop {
+			platform.Error(w, 409, err.Error())
+			return
+		}
 		platform.Error(w, 500, "Could not delete the secret")
 		return
 	}
-	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.delete", resource, "success", map[string]any{"reason": reason}))
+	details := map[string]any{"reason": reason}
+	if t.Drop {
+		details["store"], details["reference"] = t.Name, t.Reference
+	}
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.delete", resource, "success", details))
 	platform.JSON(w, 200, Deleted{State: "deleted"})
 }
 

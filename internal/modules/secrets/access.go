@@ -639,6 +639,10 @@ func (m *Module) owners(ctx context.Context, q querier, x Secret) (users []strin
 
 // tellOwner tells the owner that somebody saw the value.
 func (m *Module) tellOwner(ctx context.Context, tx pgx.Tx, s Settings, x Secret, by platform.User, title string, always bool) error {
+	return m.notifyOwner(ctx, tx, s, x, by, title, by.Username+" saw its value. You are its owner. The audit trail has the reason.", always)
+}
+
+func (m *Module) notifyOwner(ctx context.Context, tx pgx.Tx, s Settings, x Secret, by platform.User, title, body string, always bool) error {
 	if !s.NotifyOwner && !always {
 		return nil
 	}
@@ -647,7 +651,7 @@ func (m *Module) tellOwner(ctx context.Context, tx pgx.Tx, s Settings, x Secret,
 		return err
 	}
 	users = slices.DeleteFunc(users, func(id string) bool { return id == by.ID })
-	return tell(ctx, tx, users, tenantID, title, by.Username+" saw its value. You are its owner. The audit trail has the reason.", "")
+	return tell(ctx, tx, users, tenantID, title, body, "")
 }
 
 // breakGlass shows a value at once although it needs a second

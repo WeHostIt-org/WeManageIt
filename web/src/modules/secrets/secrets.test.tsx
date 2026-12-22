@@ -262,6 +262,8 @@ test("settings are checked and their changes named", () => {
     revealMinutes: 15,
     hideSeconds: 30,
     stuckDays: 14,
+    healthMinutes: 5,
+    tokenDays: 7,
     version: 0,
   };
   assert.deepEqual(settingsProblems(s), []);

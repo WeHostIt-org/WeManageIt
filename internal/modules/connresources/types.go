@@ -72,17 +72,25 @@ func flag(title, description string) *actions.Schema {
 
 // auth is a database's authentication; aws offers AWS IAM.
 func auth(aws bool) *actions.Schema {
-	choices := []any{"password", "entra-id"}
+	choices := []any{"password", "entra-id", "dynamic"}
 	if aws {
-		choices = []any{"password", "aws-iam", "entra-id"}
+		choices = []any{"password", "aws-iam", "entra-id", "dynamic"}
 	}
 	return &actions.Schema{Type: "string", Title: "Authentication", Enum: choices, Default: "password",
-		Description: "aws-iam signs in to RDS or Aurora with an aws resource; entra-id signs in to Azure with an entra_id resource."}
+		Description: "aws-iam signs in to RDS or Aurora with an aws resource; entra-id signs in to Azure with an entra_id resource; dynamic borrows a short-lived account from a secrets backend for each run."}
 }
 
 // identityField names the aws or entra_id resource a cloud identity uses.
 func identityField() *actions.Schema {
 	return str("Identity", "For aws-iam or entra-id: $res:<the aws or entra_id resource>.")
+}
+
+// backendField and roleField say where dynamic borrows its account.
+func backendField() *actions.Schema {
+	return str("Secrets backend", "For dynamic: the OpenBao or Vault backend's name.")
+}
+func roleField() *actions.Schema {
+	return str("Database role", "For dynamic: <mount>/<role>, as an administrator listed it on the backend.")
 }
 
 func object(order []string, required []string, props map[string]*actions.Schema) *actions.Schema {
@@ -92,20 +100,20 @@ func object(order []string, required []string, props map[string]*actions.Schema)
 // Builtins are the resource types every workspace has.
 var Builtins = []Type{
 	{Name: "postgresql", Title: "PostgreSQL", Description: "A PostgreSQL database.", Testable: true,
-		Schema: object([]string{"host", "port", "user", "auth", "password", "identity", "dbname", "sslmode"}, []string{"host", "user", "dbname"}, map[string]*actions.Schema{
+		Schema: object([]string{"host", "port", "user", "auth", "password", "identity", "backend", "role", "dbname", "sslmode"}, []string{"host", "dbname"}, map[string]*actions.Schema{
 			"host": str("Host", ""), "port": num("Port", 5432), "user": str("User", ""), "password": secret("Password", ""), "dbname": str("Database", ""),
 			"sslmode": {Type: "string", Title: "TLS", Enum: []any{"disable", "prefer", "require", "verify-ca", "verify-full"}, Default: "prefer"},
-			"auth":    auth(true), "identity": identityField(),
+			"auth":    auth(true), "identity": identityField(), "backend": backendField(), "role": roleField(),
 		})},
 	{Name: "mysql", Title: "MySQL", Description: "A MySQL or MariaDB database.", Testable: true,
-		Schema: object([]string{"host", "port", "user", "auth", "password", "identity", "database", "tls"}, []string{"host", "user", "database"}, map[string]*actions.Schema{
-			"auth": auth(true), "identity": identityField(),
+		Schema: object([]string{"host", "port", "user", "auth", "password", "identity", "backend", "role", "database", "tls"}, []string{"host", "database"}, map[string]*actions.Schema{
+			"auth": auth(true), "identity": identityField(), "backend": backendField(), "role": roleField(),
 			"host": str("Host", ""), "port": num("Port", 3306), "user": str("User", ""), "password": secret("Password", ""), "database": str("Database", ""),
 			"tls": flag("TLS", "Connect over TLS."),
 		})},
 	{Name: "mssql", Title: "Microsoft SQL Server", Description: "A SQL Server or Azure SQL database.", Testable: true,
-		Schema: object([]string{"host", "port", "user", "auth", "password", "identity", "database", "encrypt"}, []string{"host", "user", "database"}, map[string]*actions.Schema{
-			"auth": auth(false), "identity": identityField(),
+		Schema: object([]string{"host", "port", "user", "auth", "password", "identity", "backend", "role", "database", "encrypt"}, []string{"host", "database"}, map[string]*actions.Schema{
+			"auth": auth(false), "identity": identityField(), "backend": backendField(), "role": roleField(),
 			"host": str("Host", ""), "port": num("Port", 1433), "user": str("User", ""), "password": secret("Password", ""), "database": str("Database", ""),
 			"encrypt": {Type: "string", Title: "Encryption", Enum: []any{"true", "false", "strict"}, Default: "true"},
 		})},

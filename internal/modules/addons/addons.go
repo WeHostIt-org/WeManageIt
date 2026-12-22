@@ -547,6 +547,10 @@ func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Installation not found")
 		return
 	}
+	if err = m.baoInUse(r.Context(), d.ID); err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	if d, err = m.Templates.RemoveDeployment(r.Context(), platform.CurrentUser(r), d); err != nil {
 		platform.Error(w, templates.ErrorStatus(err), err.Error())
 		return
@@ -722,6 +726,9 @@ func (m *Module) UninstallFor(r *http.Request, id, installation string) (string,
 	d, err := m.Templates.Deployment(ctx, installation)
 	if err != nil || d.TemplateID != "addon:"+a.ID {
 		return "", &inputError{"Installation not found"}
+	}
+	if err = m.baoInUse(ctx, d.ID); err != nil {
+		return "", &inputError{err.Error()}
 	}
 	if d, err = m.Templates.RemoveDeployment(ctx, platform.CurrentUser(r), d); err != nil {
 		return "", err

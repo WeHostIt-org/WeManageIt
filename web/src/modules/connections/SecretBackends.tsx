@@ -6,10 +6,19 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { KeyRound, Plus, Trash2, Vault } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { Button } from "../../components/Button";
 import { useLive } from "../../lib/live";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago, Panel, Status } from "../../components/workspace";
 import "./connections.css";
+import {
+  abilities,
+  HealthCell,
+  Leases,
+  TransitDialog,
+  type Capabilities,
+  type Health,
+} from "./BackendUse";
 import { HelpTip } from "../../components/HelpTip";
 
 type Kind = "openbao" | "vault" | "azure" | "aws";
@@ -26,7 +35,9 @@ type Config = {
   region?: string;
   accessKeyId?: string;
   endpoint?: string;
+  dynamicRoles?: string[];
 };
+type TextKey = Exclude<keyof Config, "dynamicRoles">;
 type Backend = {
   id: string;
   name: string;
@@ -37,6 +48,9 @@ type Backend = {
   prefixes: Record<string, string> | null;
   default: boolean;
   managed: boolean;
+  capabilities: Capabilities;
+  transitKey: string;
+  health: Health;
   version: number;
   updatedAt: string;
   updatedBy: string;
@@ -85,18 +99,16 @@ function BackendForm({
       backend?.prefixes ?? {},
     ),
     [isDefault, setDefault] = useState(backend?.default ?? false),
+    [roles, setRoles] = useState(
+      (backend?.config.dynamicRoles ?? []).join("\n"),
+    ),
     [error, setError] = useState("");
   // The OpenBao add-on's backend belongs to Core: only who may use it and
   // whether it is the default can change here.
   const managed = !!backend?.managed;
-  const set = (k: keyof Config) => (e: { target: { value: string } }) =>
+  const set = (k: TextKey) => (e: { target: { value: string } }) =>
     setConfig({ ...config, [k]: e.target.value });
-  const text = (
-    k: keyof Config,
-    label: string,
-    hint?: string,
-    required = false,
-  ) => (
+  const text = (k: TextKey, label: string, hint?: string, required = false) => (
     <Field helpDoc="connections" label={label} hint={hint}>
       <input
         value={config[k] ?? ""}
@@ -115,7 +127,15 @@ function BackendForm({
         {
           name,
           kind,
-          config,
+          config: {
+            ...config,
+            dynamicRoles: vaultLike(kind)
+              ? roles
+                  .split("\n")
+                  .map((r) => r.trim())
+                  .filter(Boolean)
+              : undefined,
+          },
           secret,
           workspaces: allowed,
           prefixes: Object.fromEntries(
@@ -224,6 +244,19 @@ function BackendForm({
               />
               Default backend for bao:// references
             </label>
+            <Field
+              label="Database Roles"
+              hint="One mount/role per line. Database resources of the workspaces below may borrow short-lived accounts of them."
+              keepHint
+            >
+              <textarea
+                rows={3}
+                spellCheck={false}
+                placeholder="database/app"
+                value={roles}
+                onChange={(e) => setRoles(e.target.value)}
+              />
+            </Field>
           </>
         )}
         {kind === "azure" && (
@@ -376,6 +409,7 @@ export default function SecretBackends() {
     [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([]),
     [editing, setEditing] = useState<Backend | null | undefined>(undefined),
     [removing, setRemoving] = useState<Backend | null>(null),
+    [transit, setTransit] = useState<Backend | null>(null),
     [error, setError] = useState("");
   async function load() {
     try {
@@ -394,139 +428,185 @@ export default function SecretBackends() {
     void load();
   }, []);
   useLive(["api:/secret-backends"], load);
+  async function check() {
+    try {
+      setList(await api<Backend[]>("/secret-backends/check", "POST"));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   const names = (ids: string[]) =>
     ids.map((id) => workspaces.find((w) => w.id === id)?.name ?? id).join(", ");
   return (
-    <Panel
-      title="Secret Backends"
-      className="cn-backends-panel"
-      meta={
-        <HelpTip as="span" doc="connections">
-          Resources read these with $secret:&lt;backend&gt;/&lt;key&gt;
-        </HelpTip>
-      }
-      action={
-        <button onClick={() => setEditing(null)}>
-          <Plus size={16} />
-          Add Backend
-        </button>
-      }
-      flush
-    >
-      <ErrorBox error={error} />
-      {list?.length === 0 && (
-        <Empty
-          title="No Secret Backends"
-          action={
+    <>
+      <Panel
+        title="Secret Backends"
+        className="cn-backends-panel"
+        meta={
+          <HelpTip as="span" doc="connections">
+            Resources read these with $secret:&lt;backend&gt;/&lt;key&gt;
+          </HelpTip>
+        }
+        action={
+          <>
+            {!!list?.length && (
+              <Button type="button" busyLabel="Checking…" onClick={check}>
+                Check Now
+              </Button>
+            )}
             <button type="button" onClick={() => setEditing(null)}>
+              <Plus size={16} aria-hidden="true" />
               Add Backend
             </button>
-          }
-        >
-          <HelpTip as="span" doc="connections">
-            Add OpenBao, HashiCorp Vault, Azure Key Vault or AWS Secrets Manager
-            to keep secrets where they already live.
-          </HelpTip>
-        </Empty>
-      )}
-      {list && list.length > 0 && (
-        <TableWrap className="flush">
-          <table aria-label="Secret backends" className="cn-backends">
-            <thead>
-              <tr>
-                <th>Backend</th>
-                <th>Where</th>
-                <th>Workspaces</th>
-                <th>Changed</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((b) => (
-                <tr key={b.id}>
-                  <th scope="row">
-                    <button
-                      className="text-button row-link"
-                      onClick={() => setEditing(b)}
-                    >
-                      <Vault size={16} aria-hidden="true" /> {b.name}
-                    </button>
-                    <small className="muted">
-                      {kinds[b.kind]}
-                      {b.default && " · Default for bao://"}
-                      {b.managed && " · Managed by the OpenBao add-on"}
-                    </small>
-                    <TestRow backend={b} />
-                  </th>
-                  <td>
-                    <code>{where(b)}</code>
-                  </td>
-                  <td>
-                    {b.workspaces.length
-                      ? names(b.workspaces)
-                      : "Administrators only"}
-                  </td>
-                  <td>
-                    <Ago at={b.updatedAt} />
-                  </td>
-                  <td>
-                    {!b.managed && (
-                      <button
-                        className="icon-button"
-                        aria-label={"Delete " + b.name}
-                        onClick={() => setRemoving(b)}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </td>
+          </>
+        }
+        flush
+      >
+        <ErrorBox error={error} />
+        {list?.length === 0 && (
+          <Empty
+            title="No Secret Backends"
+            action={
+              <button type="button" onClick={() => setEditing(null)}>
+                Add Backend
+              </button>
+            }
+          >
+            <HelpTip as="span" doc="connections">
+              Add OpenBao, HashiCorp Vault, Azure Key Vault or AWS Secrets
+              Manager to keep secrets where they already live.
+            </HelpTip>
+          </Empty>
+        )}
+        {list && list.length > 0 && (
+          <TableWrap className="flush">
+            <table aria-label="Secret backends" className="cn-backends">
+              <thead>
+                <tr>
+                  <th>Backend</th>
+                  <th>Where</th>
+                  <th>Health</th>
+                  <th>Core Can</th>
+                  <th>Workspaces</th>
+                  <th>Changed</th>
+                  <th aria-label="Actions" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
-      )}
-      {removing && (
-        <Modal
-          title={`Delete ${removing.name}?`}
-          onClose={() => setRemoving(null)}
-        >
-          <p>
-            Resources that refer to $secret:{removing.name}/… fail at their next
-            run. The secrets themselves stay in the backend.
-          </p>
-          <div className="form-actions">
-            <button onClick={() => setRemoving(null)}>Cancel</button>
-            <button
-              className="danger"
-              onClick={() =>
-                void api(`/secret-backends/${removing.id}`, "DELETE")
-                  .then(() => {
-                    setRemoving(null);
-                    void load();
-                  })
-                  .catch((e) => {
-                    setRemoving(null);
-                    setError(message(e));
-                  })
-              }
-            >
-              Delete Backend
-            </button>
-          </div>
-        </Modal>
-      )}
-      {editing !== undefined && (
-        <BackendForm
-          backend={editing}
-          workspaces={workspaces}
-          onClose={() => setEditing(undefined)}
-          onSaved={() => {
-            setEditing(undefined);
-            void load();
-          }}
-        />
-      )}
-    </Panel>
+              </thead>
+              <tbody>
+                {list.map((b) => (
+                  <tr key={b.id}>
+                    <th scope="row">
+                      <button
+                        className="text-button row-link"
+                        onClick={() => setEditing(b)}
+                      >
+                        <Vault size={16} aria-hidden="true" /> {b.name}
+                      </button>
+                      <small className="muted">
+                        {kinds[b.kind]}
+                        {b.default && " · Default for bao://"}
+                        {b.managed && " · Managed by the OpenBao add-on"}
+                      </small>
+                      <TestRow backend={b} />
+                    </th>
+                    <td>
+                      <code>{where(b)}</code>
+                    </td>
+                    <td>
+                      <HealthCell health={b.health} />
+                    </td>
+                    <td>
+                      {abilities(b.capabilities)}
+                      {b.capabilities.transit && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => setTransit(b)}
+                        >
+                          {b.transitKey
+                            ? "Wraps Workspace Keys"
+                            : "Wrap Workspace Keys"}
+                        </button>
+                      )}
+                    </td>
+                    <td>
+                      {b.workspaces.length
+                        ? names(b.workspaces)
+                        : "Administrators only"}
+                    </td>
+                    <td>
+                      <Ago at={b.updatedAt} />
+                    </td>
+                    <td>
+                      {!b.managed && (
+                        <button
+                          className="icon-button"
+                          aria-label={"Delete " + b.name}
+                          onClick={() => setRemoving(b)}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+        {removing && (
+          <Modal
+            title={`Delete ${removing.name}?`}
+            onClose={() => setRemoving(null)}
+          >
+            <p>
+              Resources that refer to $secret:{removing.name}/… fail at their
+              next run. The secrets themselves stay in the backend.
+            </p>
+            <div className="form-actions">
+              <button onClick={() => setRemoving(null)}>Cancel</button>
+              <button
+                className="danger"
+                onClick={() =>
+                  void api(`/secret-backends/${removing.id}`, "DELETE")
+                    .then(() => {
+                      setRemoving(null);
+                      void load();
+                    })
+                    .catch((e) => {
+                      setRemoving(null);
+                      setError(message(e));
+                    })
+                }
+              >
+                Delete Backend
+              </button>
+            </div>
+          </Modal>
+        )}
+        {transit && (
+          <TransitDialog
+            backend={transit}
+            onClose={() => {
+              setTransit(null);
+              void load();
+            }}
+          />
+        )}
+        {editing !== undefined && (
+          <BackendForm
+            backend={editing}
+            workspaces={workspaces}
+            onClose={() => setEditing(undefined)}
+            onSaved={() => {
+              setEditing(undefined);
+              void load();
+            }}
+          />
+        )}
+      </Panel>
+      <Leases />
+    </>
   );
 }

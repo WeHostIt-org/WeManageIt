@@ -9939,7 +9939,7 @@
     "Method": "POST",
     "Path": "/api/secrets/{id}/delete",
     "Title": "Delete a secret",
-    "Note": "Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. Audited as secret.delete.",
+    "Note": "Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. backend also deletes the value of a secret kept in a backend there, unless another secret reads the same key (409). Audited as secret.delete.",
     "Access": "admin",
     "Input": "SecretDeleteInput",
     "Output": "SecretDeleted",
@@ -10047,6 +10047,46 @@
     "Access": "admin",
     "Input": "SecretReason",
     "Output": "SecretRevealed",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWhereSecretsCanBeKept",
+    "Method": "GET",
+    "Path": "/api/secret-stores",
+    "Title": "Read where secrets can be kept",
+    "Note": "The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretStore",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "moveSecretToAnotherStore",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/store",
+    "Title": "Move a secret to another store",
+    "Note": "store backend writes a Shared Configuration secret's value to a new key (path as \u003cmount\u003e/\u003cpath\u003e#\u003ckey\u003e) in the default backend, reads it back and keeps only its bao:// reference in Core; store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.",
+    "Access": "admin",
+    "Input": "SecretStoreInput",
+    "Output": "SecretStoreResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "giveSecretInBackendNewValue",
+    "Method": "POST",
+    "Path": "/api/secrets/{id}/value",
+    "Title": "Give a secret in a backend a new value",
+    "Note": "Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.",
+    "Access": "admin",
+    "Input": "SecretValueInput",
+    "Output": "SecretEntry",
     "Params": [
       "id"
     ],
@@ -19864,11 +19904,63 @@
     "Method": "GET",
     "Path": "/api/secret-backends",
     "Title": "List secret backends",
-    "Note": "Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).",
+    "Note": "Administrators acting as themselves. OpenBao and HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends, with what Core can do with each kind (capabilities: read, write, rotate, dynamic, transit), what the last check found (health) and the transit key that wraps workspace keys; credentials are never returned (hasSecret).",
     "Access": "admin",
     "Input": "",
     "Output": "SecretBackend[]",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkEverySecretBackendNow",
+    "Method": "POST",
+    "Path": "/api/secret-backends/check",
+    "Title": "Check every secret backend now",
+    "Note": "Needs an administrator in their own right. Asks each backend whether it answers, is sealed and accepts Core's sign-in, and when Core's own token there ends; Core renews a token that allows it. Raises and resolves the secret_backend alerts. Core does it by itself at the interval in the secrets settings.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretBackend[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "wrapWorkspaceKeysWithTransit",
+    "Method": "POST",
+    "Path": "/api/secret-backends/{id}/transit",
+    "Title": "Wrap workspace keys with transit",
+    "Note": "Needs an administrator in their own right and a recent sign-in. action wrap encrypts every workspace's encryption key, still sealed with Core's master key, once more with the transit key (\u003cmount\u003e/\u003ckey\u003e) of an OpenBao or Vault backend; rotate makes a new version of that key and moves each workspace key to it while everything keeps working; unwrap goes back to the master key alone. left counts the keys that could not be moved: do it again. Audited as secret.backend.transit.",
+    "Access": "admin",
+    "Input": "SecretTransitInput",
+    "Output": "SecretTransitResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listLentDatabaseAccounts",
+    "Method": "GET",
+    "Path": "/api/secret-leases",
+    "Title": "List lent database accounts",
+    "Note": "Administrators acting as themselves. The short-lived accounts runs borrowed for database resources with authentication dynamic, the active ones first; never the account itself.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretLease[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "endLentDatabaseAccount",
+    "Method": "POST",
+    "Path": "/api/secret-leases/{id}/revoke",
+    "Title": "End a lent database account",
+    "Note": "Needs an administrator in their own right. The backend drops the account at once, also under a run that uses it; 404 when it ended already, 502 when the backend does not answer. Audited as secret.lease.revoke.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {

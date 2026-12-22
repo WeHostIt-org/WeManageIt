@@ -6820,7 +6820,7 @@ class Operations:
     def delete_secret(self, id: str, body: Any) -> Any:
         """Delete a secret.
 
-        Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. Audited as secret.delete.
+        Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. backend also deletes the value of a secret kept in a backend there, unless another secret reads the same key (409). Audited as secret.delete.
 
         ``POST /api/secrets/{id}/delete`` · requires administrator.
         Body schema: ``SecretDeleteInput`` in the OpenAPI contract.
@@ -6902,6 +6902,35 @@ class Operations:
         Body schema: ``SecretReason`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/secrets/{id}/break-glass", {"id": id}), None, body)
+
+    def read_where_secrets_can_be_kept(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read where secrets can be kept.
+
+        The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https.
+
+        ``GET /api/secret-stores`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-stores", query, None)
+
+    def move_secret_to_another_store(self, id: str, body: Any) -> Any:
+        """Move a secret to another store.
+
+        store backend writes a Shared Configuration secret's value to a new key (path as <mount>/<path>#<key>) in the default backend, reads it back and keeps only its bao:// reference in Core; store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.
+
+        ``POST /api/secrets/{id}/store`` · requires administrator.
+        Body schema: ``SecretStoreInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/store", {"id": id}), None, body)
+
+    def give_secret_in_backend_new_value(self, id: str, body: Any) -> Any:
+        """Give a secret in a backend a new value.
+
+        Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.
+
+        ``POST /api/secrets/{id}/value`` · requires administrator.
+        Body schema: ``SecretValueInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secrets/{id}/value", {"id": id}), None, body)
 
     def read_secret_s_rotation(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a secret's rotation.
@@ -13908,11 +13937,48 @@ class Operations:
     def list_secret_backends(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List secret backends.
 
-        Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).
+        Administrators acting as themselves. OpenBao and HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends, with what Core can do with each kind (capabilities: read, write, rotate, dynamic, transit), what the last check found (health) and the transit key that wraps workspace keys; credentials are never returned (hasSecret).
 
         ``GET /api/secret-backends`` · requires administrator.
         """
         return self.call("GET", "/api/secret-backends", query, None)
+
+    def check_every_secret_backend_now(self) -> Any:
+        """Check every secret backend now.
+
+        Needs an administrator in their own right. Asks each backend whether it answers, is sealed and accepts Core's sign-in, and when Core's own token there ends; Core renews a token that allows it. Raises and resolves the secret_backend alerts. Core does it by itself at the interval in the secrets settings.
+
+        ``POST /api/secret-backends/check`` · requires administrator.
+        """
+        return self.call("POST", "/api/secret-backends/check", None, None)
+
+    def wrap_workspace_keys_with_transit(self, id: str, body: Any) -> Any:
+        """Wrap workspace keys with transit.
+
+        Needs an administrator in their own right and a recent sign-in. action wrap encrypts every workspace's encryption key, still sealed with Core's master key, once more with the transit key (<mount>/<key>) of an OpenBao or Vault backend; rotate makes a new version of that key and moves each workspace key to it while everything keeps working; unwrap goes back to the master key alone. left counts the keys that could not be moved: do it again. Audited as secret.backend.transit.
+
+        ``POST /api/secret-backends/{id}/transit`` · requires administrator.
+        Body schema: ``SecretTransitInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/secret-backends/{id}/transit", {"id": id}), None, body)
+
+    def list_lent_database_accounts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List lent database accounts.
+
+        Administrators acting as themselves. The short-lived accounts runs borrowed for database resources with authentication dynamic, the active ones first; never the account itself.
+
+        ``GET /api/secret-leases`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-leases", query, None)
+
+    def end_lent_database_account(self, id: str) -> Any:
+        """End a lent database account.
+
+        Needs an administrator in their own right. The backend drops the account at once, also under a run that uses it; 404 when it ended already, 502 when the backend does not answer. Audited as secret.lease.revoke.
+
+        ``POST /api/secret-leases/{id}/revoke`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/secret-leases/{id}/revoke", {"id": id}), None, None)
 
     def create_secret_backend(self, body: Any) -> Any:
         """Create a secret backend.

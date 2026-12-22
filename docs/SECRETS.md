@@ -32,6 +32,9 @@ Core scans every 15 minutes, and at once with **Scan Now**. A secret that disapp
 generated value is never shown when it is made. Use the secret by name in a Stack, a container or automation as
 described under [Shared Configuration](SHARED-CONFIGURATION.md).
 
+With a default OpenBao or HashiCorp Vault backend, **Keep It In** offers that backend next to Core; see
+[where a secret is kept](#where-a-secret-is-kept).
+
 ### Owner and production
 
 An owner is a person, a group, a project, a host group or a tenant, chosen under **Edit Details**, or plain text. A
@@ -164,6 +167,101 @@ its value under **My Access**. It is off by default. An administrator approves e
 administrator setting says, and the person opens the value once. The same rules hold: a browser, a recent sign-in, a
 reason, and a record.
 
+## Where a secret is kept
+
+A Shared Configuration secret is kept in Core, encrypted, or in the default OpenBao or HashiCorp Vault
+[backend](AUTOMATION-RESOURCES.md#external-secret-backends). Core then holds only its `bao://` reference, and the
+backend is the store of record. You choose this for each secret. Its name, owner, uses and access stay the same.
+
+| Action | What it does |
+| --- | --- |
+| **Create Secret** with the backend under **Keep It In** | Writes a new key at the path you give, as `mount/path#key`. It never replaces a key that exists |
+| **Set a New Value** | Writes a new version, given or generated. The other keys at the path stay |
+| **Move to Backend** | Writes the value to a new key, reads it back, and only then replaces the value in Core by the reference |
+| **Move to Core** | Reads the value back into Core. The copy in the backend stays |
+| **Delete Secret** with **Also Delete the Value in the Backend** | Deletes the key there too, unless another secret reads the same key |
+
+Each needs an administrator in their own right, a recent sign-in and, except for creating, a reason. **Move to
+Backend shows the value to whoever may read that path in the backend**, so it follows the rules of a
+[reveal](#reveal-a-secret): where a second administrator is required, one has to approve it, and the owner is told. The
+approval names the backend, its address and the path. If the backend changed since, nothing is sent. Creating a secret in
+the backend, or giving one there a new value, needs no approval, because Core never kept that value.
+
+Core sends a value only over https with a certificate it can verify. A backend with an `http` address can still be read,
+as before, but not written to. **Reveal** works for values in Core; look at a value in the backend there. A deleted value
+stays recoverable in the backend for as long as its KV version 2 mount keeps old versions.
+
+## Secrets backends
+
+Under **Integrations → Shared Configuration → Secret Backends** the list shows for each backend what Core can do with it
+and how it is:
+
+| Backend | Read | Write | Rotate | Database accounts | Transit |
+| --- | --- | --- | --- | --- | --- |
+| OpenBao | Yes | Yes | Yes | Yes | Yes |
+| HashiCorp Vault | Yes | Yes | Yes | Yes | Yes |
+| Azure Key Vault | Yes | No | No | No | No |
+| AWS Secrets Manager | Yes | No | No | No | No |
+
+What Core can do still depends on the policy of its token or AppRole there:
+
+```hcl
+path "secret/data/*"      { capabilities = ["create", "read", "update", "delete"] }
+path "secret/metadata/*"  { capabilities = ["list", "read"] }
+path "database/creds/app" { capabilities = ["read"] }
+path "sys/leases/renew"   { capabilities = ["update"] }
+path "sys/leases/revoke"  { capabilities = ["update"] }
+path "transit/encrypt/wemanageit"     { capabilities = ["update"] }
+path "transit/decrypt/wemanageit"     { capabilities = ["update"] }
+path "transit/rewrap/wemanageit"      { capabilities = ["update"] }
+path "transit/keys/wemanageit/rotate" { capabilities = ["update"] }
+```
+
+The [OpenBao add-on](ADDONS.md#openbao) sets up the first two lines. One that was initialised by an earlier version may only create and
+read: add `update` and `delete` to its `wmi-core` policy yourself. For database accounts and transit, enable those
+engines in OpenBao and add their lines.
+
+### Health
+
+Core checks every backend each 5 minutes, and at once with **Check Now**. It reports whether a backend answers, is sealed
+and accepts Core's sign-in, and when Core's own token there ends. A token that can be renewed is renewed when half its life is over.
+
+The **Secrets backend needs attention** [alert](ALERTS.md) opens when a backend is sealed, refuses Core, or does not answer twice in a
+row, and 7 days before a token ends. It closes by itself. Change the interval and the days under **Secrets → Settings**.
+To see whether a sign-in works, Core has to send it, so for an `http` address it does not check that part.
+
+### Database accounts for a run
+
+A PostgreSQL, MySQL or SQL Server resource can do without a stored password. With **Authentication** `dynamic`, Core
+borrows a short-lived account from a database role in OpenBao or HashiCorp Vault for each run of a Flow, an Action or a
+plugin that uses the resource:
+
+1. Set up the role in the backend's database secrets engine.
+2. List it in the backend's **Database Roles**, as `mount/role`, and allow the workspace there. Without both, no run gets
+   an account, not even an administrator's.
+3. In the resource, set **Authentication** to `dynamic` and give the backend's name and the role. The connection has to
+   check the server's certificate: `verify-full` for PostgreSQL, **TLS** for MySQL, encryption for SQL Server.
+
+All steps of one run share one account. Core renews its lease while the run lasts and revokes it when the run ends. An
+account borrowed by a test or a page has no run and ends with its lease. **Lent Database Accounts** lists them, never with
+the user or the password, and **Revoke** ends one at once. Passwords are hidden in output. If the backend does not answer
+when an account should end, Core tries again until the lease ends by itself.
+
+### Workspace keys wrapped by transit
+
+Each workspace has its own [encryption key](AUTOMATION-RESOURCES.md#workspace-key), encrypted with Core's
+master key. **Wrap Workspace Keys** encrypts them once more with a transit key of an OpenBao or HashiCorp Vault backend. The database and the
+master key together then no longer open a Credential. The backend sees only the encrypted form, so it cannot open one either.
+
+- **Rotate Transit Key** makes a new version and moves each workspace key to it. Older versions keep working, so nothing
+  stops meanwhile. Workspace keys can still be rotated too.
+- **Stop Wrapping** goes back to the master key alone.
+- Each needs an administrator in their own right and a recent sign-in. A key that could not be moved is counted: do it again.
+
+Credentials then open only while the backend answers; Core remembers an unwrapped key for 5 minutes. **Losing the
+transit key loses every Credential.** Back up the backend, and restore it before you restore Core. A backend that wraps
+keys or has accounts lent cannot be removed.
+
 ## Rotate a secret
 
 Rotating replaces a secret's value with a new one, everywhere it is used, without anybody seeing it. It works for
@@ -258,7 +356,8 @@ if it does not. Change the number of days (1 to 90) under **Settings**, **Keep a
 deleted. While something uses it, the delete waits for another administrator's approval, because those things fail at
 their next deployment or run. Shared Configuration refuses to delete a value that is in use too.
 
-Secrets kept elsewhere are deleted where they are kept.
+Deleting a secret that is kept in a backend removes its reference from Core. Tick **Also Delete the Value in the Backend** to
+delete the value there too. Other secrets are deleted where they are kept.
 
 ## Permissions and audit
 
@@ -276,11 +375,15 @@ Secrets kept elsewhere are deleted where they are kept.
 | Break-glass | Administrators in their own right, with a recent sign-in and a reason, when it is allowed | `secret.break_glass` |
 | Change a rotation policy | The same | `secret.rotation.policy` |
 | Rotate, settle a rotation | The same, with a recent sign-in and a reason | `secret.rotate`, `secret.rotate.request`, `secret.rotate.rollback`, `.revoke`, `.close` |
+| Move a secret to a backend or to Core | The same, with a recent sign-in and a reason, and another administrator's approval where a reveal needs it | `secret.store`, `secret.store.request` |
+| Set a new value in a backend | The same, with a recent sign-in and a reason | `secret.value` |
+| Manage and check backends, end a lent account | Administrators in their own right | `secret.backend.save`, `.delete`, `.test`, `.check`, `secret.lease`, `secret.lease.revoke` |
+| Wrap workspace keys with transit | The same, with a recent sign-in | `secret.backend.transit` |
 | Delete | The same, with a recent sign-in and a reason | `secret.delete`, `secret.delete.request`, `secret.delete.forced` |
 
 The page covers the platform's own secrets. A tenant's data is not in it: tenants keep their own secrets on their own [Secrets](TENANTS.md#secrets) tab.
 
 ## In the API
 
-`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` `/api/secret-access` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
+`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` `/api/secret-access`, `/api/secret-backends`, `/api/secret-leases` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
 See the [API reference](API.md). The desktop client does not have this page yet; use the web interface.

@@ -274,7 +274,7 @@ func (m *Module) rotate(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "That is already the workspace key")
 		return
 	}
-	current, err := m.open(sealed)
+	current, err := m.open(ctx, sealed)
 	if err != nil {
 		platform.Error(w, 500, err.Error())
 		return
@@ -339,9 +339,14 @@ func (m *Module) rotate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	after := fingerprint(raw)
+	stored, err := m.wrap(ctx, m.Vault.Seal(hex.EncodeToString(raw)))
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	u := workspaces.Caller(ctx)
 	if _, err = tx.Exec(ctx, `UPDATE workspace_keys SET key=$2,fingerprint=$3,rotated_at=now(),rotated_by=$4 WHERE workspace_id::text=$1`,
-		workspace, m.Vault.Seal(hex.EncodeToString(raw)), after, u.Username); err != nil {
+		workspace, stored, after, u.Username); err != nil {
 		platform.Error(w, 500, "Could not save the new key")
 		return
 	}

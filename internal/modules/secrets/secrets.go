@@ -59,7 +59,7 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema}
+var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema}
 
 // Container is a container that names Shared Configuration values in its
 // bindings label, as its Server last reported it.
@@ -219,7 +219,12 @@ type Settings struct {
 	HideSeconds int `json:"hideSeconds"`
 	// StuckDays is how long a stuck rotation keeps its two values.
 	StuckDays int `json:"stuckDays"`
-	Version   int `json:"version"`
+	// HealthMinutes is how often secrets backends are checked, and
+	// TokenDays how many days before its end Core's token there is
+	// reported.
+	HealthMinutes int `json:"healthMinutes"`
+	TokenDays     int `json:"tokenDays"`
+	Version       int `json:"version"`
 }
 
 // needsSecond says whether another administrator has to agree before
@@ -236,7 +241,7 @@ func (s Settings) rotationsWait(x Secret) bool { return s.ApproveRotations || s.
 const settingsKey = "secrets"
 
 func defaultSettings() Settings {
-	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14}
+	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7}
 }
 
 func (s Settings) validate() error {
@@ -256,6 +261,8 @@ func (s Settings) validate() error {
 		return errors.New("People may ask for access for at most 1 to 8,760 hours")
 	case !in(s.StuckDays, 1, 90):
 		return errors.New("A stuck rotation keeps its values for 1 to 90 days")
+	case !in(s.HealthMinutes, 1, 1440), !in(s.TokenDays, 1, 90):
+		return errors.New("Backends are checked every 1 to 1,440 minutes, and a token's end is reported 1 to 90 days before")
 	}
 	return nil
 }
@@ -277,6 +284,15 @@ func (m *Module) settings(ctx context.Context, q querier) (Settings, error) {
 		err = json.Unmarshal(raw, &s)
 	}
 	return s, err
+}
+
+// HealthSettings are the settings the backends' checks follow.
+func (m *Module) HealthSettings(ctx context.Context) (minutes, tokenDays int) {
+	s, err := m.settings(ctx, m.DB)
+	if err != nil {
+		s = defaultSettings()
+	}
+	return s.HealthMinutes, s.TokenDays
 }
 
 var errConflict = errors.New("conflict")

@@ -1687,11 +1687,11 @@ export type SecretAccess = { appliesKind: string; appliesName: string; appliesRe
 export type SecretAccessChoices = { groups: ({ id: string; name: string; })[] | null; hostGroups: ({ id: string; name: string; })[] | null; projects: ({ id: string; name: string; })[] | null; servers: ({ id: string; name: string; })[] | null; stacks: ({ id: string; name: string; })[] | null; tenants: ({ id: string; name: string; })[] | null; users: ({ id: string; name: string; })[] | null; workspaces: ({ id: string; name: string; })[] | null; };
 export type SecretAccessInput = { appliesKind: string; appliesRef?: string; expiresAt?: string | null; principalId: string; principalKind: string; reason?: string; rights: string[] | null; };
 export type SecretAccessRequest = { appliesKind: string; appliesRef?: string; hours: number; name: string; reason: string; rights: string[] | null; };
-export type SecretBackend = { config: { accessKeyId: string; address: string; authorityHost: string; caCert: string; clientId: string; endpoint: string; mount: string; namespace: string; region: string; roleId: string; tenantId: string; vaultUrl: string; }; default: boolean; hasSecret: boolean; id: string; kind: string; managed: boolean; name: string; prefixes: Record<string, string> | null; updatedAt: string; updatedBy: string; version: number; workspaces: string[] | null; };
-export type SecretBackendInput = { config?: { accessKeyId?: string; address?: string; authorityHost?: string; caCert?: string; clientId?: string; endpoint?: string; mount?: string; namespace?: string; region?: string; roleId?: string; tenantId?: string; vaultUrl?: string; }; default?: boolean; kind: string; name: string; prefixes?: Record<string, string> | null; secret?: string; version?: number; workspaces?: string[] | null; };
+export type SecretBackend = { capabilities: { dynamic: boolean; read: boolean; rotate: boolean; transit: boolean; write: boolean; }; config: { accessKeyId: string; address: string; authorityHost: string; caCert: string; clientId: string; dynamicRoles: string[] | null; endpoint: string; mount: string; namespace: string; region: string; roleId: string; tenantId: string; vaultUrl: string; }; default: boolean; hasSecret: boolean; health: { checkedAt: string | null; failures: number; message: string; serverVersion: string; state: string; tokenExpiresAt: string | null; }; id: string; kind: string; managed: boolean; name: string; prefixes: Record<string, string> | null; transitKey: string; updatedAt: string; updatedBy: string; version: number; workspaces: string[] | null; };
+export type SecretBackendInput = { config?: { accessKeyId?: string; address?: string; authorityHost?: string; caCert?: string; clientId?: string; dynamicRoles?: string[] | null; endpoint?: string; mount?: string; namespace?: string; region?: string; roleId?: string; tenantId?: string; vaultUrl?: string; }; default?: boolean; kind: string; name: string; prefixes?: Record<string, string> | null; secret?: string; version?: number; workspaces?: string[] | null; };
 export type SecretBackendTest = { key: string; };
-export type SecretCreateInput = { expiresOn?: string | null; generate?: boolean; length?: number; name: string; owner?: string; ownerKind?: string; ownerRef?: string; production?: boolean; purpose?: string; sensitivity?: string; value?: string; };
-export type SecretDeleteInput = { confirm: string; force?: boolean; reason: string; };
+export type SecretCreateInput = { expiresOn?: string | null; generate?: boolean; length?: number; name: string; owner?: string; ownerKind?: string; ownerRef?: string; path?: string; production?: boolean; purpose?: string; sensitivity?: string; store?: string; value?: string; };
+export type SecretDeleteInput = { backend?: boolean; confirm: string; force?: boolean; reason: string; };
 export type SecretDeleted = { requestId: string; state: string; };
 export type SecretDetail = { breakGlass: boolean; hideSeconds: number; requests: ({ approver: string; breakGlass: boolean; canOpen: boolean; createdAt: string; doneAt: string | null; id: string; kind: string; openUntil: string | null; reason: string; state: string; username: string; })[] | null; secondApprover: boolean; secret: { backend: string; canDelete: boolean; canReveal: boolean; changedAt: string | null; createdAt: string | null; detail: string; expiresAt: string | null; expiresOn: string | null; findings: ({ kind: string; level: string; text: string; })[] | null; firstSeen: string; gone: boolean; id: string; lastUsedAt: string | null; name: string; owner: string; ownerKind: string; ownerRef: string; production: boolean; purpose: string; ref: string; reference: boolean; seenAt: string; sensitivity: string; servers: number; source: string; sourceLabel: string; tracked: boolean; uses: number; version: number; workspaceId: string; }; usages: ({ detail: string; kind: string; name: string; redeploy: boolean; ref: string; server: string; serverId: string; })[] | null; };
 export type SecretEdge = { secretId: string; secretName: string; source: string; usage: { detail: string; kind: string; name: string; redeploy: boolean; ref: string; server: string; serverId: string; }; };
@@ -1701,6 +1701,7 @@ export type SecretImpact = { fresh: boolean; live: number; redeploy: number; sca
 export type SecretIncidentInput = { reason?: string; serverId: string; start?: boolean; };
 export type SecretIncidentPlan = { items: ({ name: string; note: string; rotates: boolean; runId: string; secretId: string; source: string; })[] | null; started: number; };
 export type SecretInventory = { items: ({ backend: string; canDelete: boolean; canReveal: boolean; changedAt: string | null; createdAt: string | null; detail: string; expiresAt: string | null; expiresOn: string | null; findings: ({ kind: string; level: string; text: string; })[] | null; firstSeen: string; gone: boolean; id: string; lastUsedAt: string | null; name: string; owner: string; ownerKind: string; ownerRef: string; production: boolean; purpose: string; ref: string; reference: boolean; seenAt: string; sensitivity: string; servers: number; source: string; sourceLabel: string; tracked: boolean; uses: number; version: number; workspaceId: string; })[] | null; scannedAt: string | null; sources: Record<string, string> | null; };
+export type SecretLease = { backend: string; endedAt: string | null; error: string; expiresAt: string; id: string; issuedAt: string; jobId: string; renewals: number; resourceId: string; resourceName: string; role: string; state: string; workspaceId: string; };
 export type SecretMyAccess = { access: ({ appliesKind: string; appliesName: string; appliesRef: string; approver: string; createdAt: string; createdBy: string; endedAt: string | null; endedBy: string; expiresAt: string | null; id: string; principalId: string; principalKind: string; principalName: string; reason: string; rights: string[] | null; secretId: string; secretName: string; state: string; })[] | null; maxHours: number; reveal: boolean; reveals: ({ request: { approver: string; breakGlass: boolean; canOpen: boolean; createdAt: string; doneAt: string | null; id: string; kind: string; openUntil: string | null; reason: string; state: string; username: string; }; secretId: string; secretName: string; })[] | null; };
 export type SecretOverview = { available: boolean; byKind: ({ kind: string; label: string; open: number; })[] | null; canSettings: boolean; canTriage: boolean; enabled: boolean; falsePositives: number; kinds: ({ kind: string; label: string; open: number; })[] | null; maskAtIngest: boolean; new24h: number; open: number; resolved: number; scan: { found: number; lastRunAt: string | null; lines: number; note: string; tookMs: number; }; };
 export type SecretReason = { reason: string; };
@@ -1721,9 +1722,15 @@ export type SecretRotator = { description: string; fields: ({ hint: string; key:
 export type SecretSettings = { alertsPerDay?: number; enabled?: boolean; maskAtIngest?: boolean; version: number; };
 export type SecretStage = { bindPassword?: string; ca?: string; clientSecret?: string; };
 export type SecretStatusInput = { note?: string; status: string; };
+export type SecretStore = { address: string; available: boolean; kind: string; message: string; name: string; };
+export type SecretStoreInput = { path?: string; reason: string; store: string; };
+export type SecretStoreResult = { requestId: string; state: string; };
+export type SecretTransitInput = { action: string; key?: string; };
+export type SecretTransitResult = { error: string; left: number; moved: number; };
 export type SecretUpdateInput = { expiresOn?: string | null; owner?: string; ownerKind?: string; ownerRef?: string; production?: boolean; purpose?: string; reason?: string; sensitivity?: string; version: number; };
-export type SecretsSettings = { accessHours: number; alerts: boolean; approveRotations: boolean; breakGlass: boolean; expiringDays: number; grantedReveals: boolean; hideSeconds: number; maxConsumers: number; notifyOwner: boolean; pending: { approveRotations: boolean; breakGlass: boolean; createdAt: string; productionOnly: boolean; reason: string; secondApprover: boolean; username: string; } | null; productionApprover: boolean; revealMinutes: number; scanMinutes: number; secondApprover: boolean; staleDays: number; stuckDays: number; unusedDays: number; version: number; };
-export type SecretsSettingsInput = { accessHours?: number; alerts?: boolean; approveRotations?: boolean; breakGlass?: boolean; expiringDays?: number; grantedReveals?: boolean; hideSeconds?: number; maxConsumers?: number; notifyOwner?: boolean; productionApprover?: boolean; reason?: string; revealMinutes?: number; scanMinutes?: number; secondApprover?: boolean; staleDays?: number; stuckDays?: number; unusedDays?: number; version: number; };
+export type SecretValueInput = { generate?: boolean; length?: number; reason: string; value?: string; };
+export type SecretsSettings = { accessHours: number; alerts: boolean; approveRotations: boolean; breakGlass: boolean; expiringDays: number; grantedReveals: boolean; healthMinutes: number; hideSeconds: number; maxConsumers: number; notifyOwner: boolean; pending: { approveRotations: boolean; breakGlass: boolean; createdAt: string; productionOnly: boolean; reason: string; secondApprover: boolean; username: string; } | null; productionApprover: boolean; revealMinutes: number; scanMinutes: number; secondApprover: boolean; staleDays: number; stuckDays: number; tokenDays: number; unusedDays: number; version: number; };
+export type SecretsSettingsInput = { accessHours?: number; alerts?: boolean; approveRotations?: boolean; breakGlass?: boolean; expiringDays?: number; grantedReveals?: boolean; healthMinutes?: number; hideSeconds?: number; maxConsumers?: number; notifyOwner?: boolean; productionApprover?: boolean; reason?: string; revealMinutes?: number; scanMinutes?: number; secondApprover?: boolean; staleDays?: number; stuckDays?: number; tokenDays?: number; unusedDays?: number; version: number; };
 export type SectionPolicies = { policies: ({ mode: string; scope: string; scopeId: string; scopeName: string; section: string; })[] | null; };
 export type SectionPolicyInput = { modes?: Record<string, string> | null; scope?: string; scopeId?: string; };
 export type SectionPrefs = { grouped?: Record<string, boolean> | null; hidden?: string[] | null; panes?: Record<string, number> | null; sidebarCollapsed?: boolean; };
@@ -6567,7 +6574,7 @@ export interface Operations {
   openApprovedReveal(id: string, request: string): Promise<SecretRevealed>;
   /**
    * Delete a secret.
-   * Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. Audited as secret.delete.
+   * Shared Configuration secrets only; confirm is the name, with a reason and a recent sign-in. 409 while something uses it, unless force is set: then it answers 202 and another administrator approves the delete. backend also deletes the value of a secret kept in a backend there, unless another secret reads the same key (409). Audited as secret.delete.
    * `POST /api/secrets/{id}/delete` · requires administrator.
    */
   deleteSecret(id: string, body: SecretDeleteInput): Promise<SecretDeleted>;
@@ -6619,6 +6626,24 @@ export interface Operations {
    * `POST /api/secrets/{id}/break-glass` · requires administrator.
    */
   revealSecretInEmergency(id: string, body: SecretReason): Promise<SecretRevealed>;
+  /**
+   * Read where secrets can be kept.
+   * The default OpenBao or Vault backend, which can keep secrets next to Core. available is false, with a message, when there is none or it is not reached over https.
+   * `GET /api/secret-stores` · requires administrator.
+   */
+  readWhereSecretsCanBeKept(query?: Query): Promise<SecretStore>;
+  /**
+   * Move a secret to another store.
+   * store backend writes a Shared Configuration secret's value to a new key (path as <mount>/<path>#<key>) in the default backend, reads it back and keeps only its bao:// reference in Core; store core reads it back into Core and leaves the backend's copy. Its name and uses stay. Needs an administrator in their own right, a recent sign-in and a reason. Moving to the backend follows the rules of a reveal: with a second approver needed it answers 202, and the owner is told. Audited as secret.store.
+   * `POST /api/secrets/{id}/store` · requires administrator.
+   */
+  moveSecretToAnotherStore(id: string, body: SecretStoreInput): Promise<SecretStoreResult>;
+  /**
+   * Give a secret in a backend a new value.
+   * Writes a new version, given or generated, of a secret that is kept in the backend; the other keys at its path stay. Needs an administrator in their own right, a recent sign-in and a reason. Audited as secret.value, without the value.
+   * `POST /api/secrets/{id}/value` · requires administrator.
+   */
+  giveSecretInBackendNewValue(id: string, body: SecretValueInput): Promise<SecretEntry>;
   /**
    * Read a secret's rotation.
    * Its policy (null without one), the steps a rotation would take, whether the old and the new value both work for a while (overlap) and the last 20 rotations. Never a value.
@@ -11070,10 +11095,34 @@ export interface Operations {
   deleteStoredFile(id: string): Promise<OK>;
   /**
    * List secret backends.
-   * Administrators acting as themselves. HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends; credentials are never returned (hasSecret).
+   * Administrators acting as themselves. OpenBao and HashiCorp Vault (KV version 2), Azure Key Vault and AWS Secrets Manager backends, with what Core can do with each kind (capabilities: read, write, rotate, dynamic, transit), what the last check found (health) and the transit key that wraps workspace keys; credentials are never returned (hasSecret).
    * `GET /api/secret-backends` · requires administrator.
    */
   listSecretBackends(query?: Query): Promise<SecretBackend[]>;
+  /**
+   * Check every secret backend now.
+   * Needs an administrator in their own right. Asks each backend whether it answers, is sealed and accepts Core's sign-in, and when Core's own token there ends; Core renews a token that allows it. Raises and resolves the secret_backend alerts. Core does it by itself at the interval in the secrets settings.
+   * `POST /api/secret-backends/check` · requires administrator.
+   */
+  checkEverySecretBackendNow(): Promise<SecretBackend[]>;
+  /**
+   * Wrap workspace keys with transit.
+   * Needs an administrator in their own right and a recent sign-in. action wrap encrypts every workspace's encryption key, still sealed with Core's master key, once more with the transit key (<mount>/<key>) of an OpenBao or Vault backend; rotate makes a new version of that key and moves each workspace key to it while everything keeps working; unwrap goes back to the master key alone. left counts the keys that could not be moved: do it again. Audited as secret.backend.transit.
+   * `POST /api/secret-backends/{id}/transit` · requires administrator.
+   */
+  wrapWorkspaceKeysWithTransit(id: string, body: SecretTransitInput): Promise<SecretTransitResult>;
+  /**
+   * List lent database accounts.
+   * Administrators acting as themselves. The short-lived accounts runs borrowed for database resources with authentication dynamic, the active ones first; never the account itself.
+   * `GET /api/secret-leases` · requires administrator.
+   */
+  listLentDatabaseAccounts(query?: Query): Promise<SecretLease[]>;
+  /**
+   * End a lent database account.
+   * Needs an administrator in their own right. The backend drops the account at once, also under a run that uses it; 404 when it ended already, 502 when the backend does not answer. Audited as secret.lease.revoke.
+   * `POST /api/secret-leases/{id}/revoke` · requires administrator.
+   */
+  endLentDatabaseAccount(id: string): Promise<OK>;
   /**
    * Create a secret backend.
    * Administrators acting as themselves. secret is the Vault token (or AppRole secret ID with config.roleId), the Azure client secret, or the AWS secret access key; it is sealed. workspaces lists the workspaces whose resources may refer to the backend ($secret:<name>/<key>).
@@ -19233,6 +19282,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkBuilder: ["POST","/api/builders/{id}/check",["id"],false],
   checkChangeAgainstFreezeWindows: ["POST","/api/changes/check",[],true],
+  checkEverySecretBackendNow: ["POST","/api/secret-backends/check",[],false],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkForDriftNow: ["POST","/api/compliance/drift/check",[],true],
   checkForFixes: ["POST","/api/vulnerabilities/candidates/check",[],true],
@@ -19618,6 +19668,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
   endAccessToSecret: ["DELETE","/api/secret-access/{grant}",["grant"],false],
+  endLentDatabaseAccount: ["POST","/api/secret-leases/{id}/revoke",["id"],false],
   endMajorIncident: ["POST","/api/work/issues/{issue}/major/end",["issue"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
   endRemoteSession: ["POST","/api/remote/sessions/{id}/terminate",["id"],true],
@@ -19678,6 +19729,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   getOpenBaoInstallationSState: ["GET","/api/addons/openbao/installations/{installation}/status",["installation"],false],
   getSavedQuery: ["GET","/api/observe/queries/{id}",["id"],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
+  giveSecretInBackendNewValue: ["POST","/api/secrets/{id}/value",["id"],true],
   grantAccessToSecret: ["POST","/api/secrets/{id}/access",["id"],true],
   grantAccessToShare: ["POST","/api/file-shares/{id}/grants",["id"],true],
   grantConnectAccess: ["POST","/api/remote/access",[],true],
@@ -19997,6 +20049,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listKubernetesVolumes: ["GET","/api/environments/{id}/kubernetes/storage",["id"],false],
   listKubernetesWorkloads: ["GET","/api/environments/{id}/kubernetes/workloads",["id"],false],
   listLANConnectors: ["GET","/api/file-connectors",[],false],
+  listLentDatabaseAccounts: ["GET","/api/secret-leases",[],false],
   listLibraryPanels: ["GET","/api/dashboard-library-panels",[],false],
   listLinkTypes: ["GET","/api/work/link-types",[],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
@@ -20315,6 +20368,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveOrReorderDocsPage: ["POST","/api/docs/pages/{id}/move",["id"],true],
   moveProxmoxGuestDiskToOtherStorage: ["POST","/api/proxmox/{id}/guests/{vmid}/disks/move",["id","vmid"],true],
   moveQuickAccessEntry: ["POST","/api/me/quick-access/items/{id}/move",["id"],true],
+  moveSecretToAnotherStore: ["POST","/api/secrets/{id}/store",["id"],true],
   moveWebhookSourceToTrash: ["DELETE","/api/notify/sources/{id}",["id"],false],
   moveWhatUsesRepositoryToAnother: ["POST","/api/git/repository-moves",[],true],
   moveWorkload: ["POST","/api/moves",[],true],
@@ -20901,6 +20955,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWhatNeedsAttention: ["GET","/api/attention",[],false],
   readWhatProxyOffersForExposing: ["GET","/api/proxmox-expose/options",[],false],
   readWhereScriptsRun: ["GET","/api/actions/placement",[],false],
+  readWhereSecretsCanBeKept: ["GET","/api/secret-stores",[],false],
   readWhereStackSDefinitionComesFrom: ["GET","/api/stacks/{id}/source",["id"],false],
   readWhetherPersonCanBePaged: ["GET","/api/users/{id}/contact-summary",["id"],false],
   readWhetherUpdatesFixFinding: ["GET","/api/vulnerabilities/findings/{id}/fixes",["id"],false],
@@ -21648,6 +21703,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   withdrawPublishWaitingForApproval: ["POST","/api/recovery/plans/{id}/withdraw",["id"],true],
   withdrawWaitingStatusChange: ["POST","/api/work/pending/{id}/cancel",["id"],false],
   withholdSectionsFromTenant: ["PUT","/api/tenants/{id}/sections",["id"],true],
+  wrapWorkspaceKeysWithTransit: ["POST","/api/secret-backends/{id}/transit",["id"],true],
   writeCommandThatChangesServerSAgentOptions: ["POST","/api/agents/{id}/options-command",["id"],true],
   writeSprintRetrospective: ["PUT","/api/work/sprints/{id}/retro",["id"],true],
   writeTelemetry: ["POST","/api/observe/write",[],true],

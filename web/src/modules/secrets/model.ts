@@ -85,7 +85,7 @@ export type Impact = {
 
 export type SecretRequest = {
   id: string;
-  kind: "reveal" | "delete" | "production";
+  kind: "reveal" | "delete" | "production" | "store";
   username: string;
   reason: string;
   state: "waiting" | "approved" | "done" | "rejected" | "expired";
@@ -131,7 +131,19 @@ export type Settings = {
   revealMinutes: number;
   hideSeconds: number;
   stuckDays: number;
+  healthMinutes: number;
+  tokenDays: number;
   version: number;
+};
+
+/** Store is the default OpenBao or Vault backend, where a secret can be kept
+ * instead of in Core. */
+export type Store = {
+  available: boolean;
+  message: string;
+  name: string;
+  kind: string;
+  address: string;
 };
 
 /** SettingsView is the settings in force, with a request to stop requiring
@@ -315,11 +327,13 @@ export const numberFields: {
     | "revealMinutes"
     | "hideSeconds"
     | "accessHours"
-    | "stuckDays";
+    | "stuckDays"
+    | "healthMinutes"
+    | "tokenDays";
   label: string;
   min: number;
   max: number;
-  group: "inventory" | "reveal" | "access" | "rotation";
+  group: "inventory" | "reveal" | "access" | "rotation" | "backends";
 }[] = [
   {
     key: "scanMinutes",
@@ -383,6 +397,20 @@ export const numberFields: {
     min: 1,
     max: 90,
     group: "rotation",
+  },
+  {
+    key: "healthMinutes",
+    label: "Check Backends Every (Minutes)",
+    min: 1,
+    max: 1440,
+    group: "backends",
+  },
+  {
+    key: "tokenDays",
+    label: "Alert Before a Backend Token Ends (Days)",
+    min: 1,
+    max: 90,
+    group: "backends",
   },
 ];
 
