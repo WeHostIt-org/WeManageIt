@@ -70,7 +70,7 @@ Alerters and incidents are independent: without any incident rule turned on, ale
 
 ## Instance health
 
-Core checks itself and its workers every 30 seconds. A failing check raises a **Core or worker failure** alert (type `instance_health`). Alerters deliver it like any other alert, and it reaches people's inboxes. Administrators also see it in a **banner on every page** until they **Acknowledge** it. Acknowledging hides the banner for that administrator only. The alert stays open, and listed in Alerts, until the check passes, and then it resolves on its own. The **Instance Health** panel on Alerts (administrators) lists every failing check with what to do about it.
+Core checks itself and its workers every 30 seconds. A failing check raises a **Core or worker failure** alert (type `instance_health`). Alerters deliver it like any other alert, and it reaches people's inboxes. Administrators also see it in a **banner on every page** until they **Acknowledge** it. Acknowledging hides the banner for that administrator only. The alert stays open, and listed in Alerts, until the check passes, and then it resolves on its own. The **Instance Health** panel on Alerts (administrators) lists every failing check with what to do about it. The banner and the panel show the same report: the current reading of each check, not the one from when the alert opened, with when it was checked.
 
 | Check | Level | Fails when |
 |---|---|---|

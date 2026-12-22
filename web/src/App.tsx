@@ -202,6 +202,7 @@ import { setReportingSignedIn } from "./lib/report";
 import { takeConsentReturn } from "./modules/ai/access";
 import { takeSiteSignInReturn } from "./modules/docs/siteTicket";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
+import { hostConnection } from "./lib/connection";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
 import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
 import { bindAssistantUser } from "./modules/ai/assistant/store";
@@ -249,6 +250,7 @@ import {
 import { poll } from "./lib/poll";
 import { healthOptions, useEnvironmentHealth } from "./lib/healthpoll";
 import { setCacheScope } from "./lib/pagecache";
+import { PageLayer, routeWidth, useOpenViews } from "./lib/pagewidth";
 import {
   backupServers,
   currentEdition,
@@ -871,6 +873,7 @@ export default function App() {
   // Sections the person hid (lib/sections.ts). A sign-in on this page
   // reads them here; a page that opened signed in had them from /me.
   const sectionView = useSectionView();
+  const openedViews = useOpenViews();
   useEffect(() => {
     if (!user) return;
     if (user.sections) setSectionView(user.sections);
@@ -1853,7 +1856,10 @@ export default function App() {
             }}
           />
           {serves(edition, "inventory") && (
-            <RelatedPanel assetKey={"server:" + e.id} />
+            <RelatedPanel
+              assetKey={"server:" + e.id}
+              connection={hostConnection(e.name, checks[e.id])}
+            />
           )}
         </>
       );
@@ -1875,6 +1881,7 @@ export default function App() {
             key={s.id}
             stack={s}
             tab={d.tab}
+            connection={e && hostConnection(e.name, checks[e.id])}
             environments={docker}
             crumbs={[
               { label: "Infrastructure" },
@@ -1899,7 +1906,10 @@ export default function App() {
               go("Backups");
             }}
           />
-          <RelatedPanel assetKey={"stack:" + s.id} />
+          <RelatedPanel
+            assetKey={"stack:" + s.id}
+            connection={e && hostConnection(e.name, checks[e.id])}
+          />
         </>
       );
     }
@@ -1975,6 +1985,7 @@ export default function App() {
           environment={e}
           name={d.container}
           tab={d.tab}
+          connection={hostConnection(e.name, checks[e.id])}
           user={user!}
           settings={settings}
           environments={docker}
@@ -1999,7 +2010,10 @@ export default function App() {
           onOpen={openDetail}
           onTerminal={openTerminal}
         />
-        <RelatedPanel assetKey={"container:" + e.id + "/" + d.container} />
+        <RelatedPanel
+          assetKey={"container:" + e.id + "/" + d.container}
+          connection={hostConnection(e.name, checks[e.id])}
+        />
       </>
     );
   }
@@ -2474,6 +2488,13 @@ export default function App() {
     pluginRoute,
     searchRoute,
   ]);
+  const width = routeWidth({
+    page,
+    detail,
+    wiki: !!wiki,
+    missing: !!missing,
+    views: openedViews,
+  });
   return (
     <div className="app-shell">
       <a
@@ -2671,7 +2692,7 @@ export default function App() {
           onClick={() => setMobile(false)}
         />
       )}
-      <div className="main-shell" inert={narrow && mobile}>
+      <div className="main-shell" data-width={width} inert={narrow && mobile}>
         <header className="topbar" ref={setTopbar}>
           <button
             ref={menuButton}
@@ -2809,7 +2830,9 @@ export default function App() {
                       <RouteLoading label="Opening…" kind="detail" delayed />
                     }
                   >
-                    {renderDetail(detail)}
+                    <PageLayer.Provider value="detail">
+                      {renderDetail(detail)}
+                    </PageLayer.Provider>
                   </Suspense>
                 )}
               </div>
@@ -2945,6 +2968,7 @@ export default function App() {
                 {page === "Compose stacks" && admin && (
                   <Stacks
                     environments={docker}
+                    checks={checks}
                     onConnect={() => setConnect(true)}
                     onTerminal={openTerminal}
                     focus={stackFocus}

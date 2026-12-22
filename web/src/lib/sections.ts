@@ -36,6 +36,8 @@ export type SectionView = {
   // Whether lists group their repeats, for each they chose for
   // (lib/grouping.ts).
   grouped?: Record<string, boolean>;
+  // The size they dragged each pane to, in percent (lib/panes.ts).
+  panes?: Record<string, number>;
   locks: Record<string, SectionLock>;
 };
 export type SectionPolicy = {
@@ -162,6 +164,7 @@ export function setSectionView(v: SectionView) {
     hidden: v.hidden ?? [],
     sidebarCollapsed: !!v.sidebarCollapsed,
     grouped: v.grouped ?? {},
+    panes: v.panes ?? {},
     locks: v.locks ?? {},
   };
   // The account's choice wins over this browser's copy.
@@ -201,6 +204,18 @@ export function setGrouped(list: string, on: boolean) {
     hidden: current.hidden,
     sidebarCollapsed: current.sidebarCollapsed,
     grouped: { [list]: on },
+  }).catch(() => {});
+}
+
+/** Sets the size of panes, in percent, and saves it to the account. Core
+ * keeps the size of every pane this leaves out. */
+export function setPanes(panes: Record<string, number>) {
+  current = { ...current, panes: { ...current.panes, ...panes } };
+  window.dispatchEvent(new Event(sectionsEvent));
+  void api<SectionView>("/me/sections", "PUT", {
+    hidden: current.hidden,
+    sidebarCollapsed: current.sidebarCollapsed,
+    panes,
   }).catch(() => {});
 }
 

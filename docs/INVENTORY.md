@@ -27,7 +27,7 @@ Relationships are **discovered** (each shows its evidence), contributed by **plu
 
 ### The Relationships panel
 
-Server, Stack and container pages have a **Relationships** panel with what the inventory relates them to, in two groups with counts: **Relies on** (what this one runs on, is part of, depends on, stores on…) and **Used by** (the reverse). Each row shows the relationship, the asset's kind and name (a link to its inventory page) and its health. Each group shows up to 8; the rest are counted, with **Open in Inventory** to see them all. **Show on Service Map** opens the map focused on the asset. The panel updates live after each collection. It is hidden while the asset has not been collected yet or you may not read it, and says **No relationships yet** when nothing is linked.
+Server, Stack and container pages have a **Relationships** panel with what the inventory relates them to, in two groups with counts: **Relies on** (what this one runs on, is part of, depends on, stores on…) and **Used by** (the reverse). Each row shows the relationship, the asset's kind and name (a link to its inventory page) and its health, with when that was last read. The panel's header shows the connection to the Server now and when it was checked; while the Server cannot be reached, each row's health is marked **last known**. Each group shows up to 8; the rest are counted, with **Open in Inventory** to see them all. **Show on Service Map** opens the map focused on the asset. The panel updates live after each collection. It is hidden while the asset has not been collected yet or you may not read it, and says **No relationships yet** when nothing is linked.
 
 ## The same machine seen several times
 

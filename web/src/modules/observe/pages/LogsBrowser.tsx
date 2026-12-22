@@ -276,6 +276,7 @@ export default function LogsBrowser(_props: { user: User }) {
                 frames={framesOf(lines)}
                 range={range}
                 height={360}
+                fill
                 loading={!lines}
                 options={{ showTime: true, wrapLogMessage: true }}
               />

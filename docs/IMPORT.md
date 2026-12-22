@@ -81,6 +81,8 @@ What an import brings over is WeManageIt's from then on, whatever labels Komodo 
 - **Their containers** belong to their Stack, so the Stack's actions apply to them, and container actions work as for a native Stack's containers.
 - **Containers still labelled by Komodo, Portainer or Coolify that were not imported** are managed here too: a lone one is a standalone container (edit, duplicate, move, remove), and removal shows one warning line that the other tool may still manage it. A Compose project that is not a Stack yet can be taken over in one step with **Take Over**, from Compose Stacks › **Not Managed Yet** or from any of its containers; it is adopted where it runs, with its files and directory. See [Taking over a running project](STACKS.md#taking-over-a-running-project).
 
+Imported Stacks keep running in the other tool's directory. To retire that directory, move them into WeManageIt's own with [Relocate Stacks](STACKS.md#relocating-a-stack).
+
 While the other tool still runs, it can recreate containers or undo changes made in WeManageIt. Stop managing the imported Stacks and containers there once they are in WeManageIt.
 
 

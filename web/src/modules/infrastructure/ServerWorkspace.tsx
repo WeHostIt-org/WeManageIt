@@ -1,5 +1,8 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import { cachedRead } from "../../lib/pagecache";
+import { cachedRead, pageCache } from "../../lib/pagecache";
+import { blockedReason, hostConnection } from "../../lib/connection";
+import { ConnectionNow } from "../../components/HostState";
+import { tileState } from "./tiles";
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw, SquareTerminal } from "lucide-react";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
@@ -145,6 +148,8 @@ export default function ServerWorkspace({
   const edition = useEdition(),
     has = (module: string) => serves(edition, module);
   const [containers, setContainers] = useState<Container[] | null>(null),
+    // When Core read the containers from the Server.
+    [containersAt, setContainersAt] = useState(0),
     [containerError, setContainerError] = useState(""),
     [stacks, setStacks] = useState<Stack[]>([]),
     [monitored, setMonitored] = useState<MonitoredServer | null>(null),
@@ -159,10 +164,25 @@ export default function ServerWorkspace({
         // Through the page cache: a read only after the Server's containers
         // changed (lib/pagecache.ts).
         cachedRead<Container[]>(`/environments/${id}/containers`)
-          .then((c) => live && (setContainers(c), setContainerError("")))
-          .catch(
-            (e) => live && (setContainers(null), setContainerError(message(e))),
-          );
+          .then((c) => {
+            if (!live) return;
+            const { state, fetchedAt } = pageCache().snapshot(
+              `/environments/${id}/containers`,
+            );
+            setContainers(c);
+            setContainersAt(state?.at ?? fetchedAt);
+            setContainerError("");
+          })
+          .catch((e) => {
+            if (!live) return;
+            // The last known containers stay, unless they may no longer be
+            // seen.
+            if (
+              [401, 403, 404].includes((e as { status?: number }).status ?? 0)
+            )
+              setContainers(null);
+            setContainerError(message(e));
+          });
       if (admin && has("stacks"))
         api<Stack[]>("/stacks")
           .then((s) => live && setStacks(s))
@@ -200,17 +220,21 @@ export default function ServerWorkspace({
   const latest = monitored?.supported ? monitored.latest : null;
   const series = history?.series.find((s) => s.environmentId === id);
   const running = containers?.filter((c) => c.State === "running").length ?? 0;
-  const connection = failure
-    ? "unreachable"
-    : health
-      ? "connected"
-      : "checking";
+  const link = hostConnection(environment.name, {
+    health,
+    healthAt,
+    failure,
+    checkedAt,
+  });
+  // Why what needs the Server cannot run now.
+  const blocked = has("containers") ? blockedReason(link) : "";
   const engine = health?.engine === "Podman" ? "Podman" : "Docker";
   const kind = agent ? "Agent · " + engine : engine;
   const allMetrics = [
     {
       label: "CPU",
       value: latest ? `${latest.cpu.toFixed(0)}%` : "Unknown",
+      ...tileState(monitored, "cpu", latest?.cpu ?? null),
       detail: health
         ? `${health.cpus} logical cores`
         : agent
@@ -219,6 +243,11 @@ export default function ServerWorkspace({
     },
     {
       label: "Memory",
+      ...tileState(
+        monitored,
+        "memory",
+        latest ? (latest.memoryUsed / latest.memoryTotal) * 100 : null,
+      ),
       value: latest
         ? `${bytes(latest.memoryUsed)} / ${bytes(latest.memoryTotal)}`
         : health
@@ -230,6 +259,11 @@ export default function ServerWorkspace({
     },
     {
       label: "Storage",
+      ...tileState(
+        monitored,
+        "disk",
+        latest ? (latest.diskUsed / latest.diskTotal) * 100 : null,
+      ),
       value: latest
         ? `${bytes(latest.diskUsed)} / ${bytes(latest.diskTotal)}`
         : "Unknown",
@@ -241,7 +275,7 @@ export default function ServerWorkspace({
       label: "Workloads",
       value: containers ? `${containers.length} containers` : "Unknown",
       detail: containers
-        ? `${groups.filter((g) => g.project).length} Compose projects · ${running} running`
+        ? `${failure ? "Last known: " : ""}${groups.filter((g) => g.project).length} Compose projects · ${running} running`
         : failure
           ? "Engine unreachable"
           : "Loading",
@@ -284,30 +318,12 @@ export default function ServerWorkspace({
               : ""}
             {/* The connection comes from the engine's health, which
                 containers reads. */}
-            {has("containers") && (
-              <Status
-                tone={
-                  connection === "connected"
-                    ? "good"
-                    : connection === "unreachable"
-                      ? "bad"
-                      : "unknown"
-                }
-              >
-                {connection === "connected"
-                  ? agent
-                    ? "Agent connected"
-                    : "Engine connected"
-                  : connection === "unreachable"
-                    ? "Unreachable"
-                    : "Checking"}
-              </Status>
-            )}
+            {has("containers") && <ConnectionNow connection={link} />}
             {has("changes") && <FrozenChip servers={[environment.id]} />}
-            {checkedAt && (
+            {has("containers") && containers && containersAt > 0 && (
               <>
-                {" · "}
-                <Ago at={checkedAt} prefix="checked " />
+                {failure ? " · last known workloads " : " · workloads "}
+                <Ago at={containersAt} prefix="read " />
               </>
             )}
             {latest && (
@@ -323,6 +339,8 @@ export default function ServerWorkspace({
             {admin && agent && pageServed(edition, "Terminals") && (
               <button
                 type="button"
+                disabled={!!blocked}
+                aria-describedby={blocked ? "server-blocked" : undefined}
                 onClick={() =>
                   onTerminal({
                     environmentId: id,
@@ -335,6 +353,7 @@ export default function ServerWorkspace({
                 Open Host Terminal
               </button>
             )}
+            {blocked && <small id="server-blocked">{blocked}</small>}
             <button type="button" onClick={onRefresh}>
               <RefreshCw size={17} aria-hidden="true" />
               Refresh
@@ -504,7 +523,16 @@ export default function ServerWorkspace({
                 }
                 flush
               >
-                {containerError ? (
+                {containers && (failure || containerError) && (
+                  <p className="panel-note" role="status">
+                    <Status tone="unknown">
+                      Last known state, <Ago at={containersAt} prefix="read " />
+                      . {environment.name} cannot be read now, so this may have
+                      changed.
+                    </Status>
+                  </p>
+                )}
+                {containerError && !containers ? (
                   <p className="panel-note" role="alert">
                     <Status tone="unknown">
                       Inventory unavailable: {containerError}
@@ -618,6 +646,7 @@ export default function ServerWorkspace({
               refreshSeconds={refreshSeconds}
               settings={settings}
               onTerminal={onTerminal}
+              blocked={blocked}
               search={search}
               onSearch={setSearch}
               scoped

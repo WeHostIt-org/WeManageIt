@@ -84,7 +84,7 @@ func (m *Module) RemoveManagedConnection(ctx context.Context, actor platform.Use
 		return errors.New("There is no such managed connection")
 	}
 	for _, q := range []string{`DELETE FROM plugin_event_sources WHERE plugin=$1 AND connection=$2`, `DELETE FROM plugin_scopes WHERE plugin=$1 AND connection=$2`,
-		`DELETE FROM plugin_sessions WHERE plugin=$1 AND connection=$2`, `DELETE FROM plugin_connection_links WHERE plugin=$1 AND connection=$2`} {
+		`DELETE FROM plugin_sessions WHERE plugin=$1 AND connection=$2`, `DELETE FROM plugin_connection_links WHERE plugin=$1 AND connection=$2`, `DELETE FROM plugin_reads WHERE plugin=$1 AND connection=$2`} {
 		_, _ = m.DB.Exec(ctx, q, plugin, id)
 	}
 	m.unregisterAssets(ctx, plugin, id)

@@ -177,6 +177,9 @@ export type Settings = {
   domainTargets: string[];
   // What Core checks to tell its own network trouble from services'.
   canaries: string[];
+  // How old the last check may be, in minutes, before a status page says
+  // its results may be out of date.
+  staleMinutes: number;
   version: number;
   updatedAt: string;
 };

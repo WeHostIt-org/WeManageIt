@@ -108,7 +108,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.plugins.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema+api6Schema+credentialsSchema+approvalsSchema+importsSchema+managedSchema+nodesSchema+areaSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema+api6Schema+credentialsSchema+approvalsSchema+importsSchema+managedSchema+nodesSchema+areaSchema+readsSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -169,6 +169,11 @@ type Installed struct {
 	TestOK     *bool             `json:"testOk"`
 	TestError  string            `json:"testError"`
 	Revision   int               `json:"revision"`
+	// LastReadAt is when a read last succeeded with these settings, and
+	// Reads what each read handler last did (reads.go); a test counts as
+	// neither.
+	LastReadAt *time.Time    `json:"lastReadAt"`
+	Reads      []HandlerRead `json:"reads"`
 	// Operations are the WeManageIt operations the plugin may call.
 	Operations []Operation `json:"operations"`
 	// Area is the workspace area whose sidebar lists the plugin besides
@@ -202,6 +207,7 @@ func (m *Module) scan(row pgx.Row) (Installed, map[string]string, error) {
 		}
 		_ = json.Unmarshal([]byte(plain), &values)
 	}
+	p.Reads = []HandlerRead{}
 	p.Values, p.Saved, p.Configured = map[string]string{}, []string{}, true
 	p.Operations = m.describe(p.Manifest.Operations())
 	for _, f := range p.Manifest.Connection.Fields {
@@ -276,6 +282,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		}
 		out = kept
 	}
+	for i := range out {
+		m.withReads(r.Context(), &out[i])
+	}
 	platform.JSON(w, 200, out)
 }
 
@@ -299,6 +308,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, status, err.Error())
 		return
 	}
+	m.withReads(r.Context(), &p)
 	platform.JSON(w, 200, p)
 }
 

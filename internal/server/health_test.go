@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,12 +22,14 @@ func TestInstanceHealth(t *testing.T) {
 	now := time.Now()
 	h.Now = func() time.Time { return now }
 	type report struct {
-		Checks []struct {
+		CheckedAt time.Time
+		Checks    []struct {
 			Key, Title, Level, Detail string
 			OK                        bool
 		}
 		Alerts []struct {
 			ID             int64
+			Check          string
 			Level, Title   string
 			Acknowledged   bool
 			AcknowledgedBy []string
@@ -47,6 +50,10 @@ func TestInstanceHealth(t *testing.T) {
 	pending("arm", 10*time.Minute)
 	pending("risc", time.Minute)
 
+	// The dispatcher has looked for work once, however slow the database is.
+	for i := 0; i < 300 && h.Jobs.Heartbeat().IsZero(); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
 	checks := h.Evaluate(f.ctx)
 	open := func() map[string]string {
 		rows, _ := db.Query(f.ctx, `SELECT key,level FROM alerts WHERE type='instance_health' AND resolved_at IS NULL`)
@@ -98,8 +105,31 @@ func TestInstanceHealth(t *testing.T) {
 	if bad != 3 || r.Checks[0].OK {
 		t.Fatalf("checks %+v", r.Checks)
 	}
+	// Every alert names the check that raised it, so the banner shows what
+	// the check reads now and when, not what it read when the alert opened.
+	pending("arm", 20*time.Minute)
+	now = now.Add(time.Minute)
+	h.Evaluate(f.ctx)
+	var later report
+	f.decode(f.call(f.admin, "GET", "/api/health/instance", nil, 200), &later)
+	if !later.CheckedAt.After(r.CheckedAt) {
+		t.Fatalf("check time %v after %v", later.CheckedAt, r.CheckedAt)
+	}
+	current := map[string]string{}
+	for _, c := range later.Checks {
+		current[c.Key] = c.Title + ": " + c.Detail
+	}
+	for _, a := range later.Alerts {
+		if current[a.Check] == "" {
+			t.Fatalf("alert %q names no check in the report", a.Title)
+		}
+		if a.Check == "health:unserved:arm" && (a.Title == current[a.Check] || !strings.Contains(current[a.Check], "2 executions")) {
+			t.Fatalf("alert %q, current reading %q", a.Title, current[a.Check])
+		}
+	}
 	// Acknowledging hides an alert from one administrator only.
-	id := strconv.FormatInt(r.Alerts[0].ID, 10)
+	// The dispatcher's alert has resolved since the first report.
+	id := strconv.FormatInt(later.Alerts[0].ID, 10)
 	f.decode(f.call(f.admin, "POST", "/api/health/instance/alerts/"+id+"/acknowledge", nil, 200), &r)
 	for _, a := range r.Alerts {
 		if strconv.FormatInt(a.ID, 10) == id && (!a.Acknowledged || len(a.AcknowledgedBy) != 1 || a.AcknowledgedBy[0] != "infra-admin") {

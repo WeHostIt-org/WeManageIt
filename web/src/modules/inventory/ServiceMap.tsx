@@ -601,6 +601,7 @@ export default function ServiceMap() {
               selected={selected || graph?.focus}
               onSelect={select}
               height={620}
+              fill
             />
           )}
           {node && (

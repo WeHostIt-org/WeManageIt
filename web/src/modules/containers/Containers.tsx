@@ -48,6 +48,7 @@ export default function Containers({
   onOpen,
   onConnect,
   scoped = false,
+  blocked,
 }: {
   environments: Environment[];
   selected: string;
@@ -65,6 +66,9 @@ export default function Containers({
   onConnect?: () => void;
   // scoped hides the page title and environment picker inside a server page.
   scoped?: boolean;
+  // blocked says why the containers cannot be acted on now, such as a
+  // Server that cannot be reached.
+  blocked?: string;
 }) {
   const [offset, setOffset] = useRemembered(
       "containers:" + selected + ":offset",
@@ -254,9 +258,11 @@ export default function Containers({
                 <DangerGroup>
                   <button
                     className="danger"
-                    disabled={!settings.allowContainerRemoval}
+                    disabled={!settings.allowContainerRemoval || !!blocked}
                     title={
-                      settings.allowContainerRemoval ? undefined : removalOff
+                      settings.allowContainerRemoval
+                        ? blocked || undefined
+                        : removalOff
                     }
                     onClick={() => setRemoving(chosen)}
                   >
@@ -409,6 +415,7 @@ export default function Containers({
                         user={user}
                         settings={settings}
                         variant="row"
+                        blocked={blocked}
                         onTerminal={onTerminal}
                         onChanged={load}
                       />

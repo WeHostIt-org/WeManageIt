@@ -81,6 +81,14 @@ test("plan skips Stacks an action does not apply to, with the reason", () => {
     assert.equal(plan(a, [up, down, fresh]).skipped.length, 0);
 });
 
+test("plan skips Stacks whose Server cannot be reached", () => {
+  const { run, skipped } = plan("deploy", [row("up", {})], (server) =>
+    server === "e" ? "one cannot be reached." : "",
+  );
+  assert.equal(run.length, 0);
+  assert.equal(skipped[0].reason, "one cannot be reached.");
+});
+
 test("steps use the single actions' endpoints", () => {
   assert.deepEqual(steps("update", 3), [
     { action: "deploy", body: { version: 3, services: [], pull: true } },

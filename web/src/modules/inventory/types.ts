@@ -181,6 +181,9 @@ export type GraphNode = {
   incidents: number;
   findings: number;
   changed: string | null;
+  // When its source last read it, with an asset's relationships only: its
+  // health is as of then.
+  lastSeen?: string;
 };
 
 export type GraphGroup = {

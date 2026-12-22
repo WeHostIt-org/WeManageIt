@@ -97,7 +97,8 @@ type movedMount struct {
 // checkMovedMounts refuses to run Compose for a project in dir while its
 // existing containers ran from another directory and bind-mount paths
 // inside it: recreating them from dir would mount empty paths instead.
-func (m *Module) checkMovedMounts(ctx context.Context, env []string, name, dir string) error {
+// Paths inside relocated were copied to dir by Relocate Stack.
+func (m *Module) checkMovedMounts(ctx context.Context, env []string, name, dir, relocated string) error {
 	command := m.command
 	if command == nil {
 		command = exec.CommandContext
@@ -129,10 +130,17 @@ func (m *Module) checkMovedMounts(ctx context.Context, env []string, name, dir s
 	if err = json.Unmarshal(raw, &containers); err != nil {
 		return fmt.Errorf("Could not read the project's containers: %w", err)
 	}
+	copied := func(old string) bool {
+		if relocated == "" {
+			return false
+		}
+		real, err := filepath.EvalSymlinks(relocated)
+		return old == relocated || err == nil && old == real
+	}
 	var moved []movedMount
 	for _, c := range containers {
 		old := path.Clean(c.Config.Labels["com.docker.compose.project.working_dir"])
-		if old == "." || old == "/" || filepath.ToSlash(filepath.Clean(dir)) == old {
+		if old == "." || old == "/" || filepath.ToSlash(filepath.Clean(dir)) == old || copied(old) {
 			continue
 		}
 		for _, mount := range c.Mounts {

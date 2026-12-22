@@ -441,6 +441,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	env.AgentComposeV2 = agentModule.ComposeV2
 	env.AgentComposeV3 = agentModule.ComposeV3
 	env.AgentStackCommands = agentModule.StackCommands
+	env.AgentStackRelocate = agentModule.StackRelocate
 	env.AgentComposeTree = agentModule.ComposeTree
 	env.AgentComposeTreeV2 = agentModule.ComposeTreeV2
 	env.AgentHost = agentModule.Host

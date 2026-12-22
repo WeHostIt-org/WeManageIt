@@ -1,90 +1,86 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertOctagon, AlertTriangle } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Ago, Panel, Status } from "../../components/workspace";
 import { ErrorBox } from "../../components/ui";
-import { poll } from "../../lib/poll";
-
-export type HealthAlert = {
-  id: number;
-  level: "critical" | "warning" | "info";
-  title: string;
-  message: string;
-  /** link shows more in the app, such as Core's own database live. */
-  link?: string;
-  startedAt: string;
-  acknowledged: boolean;
-  acknowledgedBy: string[];
-};
-export type HealthCheck = {
-  key: string;
-  title: string;
-  ok: boolean;
-  level?: string;
-  detail: string;
-  action?: string;
-  link?: string;
-  since?: string;
-};
-export type HealthReport = {
-  checkedAt: string | null;
-  checks: HealthCheck[];
-  alerts: HealthAlert[];
-};
+import {
+  bannerReading,
+  showReport,
+  useInstanceHealth,
+  type BannerReading,
+  type HealthReport,
+} from "./health";
 
 // HealthBanner tells administrators, on every page, about critical
 // failures of Core and its workers until they acknowledge them. The
-// alerts stay open, in Alerts, until their condition clears.
+// alerts stay open, in Alerts, until their condition clears. It names what
+// the check reads now, from the report the Instance Health panel shows.
 export function HealthBanner({ onAlerts }: { onAlerts: () => void }) {
-  const [alerts, setAlerts] = useState<HealthAlert[]>([]),
-    [error, setError] = useState("");
-  async function load() {
-    try {
-      const r = await api<HealthReport>("/health/instance");
-      setAlerts(r.alerts.filter((a) => !a.acknowledged));
-      setError("");
-    } catch {
-      // The banner stays quiet when health cannot be read; Alerts shows it.
-    }
-  }
-  useEffect(() => {
-    void load();
-    return poll(load, 60000);
-  }, []);
-  if (alerts.length === 0) return null;
-  const a = alerts[0];
-  const Icon = a.level === "critical" ? AlertOctagon : AlertTriangle;
+  // The banner stays quiet when health cannot be read; Alerts shows it.
+  const { data } = useInstanceHealth();
+  const [error, setError] = useState("");
+  const b = bannerReading(data);
+  if (!b) return null;
   return (
-    <div className={"health-banner " + a.level} role="alert">
+    <BannerView
+      reading={b}
+      error={error}
+      onAlerts={onAlerts}
+      onAcknowledge={() =>
+        void api<HealthReport>(
+          `/health/instance/alerts/${b.alert.id}/acknowledge`,
+          "POST",
+        )
+          .then((r) => {
+            showReport(r);
+            setError("");
+          })
+          .catch((e) => setError(message(e)))
+      }
+    />
+  );
+}
+
+export function BannerView({
+  reading: b,
+  error = "",
+  onAlerts,
+  onAcknowledge,
+}: {
+  reading: BannerReading;
+  error?: string;
+  onAlerts: () => void;
+  onAcknowledge: () => void;
+}) {
+  const Icon = b.level === "critical" ? AlertOctagon : AlertTriangle;
+  return (
+    <div className={"health-banner " + b.level} role="alert">
       <Icon size={18} aria-hidden="true" />
       <div>
-        <strong>{a.title}</strong>
+        <strong>{b.title}</strong>
         <span>
-          {a.message} <Ago at={a.startedAt} prefix="Since " />
-          {alerts.length > 1 && ` · ${alerts.length - 1} more`}
+          {b.message}{" "}
+          {b.checkedAt && (
+            <>
+              <Ago at={b.checkedAt} prefix="Checked " />
+              {" · "}
+            </>
+          )}
+          <Ago at={b.alert.startedAt} prefix="Alert opened " />
+          {b.more > 0 && ` · ${b.more} more`}
         </span>
         {error && <span>{error}</span>}
       </div>
       <div className="health-banner-actions">
-        {a.link && (
-          <a className="button" href={a.link}>
+        {b.link && (
+          <a className="button" href={b.link}>
             Open Live View
           </a>
         )}
         <button type="button" onClick={onAlerts}>
           Open Alerts
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            void api<HealthReport>(
-              `/health/instance/alerts/${a.id}/acknowledge`,
-              "POST",
-            )
-              .then((r) => setAlerts(r.alerts.filter((x) => !x.acknowledged)))
-              .catch((e) => setError(message(e)))
-          }
-        >
+        <button type="button" onClick={onAcknowledge}>
           Acknowledge
         </button>
       </div>
@@ -95,19 +91,8 @@ export function HealthBanner({ onAlerts }: { onAlerts: () => void }) {
 // InstanceHealth lists every check of Core and its workers as Core last
 // saw it, failing ones first, with what to do about each.
 export function InstanceHealth() {
-  const [r, setR] = useState<HealthReport | null>(null),
-    [error, setError] = useState("");
-  useEffect(() => {
-    const load = () =>
-      api<HealthReport>("/health/instance")
-        .then((v) => {
-          setR(v);
-          setError("");
-        })
-        .catch((e) => setError(message(e)));
-    void load();
-    return poll(load, 30000);
-  }, []);
+  const { data: r, error: failed } = useInstanceHealth();
+  const error = failed ? message(failed) : "";
   if (!r) return error ? <ErrorBox error={error} /> : null;
   const failing = r.checks.filter((c) => !c.ok);
   return (

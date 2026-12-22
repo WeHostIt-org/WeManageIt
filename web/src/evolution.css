@@ -76,6 +76,115 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   /* Exits speed up as they leave. */
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  /* How wide a page may grow, by its class in lib/pagewidth.ts (DESIGN.md,
+     Page Width). --page-max is the class in effect. */
+  --page-bounded: 1800px;
+  --page-wide: 2200px;
+  --page-full: 100%;
+  --page-max: var(--page-bounded);
+  /* Prose and forms keep these on the wider pages. */
+  --page-measure: 80ch;
+  --page-form: 60rem;
+}
+.main-shell[data-width="wide"] {
+  --page-max: var(--page-wide);
+}
+.main-shell[data-width="full"] {
+  --page-max: var(--page-full);
+}
+:where(.main-shell:is([data-width="wide"], [data-width="full"]) main)
+  :where(p:not([class]), p.muted, p.help-text) {
+  max-width: var(--page-measure);
+}
+.main-shell[data-width="full"] :is(.content-fields, .nd-readonly > .form-grid) {
+  max-width: var(--page-form);
+}
+/* The working pane of a full page (lib/workpane.ts) fills the window under
+   it from the width where panes sit side by side (workPaneFrom). Below
+   that, and on other pages, each keeps its own height. */
+@media (min-width: 1101px) {
+  .main-shell[data-width="full"] [data-work-pane="fill"] {
+    height: max(
+      var(--work-min, 28rem),
+      calc(
+        100dvh - var(--work-top, 100dvh) - var(--main-pad-y) -
+          var(--work-below, 0px)
+      )
+    );
+    max-height: none;
+  }
+  .main-shell[data-width="full"] [data-work-pane="least"] {
+    min-height: calc(
+      100dvh - var(--work-top, 100dvh) - var(--main-pad-y) -
+        var(--work-below, 0px)
+    );
+  }
+}
+/* The Compose editor takes its section's whole width, under the heading. */
+.main-shell[data-width="full"] .stack-setting:has(textarea.code-editor) {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* A list beside its editor, with a splitter in the gap (components/
+   Splitter.tsx). --side is the list's share and --side-min its floor. */
+.pane-split > .pane-splitter {
+  display: none;
+}
+@media (min-width: 1101px) {
+  .pane-split {
+    grid-template-columns:
+      max(var(--side-min), var(--side)) var(--space-20)
+      minmax(0, 1fr);
+    column-gap: 0;
+  }
+  .pane-split > .pane-splitter {
+    display: block;
+    align-self: stretch;
+  }
+}
+/* The bar between two panes. */
+.pane-splitter {
+  position: relative;
+  background: transparent;
+  touch-action: none;
+}
+.pane-splitter.vertical {
+  cursor: col-resize;
+}
+.pane-splitter.horizontal {
+  cursor: row-resize;
+}
+.pane-splitter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 2px;
+  background: transparent;
+}
+.pane-splitter.vertical::after {
+  width: 2px;
+  height: 2.5rem;
+}
+.pane-splitter.horizontal::after {
+  height: 2px;
+  width: 2.5rem;
+}
+.pane-splitter:focus-visible::after {
+  background: var(--cyan);
+}
+@media (hover: hover) {
+  .pane-splitter:hover::after {
+    background: var(--cyan);
+  }
+}
+.pane-splitter:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion="true"]) .pane-splitter::after {
+    transition: background-color var(--duration-140) ease-out;
+  }
 }
 input,
 select,
@@ -222,6 +331,49 @@ td {
   margin-top: var(--space-4);
   color: var(--secondary);
   font-size: var(--text-detail);
+}
+/* A value at or above its alert threshold. */
+.metric-strip > div[data-level="critical"] strong {
+  color: var(--status-bad);
+}
+.metric-strip > div[data-level="warning"] strong {
+  color: var(--status-warn);
+}
+.metric-strip .metric-alert,
+.metric-strip .metric-alert .status-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-10);
+  margin-top: 0;
+}
+.metric-strip .metric-alert {
+  margin-top: var(--space-4);
+}
+.metric-strip .metric-alert .status-text {
+  gap: var(--space-6);
+}
+/* A connection's saved, tested and read facts on one line. */
+.connection-details {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.connection-details > summary {
+  min-height: 1.5rem;
+  cursor: pointer;
+}
+.connection-details > summary > span + span::before {
+  content: " · ";
+}
+.connection-details > .facts {
+  margin-top: var(--space-12);
+  color: var(--text);
+}
+/* The connection now, and what runs there as last read. */
+.host-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-20);
 }
 
 /* Panels */
@@ -805,8 +957,125 @@ td {
 .scoped-module > .section-title:not(:has(button)) {
   display: none;
 }
-.stack-layout.single {
+.stack-layout.single,
+.stack-layout.browse {
   grid-template-columns: minmax(0, 1fr);
+}
+/* The landing list has the page's width: each Stack is one line of facts. */
+.stack-layout.browse .stack-list {
+  container-type: inline-size;
+}
+.stack-layout.browse .stack-item {
+  display: grid;
+  grid-template-columns:
+    auto minmax(0, 2.4fr) minmax(0, 1.4fr) minmax(0, 1.2fr)
+    minmax(0, 1.2fr);
+  gap: 4px var(--space-16);
+  align-items: center;
+}
+.stack-fact,
+.stack-layout.browse .stack-state {
+  font-size: var(--text-detail);
+  font-weight: 400;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.stack-layout.browse .stack-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--foreground);
+}
+.stack-layout.browse .stack-state i {
+  flex: none;
+}
+@container (max-width: 640px) {
+  .stack-layout.browse .stack-item {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .stack-layout.browse .stack-item > :is(.stack-fact, .stack-state) {
+    grid-column: 2;
+  }
+}
+/* The heading, its "?" and, at the end, the count. */
+.stack-list > .eyebrow {
+  align-items: center;
+  justify-content: flex-start;
+  margin: 0;
+}
+.stack-count {
+  order: 1;
+  margin-left: auto;
+}
+.stack-list > .read-updating {
+  width: auto;
+  padding-block: 0;
+}
+.stack-item small.stack-update {
+  color: var(--cyan);
+}
+/* The open Stack and its Server stay in view above the editor, and its
+   actions below it. */
+.stack-editor-head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  margin: -23px -23px var(--gap);
+  padding: 12px 23px;
+  background: var(--panel-raised);
+  border-bottom: 1px solid var(--edge);
+  border-radius: var(--radius-inset) var(--radius-inset) 0 0;
+}
+.stack-editor-target {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stack-editor-target h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.stack-editor-target p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+.stack-editor-target svg {
+  flex: none;
+}
+html:has(.stack-editor-head) {
+  scroll-padding-block: 6rem;
+}
+.stack-layout:not(.single) .stack-settings-index {
+  top: 6rem;
+}
+@media (min-width: 801px) {
+  .stack-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    align-items: center;
+    margin: 0 -23px;
+    padding: 12px 23px;
+    background: var(--panel-raised);
+    border-top: 1px solid var(--edge);
+  }
+}
+/* On a phone the open Stack takes the page; All Stacks goes back. */
+@media (max-width: 800px) {
+  .stack-layout:not(.single, .browse) > .stack-list {
+    display: none;
+  }
+  .stack-list > .stack-drift-fix,
+  .stack-row-action > .text-button {
+    width: auto;
+  }
 }
 
 /* Stack settings: General and Advanced cards of setting rows, with an index

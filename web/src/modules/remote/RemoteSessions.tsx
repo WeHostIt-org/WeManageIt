@@ -21,6 +21,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { poll } from "../../lib/poll";
+import { OpenView } from "../../lib/pagewidth";
 import { usePrincipals } from "../kubernetes/Namespaces";
 import type { ConnectionState } from "../terminals/TerminalView";
 import {
@@ -235,6 +236,7 @@ export default function RemoteSessions({
           </table>
         </TableWrap>
       )}
+      {watching && <OpenView name="Remote sessions/Watch" />}
       {watching && (
         <section
           className="panel terminal-panel remote-watch"
