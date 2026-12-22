@@ -81,8 +81,10 @@ func TestSearchFiltersDashboards(t *testing.T) {
 	if !strings.Contains(csv, `'=HYPERLINK`) || strings.Contains(csv, "Secret") {
 		t.Fatalf("export: %s", csv)
 	}
+	// The limit counts by clock minute, which may turn while this runs: one
+	// more than two minutes allow is refused at least once.
 	limited := 0
-	for i := 0; i < exportsPerMinute+1; i++ {
+	for i := 0; i < 2*exportsPerMinute+1; i++ {
 		if h.resp(pat, "GET", "/api/work/search/export?format=json&wql=", nil).Code == http.StatusTooManyRequests {
 			limited++
 		}
