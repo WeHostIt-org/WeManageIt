@@ -2957,6 +2957,7 @@ export default function App() {
                 {page === "Compose stacks" && admin && (
                   <Stacks
                     environments={docker}
+                    checks={checks}
                     onConnect={() => setConnect(true)}
                     onTerminal={openTerminal}
                     focus={stackFocus}

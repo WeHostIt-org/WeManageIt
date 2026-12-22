@@ -6,7 +6,7 @@
 
 Actions are edited in **Automation → Scripts** (administrators only), a Windmill-style workspace. The page, its links and the API still call them Actions.
 
-- The **script list** on the left: the workspace's scripts grouped by folder, with each script's language and last run, and a filter. **New Script** (+) and **Import From Windmill** sit above it. Folders open and close and stay that way in this browser.
+- The **script list** on the left: the workspace's scripts grouped by folder, with each script's language and last run, and a filter. **New Script** (+) and **Import From Windmill** sit above it; while there are no scripts, the page offers each once, beside the list. Folders open and close and stay that way in this browser.
 - **Editor** in the middle, with tabs: **Code**, **Inputs** (the form built from `main`), **Dependencies**, **Settings** (name, folder, description, where it runs, default arguments and schedules) and **Versions** (compare and history). The status bar shows the runtime, who is editing with you, the cursor position and the editor's problems; select the problems to jump to the first one.
 - **Test Inputs** on the right: the generated form for the draft, **Test Draft**, and where and as whom the test runs. Required inputs are checked before anything is saved or run.
 - **Results** below: the selected run's log and result side by side, its **Timing** (queue wait, start, finish, duration, worker tag, peak memory) and **History** (runs and workflow runs). A running log follows new output until you scroll up; **Resume Live Output** follows it again. **Cancel** stops an active run, and **Execution Details** opens the full execution.
@@ -14,7 +14,7 @@ Actions are edited in **Automation → Scripts** (administrators only), a Windmi
 - **Ctrl+S** (Cmd+S) saves and **Ctrl+Enter** (Cmd+Enter) tests the draft, in the editor or anywhere on the page.
 - The list, test inputs and results resize with the handles between them (drag, or focus a handle and use the arrow keys; Shift moves further). Sizes are remembered in this browser. Below 1100px wide the list opens over the editor from the button beside the tabs; on phones the list, code, test inputs and results are separate views.
 
-**New Script** asks for the name, folder, description and runtime, with the runtime's fields. A saved script keeps its runtime (see [Runtimes](#runtimes)): **Copy in Another Language** (in Settings or the header's more menu) starts a new script with the same inputs and default arguments and leaves the original unchanged; **Duplicate** copies it in the same language. Code is not converted between languages. The runtime choice shows what that runtime supports, and **Compare Languages** shows them all.
+**New Script** asks for the name, folder, description and runtime, with the runtime's fields. A saved script keeps its runtime (see [Runtimes](#runtimes)): **Copy in Another Language** (in Settings or the header's more menu) starts a new script with the same inputs and default arguments and leaves the original unchanged; **Duplicate** copies it in the same language. Code is not converted between languages. The runtime choice shows what that runtime supports, and **Compare Languages** shows them all. The dialog opens at once: while the runtimes are still being read it says so, and if they cannot be read it shows why with **Retry**. What you typed stays, and **Create Script** waits for the runtimes.
 
 ## Importing from Windmill
 
@@ -577,6 +577,7 @@ Actions also take `codebase` (a hash), `message` (the version's deploy message) 
   - the call endpoint
   - the Procedure Action step
   - SQL with inputs declared in comments
+- `web/src/modules/actions/new-script.test.tsx` and `web/tests/browse-first.mjs` (`npm run test:browse-first`, no Core needed) cover New Script and Import while the runtimes are slow or failing, and the empty list.
 - `web/tests/action-authoring.mjs` (`npm run test:action-authoring`) covers:
   - inputs read from `main` and customised, with the form preview
   - draft status and a test run through the generated form

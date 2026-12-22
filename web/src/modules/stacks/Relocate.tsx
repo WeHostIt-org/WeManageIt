@@ -3,6 +3,7 @@
 // stays, then an execution. The directory it left is kept until someone
 // removes it here, by typing its path.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { FolderInput } from "lucide-react";
 import {
   api,
   message,
@@ -260,6 +261,39 @@ export default function RelocateDialog({
   );
 }
 
+/** RelocateRow is Relocate Stack under a Stack in the Compose Stacks list,
+ * where it applies, with why its Server cannot be used now. */
+export function RelocateRow({
+  stack,
+  blocked,
+  disabled,
+  onRelocate,
+}: {
+  stack: Stack;
+  blocked: string;
+  disabled?: boolean;
+  onRelocate: (stack: Stack) => void;
+}) {
+  if (!stack.relocatable) return null;
+  const why = "relocate-blocked-" + stack.id;
+  return (
+    <p className="stack-row-action">
+      <button
+        type="button"
+        className="text-button"
+        aria-label={`Relocate ${stack.name}…`}
+        aria-describedby={blocked ? why : undefined}
+        disabled={disabled || !!blocked}
+        onClick={() => onRelocate(stack)}
+      >
+        <FolderInput size={14} aria-hidden="true" />
+        Relocate…
+      </button>
+      {blocked && <small id={why}>{blocked}</small>}
+    </p>
+  );
+}
+
 /** KeptDirectories says which old directories a moved Stack left. */
 export function KeptDirectories({
   stack,
@@ -363,6 +397,7 @@ export function RelocateStacks({
   stacks,
   environments,
   initial,
+  blockedOn = () => "",
   onClose,
   onDone,
 }: {
@@ -370,6 +405,8 @@ export function RelocateStacks({
   environments: Environment[];
   // initial is the Server to open with, when it has Stacks to move.
   initial: string;
+  // blockedOn says why a Server cannot be used now.
+  blockedOn?: (server: string) => string;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -390,9 +427,16 @@ export function RelocateStacks({
     () => servers.find((s) => s.id === server)?.stacks ?? [],
     [servers, server],
   );
+  const blocked = blockedOn(server);
   useEffect(() => {
+    // A move that runs keeps its previews when the connection changes.
+    if (started) return;
     let current = true;
     setPlans({});
+    if (blocked) {
+      setPlans(Object.fromEntries(list.map((s) => [s.id, { error: blocked }])));
+      return;
+    }
     void runLimited(
       list,
       3,
@@ -415,7 +459,7 @@ export function RelocateStacks({
     return () => {
       current = false;
     };
-  }, [list]);
+  }, [list, blocked]);
   const movable = list.filter((s) => plans[s.id]?.plan?.blockers.length === 0);
   const chosen = movable.filter((s) => !skipped.includes(s.id));
   async function start() {

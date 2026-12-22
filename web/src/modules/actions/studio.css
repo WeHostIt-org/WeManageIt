@@ -1022,7 +1022,8 @@ button.inspector-test kbd:first-of-type {
   .studio[data-view="code"] .region-code,
   .studio[data-view="inputs"] .region-inputs,
   .studio[data-view="results"] .region-results,
-  .studio[data-view="code"] .studio-frame[data-empty] .studio-welcome {
+  .studio[data-view="code"] .studio-frame[data-empty] .studio-welcome,
+  .studio .studio-frame[data-none] .studio-welcome {
     display: flex;
     flex-direction: column;
     border: 0;
@@ -1035,6 +1036,10 @@ button.inspector-test kbd:first-of-type {
   }
   .studio-frame[data-empty] .region-scripts {
     display: block;
+  }
+  /* With no scripts, the welcome under the list holds the actions. */
+  .studio .studio-frame[data-none] .region-scripts {
+    min-height: 0;
   }
   .region-code {
     height: 70vh;

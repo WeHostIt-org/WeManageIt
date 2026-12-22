@@ -3919,6 +3919,21 @@ td .resource-details {
   margin: calc(-1 * var(--space-4)) 0 var(--space-8) 56px;
   font-size: var(--text-detail);
 }
+/* Relocate… under a Stack, and why it cannot run now. */
+.stack-row-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  margin: calc(-1 * var(--space-4)) 0 var(--space-8) 56px;
+  font-size: var(--text-detail);
+}
+.stack-row-action .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: inherit;
+}
 .drift-notice .text-button {
   display: inline-flex;
   align-items: center;

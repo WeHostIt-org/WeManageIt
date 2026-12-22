@@ -53,11 +53,17 @@ export type BulkPlan = {
 };
 
 /** plan splits the selected Stacks into those the action runs on and
- * those it skips, with the reason. */
-export function plan(action: BulkAction, rows: Row[]): BulkPlan {
+ * those it skips, with the reason. blockedOn says why a Server cannot be
+ * used now. */
+export function plan(
+  action: BulkAction,
+  rows: Row[],
+  blockedOn: (server: string) => string = () => "",
+): BulkPlan {
   const out: BulkPlan = { run: [], skipped: [] };
   for (const row of rows) {
-    const reason = skipReason(action, row);
+    const reason =
+      blockedOn(row.stack.environmentId) || skipReason(action, row);
     if (reason) out.skipped.push({ row, reason });
     else out.run.push(row);
   }

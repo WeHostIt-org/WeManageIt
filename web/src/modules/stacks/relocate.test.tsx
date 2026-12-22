@@ -1,7 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "../observe/lib/testing";
 import type { RelocatePreview, Stack } from "../../lib/api";
-import { KeptDirectories, RelocatePlan, RemoveOldDirectory } from "./Relocate";
+import {
+  KeptDirectories,
+  RelocatePlan,
+  RelocateRow,
+  RemoveOldDirectory,
+} from "./Relocate";
 import { downtime, relocatableServers, sizeText } from "./relocation";
 import { emptyConfiguration } from "./StackConfiguration";
 
@@ -70,6 +75,28 @@ test("blockers and warnings are always shown", () => {
   assert.ok(html.includes("<li>Not enough space</li>"));
   assert.ok(html.includes("The deploy command names the old directory."));
   assert.ok(html.includes("Unknown"));
+});
+
+test("a Stack in the list offers Relocate only where it applies", () => {
+  const row = (over: Partial<Stack>, blocked = "") =>
+    renderToStaticMarkup(
+      <RelocateRow
+        stack={stack(over)}
+        blocked={blocked}
+        onRelocate={() => {}}
+      />,
+    );
+  assert.equal(row({}), "");
+  const html = row({ relocatable: true });
+  assert.ok(html.includes('aria-label="Relocate shop…"'));
+  assert.ok(!html.includes("disabled"));
+  const down = row({ relocatable: true }, "edge cannot be reached.");
+  assert.ok(/aria-describedby="relocate-blocked-s1" disabled=""/.test(down));
+  assert.ok(
+    down.includes(
+      '<small id="relocate-blocked-s1">edge cannot be reached.</small>',
+    ),
+  );
 });
 
 test("a moved Stack names the directory it left until it is removed", () => {

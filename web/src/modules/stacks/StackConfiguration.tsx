@@ -672,6 +672,7 @@ export function StackSettings({
   repositories,
   onReload,
   onRelocate,
+  blocked,
 }: {
   value: StackConfiguration;
   onChange: (c: StackConfiguration) => void;
@@ -684,6 +685,8 @@ export function StackSettings({
   onReload: () => void;
   // onRelocate opens Relocate Stack, where it applies.
   onRelocate?: () => void;
+  // blocked says why the Stack's Server cannot be used now.
+  blocked?: string;
 }) {
   const [bindingText, setBindingText] = useState(
     Object.entries(value.bindings)
@@ -1254,9 +1257,17 @@ export function StackSettings({
                   stack={stack}
                 />
                 {onRelocate && (
-                  <button type="button" onClick={onRelocate}>
-                    Relocate…
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={!!blocked}
+                      aria-describedby={blocked ? "workdir-blocked" : undefined}
+                      onClick={onRelocate}
+                    >
+                      Relocate…
+                    </button>
+                    {blocked && <small id="workdir-blocked">{blocked}</small>}
+                  </>
                 )}
               </SettingRow>
             )}

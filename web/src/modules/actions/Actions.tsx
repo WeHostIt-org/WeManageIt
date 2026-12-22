@@ -21,7 +21,6 @@ import {
   Plus,
   Rocket,
   Save,
-  TerminalSquare,
   Trash2,
   Undo2,
 } from "lucide-react";
@@ -29,11 +28,18 @@ import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import type { CollabStatus, Peer } from "./collaborate";
-import {
-  RuntimeFields,
-  type RuntimeOption,
-  type RuntimeSettings,
-} from "./RuntimeFields";
+import { RuntimeFields, type RuntimeSettings } from "./RuntimeFields";
+import NewScript, {
+  blank,
+  declared,
+  RuntimeHint,
+  RuntimesDialog,
+  templateOf,
+  type Editing,
+  type RuntimeInfo,
+} from "./NewScript";
+import { useList } from "../../lib/liststate";
+import { ReadStatus } from "../../components/ListState";
 import type { Environment } from "../../lib/api";
 import SchemaForm, {
   defaults,
@@ -42,12 +48,13 @@ import SchemaForm, {
   type Values,
 } from "./SchemaForm";
 import SchemaEditor from "./SchemaEditor";
-import DependenciesTab, { type Ecosystem } from "./DependenciesTab";
+import DependenciesTab from "./DependenciesTab";
 import { ItemSchedules } from "../schedules/Schedules";
 import WorkflowRunView, { type WorkflowRunInfo } from "./WorkflowRun";
 import ScriptExplorer, {
   languageMark,
   type ExplorerFolder,
+  type ListedState,
 } from "./ScriptExplorer";
 import RunPanel, { type ScriptRun } from "./RunPanel";
 import Splitter from "./Splitter";
@@ -121,52 +128,11 @@ type Version = {
   deployedAt: string;
   script?: string;
 };
-// Editing is what the editor holds: a new script, the draft, or the
-// deployed version when there is no draft.
-type Editing = {
-  id?: string;
-  version: number;
-  runtime: string;
-  settings: RuntimeSettings;
-  name: string;
-  description: string;
-  script: string;
-  arguments: string;
-  schema: InputSchema | null;
-  // codebase is the hash of the codebase unpacked next to the script.
-  codebase: string;
-};
 type Tab = "code" | "inputs" | "dependencies" | "settings" | "versions";
 // On narrow screens one region shows at a time.
 type View = "scripts" | "code" | "inputs" | "results";
 type Panes = { explorer: number; inspector: number; drawer: number };
 
-const template = `// The wmi client is already authenticated for this run.
-const environments = await wmi.listEnvironments();
-console.log(\`Found \${environments.length} environments\`);
-
-// Commands run on Core; output is captured and shown in the run log.
-const git = await wmi.run("git", ["--version"]);
-console.log("exit code", git.code);
-
-// Arguments merge the defaults below with values supplied at run time.
-console.log("target", args.target ?? "none");
-`;
-const blank: Editing = {
-  version: 0,
-  runtime: "deno",
-  settings: {},
-  name: "",
-  description: "",
-  script: template,
-  arguments: "{}",
-  schema: null,
-  codebase: "",
-};
-const templateOf = (runtimes: RuntimeOption[], id: string) =>
-  id === "deno"
-    ? template
-    : (runtimes.find((r) => r.id === id)?.template ?? "");
 function parseArguments(text: string) {
   const value = JSON.parse(text || "{}");
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -200,18 +166,6 @@ function stable(v: unknown): string {
 // An inputs schema without inputs or main is no schema.
 const normalized = (s: InputSchema | null) =>
   s && (Object.keys(s.properties ?? {}).length || s["x-wmi-main"]) ? s : null;
-// declared keeps a schema's inputs without marking them as read from the
-// script, so a script in another language keeps them until it is ported.
-function declared(s: InputSchema | null): InputSchema | null {
-  if (!s) return null;
-  const properties = Object.fromEntries(
-    Object.entries(s.properties ?? {}).map(([k, v]) => {
-      const { ["x-wmi-inferred"]: _inferred, ...rest } = v;
-      return [k, rest];
-    }),
-  );
-  return { ...s, properties, "x-wmi-main": false };
-}
 const snapshot = (e: Editing) =>
   stable([
     e.name,
@@ -277,14 +231,9 @@ export default function Actions({
     [loaded, setLoaded] = useState<Action | null>(null),
     [baseline, setBaseline] = useState(""),
     [runs, setRuns] = useState<Run[]>([]),
-    [runtime, setRuntime] = useState<{
-      declarations: string;
-      denoVersion: string;
-      runtimes: RuntimeOption[];
-      dialects: string[];
-      ecosystems: Ecosystem[];
-      workflow: string;
-    } | null>(null),
+    // listed says whether the script list was read: none before that is
+    // not an empty list.
+    [listed, setListed] = useState<ListedState>("loading"),
     [secrets, setSecrets] = useState<string[]>([]),
     [error, setError] = useState(""),
     [saved, setSaved] = useState(""),
@@ -325,7 +274,19 @@ export default function Actions({
     [explorerOpen, setExplorerOpen] = useState(wide);
   const latest = useRef<Editing | null>(null);
   latest.current = draft;
+  // The runtimes are read on their own: New Script opens without them.
+  const runtimeRead = useList<RuntimeInfo>("/actions/runtime");
+  const runtime = runtimeRead.data ?? null;
   const rt = runtime?.runtimes ?? [];
+  // A dialog that needs the runtimes tries again when reading them failed.
+  function begun(open: () => void) {
+    if (runtimeRead.error && !runtimeRead.loading) void runtimeRead.retry();
+    open();
+  }
+  const newScript = (from?: Editing) => begun(() => setCreating({ from })),
+    importScripts = () => begun(() => setImporting(true));
+  // An empty list offers New Script and Import once, in the welcome.
+  const noScripts = actions.length === 0;
   function resize(p: Partial<Panes>) {
     const next = { ...panes, ...p };
     setPanes(next);
@@ -357,16 +318,11 @@ export default function Actions({
   }
   async function load() {
     try {
-      const [list, info] = await Promise.all([
-        api<Summary[]>(
-          "/actions" + (workspace ? "?workspace=" + workspace : ""),
-        ),
-        runtime
-          ? Promise.resolve(runtime)
-          : api<NonNullable<typeof runtime>>("/actions/runtime"),
-      ]);
+      const list = await api<Summary[]>(
+        "/actions" + (workspace ? "?workspace=" + workspace : ""),
+      );
       setActions(list);
-      setRuntime(info);
+      setListed("ready");
       api<Language[]>("/actions/languages")
         .then(setLanguages)
         .catch(() => setLanguages([]));
@@ -377,6 +333,7 @@ export default function Actions({
         .then((v) => setSecrets(v.map((x) => x.name)))
         .catch(() => setSecrets([]));
     } catch (e) {
+      setListed((l) => (l === "ready" ? l : "failed"));
       setError(message(e));
     }
   }
@@ -396,6 +353,8 @@ export default function Actions({
   useEffect(() => {
     setDraft(null);
     setLoaded(null);
+    setActions([]);
+    setListed("loading");
     void load();
   }, [workspace]);
   useEffect(() => {
@@ -900,7 +859,7 @@ export default function Actions({
                     type="button"
                     onClick={(e) => {
                       e.currentTarget.closest("details")!.open = false;
-                      setCreating({ from: draft });
+                      newScript(draft);
                     }}
                   >
                     <Copy size={16} />
@@ -970,6 +929,10 @@ export default function Actions({
           run. Install Deno 2 or set DENO_BIN.
         </p>
       )}
+      {/* An open dialog says it itself. */}
+      {runtimeRead.error != null && !creating && !importing && (
+        <ReadStatus read={runtimeRead} />
+      )}
       <ErrorBox error={error} />
       <div
         className="studio-views"
@@ -1004,6 +967,7 @@ export default function Actions({
         style={frameStyle}
         data-explorer={explorerOpen ? "open" : "closed"}
         data-empty={draft ? undefined : "true"}
+        data-none={!draft && noScripts ? "true" : undefined}
       >
         <div className="studio-region region-scripts">
           <ScriptExplorer
@@ -1018,8 +982,13 @@ export default function Actions({
             folders={folders}
             selected={draft?.id}
             onOpen={(id) => void open(id)}
-            onNew={() => setCreating({})}
-            onImport={() => setImporting(true)}
+            listed={listed}
+            onRetry={() => {
+              setListed("loading");
+              void load();
+            }}
+            onNew={noScripts && !draft ? undefined : () => newScript()}
+            onImport={noScripts && !draft ? undefined : importScripts}
           />
         </div>
         {explorerOpen && (
@@ -1045,12 +1014,12 @@ export default function Actions({
               <button
                 type="button"
                 className="primary"
-                onClick={() => setCreating({})}
+                onClick={() => newScript()}
               >
                 <Plus size={16} />
                 New Script
               </button>
-              <button type="button" onClick={() => setImporting(true)}>
+              <button type="button" onClick={importScripts}>
                 <Import size={16} />
                 Import From Windmill
               </button>
@@ -1596,11 +1565,10 @@ export default function Actions({
           </>
         )}
       </div>
-      {creating && runtime && (
+      {creating && (
         <NewScript
           from={creating.from}
-          runtimes={runtime.runtimes}
-          dialects={runtime.dialects}
+          runtime={runtimeRead}
           folders={folders}
           folder={folderId}
           servers={servers}
@@ -1627,6 +1595,13 @@ export default function Actions({
           languages={languages}
           onClose={() => setCopying(false)}
           onCopy={copyTo}
+        />
+      )}
+      {importing && !runtime && (
+        <RuntimesDialog
+          title="Import Scripts From Windmill"
+          read={runtimeRead}
+          onClose={() => setImporting(false)}
         />
       )}
       {importing && runtime && (
@@ -1741,168 +1716,5 @@ export default function Actions({
         </Modal>
       )}
     </div>
-  );
-}
-
-// RuntimeHint says how a script reaches the API and its inputs.
-function RuntimeHint({ runtime }: { runtime: string }) {
-  return (
-    <HelpTip doc="actions" className="muted small runtime-hint">
-      <TerminalSquare size={14} aria-hidden />
-      {runtime === "deno" ? (
-        <span>
-          Type <code>wmi.</code> for API operations;{" "}
-          <code>export function main(…)</code> takes inputs and its return value
-          is the result.
-        </span>
-      ) : (
-        <span>
-          WMI_API_URL, WMI_TOKEN and WMI_ARGS are set for the run; write a
-          result to WMI_RESULT.
-        </span>
-      )}
-    </HelpTip>
-  );
-}
-
-// NewScript asks for what a script needs before its first line: a name,
-// a folder and the language it runs in. Copying keeps the original.
-function NewScript({
-  from,
-  runtimes,
-  dialects,
-  folders,
-  folder,
-  servers,
-  secrets,
-  languages,
-  onCompare,
-  onClose,
-  onCreate,
-}: {
-  languages: Language[];
-  onCompare: () => void;
-  from?: Editing;
-  runtimes: RuntimeOption[];
-  dialects: string[];
-  folders: ExplorerFolder[] | null;
-  folder: string;
-  servers: Environment[];
-  secrets: string[];
-  onClose: () => void;
-  onCreate: (e: Editing, folder: string) => void;
-}) {
-  const [e, setE] = useState<Editing>(
-      from
-        ? {
-            ...from,
-            id: undefined,
-            version: 0,
-            name: (from.name + "_copy").slice(0, 80),
-          }
-        : { ...blank },
-    ),
-    [place, setPlace] = useState(folder);
-  const ported = !!from && e.runtime !== from.runtime;
-  return (
-    <Modal
-      title={from ? "Copy " + from.name : "New Script"}
-      onClose={onClose}
-      wide
-    >
-      <form
-        onSubmit={(ev) => {
-          ev.preventDefault();
-          onCreate(e, place);
-        }}
-      >
-        <div className="form-grid">
-          <Field label="Name" hint="Other scripts import it by this name.">
-            <input
-              value={e.name}
-              maxLength={80}
-              required
-              autoFocus
-              onChange={(ev) => setE({ ...e, name: ev.target.value })}
-            />
-          </Field>
-          {folders && (
-            <Field label="Folder">
-              <select
-                value={place}
-                onChange={(ev) => setPlace(ev.target.value)}
-              >
-                <option value="">No folder</option>
-                {folders.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-        </div>
-        <Field label="Description">
-          <input
-            value={e.description}
-            maxLength={500}
-            onChange={(ev) => setE({ ...e, description: ev.target.value })}
-          />
-        </Field>
-        <RuntimeFields
-          runtime={e.runtime}
-          runtimes={runtimes}
-          dialects={dialects}
-          settings={e.settings}
-          servers={servers}
-          secrets={secrets}
-          onRuntime={(id) =>
-            setE((d) => ({
-              ...d,
-              runtime: id,
-              // A copy in its own language keeps the code; another language
-              // starts from that language's template.
-              script:
-                from && id === from.runtime
-                  ? from.script
-                  : templateOf(runtimes, id),
-              schema: from
-                ? id === from.runtime
-                  ? from.schema
-                  : declared(from.schema)
-                : d.schema,
-            }))
-          }
-          onSettings={(settings) => setE((d) => ({ ...d, settings }))}
-        />
-        <RuntimeHint runtime={e.runtime} />
-        <LanguageSummary language={languages.find((l) => l.id === e.runtime)} />
-        {languages.length > 0 && (
-          <button type="button" onClick={onCompare}>
-            Compare Languages
-          </button>
-        )}
-        {from && (
-          <p className="notice">
-            {ported
-              ? `The copy starts from the ${runtimes.find((r) => r.id === e.runtime)?.label ?? e.runtime} template, with the same inputs and default arguments. Code is not converted: port it from ${from.name}, which stays unchanged.`
-              : `The copy has the same code, inputs and settings. ${from.name} stays unchanged.`}
-          </p>
-        )}
-        <HelpTip doc="actions" className="muted small">
-          Nothing is saved until you save or test the script; saving makes
-          version 1.
-        </HelpTip>
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="primary" disabled={!e.name.trim()}>
-            <Plus size={16} />
-            {from ? "Create Copy" : "Create Script"}
-          </button>
-        </div>
-      </form>
-    </Modal>
   );
 }

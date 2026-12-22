@@ -101,16 +101,19 @@ export async function follow(id: string): Promise<Job> {
 export function BulkDialog({
   action,
   rows,
+  blockedOn,
   onClose,
   onDone,
 }: {
   action: BulkAction;
   rows: Row[];
+  // blockedOn says why a Server cannot be used now.
+  blockedOn?: (server: string) => string;
   onClose: () => void;
   onDone: (failed: string[]) => void;
 }) {
   // The batch is fixed when the dialog opens; the selection changes after.
-  const [{ run, skipped }] = useState(() => plan(action, rows));
+  const [{ run, skipped }] = useState(() => plan(action, rows, blockedOn));
   const label = BULK_LABELS[action];
   const [outcomes, setOutcomes] = useState<Outcome[] | null>(null),
     [busy, setBusy] = useState(false),

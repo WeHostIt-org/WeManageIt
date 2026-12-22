@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 258 | 97 |
+| Platform | 263 | 92 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1704** | **340** |
+| **Total** | **1709** | **335** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3005,14 +3005,14 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P8 Flow Template Gallery and Script Creation Fixes**
 
-- [ ] WMI-3078 — New Script always opens its dialog, showing loading or an error with Retry while script runtimes load.
-- [ ] WMI-3079 — An empty Scripts list shows one New Script action and one Import action.
-- [ ] WMI-3080 — Flow template cards keep their full title, badges and description at every supported width, with a test.
+- [x] WMI-3078 — New Script always opens its dialog, showing loading or an error with Retry while script runtimes load.
+- [x] WMI-3079 — An empty Scripts list shows one New Script action and one Import action.
+- [x] WMI-3080 — Flow template cards keep their full title, badges and description at every supported width, with a test.
 
 **User Experience: UX-P9 Compose Stacks Browse-First Landing**
 
-- [ ] WMI-3081 — Compose Stacks opens on the list of saved Stacks; the editor opens only for a chosen Stack or New Stack, with the Stack and server always visible.
-- [ ] WMI-3082 — Compose Stacks explains the difference between Git drift and an available image update.
+- [x] WMI-3081 — Compose Stacks opens on the list of saved Stacks; the editor opens only for a chosen Stack or New Stack, with the Stack and server always visible.
+- [x] WMI-3082 — Compose Stacks explains the difference between Git drift and an available image update.
 
 **User Experience: UX-P10 Navigation Map, Tab Overflow and Header Consolidation**
 
