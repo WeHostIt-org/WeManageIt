@@ -310,6 +310,30 @@ export type Stack = {
   gitCommit?: string;
   gitLatest?: string;
   webhookSecret?: boolean;
+  // relocatable is set when the Stack runs outside its Server's projects
+  // directory; keptDirectories are the ones it was moved out of.
+  relocatable?: boolean;
+  keptDirectories?: { path: string; movedAt: string; to: string }[];
+};
+// RelocatePreview is what Relocate Stack would do, blockers included.
+export type RelocateMount = {
+  kind: string;
+  source: string;
+  services: string[];
+};
+export type RelocatePreview = {
+  source: string;
+  destination: string;
+  sizeBytes: number;
+  files: number;
+  // freeBytes is -1 when the Server could not tell.
+  freeBytes: number;
+  downtimeSeconds: number;
+  containers: { id: string; name: string; service: string; running: boolean }[];
+  moves: RelocateMount[];
+  stays: RelocateMount[];
+  blockers: string[];
+  warnings: string[];
 };
 export type StackGitSource = {
   repositoryId: string;

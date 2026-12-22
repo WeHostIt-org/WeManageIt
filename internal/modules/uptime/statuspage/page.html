@@ -18,8 +18,8 @@
 {{end}}{{.Styles}}
 {{.Analytics}}
 </head>
-<body class="st-body" data-state="{{.Overall.State}}">
-{{if .Custom}}{{.Body}}{{else}}{{template "layout" .}}{{end}}
+<body class="st-body" data-state="{{.Overall.State}}"{{if .Stale}} data-stale="true"{{end}}>
+{{if .Custom}}{{template "stale" .}}{{.Body}}{{else}}{{template "layout" .}}{{end}}
 </body>
 </html>
 {{end}}
@@ -31,7 +31,7 @@
 <h1 class="st-title">{{.Title}}</h1>
 {{template "description" .}}</div>
 </header>
-{{template "overall" .}}
+{{template "stale" .}}{{template "overall" .}}
 {{template "incidents" .}}
 {{template "maintenance" .}}
 <main id="st-services" class="st-services">
@@ -48,10 +48,17 @@
 {{define "description"}}{{if .Description}}<div class="st-description st-prose">{{.Description}}</div>
 {{end}}{{end}}
 
+{{/* When the services were last checked, apart from when the page was made. */}}
+{{define "times"}}{{if .Watched}}<p class="st-checked">{{if .LastCheck}}Last check <time datetime="{{iso .LastCheck}}">{{when .LastCheck}}</time>{{else}}Not checked yet{{end}}</p>
+{{end}}<p class="st-updated">Page updated <time datetime="{{iso .Updated}}">{{when .Updated}}</time></p>
+{{end}}
+
+{{define "stale"}}{{if .Stale}}<p class="st-stale" role="status">These results may be out of date. The last check was on <time datetime="{{iso .LastCheck}}">{{when .LastCheck}}</time>.</p>
+{{end}}{{end}}
+
 {{define "overall"}}<section class="st-overall" data-state="{{.Overall.State}}" aria-live="polite">
 {{template "icon" .Overall.Icon}}<p class="st-overall-words">{{.Overall.Words}}</p>
-<p class="st-updated">Updated <time datetime="{{iso .Updated}}">{{when .Updated}}</time></p>
-</section>
+{{template "times" .}}</section>
 {{end}}
 
 {{define "incidents"}}{{if .Open}}<section class="st-section st-incidents" aria-labelledby="st-incidents-title">
@@ -148,8 +155,7 @@
 
 {{define "title-text"}}{{.Title}}{{end}}
 
-{{define "updated-at"}}<p class="st-updated">Updated <time datetime="{{iso .Updated}}">{{when .Updated}}</time></p>
-{{end}}
+{{define "updated-at"}}{{template "times" .}}{{end}}
 
 {{define "monitor-single"}}<ul class="st-monitors st-monitors-single">
 {{template "monitor" .}}</ul>

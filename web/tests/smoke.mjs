@@ -871,10 +871,27 @@ try {
   await page.unroute("**/api/environments/*/containers/page?*");
   await page.unroute("**/containers/" + editId + "/definition");
   await page.unroute("**/containers/" + editId + "/replace");
+  // A Stack's actions need its Server to answer; there may be no engine here.
+  await page.route("**/api/environments/*/health?*", (route) =>
+    route.fulfill({
+      json: {
+        state: "connected",
+        name: "engine",
+        version: "27.1",
+        os: "Linux",
+        cpus: 4,
+        memory: 8589934592,
+        containers: 0,
+        running: 0,
+      },
+    }),
+  );
+  await page.reload();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", { name: "Compose stacks" })
     .click();
+  await page.getByRole("button", { name: "New Stack", exact: true }).click();
   await page.getByLabel("Project name").fill("browser-stack");
   await page.getByRole("button", { name: "Save definition" }).click();
   await page

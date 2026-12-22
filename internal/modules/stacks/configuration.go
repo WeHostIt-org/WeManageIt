@@ -228,7 +228,8 @@ func validateArguments(action string, args []string, host bool) error {
 func (m *Module) load(ctx context.Context, id string) (Stack, error) {
 	var s Stack
 	var config string
-	err := m.DB.QueryRow(ctx, `SELECT id,environment_id,name,definition,updated_at::text,configuration,version,git_commit,git_latest,webhook_secret<>'' FROM stacks WHERE id=$1`, id).Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &config, &s.Version, &s.GitCommit, &s.GitLatest, &s.WebhookSecret)
+	var relocation []byte
+	err := m.DB.QueryRow(ctx, `SELECT id,environment_id,name,definition,updated_at::text,configuration,version,git_commit,git_latest,webhook_secret<>'',relocation FROM stacks WHERE id=$1`, id).Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &config, &s.Version, &s.GitCommit, &s.GitLatest, &s.WebhookSecret, &relocation)
 	if err != nil {
 		return s, err
 	}
@@ -243,6 +244,7 @@ func (m *Module) load(ctx context.Context, id string) (Stack, error) {
 			err = json.Unmarshal([]byte(raw), &s.Configuration)
 		}
 	}
+	s.setRelocation(relocation)
 	return s, err
 }
 

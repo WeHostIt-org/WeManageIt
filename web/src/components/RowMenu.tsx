@@ -39,6 +39,22 @@ export const splitActions = <A extends { danger?: boolean }>(actions: A[]) => ({
   danger: actions.filter((a) => a.danger),
 });
 
+/** blockActions turns every action off for one reason, such as a Server that
+ * cannot be reached. The menu still opens and says why. */
+export const blockActions = <A extends RowAction>(
+  actions: A[],
+  reason: string,
+): A[] =>
+  reason
+    ? actions.map((a) => ({
+        ...a,
+        disabled: true,
+        reason,
+        showReason: false,
+        reasonLink: undefined,
+      }))
+    : actions;
+
 /** menuName is the menu button's accessible name. A label may already read
  * as one ("More actions for web"). */
 export const menuName = (label: string) =>

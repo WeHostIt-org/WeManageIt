@@ -32,6 +32,7 @@ import {
   type Status,
 } from "./model";
 import { laneOf, passes } from "./board";
+import { workPaneLeast } from "../../lib/workpane";
 import "./work.css";
 
 const swimlaneLabels: Record<BoardConfig["swimlane"], string> = {
@@ -531,6 +532,8 @@ function BoardGrid({
           {lane && <h3 className="work-lane-title">{lane}</h3>}
           <div
             className="work-columns"
+            // One lane is the board; several share the page's scroll.
+            ref={lanes.length === 1 ? workPaneLeast : undefined}
             style={{ "--cols": view.columns.length } as React.CSSProperties}
           >
             {view.columns.map((col, i) => {

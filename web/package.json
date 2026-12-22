@@ -19,6 +19,8 @@
     "test:list-states": "node tests/list-states.mjs",
     "test:action-hierarchy": "node tests/action-hierarchy.mjs",
     "test:review-steps": "node tests/review-steps.mjs",
+    "test:browse-first": "node tests/browse-first.mjs",
+    "test:page-width": "node tests/page-width.mjs",
     "test:procedures": "node tests/procedures.mjs",
     "test:executions": "node tests/executions.mjs",
     "test:schedules": "node tests/schedules.mjs",

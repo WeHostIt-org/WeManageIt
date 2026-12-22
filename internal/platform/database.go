@@ -432,6 +432,8 @@ ALTER TABLE stacks ADD COLUMN IF NOT EXISTS git_commit text NOT NULL DEFAULT '';
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS git_latest text NOT NULL DEFAULT '';
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS webhook_secret text NOT NULL DEFAULT '';
 ALTER TABLE stacks ADD COLUMN IF NOT EXISTS webhook_owner uuid REFERENCES users(id) ON DELETE SET NULL;
+-- Where Relocate Stack moved a Stack, and the old directories still kept.
+ALTER TABLE stacks ADD COLUMN IF NOT EXISTS relocation jsonb NOT NULL DEFAULT '{}';
 -- A Git Stack's deploys: commit, actor and a sealed record of its files,
 -- env keys and rendered configuration (the last ten are kept).
 CREATE TABLE IF NOT EXISTS stack_deployments (

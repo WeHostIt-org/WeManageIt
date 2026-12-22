@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 407 | 33 |
+| Infrastructure | 411 | 33 |
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 255 | 100 |
+| Platform | 269 | 86 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1697** | **343** |
+| **Total** | **1715** | **329** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -169,6 +169,10 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1285 — Git Stacks: a saved Git repository as a Compose Stack's source, with a branch or pinned commit, a run directory, 1–8 Compose files, reclone, an environment written to the env file and additional env files, and deploy steps (pre pull, pre build, destroy before deploy); files reach agents (`-projects`) or Core's local engine.
 - [x] WMI-1286 — Git Stack updates: auto update on new images (changed services or the full Stack, with ignored services), Git polling with optional automatic deploys, and per-Stack deploy and refresh webhooks with deduplicated deliveries.
 - [x] WMI-1287 — **Convert to Git Stack** for Git repository deployments, adopting a saved Stack of the same project; Komodo imports create Git Stacks for Komodo's Git stacks.
+- [x] WMI-3126 — Relocate Stack: move a Stack that runs in another tool's directory into its Server's projects directory, on agents and Core's own engine, starting it again from the original directory when anything fails.
+- [x] WMI-3127 — Relocate Stack preview: data size and free space, containers that stop, expected downtime, mounts that move or stay, and what is in the way, without changing anything.
+- [x] WMI-3128 — Relocate Stack options: checksum verification and keeping the Stack stopped after the move, and Relocate Stacks for one Server, one Stack after another.
+- [x] WMI-3129 — The old directory is kept after a move and removed only on request, by typing its path, and never while a Stack, container, volume or link still uses it.
 
 #### Images
 
@@ -2969,11 +2973,11 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P3 Freshness and Source Labels for Health and Integration Status**
 
-- [ ] WMI-3061 — The instance health banner and Instance Health show the same current reading with its check time, with a test.
-- [ ] WMI-3062 — Plugin pages show connection saved, last test result and last successful read as separate facts.
-- [ ] WMI-3063 — Resource pages show current connection state and last-known workload state, each with its own time.
-- [ ] WMI-3064 — Public status pages show the last check time apart from the page time, and a stale notice after an age set in Status settings.
-- [ ] WMI-3065 — Server metric tiles above their alert threshold use critical emphasis and link to the open alert.
+- [x] WMI-3061 — The instance health banner and Instance Health show the same current reading with its check time, with a test.
+- [x] WMI-3062 — Plugin pages show connection saved, last test result and last successful read as separate facts.
+- [x] WMI-3063 — Resource pages show current connection state and last-known workload state, each with its own time.
+- [x] WMI-3064 — Public status pages show the last check time apart from the page time, and a stale notice after an age set in Status settings.
+- [x] WMI-3065 — Server metric tiles above their alert threshold use critical emphasis and link to the open alert.
 
 **User Experience: UX-P4 Background Health Polling and Request Timing**
 
@@ -2991,7 +2995,7 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 - [x] WMI-3072 — Rows and cards show at most two primary actions, with destructive actions in a separate, confirmed group that names the target.
 - [x] WMI-3073 — Host and file views keep the selected server and path visible while scrolling.
-- [ ] WMI-3074 — Remote connections show reachability, the identity used and any approval needed before Open, and an unreachable target cannot be opened.
+- [x] WMI-3074 — Remote connections show reachability, the identity used and any approval needed before Open, and an unreachable target cannot be opened.
 
 **User Experience: UX-P7 Change Review Panels for Create, Bulk and Recovery Forms**
 
@@ -3001,14 +3005,14 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P8 Flow Template Gallery and Script Creation Fixes**
 
-- [ ] WMI-3078 — New Script always opens its dialog, showing loading or an error with Retry while script runtimes load.
-- [ ] WMI-3079 — An empty Scripts list shows one New Script action and one Import action.
-- [ ] WMI-3080 — Flow template cards keep their full title, badges and description at every supported width, with a test.
+- [x] WMI-3078 — New Script always opens its dialog, showing loading or an error with Retry while script runtimes load.
+- [x] WMI-3079 — An empty Scripts list shows one New Script action and one Import action.
+- [x] WMI-3080 — Flow template cards keep their full title, badges and description at every supported width, with a test.
 
 **User Experience: UX-P9 Compose Stacks Browse-First Landing**
 
-- [ ] WMI-3081 — Compose Stacks opens on the list of saved Stacks; the editor opens only for a chosen Stack or New Stack, with the Stack and server always visible.
-- [ ] WMI-3082 — Compose Stacks explains the difference between Git drift and an available image update.
+- [x] WMI-3081 — Compose Stacks opens on the list of saved Stacks; the editor opens only for a chosen Stack or New Stack, with the Stack and server always visible.
+- [x] WMI-3082 — Compose Stacks explains the difference between Git drift and an available image update.
 
 **User Experience: UX-P10 Navigation Map, Tab Overflow and Header Consolidation**
 
@@ -3082,9 +3086,9 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P20 Adaptive Page Width**
 
-- [ ] WMI-3123 — Working pages that people edit or read at length (script, flow, stack and document editors, logs, terminals, consoles, query and explore views, boards and wide tables) grow with the window and the screen resolution, in width and height.
-- [ ] WMI-3124 — Overview, summary, settings and form pages keep a bounded reading width on large screens.
-- [ ] WMI-3125 — Each page declares its width class in one shared layout setting, and a test lists every route with its class.
+- [x] WMI-3123 — Working pages that people edit or read at length (script, flow, stack and document editors, logs, terminals, consoles, query and explore views, boards and wide tables) grow with the window and the screen resolution, in width and height.
+- [x] WMI-3124 — Overview, summary, settings and form pages keep a bounded reading width on large screens.
+- [x] WMI-3125 — Each page declares its width class in one shared layout setting, and a test lists every route with its class.
 
 ### Artificial intelligence
 

@@ -168,7 +168,7 @@ func (m *Module) detectCommands(ctx context.Context, s Stack) (CommandDetection,
 		}
 		return d, err
 	case strings.HasPrefix(e.Endpoint, "unix://"):
-		return DetectCommands(c.WorkingDirectory, m.StackDirs), nil
+		return DetectCommands(c.WorkingDirectory, m.RunDirs(c.WorkingDirectory)), nil
 	}
 	return CommandDetection{}, errors.New("Commands need the agent or Core's local engine")
 }

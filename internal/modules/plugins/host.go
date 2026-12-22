@@ -58,6 +58,10 @@ type invocation struct {
 	// Install runs the manifest's install handler, which needs no
 	// connection.
 	Install bool
+	// Uncounted runs say nothing about reads of the service (reads.go): a
+	// connection's test, which has a result of its own, and a webhook,
+	// which only takes in what someone sent.
+	Uncounted bool
 	// ForCore marks a run Core makes for a contribution, such as a sync
 	// plan: reads get as long as writes, since they may import first.
 	ForCore bool

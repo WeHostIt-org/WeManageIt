@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Compass, ExternalLink, Settings2 } from "lucide-react";
 import {
   api,
+  apiRead,
   message,
   type Container,
   type Environment,
@@ -10,6 +11,10 @@ import {
   type TerminalRequest,
 } from "../../lib/api";
 import type { Detail } from "../../lib/workspaces";
+import { blockedReason, type HostConnection } from "../../lib/connection";
+import { stateInfo } from "../../lib/pagecache";
+import { HostState } from "../../components/HostState";
+import { lastKnown, type Service } from "./stackstate";
 import {
   Ago,
   Facts,
@@ -35,12 +40,6 @@ import { StackCostTab } from "../costs/Cost";
 import { poll } from "../../lib/poll";
 import { HelpTip } from "../../components/HelpTip";
 
-type Service = {
-  name: string;
-  state: string;
-  ignored: boolean;
-  containers: Container[];
-};
 export type StackSource = {
   mode: "editor" | "host" | "git";
   version: number;
@@ -106,7 +105,10 @@ export default function StackWorkspace({
   onFindings,
   admin = false,
   onBackups,
+  connection,
 }: {
+  /** The connection to the Stack's Server now. */
+  connection?: HostConnection;
   stack: Stack;
   tab: string;
   environments: Environment[];
@@ -122,21 +124,44 @@ export default function StackWorkspace({
   const [services, setServices] = useState<Service[] | null>(null),
     [health, setHealth] = useState("unknown"),
     [serviceError, setServiceError] = useState(""),
+    // When the services were read from the Server.
+    [readAt, setReadAt] = useState(0),
     [source, setSource] = useState<StackSource | null>(null),
     [sourceError, setSourceError] = useState("");
   const environment = environments.find((e) => e.id === stack.environmentId);
   useEffect(() => {
-    let live = true;
+    let live = true,
+      read = false;
     const load = () => {
       api<{ services: Service[]; health: string }>(
         `/stacks/${stack.id}/services`,
       )
-        .then(
-          (r) =>
-            live &&
-            (setServices(r.services), setHealth(r.health), setServiceError("")),
-        )
-        .catch((e) => live && setServiceError(message(e)));
+        .then((r) => {
+          if (!live) return;
+          read = true;
+          setServices(r.services);
+          setHealth(r.health);
+          setReadAt(Date.now());
+          setServiceError("");
+        })
+        .catch((e) => {
+          if (!live) return;
+          setServiceError(message(e));
+          if (read) return;
+          // Never read on this page: show what Core last knew.
+          apiRead<Container[]>(
+            `/environments/${stack.environmentId}/containers`,
+          )
+            .then(({ data, headers }) => {
+              if (!live || read) return;
+              const now = Date.now(),
+                known = lastKnown(data, stack.name);
+              setServices(known.services);
+              setHealth(known.health);
+              setReadAt(stateInfo(headers, now)?.at ?? now);
+            })
+            .catch(() => {});
+        });
       api<StackSource>(`/stacks/${stack.id}/source`)
         .then((s) => live && (setSource(s), setSourceError("")))
         .catch((e) => live && setSourceError(message(e)));
@@ -155,6 +180,7 @@ export default function StackWorkspace({
   const nameOf = (c: Container) =>
     c.Names[0]?.replace(/^\//, "") || c.Id.slice(0, 12);
   const git = stack.configuration.source === "git";
+  const blocked = blockedReason(connection);
   const tabs = [
     { id: "overview", label: "Overview" },
     ...(git ? [{ id: "info", label: "Info" }] : []),
@@ -174,11 +200,13 @@ export default function StackWorkspace({
           <>
             {declared.length} service{declared.length === 1 ? "" : "s"} on{" "}
             {environment?.name ?? "an unknown environment"} ·{" "}
-            <Status tone={healthTone[health] ?? "unknown"}>
-              {health === "unknown"
-                ? "Health unknown"
-                : health[0].toUpperCase() + health.slice(1)}
-            </Status>{" "}
+            <HostState connection={connection} readAt={readAt}>
+              <Status tone={healthTone[health] ?? "unknown"}>
+                {health === "unknown"
+                  ? "Health unknown"
+                  : health[0].toUpperCase() + health.slice(1)}
+              </Status>
+            </HostState>{" "}
             · version {stack.version} saved <Ago at={stack.updated} />
             <FrozenChip stacks={[stack.id]} />
             {(stack.configuration.links ?? []).length > 0 && (
@@ -194,14 +222,19 @@ export default function StackWorkspace({
           </>
         }
         actions={
-          <button
-            type="button"
-            className="primary"
-            onClick={() => onTab("configuration")}
-          >
-            <Settings2 size={17} aria-hidden="true" />
-            Review and Deploy
-          </button>
+          <>
+            <button
+              type="button"
+              className="primary"
+              disabled={!!blocked}
+              aria-describedby={blocked ? "stack-blocked" : undefined}
+              onClick={() => onTab("configuration")}
+            >
+              <Settings2 size={17} aria-hidden="true" />
+              Review and Deploy
+            </button>
+            {blocked && <small id="stack-blocked">{blocked}</small>}
+          </>
         }
       />
       <MetricStrip
@@ -280,7 +313,14 @@ export default function StackWorkspace({
                 {serviceError && (
                   <p className="panel-note" role="alert">
                     <Status tone="unknown">
-                      Running state unavailable: {serviceError}
+                      {services ? (
+                        <>
+                          Last known state, <Ago at={readAt} prefix="read " />:{" "}
+                          {serviceError}
+                        </>
+                      ) : (
+                        <>Running state unavailable: {serviceError}</>
+                      )}
                     </Status>
                   </p>
                 )}
@@ -573,6 +613,7 @@ export default function StackWorkspace({
               environments={environments}
               onTerminal={onTerminal}
               only={stack.id}
+              blocked={blocked}
             />
           </div>
         )}

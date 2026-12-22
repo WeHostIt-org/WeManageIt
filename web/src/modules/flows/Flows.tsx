@@ -98,6 +98,7 @@ import { tabKeys } from "../../components/workspace";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { AIHelperButton } from "../ai/assistant/AIHelp";
+import { OpenView } from "../../lib/pagewidth";
 
 type RunInfo = ExecutionInfo;
 type Summary = {
@@ -1462,6 +1463,7 @@ export default function Flows({
             ))
           )}
         </aside>
+        {editing && <OpenView name="Flows/Editor" />}
         {!editing ? (
           <Empty
             title="Choose or Create a Flow"

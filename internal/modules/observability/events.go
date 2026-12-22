@@ -96,7 +96,7 @@ func (f eventFilter) jobResource(typ string) string {
 // template deploys and moves.
 func deployKind(kind string) bool {
 	switch kind {
-	case "compose.validate", "compose.images", "compose.pull":
+	case "compose.validate", "compose.images", "compose.pull", "compose.remove-old-directory":
 		return false
 	case "container.create", "container.replace", "updates.apply", "workload.move", "template.kubernetes":
 		return true

@@ -3,6 +3,7 @@ import { Download, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Modal } from "../../components/ui";
 import { poll } from "../../lib/poll";
+import { workPane } from "../../lib/workpane";
 
 type Logs = { logs: string; lines: number; matched: number; limited: boolean };
 
@@ -253,7 +254,12 @@ export default function LogViewer({
         </button>
       </div>
       <ErrorBox error={error} />
-      <pre className="log-output" tabIndex={0} aria-label={title}>
+      <pre
+        className="log-output"
+        tabIndex={0}
+        aria-label={title}
+        ref={workPane}
+      >
         {data === null
           ? "Loading…"
           : data.logs === ""

@@ -67,8 +67,12 @@ import {
   type Sample,
   type Settings,
 } from "./model";
+import { OpenView } from "../../lib/pagewidth";
 
 type Server = { id: string; name: string; endpoint: string; kind?: string };
+
+// The tabs that list what runs on a database now, statement by statement.
+const liveTabs = ["activity", "statements", "commands", "clients", "slowlog"];
 
 export default function Databases({ admin }: { admin: boolean }) {
   const [items, setItems] = useState<Instance[] | null>(null),
@@ -491,6 +495,7 @@ function InstancePage({
             { id: "connection", label: "Connection" },
           ]}
         >
+          {liveTabs.includes(tab) && <OpenView name="Databases/Live Queries" />}
           {tab === "connection" ? (
             connectionPanels
           ) : tab === "history" ? (
@@ -551,6 +556,7 @@ function InstancePage({
             { id: "connection", label: "Connection" },
           ]}
         >
+          {liveTabs.includes(tab) && <OpenView name="Databases/Live Queries" />}
           {tab === "connection" ? (
             connectionPanels
           ) : tab === "history" ? (

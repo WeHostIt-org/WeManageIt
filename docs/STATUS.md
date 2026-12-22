@@ -20,7 +20,7 @@ Status is separate from [Monitoring](MONITORING.md), which measures the CPU, mem
 | **Maintenance** | One-off and recurring windows ([below](#maintenance)) |
 | **Docker Sockets** | Administrators only: Docker hosts outside WeManageIt read through a read-only socket proxy, with each host's last test ([below](#docker-socket-proxy)) |
 | **Vantage Points** | WeManageIt's network (canaries, degraded mode), the agents that run uptime checks with their freshness, plans and monitors, the watchers, and the defaults for choosing agents |
-| **Status Settings** | History retention, certificate warning days, how many checks run at once, the Chromium path, the canaries, the dead-man's switch, custom domains, notifications, tags and proxies |
+| **Status Settings** | History retention, certificate warning days, after how many minutes without a check status pages say they are out of date, how many checks run at once, the Chromium path, the canaries, the dead-man's switch, custom domains, notifications, tags and proxies |
 | **Uptime Import** | Import from Uptime Kuma, and **Export for Kuma** ([IMPORT.md](IMPORT.md#uptime-kuma)) |
 
 The beat bar draws each check by shape as well as colour: up is a filled bar, down a crossed bar, pending half filled, maintenance a dashed outline, and a slot with no check yet a dot. Hovering a mark shows its time, result, response time and message.

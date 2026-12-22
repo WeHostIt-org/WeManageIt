@@ -347,7 +347,7 @@ func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 		}
 		headers[lower] = strings.Join(v, ", ")
 	}
-	ctx := withInvocation(r.Context(), invocation{Connection: conn})
+	ctx := withInvocation(r.Context(), invocation{Connection: conn, Uncounted: true})
 	res, err := m.Run(ctx, p.ID, s.Webhook.Handler, map[string]any{"body": string(body), "headers": headers, "address": platform.ClientAddress(r)})
 	var out sourceResult
 	switch {

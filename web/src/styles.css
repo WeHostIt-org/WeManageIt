@@ -1406,6 +1406,8 @@ form
   border-radius: 2px;
 }
 .log-output {
+  --work-min: 32rem;
+  --work-below: var(--panel-pad);
   background: var(--surface-152b29);
   color: var(--text-c8ddcc);
   padding: 22px;
@@ -1418,6 +1420,7 @@ form
   line-height: 1.7;
 }
 .stack-layout {
+  --side-min: 240px;
   display: grid;
   grid-template-columns: clamp(240px, 24vw, 340px) minmax(0, 1fr);
   gap: 22px;
@@ -3390,6 +3393,7 @@ dialog .form-actions {
 
 /* Terminals: session list and xterm.js view. */
 .terminals-layout {
+  --side-min: 200px;
   display: grid;
   grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
   gap: 20px;
@@ -3421,11 +3425,17 @@ dialog .form-actions {
 .terminal-host {
   width: 100%;
   min-width: 0;
+  --work-min: 460px;
+  --work-below: var(--panel-pad);
   height: 460px;
   padding: 8px;
   background: var(--dark);
   border-radius: var(--radius-inset);
   overflow: hidden;
+}
+/* Leaves the hint under the terminal in view. */
+.terminals-layout .terminal-host {
+  --work-below: calc(var(--panel-pad) + 3.5rem);
 }
 .terminal-host.loading {
   display: grid;
@@ -3942,6 +3952,21 @@ td .resource-details {
   gap: var(--space-4);
   margin: calc(-1 * var(--space-4)) 0 var(--space-8) 56px;
   font-size: var(--text-detail);
+}
+/* Relocate… under a Stack, and why it cannot run now. */
+.stack-row-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  margin: calc(-1 * var(--space-4)) 0 var(--space-8) 56px;
+  font-size: var(--text-detail);
+}
+.stack-row-action .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: inherit;
 }
 .drift-notice .text-button {
   display: inline-flex;

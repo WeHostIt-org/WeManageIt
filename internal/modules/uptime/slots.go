@@ -76,7 +76,7 @@ var (
 // slotTable is every slot: what it takes and what it shows. The editor's
 // Reference is made from it.
 var slotTable = []SlotReference{
-	{Name: "wmi-overall", Description: "The page's overall state in words (All systems operational, Partial outage, Major outage, Under maintenance) with its icon and the time of the last update. Classes: .st-overall[data-state] .st-overall-words .st-updated.",
+	{Name: "wmi-overall", Description: "The page's overall state in words (All systems operational, Partial outage, Major outage, Under maintenance) with its icon, the time of the last check and the time the page was made. Classes: .st-overall[data-state] .st-overall-words .st-checked .st-updated.",
 		Example: `<wmi-overall></wmi-overall>`},
 	{Name: "wmi-groups", Attributes: []SlotAttribute{attrBars, attrDays, attrUptime},
 		Description: "Every group of monitors, in the page's order, each monitor with its state, recent checks, daily strip, uptime, response time and, as the page's options allow, tags and certificate expiry. Classes: .st-group .st-monitors .st-monitor[data-state] and the rest of .st-monitor's parts.",
@@ -109,7 +109,7 @@ var slotTable = []SlotReference{
 		valid: oneOf("title", "description", "footer")}},
 		Description: "One of the page's texts, escaped.", Example: `<h1><wmi-text field="title"></wmi-text></h1>`, required: []string{"field"}},
 	{Name: "wmi-logo", Description: "The page's logo, img.st-logo, when it has one.", Example: `<wmi-logo></wmi-logo>`},
-	{Name: "wmi-updated", Description: "When the page was last updated, p.st-updated.", Example: `<wmi-updated></wmi-updated>`},
+	{Name: "wmi-updated", Description: "When the services were last checked, p.st-checked, and when the page was made, p.st-updated.", Example: `<wmi-updated></wmi-updated>`},
 	{Name: "wmi-powered-by", Description: "\"Powered by WeManageIt\", p.st-powered, when the page's option is on.", Example: `<wmi-powered-by></wmi-powered-by>`},
 	{Name: "wmi-feed-links", Description: "Links to the page's RSS and Atom incident feeds, p.st-feeds.", Example: `<wmi-feed-links></wmi-feed-links>`},
 }

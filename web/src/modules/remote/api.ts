@@ -30,6 +30,10 @@ export type RemoteConnection = {
   // jump says whether the server's agent allows jumps to hosts behind it
   // (unknown: an agent older than jumps).
   jump?: JumpState;
+  /** Whether the server's agent is connected now, and when it last was.
+   * Absent when not known. It says nothing of a host behind the server. */
+  online?: boolean;
+  lastSeen?: string;
   launchable: boolean;
   reason?: string;
   /** open: may be opened now; request: needs an approved access request;
