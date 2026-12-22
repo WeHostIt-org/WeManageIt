@@ -21,6 +21,7 @@ This table covers the core routes. Every route, with its role, parameters and re
 | POST /environments/{id}/containers | Admin | Queue creation with optional pull/start; 202 Job + Location |
 | GET /environments/{id}/containers/{container}/definition | Admin | Editable configuration and revision; may expose secrets |
 | POST /environments/{id}/containers/{container}/replace | Admin | Queue reviewed replacement with revision and confirm; 202 Job + Location |
+| POST /environments/{id}/containers/review, /environments/{id}/containers/{container}/replace/review | Admin | What creating or replacing would do; only reads ([Reviews](#reviews)) |
 | POST /environments/{id}/containers/{container}/{action} | Operator/admin | start, stop, restart, pause, unpause; remove requires admin + setting |
 | GET /environments/{id}/containers/{container}/logs | Operator/admin | Last 500 log lines |
 | GET /environments/{id}/containers/{container}/inspect | Admin | Raw inspection; may expose secrets |
@@ -183,6 +184,22 @@ Administrator routes under `/api/backups`: list snapshots, retention and backup 
 Findings also filter by `priority`, `workflow`, `owner` (an ID, `me` or `none`) and `kev`, with the states `overdue`, `accepted` and `suppressed`. Exceptions take the kind `mitigate` with `mitigation` and `residualRisk`. Users limited to some servers under the policy's `access` see only what is linked to them. See [VULNERABILITIES.md](VULNERABILITIES.md).
 
 The [software inventory](VULNERABILITIES.md#software-inventory) is under `/api/vulnerabilities/software`: `GET /api/vulnerabilities/software` lists packages across the fleet, grouped by name and version (`limit` up to 5,000, `offset`); `GET …/servers/{id}` and `GET …/stacks/{id}` list one Server's or Stack's packages; `GET …/servers/{id}/export` and `…/stacks/{id}/export` download them as `format=cyclonedx` (the default) or `spdx`, audited as `software.export`.
+
+## Reviews
+
+A review says what an action would do before it is done. It takes the same body as the action and runs the same checks, so what the action would refuse is refused here too. It only reads: nothing is created, started or sent.
+
+| Review | Of |
+| --- | --- |
+| `POST /api/environments/{id}/containers/review`, `…/containers/{container}/replace/review` | Creating or replacing a container |
+| `POST /api/environments/review`, `/api/kubeconfig/review`, `/api/kubernetes/cloud/review`, `/api/agents/install/review` | Connecting an environment, or making an install command |
+| `POST /api/uptime/monitors/review` | Creating a monitor |
+| `POST /api/backup-policies/review` | Saving a backup policy (`id` names the one being changed) |
+| `POST /api/recovery/objectives/review` | Changing recovery objectives |
+| `POST /api/compliance/assignments/review`, `…/scans/review`, `…/waivers/review`, `…/plans/review` | Assigning a benchmark, scanning, requesting a waiver, building a plan |
+| `GET /api/compliance/waivers/{id}/review?action=approve` (or `reject`, `revoke`), `GET /api/compliance/plans/{id}/review?action=approval` (or `run`) | Deciding on a waiver; requesting approval of a plan or running it |
+
+Each needs the same role or right as its action and answers with `action`, `target`, `changes` (at most 200; `total` counts them all and `hidden` those on resources you may not see), `prerequisites` (`state` is `met`, `unmet`, `warning` or `unknown`), `access` (credentials by name and scope, never their value), `notifies` (`reach` is `private`, `public` or `unknown`), `effects`, `runs`, `approval`, `evidence` (the last dry run) and `blocked`, which is true when a prerequisite is unmet.
 
 ## Backup policies
 

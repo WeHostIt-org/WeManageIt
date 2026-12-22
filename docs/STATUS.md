@@ -75,6 +75,7 @@ The path and parameters are Uptime Kuma's: `status` is `up` (the default) or `do
 Monitors notify through [Alerters](ALERTS.md), the same destinations every other WeManageIt alert uses, with the same retries, delivery list and inbox.
 
 - **Per monitor:** the editor's **Notifications** section ticks the Alerters a monitor tells, as in Uptime Kuma. Alerters marked **Tick on new uptime monitors** start ticked on new monitors, and **Add to Every Monitor** (Status Settings → Notifications) ticks one on every existing monitor. A ticked Alerter receives the monitor's alerts whatever its own rules select, but still applies its minimum level and its send-resolved setting.
+- **Before it is created:** **Review Monitor** lists every Alerter that will hear about a new monitor, ticked or by rule, and marks one **Public** when anyone can read its destination (a public channel, or a topic without a sign-in). It also names where the checks run from and which credentials are sent to the address, never their values. Nothing is checked or sent until **Create Monitor**.
 - **By rules:** a monitor with no Alerters ticked goes by Alerters' rules. Choose the alert type **Uptime monitor down** (or **Certificate or domain expiring**) on an Alerter to receive every such monitor's alerts. Allow and block lists can name uptime monitors and monitor tags.
 - **What is sent:**
   - **Down:** a critical alert, "Shop is down", with the result, response time and what was checked. It is resolved when the monitor is up again, and a resolution is sent to Alerters that send resolutions.
