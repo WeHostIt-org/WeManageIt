@@ -479,16 +479,15 @@ try {
   await page.getByRole("heading", { name: plan.name, level: 1 }).waitFor();
   await page.getByRole("button", { name: "Start Drill" }).click();
   const start = page.getByRole("dialog");
-  await expect(
-    start.getByRole("region", { name: "Isolation checks" }),
-  ).toContainText("scratch-01 carries the tag recovery-drill");
-  await expect(
-    start.getByRole("region", { name: "Backups to restore" }),
-  ).toContainText("Nightly files, 16 December 02:00");
-  await expect(start).toContainText("Not sent in a drill: Tell the shop team.");
-  const go = start.getByRole("button", { name: "Start Drill" });
-  await expect(go).toBeDisabled();
+  const review = start.getByRole("button", { name: "Review Drill" });
+  await expect(review).toBeDisabled();
   await start.getByLabel(fieldLabel("Reason")).fill("Quarterly rehearsal");
+  await review.click();
+  const step = start.getByRole("region", { name: "Review", exact: true });
+  await expect(step).toContainText("scratch-01 carries the tag recovery-drill");
+  await expect(step).toContainText("Nightly files, 16 December 02:00");
+  await expect(step).toContainText("Not sent in a drill: Tell the shop team");
+  const go = start.getByRole("button", { name: "Start Drill" });
   await shot("start-drill-desktop");
   await go.click();
 

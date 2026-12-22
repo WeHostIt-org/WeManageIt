@@ -354,6 +354,20 @@ try {
         Config: { Env: [revealed ? "PASSWORD=hunter2" : "PASSWORD=••••••"] },
       });
     }
+    if (url.pathname.endsWith("/containers/review"))
+      return json({
+        action: "",
+        target: [],
+        changes: [],
+        total: 0,
+        hidden: 0,
+        prerequisites: [],
+        access: [],
+        notifies: [],
+        effects: [],
+        runs: "",
+        blocked: false,
+      });
     if (
       url.pathname.endsWith("/containers") &&
       route.request().method() === "POST"
@@ -448,10 +462,8 @@ try {
     .fill(
       "--memory 512m --health-cmd 'curl -f http://localhost/' --cap-drop=ALL",
     );
-  await create
-    .getByRole("button", { name: "Create container" })
-    .first()
-    .click();
+  await create.getByRole("button", { name: "Review container" }).click();
+  await create.getByRole("button", { name: "Create container" }).click();
   await expect
     .poll(() => created?.args)
     .toEqual([
