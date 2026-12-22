@@ -7,6 +7,7 @@ import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, ResourceHeader } from "../../components/workspace";
 import { digestWindows } from "./routesModel";
 import { settingsProblem, type NotifySettings } from "./subscribersModel";
+import { PushSettingsPanel } from "./PushSettings";
 import "./notify.css";
 import { HelpTip } from "../../components/HelpTip";
 
@@ -209,6 +210,11 @@ export function NotificationSettings({ user }: { user: User }) {
             </div>
           </Panel>
         </fieldset>
+      )}
+      {admin && (
+        <div className="notify-settings">
+          <PushSettingsPanel />
+        </div>
       )}
       {leaving && (
         <Modal

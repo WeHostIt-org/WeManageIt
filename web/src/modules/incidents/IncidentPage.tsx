@@ -25,9 +25,13 @@ import { RunbooksPanel } from "../runbooks/Panels";
 import { runbookHash } from "../runbooks/model";
 import { SeverityTag, StateText } from "./Incidents";
 import {
+  deliveryTone,
+  deliveryWord,
   incidentHash,
+  kindWord,
   states,
   stateWord,
+  type Delivery,
   type Incident,
   type TimelineItem,
 } from "./model";
@@ -59,6 +63,12 @@ type Page = {
   event: string;
   step: number;
   state: string;
+  delivery: Delivery;
+  confirms: boolean;
+  fellBack: boolean;
+  due: string;
+  deliveredAt: string | null;
+  acknowledgedAt: string | null;
   attempts: number;
   error: string;
   sentAt: string | null;
@@ -657,23 +667,21 @@ function Pages({ i }: { i: Incident }) {
             {pages?.map((p) => (
               <tr key={p.id}>
                 <td>{p.username || p.alerter}</td>
-                <td>{p.kind}</td>
+                <td>{kindWord(p.kind)}</td>
                 <td>
                   {p.event}
                   {p.step > 0 && ` (step ${p.step + 1})`}
                 </td>
                 <td>
-                  <Status
-                    tone={
-                      p.state === "sent"
-                        ? "good"
-                        : p.state === "exhausted" || p.state === "failed"
-                          ? "bad"
-                          : "neutral"
-                    }
-                  >
-                    {p.state}
+                  <Status tone={deliveryTone[p.delivery]}>
+                    {deliveryWord[p.delivery]}
                   </Status>
+                  {p.delivery === "held" && (
+                    <small> until {formatDateTime(p.due)}</small>
+                  )}
+                  {p.confirms && p.fellBack && (
+                    <small> · no confirmation, next method used</small>
+                  )}
                 </td>
                 <td>{p.error || "—"}</td>
               </tr>

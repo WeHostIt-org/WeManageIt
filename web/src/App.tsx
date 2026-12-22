@@ -194,6 +194,7 @@ import {
 } from "./lib/quickaccess";
 import FavouritesBlock from "./components/FavouritesBlock";
 import { useLive } from "./lib/live";
+import { forgetBrowser, refreshDevice } from "./lib/push";
 import GlobalSearch from "./modules/resources/GlobalSearch";
 // Overview is the default landing page, so it ships with the shell.
 import Overview from "./modules/resources/Overview";
@@ -1233,6 +1234,10 @@ export default function App() {
       window.removeEventListener(maintenanceEvent, maintaining);
     };
   }, []);
+  // This browser's push registration stays current (lib/push.ts).
+  useEffect(() => {
+    if (user?.id) void refreshDevice();
+  }, [user?.id]);
   // fresh checks every environment's health now; the timer checks only what
   // is due. Neither waits for the answers (lib/healthpoll.ts).
   async function refresh(fresh = true) {
@@ -2032,6 +2037,7 @@ export default function App() {
   async function logout() {
     try {
       await api("/auth/logout", "POST");
+      await forgetBrowser();
       window.dispatchEvent(new Event("session-expired"));
     } catch (e) {
       setError(message(e));
@@ -3485,11 +3491,13 @@ export default function App() {
                   <IncidentsOverview role={user.role} />
                 )}
                 {page === "Incidents" && <IncidentsRoute role={user.role} />}
-                {page === "On-call" && <OnCall role={user.role} />}
+                {page === "On-call" && (
+                  <OnCall role={user.role} userId={user.id} />
+                )}
                 {page === "Escalation policies" && (
                   <EscalationPolicies role={user.role} />
                 )}
-                {page === "My on-call" && <MyOnCall />}
+                {page === "My on-call" && <MyOnCall userId={user.id} />}
                 {page === "Incident reports" && <IncidentReports />}
                 {page === "Incident rules" && admin && <IncidentRules />}
                 {page === "Inbound integrations" && admin && (

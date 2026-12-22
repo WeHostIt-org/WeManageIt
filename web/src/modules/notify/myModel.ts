@@ -39,7 +39,11 @@ export const formats: { id: Format; label: string; about: string }[] = [
     label: "Chat",
     about: "Slack, Discord, Teams, Telegram, Matrix, Apprise and webhooks",
   },
-  { id: "push", label: "Push", about: "ntfy, Gotify and Pushover" },
+  {
+    id: "push",
+    label: "Push",
+    about: "Browsers with push turned on, ntfy, Gotify and Pushover",
+  },
   { id: "sms", label: "SMS", about: "Text messages" },
 ];
 export const levelLabels: Record<Level, string> = {
@@ -81,6 +85,20 @@ function order(list: Format[]) {
 export function newRow(eventType: string, def: PreferenceRow): PreferenceRow {
   return { eventType, minLevel: "", formats: [...def.formats], digest: "" };
 }
+
+/** categories are the kinds of notification most people want to set apart,
+ * each a row for a family of event types. */
+export const categories: { eventType: string; label: string }[] = [
+  { eventType: "alert.*", label: "Alerts" },
+  { eventType: "approval.waiting", label: "Approvals Waiting" },
+  { eventType: "work.*", label: "Assigned Work" },
+  { eventType: "oncall.*", label: "On-Call" },
+  { eventType: "alert.change_freeze", label: "Change Events" },
+];
+
+/** categoryOf names a row that is a category. */
+export const categoryOf = (eventType: string) =>
+  categories.find((c) => c.eventType === eventType)?.label ?? "";
 
 /** validType checks an event type or glob for a new row. */
 export function validType(t: string, taken: string[]) {
