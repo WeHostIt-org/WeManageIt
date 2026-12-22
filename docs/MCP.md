@@ -106,7 +106,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | --- | --- |
 | Inventory and Service Map | `wmi_inventory_list_assets`, `wmi_inventory_get_asset`, `wmi_inventory_service_map` |
 | Servers | `wmi_servers_list`, `wmi_servers_host_status` |
-| Containers | `wmi_containers_list`, `wmi_containers_summary` |
+| Containers | `wmi_containers_list`, `wmi_containers_summary`, `wmi_updates_list_proposals` (image [update proposals](UPDATE-PROPOSALS.md); AI never applies them) |
 | Logs | `wmi_containers_logs` (decided by the container read, by name, and its Server; at most the AI policy's lines and window; counted against the person's hourly AI log reads; audited as `ai.logs.read`; secrets masked) |
 | Observe | `wmi_observe_query` (PromQL, LogQL or TraceQL on a data source, decided by the kind of source: see below), `wmi_observe_list_datasources`, `wmi_observe_list_alert_rules`, `wmi_observe_rule_state`, `wmi_observe_get_trace` |
 | Dashboards | `wmi_dashboards_list` |

@@ -71,6 +71,19 @@ wmi repositories restore offsite --server storage-01 --target /restore --path /s
 wmi repositories keys offsite --server storage-01
 ```
 
+### Update proposals
+
+Newer image versions waiting for review (see [Update proposals](UPDATE-PROPOSALS.md)). `apply` merges a request, or queues
+the update of a Stack or container; `rollback` proposes a revert, or puts the previous version back.
+
+```sh
+wmi updates list                                    # --past for applied, closed and failed ones
+wmi updates show 3f6c…
+wmi updates apply 3f6c…
+wmi updates close 3f6c…                             # these versions are not proposed again
+wmi updates rollback 3f6c…
+```
+
 ### Recovery
 
 Recovery readiness, plans, runs, drills and the quarterly report (see [Recovery](RECOVERY.md#quarterly-report)). These

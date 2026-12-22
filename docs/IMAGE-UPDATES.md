@@ -2,6 +2,8 @@
 
 WeManageIt watches the images your containers run and tells you when their registries serve something newer under the same tag, such as a rebuilt `nginx:1.27` or `postgres:16`. Where you choose, it then redeploys containers and Compose stacks with the new images.
 
+To move to a newer version (`web:1.4.0` to `web:1.5.0`) instead of a newer build of the same tag, use [Update proposals](UPDATE-PROPOSALS.md).
+
 ## How a check works
 
 A check looks at every Docker environment, or one when started from a Procedure step or for a single environment. For each image reference a container runs, such as `ghcr.io/team/web:1`:
