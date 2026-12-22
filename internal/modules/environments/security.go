@@ -249,6 +249,10 @@ func interpolate(s string, values map[string]string) string {
 	})
 }
 
+// Interpolate expands Compose variables in s from values, as interpolate
+// does for the restriction checks.
+func Interpolate(s string, values map[string]string) string { return interpolate(s, values) }
+
 func expand(v any, values map[string]string) any {
 	switch t := v.(type) {
 	case string:

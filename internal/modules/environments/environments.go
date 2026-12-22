@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/perfcache"
@@ -95,6 +96,9 @@ type Module struct {
 	// AgentStackCommands reads a Stack's working directory on an agent for
 	// scripts to suggest as Stack commands, decoding the answer into out.
 	AgentStackCommands func(ctx context.Context, id, directory string, out any) error
+	// AgentStackRelocate runs one step of Relocate Stack on an agent
+	// (agentprotocol.StackRelocateTask).
+	AgentStackRelocate func(ctx context.Context, id, op string, in agentprotocol.RelocateRequest, preview *agentprotocol.RelocatePreview, out io.Writer) error
 	// AgentComposeTree runs Compose on an agent in a project directory
 	// holding a commit's files: id, action, project, Compose file, commit,
 	// local archive path, registry config and the environment's
