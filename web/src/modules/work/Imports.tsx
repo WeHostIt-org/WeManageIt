@@ -10,6 +10,8 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { ReviewDialog } from "../../components/ReviewStep";
+import { importReview } from "./importReview";
 import {
   boardApi,
   importApi,
@@ -302,6 +304,7 @@ function ImportDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const [boards, setBoards] = useState<Board[]>([]);
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");
+  const [reviewing, setReviewing] = useState(false);
   const take = (j: ImportJob) => {
     setJob(j);
     setMapping((m) => m ?? j.mapping);
@@ -419,6 +422,19 @@ function ImportDetail({ id, onBack }: { id: string; onBack: () => void }) {
         </div>
       }
     >
+      {reviewing && (
+        <ReviewDialog
+          title={`Import into ${job.projectKey}`}
+          confirmLabel="Run Import"
+          // The last check worked this out on Core, with this mapping.
+          load={() => Promise.resolve(importReview(job, mapping))}
+          onConfirm={async () => {
+            take(await importApi.run(id));
+            setReviewing(false);
+          }}
+          onClose={() => setReviewing(false)}
+        />
+      )}
       <ErrorBox error={error} />
       {said && <p role="status">{said}</p>}
       {job.message && <p className="warn">{job.message}</p>}
@@ -584,27 +600,14 @@ function ImportDetail({ id, onBack }: { id: string; onBack: () => void }) {
           />
           <div className="work-actions">
             <Button onClick={check}>Check Import</Button>
-            <Button
+            <button
+              type="button"
               className="primary"
               disabled={!job.checked}
-              onClick={async () => {
-                if (
-                  !(await confirmAction({
-                    title: `Import ${r.issues} Issues?`,
-                    body: `They are created in ${job.projectKey} as you, with the last check's mapping. Running again later skips issues already imported.`,
-                    confirmLabel: "Run Import",
-                  }))
-                )
-                  return;
-                try {
-                  take(await importApi.run(id));
-                } catch (e) {
-                  setError(message(e));
-                }
-              }}
+              onClick={() => setReviewing(true)}
             >
-              Run Import
-            </Button>
+              Review Import
+            </button>
           </div>
           {!job.checked && (
             <p className="work-note">Check the import before you run it.</p>
