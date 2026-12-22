@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -76,6 +77,9 @@ type ProviderInfo struct {
 	Label    string   `json:"label"`
 	Settings []string `json:"settings"`
 	Secrets  []string `json:"secrets"`
+	// AppOnly says that the platform does not prove who sent a command, so
+	// changes are always confirmed in the app.
+	AppOnly bool `json:"appOnly"`
 }
 
 // Overview is the ChatOps page.
@@ -104,7 +108,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 				if !c.Enabled {
 					continue
 				}
-				c = Connection{ID: c.ID, Name: c.Name, Provider: c.Provider, Enabled: true, Settings: map[string]string{}, Configured: []string{}, Channels: []Channel{}, CreatedAt: c.CreatedAt}
+				c = Connection{ID: c.ID, Name: c.Name, Provider: c.Provider, Enabled: true, Settings: map[string]string{}, Configured: []string{}, Addresses: []string{}, Channels: []Channel{}, CreatedAt: c.CreatedAt}
 			}
 			out.Connections = append(out.Connections, c)
 		}
@@ -119,7 +123,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, name := range []string{"discord", "slack", "telegram", "matrix", "mattermost"} {
 		p := providers[name]
-		out.Providers = append(out.Providers, ProviderInfo{Name: p.Name, Label: p.Label, Settings: slices.Clone(append([]string{}, p.Settings...)), Secrets: slices.Clone(p.Secrets)})
+		out.Providers = append(out.Providers, ProviderInfo{Name: p.Name, Label: p.Label, Settings: slices.Clone(append([]string{}, p.Settings...)), Secrets: slices.Clone(p.Secrets), AppOnly: p.AppOnly})
 	}
 	s := &session{m: m, c: Connection{tenant: tenant.Of(ctx)}}
 	for _, g := range Groups {
@@ -197,6 +201,7 @@ type ConnectionInput struct {
 	Secrets      map[string]string `json:"secrets"`
 	ConfirmIn    string            `json:"confirmIn"`
 	AllowPrivate bool              `json:"allowPrivate"`
+	Addresses    []string          `json:"addresses"`
 	Channels     []Channel         `json:"channels"`
 	Version      int               `json:"version"`
 }
@@ -227,6 +232,13 @@ func (m *Module) check(ctx context.Context, c Connection, in ConnectionInput) (C
 		return c, refuse(400, "Connections inside a tenant reach public addresses only")
 	}
 	c.Enabled, c.ConfirmIn, c.AllowPrivate = in.Enabled, in.ConfirmIn, in.AllowPrivate
+	if c.appOnly() {
+		c.ConfirmIn = "app"
+	}
+	var err error
+	if c.Addresses, err = ranges(in.Addresses); err != nil {
+		return c, err
+	}
 	server := c.Settings["server"]
 	c.Settings = map[string]string{}
 	for _, k := range p.Settings {
@@ -327,6 +339,30 @@ func (m *Module) check(ctx context.Context, c Connection, in ConnectionInput) (C
 	return c, nil
 }
 
+// ranges reads addresses and CIDR ranges.
+func ranges(list []string) ([]string, error) {
+	out := []string{}
+	for _, s := range list {
+		if s = strings.TrimSpace(s); s == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(s)
+		if ip, aerr := netip.ParseAddr(s); aerr == nil && ip.Zone() == "" {
+			p, err = netip.PrefixFrom(ip.Unmap(), ip.Unmap().BitLen()), nil
+		}
+		if err != nil || p.Addr().Is4In6() {
+			return nil, refuse(400, "Source addresses are IP addresses or ranges, such as 203.0.113.7 or 203.0.113.0/24")
+		}
+		if s = p.Masked().String(); !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	if len(out) > maxAddresses {
+		return nil, refuse(400, "A connection has at most 50 source addresses")
+	}
+	return out, nil
+}
+
 func randomHex(n int) string {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
@@ -382,13 +418,13 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			if n >= maxConnections {
 				return refuse(409, "There are at most 20 chat connections")
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO chatops_connections(tenant_id,id,provider,name,enabled,settings,secrets,confirm_in,allow_private,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-				tenantOf(ctx), c.ID, c.Provider, c.Name, c.Enabled, settings, sealed, c.ConfirmIn, c.AllowPrivate, platform.CurrentUser(r).Username); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO chatops_connections(tenant_id,id,provider,name,enabled,settings,secrets,confirm_in,allow_private,created_by,addresses) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+				tenantOf(ctx), c.ID, c.Provider, c.Name, c.Enabled, settings, sealed, c.ConfirmIn, c.AllowPrivate, platform.CurrentUser(r).Username, c.Addresses); err != nil {
 				return err
 			}
 		} else {
-			tag, err := tx.Exec(ctx, `UPDATE chatops_connections SET name=$3,enabled=$4,settings=$5,secrets=$6,confirm_in=$7,allow_private=$8,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$9`,
-				tenantOf(ctx), c.ID, c.Name, c.Enabled, settings, sealed, c.ConfirmIn, c.AllowPrivate, c.Version)
+			tag, err := tx.Exec(ctx, `UPDATE chatops_connections SET name=$3,enabled=$4,settings=$5,secrets=$6,confirm_in=$7,allow_private=$8,addresses=$10,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$9`,
+				tenantOf(ctx), c.ID, c.Name, c.Enabled, settings, sealed, c.ConfirmIn, c.AllowPrivate, c.Version, c.Addresses)
 			if err != nil {
 				return err
 			}
@@ -433,7 +469,7 @@ func (c Connection) state() map[string]any {
 	for _, x := range c.Channels {
 		channels[x.Channel] = map[string]any{"commands": x.Commands, "runnable": x.Runnable}
 	}
-	return map[string]any{"provider": c.Provider, "enabled": c.Enabled, "confirmIn": c.ConfirmIn, "allowPrivate": c.AllowPrivate, "channels": channels}
+	return map[string]any{"provider": c.Provider, "enabled": c.Enabled, "confirmIn": c.ConfirmIn, "allowPrivate": c.AllowPrivate, "addresses": c.Addresses, "channels": channels}
 }
 
 // audit records a change in the trail the caller's tenant reads. Confined

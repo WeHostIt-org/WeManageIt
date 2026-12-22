@@ -21,7 +21,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -53,6 +55,7 @@ CREATE TABLE chatops_connections(
  secrets text NOT NULL DEFAULT '',
  confirm_in text NOT NULL DEFAULT 'app' CHECK(confirm_in IN ('app','chat')),
  allow_private boolean NOT NULL DEFAULT false,
+ addresses text[] NOT NULL DEFAULT '{}' CHECK(cardinality(addresses)<=50),
  version integer NOT NULL DEFAULT 1,
  last_event_at timestamptz,
  last_refused_at timestamptz,
@@ -139,15 +142,26 @@ CREATE INDEX chatops_activity_at ON chatops_activity(tenant_id,at DESC);
 CREATE UNIQUE INDEX chatops_rate_one ON chatops_rate(tenant_id,key);
 INSERT INTO module_migrations VALUES('chatops',1);`
 
-// Limits. A person's own commands are counted apart from a connection's, so
-// one busy channel does not lock out everyone.
+// Limits. A person's own commands are counted before their channel's, and
+// those before the connection's, so one busy account or channel does not
+// lock out everyone.
 const (
 	maxConnections      = 20
 	maxChannels         = 100
 	maxBody             = 256 << 10
 	perConnectionMinute = 240
+	perChannelMinute    = 120
 	perUserMinute       = 20
-	linkTriesMinute     = 5
+	// unlinkedMinute is what the accounts nobody linked may send together
+	// through a connection.
+	unlinkedMinute = 120
+	// refusedMinute is how many requests that cannot be verified are looked
+	// at from one address before the rest are turned away.
+	refusedMinute   = 30
+	linkTriesMinute = 5
+	maxAddresses    = 50
+	// secretsLife is how long a connection's opened secrets stay in memory.
+	secretsLife = time.Minute
 	// window is how old a request from a platform may be.
 	window = 5 * time.Minute
 	// codeLife is how long a link code works.
@@ -195,6 +209,78 @@ type Module struct {
 
 	work  sync.WaitGroup
 	slots chan struct{}
+
+	// unverified counts requests nobody verified, events those that were.
+	unverified, events minuteCounts
+
+	openMu sync.Mutex
+	opened map[string]openedSecrets
+}
+
+// minuteCounts counts by key within the current minute, in this Core's
+// memory only. Past its capacity new keys are not kept.
+type minuteCounts struct {
+	mu    sync.Mutex
+	start time.Time
+	n     map[string]int
+}
+
+const minuteCapacity = 20000
+
+func (c *minuteCounts) add(now time.Time, key string) int   { return c.at(now, key, 1) }
+func (c *minuteCounts) count(now time.Time, key string) int { return c.at(now, key, 0) }
+
+func (c *minuteCounts) at(now time.Time, key string, by int) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if start := now.Truncate(time.Minute); c.n == nil || !start.Equal(c.start) {
+		c.start, c.n = start, map[string]int{}
+	}
+	n, known := c.n[key]
+	n += by
+	if by != 0 && (known || len(c.n) < minuteCapacity) {
+		c.n[key] = n
+	}
+	return n
+}
+
+type openedSecrets struct {
+	sealed string
+	values map[string]string
+	until  time.Time
+}
+
+// open returns a connection's secrets, kept in memory for a moment so that
+// a burst of requests does not open them each time. Changed ones are opened
+// at once, because what is stored no longer matches.
+func (m *Module) open(id, sealed string) (map[string]string, error) {
+	now := m.now()
+	m.openMu.Lock()
+	x, ok := m.opened[id]
+	m.openMu.Unlock()
+	if ok && x.sealed == sealed && now.Before(x.until) {
+		return maps.Clone(x.values), nil
+	}
+	plain, _, err := m.Vault.OpenFor(sealPurpose, id, sealed)
+	if err != nil {
+		return nil, err
+	}
+	x = openedSecrets{sealed: sealed, values: map[string]string{}, until: now.Add(secretsLife)}
+	if err := json.Unmarshal([]byte(plain), &x.values); err != nil {
+		return nil, err
+	}
+	m.openMu.Lock()
+	defer m.openMu.Unlock()
+	for k, old := range m.opened {
+		if !now.Before(old.until) {
+			delete(m.opened, k)
+		}
+	}
+	if m.opened == nil {
+		m.opened = map[string]openedSecrets{}
+	}
+	m.opened[id] = x
+	return maps.Clone(x.values), nil
 }
 
 // New prepares the module's tables.
@@ -305,8 +391,11 @@ type Connection struct {
 	ConfirmIn string `json:"confirmIn"`
 	// AllowPrivate lets the connection reach a chat server on a private
 	// address. Tenants cannot set it.
-	AllowPrivate bool      `json:"allowPrivate"`
-	Channels     []Channel `json:"channels"`
+	AllowPrivate bool `json:"allowPrivate"`
+	// Addresses are the only ones the platform's requests are taken from,
+	// as addresses or ranges; none means any.
+	Addresses []string  `json:"addresses"`
+	Channels  []Channel `json:"channels"`
 	// Endpoint is the address the platform posts to.
 	Endpoint      string     `json:"endpoint"`
 	Version       int        `json:"version"`
@@ -336,7 +425,7 @@ type Channel struct {
 var Groups = []string{"status", "alerts", "oncall", "observe", "alert-actions", "containers", "run", "approvals", "issues"}
 
 func (m *Module) connections(ctx context.Context, where string, args ...any) ([]Connection, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,provider,name,enabled,settings,secrets,confirm_in,allow_private,version,last_event_at,last_refused_at,created_at,tenant_id
+	rows, err := m.DB.Query(ctx, `SELECT id::text,provider,name,enabled,settings,secrets,confirm_in,allow_private,addresses,version,last_event_at,last_refused_at,created_at,tenant_id
  FROM chatops_connections WHERE `+where+` ORDER BY lower(name)`, args...)
 	if err != nil {
 		return nil, err
@@ -346,18 +435,20 @@ func (m *Module) connections(ctx context.Context, where string, args ...any) ([]
 		var settings []byte
 		var sealed string
 		var t int64
-		if err := row.Scan(&c.ID, &c.Provider, &c.Name, &c.Enabled, &settings, &sealed, &c.ConfirmIn, &c.AllowPrivate, &c.Version, &c.LastEventAt, &c.LastRefusedAt, &c.CreatedAt, &t); err != nil {
+		if err := row.Scan(&c.ID, &c.Provider, &c.Name, &c.Enabled, &settings, &sealed, &c.ConfirmIn, &c.AllowPrivate, &c.Addresses, &c.Version, &c.LastEventAt, &c.LastRefusedAt, &c.CreatedAt, &t); err != nil {
 			return c, err
 		}
 		c.tenant = tenant.ID(t)
 		c.Settings, c.secrets, c.Channels, c.Configured = map[string]string{}, map[string]string{}, []Channel{}, []string{}
 		_ = json.Unmarshal(settings, &c.Settings)
+		if c.appOnly() {
+			c.ConfirmIn = "app"
+		}
 		if sealed != "" && m.Vault != nil {
-			plain, _, err := m.Vault.OpenFor(sealPurpose, c.ID, sealed)
-			if err != nil {
+			if values, err := m.open(c.ID, sealed); err != nil {
 				slog.WarnContext(ctx, "ChatOps: a connection's secrets could not be opened", "connection", c.ID)
 			} else {
-				_ = json.Unmarshal([]byte(plain), &c.secrets)
+				c.secrets = values
 			}
 		}
 		for k, v := range c.secrets {
@@ -405,6 +496,25 @@ func (m *Module) connection(ctx context.Context, id string) (Connection, error) 
 		return Connection{}, pgx.ErrNoRows
 	}
 	return list[0], nil
+}
+
+// appOnly reports a platform that does not prove who sent a command, so
+// every change is confirmed in the app.
+func (c Connection) appOnly() bool {
+	p := providers[c.Provider]
+	return p != nil && p.AppOnly
+}
+
+// from reports whether requests are taken from an address.
+func (c Connection) from(address string) bool {
+	if len(c.Addresses) == 0 {
+		return true
+	}
+	ip, err := netip.ParseAddr(address)
+	return err == nil && slices.ContainsFunc(c.Addresses, func(s string) bool {
+		p, err := netip.ParsePrefix(s)
+		return err == nil && p.Contains(ip.Unmap().WithZone(""))
+	})
 }
 
 func (c Connection) channel(id string) (Channel, bool) {

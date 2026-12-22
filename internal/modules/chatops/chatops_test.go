@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -343,16 +342,15 @@ func (r *rig) request(c Connection, x message) *http.Request {
 		q.Header.Set("X-Telegram-Bot-Api-Secret-Token", r.secret(c, "webhookSecret"))
 		return q
 	case "mattermost":
-		trigger := base64.StdEncoding.EncodeToString([]byte(x.id + ":" + x.user + ":" + strconv.FormatInt(x.at.UnixMilli(), 10) + ":MEUCsignature"))
 		if x.value != "" {
 			until := strconv.FormatInt(r.now.Add(time.Hour).Unix(), 10)
-			body := js(map[string]any{"user_id": x.user, "user_name": "ann", "channel_id": x.channel, "post_id": "p", "trigger_id": trigger,
-				"context": map[string]string{"value": x.value, "until": until, "sig": r.m.buttonSignature(c.ID, x.channel, x.value, until)}})
+			body := js(map[string]any{"user_id": x.user, "user_name": "ann", "channel_id": x.channel, "post_id": "p", "trigger_id": x.id,
+				"context": map[string]string{"value": x.value, "until": until, "bound": "post", "sig": r.m.buttonSignature(c.ID, x.channel, x.value, until, "post", "p")}})
 			q := httptest.NewRequest("POST", path, bytes.NewReader(body))
 			q.Header.Set("Content-Type", "application/json")
 			return q
 		}
-		f := url.Values{"token": {"mattermost-command-token"}, "user_id": {x.user}, "user_name": {"ann"}, "channel_id": {x.channel}, "text": {x.text}, "trigger_id": {trigger}}
+		f := url.Values{"token": {"mattermost-command-token"}, "user_id": {x.user}, "user_name": {"ann"}, "channel_id": {x.channel}, "text": {x.text}, "trigger_id": {x.id}}
 		q := httptest.NewRequest("POST", path, strings.NewReader(f.Encode()))
 		q.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		return q
@@ -475,6 +473,9 @@ func TestVerification(t *testing.T) {
 			}
 			// Too old, and from the future.
 			for _, d := range []time.Duration{-6 * time.Minute, 6 * time.Minute} {
+				if name == "mattermost" {
+					break // It sends no time that can be checked.
+				}
 				want := 401
 				if name == "telegram" || name == "matrix" {
 					want = 200 // dropped, or the platform would send it for ever
@@ -531,18 +532,23 @@ func TestPlatformChecks(t *testing.T) {
 	check.Header.Set("X-Slack-Request-Timestamp", ts)
 	check.Header.Set("X-Slack-Signature", slackSignature("slack-signing-secret", ts, body))
 	has(t, string(r.deliver(check, 200)), "example-challenge")
-	// A Mattermost button's signature holds for its channel, value and time.
+	// A Mattermost button's signature holds for its channel, value, post and
+	// time.
 	mm := r.connect(admin, r.input("mattermost"))
 	r.link(mm, admin)
-	for _, change := range [][2]string{{"do:ack:1", "do:ack:2"}, {strings.Repeat("c", 26), strings.Repeat("d", 26)}} {
+	for _, change := range [][2]string{{"do:ack:1", "do:ack:2"}, {strings.Repeat("c", 26), strings.Repeat("d", 26)}, {`"post_id":"p"`, `"post_id":"q"`}, {`"bound":"post"`, `"bound":"user"`}} {
 		q := r.request(mm, message{value: "do:ack:1"})
 		b, _ := io.ReadAll(q.Body)
 		q.Body = io.NopCloser(bytes.NewReader(bytes.ReplaceAll(b, []byte(change[0]), []byte(change[1]))))
 		r.deliver(q, 401)
 	}
-	q := r.request(mm, message{value: "do:ack:1", at: r.now.Add(2 * time.Hour)})
+	q := r.request(mm, message{value: "do:ack:1"})
 	r.now = r.now.Add(2 * time.Hour)
-	r.deliver(q, 401)
+	r.chat.take()
+	has(t, string(r.deliver(q, 200)), "no longer works")
+	if r.heard() != "" || len(r.core.calls) != 0 {
+		t.Fatal("an expired button was taken")
+	}
 }
 
 // TestLinking: only a one-time code made by the signed-in person links a
@@ -908,10 +914,19 @@ func TestAlertPosts(t *testing.T) {
 			}
 			// Its actions run as the person.
 			r.core.reply["GET /api/alerts"] = []alerts.Alert{a}
+			// Mattermost does not prove who asks, so the app confirms.
+			acts := func(heard, want string) {
+				t.Helper()
+				if name == "mattermost" {
+					has(t, heard, "Confirm in WeManageIt")
+					heard = r.confirm(ann)
+				}
+				has(t, heard, want)
+			}
 			if name != "matrix" {
-				has(t, r.press(c, "do:silence:42"), "Silenced for 1h")
+				acts(r.press(c, "do:silence:42"), "Silenced")
 			} else {
-				has(t, r.say(c, "silence 42 1h"), "Silenced for 1h")
+				acts(r.say(c, "silence 42 1h"), "Silenced for 1h")
 			}
 			made := r.core.made("POST /api/observe/silences")
 			last := made[len(made)-1]
@@ -922,7 +937,7 @@ func TestAlertPosts(t *testing.T) {
 			incident := platform.ID()
 			r.m.IncidentOf = func(context.Context, int64) string { return incident }
 			r.m.AlertsOf = func(context.Context, string) []int64 { return []int64{42} }
-			has(t, r.say(c, "ack 42"), "Acknowledged")
+			acts(r.say(c, "ack 42"), "Acknowledged")
 			if len(r.core.made("POST /api/incidents/"+incident+"/acknowledge")) != 1 {
 				t.Fatal("the incident was not acknowledged")
 			}
@@ -953,13 +968,17 @@ func TestCommands(t *testing.T) {
 	r.core.reply["GET /api/work/projects"] = []map[string]any{{"id": project, "key": "OPS"}}
 	r.core.reply["GET /api/work/issue-types"] = []map[string]any{{"id": platform.ID(), "level": 1}, {"id": typ, "level": 0}}
 	r.core.reply["POST /api/work/issues"] = map[string]any{"key": "OPS-12"}
-	has(t, r.say(c, "issue OPS Replace the fan in web-1"), "Created OPS-12")
+	has(t, r.say(c, "issue OPS Replace the fan in web-1"), "Confirm in WeManageIt")
+	if len(r.core.made("POST /api/work/issues")) != 0 {
+		t.Fatal("Mattermost alone created an issue")
+	}
+	has(t, r.confirm(admin), "Created OPS-12")
 	has(t, r.core.made("POST /api/work/issues")[0].body, project, typ, "Replace the fan in web-1")
 	open, person := "aaaaaaaa"+platform.ID()[8:], "bbbbbbbb"+platform.ID()[8:]
 	r.core.reply["GET /api/approvals"] = []map[string]any{{"id": open, "title": "Deploy", "canRespond": true}, {"id": person, "title": "Delete volume", "canRespond": false, "why": "Approve it in the app"}}
 	has(t, r.say(c, "approvals"), "aaaaaaaa: Deploy", "bbbbbbbb: Delete volume (answer in the app)")
 	has(t, r.say(c, "approve bbbbbbbb"), "Answer in the App")
-	has(t, r.say(c, "deny aaaaaaaa not today"), "Reject Deploy", "yes:")
+	has(t, r.say(c, "deny aaaaaaaa not today"), "Reject Deploy", "Confirm in WeManageIt")
 	if n := len(r.core.made("POST /api/approvals/"+person+"/approve")) + len(r.core.made("POST /api/approvals/"+open+"/reject")); n != 0 {
 		t.Fatal("an approval was answered without a confirmation")
 	}
@@ -1019,5 +1038,327 @@ func TestPrivateAddresses(t *testing.T) {
 	}
 	if err := try(Connection{tenant: tenant.Platform, AllowPrivate: true}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// confirm confirms the newest waiting command of u in the app and returns
+// the answer.
+func (r *rig) confirm(u platform.User) string {
+	r.t.Helper()
+	return string(r.confirmAs(u, 200))
+}
+
+func (r *rig) confirmAs(u platform.User, want int) []byte {
+	r.t.Helper()
+	var id string
+	if err := r.m.DB.QueryRow(r.ctx, `SELECT id::text FROM chatops_requests WHERE state='waiting' AND user_id::text=$1 ORDER BY created_at DESC,expires_at DESC LIMIT 1`, u.ID).Scan(&id); err != nil {
+		r.t.Fatal(err)
+	}
+	out := r.web(u, "", "POST", "/api/chatops/requests/"+id+"/confirm", nil, want)
+	r.chat.take()
+	return out
+}
+
+func (r *rig) count(sql string, args ...any) int {
+	r.t.Helper()
+	var n int
+	if err := r.m.DB.QueryRow(r.ctx, sql, args...).Scan(&n); err != nil {
+		r.t.Fatal(err)
+	}
+	return n
+}
+
+// TestMattermostNeverChangesFromChat: whoever holds the command token can
+// write anyone's name into a request, so chat alone changes nothing.
+func TestMattermostNeverChangesFromChat(t *testing.T) {
+	r := newRig(t)
+	admin := r.user("root", "admin")
+	in := r.input("mattermost")
+	in.ConfirmIn = "chat"
+	c := r.connect(admin, in)
+	if c.ConfirmIn != "app" {
+		t.Fatalf("confirmIn is %s", c.ConfirmIn)
+	}
+	// One saved before, or changed behind Core's back.
+	if _, err := r.m.DB.Exec(r.ctx, `UPDATE chatops_connections SET confirm_in='chat'`); err != nil {
+		t.Fatal(err)
+	}
+	r.link(c, admin)
+	env := platform.ID()
+	r.core.reply["GET /api/environments"] = []map[string]any{{"id": env, "name": "web-1"}}
+	r.core.reply["GET /api/environments/"+env+"/containers"] = []map[string]any{{"Id": "abc123", "Names": []string{"/shop"}}}
+	r.core.reply["GET /api/alerts"] = []alerts.Alert{{ID: 7, Title: "Disk full", Level: "warning"}}
+	open := "aaaaaaaa" + platform.ID()[8:]
+	r.core.reply["GET /api/approvals"] = []map[string]any{{"id": open, "title": "Deploy", "canRespond": true}}
+	for _, text := range []string{"restart web-1/shop", "ack 7", "resolve 7", "approve aaaaaaaa", "deny aaaaaaaa no"} {
+		heard := r.say(c, text)
+		has(t, heard, "Confirm in WeManageIt")
+		if strings.Contains(heard, "yes:") {
+			t.Fatalf("%s offers a confirmation in chat", text)
+		}
+		var id string
+		if err := r.m.DB.QueryRow(r.ctx, `SELECT id::text FROM chatops_requests WHERE confirm_in='app' ORDER BY created_at DESC,expires_at DESC LIMIT 1`).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		has(t, r.say(c, "confirm "+id), "Confirm this in WeManageIt")
+		has(t, r.press(c, "yes:"+id), "Confirm this in WeManageIt")
+	}
+	for _, x := range r.core.calls {
+		if !strings.HasPrefix(x.route, "GET ") {
+			t.Fatalf("chat alone did %s", x.route)
+		}
+	}
+	// The overview tells the form.
+	has(t, string(r.web(admin, "", "GET", "/api/chatops", nil, 200)), `"label":"Mattermost","settings":["server"],"secrets":["botToken","commandToken"],"appOnly":true`)
+}
+
+// TestMattermostButtons: a button works under its own post, or for the one
+// person its answer was shown to.
+func TestMattermostButtons(t *testing.T) {
+	r := newRig(t)
+	admin := r.user("root", "admin")
+	c := r.connect(admin, r.input("mattermost"))
+	r.link(c, admin)
+	c.secrets = map[string]string{"botToken": "x"}
+	context := func(x sent) map[string]string {
+		t.Helper()
+		b, _ := json.Marshal(x.body)
+		_, rest, ok := strings.Cut(string(b), `"context":`)
+		if !ok {
+			t.Fatalf("no button in %s", b)
+		}
+		var out map[string]string
+		if err := json.NewDecoder(strings.NewReader(rest)).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	press := func(user, post string, button map[string]string, want int) {
+		t.Helper()
+		r.seq++
+		b, _ := json.Marshal(map[string]any{"user_id": user, "channel_id": r.room("mattermost"), "post_id": post, "trigger_id": strconv.Itoa(r.seq), "context": button})
+		q := httptest.NewRequest("POST", "/hooks/chatops/"+c.ID, bytes.NewReader(b))
+		q.Header.Set("Content-Type", "application/json")
+		r.deliver(q, want)
+	}
+	r.chat.take()
+	id, err := r.m.post(r.ctx, c, r.room("mattermost"), "", Message{Title: "Alert", Buttons: []Button{{Label: "Resolve", Value: "do:resolve:1"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := r.chat.take()
+	if b, _ := json.Marshal(made[0].body); len(made) != 2 || strings.Contains(string(b), "context") || !strings.HasSuffix(made[1].path, "/posts/"+id+"/patch") {
+		t.Fatalf("%+v", made)
+	}
+	button := context(made[1])
+	press(r.person("mattermost"), id, button, 200)
+	press(r.person("mattermost"), "another", button, 401)
+	r.chat.take()
+	r.m.reply(r.ctx, c, Event{UserID: r.person("mattermost"), ChannelID: r.room("mattermost")}, Message{Title: "Confirm First", Buttons: []Button{{Label: "Cancel", Value: "no:" + platform.ID()}}})
+	answer := context(r.chat.take()[0])
+	press(strings.Repeat("b", 26), "ephemeral", answer, 401)
+	press(r.person("mattermost"), "ephemeral", answer, 200)
+}
+
+func TestSourceAddresses(t *testing.T) {
+	r := newRig(t)
+	admin := r.user("root", "admin")
+	in := r.input("mattermost")
+	in.Addresses = []string{"example.com"}
+	has(t, string(r.web(admin, "", "POST", "/api/chatops/connections", in, 400)), "IP addresses or ranges")
+	in.Addresses = []string{" 203.0.113.7 ", "2001:db8::/32", "203.0.113.7", ""}
+	c := r.connect(admin, in)
+	if fmt.Sprint(c.Addresses) != "[203.0.113.7/32 2001:db8::/32]" {
+		t.Fatal(c.Addresses)
+	}
+	from := func(address string, want int) {
+		t.Helper()
+		q := r.request(c, message{text: "help"})
+		q.RemoteAddr = address
+		r.deliver(q, want)
+	}
+	from("203.0.113.7:4000", 200)
+	from("[2001:db8::5]:4000", 200)
+	from("203.0.113.8:4000", 401)
+	if r.count(`SELECT count(*) FROM audit WHERE details->>'reason'='the address is not allowed'`) != 1 {
+		t.Fatal("the refusal is not audited")
+	}
+}
+
+// TestUnverifiedCostsNothing: what nobody verified writes once a minute,
+// and a flood is turned away without looking at it.
+func TestUnverifiedCostsNothing(t *testing.T) {
+	r := newRig(t)
+	admin := r.user("root", "admin")
+	c := r.connect(admin, r.input("slack"))
+	bad := func(address string, want int) {
+		t.Helper()
+		q := r.request(c, message{text: "status"})
+		q.Header.Set("X-Slack-Signature", "v0=00")
+		q.RemoteAddr = address
+		r.deliver(q, want)
+	}
+	bad("198.51.100.1:1", 401)
+	if _, err := r.m.DB.Exec(r.ctx, `UPDATE chatops_connections SET last_refused_at=NULL`); err != nil {
+		t.Fatal(err)
+	}
+	for range refusedMinute - 1 {
+		bad("198.51.100.1:1", 401)
+	}
+	bad("198.51.100.1:2", 429)
+	if n := r.count(`SELECT count(*) FROM chatops_connections WHERE last_refused_at IS NOT NULL`); n != 0 {
+		t.Fatal("every refused request writes the connection")
+	}
+	if n := r.count(`SELECT coalesce(sum(count),0) FROM chatops_rate WHERE key LIKE 'refused:%'`); n != 1 {
+		t.Fatalf("%d refused requests were counted in the database", n)
+	}
+	if n := r.count(`SELECT count(*) FROM audit WHERE action='auth.failed'`); n != 1 {
+		t.Fatalf("%d audit entries", n)
+	}
+	// The platform, at its own address, still gets through, with secrets
+	// that are not opened again within the minute.
+	vault := r.m.Vault
+	r.m.Vault, _ = platform.NewVault(bytes.Repeat([]byte{9}, 32))
+	has(t, r.say(c, "help"), "WeManageIt Commands")
+	r.now = r.now.Add(2 * time.Minute)
+	r.deliver(r.request(c, message{text: "help"}), 401)
+	r.m.Vault = vault
+	has(t, r.say(c, "help"), "WeManageIt Commands")
+}
+
+// TestOneAccountCannotExhaustTheConnection: limits count the account first,
+// then its channel, then the connection.
+func TestOneAccountCannotExhaustTheConnection(t *testing.T) {
+	r := newRig(t)
+	admin := r.user("root", "admin")
+	c := r.connect(admin, r.input("discord"))
+	r.link(c, admin)
+	r.now = r.now.Truncate(time.Minute).Add(5 * time.Minute)
+	used := func(key string) int {
+		t.Helper()
+		return r.count(`SELECT coalesce(sum(count),0) FROM chatops_rate WHERE key LIKE $1||'%' AND window_start=$2`, key, r.now.UTC().Truncate(time.Minute))
+	}
+	seen := r.count(`SELECT count(*) FROM chatops_seen`)
+	for range perConnectionMinute + 5 {
+		r.deliver(r.request(c, message{user: "U0STRANGER", text: "status"}), 200)
+	}
+	if n := used("connection:") + used("channel:"); n != 0 {
+		t.Fatalf("an unlinked account used %d of the shared limits", n)
+	}
+	if n := r.count(`SELECT count(*) FROM chatops_seen`) - seen; n != perUserMinute {
+		t.Fatalf("%d deliveries were kept, want %d", n, perUserMinute)
+	}
+	for _, table := range []string{"chatops_activity WHERE chat_user='U0STRANGER'", "audit WHERE details->>'chatUser'='U0STRANGER'"} {
+		// One for "not linked" and one for the limit.
+		if n := r.count(`SELECT count(*) FROM ` + table); n != 2 {
+			t.Fatalf("%d rows in %s", n, table)
+		}
+	}
+	r.chat.take()
+	has(t, r.say(c, "alerts"), "No open alerts")
+	if used("connection:") != 1 || used("channel:") != 1 {
+		t.Fatal("a linked account's command is not counted")
+	}
+	// A linked account past its own limit does not use its channel's.
+	for range perUserMinute + 10 {
+		r.say(c, "alerts")
+	}
+	if n := used("channel:"); n != perUserMinute {
+		t.Fatalf("one account used %d of its channel's limit", n)
+	}
+	// A busy channel is held back on its own.
+	if _, err := r.m.DB.Exec(r.ctx, `UPDATE chatops_rate SET count=$1 WHERE key LIKE 'channel:%'`, perChannelMinute); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.m.DB.Exec(r.ctx, `DELETE FROM chatops_rate WHERE key LIKE 'user:%'`); err != nil {
+		t.Fatal(err)
+	}
+	r.m.events = minuteCounts{}
+	has(t, r.say(c, "alerts"), "Too many commands in this channel")
+	r.chat.take()
+	r.deliver(r.request(c, message{channel: "C0OTHER", text: "whoami"}), 200)
+	has(t, r.heard(), "You act as root")
+}
+
+// TestUnknownCommandsAreNotKept: what was typed after, or instead of, a
+// command may be a link code.
+func TestUnknownCommandsAreNotKept(t *testing.T) {
+	r := newRig(t)
+	admin := r.user("root", "admin")
+	c := r.connect(admin, r.input("slack"))
+	for _, text := range []string{"lnik ABCD-EFGH-IJKL-MNOP", "ABCD-EFGH-IJKL-MNOP", "abcdefghijklmnop"} {
+		r.say(c, text)
+		r.now = r.now.Add(time.Minute)
+	}
+	r.link(c, admin)
+	for _, text := range []string{"lnik ABCD-EFGH-IJKL-MNOP", "ABCD-EFGH-IJKL-MNOP", "abcdefghijklmnop"} {
+		r.say(c, text)
+	}
+	if n := r.count(`SELECT (SELECT count(*) FROM audit a WHERE a::text ILIKE '%efgh%')+(SELECT count(*) FROM chatops_activity a WHERE a::text ILIKE '%efgh%')`); n != 0 {
+		t.Fatalf("%d records hold the code", n)
+	}
+	if n := r.count(`SELECT count(*) FROM chatops_activity WHERE command='lnik'`); n != 2 {
+		t.Fatalf("the command's name is recorded %d times", n)
+	}
+}
+
+// TestRulesAreCheckedAgain: a request waits up to ten minutes, and what the
+// channel allows, the connection and the person may change in between.
+func TestRulesAreCheckedAgain(t *testing.T) {
+	r := newRig(t)
+	admin, ann := r.user("root", "admin"), r.user("ann", "operator")
+	env, action := platform.ID(), platform.ID()
+	r.core.reply["GET /api/environments"] = []map[string]any{{"id": env, "name": "web-1"}}
+	r.core.reply["GET /api/environments/"+env+"/containers"] = []map[string]any{{"Id": "abc123", "Names": []string{"/shop"}}}
+	r.core.reply["GET /api/actions"] = []map[string]any{{"id": action, "name": "Clear Cache", "version": 1}}
+	changes := func() int {
+		n := 0
+		for _, x := range r.core.calls {
+			if !strings.HasPrefix(x.route, "GET ") {
+				n++
+			}
+		}
+		return n
+	}
+	for _, where := range []string{"app", "chat"} {
+		in := r.input("slack")
+		in.Name, in.ConfirmIn = where, where
+		in.Channels[0].Runnable = []string{"action:" + action}
+		c := r.connect(admin, in)
+		r.link(c, ann)
+		for name, tc := range map[string]struct {
+			text   string
+			change func(*ConnectionInput)
+			says   string
+		}{
+			"group":    {"restart web-1/shop", func(in *ConnectionInput) { in.Channels[0].Commands = []string{"status"} }, "does not allow restart"},
+			"runnable": {`run "Clear Cache"`, func(in *ConnectionInput) { in.Channels[0].Runnable = nil }, "does not allow that Action"},
+			"channel":  {"restart web-1/shop", func(in *ConnectionInput) { in.Channels[0].Channel = "C0ELSE" }, map[string]string{"app": "no longer on", "chat": "not on the connection's list"}[where]},
+		} {
+			t.Run(where+" "+name, func(t *testing.T) {
+				r.t = t
+				r.now = r.now.Add(time.Minute)
+				heard := r.say(c, tc.text)
+				change := in
+				change.Channels = []Channel{in.Channels[0]}
+				tc.change(&change)
+				put := func(in ConnectionInput) {
+					t.Helper()
+					in.Version, in.Secrets = r.count(`SELECT version FROM chatops_connections WHERE id::text=$1`, c.ID), nil
+					r.web(admin, "", "PUT", "/api/chatops/connections/"+c.ID, in, 200)
+				}
+				put(change)
+				if where == "app" {
+					has(t, string(r.confirmAs(ann, 403)), tc.says)
+				} else {
+					at := strings.Index(heard, "yes:")
+					has(t, r.press(c, heard[at:at+40]), tc.says)
+				}
+				put(in)
+				if changes() != 0 {
+					t.Fatal("a command the channel no longer allows ran")
+				}
+			})
+		}
 	}
 }

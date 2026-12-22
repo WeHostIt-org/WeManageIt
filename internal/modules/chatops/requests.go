@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,17 +26,30 @@ const waitingTitle = "Confirm First"
 // request is the call to Core's API a confirmation makes. It is sealed in
 // the database: an Action's values may be secrets.
 type request struct {
+	// Command is the command it came from, and Runnable the Action or
+	// Procedure it starts: both are checked again when it is confirmed.
+	Command  string `json:"command"`
+	Runnable string `json:"runnable,omitempty"`
+
 	Method string         `json:"method"`
 	Path   string         `json:"path"`
 	Body   map[string]any `json:"body,omitempty"`
 	// Done is what is said when it worked, and Page the page to open.
 	Done string `json:"done"`
 	Page string `json:"page,omitempty"`
+	// Note is added to the threads of the alert Alert, with who did it. A
+	// request without a Path does only that.
+	Note  string `json:"note,omitempty"`
+	Alert int64  `json:"alert,omitempty"`
 }
 
 // wait keeps a command until its person confirms it.
 func (s *session) wait(ctx context.Context, command, summary, confirmIn string, r request) (Message, error) {
 	m := s.m
+	r.Command = command
+	if s.c.appOnly() {
+		confirmIn = "app"
+	}
 	plain, err := json.Marshal(r)
 	if err != nil {
 		return Message{}, err
@@ -106,17 +120,70 @@ func (m *Module) take(ctx context.Context, id, user, link, in, state string) (re
 	return r, summary, json.Unmarshal([]byte(plain), &r)
 }
 
+// recheck reads the connection's rules and the person again: either may
+// have changed while a request waited.
+func (s *session) recheck(ctx context.Context, r request) error {
+	c, err := s.m.connection(ctx, s.c.ID)
+	if err != nil || !c.Enabled {
+		return refuse(409, "The chat connection is turned off")
+	}
+	u, ok := s.m.ActiveUser(tenant.AsPlatform(ctx), s.u.ID)
+	if !ok {
+		return refuse(403, "Your account may not act")
+	}
+	s.c, s.u = c, u
+	var listed bool
+	if s.ch, listed = c.channel(s.e.ChannelID); !listed {
+		return refuse(403, "The channel is no longer on the connection's list.")
+	}
+	return s.may(r.Command, r.Runnable)
+}
+
+// may says whether the channel allows a command now, and with runnable that
+// Action or Procedure.
+func (s *session) may(command, runnable string) error {
+	x, ok := specOf(command)
+	if !ok || !s.offered(x) {
+		return refuse(404, "That command is not available here.")
+	}
+	if !slices.Contains(s.ch.Commands, x.group) {
+		return refuse(403, "This channel does not allow "+x.name+".")
+	}
+	if x.name == "run" && !slices.Contains(s.ch.Runnable, runnable) {
+		return refuse(403, "This channel does not allow that Action or Procedure.")
+	}
+	return nil
+}
+
 // do makes a confirmed call as the person, as they are now.
 func (s *session) do(ctx context.Context, r request) (Message, error) {
+	if err := s.recheck(ctx, r); err != nil {
+		return Message{}, err
+	}
+	if r.Path == "" {
+		if err := s.acknowledges(); err != nil {
+			return Message{}, err
+		}
+		s.m.noteAlert(ctx, r.Alert, r.Note+" by "+s.u.Username+".")
+		return Message{Title: "Done", Lines: []string{r.Done}}, nil
+	}
 	var out struct {
-		ID string `json:"id"`
+		ID  string `json:"id"`
+		Key string `json:"key"`
 	}
 	var raw json.RawMessage
 	if err := s.api(ctx, r.Method, r.Path, r.Body, &raw); err != nil {
 		return Message{}, err
 	}
 	_ = json.Unmarshal(raw, &out)
+	if r.Note != "" {
+		s.m.noteAlert(ctx, r.Alert, r.Note+" by "+s.u.Username+".")
+	}
 	msg := Message{Title: "Done", Lines: []string{r.Done}}
+	if r.Command == "issue" && out.Key != "" {
+		msg.Lines = []string{"Created " + out.Key + "."}
+		msg.Links = s.appLink(ctx, "Open "+out.Key, "work/"+out.Key)
+	}
 	if r.Page != "" {
 		page := r.Page
 		if out.ID != "" {
@@ -138,6 +205,9 @@ func (s *session) answerRequest(ctx context.Context, cmd parsed) (Message, error
 			return Message{}, err
 		}
 		return Message{Title: "Cancelled", Lines: []string{summary + "."}}, nil
+	}
+	if s.c.appOnly() {
+		return Message{}, refuse(403, "Confirm this in WeManageIt, under ChatOps.")
 	}
 	r, _, err := s.m.take(ctx, cmd.args[0], s.u.ID, s.link, "chat", "done")
 	if err != nil {
@@ -235,7 +305,6 @@ func (m *Module) answerInApp(w http.ResponseWriter, r *http.Request, confirm boo
 	}
 	e := Event{UserID: chatUser, ChannelID: channel}
 	s := &session{m: m, c: c, e: e, u: u, uid: u.ID}
-	s.ch, _ = c.channel(channel)
 	msg := Message{Title: "Cancelled", Lines: []string{summary + "."}}
 	if confirm {
 		msg, err = s.do(ctx, q)

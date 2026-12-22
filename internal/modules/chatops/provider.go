@@ -77,11 +77,12 @@ var errUnverified = errors.New("the request could not be verified")
 type Provider struct {
 	Name  string
 	Label string
-	// Settings and Secrets are the connection's fields; those not in
-	// Optional are required.
+	// Settings and Secrets are the connection's fields, all required.
 	Settings []string
 	Secrets  []string
-	Optional []string
+	// AppOnly marks a platform whose requests do not prove who sent them:
+	// changes are always confirmed in the app.
+	AppOnly bool
 	// Check validates the settings beyond their presence.
 	Check func(c Connection) error
 	// Verify proves a request came from the platform and reads it.

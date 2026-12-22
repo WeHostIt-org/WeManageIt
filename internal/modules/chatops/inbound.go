@@ -39,6 +39,13 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		refused()
 		return
 	}
+	// Whoever keeps sending what cannot be verified is turned away from
+	// memory, before anything is read.
+	from := id + " " + platform.AddressBucket(platform.ClientAddress(r))
+	if m.unverified.count(m.now(), from) >= refusedMinute {
+		platform.Error(w, 429, "Too many requests that could not be verified. Try again in a minute.")
+		return
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
 	if err != nil || len(body) > maxBody {
 		platform.Error(w, 413, "A request is at most 256 KB")
@@ -62,13 +69,21 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := tenant.With(context.Background(), c.tenant)
-	in, err := providers[c.Provider].Verify(m, c, r, body)
+	reason := "not verified"
+	var in Inbound
+	if c.from(platform.ClientAddress(r)) {
+		in, err = providers[c.Provider].Verify(m, c, r, body)
+	} else {
+		reason, err = "the address is not allowed", errUnverified
+	}
 	if err != nil {
-		_, _ = m.DB.Exec(ctx, `UPDATE chatops_connections SET last_refused_at=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, m.now())
-		// One entry a minute: refused requests must not fill the trail.
-		if m.allow(ctx, "refused:"+c.ID, 1) {
+		m.unverified.add(m.now(), from)
+		// Written once a minute, counted in memory first: a request nobody
+		// verified must not make the database work, or fill the trail.
+		if m.unverified.add(m.now(), "said "+c.ID) == 1 && m.allow(ctx, "refused:"+c.ID, 1) {
+			_, _ = m.DB.Exec(ctx, `UPDATE chatops_connections SET last_refused_at=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, m.now())
 			_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "chat platform", Action: "auth.failed", Resource: "ChatOps connection " + c.Name, Outcome: "denied", Category: "authentication",
-				Address: platform.ClientAddress(r), Details: map[string]string{"provider": c.Provider, "reason": "not verified"}})
+				Address: platform.ClientAddress(r), Details: map[string]string{"provider": c.Provider, "reason": reason}})
 		}
 		refused()
 		return
@@ -80,7 +95,7 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 	for _, e := range in.Events {
 		// A delivery already taken (a platform's retry, or a replay) is
 		// acknowledged and does nothing.
-		if !m.firstDelivery(ctx, c.ID, e.ID) || !m.allow(ctx, "connection:"+c.ID, perConnectionMinute) {
+		if !m.admit(ctx, c, e) || !m.firstDelivery(ctx, c.ID, e.ID) {
 			continue
 		}
 		m.begin(func(ctx context.Context) { m.handle(ctx, c, e) }, ctx)
@@ -92,6 +107,50 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, in.Ack)
+}
+
+// admit counts an event and says whether it is taken. The narrowest limit
+// comes first, so what one account sends too much of is not taken from its
+// channel or the connection. Accounts that are not linked have a budget of
+// their own and cannot use up that of the people who are.
+func (m *Module) admit(ctx context.Context, c Connection, e Event) bool {
+	over := func(key, detail, line string) bool {
+		// Said and recorded once a minute, then nothing.
+		if m.allow(ctx, "limited:"+key, 1) {
+			m.begin(func(ctx context.Context) {
+				m.record(ctx, c, e, platform.User{}, "too many commands", "refused", detail)
+				m.reply(ctx, c, e, Message{Title: "Slow Down", Lines: []string{line + " Wait a minute and try again."}})
+			}, ctx)
+		}
+		return false
+	}
+	who := "user:" + digest(c.ID, e.UserID)
+	// The database is asked only until this Core alone has seen too many.
+	if m.events.add(m.now(), who) > perUserMinute+1 {
+		return false
+	}
+	if !m.allow(ctx, who, perUserMinute) {
+		return over(who, "rate limit", "Too many commands.")
+	}
+	var linked bool
+	if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM chatops_links WHERE tenant_id=$1 AND connection_id::text=$2 AND chat_user=$3)`, tenantOf(ctx), c.ID, e.UserID).Scan(&linked); err != nil {
+		return false
+	}
+	if !linked {
+		return m.allow(ctx, "unlinked:"+c.ID, unlinkedMinute)
+	}
+	if channel := "channel:" + digest(c.ID, e.ChannelID); !m.allow(ctx, channel, perChannelMinute) {
+		return over(channel, "rate limit of the channel", "Too many commands in this channel.")
+	}
+	return m.allow(ctx, "connection:"+c.ID, perConnectionMinute)
+}
+
+// recordUnlinked records a refusal of an account nobody linked, once a
+// minute for each account: anyone in the chat can cause one.
+func (m *Module) recordUnlinked(ctx context.Context, c Connection, e Event, what, detail string) {
+	if m.allow(ctx, "told:"+digest(c.ID, e.UserID), 1) {
+		m.record(ctx, c, e, platform.User{}, what, "refused", detail)
+	}
 }
 
 // begin runs work after the answer, a bounded number at once.
@@ -174,15 +233,6 @@ func (m *Module) handle(ctx context.Context, c Connection, e Event) {
 		}
 		return
 	}
-	who := "user:" + digest(c.ID, e.UserID)
-	if !m.allow(ctx, who, perUserMinute) {
-		// Said once a minute, then nothing.
-		if m.allow(ctx, "limited:"+who, 1) {
-			m.record(ctx, c, e, platform.User{}, "too many commands", "refused", "rate limit")
-			m.reply(ctx, c, e, Message{Title: "Slow Down", Lines: []string{"Too many commands. Wait a minute and try again."}})
-		}
-		return
-	}
 	cmd := parse(e)
 	s := &session{m: m, c: c, e: e}
 	var allowed bool
@@ -202,13 +252,13 @@ func (m *Module) handle(ctx context.Context, c Connection, e Event) {
 		return
 	}
 	if !linked {
-		m.record(ctx, c, e, platform.User{}, cmd.name, "refused", "not linked")
+		m.recordUnlinked(ctx, c, e, cmd.word(), "not linked")
 		m.reply(ctx, c, e, Message{Title: "Link Your Account First", Lines: []string{notLinked}})
 		return
 	}
 	u, ok := m.ActiveUser(ctx, s.uid)
 	if !ok {
-		m.record(ctx, c, e, platform.User{}, cmd.name, "refused", "the linked account is not active")
+		m.record(ctx, c, e, platform.User{}, cmd.word(), "refused", "the linked account is not active")
 		m.reply(ctx, c, e, Message{Title: "Not Allowed", Lines: []string{"The linked WeManageIt account is not active."}})
 		return
 	}
@@ -219,7 +269,7 @@ func (m *Module) handle(ctx context.Context, c Connection, e Event) {
 		return
 	}
 	if !allowed {
-		m.record(ctx, c, e, u, cmd.name, "refused", "the channel is not on the allow list")
+		m.record(ctx, c, e, u, cmd.word(), "refused", "the channel is not on the allow list")
 		m.reply(ctx, c, e, Message{Title: "Not Allowed Here", Lines: []string{"This channel is not on the connection's list, so commands are not taken from it. Its ID is " + e.ChannelID + "."}})
 		return
 	}
@@ -242,7 +292,7 @@ func (s *session) finish(ctx context.Context, cmd parsed, msg Message, err error
 		}
 		msg = Message{Title: "Not Done", Lines: []string{x.message}}
 	default:
-		slog.ErrorContext(ctx, "ChatOps: a command failed", "command", cmd.name, "error", err)
+		slog.ErrorContext(ctx, "ChatOps: a command failed", "command", cmd.word(), "error", err)
 		outcome, detail = "failed", "internal error"
 		msg = Message{Title: "Not Done", Lines: []string{"WeManageIt could not do that. Try again, or use the app."}}
 	}
@@ -254,7 +304,7 @@ func (s *session) finish(ctx context.Context, cmd parsed, msg Message, err error
 func (s *session) doLink(ctx context.Context, cmd parsed) {
 	m, c, e := s.m, s.c, s.e
 	refused := func(why string) {
-		m.record(ctx, c, e, platform.User{}, "link", "refused", why)
+		m.recordUnlinked(ctx, c, e, "link", why)
 		m.reply(ctx, c, e, Message{Title: "Not Linked", Lines: []string{"The code is wrong or has expired. Make a new one in WeManageIt, under ChatOps."}})
 	}
 	if !m.allow(ctx, "link:"+digest(c.ID, e.UserID), linkTriesMinute) {

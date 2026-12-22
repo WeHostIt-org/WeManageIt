@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -23,9 +24,25 @@ type parsed struct {
 	values map[string]string
 }
 
-// label is the command as it is recorded: argument values may be secrets
-// and are left out.
+var plainWord = regexp.MustCompile(`^[a-z]{1,12}$`)
+
+// word is the command's name as it is recorded. What was typed instead of a
+// command may be anything, a link code for one, so only a short word of
+// letters is kept.
+func (p parsed) word() string {
+	if !plainWord.MatchString(p.name) {
+		return "unknown command"
+	}
+	return p.name
+}
+
+// label is the command as it is recorded. Argument values may be secrets
+// and are left out, and so is everything after a word that is no command:
+// a mistyped link command holds its code.
 func (p parsed) label() string {
+	if _, known := specOf(p.name); !known && p.name != "confirm" && p.name != "cancel" {
+		return p.word()
+	}
 	out := append([]string{p.name}, p.args...)
 	keys := make([]string, 0, len(p.values))
 	for k := range p.values {
@@ -565,12 +582,19 @@ func (s *session) alertAction(ctx context.Context, name string, args []string) (
 	}
 	a := list[i]
 	what := fmt.Sprintf("#%d %s", a.ID, clip(oneLine(a.Title), 150))
+	// later waits for the confirmation in the app where the platform does
+	// not prove who asks.
+	later := s.c.appOnly()
 	switch name {
 	case "ack":
 		if s.m.IncidentOf != nil {
 			if incident := s.m.IncidentOf(ctx, a.ID); incident != "" {
 				// The incident's own change tells the channels (IncidentChanged).
-				if err := s.api(ctx, "POST", "/api/incidents/"+url.PathEscape(incident)+"/acknowledge", map[string]any{}, nil); err != nil {
+				path := "/api/incidents/" + url.PathEscape(incident) + "/acknowledge"
+				if later {
+					return s.wait(ctx, name, "Acknowledge "+what, "app", request{Method: "POST", Path: path, Body: map[string]any{}, Done: "Acknowledged " + what + "."})
+				}
+				if err := s.api(ctx, "POST", path, map[string]any{}, nil); err != nil {
 					return Message{}, err
 				}
 				return Message{Title: "Acknowledged", Lines: []string{what, "Its incident is acknowledged, so nobody else is paged."}}, nil
@@ -578,13 +602,20 @@ func (s *session) alertAction(ctx context.Context, name string, args []string) (
 		}
 		// An alert without an incident pages nobody: the channel is told who
 		// is looking at it.
-		if s.u.Role != "admin" && s.u.Role != "operator" {
-			return Message{}, refuse(403, "You do not have permission for this operation")
+		if err := s.acknowledges(); err != nil {
+			return Message{}, err
+		}
+		if later {
+			return s.wait(ctx, name, "Acknowledge "+what, "app", request{Alert: a.ID, Note: "Acknowledged", Done: "Acknowledged " + what + "."})
 		}
 		s.m.noteAlert(ctx, a.ID, "Acknowledged by "+s.u.Username+".")
 		return Message{Title: "Acknowledged", Lines: []string{what, "It has no incident, so this only tells the channel that you are looking at it."}}, nil
 	case "resolve":
-		if err := s.api(ctx, "POST", fmt.Sprintf("/api/alerts/%d/resolve", a.ID), map[string]any{}, nil); err != nil {
+		path := fmt.Sprintf("/api/alerts/%d/resolve", a.ID)
+		if later {
+			return s.wait(ctx, name, "Resolve "+what, "app", request{Method: "POST", Path: path, Body: map[string]any{}, Done: "Resolved " + what + "."})
+		}
+		if err := s.api(ctx, "POST", path, map[string]any{}, nil); err != nil {
 			return Message{}, err
 		}
 		return Message{Title: "Resolved", Lines: []string{what, "If the condition persists, a new alert opens."}}, nil
@@ -606,12 +637,25 @@ func (s *session) alertAction(ctx context.Context, name string, args []string) (
 	}
 	slices.SortFunc(matchers, func(a, b map[string]string) int { return strings.Compare(a["name"], b["name"]) })
 	now := s.m.now()
-	if err := s.api(ctx, "POST", "/api/observe/silences", map[string]any{"matchers": matchers[:min(len(matchers), 32)], "startsAt": now.UTC().Format(time.RFC3339), "endsAt": now.Add(d).UTC().Format(time.RFC3339),
-		"comment": "Alert " + strconv.FormatInt(a.ID, 10) + ", from chat"}, nil); err != nil {
+	body := map[string]any{"matchers": matchers[:min(len(matchers), 32)], "startsAt": now.UTC().Format(time.RFC3339), "endsAt": now.Add(d).UTC().Format(time.RFC3339),
+		"comment": "Alert " + strconv.FormatInt(a.ID, 10) + ", from chat"}
+	if later {
+		return s.wait(ctx, name, "Silence "+what+" for "+span(d), "app", request{Method: "POST", Path: "/api/observe/silences", Body: body, Alert: a.ID, Note: "Silenced for " + span(d), Done: "Silenced " + what + " for " + span(d) + "."})
+	}
+	if err := s.api(ctx, "POST", "/api/observe/silences", body, nil); err != nil {
 		return Message{}, err
 	}
 	s.m.noteAlert(ctx, a.ID, "Silenced for "+span(d)+" by "+s.u.Username+".")
 	return Message{Title: "Silenced for " + span(d), Lines: []string{what}, Links: s.appLink(ctx, "Open Silences", "Silences")}, nil
+}
+
+// acknowledges says whether the person may acknowledge an alert that has no
+// incident.
+func (s *session) acknowledges() error {
+	if s.u.Role != "admin" && s.u.Role != "operator" {
+		return refuse(403, "You do not have permission for this operation")
+	}
+	return nil
 }
 
 // Containers.
@@ -750,7 +794,7 @@ func (s *session) runItem(ctx context.Context, cmd parsed) (Message, error) {
 	if len(names) > 0 {
 		summary += " with " + strings.Join(names, ", ")
 	}
-	return s.wait(ctx, "run", summary, s.c.ConfirmIn, request{Method: "POST", Path: "/api/" + x.kind + "s/" + url.PathEscape(x.ID) + "/run", Body: body, Done: "Started " + x.Name + ".", Page: "Executions"})
+	return s.wait(ctx, "run", summary, s.c.ConfirmIn, request{Runnable: x.kind + ":" + x.ID, Method: "POST", Path: "/api/" + x.kind + "s/" + url.PathEscape(x.ID) + "/run", Body: body, Done: "Started " + x.Name + ".", Page: "Executions"})
 }
 
 // Approvals.
@@ -861,7 +905,11 @@ func (s *session) issue(ctx context.Context, args []string) (Message, error) {
 		Key string `json:"key"`
 	}
 	summary := clip(oneLine(strings.Join(args[1:], " ")), 255)
-	if err := s.api(ctx, "POST", "/api/work/issues", map[string]any{"projectId": projects[i].ID, "typeId": typeID, "summary": summary}, &made); err != nil {
+	body := map[string]any{"projectId": projects[i].ID, "typeId": typeID, "summary": summary}
+	if s.c.appOnly() {
+		return s.wait(ctx, "issue", "Create an issue in "+projects[i].Key+": "+summary, "app", request{Method: "POST", Path: "/api/work/issues", Body: body, Done: "Created the issue."})
+	}
+	if err := s.api(ctx, "POST", "/api/work/issues", body, &made); err != nil {
 		return Message{}, err
 	}
 	return Message{Title: "Created " + made.Key, Lines: []string{summary}, Links: s.appLink(ctx, "Open "+made.Key, "work/"+made.Key)}, nil

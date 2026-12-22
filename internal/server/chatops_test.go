@@ -1,7 +1,7 @@
 package server
 
 import (
-	"encoding/base64"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -67,7 +67,7 @@ func chatConnection(name string) map[string]any {
 func (c *chatServer) say(t *testing.T, base string, app *App, id, token, text string) string {
 	t.Helper()
 	chatSeq++
-	trigger := base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("t%d:%s:%d:sig", chatSeq, chatUser, time.Now().UnixMilli())))
+	trigger := fmt.Sprintf("trigger%d", chatSeq)
 	c.take()
 	res, err := http.PostForm(base+"/hooks/chatops/"+id, url.Values{"token": {token}, "user_id": {chatUser}, "user_name": {"someone"}, "channel_id": {chatRoom}, "text": {text}, "trigger_id": {trigger}})
 	if err != nil {
@@ -105,6 +105,7 @@ func TestChatOpsOnCore(t *testing.T) {
 	}
 	f := newInfraFixture(t, "chatops", engine)
 	chat := newChatServer(t, f.app)
+	f.app.ChatOps.Base = func(context.Context) string { return "https://wmi.example.com" }
 	oscar, vic := f.user("oscar", "operator"), f.user("vic", "viewer")
 	var conn struct {
 		ID       string
@@ -118,13 +119,15 @@ func TestChatOpsOnCore(t *testing.T) {
 		f.decode(f.call(c, "POST", "/api/chatops/links/code", map[string]string{"connectionId": conn.ID}, 201), &code)
 		said(t, chat.say(t, f.srv.URL, f.app, conn.ID, "ops-command-token", "link "+code.Code), "now acts as")
 	}
-	confirm := func(text string) string {
+	// Mattermost does not prove who asks: the app confirms, whatever the
+	// connection says.
+	confirm := func(c *http.Client, text string, want int) string {
 		t.Helper()
-		_, rest, ok := strings.Cut(text, `"value":"yes:`)
-		if !ok {
-			t.Fatalf("no confirmation in: %s", text)
+		_, rest, ok := strings.Cut(text, "/#ChatOps?request=")
+		if !ok || strings.Contains(text, "yes:") {
+			t.Fatalf("no confirmation in the app: %s", text)
 		}
-		return "confirm " + rest[:36]
+		return string(f.call(c, "POST", "/api/chatops/requests/"+rest[:36]+"/confirm", nil, want))
 	}
 	say := func(text string) string {
 		t.Helper()
@@ -135,17 +138,13 @@ func TestChatOpsOnCore(t *testing.T) {
 	// the restart as it does in the app.
 	link(vic)
 	said(t, say("status"), "Servers: ")
-	first := say("restart engine/shop")
-	if strings.Contains(first, "yes:") {
-		first = say(confirm(first))
-	}
-	said(t, first, "Not Done")
+	confirm(vic, say("restart engine/shop"), 403)
 	if len(engine.seen("POST /containers/")) != 0 {
 		t.Fatal("a viewer restarted a container from chat")
 	}
 	link(oscar)
 	said(t, say("status engine"), "Containers: 1 running of 1")
-	said(t, say(confirm(say("restart engine/shop"))), "Restarted shop on engine")
+	said(t, confirm(oscar, say("restart engine/shop"), 200), "Restarted shop on engine")
 	if len(engine.seen("POST /containers/"+id+"/restart")) != 1 {
 		t.Fatalf("restarts: %v", engine.seen("POST"))
 	}

@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -18,29 +18,40 @@ import (
 	"time"
 )
 
-// Mattermost sends a slash command with the command's token, and a trigger
-// ID that names the person and the time. Button presses carry no token, so
-// Core signs each button: the signature covers the connection, the channel,
-// the button and when it stops working, and Mattermost does not show it to
-// people. Answers are ephemeral posts.
+// Mattermost sends a slash command with the command's token. Button presses
+// carry no token, so Core signs each button: the signature covers the
+// connection, the channel, the button, when it stops working, and the post
+// it is under or, in an ephemeral answer, the one person who sees it.
+// Mattermost does not show it to people. Answers are ephemeral posts.
+//
+// Neither proves who sent the request: the body only says so, and whoever
+// holds the command token can write any name into it. So nothing is changed
+// from chat alone (AppOnly): the named person confirms in the app. The
+// trigger ID holds a name and a time too, but its signature is the
+// server's own and cannot be checked, so it only tells deliveries apart.
 
 var mattermostID = regexp.MustCompile(`^[a-z0-9]{26}$`)
 
-// buttonLife is how long a button under a message works.
-const buttonLife = 7 * 24 * time.Hour
+// buttonLife is how long a button under a channel's message works; one in
+// an answer works as long as the request it is for.
+const buttonLife = 8 * time.Hour
 
 var _ = provider(&Provider{
 	Name: "mattermost", Label: "Mattermost",
-	Settings: []string{"server"}, Secrets: []string{"botToken", "commandToken"},
+	Settings: []string{"server"}, Secrets: []string{"botToken", "commandToken"}, AppOnly: true,
 	Check:  checkServer,
 	Verify: verifyMattermost,
 	Reply: func(ctx context.Context, m *Module, c Connection, e Event, msg Message) error {
-		post := m.mattermostPost(ctx, c, e.ChannelID, msg)
+		post := m.mattermostPost(ctx, c, e.ChannelID, "user", e.UserID, msg)
 		err := m.call(ctx, c, "POST", m.address(c, "")+"/api/v4/posts/ephemeral", bearer(c.secrets["botToken"]), map[string]any{"user_id": e.UserID, "post": post}, nil)
 		return err
 	},
 	Post: func(ctx context.Context, m *Module, c Connection, channel, thread string, msg Message) (string, error) {
-		post := m.mattermostPost(ctx, c, channel, msg)
+		// The post's ID, which its buttons are bound to, is known only once
+		// it is there: the buttons are added after.
+		buttons := msg.Buttons
+		msg.Buttons = nil
+		post := m.mattermostPost(ctx, c, channel, "post", "", msg)
 		if thread != "" {
 			post["root_id"] = thread
 		}
@@ -48,11 +59,16 @@ var _ = provider(&Provider{
 			ID string `json:"id"`
 		}
 		err := m.call(ctx, c, "POST", m.address(c, "")+"/api/v4/posts", bearer(c.secrets["botToken"]), post, &out)
+		if err == nil && out.ID != "" && len(buttons) > 0 {
+			msg.Buttons = buttons
+			if err := m.mattermostEdit(ctx, c, channel, out.ID, msg); err != nil {
+				slog.WarnContext(ctx, "ChatOps: a message's buttons could not be added", "connection", c.ID, "error", err)
+			}
+		}
 		return out.ID, err
 	},
 	Edit: func(ctx context.Context, m *Module, c Connection, channel, message string, msg Message) error {
-		post := m.mattermostPost(ctx, c, channel, msg)
-		return m.call(ctx, c, "PUT", m.address(c, "")+"/api/v4/posts/"+url.PathEscape(message)+"/patch", bearer(c.secrets["botToken"]), map[string]any{"message": post["message"], "props": post["props"]}, nil)
+		return m.mattermostEdit(ctx, c, channel, message, msg)
 	},
 	Register: func(ctx context.Context, m *Module, c Connection, endpoint string) (string, error) {
 		var me struct {
@@ -68,17 +84,28 @@ var _ = provider(&Provider{
 	},
 })
 
-func (m *Module) mattermostPost(ctx context.Context, c Connection, channel string, msg Message) map[string]any {
+func (m *Module) mattermostEdit(ctx context.Context, c Connection, channel, message string, msg Message) error {
+	post := m.mattermostPost(ctx, c, channel, "post", message, msg)
+	return m.call(ctx, c, "PUT", m.address(c, "")+"/api/v4/posts/"+url.PathEscape(message)+"/patch", bearer(c.secrets["botToken"]), map[string]any{"message": post["message"], "props": post["props"]}, nil)
+}
+
+// mattermostPost writes a message. bound and to are what its buttons work
+// for: the post with an ID, or the user with one.
+func (m *Module) mattermostPost(ctx context.Context, c Connection, channel, bound, to string, msg Message) map[string]any {
 	endpoint := m.base(ctx) + "/hooks/chatops/" + c.ID
 	actions := []map[string]any{}
-	until := strconv.FormatInt(m.now().Add(buttonLife).Unix(), 10)
+	life := buttonLife
+	if bound == "user" {
+		life = requestLife
+	}
+	until := strconv.FormatInt(m.now().Add(life).Unix(), 10)
 	for i, b := range msg.Buttons {
 		style := "default"
 		if b.Danger {
 			style = "danger"
 		}
 		actions = append(actions, map[string]any{"id": "wmi" + strconv.Itoa(i), "type": "button", "name": b.Label, "style": style,
-			"integration": map[string]any{"url": endpoint, "context": map[string]string{"value": b.Value, "until": until, "sig": m.buttonSignature(c.ID, channel, b.Value, until)}}})
+			"integration": map[string]any{"url": endpoint, "context": map[string]string{"value": b.Value, "until": until, "bound": bound, "sig": m.buttonSignature(c.ID, channel, b.Value, until, bound, to)}}})
 	}
 	text := markdown(msg, "**", 12000)
 	for _, l := range msg.Links {
@@ -87,29 +114,12 @@ func (m *Module) mattermostPost(ctx context.Context, c Connection, channel strin
 	return map[string]any{"channel_id": channel, "message": text, "props": map[string]any{"attachments": []map[string]any{{"actions": actions}}, "disable_group_highlight": true}}
 }
 
-func (m *Module) buttonSignature(connection, channel, value, until string) string {
+func (m *Module) buttonSignature(connection, channel, value, until, bound, to string) string {
 	mac := hmac.New(sha256.New, m.Vault.Derive("chatops.button"))
-	for _, p := range []string{connection, channel, value, until} {
+	for _, p := range []string{connection, channel, value, until, bound, to} {
 		fmt.Fprintf(mac, "%d:%s|", len(p), p)
 	}
 	return hex.EncodeToString(mac.Sum(nil))
-}
-
-// triggerAt reads who made a trigger ID and when: base64 of
-// "id:user:milliseconds:signature". The signature is the server's own and
-// cannot be checked here; the token or the button's signature is what
-// proves the request.
-func triggerAt(id string) (user string, at time.Time, ok bool) {
-	b, err := base64.StdEncoding.DecodeString(id)
-	if err != nil {
-		return "", at, false
-	}
-	p := strings.SplitN(string(b), ":", 4)
-	if len(p) != 4 {
-		return "", at, false
-	}
-	ms, err := strconv.ParseInt(p[2], 10, 64)
-	return p[1], time.UnixMilli(ms), err == nil
 }
 
 func verifyMattermost(m *Module, c Connection, r *http.Request, body []byte) (Inbound, error) {
@@ -129,9 +139,16 @@ func verifyMattermost(m *Module, c Connection, r *http.Request, body []byte) (In
 			return Inbound{}, errUnverified
 		}
 		until, ok := unix(in.Context["until"])
-		want := m.buttonSignature(c.ID, in.ChannelID, in.Context["value"], in.Context["until"])
-		if !ok || !hmac.Equal([]byte(in.Context["sig"]), []byte(want)) || m.now().After(until) {
+		to := in.PostID
+		if in.Context["bound"] == "user" {
+			to = in.UserID
+		}
+		want := m.buttonSignature(c.ID, in.ChannelID, in.Context["value"], in.Context["until"], in.Context["bound"], to)
+		if !ok || to == "" || !hmac.Equal([]byte(in.Context["sig"]), []byte(want)) {
 			return Inbound{}, errUnverified
+		}
+		if m.now().After(until) {
+			return Inbound{Answer: map[string]string{"ephemeral_text": "This button no longer works. Send the command, or use the app."}}, nil
 		}
 		trigger = in.TriggerID
 		e = Event{UserID: in.UserID, UserName: in.UserName, ChannelID: in.ChannelID, MessageID: in.PostID, Value: in.Context["value"]}
@@ -147,8 +164,7 @@ func verifyMattermost(m *Module, c Connection, r *http.Request, body []byte) (In
 			e.Text = "help"
 		}
 	}
-	user, at, ok := triggerAt(trigger)
-	if !ok || user != e.UserID || !mattermostID.MatchString(e.UserID) || !m.fresh(at) {
+	if trigger == "" || !mattermostID.MatchString(e.UserID) {
 		return Inbound{}, errUnverified
 	}
 	e.ID = digest("mattermost", trigger)
