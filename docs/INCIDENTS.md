@@ -92,7 +92,7 @@ The Pages tab of an incident shows the stage of each page:
 | **Failed** | No try worked |
 | **Cancelled** | Someone acknowledged before it went out |
 
-A push page that its device does not confirm in time (Incident Settings, 60 seconds by default), and any page that fails for good, falls back once to the person's next method: the next one in their rules, or else another verified method. When there is none and nobody else at the step can be reached, the policy moves to its next step at once. Two steps that reach the same person within a minute page them once.
+A push page that its device does not confirm in time (Incident Settings, 60 seconds by default), and any page that fails for good, falls back once to the person's next method: the next one in their rules, or else another verified method. When there is none and nobody else at the step can be reached, the policy moves to its next step at once. Someone reached by several targets of a step gets one page, and a method with a page of the incident still waiting gets no second one.
 
 ### Unavailable, swaps and handoff notes
 

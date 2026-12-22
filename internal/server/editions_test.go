@@ -34,7 +34,7 @@ var fullLeaderLoops = []string{
 // fullLeaderModules is StartLeader's work in the full edition, in the order
 // NewWithOptions always added it.
 var fullLeaderModules = []string{
-	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "iac", "flows", "pipelines", "ai", "fail2ban",
+	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "iac", "flows", "pipelines", "ai", "push", "fail2ban",
 	"firewall", "runbooks", "docs", "work", "notify", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "costs", "observability", "stepca", "databases", "recovery", "teleport",
 }
 

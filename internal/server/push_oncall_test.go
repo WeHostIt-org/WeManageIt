@@ -16,13 +16,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/push"
+	"wemanageit/internal/platform"
 )
 
 // pushService stands in for a browser vendor's push service: it opens
@@ -283,7 +286,7 @@ func TestPushDevices(t *testing.T) {
 	if devices() != 1 {
 		t.Fatal("a session that ran out took its device along")
 	}
-	f.call(f.admin, "DELETE", "/api/users/"+f.ids["inc-operator"]+"/sessions", nil, 200)
+	f.call(f.admin, "DELETE", "/api/authentication/users/"+f.ids["inc-operator"]+"/sessions", nil, 200)
 	if err := f.app.Push.Prune(f.ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -299,6 +302,36 @@ func TestPushDevices(t *testing.T) {
 	}
 	if count(f.viewer) != 0 {
 		t.Fatal("an expired subscription is kept")
+	}
+
+	// A waiting approval reaches those who may answer it, and nobody else.
+	var workspace, admin string
+	if err := f.app.Incidents.DB.QueryRow(f.ctx, `SELECT (SELECT id::text FROM workspaces ORDER BY created_at LIMIT 1),(SELECT id::text FROM users WHERE username='inc-admin')`).Scan(&workspace, &admin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.app.Flows.Approvals.Open(f.ctx, approvals.Request{WorkspaceID: workspace, Kind: "flow", RunID: platform.ID(), Key: "gate", Title: "Release 7",
+		RequireAuth: true, Roles: []string{"admin"}, StartedBy: platform.User{ID: f.ids["inc-operator"], Username: "inc-operator", Role: "operator"}}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the approval's notice", func() bool {
+		return strings.Contains(string(f.call(f.admin, "GET", "/api/notifications", nil, 200)), "Approval Waiting: Release 7")
+	})
+	if strings.Contains(string(f.call(f.viewer, "GET", "/api/notifications", nil, 200)), "Release 7") {
+		t.Fatal("an approval was announced to someone who may not answer it")
+	}
+
+	// At most ten devices each; new keys end every device.
+	for i := range push.MaxDevices {
+		f.call(f.admin, "POST", "/api/me/push/devices", p.browser("many"+strconv.Itoa(i)), 201)
+	}
+	f.call(f.admin, "POST", "/api/me/push/devices", p.browser("one-too-many"), 409)
+	f.call(f.viewer, "POST", "/api/web-push/settings/keys", map[string]any{}, 403)
+	f.decode(f.call(f.admin, "GET", "/api/me/push", nil, 200), &state)
+	old1 := state.PublicKey
+	f.call(f.admin, "POST", "/api/web-push/settings/keys", map[string]any{}, 200)
+	f.decode(f.call(f.admin, "GET", "/api/me/push", nil, 200), &state)
+	if state.PublicKey == old1 || len(state.Devices) != 0 {
+		t.Fatalf("after replacing the keys: %+v", state)
 	}
 }
 
@@ -471,6 +504,28 @@ func TestOnCallPush(t *testing.T) {
 	before := len(p.messages("vphone"))
 	f.decode(f.call(f.admin, "POST", "/api/oncall/page", map[string]any{"title": "Second", "escalationPolicyId": solo.ID}, 201), &made)
 	until(t, "the step after an unavailable person", func() bool { f.app.Incidents.EscalateNow(f.ctx); return len(p.messages("vphone")) == before+1 })
+
+	// A group, its managers and the person in it are one page, beside the
+	// step's Alerter.
+	var grp, voice struct{ ID string }
+	f.decode(f.call(f.admin, "POST", "/api/iam/groups", map[string]any{"name": "Shop Team", "managers": []string{viewer}}, 200), &grp)
+	f.call(f.admin, "PUT", "/api/iam/groups/"+grp.ID+"/members/"+viewer, nil, 200)
+	f.decode(f.call(f.admin, "POST", "/api/alerters", map[string]any{"name": "Voice Calls", "kind": "webhook", "enabled": true, "minLevel": "critical",
+		"destination": map[string]any{"url": receiver.URL + "/voice"}}, 200), &voice)
+	team := step("managers", grp.ID)
+	team["targets"] = []map[string]string{{"kind": "managers", "id": grp.ID}, {"kind": "group", "id": grp.ID}, {"kind": "user", "id": viewer}}
+	team["alerterIds"] = []string{voice.ID}
+	var crew incidents.Policy
+	f.decode(f.call(f.admin, "POST", "/api/escalation-policies", map[string]any{"name": "Team", "steps": []any{team}}, 201), &crew)
+	before = len(p.messages("vphone"))
+	f.decode(f.call(f.admin, "POST", "/api/oncall/page", map[string]any{"title": "Third", "escalationPolicyId": crew.ID}, 201), &made)
+	until(t, "the team's page and the Alerter", func() bool {
+		f.app.Incidents.EscalateNow(f.ctx)
+		return len(p.messages("vphone")) > before && hits("/voice") == 1
+	})
+	if n := len(p.messages("vphone")) - before; n != 1 {
+		t.Fatalf("one person got %d pages from one step", n)
+	}
 }
 
 // TestOnCallPeople covers what people on call do for themselves: being

@@ -1942,7 +1942,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3137 — A policy editor with steps to add, move and remove, and a test page for one step that reports how each message went.
 - [x] WMI-3138 — Delivery stages per page (queued, held, retrying, sent, delivered, acknowledged, failed, cancelled), with a push page counted as delivered only when its device confirms it.
 - [x] WMI-3139 — Fallback to the person's next method when a push page is not confirmed in time or a page fails for good, and to the next step when nobody else can be reached.
-- [x] WMI-3140 — One page per person when several steps or targets reach them within a minute.
+- [x] WMI-3140 — One page per person when several targets of a step reach them, and no second page through a method that still has one waiting.
 - [x] WMI-3141 — I Am Unavailable: rotations and escalation steps pass over the person, only they see the reason, and schedules nobody covers are named.
 - [x] WMI-3142 — Shift swaps that a colleague accepts or declines, and handoff notes sent to whoever comes on call next.
 - [x] WMI-3143 — Page On-Call from the On-Call page, the API and a Flow node, joining the open incident when the key is the same.
