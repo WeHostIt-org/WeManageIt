@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -184,6 +185,44 @@ func TestWatchDisk(t *testing.T) {
 	}
 	if engine.Running() != 0 {
 		t.Fatalf("%d containers left", engine.Running())
+	}
+}
+
+// slowWriter notices a write that starts before the last one ended.
+type slowWriter struct {
+	busy    atomic.Bool
+	overlap atomic.Bool
+	writes  atomic.Int32
+}
+
+func (w *slowWriter) Write(p []byte) (int, error) {
+	if !w.busy.CompareAndSwap(false, true) {
+		w.overlap.Store(true)
+		return len(p), nil
+	}
+	time.Sleep(100 * time.Millisecond)
+	w.writes.Add(1)
+	w.busy.Store(false)
+	return len(p), nil
+}
+
+// TestOutputOneWriteAtATime: the disk warning and the streamed log share
+// the masking writer, which is not safe for two writes at once.
+func TestOutputOneWriteAtATime(t *testing.T) {
+	engine := iactest.New()
+	defer engine.Close()
+	engine.NoSize = true
+	engine.Tool = func(files map[string][]byte) iactest.Outcome {
+		o := iactest.FakeProvider(files)
+		o.Logs = strings.Repeat("a line\n", 5)
+		return o
+	}
+	var out slowWriter
+	if _, err := runContainer(context.Background(), engine.Client(), nil, spec(t, map[string]string{"WMI_PATH": "."}), nil, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.overlap.Load() || out.writes.Load() < 6 {
+		t.Fatalf("overlapping writes %v, %d writes", out.overlap.Load(), out.writes.Load())
 	}
 }
 
