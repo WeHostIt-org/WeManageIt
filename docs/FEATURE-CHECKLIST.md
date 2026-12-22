@@ -11,9 +11,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 438 | 19 |
+| Infrastructure | 407 | 33 |
 | Automation | 276 | 70 |
-| Git, GitOps and integrations | 194 | 49 |
+| Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
 | Security & access | 248 | 29 |
 | Websites | 22 | 0 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 231 | 126 |
+| Platform | 236 | 119 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1673** | **369** |
+| **Total** | **1678** | **362** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2959,13 +2959,13 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P2 Shared Loading, Empty, Error and Stale State Model**
 
-- [ ] WMI-3054 — List pages share one state model: loading, empty only after a successful response, not configured, error with Retry, and stale data kept with its age while refreshing, with tests for delayed and failed responses.
-- [ ] WMI-3055 — A response that arrives after the person has changed page, tab or filter is discarded, with a test.
-- [ ] WMI-3056 — Pages keep a stable skeleton from the start of navigation, so the footer never jumps to the top while content loads.
-- [ ] WMI-3057 — The Marketplace's Installed and Updates views load without waiting for the plugin catalogue, and a catalogue failure shows Retry.
-- [ ] WMI-3058 — Vulnerability Findings shows pending rows while a query runs and keeps the previous results until the new ones arrive.
-- [ ] WMI-3059 — Security Reports shows how long the digest has been building, stops after a set time and offers Retry.
-- [ ] WMI-3060 — Website asset thumbnails show a pending state, a fallback icon and Retry when an image fails.
+- [x] WMI-3054 — List pages share one state model: loading, empty only after a successful response, not configured, error with Retry, and stale data kept with its age while refreshing, with tests for delayed and failed responses.
+- [x] WMI-3055 — A response that arrives after the person has changed page, tab or filter is discarded, with a test.
+- [x] WMI-3056 — Pages keep a stable skeleton from the start of navigation, so the footer never jumps to the top while content loads.
+- [x] WMI-3057 — The Marketplace's Installed and Updates views load without waiting for the plugin catalogue, and a catalogue failure shows Retry.
+- [x] WMI-3058 — Vulnerability Findings shows pending rows while a query runs and keeps the previous results until the new ones arrive.
+- [x] WMI-3059 — Security Reports shows how long the digest has been building, stops after a set time and offers Retry.
+- [x] WMI-3060 — Website asset thumbnails show a pending state, a fallback icon and Retry when an image fails.
 
 **User Experience: UX-P3 Freshness and Source Labels for Health and Integration Status**
 

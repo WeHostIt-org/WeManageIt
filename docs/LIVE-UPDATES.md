@@ -80,9 +80,35 @@ These refreshes are quiet: they do not show the loading bar under the header or 
 
 When a view holds unsaved input, `dirty` returns true. A change then does not overwrite the input; `LiveNotice` says the view was updated elsewhere and offers **Reload**.
 
-Each page's code loads the first time the page is opened, so the first visit is quick: the sign-in page, the workspace's frame and Overview come first, and other pages follow when you go to them. While a page's code loads, its skeleton shows (after a short pause, so a page that loads at once does not flash one). A list or table still loading its data shows grey placeholder rows, under the table's real column headings where it has them, so the page does not jump when the rows arrive. The placeholders sweep gently and stand still with **Reduce motion**; screen readers hear "Loading".
+Each page's code loads the first time the page is opened, so the first visit is quick: the sign-in page, the workspace's frame and Overview come first, and other pages follow when you go to them. While a page's code loads, its skeleton takes its place at once, so the footer stays at the bottom, and is drawn after a short pause, so a page that loads at once does not flash one. A list or table still loading its data shows grey placeholder rows, under the table's real column headings where it has them, so the page does not jump when the rows arrive. The placeholders sweep gently and stand still with **Reduce motion**; screen readers hear "Loading".
 
 When a page or dialog fails to draw what it fetched, an error boundary (`web/src/components/ErrorBoundary.tsx`) shows **Something Went Wrong** with the error, **Try Again**, **Reload Page** and **Copy Details** in its place. The navigation, header and command palette keep working, and moving to another page clears it. When the cause is a web app older than the running Core, it says **New Version Available** and offers **Reload Page**.
+
+## List states
+
+A list or a count says only what Core has answered:
+
+| State | What you see |
+| --- | --- |
+| Loading | Placeholder rows. A count reads "…", never 0. |
+| Empty | "No … yet" or an invitation to add the first one, only after Core answered that there is nothing. |
+| Not configured | What to set up first, where a page needs something before it can show data. |
+| Error | The error and **Retry**. A count reads "Unknown". |
+| Updating | The previous rows stay, with "Updating…" and the time they were read, until the new ones arrive. |
+| Out of date | A read failed: the last good rows stay, with the error, the time they were read and **Retry**. |
+
+When you change a page, tab or filter while an answer is still on its way, that answer is dropped when it arrives, so an older search never replaces a newer one. Rows of the previous filter stay while the new filter is read; if that read fails, they are removed, because they do not answer the new question. The state is announced to screen readers.
+
+These pages work this way: Operations Overview, Containers, Images, Networks, Volumes, Hosts, Compose Stacks, Environments, Git Repositories, Vulnerabilities, the Marketplace, Security Reports and a website's Assets.
+
+In code, `web/src/lib/liststate.ts` holds the model and `web/src/components/ListState.tsx` draws it:
+
+- `useList(path)` reads through the [page cache](#page-cache). Use it for most lists.
+- `useRead(key, load, options)` is for one view's own query, such as a filtered search: it aborts the previous request, drops late answers, and takes a `delay` and a `timeout`.
+- `useKnownList(known, path)` is for a list the app's frame hands to the page, which may be empty only because it has not been read.
+- `<ListState read loading empty>` draws the state around the rows, and `knownCount(read, n)` a count.
+
+Tests: `web/src/lib/liststate.test.ts`, `web/src/components/ListState.test.tsx`, `web/src/modules/list-pages.test.tsx`, and `npm run test:list-states` in a browser, with delayed and failed answers.
 
 ## Page cache
 

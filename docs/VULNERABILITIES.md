@@ -47,6 +47,8 @@ Findings are sorted by severity. Filter them by:
 - whether a fix is available
 - a search over advisory IDs, aliases, packages and images
 
+While a query runs, the previous results stay with "Updating…"; on the first visit, placeholder rows show instead. "No Findings" shows only when the query found nothing. If a query fails, the error offers **Retry**.
+
 Each finding shows:
 
 - **The advisory and its aliases.** The same advisory reported under several IDs is one finding, under its CVE when it has one. Aliases include the GHSA ID and vendor advisory IDs such as DSA and RHSA.

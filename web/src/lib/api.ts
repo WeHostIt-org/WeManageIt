@@ -483,7 +483,7 @@ export async function api<T = unknown>(
 
 /** apiRead is a GET through api() that also returns the response headers,
  * for the page cache (lib/pagecache.ts), which reads the X-WMI-State-*
- * headers of a Server's cached state. signal ends it early. */
+ * headers of a Server's cached state. signal gives the read up. */
 export function apiRead<T = unknown>(path: string, signal?: AbortSignal) {
   return request<T>(path, "GET", undefined, "", false, signal);
 }
@@ -522,8 +522,8 @@ async function request<T>(
       method,
       credentials: "same-origin",
       headers,
-      signal,
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+      signal,
     });
   } catch (e) {
     settle();
