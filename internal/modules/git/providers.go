@@ -39,6 +39,16 @@ var tokenCache = struct {
 	m map[string]Credential
 }{m: map[string]Credential{}}
 
+// sameHostRedirect follows redirects only on the first request's scheme and
+// host: the account's token (GitLab's PRIVATE-TOKEN header is not one Go
+// drops by itself) never goes to another server.
+func sameHostRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 || req.URL.Scheme != via[0].URL.Scheme || req.URL.Host != via[0].URL.Host {
+		return http.ErrUseLastResponse
+	}
+	return nil
+}
+
 // apiClient calls a provider's API, trusting the account's CA.
 func apiClient(c Credential) *http.Client {
 	tr := tracing.CloneDefault()
@@ -47,7 +57,7 @@ func apiClient(c Credential) *http.Client {
 		pool.AppendCertsFromPEM([]byte(c.CA))
 		tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
-	return &http.Client{Transport: tracing.Wrap(tr), Timeout: 30 * time.Second}
+	return &http.Client{Transport: tracing.Wrap(tr), Timeout: 30 * time.Second, CheckRedirect: sameHostRedirect}
 }
 
 func apiCall(ctx context.Context, c Credential, method, address string, header map[string]string, body, out any) error {
@@ -72,6 +82,9 @@ func apiCall(ctx context.Context, c Credential, method, address string, header m
 	data, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode >= 300 {
 		return fmt.Errorf("%s answered %d", req.URL.Host, res.StatusCode)
+	}
+	if out == nil {
+		return nil
 	}
 	return json.Unmarshal(data, out)
 }
