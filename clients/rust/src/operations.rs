@@ -24599,7 +24599,7 @@ impl Client {
 
     /// Save incident settings.
     ///
-    /// groupMinutes and reopenMinutes 0–1440, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. Current version required.
+    /// groupMinutes and reopenMinutes 0–1440, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. pushConfirmSeconds 15–900 (default 60) is how long a push page waits for its device before the person's next method is used, 0 for never. holdLowUrgency holds low-urgency pages until a person's quiet hours end. officeStart, officeEnd (HH:MM), officeTimezone and officeWeekends decide what reports count as off-hours. Current version required.
     ///
     /// `PUT /api/incidents/settings` · requires administrator.
     ///
@@ -25202,13 +25202,158 @@ impl Client {
         self.call("GET", "/api/oncall/now", query, None).await
     }
 
+    /// Page on-call.
+    ///
+    /// Opens an incident and pages: exactly one of escalationPolicyId (followed until someone acknowledges), scheduleId (whoever is on call) and userId. title (up to 200), summary, severity 1–4 (default 2), resources you may read, key: while an incident with the same key is open the page joins it, pages nobody again and answers 200 with joined true. 422 when nobody can be paged. Audited.
+    ///
+    /// `POST /api/oncall/page` · requires operator or administrator.
+    ///
+    /// Body schema: `OnCallPageInput` in the OpenAPI contract.
+    pub async fn page_on_call<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/oncall/page", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Ask for a shift swap.
+    ///
+    /// Asks another participant (toUserId) to take a time you are on call for, from starts to ends, optionally for one of theirs (returnStarts, returnEnds). 409 when either does not hold the shift. Audited.
+    ///
+    /// `POST /api/oncall/schedules/{id}/swaps` · requires any role.
+    ///
+    /// Body schema: `ShiftSwapInput` in the OpenAPI contract.
+    pub async fn ask_for_shift_swap<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/oncall/schedules/{id}/swaps", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Answer a shift swap.
+    ///
+    /// answer accept or decline (the person asked) or cancel (whoever asked). Accepting makes the overrides, and is refused with 409 when a shift changed hands since. Audited.
+    ///
+    /// `POST /api/oncall/swaps/{id}/{answer}` · requires any role.
+    pub async fn answer_shift_swap(&self, id: &str, answer: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/oncall/swaps/{id}/{answer}", &[("id", id), ("answer", answer)]), &[], None).await
+    }
+
+    /// List handoff notes.
+    ///
+    /// The newest 50; participants and managers.
+    ///
+    /// `GET /api/oncall/schedules/{id}/notes` · requires any role.
+    pub async fn list_handoff_notes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/oncall/schedules/{id}/notes", &[("id", id)]), query, None).await
+    }
+
+    /// Add a handoff note.
+    ///
+    /// body, 1–4,000 characters. The next person to come on call gets the latest one with their shift notice.
+    ///
+    /// `POST /api/oncall/schedules/{id}/notes` · requires any role.
+    ///
+    /// Body schema: `HandoffNoteInput` in the OpenAPI contract.
+    pub async fn add_handoff_note<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/oncall/schedules/{id}/notes", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a handoff note.
+    ///
+    /// Your own, or any for managers.
+    ///
+    /// `DELETE /api/oncall/schedules/{id}/notes/{note}` · requires any role.
+    pub async fn remove_handoff_note(&self, id: &str, note: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/oncall/schedules/{id}/notes/{note}", &[("id", id), ("note", note)]), &[], None).await
+    }
+
+    /// Test an escalation policy.
+    ///
+    /// Sends a message marked as a test to whoever a step (from 1, default the first) would page now, through the methods it would use at once, and says how each went, never an address. No incident opens. Managers; 3 in 10 minutes (429).
+    ///
+    /// `POST /api/escalation-policies/{id}/test` · requires any role.
+    ///
+    /// Body schema: `PolicyTestInput` in the OpenAPI contract.
+    pub async fn test_escalation_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/escalation-policies/{id}/test", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Your on-call.
     ///
-    /// Your shifts for 30 days, open incidents you are on, and your open action items.
+    /// Your shifts for 30 days, open incidents you are on, your open action items, and whether you are unavailable now.
     ///
     /// `GET /api/me/oncall` · requires any role.
     pub async fn your_on_call(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/me/oncall", query, None).await
+    }
+
+    /// List when you are unavailable.
+    ///
+    /// Now and ahead.
+    ///
+    /// `GET /api/me/oncall/unavailable` · requires any role.
+    pub async fn list_when_you_are_unavailable(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/me/oncall/unavailable", query, None).await
+    }
+
+    /// Mark yourself unavailable.
+    ///
+    /// starts (default now), ends (at most 93 days later), reason (only you see it). The next person of each rotation covers you, and escalation steps pass over you; warnings name schedules nobody covers. Audited.
+    ///
+    /// `POST /api/me/oncall/unavailable` · requires any role.
+    ///
+    /// Body schema: `UnavailableInput` in the OpenAPI contract.
+    pub async fn mark_yourself_unavailable<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/me/oncall/unavailable", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a time you are unavailable.
+    ///
+    /// `DELETE /api/me/oncall/unavailable/{id}` · requires any role.
+    pub async fn remove_time_you_are_unavailable(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/me/oncall/unavailable/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List your shift swaps.
+    ///
+    /// Requests you made or got: waiting ones, and those answered in the last 30 days.
+    ///
+    /// `GET /api/me/oncall/swaps` · requires any role.
+    pub async fn list_your_shift_swaps(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/me/oncall/swaps", query, None).await
+    }
+
+    /// Read your push devices.
+    ///
+    /// Whether push notifications are on for this install, the public key a browser subscribes with, and your devices. fingerprint is the SHA-256 of the browser's push address, by which a browser finds itself. Inside a tenant, the devices registered there.
+    ///
+    /// `GET /api/me/push` · requires any role.
+    pub async fn read_your_push_devices(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/me/push", query, None).await
+    }
+
+    /// Read push settings.
+    ///
+    /// The public key only; the private key never leaves Core.
+    ///
+    /// `GET /api/web-push/settings` · requires administrator.
+    pub async fn read_push_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/web-push/settings", query, None).await
+    }
+
+    /// Save push settings.
+    ///
+    /// enabled and contact (an email address push services may write to; empty uses this install's address). Current version required. Audited.
+    ///
+    /// `PUT /api/web-push/settings` · requires administrator.
+    ///
+    /// Body schema: `PushSettings` in the OpenAPI contract.
+    pub async fn save_push_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/web-push/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Replace the push keys.
+    ///
+    /// Needs a recent sign-in. Every device is removed and its person told to turn push on again. Audited.
+    ///
+    /// `POST /api/web-push/settings/keys` · requires administrator.
+    pub async fn replace_push_keys(&self) -> Result<Value> {
+        self.call("POST", "/api/web-push/settings/keys", &[], None).await
     }
 
     /// List escalation policies.
@@ -25220,7 +25365,7 @@ impl Client {
 
     /// Create an escalation policy.
     ///
-    /// Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|group, id}] (1–10)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.
+    /// Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|next|group|managers, id}] (up to 10; next is who comes after the person on call on a schedule, managers a group's managers), methods (push, sms, email, chat; empty follows each person's rules), alerterIds (up to 5 Alerters, such as a voice call; administrators choose them)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.
     ///
     /// `POST /api/escalation-policies` · requires any role.
     ///

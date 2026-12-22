@@ -102,9 +102,25 @@ type Module struct {
 	// SendMail sends email through the instance's mail settings, for email
 	// pages when no paging provider applies.
 	SendMail func(ctx context.Context, to, subject, body string) error
+	// Push sends to a person's browser (the push module) for contact
+	// methods of kind webpush.
+	Push func(ctx context.Context, userID, deviceID string, n alerts.Notification) error
+	// Tell sends a person a note through their own notification
+	// preferences: swap requests and shifts that start.
+	Tell func(ctx context.Context, userID string, n Note) error
+	// QuietUntil is when a person's quiet hours end, if they are on now.
+	QuietUntil func(ctx context.Context, userID string, now time.Time) (time.Time, bool)
 	hooks
 
 	wake chan struct{}
+	// shiftsAt is when this Core last looked for shifts that started.
+	shiftsAt time.Time
+}
+
+// Note is a personal note about on-call.
+type Note struct {
+	// Type is its event type: oncall.shift.started or oncall.swap.
+	Type, Title, Body, Link string
 }
 
 // Change is an incident event other modules hear about.
@@ -128,9 +144,22 @@ type Settings struct {
 	TimelineAuditDetails bool `json:"timelineAuditDetails"`
 	// PrivateHosts are hosts on private addresses people may page through
 	// (a private ntfy server), which the SSRF guard otherwise refuses.
-	PrivateHosts []string  `json:"privateHosts"`
-	Version      int       `json:"version"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	PrivateHosts []string `json:"privateHosts"`
+	// PushConfirmSeconds is how long a push page may go unconfirmed by the
+	// device before the person's next method is used; 0 does not wait for
+	// a confirmation.
+	PushConfirmSeconds int `json:"pushConfirmSeconds"`
+	// HoldLowUrgency keeps low-urgency pages until a person's quiet hours
+	// end.
+	HoldLowUrgency bool `json:"holdLowUrgency"`
+	// OfficeStart and OfficeEnd (HH:MM in OfficeTimezone) are what reports
+	// count as office hours; OfficeWeekends counts Saturday and Sunday too.
+	OfficeStart    string    `json:"officeStart"`
+	OfficeEnd      string    `json:"officeEnd"`
+	OfficeTimezone string    `json:"officeTimezone"`
+	OfficeWeekends bool      `json:"officeWeekends"`
+	Version        int       `json:"version"`
+	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
 // New migrates the module's tables.
@@ -196,8 +225,9 @@ func (m *Module) URL(ctx context.Context, number int64) string {
 
 func (m *Module) settings(ctx context.Context, q querier) (Settings, error) {
 	var s Settings
-	err := q.QueryRow(ctx, `SELECT group_minutes,reopen_minutes,link_hours,retention_days,timeline_audit_details,private_hosts,version,updated_at FROM incident_settings WHERE id=1`).
-		Scan(&s.GroupMinutes, &s.ReopenMinutes, &s.LinkHours, &s.RetentionDays, &s.TimelineAuditDetails, &s.PrivateHosts, &s.Version, &s.UpdatedAt)
+	err := q.QueryRow(ctx, `SELECT group_minutes,reopen_minutes,link_hours,retention_days,timeline_audit_details,private_hosts,push_confirm_seconds,hold_low_urgency,office_start,office_end,office_timezone,office_weekends,version,updated_at FROM incident_settings WHERE id=1`).
+		Scan(&s.GroupMinutes, &s.ReopenMinutes, &s.LinkHours, &s.RetentionDays, &s.TimelineAuditDetails, &s.PrivateHosts,
+			&s.PushConfirmSeconds, &s.HoldLowUrgency, &s.OfficeStart, &s.OfficeEnd, &s.OfficeTimezone, &s.OfficeWeekends, &s.Version, &s.UpdatedAt)
 	if s.PrivateHosts == nil {
 		s.PrivateHosts = []string{}
 	}

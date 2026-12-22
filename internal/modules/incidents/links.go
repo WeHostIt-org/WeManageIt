@@ -28,6 +28,7 @@ import (
 func (m *Module) registerLinks(public *http.ServeMux) {
 	public.HandleFunc("GET /hooks/incidents/ack/{token}", m.ackPage)
 	public.HandleFunc("POST /hooks/incidents/ack/{token}", m.ackPost)
+	public.HandleFunc("POST /hooks/incidents/received/{token}", m.received)
 }
 
 // newAckLink creates a link for a page; only its digest is stored.

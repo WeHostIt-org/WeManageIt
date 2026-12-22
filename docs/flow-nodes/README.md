@@ -72,6 +72,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Stack | `wmi.stack` | WeManageIt | Deploys, pulls, starts, stops or takes down a Stack after an Approval, or reads its status. | [stack.md](stack.md) |
 | Run Command on Server | `wmi.server.command` | WeManageIt | Runs a one-line command on agent-managed Servers, after an Approval. | [run-command-on-server.md](run-command-on-server.md) |
 | Incident | `wmi.incident` | WeManageIt | Creates, updates, moves along, reads or lists incidents. | [incident.md](incident.md) |
+| Page On-Call | `wmi.page` | WeManageIt | Pages an escalation policy, whoever is on call, or a person, and opens the incident. | [page-on-call.md](page-on-call.md) |
 | Work Issue | `wmi.work` | WeManageIt | Creates, updates, moves along, comments on, links, assigns, reads, searches or bulk-changes Work issues. | [work-issue.md](work-issue.md) |
 | Send Alert | `wmi.alert` | WeManageIt | Sends an alert through the routing rules or to chosen Alerters, or resolves one it raised. | [send-alert.md](send-alert.md) |
 | Wait for Approval | `core.approval` | WeManageIt | Waits for someone to approve, then puts the response on each item. | [approval.md](approval.md) |

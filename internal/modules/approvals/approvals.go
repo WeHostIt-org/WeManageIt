@@ -146,6 +146,9 @@ type Module struct {
 	// Answered is told about every approval someone answers, whatever its
 	// kind, for WeManageIt Event triggers.
 	Answered func(ctx context.Context, a Approval)
+	// Opened is told about every new approval and the people who may
+	// answer it, so they hear that it waits for them.
+	Opened func(ctx context.Context, a Approval, people []string)
 	// Separated reports whether someone may use a right separated from
 	// administration (always, while duties are not separated); nil does
 	// not check.
@@ -376,7 +379,7 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	}
 	// Who may answer is decided now: joining a group later does not make
 	// someone an approver of an approval already waiting.
-	_, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles,step_up,approvers)
+	tag, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles,step_up,approvers)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,now()+make_interval(secs => $16),$17,$18,
  ARRAY(SELECT DISTINCT unnest(g.members) FROM workspace_groups g WHERE g.workspace_id=$2 AND lower(g.name)=ANY(SELECT lower(x) FROM unnest($13::text[]) x)))
  ON CONFLICT (kind,run_id,key) DO NOTHING`,
@@ -385,7 +388,43 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	if err != nil {
 		return Approval{}, err
 	}
-	return m.Get(ctx, q.Kind, q.RunID, q.Key)
+	a, err := m.Get(ctx, q.Kind, q.RunID, q.Key)
+	if err == nil && tag.RowsAffected() > 0 && m.Opened != nil {
+		// Whoever opened it does not wait for the messages, and who may
+		// answer is each person's own right, not the opener's.
+		go m.announce(a)
+	}
+	return a, err
+}
+
+// announce tells the people who may answer an approval that it waits: its
+// groups' members, else the people with its roles, else administrators.
+func (m *Module) announce(a Approval) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	rows, err := m.DB.Query(ctx, `SELECT u.id::text,u.username,u.role FROM users u WHERE u.kind='person' AND u.status='active' AND CASE WHEN $4='ai' THEN u.id::text=$5
+ WHEN cardinality($1::text[])>0 THEN u.id::text=ANY($2) WHEN cardinality($3::text[])>0 THEN u.role=ANY($3) ELSE u.role='admin' END ORDER BY lower(u.username) LIMIT 50`,
+		a.Groups, a.approvers, a.Roles, a.Kind, a.startedID)
+	if err != nil {
+		return
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (platform.User, error) {
+		var u platform.User
+		err := row.Scan(&u.ID, &u.Username, &u.Role)
+		return u, err
+	})
+	if err != nil {
+		return
+	}
+	people := []string{}
+	for _, u := range list {
+		if ok, _ := m.permit(ctx, a, u); ok && !m.hidden(ctx, a, u) {
+			people = append(people, u.ID)
+		}
+	}
+	if len(people) > 0 {
+		m.Opened(ctx, a, people)
+	}
 }
 
 // Get reads an approval by its run and key.

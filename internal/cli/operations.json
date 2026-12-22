@@ -33534,7 +33534,7 @@
     "Method": "PUT",
     "Path": "/api/incidents/settings",
     "Title": "Save incident settings",
-    "Note": "groupMinutes and reopenMinutes 0–1440, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. Current version required.",
+    "Note": "groupMinutes and reopenMinutes 0–1440, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. pushConfirmSeconds 15–900 (default 60) is how long a push page waits for its device before the person's next method is used, 0 for never. holdLowUrgency holds low-urgency pages until a person's quiet hours end. officeStart, officeEnd (HH:MM), officeTimezone and officeWeekends decide what reports count as off-hours. Current version required.",
     "Access": "admin",
     "Input": "IncidentSettings",
     "Output": "IncidentSettings",
@@ -34395,14 +34395,210 @@
     "Status": 200
   },
   {
+    "Name": "pageOnCall",
+    "Method": "POST",
+    "Path": "/api/oncall/page",
+    "Title": "Page on-call",
+    "Note": "Opens an incident and pages: exactly one of escalationPolicyId (followed until someone acknowledges), scheduleId (whoever is on call) and userId. title (up to 200), summary, severity 1–4 (default 2), resources you may read, key: while an incident with the same key is open the page joins it, pages nobody again and answers 200 with joined true. 422 when nobody can be paged. Audited.",
+    "Access": "operator",
+    "Input": "OnCallPageInput",
+    "Output": "OnCallPage",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "askForShiftSwap",
+    "Method": "POST",
+    "Path": "/api/oncall/schedules/{id}/swaps",
+    "Title": "Ask for a shift swap",
+    "Note": "Asks another participant (toUserId) to take a time you are on call for, from starts to ends, optionally for one of theirs (returnStarts, returnEnds). 409 when either does not hold the shift. Audited.",
+    "Access": "user",
+    "Input": "ShiftSwapInput",
+    "Output": "ShiftSwap",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "answerShiftSwap",
+    "Method": "POST",
+    "Path": "/api/oncall/swaps/{id}/{answer}",
+    "Title": "Answer a shift swap",
+    "Note": "answer accept or decline (the person asked) or cancel (whoever asked). Accepting makes the overrides, and is refused with 409 when a shift changed hands since. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShiftSwap",
+    "Params": [
+      "id",
+      "answer"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listHandoffNotes",
+    "Method": "GET",
+    "Path": "/api/oncall/schedules/{id}/notes",
+    "Title": "List handoff notes",
+    "Note": "The newest 50; participants and managers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "HandoffNote[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addHandoffNote",
+    "Method": "POST",
+    "Path": "/api/oncall/schedules/{id}/notes",
+    "Title": "Add a handoff note",
+    "Note": "body, 1–4,000 characters. The next person to come on call gets the latest one with their shift notice.",
+    "Access": "user",
+    "Input": "HandoffNoteInput",
+    "Output": "HandoffNote",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeHandoffNote",
+    "Method": "DELETE",
+    "Path": "/api/oncall/schedules/{id}/notes/{note}",
+    "Title": "Remove a handoff note",
+    "Note": "Your own, or any for managers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "note"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testEscalationPolicy",
+    "Method": "POST",
+    "Path": "/api/escalation-policies/{id}/test",
+    "Title": "Test an escalation policy",
+    "Note": "Sends a message marked as a test to whoever a step (from 1, default the first) would page now, through the methods it would use at once, and says how each went, never an address. No incident opens. Managers; 3 in 10 minutes (429).",
+    "Access": "user",
+    "Input": "PolicyTestInput",
+    "Output": "PolicyTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "yourOnCall",
     "Method": "GET",
     "Path": "/api/me/oncall",
     "Title": "Your on-call",
-    "Note": "Your shifts for 30 days, open incidents you are on, and your open action items.",
+    "Note": "Your shifts for 30 days, open incidents you are on, your open action items, and whether you are unavailable now.",
     "Access": "user",
     "Input": "",
     "Output": "MyOnCall",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhenYouAreUnavailable",
+    "Method": "GET",
+    "Path": "/api/me/oncall/unavailable",
+    "Title": "List when you are unavailable",
+    "Note": "Now and ahead.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Unavailable[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "markYourselfUnavailable",
+    "Method": "POST",
+    "Path": "/api/me/oncall/unavailable",
+    "Title": "Mark yourself unavailable",
+    "Note": "starts (default now), ends (at most 93 days later), reason (only you see it). The next person of each rotation covers you, and escalation steps pass over you; warnings name schedules nobody covers. Audited.",
+    "Access": "user",
+    "Input": "UnavailableInput",
+    "Output": "UnavailableResult",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "removeTimeYouAreUnavailable",
+    "Method": "DELETE",
+    "Path": "/api/me/oncall/unavailable/{id}",
+    "Title": "Remove a time you are unavailable",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listYourShiftSwaps",
+    "Method": "GET",
+    "Path": "/api/me/oncall/swaps",
+    "Title": "List your shift swaps",
+    "Note": "Requests you made or got: waiting ones, and those answered in the last 30 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShiftSwap[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readYourPushDevices",
+    "Method": "GET",
+    "Path": "/api/me/push",
+    "Title": "Read your push devices",
+    "Note": "Whether push notifications are on for this install, the public key a browser subscribes with, and your devices. fingerprint is the SHA-256 of the browser's push address, by which a browser finds itself. Inside a tenant, the devices registered there.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PushState",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readPushSettings",
+    "Method": "GET",
+    "Path": "/api/web-push/settings",
+    "Title": "Read push settings",
+    "Note": "The public key only; the private key never leaves Core.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PushSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "savePushSettings",
+    "Method": "PUT",
+    "Path": "/api/web-push/settings",
+    "Title": "Save push settings",
+    "Note": "enabled and contact (an email address push services may write to; empty uses this install's address). Current version required. Audited.",
+    "Access": "admin",
+    "Input": "PushSettings",
+    "Output": "PushSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "replacePushKeys",
+    "Method": "POST",
+    "Path": "/api/web-push/settings/keys",
+    "Title": "Replace the push keys",
+    "Note": "Needs a recent sign-in. Every device is removed and its person told to turn push on again. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PushSettings",
     "Params": [],
     "Status": 200
   },
@@ -34423,7 +34619,7 @@
     "Method": "POST",
     "Path": "/api/escalation-policies",
     "Title": "Create an escalation policy",
-    "Note": "Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|group, id}] (1–10)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.",
+    "Note": "Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|next|group|managers, id}] (up to 10; next is who comes after the person on call on a schedule, managers a group's managers), methods (push, sms, email, chat; empty follows each person's rules), alerterIds (up to 5 Alerters, such as a voice call; administrators choose them)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.",
     "Access": "user",
     "Input": "EscalationPolicy",
     "Output": "EscalationPolicy",

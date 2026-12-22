@@ -58,7 +58,7 @@ var Modules = []string{
 	"hosts", "iac",
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "notify", "observability", "opentelemetry", "performance", "pipelines", "plugins", "procedures",
-	"proxmox", "recovery", "registries", "remote", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
+	"proxmox", "push", "recovery", "registries", "remote", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
 	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
 	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webhooks", "websites", "webviews",
 	"work", "workers", "workspaces",
@@ -69,11 +69,11 @@ var Modules = []string{
 // audit trail, settings, executions and their schedules,
 // live updates, Core's own metrics, logs, traces, certificates, health,
 // replicas and upgrades, the performance layer on Valkey, alerts and notification channels, the API and
-// its catalog, tenants (docs/TENANCY.md), and Core's own database snapshots (backups, with the
+// its catalog, tenants (docs/TENANCY.md), push notifications to browsers, and Core's own database snapshots (backups, with the
 // Procedures and Schedules that run them).
 var Platform = []string{
 	"alerts", "api", "audit", "auth", "backups", "certificates", "clienterrors", "encryption", "health", "jobs", "live",
-	"metrics", "notify", "opentelemetry", "performance", "procedures", "replicas", "resources", "schedules", "servicelogs",
+	"metrics", "notify", "opentelemetry", "performance", "procedures", "push", "replicas", "resources", "schedules", "servicelogs",
 	"settings", "tenancy", "versions",
 }
 
@@ -82,8 +82,9 @@ var standalone = map[string]struct {
 	product, image string
 	modules        []string
 }{
-	// Uptime monitors, status pages and vantage points (agents on Servers).
-	Status: {"WeMonitorIt", "wemonitorit", []string{"uptime", "agents", "environments"}},
+	// Uptime monitors, status pages and vantage points (agents on Servers),
+	// and the incidents, on-call schedules and paging behind them.
+	Status: {"WeMonitorIt", "wemonitorit", []string{"uptime", "agents", "environments", "incidents"}},
 	// Metrics, logs and traces in PostgreSQL, dashboards, and agents'
 	// telemetry; storage engines, collectors and profiles come with Core
 	// add-ons, which only the full edition runs (docs/WEOBSERVEIT.md).

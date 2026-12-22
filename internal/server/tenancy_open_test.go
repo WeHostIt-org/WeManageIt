@@ -236,6 +236,40 @@ func TestTenancyOpenModules(t *testing.T) {
 	if err := db.QueryRow(f.ctx, `SELECT count(*) FROM auth_api_keys WHERE id::text=ANY($1)`, []string{bravoKeyID, duoBravoKeyID, staffPlatformKeyID}).Scan(&left); err != nil || left != 3 {
 		t.Fatalf("keys deleted across tenants: %d of 3 left (%v)", left, err)
 	}
+	// Push devices belong to the tenant they were turned on in: one person
+	// has other devices in each, and nobody reaches another's.
+	cover("GET /api/me/push", "POST /api/me/push/devices", "PATCH /api/me/push/devices/{id}", "DELETE /api/me/push/devices/{id}", "POST /api/me/push/devices/{id}/test")
+	// The key and secret are the example subscription of RFC 8291.
+	device := func(c *http.Client, name string) string {
+		t.Helper()
+		var d struct{ ID, ContactMethodID string }
+		f.decode(f.expect(c, "POST", "/api/me/push/devices", map[string]any{"endpoint": "https://127.0.0.1:1/" + name, "name": name,
+			"keys": map[string]string{"p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", "auth": "BTBZMqHH6r4Tts7J_aSIgg"}}, nil, 201, ""), &d)
+		if d.ContactMethodID != "" {
+			t.Fatalf("a tenant's device became a contact method of the platform: %+v", d)
+		}
+		return d.ID
+	}
+	bravoDevice := device(ben, "bravo-secret phone")
+	annDevice := device(ann, "alpha phone")
+	f.expect(duo, "POST", "/api/tenancy/switch", map[string]string{"tenant": "bravo"}, nil, 200, "")
+	duoBravoDevice := device(duo, "bravo-secret duo phone")
+	f.expect(duo, "POST", "/api/tenancy/switch", map[string]string{"tenant": "alpha"}, nil, 200, "")
+	for _, c := range []*http.Client{ann, duo, vera} {
+		clean("alpha", "GET /api/me/push", f.expect(c, "GET", "/api/me/push", nil, nil, 200, ""))
+		for _, id := range []string{bravoDevice, duoBravoDevice, "00000000-0000-0000-0000-000000000000"} {
+			f.expect(c, "PATCH", "/api/me/push/devices/"+id, map[string]any{"name": "taken"}, nil, 404, "Device not found")
+			f.expect(c, "POST", "/api/me/push/devices/"+id+"/test", nil, nil, 404, "Device not found")
+			f.expect(c, "DELETE", "/api/me/push/devices/"+id, nil, nil, 404, "Device not found")
+		}
+	}
+	f.expect(ann, "PATCH", "/api/me/push/devices/"+annDevice, map[string]any{"name": "My phone"}, nil, 200, "")
+	clean("alpha", "a push test", f.expect(ann, "POST", "/api/me/push/devices/"+annDevice+"/test", nil, nil, 200, ""))
+	f.expect(ann, "DELETE", "/api/me/push/devices/"+annDevice, nil, nil, 200, "")
+	if err := db.QueryRow(f.ctx, `SELECT count(*) FROM push_devices WHERE tenant_id=$1`, bravo.Tenant.ID).Scan(&left); err != nil || left != 2 {
+		t.Fatalf("bravo's devices: %d of 2 left (%v)", left, err)
+	}
+	f.expect(ann, "GET", "/api/web-push/settings", nil, nil, 404, "")
 	timing := func(name string, fn func(int) time.Duration) {
 		t.Helper()
 		const rounds = 9

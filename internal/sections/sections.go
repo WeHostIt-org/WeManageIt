@@ -422,6 +422,7 @@ var eventPrefixes = []struct{ prefix, section string }{
 	{"job.", "automation/executions"},
 	{"backup.", "backup-recovery/backups"},
 	{"incident.", "incidents/incidents"},
+	{"oncall.", "incidents/incidents"},
 	{"stack.", "infrastructure/compose-stacks"},
 	{"procedure.", "automation/procedures"},
 	{"runbook.", "automation/runbooks"},

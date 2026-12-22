@@ -83,6 +83,7 @@ import (
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
+	"wemanageit/internal/modules/push"
 	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/remote"
@@ -209,6 +210,8 @@ type App struct {
 	Builders *builders.Module
 	// Incidents owns incidents, on-call and paging.
 	Incidents *incidents.Module
+	// Push sends to people's browsers.
+	Push *push.Module
 	// IaC runs infrastructure plans (docs/IAC.md); tests swap its runner.
 	IaC *iac.Module
 	// Notifications routes events to Channels, people and incidents.
@@ -1977,6 +1980,18 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	incidentModule.HasRight = a.HasRight
 	incidentModule.CanRead = a.CanRead
 	incidentModule.SendMail = a.SendInstanceMail
+	// Push notifications to browsers (docs/NOTIFICATIONS.md#push): each
+	// device is a contact method, sent to with this install's own key.
+	pushModule, err := push.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	pushModule.Contacts, pushModule.Client, pushModule.Base = incidentModule, incidentModule.Client, actionModule.PublicURL
+	pushModule.Session, pushModule.Recent = auth.SessionOf, a.Recent
+	pushModule.Register(route("push", private))
+	lead("push", func(ctx context.Context) error { go pushModule.Run(ctx); return nil })
+	incidentModule.Push = pushModule.SendTo
+	a.SignedOut = pushModule.SessionsEnded
 	incidentModule.Windows = func(ctx context.Context, at time.Time) ([]incidents.Window, error) {
 		list, err := uptimeModule.ActiveWindows(ctx, at)
 		out := []incidents.Window{}
@@ -2184,6 +2199,18 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	workModule.Deliver = func(ctx context.Context, n work.Notice, level string) error {
 		return notifyModule.Personal(ctx, n.UserID, notify.PersonalNote{Type: "work.issue." + n.Kind, Severity: level, Title: n.Title, Body: n.Body,
 			Link: n.Link, Context: "Work", InboxAlways: true})
+	}
+	// On-call notes and approvals that wait for someone go the same way.
+	incidentModule.Tell = func(ctx context.Context, userID string, n incidents.Note) error {
+		return notifyModule.Personal(ctx, userID, notify.PersonalNote{Type: n.Type, Severity: map[string]string{"oncall.swap": "warning"}[n.Type], Title: n.Title, Body: n.Body,
+			Link: n.Link, Context: "On-Call", InboxAlways: true})
+	}
+	incidentModule.QuietUntil = notifyModule.QuietUntil
+	approvalModule.Opened = func(ctx context.Context, ap approvals.Approval, people []string) {
+		for _, id := range people {
+			_ = notifyModule.Personal(ctx, id, notify.PersonalNote{Type: "approval.waiting", Severity: "warning", Title: "Approval Waiting: " + ap.Title,
+				Body: ap.SourceName, Link: "#Approvals", Context: "Approvals", InboxAlways: true})
+		}
 	}
 	notifyModule.Vault = vault
 	notifyModule.Alerts = alertModule
@@ -3642,7 +3669,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
+	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Push: pushModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).
