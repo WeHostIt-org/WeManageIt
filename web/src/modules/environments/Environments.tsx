@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { SecurityRestrictions, restrictionSummary } from "./Restrictions";
+import { viewEnvironment } from "./open";
 import AgentInstall from "../agents/AgentInstall";
 import {
   api,
@@ -539,7 +540,7 @@ export default function Environments({
   failures: Record<string, string>;
   admin: boolean;
   onRefresh: () => void;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, tab?: string) => void;
   onCluster: (id: string) => void;
 }) {
   const [edit, setEdit] = useState<Environment | true | null>(null),
@@ -674,11 +675,7 @@ export default function Environments({
                 )}
               </div>
               <div className="card-bottom">
-                <button
-                  onClick={() =>
-                    e.kind === "kubernetes" ? onCluster(e.id) : onSelect(e.id)
-                  }
-                >
+                <button onClick={() => viewEnvironment(e, onSelect, onCluster)}>
                   {e.kind === "kubernetes" ? "View Cluster" : "View Containers"}
                   <ArrowUpRight size={16} />
                 </button>

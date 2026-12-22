@@ -258,6 +258,7 @@ import {
   detailServed,
   isStandalone,
   pageServed,
+  serverTabServed,
   serves,
   setEdition,
   settingsViewer,
@@ -1607,10 +1608,16 @@ export default function App() {
     );
     window.scrollTo(0, 0);
   }
-  function openServer(id: string) {
+  // openServer opens a Server's page on a tab, or on its overview when the
+  // edition does not serve that tab.
+  function openServer(id: string, tab = "overview") {
     if (environments.find((e) => e.id === id)?.kind === "kubernetes")
       return openCluster(id);
-    openDetail({ kind: "server", environment: id, tab: "overview" });
+    openDetail({
+      kind: "server",
+      environment: id,
+      tab: serverTabServed(currentEdition(), tab) ? tab : "overview",
+    });
   }
   function openCluster(id: string) {
     setCluster(id);
