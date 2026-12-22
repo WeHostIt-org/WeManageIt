@@ -70,11 +70,11 @@ When discovery fails, the cluster shows why: a refused token, a role missing on 
 
 The **Guests** tab lists every virtual machine and container with its status, node, use and the **Server** it is: when the WeManageIt agent runs in a Guest, the [inventory](INVENTORY.md) links them by the Guest's SMBIOS UUID and network addresses, and the Server's name opens it. Search by ID, name, tag or Server, and filter by node, type, status and whether it is linked.
 
-Each Guest's menu, and the **Guest page** that opens from its name, offer what fits its state:
+Each Guest's menu, and the **Guest page** that opens from its name, offer what fits its state. The page shows **Start** or **Resume**, **Take Snapshot…** and **Migrate…**; the rest is under **More**. What takes the Guest down or deletes it is in red at the end of the menu and asks first, naming the Guest and its node. While you scroll the page, a bar at the top keeps the cluster, the node and the Guest's name in view.
 
 | Action | What it does | Token privilege |
 |---|---|---|
-| **Start**, **Shut Down**, **Reboot** | Shut Down and Reboot ask the Guest to stop cleanly (180 seconds) | `VM.PowerMgmt` |
+| **Start**, **Shut Down**, **Reboot** | Shut Down and Reboot ask you first, then ask the Guest to stop cleanly (180 seconds) | `VM.PowerMgmt` |
 | **Suspend**, **Resume** | Virtual machines only | `VM.PowerMgmt` |
 | **Stop**, **Reset** | Cut the power, or restart at once (Reset: virtual machines only). Type the Guest's name to confirm | `VM.PowerMgmt` |
 | **Migrate…** | Lists the other nodes and why Proxmox would refuse any. A running virtual machine moves live with its local disks; a running container restarts on the new node. With storage local to each node, disks always move with the Guest | `VM.Migrate` |
@@ -102,7 +102,7 @@ The Guest's menu also has:
 
 ### Tasks
 
-The **Tasks** tab lists what Proxmox ran on every node, from WeManageIt or elsewhere, with its status and user; a task's name opens its log. Choose a node to see only its failed tasks.
+The **Tasks** tab lists what Proxmox ran on every node, from WeManageIt or elsewhere, with its status and user; each task is named by what it did (**Start VM**), with Proxmox's own code (`qmstart`) beside it, and its name opens its log. Choose a node to see only its failed tasks.
 
 ### Snapshots and retention
 
@@ -300,7 +300,7 @@ The **Costs** tab splits each node's monthly cost over its guests. No price is b
 - **Average Use**: the same, from what the guest used over the month;
 - **Equal Shares**, or **Fixed Shares** you give per guest ID.
 
-A node's cost that no guest takes (free capacity) is shown as unallocated. Guests are grouped by tag, pool or node, and marked **Idle** when stopped or nearly unused, or **Oversized** when right-sizing suggests a smaller size. Choose the month to see an earlier one (from 2000-01 to this month); average use counts only the samples inside the month. Samples are kept for 35 days, so for an older month the tab says that use and idle guests cannot be worked out in full. **Download CSV** (`GET /api/proxmox/{id}/costs?format=csv`) downloads the guests and is audited as `proxmox.costs.export`. Nodes without a cost are named.
+A node's cost that no guest takes (free capacity) is shown as unallocated. Guests are grouped by tag, pool or node, and marked **Idle** when stopped or nearly unused, or **Oversized** when right-sizing suggests a smaller size. **Month** starts at the month shown; choose an earlier one to see it (from 2000-01 to this month); average use counts only the samples inside the month. Samples are kept for 35 days, so for an older month the tab says that use and idle guests cannot be worked out in full. **Download CSV** (`GET /api/proxmox/{id}/costs?format=csv`) downloads the guests and is audited as `proxmox.costs.export`. Nodes without a cost are named.
 
 ## Administration
 

@@ -23,7 +23,9 @@ import {
   Modal,
   TableWrap,
 } from "../../components/ui";
+import ActionGroup from "../../components/ActionGroup";
 import { useLive } from "../../lib/live";
+import { targetTitle } from "../../lib/target";
 import { currentEdition, serves, useEdition } from "../../lib/edition";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
 import { size } from "./format";
@@ -719,6 +721,13 @@ export default function Repositories({
     [job, setJob] = useState(""),
     [error, setError] = useState("");
   const servers = agentServers(environments);
+  // Why a repository's action is off, said with it.
+  const noServer = servers.length === 0,
+    needsServer = noServer
+      ? "Connect a Server and start its agent with -backups first"
+      : undefined;
+  const inUse = (r: Repository) =>
+    r.active ? `Busy: ${r.active.label}` : undefined;
   async function load() {
     try {
       setItems(await api<Repository[]>("/backup-repositories"));
@@ -894,113 +903,95 @@ export default function Repositories({
                     <VerifyResult repository={r} />
                   </td>
                   <td>
-                    <div className="button-row">
-                      <button
-                        className="icon-button"
-                        aria-label={"Measure " + r.name}
-                        title="Measure the stored size"
-                        disabled={servers.length === 0 || !!r.active}
-                        onClick={() =>
-                          setMeasuring({ repository: r, action: "measure" })
-                        }
-                      >
-                        <Ruler size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"Sync catalog of " + r.name}
-                        title="Make the snapshot catalog match the repository"
-                        disabled={servers.length === 0}
-                        onClick={() =>
-                          setMeasuring({ repository: r, action: "sync" })
-                        }
-                      >
-                        <RefreshCw size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"Check integrity of " + r.name}
-                        title="Check the repository's integrity"
-                        disabled={servers.length === 0 || !!r.active}
-                        onClick={() =>
-                          setMeasuring({ repository: r, action: "verify" })
-                        }
-                      >
-                        <ShieldCheck size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"Check schedule of " + r.name}
-                        title="Check the integrity on a schedule"
-                        disabled={servers.length === 0}
-                        onClick={() => setScheduling(r)}
-                      >
-                        <CalendarClock size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"Restore from " + r.name}
-                        title="Restore a snapshot"
-                        disabled={servers.length === 0 || !!r.active}
-                        onClick={() => setRestoring(r)}
-                      >
-                        <RotateCcw size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"Keys of " + r.name}
-                        title="Rotate, revoke or reveal the repository's key"
-                        disabled={servers.length === 0}
-                        onClick={() => setKeying(r)}
-                      >
-                        <KeyRound size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"Replication into " + r.name}
-                        title="Copy another repository's snapshots into this one"
-                        disabled={
-                          servers.length === 0 || (items?.length ?? 0) < 2
-                        }
-                        onClick={() => setReplicating(r)}
-                      >
-                        <Copy size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"Import history of " + r.name}
-                        title="Import its snapshots into the catalog"
-                        disabled={servers.length === 0}
-                        onClick={() => setImporting(r)}
-                      >
-                        <History size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"Test " + r.name}
-                        title="Test the connection"
-                        disabled={servers.length === 0}
-                        onClick={() => setTesting(r)}
-                      >
-                        <PlugZap size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"Edit " + r.name}
-                        title="Edit"
-                        onClick={() => setEditing(r)}
-                      >
-                        <Pencil size={16} />
-                      </button>
-                      <button
-                        className="icon-button destructive"
-                        aria-label={"Delete " + r.name}
-                        title="Delete"
-                        onClick={() => setRemove(r)}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
+                    <ActionGroup
+                      target={r.name}
+                      main={[
+                        {
+                          label: "Test",
+                          icon: PlugZap,
+                          disabled: noServer,
+                          reason: needsServer,
+                          onSelect: () => setTesting(r),
+                        },
+                        {
+                          label: "Edit",
+                          icon: Pencil,
+                          onSelect: () => setEditing(r),
+                        },
+                      ]}
+                      more={[
+                        {
+                          label: "Measure Stored Size",
+                          icon: Ruler,
+                          disabled: noServer || !!r.active,
+                          reason: needsServer ?? inUse(r),
+                          onSelect: () =>
+                            setMeasuring({ repository: r, action: "measure" }),
+                        },
+                        {
+                          label: "Sync Catalog",
+                          icon: RefreshCw,
+                          disabled: noServer,
+                          reason: needsServer,
+                          onSelect: () =>
+                            setMeasuring({ repository: r, action: "sync" }),
+                        },
+                        {
+                          label: "Check Integrity",
+                          icon: ShieldCheck,
+                          disabled: noServer || !!r.active,
+                          reason: needsServer ?? inUse(r),
+                          onSelect: () =>
+                            setMeasuring({ repository: r, action: "verify" }),
+                        },
+                        {
+                          label: "Check Schedule",
+                          icon: CalendarClock,
+                          disabled: noServer,
+                          reason: needsServer,
+                          onSelect: () => setScheduling(r),
+                        },
+                        {
+                          label: "Replication",
+                          icon: Copy,
+                          disabled: noServer || items.length < 2,
+                          reason:
+                            needsServer ??
+                            (items.length < 2
+                              ? "Needs a second repository"
+                              : undefined),
+                          onSelect: () => setReplicating(r),
+                        },
+                        {
+                          label: "Import History",
+                          icon: History,
+                          disabled: noServer,
+                          reason: needsServer,
+                          onSelect: () => setImporting(r),
+                        },
+                        {
+                          label: "Keys",
+                          icon: KeyRound,
+                          disabled: noServer,
+                          reason: needsServer,
+                          onSelect: () => setKeying(r),
+                        },
+                        {
+                          label: "Restore",
+                          icon: RotateCcw,
+                          danger: true,
+                          disabled: noServer || !!r.active,
+                          reason: needsServer ?? inUse(r),
+                          onSelect: () => setRestoring(r),
+                        },
+                        {
+                          label: "Delete",
+                          icon: Trash2,
+                          danger: true,
+                          onSelect: () => setRemove(r),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
@@ -1112,7 +1103,13 @@ export default function Repositories({
         />
       )}
       {remove && (
-        <Modal title="Delete Repository?" onClose={() => setRemove(null)}>
+        <Modal
+          title={targetTitle("Delete", {
+            kind: "Backup Repository",
+            names: [remove.name],
+          })}
+          onClose={() => setRemove(null)}
+        >
           <p>
             <strong>{remove.name}</strong> is removed from{" "}
             {currentEdition().product}. Its backups stay where they are and can

@@ -59,9 +59,16 @@ func TestPrioritize(t *testing.T) {
 		text += f.Factor + ": " + f.Detail + " [" + f.Source + "]\n"
 	}
 	for _, want := range []string{"CVSS 9.8", "Known to be exploited, listed 2026-10-09, used in ransomware campaigns [CISA Known Exploited Vulnerabilities catalog]",
-		"EPSS 90.0% chance", "higher than 100% of CVEs", "publishing ports: shop/web", "Fixed in 1.2.3", "shop is critical criticality"} {
+		"EPSS 90.0% chance", "higher than 99% of CVEs; percentile 0.99500", "publishing ports: shop/web", "Fixed in 1.2.3", "shop is critical criticality"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("rationale lacks %q:\n%s", want, text)
+		}
+	}
+	// The percentile never reads as 100%, whatever it rounds to.
+	for p, want := range map[float64]string{1: "higher than 99% of CVEs; percentile 1.00000", 0.99997: "higher than 99% of CVEs; percentile 0.99997", 0.874: "higher than 87% of CVEs; percentile 0.87400"} {
+		_, _, f := prioritize(signals{Severity: "HIGH", EPSS: &epss, Percentile: &p})
+		if !strings.Contains(f[1].Detail, want) {
+			t.Fatalf("percentile %v: %s", p, f[1].Detail)
 		}
 	}
 	// Severity alone, not running anywhere: low.

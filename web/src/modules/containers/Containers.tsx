@@ -3,9 +3,9 @@ import ContainerEditor from "./ContainerEditor";
 import ContainerActions from "./ContainerActions";
 import { RemoveContainers } from "./RemoveContainer";
 import { removalOff, settingsLink } from "./removal";
-import { useCached } from "../../lib/pagecache";
 import { useRemembered, useScrollMemory } from "../../lib/remember";
-import { StateAge } from "../../components/StateAge";
+import { ListState, ReadStatus } from "../../components/ListState";
+import { isEngine, useKnownList, useList } from "../../lib/liststate";
 import { every } from "../environments/Environments";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useEffect, useState, type FormEvent } from "react";
@@ -21,6 +21,7 @@ import {
   type Settings,
 } from "../../lib/api";
 import { Pager, SortHeader } from "../resources/Resources";
+import { DangerGroup } from "../../components/ActionGroup";
 import { CellLine, StackedSortHeader } from "../../components/StackedCell";
 import {
   AddEnvironment,
@@ -102,17 +103,17 @@ export default function Containers({
     limit: String(pageSize),
     offset: String(offset),
   });
-  const page = useCached<ContainerPage>(
+  const page = useList<ContainerPage>(
     selected ? base + "/page?" + params : null,
     { keep: selected },
   );
+  // No engines here may only mean the app has not read them yet.
+  const known = useKnownList(environments, "/environments", isEngine);
   const rows = page.data?.items ?? [],
     total = page.data?.total ?? 0,
     states = page.data?.states ?? {},
-    // Placeholder rows until the first read (or the Server) answers.
-    loading = !!selected && !page.data && !page.error,
     load = page.reload,
-    shown = error || (page.error ? message(page.error) : "");
+    filtered = !!search || filter !== "all";
   useScrollMemory("containers:" + selected, rows.length > 0);
   useEffect(() => setPicked([]), [selected]);
   const nameOf = (row: Container) =>
@@ -177,13 +178,21 @@ export default function Containers({
           }
         />
       )}
-      {environments.length === 0 ? (
-        <Empty
-          title="Connect an Environment First"
-          action={onConnect && <AddEnvironment onClick={onConnect} primary />}
-        >
-          No engine is connected yet.
-        </Empty>
+      {known.phase !== "loaded" ? (
+        <ListState
+          read={known}
+          loading="Loading environments…"
+          empty={
+            <Empty
+              title="Connect an Environment First"
+              action={
+                onConnect && <AddEnvironment onClick={onConnect} primary />
+              }
+            >
+              No engine is connected yet.
+            </Empty>
+          }
+        />
       ) : (
         <>
           <div className="toolbar">
@@ -220,36 +229,41 @@ export default function Containers({
                 setOffset(0);
               }}
             >
-              <option value="all">All states ({all})</option>
+              <option value="all">
+                All states{page.data ? ` (${all})` : ""}
+              </option>
               {["running", "exited", "paused", "created", "restarting", "dead"]
                 .filter((s) => states[s] || s === filter || s === "running")
                 .map((s) => (
                   <option key={s} value={s}>
-                    {s[0].toUpperCase() + s.slice(1)} ({states[s] ?? 0})
+                    {s[0].toUpperCase() + s.slice(1)}
+                    {page.data ? ` (${states[s] ?? 0})` : ""}
                   </option>
                 ))}
             </select>
             <button
               aria-label="Refresh containers"
               onClick={() => void load()}
-              disabled={loading}
+              disabled={page.phase === "loading"}
             >
               <RefreshCw size={17} />
             </button>
             {admin && chosen.length > 0 && (
               <span className="bulk-actions">
                 {chosen.length} selected
-                <button
-                  className="danger"
-                  disabled={!settings.allowContainerRemoval}
-                  title={
-                    settings.allowContainerRemoval ? undefined : removalOff
-                  }
-                  onClick={() => setRemoving(chosen)}
-                >
-                  <Trash2 size={16} aria-hidden="true" />
-                  Remove Selected
-                </button>
+                <DangerGroup>
+                  <button
+                    className="danger"
+                    disabled={!settings.allowContainerRemoval}
+                    title={
+                      settings.allowContainerRemoval ? undefined : removalOff
+                    }
+                    onClick={() => setRemoving(chosen)}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                    Remove Selected
+                  </button>
+                </DangerGroup>
                 {!settings.allowContainerRemoval && (
                   <a className="small" href={settingsLink}>
                     {removalOff}
@@ -258,8 +272,8 @@ export default function Containers({
               </span>
             )}
           </div>
-          <ErrorBox error={shown} />
-          <StateAge snap={page} />
+          <ErrorBox error={error} />
+          <ReadStatus read={page} />
           {(() => {
             const c = environments.find((e) => e.id === selected)?.connection;
             return c?.mode === "async" && c.asleep ? (
@@ -403,51 +417,60 @@ export default function Containers({
                 ))}
               </tbody>
             </table>
-            {visible.length === 0 && loading && (
-              <LoadingPlaceholder
-                label="Loading containers…"
-                columns={4}
-                inset
-              />
-            )}
-            {visible.length === 0 && !loading && (
-              <Empty
-                title={
-                  shown
-                    ? "Engine Unavailable"
-                    : search || filter !== "all"
+            <ListState
+              read={page}
+              status={false}
+              loading={
+                <LoadingPlaceholder
+                  label="Loading containers…"
+                  columns={4}
+                  headers={false}
+                  inset
+                />
+              }
+              empty={
+                <Empty
+                  title={
+                    filtered
                       ? "No Matching Containers"
                       : "Room for Something New"
-                }
-                action={
-                  shown ? undefined : search || filter !== "all" ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSearch("");
-                        setFilter("all");
-                        setOffset(0);
-                      }}
-                    >
-                      Clear Filters
-                    </button>
-                  ) : !scoped && admin && selected ? (
-                    <button type="button" onClick={() => setCreate(true)}>
-                      Create Container
-                    </button>
-                  ) : undefined
-                }
-              >
-                {shown
-                  ? "Check the environment connection and try again."
-                  : search || filter !== "all"
+                  }
+                  action={
+                    filtered ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSearch("");
+                          setFilter("all");
+                          setOffset(0);
+                        }}
+                      >
+                        Clear Filters
+                      </button>
+                    ) : !scoped && admin && selected ? (
+                      <button type="button" onClick={() => setCreate(true)}>
+                        Create Container
+                      </button>
+                    ) : undefined
+                  }
+                >
+                  {filtered
                     ? "Try another search or state filter."
                     : "No containers on this engine yet."}
+                </Empty>
+              }
+            />
+            {page.phase === "error" && (
+              <Empty title="Engine Unavailable">
+                Check the environment connection and try again.
               </Empty>
             )}
           </TableWrap>
           <div className="table-footer">
-            {total} of {all} containers
+            {/* Both counts come from the one answer the rows come from. */}
+            {page.data
+              ? `${total} of ${all} containers`
+              : "Containers not counted yet"}
             <Pager
               offset={offset}
               limit={pageSize}
@@ -461,6 +484,7 @@ export default function Containers({
       {removing && (
         <RemoveContainers
           environment={selected}
+          environmentName={environments.find((e) => e.id === selected)?.name}
           containers={removing}
           onClose={() => setRemoving(null)}
           onDone={() => {

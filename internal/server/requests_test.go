@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/timing"
 )
 
 // requestLog is a captured log: what the request middleware wrote, as JSON
@@ -172,6 +174,53 @@ func TestRequestID(t *testing.T) {
 		}
 		if strings.Contains(buf.String(), "level=ERROR\"") {
 			t.Errorf("inbound %q reached the log", inbound)
+		}
+	}
+}
+
+// TestServerTiming sends the total with every API answer, also an empty or
+// failed one, and names the parts only once the request's person is known.
+func TestServerTiming(t *testing.T) {
+	captureLog(t, slog.LevelError)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/anonymous", func(w http.ResponseWriter, r *http.Request) {
+		timing.Begin(r.Context(), timing.Database).End(timing.Database)
+		platform.Error(w, 401, "Sign in")
+	})
+	mux.HandleFunc("GET /api/person", func(w http.ResponseWriter, r *http.Request) {
+		ctx := platform.WithUser(r.Context(), platform.User{ID: "u1"})
+		timing.Begin(ctx, timing.Database).End(timing.Database)
+		timing.Begin(ctx, timing.Cache).End(timing.Cache)
+		platform.JSON(w, 200, map[string]string{})
+	})
+	mux.HandleFunc("GET /api/empty", func(http.ResponseWriter, *http.Request) {})
+	mux.HandleFunc("GET /api/panic", func(http.ResponseWriter, *http.Request) { panic("boom") })
+	mux.HandleFunc("GET /api/forwarded", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Server-Timing", `total;desc="Total";dur=5.0, db;desc="Database";dur=1.0`)
+		platform.JSON(w, 200, map[string]string{})
+	})
+	mux.HandleFunc("GET /page", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	srv := httptest.NewServer(Requests(mux, nil))
+	defer srv.Close()
+	for path, want := range map[string]string{
+		"/api/anonymous": `^total;desc="Total";dur=\d+$`,
+		"/api/person":    `^total;desc="Total";dur=[\d.]+, db;desc="Database";dur=[\d.]+, cache;desc="Cache";dur=[\d.]+$`,
+		"/api/empty":     `^total;desc="Total";dur=\d+$`,
+		"/api/panic":     `^total;desc="Total";dur=\d+$`,
+		"/api/missing":   `^total;desc="Total";dur=\d+$`,
+		"/api/forwarded": `^total;desc="Total";dur=5.0, db;desc="Database";dur=1.0, forwarded;desc="Forwarded";dur=\d+$`,
+		"/page":          `^$`,
+	} {
+		res, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if got := res.Header.Get("Server-Timing"); !regexp.MustCompile(want).MatchString(got) || len(res.Header.Values("Server-Timing")) > 1 {
+			t.Errorf("%s: Server-Timing %q", path, res.Header.Values("Server-Timing"))
+		}
+		if !platform.ValidRequestID(res.Header.Get("X-Request-ID")) {
+			t.Errorf("%s: no request ID", path)
 		}
 	}
 }

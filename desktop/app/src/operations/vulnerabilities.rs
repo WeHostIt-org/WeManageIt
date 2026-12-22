@@ -596,8 +596,9 @@ pub fn finding_form(d: &Value, fx: &Value, ctx: &Value) -> Form {
         b.push(("Exploited".into(), 13));
     }
     b.push((s(d, "severity").into_owned(), form_tone(severity_tone(&s(d, "severity")))));
-    if d["score"].as_f64().unwrap_or(0.0) > 0.0 {
-        b.push((format!("CVSS {}", d["score"]), 4));
+    let score = d["score"].as_f64().unwrap_or(0.0);
+    if score > 0.0 {
+        b.push((format!("CVSS {score:.1}"), 4));
     }
     if !s(d, "resolvedAt").is_empty() {
         b.push(("Resolved".into(), 11));

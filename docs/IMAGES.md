@@ -29,7 +29,7 @@ Everyone who can see the environment can list its images. Inspection and layers 
 ## Removing and pruning
 
 - **Remove** deletes an image with all its tags. If it has several tags, you can untag just one instead. Docker refuses to remove images that containers use (running or stopped) or that have several tags, unless you choose **Force removal**. Existing containers keep running, but recreating them pulls the image again.
-- **Prune** runs as an execution, with its output kept in Executions:
+- **Prune** (after a line at the end of the header) names the Server it prunes and runs as an execution, with its output kept in Executions:
   - by default (**Dangling images only**) it removes dangling images;
   - **Every image no container uses** removes any image without a container. Stopped containers count as using their image.
 

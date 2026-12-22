@@ -39,6 +39,7 @@ import {
   protocolList,
   protocols,
   shareState,
+  sharesEmpty,
   sizeText,
   slugOf,
   soon,
@@ -212,6 +213,7 @@ function ShareList({ user }: { user: User }) {
     !!list?.some((s) => s.source === "remote"),
   );
   const shown = (list ?? []).filter((s) => !source || s.source === source);
+  const empty = sharesEmpty(state, !!(query || source), summary?.archived);
   return (
     <>
       <SectionTitle
@@ -295,7 +297,7 @@ function ShareList({ user }: { user: User }) {
           <LoadingPlaceholder label="Loading shares…" inset />
         ) : shown.length === 0 ? (
           <Empty
-            title={list.length ? "No Share Matches" : "No Shares Yet"}
+            title={empty.title}
             action={
               query || source || state !== "active" ? (
                 <button
@@ -308,10 +310,19 @@ function ShareList({ user }: { user: User }) {
                 >
                   Clear Filters
                 </button>
-              ) : manager && !list.length ? (
-                <button type="button" onClick={() => setCreating(true)}>
-                  New Share
-                </button>
+              ) : manager || empty.archived ? (
+                <div className="button-row">
+                  {manager && (
+                    <button type="button" onClick={() => setCreating(true)}>
+                      New Share
+                    </button>
+                  )}
+                  {empty.archived && (
+                    <button type="button" onClick={() => setState("archived")}>
+                      Show Archived Shares
+                    </button>
+                  )}
+                </div>
               ) : undefined
             }
           >

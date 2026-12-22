@@ -17,7 +17,7 @@ The Marketplace also lists **Core add-ons** in a section of their own: services 
 **Integrations → Marketplace** lists what can be installed:
 
 - **Discover**: a spotlight, **Browse by Category** (a card per category with plugins: its name, how many plugins and what it covers; infrastructure first), then one shelf per category.
-- **Installed** and **Updates**, with counts.
+- **Installed** and **Updates**, with counts. Both show your installed plugins without waiting for the catalogs. Updates says "Checking the catalogs for updates…" until they answer; if they cannot be read, it says that updates could not be checked and offers **Retry**.
 - **Catalogs**: where plugins come from.
 - **Categories**, with counts, under four headings: Infrastructure, Security, Communication, and Business and Data (see [Categories](#categories)). A category without plugins is hidden; **Other** comes last, only when it has plugins.
 - **Trust**: filters by where plugins come from.
@@ -26,7 +26,7 @@ A category's view says what the category covers. **Has a Page** shows the plugin
 
 Search matches names, publishers, summaries, descriptions, keywords, categories, tabs, actions and Flow Builder nodes. Lists sort by **Category**, **Name** or **Trust**; catalogs carry no publication dates, so there is no sort by date.
 
-Each card shows the plugin's icon (a Lucide icon it names, or once installed its own image; otherwise its initials), its publisher and trust, and where it lands: **Appears in Infrastructure** for a plugin placed in an area (see [Where a plugin appears](#where-a-plugin-appears)), else **Integrations › Mailcow**, or its handlers only.
+Each card shows the plugin's icon (a Lucide icon it names, or once installed its own image; otherwise its initials), its publisher and trust, and where it lands: **Appears in Infrastructure** for a plugin placed in an area (see [Where a plugin appears](#where-a-plugin-appears)), else **Integrations › Mailcow**, or **Flow Nodes Only** for a plugin without a page of its own.
 
 A plugin's page has three tabs:
 

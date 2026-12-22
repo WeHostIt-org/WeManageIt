@@ -201,7 +201,7 @@ class Operations:
     def read_your_sections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your sections.
 
-        The workspaces and pages you hid (hidden; workspace or workspace/page, such as observe or observe/alert-rules), whether your sidebar is collapsed, and locks: the sections an administrator set to Always Shown or Always Hidden for you, with where it was set (user, group, instance, workspace or page) and conflict when your groups disagree. Also in GET /api/me as sections.
+        The workspaces and pages you hid (hidden; workspace or workspace/page, such as observe or observe/alert-rules), whether your sidebar is collapsed, grouped (the lists you chose to group or not: alerts, events, executions), and locks: the sections an administrator set to Always Shown or Always Hidden for you, with where it was set (user, group, instance, workspace or page) and conflict when your groups disagree. Also in GET /api/me as sections.
 
         ``GET /api/me/sections`` · requires any role.
         """
@@ -210,7 +210,7 @@ class Operations:
     def save_your_sections(self, body: Any) -> Any:
         """Save your sections.
 
-        hidden (up to 500 section names) and sidebarCollapsed. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
+        hidden (up to 500 section names), sidebarCollapsed and grouped (alerts, events or executions to true or false; lists left out keep their choice). A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
 
         ``PUT /api/me/sections`` · requires any role.
         Body schema: ``SectionPrefs`` in the OpenAPI contract.
@@ -1025,7 +1025,7 @@ class Operations:
     def read_docker_engine_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Docker engine health.
 
-        engine is Docker or Podman (from the engine's version components) with its apiVersion. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
+        engine is Docker or Podman (from the engine's version components) with its apiVersion. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending. With wait (1 to 30 seconds) the answer is always 200 and comes within that time: state is connected or unreachable, error says why it could not be read, and the other fields are then the last known facts, when there are any (stale), as of checkedAt. Clusters answer the same way.
 
         ``GET /api/environments/{id}/health`` · requires any role.
         """
@@ -19771,6 +19771,15 @@ class Operations:
         """
         return self.call("GET", "/api/jobs/summary", query, None)
 
+    def group_executions_by_job_and_target(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Group executions by job and target.
+
+        Executions since from (default: the last 7 days) grouped by kind and resource, or by label for work about no resource. Jobs whose last finished run failed and is not resolved come first (current), then jobs whose failures are past, then the rest, the newest first. Each has its runs, failures and unresolved failures, first and last time and latest execution. state, kind, resource, tag, actor, resolved, from and to as GET /api/jobs, where group=<key> lists a group's executions; q finds labels and resources, not output; limit 1–200 (default 50) and offset page the groups.
+
+        ``GET /api/jobs/groups`` · requires administrator.
+        """
+        return self.call("GET", "/api/jobs/groups", query, None)
+
     def read_execution_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read execution settings.
 
@@ -20493,7 +20502,7 @@ class Operations:
     def save_workspace_settings(self, body: Any) -> Any:
         """Save workspace settings.
 
-        refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values. quickAccessLimit 10–1000 is the most Quick Access entries one person may keep; 0 or absent is 100.
+        refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values. quickAccessLimit 10–1000 is the most Quick Access entries one person may keep; 0 or absent is 100. healthTimeoutSeconds 2–30 (0 or absent is 5) is how long the app's background health check waits for one environment; healthRetrySeconds 10–600 (30) is the wait before an unreachable one is checked again, doubling up to healthRetryMaxSeconds 30–3600 (300).
 
         ``PUT /api/settings`` · requires administrator.
         Body schema: ``Settings`` in the OpenAPI contract.
@@ -22744,7 +22753,7 @@ class Operations:
     def read_your_notification_inbox(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your notification inbox.
 
-        Your notifications, newest first (inside a tenant, only that tenant's), with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
+        Your notifications, newest first (inside a tenant, only that tenant's), with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; level (one or several separated by commas), type (as types lists them) and attention (true or false) filter the list; limit 0–200 (default 30) and before (nextBefore; 0 ends) page it. unread, attention, levels and types count every unread one, whatever the filters: attention is those whose alert is still open at warning or critical, and critical one-time events. Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
 
         ``GET /api/notifications`` · requires any role.
         """
@@ -22798,6 +22807,8 @@ class Operations:
 
     def mark_all_your_notifications_read(self) -> Any:
         """Mark all your notifications read.
+
+        level, type and attention, as GET /api/notifications, mark only the ones they choose (snoozed ones stay unread).
 
         ``POST /api/notifications/read`` · requires any role.
         """
@@ -22881,11 +22892,20 @@ class Operations:
     def list_notification_events(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List notification events.
 
-        Newest first. type (exact, or a prefix glob such as gitlab.*), source (source ID), severity, limit 1–200 (default 50), before (continue from nextBefore; 0 ends) and digest (a digest's ID: the events it listed). counts gives, by event ID, how many routes ran for it, how many deliveries were sent, and state: digest (in a digest until until), waiting-ack (an incident a route opened waits for someone) or acknowledged. Events about servers and resources you cannot read are left out. Kept 30 days. Also the Notifications reading right.
+        Newest first. type (exact, or a prefix glob such as gitlab.*), source (source ID), severity, limit 1–200 (default 50), before (continue from nextBefore; 0 ends), group (a key from GET /api/notify/event-groups) and digest (a digest's ID: the events it listed). counts gives, by event ID, how many routes ran for it, how many deliveries were sent, and state: digest (in a digest until until), waiting-ack (an incident a route opened waits for someone) or acknowledged. Events about servers and resources you cannot read are left out. Kept 30 days. Also the Notifications reading right.
 
         ``GET /api/notify/events`` · requires operator or administrator.
         """
         return self.call("GET", "/api/notify/events", query, None)
+
+    def group_notification_events(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Group notification events.
+
+        Events grouped by source, type (and the alert rule within it) and subject, with count, first and last time and the latest event. Groups whose latest event is not a resolution come first, critical first within them, then the newest. type, source and severity as GET /api/notify/events, where group=<key> lists a group's events; limit 1–200 (default 50) and offset page the groups. counts is by the latest event's ID. Events about servers and resources you cannot read are left out. Also the Notifications reading right.
+
+        ``GET /api/notify/event-groups`` · requires operator or administrator.
+        """
+        return self.call("GET", "/api/notify/event-groups", query, None)
 
     def read_notification_event(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a notification event.
@@ -23438,6 +23458,15 @@ class Operations:
         ``GET /api/alerts`` · requires any role.
         """
         return self.call("GET", "/api/alerts", query, None)
+
+    def triage_alerts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Triage alerts.
+
+        The Alerts page's list: open alerts first, critical first within them, then the newest. state open (default) or all; level (info, warning, critical, or several separated by commas); environment (a Server's ID); resource (kind:id, as resources lists them); q (text in the title, message, details, resource or Server name, up to 200 characters). Grouped by rule and resource unless grouped=false: each group has its count, first and last occurrence, earlier resolved ones, and the alert that matters most; group=<key> lists one group's alerts. limit 1–200 (default 50) and offset page groups or alerts; total counts them. counts are the open alerts by level under the same filters except level, so each is what choosing that level lists. The same alerts are left out as in GET /api/alerts.
+
+        ``GET /api/alerts/triage`` · requires any role.
+        """
+        return self.call("GET", "/api/alerts/triage", query, None)
 
     def read_instance_health(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read instance health.

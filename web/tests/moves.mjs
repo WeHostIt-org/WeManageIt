@@ -210,11 +210,11 @@ try {
     .getByRole("button", { name: "More actions for shop-web-1" })
     .click();
   await expect(
-    page.getByRole("button", { name: "Move to another Server" }),
+    page.getByRole("menuitem", { name: "Move to another Server" }),
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "More actions for api" }).click();
-  await page.getByRole("button", { name: "Move to another Server" }).click();
+  await page.getByRole("menuitem", { name: "Move to another Server" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Move to")).toHaveValue(b.id);
   const planned = dialog.getByLabel("Move plan");
@@ -242,7 +242,7 @@ try {
   blocked = false;
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "More actions for api" }).click();
-  await page.getByRole("button", { name: "Move to another Server" }).click();
+  await page.getByRole("menuitem", { name: "Move to another Server" }).click();
   await expect(
     page.getByRole("dialog").getByRole("button", { name: "Move", exact: true }),
   ).toBeEnabled();

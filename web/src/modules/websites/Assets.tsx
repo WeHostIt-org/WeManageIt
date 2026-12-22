@@ -1,8 +1,11 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { PageStar } from "../../components/QuickAccessStar";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ImagePlus, RotateCcw, Search, Upload } from "lucide-react";
-import { api, message } from "../../lib/api";
+import { api, apiRead, message } from "../../lib/api";
+import { useRead } from "../../lib/liststate";
+import { ListState } from "../../components/ListState";
+import { LoadedImage, useImageLoad } from "../../components/LoadedImage";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import type { Site } from "./Sites";
 import type { SiteContent } from "./Content";
@@ -61,44 +64,114 @@ export async function upload(site: Site, path: string, file: File) {
 
 const accept = ".png,.jpg,.jpeg,.gif,.webp,.avif,.ico,.svg";
 
+// AssetCard is one image in the grid. Retry sits beside the card, which is a
+// button itself.
+function AssetCard({
+  asset: a,
+  src,
+  selected,
+  onSelect,
+}: {
+  asset: Asset;
+  src: string;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const image = useImageLoad(src);
+  return (
+    <div className="asset-cell">
+      <button className="asset-card" aria-pressed={selected} onClick={onSelect}>
+        <LoadedImage
+          image={image}
+          alt=""
+          width={160}
+          height={100}
+          loading="lazy"
+        />
+        <span>
+          <strong>{a.path.split("/").pop()}</strong>
+          <small>
+            {a.references.length
+              ? `Used ${a.references.length} time${a.references.length === 1 ? "" : "s"}`
+              : "Not used in content"}
+          </small>
+        </span>
+        {a.draft && <span className="tag-changed">Changed</span>}
+      </button>
+      {image.state === "failed" && (
+        <button
+          type="button"
+          aria-label={`Retry the image ${a.path.split("/").pop()}`}
+          onClick={image.retry}
+        >
+          Retry
+        </button>
+      )}
+    </div>
+  );
+}
+
+// AssetPreview is the selected image, larger.
+function AssetPreview({ src, name }: { src: string; name: string }) {
+  const image = useImageLoad(src);
+  return (
+    <>
+      <LoadedImage
+        image={image}
+        className="asset-preview"
+        decoding="async"
+        alt={`${name} as the draft has it`}
+      />
+      {image.state === "failed" && (
+        <p className="button-row">
+          <button type="button" onClick={image.retry}>
+            Retry Image
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+
+type AssetsRead = { list: SiteAssets; content: SiteContent | null };
+
 // Assets lists the site's images and replaces them through the draft.
 export default function Assets({ site }: { site: Site }) {
-  const [assets, setAssets] = useState<SiteAssets | null>(null),
-    [content, setContent] = useState<SiteContent | null>(null),
-    [selected, setSelected] = useState(""),
+  const [chosen, setSelected] = useState(""),
     [query, setQuery] = useState(""),
     [adding, setAdding] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [stamp, setStamp] = useState(String(Date.now()));
   const replace = useRef<HTMLInputElement>(null);
-  async function load() {
-    try {
+  const base = `/websites/sites/${site.id}`;
+  const read = useRead<AssetsRead>(
+    base,
+    async (signal) => {
       const [a, c] = await Promise.all([
-        api<SiteAssets>(`/websites/sites/${site.id}/assets`),
-        api<SiteContent>(`/websites/sites/${site.id}/content`).catch(
-          () => null,
-        ),
+        apiRead<SiteAssets>(base + "/assets", signal),
+        apiRead<SiteContent>(base + "/content", signal).catch(() => null),
       ]);
-      setAssets(a);
-      setContent(c);
-      setSelected((old) =>
-        a.assets.some((x) => x.path === old) ? old : (a.assets[0]?.path ?? ""),
-      );
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-  useEffect(() => {
-    void load();
-  }, [site.id]);
+      return { list: a.data, content: c?.data ?? null };
+    },
+    { isEmpty: (d) => d.list.assets.length === 0 },
+  );
+  // Another site's images are not shown under this one's name.
+  const shownRead = read.kept
+    ? { ...read, data: undefined, phase: "loading" as const, refreshing: false }
+    : read;
+  const assets = shownRead.data?.list,
+    content = read.data?.content ?? null;
+  const selected = assets?.assets.some((x) => x.path === chosen)
+    ? chosen
+    : (assets?.assets[0]?.path ?? "");
   async function act(work: () => Promise<unknown>) {
     setBusy(true);
     try {
       await work();
       setStamp(String(Date.now()));
-      await load();
+      await read.reload();
+      setError("");
     } catch (e) {
       setError(message(e));
     } finally {
@@ -139,26 +212,31 @@ export default function Assets({ site }: { site: Site }) {
         </button>
       </div>
       <ErrorBox error={error} />
-      {!assets && !error && (
-        <LoadingPlaceholder label="Reading the site's images…" kind="detail" />
-      )}
-      {assets && assets.assets.length === 0 && (
-        <Empty
-          title="No Images Yet"
-          action={
-            site.assetDirs.length ? (
-              <button type="button" onClick={() => setAdding(true)}>
-                Add Image
-              </button>
-            ) : undefined
-          }
-        >
-          {site.assetDirs.length
-            ? `No images in ${site.assetDirs.join(", ")} on the site's branch.`
-            : "The site's connection names no asset directory."}
-        </Empty>
-      )}
-      {assets && assets.assets.length > 0 && (
+      <ListState
+        read={shownRead}
+        loading={
+          <LoadingPlaceholder
+            label="Reading the site's images…"
+            kind="detail"
+          />
+        }
+        empty={
+          <Empty
+            title="No Images Yet"
+            action={
+              site.assetDirs.length ? (
+                <button type="button" onClick={() => setAdding(true)}>
+                  Add Image
+                </button>
+              ) : undefined
+            }
+          >
+            {site.assetDirs.length
+              ? `No images in ${site.assetDirs.join(", ")} on the site's branch.`
+              : "The site's connection names no asset directory."}
+          </Empty>
+        }
+      >
         <div className="assets-layout">
           <section className="panel" aria-label="Images">
             <label className="content-search assets-search">
@@ -173,29 +251,13 @@ export default function Assets({ site }: { site: Site }) {
             </label>
             <div className="asset-grid">
               {shown.map((a) => (
-                <button
+                <AssetCard
                   key={a.path}
-                  className="asset-card"
-                  aria-pressed={a.path === selected}
-                  onClick={() => setSelected(a.path)}
-                >
-                  <img
-                    src={imageSource(site, a.path, a.draft, stamp)}
-                    alt=""
-                    width={160}
-                    height={100}
-                    loading="lazy"
-                  />
-                  <span>
-                    <strong>{a.path.split("/").pop()}</strong>
-                    <small>
-                      {a.references.length
-                        ? `Used ${a.references.length} time${a.references.length === 1 ? "" : "s"}`
-                        : "Not used in content"}
-                    </small>
-                  </span>
-                  {a.draft && <span className="tag-changed">Changed</span>}
-                </button>
+                  asset={a}
+                  src={imageSource(site, a.path, a.draft, stamp)}
+                  selected={a.path === selected}
+                  onSelect={() => setSelected(a.path)}
+                />
               ))}
               {shown.length === 0 && (
                 <p className="muted">Nothing matches “{query}”.</p>
@@ -204,11 +266,9 @@ export default function Assets({ site }: { site: Site }) {
           </section>
           {asset && (
             <aside className="panel asset-detail" aria-labelledby="asset-name">
-              <img
-                className="asset-preview"
-                decoding="async"
+              <AssetPreview
                 src={imageSource(site, asset.path, asset.draft, stamp)}
-                alt={`${asset.path.split("/").pop()} as the draft has it`}
+                name={asset.path.split("/").pop() ?? ""}
               />
               <h2 id="asset-name">{asset.path.split("/").pop()}</h2>
               <dl className="facts">
@@ -283,7 +343,7 @@ export default function Assets({ site }: { site: Site }) {
             </aside>
           )}
         </div>
-      )}
+      </ListState>
       {adding && (
         <AddImage
           site={site}
@@ -299,7 +359,7 @@ export default function Assets({ site }: { site: Site }) {
             setAdding(false);
             setSelected(path);
             setStamp(String(Date.now()));
-            void load();
+            void read.reload();
           }}
         />
       )}

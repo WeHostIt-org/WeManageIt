@@ -8,9 +8,11 @@ In **Integrations → Git Repositories**, use **Accounts** and **Add Account** t
 
 Add each repository with its direct HTTPS clone URL, provider, selected account (or public access), short branch name, and optional full 40-character commit SHA. A pin overrides the branch. Credentials cannot be embedded in URLs; HTTP, SSH, file transports and redirects are rejected. The repository URL must remain inside its account's exact host/port and optional path scope. Use the username/token convention required by your provider. No provider account is created or changed by this module.
 
-**Sync** queues a fetch, resolves the exact commit and optionally reads a selected Compose file. The latest commit and encrypted file snapshot are saved. **Snapshot** shows the saved revision and file to administrators. Saving repository settings increments their version and clears the previous snapshot. Jobs reject obsolete/deleted configurations before fetching and recheck after fetch; a deployment already underway may still finish after an edit or deletion.
+**Sync** queues a fetch, resolves the exact commit and optionally reads a selected Compose file. The latest commit and encrypted file snapshot are saved. **Snapshot** shows the saved revision and file to administrators. Saving repository settings increments their version and clears the previous snapshot; the form warns about it when the repository has a snapshot, and about pending jobs when it has any. Jobs reject obsolete/deleted configurations before fetching and recheck after fetch; a deployment already underway may still finish after an edit or deletion.
 
 ### What uses a repository or account
+
+A repository card shows **Deploy** (when it has a deployment) and **Sync**. **More** has **Edit**, **Snapshot**, the moves and the conversion, and in a red group at the end **New Webhook Secret** and **Delete**, which name the repository before anything happens. An account card has **Edit Account**, with **Remove Account** under **More**.
 
 Each repository card has a **Used By** section listing what references it, grouped by kind with a link to each: Stacks (with their Server), Checkouts, Builds, Fleet Deployments, Resource Syncs, Git Webhooks and Websites. An account's users are its repositories. Items you may not open are counted ("2 items you can't view") but not named.
 
@@ -67,7 +69,7 @@ An account can also be a **GitHub App** installation, for which Core mints short
 
 ## Push webhooks
 
-Turn on **Enable push webhooks** on a repository, save, then use **Webhook Secret** to generate a secret. The UI displays the secret once and shows `/hooks/git/{repository-id}`. Configure a publicly reachable HTTPS URL, JSON payloads and push events in your provider. Generating a replacement secret immediately invalidates the old one. Saving a repository does not automatically register a webhook at the provider.
+Turn on **Enable push webhooks** on a repository, save, then choose **More** › **New Webhook Secret** to generate a secret. The UI displays the secret once and shows `/hooks/git/{repository-id}`. Configure a publicly reachable HTTPS URL, JSON payloads and push events in your provider. Generating a replacement secret immediately invalidates the old one. Saving a repository does not automatically register a webhook at the provider.
 
 - GitHub: HMAC-SHA256 in `X-Hub-Signature-256`.
 - GitLab: secret token in `X-Gitlab-Token`.

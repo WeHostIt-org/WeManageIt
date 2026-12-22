@@ -24,8 +24,10 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { tabKeys } from "../../components/workspace";
-import { useCached } from "../../lib/pagecache";
-import { StateAge } from "../../components/StateAge";
+import { isEngine, useKnownList, useList } from "../../lib/liststate";
+import { ListState } from "../../components/ListState";
+import { StickyContext } from "../../components/StickyContext";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 
@@ -78,17 +80,19 @@ export default function Hosts({
     [disks, setDisks] = useState<Disk[] | null>(null),
     [hostError, setHostError] = useState(""),
     [agentOptions, setAgentOptions] = useState(false);
+  const toolbar = useRef<HTMLDivElement>(null);
   const serverName = environments.find((e) => e.id === selected)?.name;
   const base = "/environments/" + selected + "/host";
   // Responses for a previous environment or tab are discarded.
   const hostRequest = useRef(0);
   // The page cache shows the last details at once and reads them again when
   // the Server's host facts change (lib/pagecache.ts).
-  const read = useCached<HostDetails>(selected ? base : null);
+  const read = useList<HostDetails>(selected ? base : null);
+  // None here may only mean the app has not read them yet.
+  const known = useKnownList(environments, "/environments", isEngine);
   const details = read.data ?? null,
     loading = read.loading,
-    load = read.reload,
-    shown = error || (read.error ? message(read.error) : "");
+    load = read.reload;
   const enabled = admin && !!details?.management.enabled;
   async function loadHost() {
     const id = ++hostRequest.current;
@@ -176,16 +180,24 @@ export default function Hosts({
         title="Hosts"
         description="What each engine runs on, and the hardware underneath it."
       />
-      {environments.length === 0 ? (
-        <Empty
-          title="Connect an Environment First"
-          action={onConnect && <AddEnvironment onClick={onConnect} primary />}
-        >
-          No engine is connected yet.
-        </Empty>
+      {known.phase !== "loaded" ? (
+        <ListState
+          read={known}
+          loading="Loading environments…"
+          empty={
+            <Empty
+              title="Connect an Environment First"
+              action={
+                onConnect && <AddEnvironment onClick={onConnect} primary />
+              }
+            >
+              No engine is connected yet.
+            </Empty>
+          }
+        />
       ) : (
         <>
-          <div className="toolbar">
+          <div className="toolbar" ref={toolbar}>
             <select
               aria-label="Environment"
               value={selected}
@@ -205,8 +217,22 @@ export default function Hosts({
               <RefreshCw size={17} className={loading ? "spin" : ""} />
             </button>
           </div>
-          <ErrorBox error={shown} />
-          <StateAge snap={read} />
+          {serverName && (
+            <StickyContext
+              watch={toolbar}
+              title={serverName}
+              kind="Host"
+              where={["Hosts"]}
+            />
+          )}
+          <ErrorBox error={error} />
+          <ListState
+            read={read}
+            loading={
+              <LoadingPlaceholder label="Loading host details…" kind="card" />
+            }
+            empty={null}
+          />
           {details && (
             <>
               <section className="panel host-facts" aria-label="Host details">

@@ -24,6 +24,7 @@ import {
   type ServerRunResult,
 } from "./serverBackup";
 import { formatDateTime, formatTime } from "../../lib/datetime";
+import { viewEnvironment } from "../environments/open";
 import { HelpTip } from "../../components/HelpTip";
 type Key = {
   id: string;
@@ -51,7 +52,7 @@ export default function Servers({
 }: {
   admin: boolean;
   onChanged: () => void;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, tab?: string) => void;
   onCluster: (id: string) => void;
   // Opens an SSH Server's Files page.
   onSSHServer: (id: string) => void;
@@ -341,8 +342,7 @@ export default function Servers({
                   setError("");
                   setApprove(h);
                 },
-                onOpen: () =>
-                  h.kind === "kubernetes" ? onCluster(h.id) : onSelect(h.id),
+                onOpen: () => viewEnvironment(h, onSelect, onCluster),
                 onEdit: () => {
                   setError("");
                   setEdit(h);

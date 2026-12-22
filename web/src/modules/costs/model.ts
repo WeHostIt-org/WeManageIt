@@ -360,6 +360,11 @@ export function shiftMonth(month: string, n: number) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** breakdownTitle names a breakdown tab's rows: Costs by Server, or
+ * Unattached Costs. */
+export const breakdownTitle = (by: string, noun: string) =>
+  by === "unattached" ? "Unattached Costs" : `Costs by ${noun}`;
+
 /** unattachedRef is the resource an unattached cost row is for, as the
  * Assign To Server request names it, or "" when it has none. */
 export function unattachedRef(key: string) {

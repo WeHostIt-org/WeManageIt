@@ -49,6 +49,7 @@ import {
   shiftMonth,
   sourceState,
   trendBars,
+  breakdownTitle,
   unattachedRef,
   type Breakdown,
   type Budget,
@@ -541,12 +542,12 @@ function BreakdownTab({
         </HelpTip>
       )}
       {data && data.rows.length === 0 ? (
-        <Empty title={`No Costs by ${noun}`}>
+        <Empty title={`No ${breakdownTitle(by, noun)}`}>
           Nothing was spent in {monthName(month)} here.
         </Empty>
       ) : (
         data && (
-          <Panel title={`Costs by ${noun}`} meta={monthName(month)} flush>
+          <Panel title={breakdownTitle(by, noun)} meta={monthName(month)} flush>
             <div className="toolbar">
               <input
                 aria-label={`Filter by ${noun.toLowerCase()}`}
@@ -556,7 +557,7 @@ function BreakdownTab({
               />
             </div>
             <TableWrap>
-              <table aria-label={`Costs by ${noun}`}>
+              <table aria-label={breakdownTitle(by, noun)}>
                 <thead>
                   <tr>
                     <th>{noun.toUpperCase()}</th>

@@ -25,7 +25,8 @@ import {
   Tabs,
   type Tone,
 } from "../../components/workspace";
-import RowMenu from "../../components/RowMenu";
+import { DangerGroup } from "../../components/ActionGroup";
+import RowMenu, { splitActions } from "../../components/RowMenu";
 import { JobDialog } from "../jobs/Executions";
 import {
   FieldInputs,
@@ -40,6 +41,8 @@ import {
   ActionDialog,
   Failure,
   SecretDialog,
+  asksNothing,
+  confirmDanger,
   format,
   saveFile,
   secretOf,
@@ -322,9 +325,16 @@ export function Blocks({
     )
       reload();
   }
-  function start(action: BlockAction, row?: Row) {
+  async function start(action: BlockAction, row?: Row) {
     setNotice(null);
-    if (!action.fields?.length && !action.confirm) {
+    // A destructive action always asks, also when its plugin does not.
+    if (
+      asksNothing(action) &&
+      action.danger &&
+      !(await confirmDanger(titleCase(action.label), row ? rowLabel(row) : ""))
+    )
+      return;
+    if (asksNothing(action)) {
       perform(action, row, {}).catch((e) =>
         setNotice({ tone: "bad", text: message(e) }),
       );
@@ -417,18 +427,21 @@ function ActionButtons({
   actions: BlockAction[];
   start: (a: BlockAction) => void;
 }) {
+  const { routine, danger } = splitActions(actions);
+  const button = (a: BlockAction) => (
+    <button
+      key={a.label}
+      type="button"
+      className={a.danger ? "danger" : a.primary ? "primary" : ""}
+      onClick={() => start(a)}
+    >
+      {titleCase(a.label)}
+    </button>
+  );
   return (
     <div className="plugin-block-actions">
-      {actions.map((a) => (
-        <button
-          key={a.label}
-          type="button"
-          className={a.danger ? "danger" : a.primary ? "primary" : ""}
-          onClick={() => start(a)}
-        >
-          {titleCase(a.label)}
-        </button>
-      ))}
+      {routine.map(button)}
+      {danger.length > 0 && <DangerGroup>{danger.map(button)}</DangerGroup>}
     </div>
   );
 }

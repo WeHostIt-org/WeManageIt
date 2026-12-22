@@ -15,6 +15,7 @@ export type User = {
   sections?: {
     hidden: string[];
     sidebarCollapsed: boolean;
+    grouped?: Record<string, boolean>;
     locks: Record<
       string,
       {
@@ -286,6 +287,12 @@ export type Settings = {
   maskEnvironment?: boolean;
   // The most Quick Access entries one person may keep; 0 or absent is 100.
   quickAccessLimit?: number;
+  // The background health check (lib/healthpoll.ts), in seconds: how long
+  // one environment may take (0 or absent is 5), and the wait before an
+  // unreachable one is tried again (30), doubling up to the longest (300).
+  healthTimeoutSeconds?: number;
+  healthRetrySeconds?: number;
+  healthRetryMaxSeconds?: number;
 };
 const ranks: Record<Role, number> = { viewer: 1, operator: 2, admin: 3 };
 // allows reports whether a role is at least the minimum.
@@ -477,9 +484,9 @@ export async function api<T = unknown>(
 
 /** apiRead is a GET through api() that also returns the response headers,
  * for the page cache (lib/pagecache.ts), which reads the X-WMI-State-*
- * headers of a Server's cached state. */
-export function apiRead<T = unknown>(path: string) {
-  return request<T>(path, "GET");
+ * headers of a Server's cached state. signal gives the read up. */
+export function apiRead<T = unknown>(path: string, signal?: AbortSignal) {
+  return request<T>(path, "GET", undefined, "", false, signal);
 }
 
 /** apiFresh is a GET that reads past Core's performance cache, for
@@ -496,6 +503,7 @@ async function request<T>(
   body?: unknown,
   proof = "",
   fresh = false,
+  signal?: AbortSignal,
 ): Promise<{ data: T; headers: Headers }> {
   // A Blob body (a file upload) is sent as it is; anything else as JSON.
   const raw = body instanceof Blob;
@@ -516,6 +524,7 @@ async function request<T>(
       credentials: "same-origin",
       headers,
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+      signal,
     });
   } catch (e) {
     settle();
@@ -551,7 +560,7 @@ async function request<T>(
     ) {
       const next = await stepUp(data.operation || "", data.error || "");
       if (next !== null)
-        return request<T>(path, method, body, next || "", fresh);
+        return request<T>(path, method, body, next || "", fresh, signal);
     }
     const requestId = requestIdOf(data, response.headers);
     if (

@@ -55,6 +55,12 @@ for (const f of fs.readdirSync(path.join(repo, "docs", "flow-nodes")).sort())
       full: path.join(repo, "docs", "flow-nodes", f),
     });
 files.unshift({ file: "README.md", full: path.join(repo, "README.md") });
+// Titles the catalog gives a document that has no heading of its own.
+const titles = new Map(
+  spec.sections.flatMap((s) =>
+    s.entries.filter((e) => e.title).map((e) => [e.file, e.title]),
+  ),
+);
 const slugOf = (file) =>
   file === "README.md"
     ? "introduction"
@@ -97,7 +103,7 @@ for (const { file, full } of files) {
   const id = slugger();
   const slug = slugOf(file);
   let fence = "",
-    doc = "";
+    doc = titles.get(file) ?? "";
   for (const l of lines) {
     const f = l.match(fenceRe);
     if (f) {

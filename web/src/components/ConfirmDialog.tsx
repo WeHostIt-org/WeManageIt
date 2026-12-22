@@ -5,6 +5,7 @@ import {
   useSyncExternalStore,
   type KeyboardEvent,
 } from "react";
+import { targetScope, type Target } from "../lib/target";
 import { Modal } from "./ui";
 
 // ConfirmDialog asks before an action, in place of the browser's
@@ -19,6 +20,8 @@ export type ConfirmOptions = {
   title: string;
   /** body states the consequence in one sentence, where it is known. */
   body?: string;
+  /** target adds a line that says how many things are affected and where. */
+  target?: Target;
   /** confirmLabel names the action, Title Case: "Remove Host", never "OK". */
   confirmLabel: string;
   /** danger marks a destructive action with the danger button. */
@@ -71,7 +74,11 @@ let hosts = 0;
 export function confirmAction(o: ConfirmOptions): Promise<boolean> {
   if (!hosts)
     return Promise.resolve(
-      window.confirm(o.body ? `${o.title}\n\n${o.body}` : o.title),
+      window.confirm(
+        [o.title, o.target && targetScope(o.target), o.body]
+          .filter(Boolean)
+          .join("\n\n"),
+      ),
     );
   return queue.ask(o);
 }
@@ -108,15 +115,24 @@ export function keepTabWithin(
   list[next].focus();
 }
 
+/** TargetScope is the line of a destructive dialog that names how much is
+ * affected and where: "Affects 3 containers on edge." */
+export function TargetScope({ target }: { target: Target }) {
+  const scope = targetScope(target);
+  return scope ? <p className="confirm-target">{scope}</p> : null;
+}
+
 /** ConfirmView is the dialog for one question. */
 export function ConfirmView({
   title,
   body,
+  target,
   confirmLabel,
   danger = false,
   onAnswer,
 }: ConfirmOptions & { onAnswer: (ok: boolean) => void }) {
   const describedBy = useId();
+  const scoped = !!target && !!targetScope(target);
   const cancel = useRef<HTMLButtonElement>(null);
   const keys = (e: KeyboardEvent<HTMLDialogElement>) =>
     keepTabWithin(e.currentTarget, e);
@@ -124,16 +140,23 @@ export function ConfirmView({
     <Modal
       title={title}
       role="alertdialog"
-      describedBy={body ? describedBy : undefined}
+      describedBy={body || scoped ? describedBy : undefined}
       initialFocus={cancel}
       closeOnBackdrop
       onKeyDown={keys}
       onClose={() => onAnswer(false)}
     >
-      {body && (
-        <p id={describedBy} className="confirm-body">
-          {body}
-        </p>
+      {scoped ? (
+        <div id={describedBy}>
+          <TargetScope target={target} />
+          {body && <p className="confirm-body">{body}</p>}
+        </div>
+      ) : (
+        body && (
+          <p id={describedBy} className="confirm-body">
+            {body}
+          </p>
+        )
       )}
       <div className="form-actions">
         <button type="button" ref={cancel} onClick={() => onAnswer(false)}>
@@ -172,6 +195,7 @@ export function ConfirmHost() {
       key={pending.id}
       title={pending.title}
       body={pending.body}
+      target={pending.target}
       confirmLabel={pending.confirmLabel}
       danger={pending.danger}
       onAnswer={queue.answer}

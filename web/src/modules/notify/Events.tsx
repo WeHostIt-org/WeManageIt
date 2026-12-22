@@ -1,7 +1,17 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState } from "react";
 import { api, message, type User } from "../../lib/api";
+import { useGrouping } from "../../lib/grouping";
+import { useList } from "../../lib/liststate";
+import {
+  GroupSwitch,
+  GroupToggle,
+  many,
+  toggled,
+} from "../../components/Grouped";
+import { ListState, ReadStatus } from "../../components/ListState";
 import { ErrorBox, TableWrap } from "../../components/ui";
+import { Pager } from "../resources/Resources";
 import {
   Facts,
   Panel,
@@ -81,14 +91,16 @@ export function Events({ user }: { user: User }) {
         user={user}
       />
     );
-  return <EventList key={route.digest} digest={route.digest} />;
+  return <EventList key={route.digest} digest={route.digest} user={user} />;
 }
 
 // ---- list ------------------------------------------------------------------
 
 // digest, from #Notification events?digest=<id> (a digest message's
-// link), lists just the events one digest listed.
-function EventList({ digest }: { digest: string }) {
+// link), lists just the events one digest listed, never grouped.
+function EventList({ digest, user }: { digest: string; user: User }) {
+  const [choice, setChoice] = useGrouping("events", user.id);
+  const grouped = choice && !digest;
   const [page, setPage] = useState<EventPage | null>(null),
     [sources, setSources] = useState<SourceName[]>([]),
     [typeText, setTypeText] = useState(""),
@@ -118,6 +130,7 @@ function EventList({ digest }: { digest: string }) {
     return "/notify/events" + (s ? "?" + s : "");
   };
   useEffect(() => {
+    if (grouped) return;
     let live = true;
     setPage(null);
     // Refreshing keeps the newest page current; older pages stay as loaded.
@@ -150,7 +163,7 @@ function EventList({ digest }: { digest: string }) {
       live = false;
       stopTimer();
     };
-  }, [type, source, level]);
+  }, [type, source, level, grouped]);
   async function older() {
     if (!page?.nextBefore) return;
     setMore(true);
@@ -209,9 +222,17 @@ function EventList({ digest }: { digest: string }) {
             ))}
           </select>
         </label>
+        {!digest && <GroupSwitch on={choice} onChange={setChoice} />}
       </div>
       <Panel title="Events" flush>
-        {!page ? (
+        {grouped ? (
+          <EventGroups
+            key={[type, source, level].join(" ")}
+            type={type}
+            source={source}
+            level={level}
+          />
+        ) : !page ? (
           <LoadingPlaceholder label="Loading…" inset />
         ) : page.events.length === 0 ? (
           <p className="notify-pad">
@@ -237,34 +258,7 @@ function EventList({ digest }: { digest: string }) {
                 <tbody>
                   {page.events.map((e) => {
                     const c = page.counts[String(e.id)];
-                    return (
-                      <tr key={e.id}>
-                        <td className="muted">
-                          <time
-                            dateTime={e.receivedAt}
-                            title={formatDateTime(e.receivedAt)}
-                          >
-                            {clock(e.receivedAt)}
-                          </time>
-                        </td>
-                        <td>{eventStatus(e)}</td>
-                        <td>
-                          <a href={eventHref(e.id)} className="notify-name">
-                            {e.title || e.type}
-                          </a>
-                        </td>
-                        <td>
-                          <code>{e.type}</code>
-                        </td>
-                        <td>{e.source}</td>
-                        <td className="num">
-                          <RouteCell c={c} />
-                        </td>
-                        <td className={"num" + (c?.sent ? "" : " muted")}>
-                          {c?.sent ?? 0}
-                        </td>
-                      </tr>
-                    );
+                    return <EventRow key={e.id} event={e} count={c} />;
                   })}
                 </tbody>
               </table>
@@ -280,6 +274,248 @@ function EventList({ digest }: { digest: string }) {
         )}
       </Panel>
     </div>
+  );
+}
+
+function EventRow({
+  event: e,
+  count: c,
+  inGroup = false,
+}: {
+  event: NotifyEvent;
+  count: EventCount | undefined;
+  inGroup?: boolean;
+}) {
+  return (
+    <tr className={inGroup ? "group-row" : undefined}>
+      <td className="muted">
+        <Moment at={e.receivedAt} />
+      </td>
+      <td>{eventStatus(e)}</td>
+      <td>
+        <a href={eventHref(e.id)} className="notify-name">
+          {e.title || e.type}
+        </a>
+      </td>
+      <td>
+        <code>{e.type}</code>
+      </td>
+      <td>{e.source}</td>
+      <td className="num">
+        <RouteCell c={c} />
+      </td>
+      <td className={"num" + (c?.sent ? "" : " muted")}>{c?.sent ?? 0}</td>
+    </tr>
+  );
+}
+
+function Moment({ at }: { at: string }) {
+  return (
+    <time dateTime={at} title={formatDateTime(at)}>
+      {clock(at)}
+    </time>
+  );
+}
+
+export type EventGroup = {
+  key: string;
+  count: number;
+  firstAt: string;
+  lastAt: string;
+  latest: NotifyEvent;
+};
+export type EventGroupPage = {
+  groups: EventGroup[];
+  total: number;
+  matching: number;
+  limit: number;
+  offset: number;
+  counts: Record<string, EventCount>;
+};
+
+/** eventsPath asks for events or, with groups, for the groups of them. */
+export function eventsPath(
+  path: "events" | "event-groups",
+  filters: Record<string, string | number>,
+) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) if (v) q.set(k, String(v));
+  const s = q.toString();
+  return "/notify/" + path + (s ? "?" + s : "");
+}
+
+// EventGroups lists events by rule and resource: what is still a problem
+// first, critical first within it (docs/NOTIFICATIONS.md#events).
+export function EventGroups({
+  type,
+  source,
+  level,
+}: {
+  type: string;
+  source: string;
+  level: string;
+}) {
+  const filters = { type, source, severity: level };
+  const [offset, setOffset] = useState(0),
+    [open, setOpen] = useState<Set<string>>(new Set());
+  const read = useList<EventGroupPage>(
+    eventsPath("event-groups", { ...filters, offset }),
+    { keep: "event-groups", maxAge: 15_000, isEmpty: (p) => p.total === 0 },
+  );
+  const page = read.data;
+  return (
+    <ListState
+      read={read}
+      loading={<LoadingPlaceholder label="Loading…" inset />}
+      empty={
+        <p className="notify-pad">
+          {type || source || level
+            ? "No events match the filters."
+            : "No events yet."}
+        </p>
+      }
+    >
+      {page && (
+        <>
+          <TableWrap>
+            <table
+              className="notify-table notify-rows grouped-table"
+              aria-label="Events by rule and resource"
+            >
+              <thead>
+                <tr>
+                  <th>Last Seen</th>
+                  <th>Level</th>
+                  <th>Title</th>
+                  <th>Type</th>
+                  <th>Source</th>
+                  <th className="num">Routes</th>
+                  <th className="num">Sent</th>
+                </tr>
+              </thead>
+              {page.groups.map((g) => {
+                const c = page.counts[String(g.latest.id)];
+                if (g.count < 2)
+                  return (
+                    <tbody key={g.key}>
+                      <EventRow event={g.latest} count={c} />
+                    </tbody>
+                  );
+                return (
+                  <tbody key={g.key}>
+                    <tr>
+                      <td className="muted">
+                        <Moment at={g.lastAt} />
+                      </td>
+                      <td>{eventStatus(g.latest)}</td>
+                      <td>
+                        <GroupToggle
+                          open={open.has(g.key)}
+                          onToggle={() => setOpen(toggled(open, g.key))}
+                          count={many(g.count, "event")}
+                        >
+                          {g.latest.title || g.latest.type}
+                        </GroupToggle>
+                        <span className="muted notify-small">
+                          First seen <Moment at={g.firstAt} />
+                        </span>
+                      </td>
+                      <td>
+                        <code>{g.latest.type}</code>
+                      </td>
+                      <td>{g.latest.source}</td>
+                      <td className="num">
+                        <RouteCell c={c} />
+                      </td>
+                      <td className={"num" + (c?.sent ? "" : " muted")}>
+                        {c?.sent ?? 0}
+                      </td>
+                    </tr>
+                    {open.has(g.key) && (
+                      <GroupEvents group={g} filters={filters} />
+                    )}
+                  </tbody>
+                );
+              })}
+            </table>
+          </TableWrap>
+          <Pager
+            offset={page.offset}
+            limit={page.limit}
+            total={page.total}
+            label="Event groups"
+            onChange={setOffset}
+          />
+        </>
+      )}
+    </ListState>
+  );
+}
+
+// GroupEvents are a group's events, newest first, a page at a time.
+function GroupEvents({
+  group,
+  filters,
+}: {
+  group: EventGroup;
+  filters: Record<string, string>;
+}) {
+  // Where each page read so far starts; Newer goes back over them.
+  const [starts, setStarts] = useState([0]);
+  const read = useList<EventPage>(
+    eventsPath("events", {
+      ...filters,
+      group: group.key,
+      before: starts.at(-1)!,
+      limit: 25,
+    }),
+    {
+      keep: "event-group:" + group.key,
+      maxAge: 15_000,
+      isEmpty: (p) => p.events.length === 0,
+    },
+  );
+  const page = read.data;
+  return (
+    <>
+      {(!page || !!read.error) && (
+        <tr className="group-row">
+          <td colSpan={7}>
+            {read.error ? <ReadStatus read={read} /> : "Loading…"}
+          </td>
+        </tr>
+      )}
+      {page?.events.map((e) => (
+        <EventRow
+          key={e.id}
+          event={e}
+          count={page.counts[String(e.id)]}
+          inGroup
+        />
+      ))}
+      {page && (page.nextBefore > 0 || starts.length > 1) && (
+        <tr className="group-row">
+          <td colSpan={7}>
+            <div className="button-row">
+              <button
+                type="button"
+                disabled={starts.length === 1}
+                onClick={() => setStarts(starts.slice(0, -1))}
+              >
+                Newer
+              </button>
+              <button
+                type="button"
+                disabled={page.nextBefore === 0 || read.kept}
+                onClick={() => setStarts([...starts, page.nextBefore])}
+              >
+                Older
+              </button>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 

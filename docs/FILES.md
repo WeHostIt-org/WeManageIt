@@ -59,6 +59,8 @@ Changes run as the Credential's SSH user, with that user's permissions. Uploads 
 
 ## Using the Files tab
 
+- **Where you are.** The server's name, the folder and what you can do with the selection stay at the top while a long list scrolls.
+- **Actions.** A file's row has **Download** and **Edit**; its menu has **Rename**, **Move** and, apart from them and in red, **Delete**. With items selected, **Delete** is after a line at the end of the bar. The question names the item, or how many, with the folder and the server.
 - **Browse.** Click a folder or a breadcrumb segment. Folders come first, and listings stop at 5000 entries, with a notice.
 - **Download.** Through the agent, any size; files over 64 MiB are saved by the browser directly. Over SFTP, up to 64 MiB, streamed. Select several to download them one after another; folders are skipped.
 - **Upload.** Use **Upload** or drop files on the table. Through the agent there is no size limit, and an interrupted upload resumes; over SFTP, up to 64 MiB each. If a file of that name exists, you're asked whether to replace it.

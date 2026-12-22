@@ -415,7 +415,8 @@ fn outcome_tone(o: &Value) -> i32 {
 
 /// Past and upcoming runs of every schedule, by day, as the web's timeline.
 fn timeline(list: &Value) -> crate::KSec {
-    let mut k = sec("sc-timeline", 28, "Hours before and after now");
+    let zone = crate::datetime::zone_name(&crate::datetime::effective().0);
+    let mut k = sec("sc-timeline", 28, &format!("Hours before and after now · Times shown in {zone}"));
     k.actions = super::model(vec![crate::KAct {
         id: "hours".into(),
         options: super::model(HOURS.iter().map(|h| slint::SharedString::from(h.1)).collect()),

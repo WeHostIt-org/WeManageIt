@@ -289,9 +289,9 @@ try {
     .getByRole("button", { name: "Actions for bob@example.com" })
     .click();
   await expect(
-    page.getByRole("button", { name: "Enable", exact: true }),
+    page.getByRole("menuitem", { name: "Enable", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Disable", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Disable", exact: true }).click();
   await expect(page.getByText("bob@example.com is disabled")).toBeVisible({
     timeout: 30000,
   });
@@ -299,7 +299,7 @@ try {
   await page
     .getByRole("button", { name: "Actions for bob@example.com" })
     .click();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("This cannot be undone");
   await dialog.getByRole("button", { name: "Cancel" }).click();

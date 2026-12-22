@@ -133,7 +133,15 @@ fn verdict(v: &Value) -> Option<(String, i32)> {
     } else if c("unknown") > 0 {
         (format!("Everything checked is up; {} not checked yet", c("unknown")), 4)
     } else {
-        ("Everything is up".into(), 1)
+        let (up, total) = (c("up"), c("total"));
+        let words = if up < total {
+            format!("{up} of {total} monitors {} up; the rest are paused or in maintenance", if up == 1 { "is" } else { "are" })
+        } else if total == 1 {
+            "1 monitor is up".into()
+        } else {
+            format!("All {total} monitors are up")
+        };
+        (words, 1)
     })
 }
 
@@ -389,3 +397,17 @@ pub static STATUS_OVERVIEW: Spec = Spec {
     live: "api:/uptime/overview",
     hint: "Monitors, status pages and maintenance are managed on the Status page",
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_verdict_says_how_many_monitors_are_up() {
+        let text = |counts: Value| verdict(&counts).map(|v| v.0);
+        assert_eq!(text(json!({"total": 8, "up": 8})).as_deref(), Some("All 8 monitors are up"));
+        assert_eq!(text(json!({"total": 1, "up": 1})).as_deref(), Some("1 monitor is up"));
+        assert_eq!(text(json!({"total": 8, "up": 6, "paused": 2})).as_deref(), Some("6 of 8 monitors are up; the rest are paused or in maintenance"));
+        assert_eq!(text(json!({"total": 0})), None);
+    }
+}

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"wemanageit/internal/platform/timing"
 	"wemanageit/internal/platform/valkey"
 	"wemanageit/internal/platform/valkey/valkeytest"
 )
@@ -37,6 +38,21 @@ func TestClient(t *testing.T) {
 	raw, _ = c.Do(ctx, "CLIENT", "LIST")
 	if names := valkey.ClientNames(raw.(string)); len(names) != 1 || names[0] != "wmi:public:core:a" {
 		t.Fatalf("clients %v", names)
+	}
+}
+
+// TestTiming counts a command as the cache time of the request it is for.
+func TestTiming(t *testing.T) {
+	srv := valkeytest.Start(t, "secret-0123456789")
+	c := valkey.New(valkey.Options{Address: srv.Addr, Password: srv.Password})
+	defer c.Close()
+	ctx, clock := timing.With(context.Background())
+	clock.ShowDetail()
+	if _, err := c.Do(ctx, "PING"); err != nil {
+		t.Fatal(err)
+	}
+	if h := clock.String(); !strings.Contains(h, `cache;desc="Cache";dur=`) {
+		t.Fatalf("Server-Timing %q", h)
 	}
 }
 

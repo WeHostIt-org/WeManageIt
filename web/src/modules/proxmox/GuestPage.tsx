@@ -4,7 +4,10 @@ import { Camera, MoveRight, RotateCcw, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { ErrorBox, Field, Modal } from "../../components/ui";
+import ActionGroup from "../../components/ActionGroup";
+import { TargetScope, confirmAction } from "../../components/ConfirmDialog";
 import RowMenu from "../../components/RowMenu";
+import { targetTitle } from "../../lib/target";
 import {
   Ago,
   Facts,
@@ -21,6 +24,7 @@ import {
   gib,
   guestActions,
   guestName,
+  interrupts,
   kindLabel,
   operationLabel,
   percent,
@@ -73,6 +77,7 @@ type MigrateCheck = {
 // Pending is a destructive change waiting for the Guest's name.
 type Pending = {
   name: string;
+  node: string;
   title: string;
   verb: string;
   text: string;
@@ -112,17 +117,20 @@ export function useGuestOperations(cluster: string, onDone: () => void) {
     setError("");
     if (j.id) setJob(j.id);
   }
-  function confirm(p: Omit<Pending, "name">, g: Guest) {
-    setPending({ ...p, name: guestName(g) });
+  function confirm(p: Omit<Pending, "name" | "node">, g: Guest) {
+    setPending({ ...p, name: guestName(g), node: g.node });
   }
-  function run(g: Guest, action: GuestAction) {
+  async function run(g: Guest, action: GuestAction) {
     if (action === "migrate") return setMigrating(g);
     if (action === "snapshot") return setSnapshotting(g);
     const path = `/guests/${g.vmid}/power`;
     if (action === "stop" || action === "reset")
       return confirm(
         {
-          title: `${action === "stop" ? "Stop" : "Reset"} ${guestName(g)}`,
+          title: targetTitle(action === "stop" ? "Stop" : "Reset", {
+            kind: "Guest",
+            names: [guestName(g)],
+          }),
           verb: action === "stop" ? "Stop" : "Reset",
           text:
             action === "stop"
@@ -134,6 +142,28 @@ export function useGuestOperations(cluster: string, onDone: () => void) {
         },
         g,
       );
+    const target = {
+      kind: "Guest",
+      names: [guestName(g)],
+      on: "node " + g.node,
+    };
+    if (
+      interrupts(action) &&
+      !(await confirmAction({
+        title: targetTitle(
+          action === "reboot" ? "Reboot" : "Shut Down",
+          target,
+        ),
+        target,
+        body:
+          action === "reboot"
+            ? "The Guest stops cleanly and starts again. What it serves is down meanwhile."
+            : "The Guest stops cleanly and stays off until it is started.",
+        confirmLabel: action === "reboot" ? "Reboot Guest" : "Shut Down Guest",
+        danger: true,
+      }))
+    )
+      return;
     queue(path, "POST", { action }).catch((e) => setError(message(e)));
   }
   const dialogs = (
@@ -240,9 +270,20 @@ export function GuestPage({
         },
       )
     : [];
-  const primary = actions.filter((a) => !a.danger && a.action !== "suspend");
-  const more = actions.filter((a) => a.danger || a.action === "suspend");
+  // Starting, snapshots and migration show; what interrupts or cuts the
+  // Guest off is under More, in the destructive group.
+  const primary = (["start", "resume", "snapshot", "migrate"] as const).flatMap(
+    (want) => actions.filter((a) => a.action === want),
+  );
+  const more = actions.filter((a) => !primary.includes(a));
   const run = (action: GuestAction) => g && ops.run(g, action);
+  const offer = (a: (typeof actions)[number]) => ({
+    label: a.label,
+    danger: a.danger || interrupts(a.action),
+    disabled: a.disabled,
+    reason: a.reason,
+    onSelect: () => run(a.action),
+  });
   const name = g ? guestName(g) : String(vmid);
   const confirmSnapshot = (
     snap: string,
@@ -253,7 +294,10 @@ export function GuestPage({
     ops.confirm(
       kind === "rollback"
         ? {
-            title: `Roll Back ${name}`,
+            title: targetTitle("Roll Back", {
+              kind: "Guest",
+              names: [name],
+            }),
             verb: "Roll Back",
             text: `Roll back to "${snap}"? Everything written since then is lost.${
               detail?.snapshots.find((s) => s.name === snap)?.ram
@@ -265,7 +309,10 @@ export function GuestPage({
             body: { start },
           }
         : {
-            title: `Delete Snapshot ${snap}`,
+            title: targetTitle("Delete", {
+              kind: "Snapshot",
+              names: [snap],
+            }),
             verb: "Delete",
             text: `Delete the snapshot "${snap}" of ${name}? It cannot be rolled back to afterwards.`,
             path: `/guests/${vmid}/snapshots/${encodeURIComponent(snap)}`,
@@ -281,6 +328,7 @@ export function GuestPage({
         crumbs={[...crumbs, { label: name }]}
         title={`${vmid} ${name}`}
         kind={g ? kindLabel(g.type) : "Guest"}
+        context={g?.node}
         meta={
           detail && g ? (
             <>
@@ -299,27 +347,12 @@ export function GuestPage({
         }
         actions={
           <>
-            {primary.map((a) => (
-              <button
-                key={a.action}
-                type="button"
-                disabled={a.disabled}
-                title={a.reason}
-                onClick={() => run(a.action)}
-              >
-                {a.label}
-              </button>
-            ))}
-            <RowMenu
-              label={`More actions for ${name}`}
-              actions={[
-                ...more.map((a) => ({
-                  label: a.label,
-                  danger: a.danger,
-                  disabled: a.disabled,
-                  reason: a.reason,
-                  onSelect: () => run(a.action),
-                })),
+            <ActionGroup
+              target={name}
+              variant="header"
+              main={primary.map(offer)}
+              more={[
+                ...more.map(offer),
                 ...(g
                   ? [
                       {
@@ -559,34 +592,37 @@ export function GuestPage({
                           <td>{s.ram ? "Yes" : "No"}</td>
                           <td>{s.description || "—"}</td>
                           <td className="row-actions">
-                            <button
-                              type="button"
-                              disabled={
-                                !!busy || !!tokenReason(caps, "rollback")
-                              }
-                              title={tokenReason(caps, "rollback") || undefined}
-                              onClick={() =>
-                                confirmSnapshot(
-                                  s.name,
-                                  "rollback",
-                                  detail.status === "running" && !s.ram,
-                                )
-                              }
-                            >
-                              <RotateCcw size={16} aria-hidden="true" />
-                              Roll Back
-                            </button>
-                            <button
-                              type="button"
-                              className="danger"
-                              disabled={
-                                !!busy || !!tokenReason(caps, "snapshot")
-                              }
-                              onClick={() => confirmSnapshot(s.name, "delete")}
-                            >
-                              <Trash2 size={16} aria-hidden="true" />
-                              Delete
-                            </button>
+                            <RowMenu
+                              label={s.name}
+                              actions={[
+                                {
+                                  label: "Roll Back",
+                                  icon: RotateCcw,
+                                  danger: true,
+                                  disabled:
+                                    !!busy || !!tokenReason(caps, "rollback"),
+                                  reason:
+                                    tokenReason(caps, "rollback") || undefined,
+                                  onSelect: () =>
+                                    confirmSnapshot(
+                                      s.name,
+                                      "rollback",
+                                      detail.status === "running" && !s.ram,
+                                    ),
+                                },
+                                {
+                                  label: "Delete Snapshot",
+                                  icon: Trash2,
+                                  danger: true,
+                                  disabled:
+                                    !!busy || !!tokenReason(caps, "snapshot"),
+                                  reason:
+                                    tokenReason(caps, "snapshot") || undefined,
+                                  onSelect: () =>
+                                    confirmSnapshot(s.name, "delete"),
+                                },
+                              ]}
+                            />
                           </td>
                         </tr>
                       ))}
@@ -756,6 +792,9 @@ function ConfirmDialog({
     <Modal title={pending.title} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
+        <TargetScope
+          target={{ kind: "Guest", names: [name], on: "node " + pending.node }}
+        />
         <p>{pending.text}</p>
         <Field label={`Type the Guest's name, ${name}, to confirm`}>
           <input

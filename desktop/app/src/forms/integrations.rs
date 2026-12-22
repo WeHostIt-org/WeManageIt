@@ -595,6 +595,8 @@ pub fn repository_form(item: Option<&Value>, accounts: &Value, envs: &Value) -> 
         format!("{} · {}", a["name"].as_str().unwrap_or_default(), a["address"].as_str().unwrap_or_default())
     });
     let envs = options(("", "Sync only"), envs, |e| e["name"].as_str().unwrap_or_default().to_string());
+    // Only a synced repository has a snapshot to lose.
+    let synced = item.is_some_and(|r| !r["lastCommit"].as_str().unwrap_or_default().is_empty());
     let fields = vec![
         Field::text("name", "Repository name").required().placeholder("Production services"),
         Field::new("provider", "Provider", Kind::Select(providers)),
@@ -613,9 +615,11 @@ pub fn repository_form(item: Option<&Value>, accounts: &Value, envs: &Value) -> 
         Field::new("webhook", "Enable push webhooks", Kind::Check)
             .hint("GitHub, GitLab, Gitea and Forgejo push events only. After saving, make a webhook secret from the repository and configure it with your provider."),
         Field::new("autoDeploy", "Automatically deploy matching pushes to the selected project", Kind::Check),
-        Field::new("", "", Kind::Note).hint(
-            "Saving changes clears the previous snapshot. Pending jobs with the old configuration will fail for review. A deployment uses the configured project name and can update an existing project with that name.",
-        ),
+        Field::new("", "", Kind::Note).hint(if synced {
+            "Saving changes clears the previous snapshot. Pending jobs with the old configuration will fail for review. A deployment uses the configured project name and can update an existing project with that name."
+        } else {
+            "A deployment uses the configured project name and can update an existing project with that name."
+        }),
     ];
     let mut f = match item {
         Some(r) => {
@@ -715,6 +719,17 @@ pub fn account_form(item: Option<&Value>) -> Form {
 mod git_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_a_synced_repository_warns_about_its_snapshot() {
+        let warns = |item: Option<Value>| {
+            let f = repository_form(item.as_ref(), &json!([]), &json!([]));
+            f.fields.iter().any(|x| x.hint.contains("clears the previous snapshot"))
+        };
+        assert!(!warns(None));
+        assert!(!warns(Some(json!({"id": "r1", "lastCommit": ""}))));
+        assert!(warns(Some(json!({"id": "r1", "lastCommit": "abc"}))));
+    }
 
     #[test]
     fn a_repository_sends_its_settings() {

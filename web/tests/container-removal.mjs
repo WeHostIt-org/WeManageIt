@@ -213,10 +213,10 @@ try {
   // Off in Settings: Remove is there but disabled, and links to the switch.
   await page.getByRole("button", { name: "More actions for old-tool" }).click();
   const menu = page.locator(".action-menu-list");
-  await expect(menu.getByRole("button", { name: "Remove" })).toBeDisabled();
+  await expect(menu.getByRole("menuitem", { name: "Remove" })).toBeDisabled();
   await shot("container-removal-off.png");
   await menu
-    .getByRole("link", {
+    .getByRole("menuitem", {
       name: "Turn on container removal in Settings → Workspace",
     })
     .click();
@@ -233,7 +233,7 @@ try {
   await page
     .getByRole("button", { name: "More actions for blog-web-1" })
     .click();
-  await expect(menu.getByRole("button", { name: "Remove" })).toBeDisabled();
+  await expect(menu.getByRole("menuitem", { name: "Remove" })).toBeDisabled();
   await expect(menu).toContainText(
     "Managed by Stack blog; remove it from the Stack",
   );
@@ -243,8 +243,10 @@ try {
   // A running container: Stop and Remove needs its name typed; the named
   // volume is kept and the anonymous one goes when asked.
   await page.getByRole("button", { name: "More actions for scratch" }).click();
-  await menu.getByRole("button", { name: "Remove" }).click();
-  const dialog = page.locator("dialog", { hasText: "Remove scratch?" });
+  await menu.getByRole("menuitem", { name: "Remove" }).click();
+  const dialog = page.locator("dialog", {
+    hasText: "Remove Container “scratch”?",
+  });
   await expect(dialog).toContainText("nginx:alpine");
   await expect(dialog).toContainText("edge");
   await expect(dialog).toContainText("waits up to 3 seconds");
@@ -297,9 +299,9 @@ try {
     .getByRole("button", { name: "keeper", exact: true })
     .click();
   await page.getByRole("button", { name: "More actions for keeper" }).click();
-  await menu.getByRole("button", { name: "Remove" }).click();
+  await menu.getByRole("menuitem", { name: "Remove" }).click();
   await page
-    .locator("dialog", { hasText: "Remove keeper?" })
+    .locator("dialog", { hasText: "Remove Container “keeper”?" })
     .getByRole("button", { name: "Remove Container" })
     .click();
   await expect(page.getByText("Removed", { exact: true })).toBeVisible();
@@ -344,7 +346,7 @@ try {
   await expect(
     operator
       .locator(".action-menu-list")
-      .getByRole("button", { name: "Remove" }),
+      .getByRole("menuitem", { name: "Remove" }),
   ).toHaveCount(0);
   await expect(operator.getByLabel("Select blog-web-1")).toHaveCount(0);
   assert.equal(

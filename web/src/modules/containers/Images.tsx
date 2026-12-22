@@ -21,11 +21,14 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import ActionGroup, { DangerGroup } from "../../components/ActionGroup";
+import { TargetScope } from "../../components/ConfirmDialog";
 import { CellLine } from "../../components/StackedCell";
+import { targetTitle } from "../../lib/target";
 import { JobDialog } from "../jobs/Executions";
-import { useCached } from "../../lib/pagecache";
 import { useRemembered, useScrollMemory } from "../../lib/remember";
-import { StateAge } from "../../components/StateAge";
+import { ListState, ReadStatus } from "../../components/ListState";
+import { isEngine, useKnownList, useList } from "../../lib/liststate";
 import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 
 type Image = {
@@ -105,14 +108,16 @@ export default function Images({
     [prune, setPrune] = useState(false),
     [pull, setPull] = useState(""),
     [job, setJob] = useState("");
-  const base = "/environments/" + selected + "/images";
+  const base = "/environments/" + selected + "/images",
+    serverName = environments.find((e) => e.id === selected)?.name;
   // The page cache shows the last list at once and reads it again when the
   // Server's images or containers change (lib/pagecache.ts).
-  const list = useCached<Image[]>(selected ? base : null);
+  const list = useList<Image[]>(selected ? base : null);
+  // No engines here may only mean the app has not read them yet.
+  const known = useKnownList(environments, "/environments", isEngine);
   const images = list.data ?? [],
-    loading = !!selected && !list.data && !list.error,
-    load = list.reload,
-    shown = error || (list.error ? message(list.error) : "");
+    loading = list.phase === "loading",
+    load = list.reload;
   useScrollMemory("images:" + selected, images.length > 0);
   useEffect(() => setUpdates({}), [selected]);
   async function check() {
@@ -196,28 +201,38 @@ export default function Images({
                 </button>
               )}
               {admin && (
-                <button onClick={() => setPrune(true)}>
-                  <Trash2 size={16} />
-                  Prune
-                </button>
-              )}
-              {admin && (
                 <button className="primary" onClick={() => setPull(" ")}>
                   <Download size={16} />
                   Pull Image
                 </button>
               )}
+              {admin && (
+                <DangerGroup>
+                  <button className="danger" onClick={() => setPrune(true)}>
+                    <Trash2 size={16} />
+                    Prune
+                  </button>
+                </DangerGroup>
+              )}
             </div>
           )
         }
       />
-      {environments.length === 0 ? (
-        <Empty
-          title="Connect an Environment First"
-          action={onConnect && <AddEnvironment onClick={onConnect} primary />}
-        >
-          No engine is connected yet.
-        </Empty>
+      {known.phase !== "loaded" ? (
+        <ListState
+          read={known}
+          loading="Loading environments…"
+          empty={
+            <Empty
+              title="Connect an Environment First"
+              action={
+                onConnect && <AddEnvironment onClick={onConnect} primary />
+              }
+            >
+              No engine is connected yet.
+            </Empty>
+          }
+        />
       ) : (
         <>
           <div className="toolbar">
@@ -260,8 +275,8 @@ export default function Images({
               <RefreshCw size={17} />
             </button>
           </div>
-          <ErrorBox error={shown} />
-          <StateAge snap={list} />
+          <ErrorBox error={error} />
+          <ReadStatus read={list} />
           {(() => {
             const c = environments.find((e) => e.id === selected)?.connection;
             return c?.mode === "async" && c.asleep ? (
@@ -274,8 +289,11 @@ export default function Images({
             ) : null;
           })()}
           <p className="muted image-summary" role="status">
-            {images.length} images · {bytes(total)} · {bytes(unused)} not used
-            by any container
+            {list.data
+              ? `${images.length} images · ${bytes(total)} · ${bytes(unused)} not used by any container`
+              : list.phase === "error"
+                ? "Images not counted"
+                : "Counting images…"}
             {checked &&
               ` · ${plural(Object.values(updates).filter((u) => u.status === "available").length, "update")} available`}
           </p>
@@ -301,6 +319,12 @@ export default function Images({
                           rows={4}
                           inset
                         />
+                      ) : list.phase === "waiting" ? (
+                        "Waiting for the Server's images."
+                      ) : list.phase === "error" ? (
+                        "The images could not be read."
+                      ) : list.phase === "empty" ? (
+                        "No images on this engine yet."
                       ) : (
                         "No images match."
                       )}
@@ -352,32 +376,29 @@ export default function Images({
                     </td>
                     <td>
                       {admin && (
-                        <div className="button-row">
-                          <button
-                            className="icon-button"
-                            title="Layers"
-                            aria-label="View image layers"
-                            onClick={() => void show(i, "history")}
-                          >
-                            <Layers size={16} />
-                          </button>
-                          <button
-                            className="icon-button"
-                            title="Inspect"
-                            aria-label="Inspect image"
-                            onClick={() => void show(i, "inspect")}
-                          >
-                            <Code2 size={16} />
-                          </button>
-                          <button
-                            className="icon-button destructive"
-                            title="Remove"
-                            aria-label="Remove image"
-                            onClick={() => setRemove(i)}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
+                        <ActionGroup
+                          target={i.tags[0] || short(i.id)}
+                          main={[
+                            {
+                              label: "Layers",
+                              icon: Layers,
+                              onSelect: () => show(i, "history"),
+                            },
+                            {
+                              label: "Inspect",
+                              icon: Code2,
+                              onSelect: () => show(i, "inspect"),
+                            },
+                          ]}
+                          more={[
+                            {
+                              label: "Remove Image",
+                              icon: Trash2,
+                              danger: true,
+                              onSelect: () => setRemove(i),
+                            },
+                          ]}
+                        />
                       )}
                     </td>
                   </tr>
@@ -422,6 +443,7 @@ export default function Images({
       )}
       {remove && (
         <RemoveDialog
+          server={serverName}
           image={remove}
           base={base}
           onClose={() => setRemove(null)}
@@ -433,6 +455,7 @@ export default function Images({
       )}
       {prune && (
         <PruneDialog
+          server={serverName}
           base={base}
           onClose={() => setPrune(false)}
           onQueued={(id) => {
@@ -459,10 +482,12 @@ export default function Images({
 function RemoveDialog({
   image,
   base,
+  server,
   onClose,
   onRemoved,
 }: {
   image: Image;
+  server?: string;
   base: string;
   onClose: () => void;
   onRemoved: () => void;
@@ -470,6 +495,11 @@ function RemoveDialog({
   const [tag, setTag] = useState(""),
     [force, setForce] = useState(false),
     [error, setError] = useState("");
+  const target = {
+    kind: "Image",
+    names: [image.tags[0] || short(image.id)],
+    on: server,
+  };
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
@@ -480,12 +510,10 @@ function RemoveDialog({
     }
   }
   return (
-    <Modal
-      title={"Remove " + (image.tags[0] || short(image.id))}
-      onClose={onClose}
-    >
+    <Modal title={targetTitle("Remove", target)} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
+        <TargetScope target={target} />
         {image.tags.length > 1 && (
           <Field
             label="Remove"
@@ -531,10 +559,12 @@ function RemoveDialog({
 
 function PruneDialog({
   base,
+  server,
   onClose,
   onQueued,
 }: {
   base: string;
+  server?: string;
   onClose: () => void;
   onQueued: (id: string) => void;
 }) {
@@ -550,7 +580,10 @@ function PruneDialog({
     }
   }
   return (
-    <Modal title="Prune Images" onClose={onClose}>
+    <Modal
+      title={"Prune Images" + (server ? " on " + server : "")}
+      onClose={onClose}
+    >
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <fieldset className="terminal-choice">
@@ -573,7 +606,7 @@ function PruneDialog({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className="danger">Prune</button>
+          <button className="danger">Prune Images</button>
         </div>
       </form>
     </Modal>

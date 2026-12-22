@@ -1,6 +1,14 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, File, Folder, Link2, Plus, RefreshCw } from "lucide-react";
+import {
+  ArrowUp,
+  File,
+  Folder,
+  Link2,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import {
   api,
   message,
@@ -24,10 +32,14 @@ import { bytes } from "../hosts/Hosts";
 import { serves, useEdition } from "../../lib/edition";
 import { cachedRead, useCached } from "../../lib/pagecache";
 import { useRemembered, useScrollMemory } from "../../lib/remember";
-import { StateAge } from "../../components/StateAge";
+import { ListState, ReadStatus } from "../../components/ListState";
+import { isEngine, useKnownList, useList } from "../../lib/liststate";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import ActionGroup, { DangerGroup } from "../../components/ActionGroup";
+import { TargetScope } from "../../components/ConfirmDialog";
 import { CellLine, CellStack } from "../../components/StackedCell";
+import { targetTitle } from "../../lib/target";
 import { joinShown } from "../../lib/stackedCells";
 
 type Volume = {
@@ -275,14 +287,15 @@ export default function Volumes({
   // The page cache shows the last list at once and reads it again when the
   // Server's volumes or containers change (lib/pagecache.ts). Measured sizes
   // are read again only when asked for, or after a change made here.
-  const read = useCached<Volume[]>(
+  const read = useList<Volume[]>(
     selected ? base + (sizes ? "?sizes=true" : "") : null,
     { keep: selected, maxAge: sizes ? 600_000 : undefined },
   );
+  // No engines here may only mean the app has not read them yet.
+  const known = useKnownList(environments, "/environments", isEngine);
   const volumes = read.data ?? [],
-    loading = !!selected && (!read.data || read.loading) && !read.error,
-    load = read.reload,
-    shown = error || (read.error ? message(read.error) : "");
+    loading = read.phase === "loading" || read.refreshing,
+    load = read.reload;
   useScrollMemory("volumes:" + selected, volumes.length > 0);
   useEffect(
     () =>
@@ -330,9 +343,15 @@ export default function Volumes({
       setError(message(e));
     }
   }
+  const serverName = environments.find((e) => e.id === selected)?.name;
+  const removal = {
+    kind: "Volume",
+    names: removing ? [short(removing.name, removing.anonymous)] : [],
+    on: serverName,
+  };
   const browsable = (v: Volume) =>
     hostFiles && v.driver === "local" && v.mountpoint.startsWith("/");
-  if (environments.length === 0)
+  if (known.phase !== "loaded")
     return (
       <>
         <SectionTitle
@@ -341,12 +360,20 @@ export default function Volumes({
           title="Volumes"
           description="Data your containers keep between restarts and replacements."
         />
-        <Empty
-          title="Connect an Environment First"
-          action={onConnect && <AddEnvironment onClick={onConnect} primary />}
-        >
-          No Docker engine is connected yet.
-        </Empty>
+        <ListState
+          read={known}
+          loading="Loading environments…"
+          empty={
+            <Empty
+              title="Connect an Environment First"
+              action={
+                onConnect && <AddEnvironment onClick={onConnect} primary />
+              }
+            >
+              No Docker engine is connected yet.
+            </Empty>
+          }
+        />
       </>
     );
   return (
@@ -359,13 +386,19 @@ export default function Volumes({
         action={
           admin && (
             <div className="button-row">
-              <button disabled={busy} onClick={() => setPruning(true)}>
-                Remove Unused
-              </button>
               <button className="primary" onClick={() => setCreating(true)}>
                 <Plus size={18} />
                 Create Volume
               </button>
+              <DangerGroup>
+                <button
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => setPruning(true)}
+                >
+                  Remove Unused
+                </button>
+              </DangerGroup>
             </div>
           )
         }
@@ -395,8 +428,8 @@ export default function Volumes({
           </button>
         )}
       </div>
-      <ErrorBox error={shown} />
-      <StateAge snap={read} />
+      <ErrorBox error={error} />
+      <ReadStatus read={read} />
       {notice && (
         <div className="success" role="status">
           {notice}
@@ -453,32 +486,49 @@ export default function Volumes({
                 </td>
                 <td className="numeric">{v.size >= 0 ? bytes(v.size) : "—"}</td>
                 <td>
-                  <div className="button-row">
-                    <button
-                      onClick={() => {
-                        setBrowsing(false);
-                        setViewing(v);
-                      }}
-                    >
-                      Details
-                    </button>
-                    {admin && (
-                      <button onClick={() => void openAttach(v)}>Attach</button>
-                    )}
-                    {admin && (
-                      <button onClick={() => setRemoving(v)}>Remove</button>
-                    )}
-                  </div>
+                  <ActionGroup
+                    target={v.name}
+                    main={[
+                      {
+                        label: "Details",
+                        onSelect: () => {
+                          setBrowsing(false);
+                          setViewing(v);
+                        },
+                      },
+                      ...(admin
+                        ? [{ label: "Attach", onSelect: () => openAttach(v) }]
+                        : []),
+                    ]}
+                    more={
+                      admin
+                        ? [
+                            {
+                              label: "Remove",
+                              icon: Trash2,
+                              danger: true,
+                              onSelect: () => setRemoving(v),
+                            },
+                          ]
+                        : []
+                    }
+                  />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {volumes.length === 0 &&
-          !shown &&
-          (loading ? (
-            <LoadingPlaceholder label="Loading volumes…" inset />
-          ) : (
+        <ListState
+          read={read}
+          status={false}
+          loading={
+            <LoadingPlaceholder
+              label="Loading volumes…"
+              headers={false}
+              inset
+            />
+          }
+          empty={
             <Empty
               title="No Volumes"
               action={
@@ -493,7 +543,8 @@ export default function Volumes({
                 Create a volume, or deploy a container with a named volume.
               </HelpTip>
             </Empty>
-          ))}
+          }
+        />
       </TableWrap>
       {creating && (
         <CreateVolume
@@ -641,9 +692,10 @@ export default function Volumes({
       )}
       {removing && (
         <Modal
-          title={`Remove ${short(removing.name, removing.anonymous)}?`}
+          title={targetTitle("Remove", removal)}
           onClose={() => setRemoving(null)}
         >
+          <TargetScope target={removal} />
           <p>
             {removing.containers.length
               ? `Used by ${removing.containers.map((c) => c.name).join(", ")}; remove those containers first.`
@@ -671,7 +723,14 @@ export default function Volumes({
         </Modal>
       )}
       {pruning && (
-        <Modal title="Remove Unused Volumes?" onClose={() => setPruning(false)}>
+        <Modal
+          title={
+            "Remove Unused Volumes" +
+            (serverName ? " on " + serverName : "") +
+            "?"
+          }
+          onClose={() => setPruning(false)}
+        >
           <p>
             Volumes no container uses are deleted with their data. Docker
             removes only anonymous volumes unless you include named ones.

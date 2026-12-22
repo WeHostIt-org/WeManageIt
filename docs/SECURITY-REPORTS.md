@@ -4,6 +4,9 @@
 built from what the security pages already keep. Download it as Markdown or CSV, or, as an administrator, send it to
 the Alerters by hand or every week. Nothing new is collected for it.
 
+While the digest is being built, the page says for how long. It stops waiting after 60 seconds and offers **Retry**. If
+building again fails, the last digest stays, with the time it was read.
+
 ## What the digest holds, and where it comes from
 
 | Part | What it says | From |

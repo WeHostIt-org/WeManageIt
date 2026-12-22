@@ -164,8 +164,8 @@ export function problems(f: Filters) {
   return out;
 }
 
-/** The history API's query for filters, from a cursor. */
-export function query(f: Filters, cursor = 0) {
+// The filters as the history API and its groups both take them.
+function params(f: Filters) {
   const q = new URLSearchParams();
   if (f.states.length) q.set("state", f.states.join(","));
   if (f.kind) q.set("kind", f.kind);
@@ -178,6 +178,31 @@ export function query(f: Filters, cursor = 0) {
   if (after) q.set("from", after.toISOString());
   if (before) q.set("to", before.toISOString());
   if (f.text) q.set("q", f.text);
+  return q;
+}
+
+/** The history API's query for filters, from a cursor. */
+export function query(f: Filters, cursor = 0) {
+  const q = params(f);
+  if (cursor) q.set("before", String(cursor));
+  return "/jobs?" + q.toString();
+}
+
+/** The query for a page of runs grouped by job and target. */
+export function groupsQuery(f: Filters, offset = 0) {
+  const q = params(f);
+  if (offset) q.set("offset", String(offset));
+  const s = q.toString();
+  return "/jobs/groups" + (s ? "?" + s : "");
+}
+
+/** The query for the runs of one group, over the time the group covers.
+ * The group's name already matched the words, which would search the output
+ * here. */
+export function groupQuery(f: Filters, key: string, from: string, cursor = 0) {
+  const q = params({ ...f, text: "" });
+  q.set("group", key);
+  q.set("from", from);
   if (cursor) q.set("before", String(cursor));
   return "/jobs?" + q.toString();
 }
