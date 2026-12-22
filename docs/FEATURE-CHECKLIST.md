@@ -798,12 +798,12 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-3404 — Commands run with the linked person's permissions, in the connection's tenant, and stop working when the account is disabled or loses access.
 - [x] WMI-3405 — Commands for server and container status, open alerts, who is on call, and a small chart from Observe.
 - [x] WMI-3406 — Acknowledge, silence and resolve alerts from chat, with commands or buttons.
-- [x] WMI-3407 — Restart containers and run allowed Actions and Procedures with parameters from chat, after a confirmation in the app with a recent sign-in or, where the connection allows it, in the channel.
+- [x] WMI-3407 — Restart containers and run allowed Actions and Procedures with parameters from chat, after a confirmation in the app with a recent sign-in or, where the connection allows it, in the channel. Changes from Mattermost, which does not prove who asks, are always confirmed in the app.
 - [x] WMI-3408 — Approve or deny Approvals from chat, with a confirmation, under the same rules as in the app.
 - [x] WMI-3409 — Create Work issues from chat.
 - [x] WMI-3410 — Alert messages with buttons from the ChatOps Channel kind, updates in the message's thread, and the first message edited when the alert resolves.
 - [x] WMI-3411 — Every command recorded in the ChatOps activity, and every change in the audit log as the person's with the chat platform, channel and account.
-- [x] WMI-3412 — Rate limits per chat account and connection, and secrets masked in everything sent to chat.
+- [x] WMI-3412 — Rate limits per chat account, channel and connection, an optional list of source addresses, and secrets masked in everything sent to chat.
 - [x] WMI-3413 — ChatOps inside tenants: a tenant's own connections on public addresses, kept apart from other tenants.
 - [x] WMI-3414 — The ChatOps page: connections with setup steps, a test message, linked accounts, requests that wait for a confirmation, and activity.
 
