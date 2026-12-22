@@ -180,12 +180,25 @@ try {
   await expect.poll(() => received.length).toBe(2);
 
   // Alerts render with their deliveries and can be resolved.
+  const triageOf = (alerts) =>
+    JSON.stringify({
+      grouped: false,
+      groups: [],
+      alerts,
+      total: alerts.length,
+      matching: alerts.length,
+      limit: 50,
+      offset: 0,
+      counts: { open: 1, critical: 1, warning: 0, info: 0 },
+      servers: [],
+      resources: [],
+    });
   let resolved = 0;
   const now = Date.now();
-  await page.route(/\/api\/alerts(\?.*)?$/, (route) =>
+  await page.route(/\/api\/alerts\/triage(\?.*)?$/, (route) =>
     route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify([
+      body: triageOf([
         {
           id: 41,
           type: "container_state",
