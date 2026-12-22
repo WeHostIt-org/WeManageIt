@@ -50,6 +50,10 @@ func TestInstanceHealth(t *testing.T) {
 	pending("arm", 10*time.Minute)
 	pending("risc", time.Minute)
 
+	// The dispatcher has looked for work once, however slow the database is.
+	for i := 0; i < 300 && h.Jobs.Heartbeat().IsZero(); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
 	checks := h.Evaluate(f.ctx)
 	open := func() map[string]string {
 		rows, _ := db.Query(f.ctx, `SELECT key,level FROM alerts WHERE type='instance_health' AND resolved_at IS NULL`)
@@ -124,7 +128,8 @@ func TestInstanceHealth(t *testing.T) {
 		}
 	}
 	// Acknowledging hides an alert from one administrator only.
-	id := strconv.FormatInt(r.Alerts[0].ID, 10)
+	// The dispatcher's alert has resolved since the first report.
+	id := strconv.FormatInt(later.Alerts[0].ID, 10)
 	f.decode(f.call(f.admin, "POST", "/api/health/instance/alerts/"+id+"/acknowledge", nil, 200), &r)
 	for _, a := range r.Alerts {
 		if strconv.FormatInt(a.ID, 10) == id && (!a.Acknowledged || len(a.AcknowledgedBy) != 1 || a.AcknowledgedBy[0] != "infra-admin") {
