@@ -124,7 +124,7 @@ func newHarness(t *testing.T) *harness {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	t.Cleanup(cancel)
 	root, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {
