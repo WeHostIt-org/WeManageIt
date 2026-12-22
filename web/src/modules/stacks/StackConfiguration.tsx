@@ -671,6 +671,7 @@ export function StackSettings({
   stack,
   repositories,
   onReload,
+  onRelocate,
 }: {
   value: StackConfiguration;
   onChange: (c: StackConfiguration) => void;
@@ -681,6 +682,8 @@ export function StackSettings({
   stack?: Stack;
   repositories: Repository[];
   onReload: () => void;
+  // onRelocate opens Relocate Stack, where it applies.
+  onRelocate?: () => void;
 }) {
   const [bindingText, setBindingText] = useState(
     Object.entries(value.bindings)
@@ -1250,6 +1253,11 @@ export function StackSettings({
                   }
                   stack={stack}
                 />
+                {onRelocate && (
+                  <button type="button" onClick={onRelocate}>
+                    Relocate…
+                  </button>
+                )}
               </SettingRow>
             )}
             {value.source === "host" && (

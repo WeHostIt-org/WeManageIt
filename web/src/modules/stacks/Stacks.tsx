@@ -7,6 +7,11 @@ import { ImpactGate } from "../../components/ImpactSummary";
 import MoveDialog from "../moves/MoveDialog";
 import AdoptDirectories from "./AdoptDirectories";
 import TakeOver from "./TakeOver";
+import RelocateDialog, {
+  KeptDirectories,
+  RelocateStacks,
+  RemoveOldDirectory,
+} from "./Relocate";
 import PullImages from "./PullImages";
 import { BulkBar, BulkDialog } from "./BulkStacks";
 import RepositoryMove from "../git/RepositoryMove";
@@ -27,6 +32,7 @@ import {
   Download,
   ArrowUpRight,
   GitCompareArrows,
+  FolderInput,
 } from "lucide-react";
 import FilterBar, {
   CheckGroup,
@@ -211,6 +217,11 @@ export default function Stacks({
       .catch(() => setRepositories([]));
   }, []);
   const [moving, setMoving] = useState(false);
+  // relocating opens Relocate Stack for the open Stack, relocatingAll the
+  // same for a Server's; removing is the old directory to remove.
+  const [relocating, setRelocating] = useState(false),
+    [relocatingAll, setRelocatingAll] = useState(false),
+    [removing, setRemoving] = useState("");
   // picked are the Stacks ticked for a bulk action; bulk the action open.
   const [picked, setPicked] = useState<string[]>([]),
     [bulk, setBulk] = useState<BulkAction | null>(null),
@@ -547,8 +558,47 @@ export default function Stacks({
           id={jobId}
           onClose={() => {
             setJobId("");
-            void load();
+            void load().then((list) => {
+              // A move changes where the Stack runs, so the editor follows.
+              const now = list.find((s) => s.id === selected);
+              if (now && !dirty && now.version !== version) choose(now);
+            });
           }}
+        />
+      )}
+      {relocating && current && (
+        <RelocateDialog
+          stack={current}
+          onClose={() => setRelocating(false)}
+          onQueued={(id) => {
+            setRelocating(false);
+            setJobId(id);
+          }}
+        />
+      )}
+      {removing && current && (
+        <RemoveOldDirectory
+          stack={current}
+          path={removing}
+          onClose={() => setRemoving("")}
+          onQueued={(id) => {
+            setRemoving("");
+            setJobId(id);
+          }}
+        />
+      )}
+      {relocatingAll && (
+        <RelocateStacks
+          stacks={stacks}
+          environments={environments}
+          initial={env}
+          onClose={() => setRelocatingAll(false)}
+          onDone={() =>
+            void load().then((list) => {
+              const now = list.find((s) => s.id === selected);
+              if (now && !dirty && now.version !== version) choose(now);
+            })
+          }
         />
       )}
       {moving && selected && (
@@ -594,6 +644,14 @@ export default function Stacks({
               <button onClick={() => setAdopting(true)}>
                 Adopt Running Directories
               </button>
+              {stacks.some((s) => s.relocatable) && (
+                <button
+                  disabled={dirty || busy}
+                  onClick={() => setRelocatingAll(true)}
+                >
+                  Relocate Stacks
+                </button>
+              )}
               <Button
                 busyLabel="Importing…"
                 disabled={dirty || busy || !env}
@@ -988,6 +1046,13 @@ export default function Stacks({
                 }
               />
             )}
+            {current && (
+              <KeptDirectories
+                stack={current}
+                disabled={busy}
+                onRemove={setRemoving}
+              />
+            )}
             {importCandidate && (
               <p className="notice">
                 Importing existing project{" "}
@@ -1006,6 +1071,11 @@ export default function Stacks({
               stack={stacks.find((s) => s.id === selected)}
               repositories={repositories}
               onReload={() => void load()}
+              onRelocate={
+                current?.relocatable && !dirty
+                  ? () => setRelocating(true)
+                  : undefined
+              }
               server={
                 <Field label="Server">
                   <select
@@ -1170,6 +1240,16 @@ export default function Stacks({
                 <ArrowRightLeft size={16} />
                 Move
               </button>
+              {current?.relocatable && (
+                <button
+                  title="Move out of another tool's directory on the same Server"
+                  disabled={busy || dirty}
+                  onClick={() => setRelocating(true)}
+                >
+                  <FolderInput size={16} />
+                  Relocate…
+                </button>
+              )}
               <button
                 title="Forget saved definition"
                 aria-label="Forget Stack"
