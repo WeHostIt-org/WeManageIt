@@ -1932,23 +1932,23 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 [Incidents and on-call](INCIDENTS.md#paging) · [Push notifications](NOTIFICATIONS.md#push-notifications)
 
-- [x] WMI-3130 — Web Push to browsers with the open standard and no outside account: a key pair made per install, the private key sealed and never returned, encrypted messages within the size limit, and replacing the keys, which ends every device.
-- [x] WMI-3131 — Push devices per person: turn on, test, show details, turn off, a last-result note, up to 10 devices, and removal on signing out, being signed out everywhere, expiry, a gone browser or 180 unused days.
-- [x] WMI-3132 — Push messages that name nothing on the lock screen by default, details per device on request, and links that only ever open the app they came from.
-- [x] WMI-3133 — Notification categories (alerts, approvals waiting, assigned work, on-call, change events) as one-click preference rows with their own level, formats and digest, under the person's quiet hours.
-- [x] WMI-3134 — Push notifications inside a tenant: a browser turned on there gets that tenant's inbox entries only, with the platform's keys and settings out of reach.
-- [x] WMI-3135 — Acknowledge an on-call page from the notification itself, once and nothing more, or open the incident when the browser shows no buttons.
-- [x] WMI-3136 — Escalation steps that page who is on call, who is next on call, a person, a group or a group's managers, each with its own delay, methods (push, SMS, email, chat) and Alerters such as a voice call service, and a repeat count.
-- [x] WMI-3137 — A policy editor with steps to add, move and remove, and a test page for one step that reports how each message went.
-- [x] WMI-3138 — Delivery stages per page (queued, held, retrying, sent, delivered, acknowledged, failed, cancelled), with a push page counted as delivered only when its device confirms it.
-- [x] WMI-3139 — Fallback to the person's next method when a push page is not confirmed in time or a page fails for good, and to the next step when nobody else can be reached.
-- [x] WMI-3140 — One page per person when several targets of a step reach them, and no second page through a method that still has one waiting.
-- [x] WMI-3141 — I Am Unavailable: rotations and escalation steps pass over the person, only they see the reason, and schedules nobody covers are named.
-- [x] WMI-3142 — Shift swaps that a colleague accepts or declines, and handoff notes sent to whoever comes on call next.
-- [x] WMI-3143 — Page On-Call from the On-Call page, the API and a Flow node, joining the open incident when the key is the same.
-- [x] WMI-3144 — Low-urgency pages held until a person's quiet hours end, by an administrator's choice.
-- [x] WMI-3145 — On-call report per person: pages, incidents, off-hours load by configurable office hours, acknowledgements, median time to acknowledge and failed pages.
-- [x] WMI-3146 — Incidents, on-call schedules and paging in the monitoring edition.
+- [x] WMI-3200 — Web Push to browsers with the open standard and no outside account: a key pair made per install, the private key sealed and never returned, encrypted messages within the size limit, and replacing the keys, which ends every device.
+- [x] WMI-3201 — Push devices per person: turn on, test, show details, turn off, a last-result note, up to 10 devices, and removal on signing out, being signed out everywhere, expiry, a gone browser or 180 unused days.
+- [x] WMI-3202 — Push messages that name nothing on the lock screen by default, details per device on request, and links that only ever open the app they came from.
+- [x] WMI-3203 — Notification categories (alerts, approvals waiting, assigned work, on-call, change events) as one-click preference rows with their own level, formats and digest, under the person's quiet hours.
+- [x] WMI-3204 — Push notifications inside a tenant: a browser turned on there gets that tenant's inbox entries only, with the platform's keys and settings out of reach.
+- [x] WMI-3205 — Acknowledge an on-call page from the notification itself, once and nothing more, or open the incident when the browser shows no buttons.
+- [x] WMI-3206 — Escalation steps that page who is on call, who is next on call, a person, a group or a group's managers, each with its own delay, methods (push, SMS, email, chat) and Alerters such as a voice call service, and a repeat count.
+- [x] WMI-3207 — A policy editor with steps to add, move and remove, and a test page for one step that reports how each message went.
+- [x] WMI-3208 — Delivery stages per page (queued, held, retrying, sent, delivered, acknowledged, failed, cancelled), with a push page counted as delivered only when its device confirms it.
+- [x] WMI-3209 — Fallback to the person's next method when a push page is not confirmed in time or a page fails for good, and to the next step when nobody else can be reached.
+- [x] WMI-3210 — One page per person when several targets of a step reach them, and no second page through a method that still has one waiting.
+- [x] WMI-3211 — I Am Unavailable: rotations and escalation steps pass over the person, only they see the reason, and schedules nobody covers are named.
+- [x] WMI-3212 — Shift swaps that a colleague accepts or declines, and handoff notes sent to whoever comes on call next.
+- [x] WMI-3213 — Page On-Call from the On-Call page, the API and a Flow node, joining the open incident when the key is the same.
+- [x] WMI-3214 — Low-urgency pages held until a person's quiet hours end, by an administrator's choice.
+- [x] WMI-3215 — On-call report per person: pages, incidents, off-hours load by configurable office hours, acknowledgements, median time to acknowledge and failed pages.
+- [x] WMI-3216 — Incidents, on-call schedules and paging in the monitoring edition.
 
 ### Observe
 
@@ -2372,13 +2372,13 @@ Later phases of each plan follow its own order. The Work management customer por
 
 #### Production readiness
 
-- [ ] WMI-3157 — Readiness checks per service: owner, monitoring, routed alerts, runbook, recent backup and restore test, resource limits, health check, open vulnerabilities, exposure, TLS, documentation, on-call, service level and secret rotation.
-- [ ] WMI-3158 — Scorecards with weighted levels named by the operator, the trend, and what is missing with a link to fix it.
-- [ ] WMI-3159 — Readiness exemptions with a reason and an expiry.
-- [ ] WMI-3160 — **Readiness** page: a heatmap by team and tier, top gaps, services that slipped this week, and export.
-- [ ] WMI-3161 — Custom readiness checks from inventory fields or a Flow that answers pass or fail.
-- [ ] WMI-3162 — An optional rule that services of a tier must reach a level, which opens tasks or alerts, or blocks deploy approvals only when chosen.
-- [ ] WMI-3163 — Readiness in the API, CLI and MCP, with rights, audit, a Flow node, a dashboard widget and tenant isolation.
+- [ ] WMI-3227 — Readiness checks per service: owner, monitoring, routed alerts, runbook, recent backup and restore test, resource limits, health check, open vulnerabilities, exposure, TLS, documentation, on-call, service level and secret rotation.
+- [ ] WMI-3228 — Scorecards with weighted levels named by the operator, the trend, and what is missing with a link to fix it.
+- [ ] WMI-3229 — Readiness exemptions with a reason and an expiry.
+- [ ] WMI-3230 — **Readiness** page: a heatmap by team and tier, top gaps, services that slipped this week, and export.
+- [ ] WMI-3231 — Custom readiness checks from inventory fields or a Flow that answers pass or fail.
+- [ ] WMI-3232 — An optional rule that services of a tier must reach a level, which opens tasks or alerts, or blocks deploy approvals only when chosen.
+- [ ] WMI-3233 — Readiness in the API, CLI and MCP, with rights, audit, a Flow node, a dashboard widget and tenant isolation.
 
 ### Automation
 
@@ -2589,22 +2589,22 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Deploy policies
 
-- [ ] WMI-3164 — Deploy policy sets on one engine shared with the tenant workload policy, which operator policies can add to and never loosen.
-- [ ] WMI-3165 — Deploy policy rules for privileges, host namespaces, image tags and registries, limits, health checks, labels, mounts, capabilities, restart policy, ports and networks.
-- [ ] WMI-3166 — Modes per rule (off, warn, require approval, block), scopes by tenant, server group, label and Applies To, and exceptions with an owner and an expiry.
-- [ ] WMI-3167 — Deploy policies checked before stack deployments, container creation, GitOps syncs, imports, templates and Flow deployments, with a **Check Policy** dry run.
-- [ ] WMI-3168 — `wmi policy check` on a Compose file, for pipelines to fail early.
-- [ ] WMI-3169 — Violations page with links to the fix, notifications on new violations, and a report on what is already running.
-- [ ] WMI-3170 — Audited break-glass override of a deploy policy with a recent sign-in.
-- [ ] WMI-3171 — Generic policy packs for hardening, production and game servers, with rights, API, CLI and MCP.
+- [ ] WMI-3234 — Deploy policy sets on one engine shared with the tenant workload policy, which operator policies can add to and never loosen.
+- [ ] WMI-3235 — Deploy policy rules for privileges, host namespaces, image tags and registries, limits, health checks, labels, mounts, capabilities, restart policy, ports and networks.
+- [ ] WMI-3236 — Modes per rule (off, warn, require approval, block), scopes by tenant, server group, label and Applies To, and exceptions with an owner and an expiry.
+- [ ] WMI-3237 — Deploy policies checked before stack deployments, container creation, GitOps syncs, imports, templates and Flow deployments, with a **Check Policy** dry run.
+- [ ] WMI-3238 — `wmi policy check` on a Compose file, for pipelines to fail early.
+- [ ] WMI-3239 — Violations page with links to the fix, notifications on new violations, and a report on what is already running.
+- [ ] WMI-3240 — Audited break-glass override of a deploy policy with a recent sign-in.
+- [ ] WMI-3241 — Generic policy packs for hardening, production and game servers, with rights, API, CLI and MCP.
 
 #### WeManageIt as a deployment target
 
-- [ ] WMI-3172 — Terraform and OpenTofu provider coverage of agent keys, Flows, alert rules, Alerters, monitors, status pages, tenants, plugin connections, groups, Sections and Shared Configuration, with import and write-only secrets.
-- [ ] WMI-3173 — Provider acceptance tests against a throwaway Core, and publishing to the Terraform and OpenTofu registries.
-- [ ] WMI-3174 — GitLab CI component to deploy a stack, check policy, run a Flow or Action, wait for a rollout, add a Change Calendar entry and run a restore test, signed in by token exchange.
-- [ ] WMI-3175 — Ansible modules for the same resources with check mode, and an inventory plugin for Servers, groups and tags.
-- [ ] WMI-3176 — A pipeline check that fails when a documented resource drifts from the provider's schema, and a table of provider and Core versions that work together.
+- [ ] WMI-3242 — Terraform and OpenTofu provider coverage of agent keys, Flows, alert rules, Alerters, monitors, status pages, tenants, plugin connections, groups, Sections and Shared Configuration, with import and write-only secrets.
+- [ ] WMI-3243 — Provider acceptance tests against a throwaway Core, and publishing to the Terraform and OpenTofu registries.
+- [ ] WMI-3244 — GitLab CI component to deploy a stack, check policy, run a Flow or Action, wait for a rollout, add a Change Calendar entry and run a restore test, signed in by token exchange.
+- [ ] WMI-3245 — Ansible modules for the same resources with check mode, and an inventory plugin for Servers, groups and tags.
+- [ ] WMI-3246 — A pipeline check that fails when a documented resource drifts from the provider's schema, and a table of provider and Core versions that work together.
 
 ### Backup & recovery
 
@@ -2707,13 +2707,13 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Journey checks
 
-- [ ] WMI-3147 — HTTP journeys as a monitor type: ordered requests with variables taken from cookies, headers, JSON, patterns and page elements, assertions, retries, time per step, and secrets from Credentials.
-- [ ] WMI-3148 — Journey safety: the outbound guard and an egress allow-list on every step, secrets masked in results, separate cookies per run, and limits on rate, time and size.
-- [ ] WMI-3149 — Browser journeys through an optional runner add-on with a documented step format, screenshots on failure, timing, console errors and failed requests, and limits on CPU, memory and time.
-- [ ] WMI-3150 — Journey screenshots kept only by choice, with a short retention and a warning that they can show secrets.
-- [ ] WMI-3151 — Journeys from several vantage points, compared side by side, with a quorum before alerting.
-- [ ] WMI-3152 — Journey results as a step waterfall and history, as service level sources, and as status page components.
-- [ ] WMI-3153 — Journey checks in the API, CLI and MCP, with rights, audit, Sections, tenant isolation and example journeys in the docs.
+- [ ] WMI-3217 — HTTP journeys as a monitor type: ordered requests with variables taken from cookies, headers, JSON, patterns and page elements, assertions, retries, time per step, and secrets from Credentials.
+- [ ] WMI-3218 — Journey safety: the outbound guard and an egress allow-list on every step, secrets masked in results, separate cookies per run, and limits on rate, time and size.
+- [ ] WMI-3219 — Browser journeys through an optional runner add-on with a documented step format, screenshots on failure, timing, console errors and failed requests, and limits on CPU, memory and time.
+- [ ] WMI-3220 — Journey screenshots kept only by choice, with a short retention and a warning that they can show secrets.
+- [ ] WMI-3221 — Journeys from several vantage points, compared side by side, with a quorum before alerting.
+- [ ] WMI-3222 — Journey results as a step waterfall and history, as service level sources, and as status page components.
+- [ ] WMI-3223 — Journey checks in the API, CLI and MCP, with rights, audit, Sections, tenant isolation and example journeys in the docs.
 
 ### Incidents
 
@@ -2721,9 +2721,9 @@ Lives in the plugins repository. Check first whether it already exists.
 
 [Plan and status](INCIDENTS.md#paging)
 
-- [ ] WMI-3154 — Acknowledge, resolve and page on-call by chat command.
-- [ ] WMI-3155 — On-call schedules, escalation policies and incidents inside a tenant, with the tenant's own contact methods and paging providers.
-- [ ] WMI-3156 — Push notifications, unavailable, swaps and the policy editor in the desktop client.
+- [ ] WMI-3224 — Acknowledge, resolve and page on-call by chat command.
+- [ ] WMI-3225 — On-call schedules, escalation policies and incidents inside a tenant, with the tenant's own contact methods and paging providers.
+- [ ] WMI-3226 — Push notifications, unavailable, swaps and the policy editor in the desktop client.
 
 ### Observe
 
@@ -2836,22 +2836,22 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Service level objectives
 
-- [ ] WMI-3177 — Service levels as good events out of valid events, from uptime monitors, two metric series or a query, Flow and Action results, backups and plugin metrics.
-- [ ] WMI-3178 — Objectives with a target, a rolling or calendar month window in the tenant's time zone, a linked service, owner, tier, description and runbook.
-- [ ] WMI-3179 — Exclusions for planned maintenance and flagged incidents, each explained in the results.
-- [ ] WMI-3180 — Error budget view: what is left, burn rate, projected exhaustion, history, breaches, and an overview by service.
-- [ ] WMI-3181 — Burn-rate alerts over several windows with defaults that can be edited, through existing alerts, and linked to the service's on-call.
-- [ ] WMI-3182 — Service level badge on public status pages, chosen per page, and service level reports for a period as PDF, CSV and JSON.
-- [ ] WMI-3183 — Service levels in the API, CLI and MCP, with read and manage rights, audit, a Flow node, a dashboard widget and tenant isolation; nobody builds one on a series they cannot read.
+- [ ] WMI-3247 — Service levels as good events out of valid events, from uptime monitors, two metric series or a query, Flow and Action results, backups and plugin metrics.
+- [ ] WMI-3248 — Objectives with a target, a rolling or calendar month window in the tenant's time zone, a linked service, owner, tier, description and runbook.
+- [ ] WMI-3249 — Exclusions for planned maintenance and flagged incidents, each explained in the results.
+- [ ] WMI-3250 — Error budget view: what is left, burn rate, projected exhaustion, history, breaches, and an overview by service.
+- [ ] WMI-3251 — Burn-rate alerts over several windows with defaults that can be edited, through existing alerts, and linked to the service's on-call.
+- [ ] WMI-3252 — Service level badge on public status pages, chosen per page, and service level reports for a period as PDF, CSV and JSON.
+- [ ] WMI-3253 — Service levels in the API, CLI and MCP, with read and manage rights, audit, a Flow node, a dashboard widget and tenant isolation; nobody builds one on a series they cannot read.
 
 #### What changed
 
-- [ ] WMI-3184 — One view of changes from audit entries, deployments, container restarts, Flow and Action runs, firewall and secret changes, upgrades, backups, cloud servers, users and the Change Calendar, by reference and without copying values.
-- [ ] WMI-3185 — **Changes** page with filters, showing only what the viewer may read and never a secret's value.
-- [ ] WMI-3186 — **What Changed** panel on alerts, incidents, monitors and services, ranked by time and by distance on the service map, marked as likely related and never as the cause.
-- [ ] WMI-3187 — Change markers on Observe charts, and the top changes in notifications by choice.
-- [ ] WMI-3188 — Change event types from plugins, with a documented contract.
-- [ ] WMI-3189 — Changes in the API, CLI and MCP, with tenant isolation and a query budget on large audit trails.
+- [ ] WMI-3254 — One view of changes from audit entries, deployments, container restarts, Flow and Action runs, firewall and secret changes, upgrades, backups, cloud servers, users and the Change Calendar, by reference and without copying values.
+- [ ] WMI-3255 — **Changes** page with filters, showing only what the viewer may read and never a secret's value.
+- [ ] WMI-3256 — **What Changed** panel on alerts, incidents, monitors and services, ranked by time and by distance on the service map, marked as likely related and never as the cause.
+- [ ] WMI-3257 — Change markers on Observe charts, and the top changes in notifications by choice.
+- [ ] WMI-3258 — Change event types from plugins, with a documented contract.
+- [ ] WMI-3259 — Changes in the API, CLI and MCP, with tenant isolation and a query budget on large audit trails.
 
 ### Platform
 
