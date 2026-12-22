@@ -57,6 +57,9 @@ func TestRemoteAccess(t *testing.T) {
 	}
 	// Whether the server's agent allows jumps, from what it reports: unknown
 	// without a report, then off, then allowed.
+	if _, known := cat.Connections[0]["online"]; known {
+		t.Fatalf("reachability without an agent: %v", cat.Connections[0]["online"])
+	}
 	if cat.Connections[0]["jump"] != "unknown" {
 		t.Fatalf("jump without a report: %v", cat.Connections[0]["jump"])
 	}
@@ -67,6 +70,21 @@ func TestRemoteAccess(t *testing.T) {
 		f.decode(f.call(f.admin, "GET", "/api/remote/connections", nil, 200), &cat)
 		if cat.Connections[0]["jump"] != c.want {
 			t.Fatalf("jump with %s: %v", c.options, cat.Connections[0]["jump"])
+		}
+	}
+	// Reachability is the agent's connection, with when it was last seen; an
+	// agent that checks in now and then has a longer window.
+	for _, c := range []struct {
+		set  string
+		want bool
+	}{{"last_seen=now(),mode='standard'", true}, {"last_seen=now()-interval '5 minutes'", false},
+		{"mode='async',checkin_seconds=300", true}, {"mode='standard',checkin_seconds=0", false}, {"last_seen=now()", true}} {
+		if _, err := db.Exec(ctx, "UPDATE agents SET "+c.set+" WHERE id=$1::uuid", agentEnv); err != nil {
+			t.Fatal(err)
+		}
+		f.decode(f.call(f.admin, "GET", "/api/remote/connections", nil, 200), &cat)
+		if got := cat.Connections[0]; got["online"] != c.want || got["lastSeen"] == nil {
+			t.Fatalf("after %s: online %v, last seen %v", c.set, got["online"], got["lastSeen"])
 		}
 	}
 

@@ -30,7 +30,6 @@ import {
   TableWrap,
 } from "../../components/ui";
 import RowMenu from "../../components/RowMenu";
-import { formatDateTime } from "../../lib/datetime";
 import AccessAsk from "./AccessAsk";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { usePrincipals } from "../kubernetes/Namespaces";
@@ -72,6 +71,13 @@ import {
   type RemoteFolder,
   type View,
 } from "./api";
+import {
+  Approval,
+  Reachability,
+  identityText,
+  openBlock,
+  serverBlock,
+} from "./facts";
 import "./remote.css";
 
 const TerminalView = lazy(() => import("../terminals/TerminalView"));
@@ -83,11 +89,6 @@ const GatewaySettings = lazy(() => import("./GatewaySettings"));
  * through the graphical gateway) rather than a terminal. */
 const graphical = (c: RemoteConnection) =>
   c.protocol === "rdp" || c.protocol === "vnc";
-
-/** opens says whether the person may open a connection now: access
- * policies may ask for an approved request first, or close it outside its
- * hours. */
-const opens = (c: RemoteConnection) => !c.access || c.access === "open";
 
 // The most terminals the split view shows at once.
 const maxPanes = 4;
@@ -179,6 +180,14 @@ export default function RemoteConnections({
       });
     });
   }, []);
+  // Reachability and approvals change while the page is open.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      loadCatalogue().then(setCat, () => {});
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const manage = !!cat?.manage;
   const shown = useMemo(
     () => (cat ? filterConnections(cat, view, query, tag) : []),
@@ -199,6 +208,11 @@ export default function RemoteConnections({
   );
 
   async function launch(c: RemoteConnection) {
+    const blocked = openBlock(c);
+    if (blocked) {
+      setError(blocked);
+      return;
+    }
     // A browser cannot listen for a program to connect to: a port forward
     // runs from the CLI (or the desktop app) on the person's computer.
     if (service(c.protocol) === "forward") {
@@ -525,23 +539,16 @@ export default function RemoteConnections({
                         </td>
                         <td className="remote-target">
                           <span>{targetText(c)}</span>
-                          {c.credentialName && (
-                            <small className="remote-sub">
-                              Credential {c.credentialName}
-                            </small>
-                          )}{" "}
-                          {!c.launchable && c.reason && (
-                            <small className="remote-sub">{c.reason}</small>
-                          )}
-                          {c.launchable && !opens(c) && c.accessNote && (
-                            <small className="remote-sub">{c.accessNote}</small>
-                          )}
-                          {c.grantUntil && (
-                            <small className="remote-sub">
-                              {c.breakGlassActive
-                                ? "Break-glass access until "
-                                : "Access until "}
-                              {formatDateTime(c.grantUntil)}
+                          <Reachability connection={c} />
+                          <small className="remote-sub">
+                            {identityText(c)}
+                          </small>
+                          {openBlock(c) && (
+                            <small
+                              className="remote-sub"
+                              id={"remote-block-" + c.id}
+                            >
+                              {openBlock(c)}
                             </small>
                           )}
                           {c.host && jumpNote(c.environment, c.jump) && (
@@ -552,8 +559,18 @@ export default function RemoteConnections({
                         </td>
                         <td className="remote-actions">
                           <div className="remote-actions-row">
-                            {c.launchable && opens(c) && (
+                            <small className="remote-approval">
+                              <Approval connection={c} />
+                            </small>
+                            {c.launchable && c.access !== "request" && (
                               <button
+                                disabled={!!openBlock(c)}
+                                title={openBlock(c) || undefined}
+                                aria-describedby={
+                                  openBlock(c)
+                                    ? "remote-block-" + c.id
+                                    : undefined
+                                }
                                 onClick={() => void launch(c)}
                                 aria-label={"Open " + c.name}
                               >
@@ -593,8 +610,8 @@ export default function RemoteConnections({
                                   : []),
                                 {
                                   label: "Open In New Tab",
-                                  disabled: !c.launchable || !opens(c),
-                                  reason: c.reason || c.accessNote,
+                                  disabled: !!openBlock(c),
+                                  reason: openBlock(c),
                                   onSelect: () =>
                                     window.open(
                                       launchHash(c.id, handOff(c.id)),
@@ -607,13 +624,13 @@ export default function RemoteConnections({
                                       {
                                         label: "Open In Terminals",
                                         disabled:
-                                          !c.launchable ||
+                                          !!openBlock(c) ||
                                           graphical(c) ||
                                           !!service(c.protocol),
                                         reason:
                                           graphical(c) || service(c.protocol)
                                             ? "Opens here only"
-                                            : c.reason,
+                                            : openBlock(c),
                                         onSelect: () =>
                                           onOpenInTerminals(launchRequest(c)),
                                       },
@@ -623,8 +640,10 @@ export default function RemoteConnections({
                                   ? [
                                       {
                                         label: "Wake Host",
-                                        disabled: c.access !== "open",
-                                        reason: c.accessNote,
+                                        disabled:
+                                          c.access !== "open" ||
+                                          !!serverBlock(c),
+                                        reason: c.accessNote || serverBlock(c),
                                         onSelect: () => void wake(c),
                                       },
                                     ]
