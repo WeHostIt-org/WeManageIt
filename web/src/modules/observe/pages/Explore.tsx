@@ -890,6 +890,7 @@ function ExplorePane({
                   }
                   range={range}
                   height={480}
+                  fill
                   options={{
                     showTime: true,
                     wrapLogMessage: true,
@@ -911,6 +912,7 @@ function ExplorePane({
                 frames={frames.filter((f) => f.meta?.type === "trace")}
                 range={range}
                 height={520}
+                fill
                 onRelated={setRelated}
               />
             ) : (
@@ -954,6 +956,7 @@ function ExplorePane({
                 frames={frames.filter(isFlameFrame)}
                 range={range}
                 height={620}
+                fill
               />
             )}
           </div>
@@ -977,6 +980,7 @@ function ExplorePane({
                 frames={trace.frames}
                 range={range}
                 height={520}
+                fill
                 onRelated={setRelated}
               />
             )}

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { readingFontSize, resolved } from "../../lib/theme";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { useWorkPane } from "../../lib/workpane";
 import "@xterm/xterm/css/xterm.css";
 
 export type ConnectionState = "connecting" | "connected" | "ended" | "closed";
@@ -25,6 +26,7 @@ export default function TerminalView({
   const host = useRef<HTMLDivElement>(null),
     latest = useRef(onState);
   latest.current = onState;
+  useWorkPane(host, "fill");
   useEffect(() => {
     if (!host.current) return;
     const term = new Terminal({

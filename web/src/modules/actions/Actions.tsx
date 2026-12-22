@@ -57,7 +57,9 @@ import ScriptExplorer, {
   type ListedState,
 } from "./ScriptExplorer";
 import RunPanel, { type ScriptRun } from "./RunPanel";
-import Splitter from "./Splitter";
+import Splitter from "../../components/Splitter";
+import { usePane } from "../../lib/panes";
+import { workPane } from "../../lib/workpane";
 import { placementOf, placementSummary } from "./placement";
 import HostRunPanel from "./HostRunPanel";
 import { HostWaiverRow } from "./HostWaiver";
@@ -131,7 +133,6 @@ type Version = {
 type Tab = "code" | "inputs" | "dependencies" | "settings" | "versions";
 // On narrow screens one region shows at a time.
 type View = "scripts" | "code" | "inputs" | "results";
-type Panes = { explorer: number; inspector: number; drawer: number };
 
 function parseArguments(text: string) {
   const value = JSON.parse(text || "{}");
@@ -193,18 +194,11 @@ const editing = (a: Action): Editing => {
   };
 };
 
-const paneKey = "wmi.scripts.panes";
-function readPanes(): Panes {
-  const fallback = { explorer: 240, inspector: 330, drawer: 280 };
-  try {
-    return {
-      ...fallback,
-      ...JSON.parse(localStorage.getItem(paneKey) ?? "{}"),
-    };
-  } catch {
-    return fallback;
-  }
-}
+// The panes around the editor, in percent of the frame. studio.css has the
+// same floors.
+const listPane = { min: 8, max: 28, floor: 200 },
+  inputsPane = { min: 12, max: 33, floor: 260 },
+  resultsPane = { min: 15, max: 60, floor: 160 };
 const wide = () =>
   typeof matchMedia === "function" && matchMedia("(min-width: 1280px)").matches;
 
@@ -270,8 +264,10 @@ export default function Actions({
     }>({ errors: 0, warnings: 0 }),
     [cursor, setCursor] = useState({ line: 1, column: 1 }),
     [jump, setJump] = useState<{ line: number } | undefined>(),
-    [panes, setPanes] = useState<Panes>(readPanes),
     [explorerOpen, setExplorerOpen] = useState(wide);
+  const [listSize, setListSize] = usePane("scripts/list", 14),
+    [inputsSize, setInputsSize] = usePane("scripts/inputs", 20),
+    [resultsSize, setResultsSize] = usePane("scripts/results", 26);
   const latest = useRef<Editing | null>(null);
   latest.current = draft;
   // The runtimes are read on their own: New Script opens without them.
@@ -287,15 +283,6 @@ export default function Actions({
     importScripts = () => begun(() => setImporting(true));
   // An empty list offers New Script and Import once, in the welcome.
   const noScripts = actions.length === 0;
-  function resize(p: Partial<Panes>) {
-    const next = { ...panes, ...p };
-    setPanes(next);
-    try {
-      localStorage.setItem(paneKey, JSON.stringify(next));
-    } catch {
-      /* Remembering pane sizes is a convenience. */
-    }
-  }
   async function loadFolders() {
     if (!workspace) {
       setFolders(null);
@@ -724,9 +711,9 @@ export default function Actions({
     ...(draft?.id ? ([["versions", "Versions"]] as [Tab, string][]) : []),
   ];
   const frameStyle = {
-    "--explorer": panes.explorer + "px",
-    "--inspector": panes.inspector + "px",
-    "--drawer": panes.drawer + "px",
+    "--explorer": listSize + "%",
+    "--inspector": inputsSize + "%",
+    "--drawer": resultsSize + "%",
   } as CSSProperties;
 
   return (
@@ -964,6 +951,7 @@ export default function Actions({
       </div>
       <div
         className="studio-frame"
+        ref={workPane}
         style={frameStyle}
         data-explorer={explorerOpen ? "open" : "closed"}
         data-empty={draft ? undefined : "true"}
@@ -996,11 +984,10 @@ export default function Actions({
             label="Resize the script list"
             area="split-explorer"
             orientation="vertical"
-            value={panes.explorer}
-            min={180}
-            max={420}
+            value={listSize}
+            {...listPane}
             grow={1}
-            onChange={(explorer) => resize({ explorer })}
+            onChange={setListSize}
           />
         )}
         {!draft ? (
@@ -1463,11 +1450,10 @@ export default function Actions({
               label="Resize the test inputs"
               area="split-inspector"
               orientation="vertical"
-              value={panes.inspector}
-              min={260}
-              max={520}
+              value={inputsSize}
+              {...inputsPane}
               grow={-1}
-              onChange={(inspector) => resize({ inspector })}
+              onChange={setInputsSize}
             />
             <aside
               className="studio-region region-inputs studio-inspector"
@@ -1533,11 +1519,10 @@ export default function Actions({
               label="Resize the results"
               area="split-drawer"
               orientation="horizontal"
-              value={panes.drawer}
-              min={140}
-              max={640}
+              value={resultsSize}
+              {...resultsPane}
               grow={-1}
-              onChange={(drawer) => resize({ drawer })}
+              onChange={setResultsSize}
             />
             <div className="studio-region region-results">
               {onHosts ? (

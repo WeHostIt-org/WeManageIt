@@ -360,6 +360,7 @@ export default function Traces(_props: { user: User }) {
                 frames={trace.frames}
                 range={range}
                 height={520}
+                fill
               />
             )}
           </section>

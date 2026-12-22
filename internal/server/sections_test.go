@@ -43,6 +43,20 @@ func TestHiddenSections(t *testing.T) {
 	if e := read(); len(e.Hidden) != 2 || len(e.Grouped) != 2 || e.Grouped["alerts"] || !e.Grouped["executions"] {
 		t.Fatalf("grouped %+v", e)
 	}
+	// So is the size they dragged each pane to: saving one keeps the others,
+	// and a save without panes keeps them all.
+	for _, bad := range []map[string]float64{{"scripts/other": 20}, {"scripts/list": 0}, {"scripts/list": 100}} {
+		f.call(f.viewer, "PUT", "/api/me/sections", map[string]any{"hidden": []string{}, "panes": bad}, 400)
+	}
+	for _, panes := range []map[string]float64{{"scripts/list": 18.5}, {"scripts/results": 40}, nil} {
+		if delete(own, "panes"); panes != nil {
+			own["panes"] = panes
+		}
+		f.call(f.viewer, "PUT", "/api/me/sections", own, 200)
+	}
+	if e := read(); len(e.Panes) != 2 || e.Panes["scripts/list"] != 18.5 || e.Panes["scripts/results"] != 40 || len(e.Grouped) != 2 {
+		t.Fatalf("panes %+v", e)
+	}
 	// /api/me carries it, so the web app draws the right sidebar at once.
 	var me struct{ Sections *sections.Effective }
 	json.Unmarshal(f.call(f.viewer, "GET", "/api/me", nil, 200), &me)
@@ -51,7 +65,7 @@ func TestHiddenSections(t *testing.T) {
 	}
 	var other sections.Effective
 	json.Unmarshal(f.call(f.operator, "GET", "/api/me/sections", nil, 200), &other)
-	if len(other.Hidden) != 0 || len(other.Grouped) != 0 {
+	if len(other.Hidden) != 0 || len(other.Grouped) != 0 || len(other.Panes) != 0 {
 		t.Fatalf("operator %+v", other)
 	}
 

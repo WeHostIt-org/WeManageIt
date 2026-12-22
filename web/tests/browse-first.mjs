@@ -47,7 +47,7 @@ const pages = {
 };
 const Page = pages[new URLSearchParams(location.search).get("page")];
 createRoot(document.getElementById("root")).render(
-  <div className="app-shell"><div className="main-shell" style={{ marginLeft: 0 }}>
+  <div className="app-shell"><div className="main-shell" data-width="full" style={{ marginLeft: 0 }}>
     <main id="main-content"><Page /></main>
   </div><ConfirmHost /></div>
 );
@@ -703,6 +703,26 @@ await check(
     await p.close();
   },
 );
+
+await check("The Stack list has a splitter only beside an editor", async () => {
+  const p = await open("stacks", stacks, 1920, 1000);
+  await row(p, "shop").waitFor();
+  const splitter = p.getByRole("separator", { name: "Resize the Stack list" });
+  assert.equal(await splitter.count(), 0);
+  await row(p, "shop").click();
+  await splitter.waitFor();
+  const width = () =>
+    p.locator(".stack-list").evaluate((e) => e.getBoundingClientRect().width);
+  const before = await width();
+  await splitter.focus();
+  await p.keyboard.press("ArrowRight");
+  assert.ok((await width()) > before, "the list grows");
+  await shot(p, "stack-open-1920");
+  await fits(p);
+  await button(p, "All Stacks").click();
+  await splitter.waitFor({ state: "detached" });
+  await p.close();
+});
 
 await check("Not Managed Yet lists the chosen Server's projects", async () => {
   const p = await open("stacks", stacks);

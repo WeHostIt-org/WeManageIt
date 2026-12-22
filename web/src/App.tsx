@@ -250,6 +250,7 @@ import {
 import { poll } from "./lib/poll";
 import { healthOptions, useEnvironmentHealth } from "./lib/healthpoll";
 import { setCacheScope } from "./lib/pagecache";
+import { PageLayer, routeWidth, useOpenViews } from "./lib/pagewidth";
 import {
   backupServers,
   currentEdition,
@@ -872,6 +873,7 @@ export default function App() {
   // Sections the person hid (lib/sections.ts). A sign-in on this page
   // reads them here; a page that opened signed in had them from /me.
   const sectionView = useSectionView();
+  const openedViews = useOpenViews();
   useEffect(() => {
     if (!user) return;
     if (user.sections) setSectionView(user.sections);
@@ -2486,6 +2488,13 @@ export default function App() {
     pluginRoute,
     searchRoute,
   ]);
+  const width = routeWidth({
+    page,
+    detail,
+    wiki: !!wiki,
+    missing: !!missing,
+    views: openedViews,
+  });
   return (
     <div className="app-shell">
       <a
@@ -2683,7 +2692,7 @@ export default function App() {
           onClick={() => setMobile(false)}
         />
       )}
-      <div className="main-shell" inert={narrow && mobile}>
+      <div className="main-shell" data-width={width} inert={narrow && mobile}>
         <header className="topbar" ref={setTopbar}>
           <button
             ref={menuButton}
@@ -2821,7 +2830,9 @@ export default function App() {
                       <RouteLoading label="Opening…" kind="detail" delayed />
                     }
                   >
-                    {renderDetail(detail)}
+                    <PageLayer.Provider value="detail">
+                      {renderDetail(detail)}
+                    </PageLayer.Provider>
                   </Suspense>
                 )}
               </div>

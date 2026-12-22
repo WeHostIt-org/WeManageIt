@@ -68,6 +68,7 @@
 .bn-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  --work-min: 460px;
   height: clamp(460px, calc(100vh - 330px), 960px);
   height: clamp(460px, calc(100dvh - 330px), 960px);
   border: 1px solid var(--edge);
@@ -1852,6 +1853,7 @@ fieldset.nd-readonly {
 .bn-compare-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
+  --work-min: 460px;
   height: clamp(460px, calc(100vh - 330px), 960px);
   height: clamp(460px, calc(100dvh - 330px), 960px);
   border: 1px solid var(--edge);

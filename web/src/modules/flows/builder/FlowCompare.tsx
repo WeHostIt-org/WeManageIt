@@ -15,6 +15,7 @@ import {
 import { normalizeGraph, type Graph, type NodeSpec } from "./graph";
 import { formatDateTime } from "../../../lib/datetime";
 import { HelpTip } from "../../../components/HelpTip";
+import { workPane } from "../../../lib/workpane";
 
 type Version = {
   version: number;
@@ -234,7 +235,7 @@ export function FlowCompare({
           after={to === "draft" ? draft : (newer!.graph ?? newer!.definition)}
         />
       ) : (
-        <div className="bn-compare-body">
+        <div className="bn-compare-body" ref={workPane}>
           <div className="bn-compare-canvas">
             <Builder
               graph={diff!.merged}

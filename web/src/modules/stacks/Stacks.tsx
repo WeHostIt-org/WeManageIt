@@ -19,7 +19,14 @@ import { BulkBar, BulkDialog } from "./BulkStacks";
 import RepositoryMove from "../git/RepositoryMove";
 import { DriftDialog, DriftNotice } from "./GitDrift";
 import { drifted, withUpdates, type BulkAction } from "./bulk";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   ArrowLeft,
   Plus,
@@ -112,6 +119,9 @@ import {
   BreakableName,
 } from "../../components/ui";
 import { HelpTip } from "../../components/HelpTip";
+import { usePane } from "../../lib/panes";
+import { workPane } from "../../lib/workpane";
+import Splitter from "../../components/Splitter";
 const example =
   'services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "127.0.0.1:8081:80"\n    restart: unless-stopped\n';
 type Service = {
@@ -208,6 +218,7 @@ export default function Stacks({
     [impactReady, setImpactReady] = useState(true),
     [dirty, setDirty] = useState(false);
   // Errors from Core and the project name check show under their field.
+  const [listSize, setListSize] = usePane("stacks/list", 18);
   const errs = useFormErrors({
       name: ["project name", "name"],
       // Named only so an error about both stays above the form.
@@ -796,8 +807,10 @@ export default function Stacks({
         <div
           ref={layout}
           className={
-            "stack-layout" + (only ? " single" : editing ? "" : " browse")
+            "stack-layout" +
+            (only ? " single" : editing ? " pane-split" : " browse")
           }
+          style={{ "--side": listSize + "%" } as CSSProperties}
         >
           {!only && (
             <section className="stack-list" aria-label="Saved Stacks">
@@ -1183,6 +1196,18 @@ export default function Stacks({
                 )}
               </>
             ))}
+          {!only && editing && (
+            <Splitter
+              label="Resize the Stack list"
+              orientation="vertical"
+              value={listSize}
+              min={10}
+              max={35}
+              floor={240}
+              grow={1}
+              onChange={setListSize}
+            />
+          )}
           {editing && (
             <section
               className="editor-panel stack-editor"
@@ -1339,6 +1364,7 @@ export default function Stacks({
                     <textarea
                       className="code-editor"
                       aria-label="Compose YAML"
+                      ref={workPane}
                       spellCheck={false}
                       value={definition}
                       disabled={busy}

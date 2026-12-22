@@ -32,6 +32,7 @@ import { parseBlock } from "../modules/agents/agentOptions";
 import { splitRequestId } from "../lib/api";
 import { fieldErrorEvent, relayTarget } from "../lib/formErrors";
 import { isStandalone, productParts, useEdition } from "../lib/edition";
+import { useWorkPane } from "../lib/workpane";
 /** Brand is the wordmark: WeManageIt, or a standalone app's own name
  * (lib/edition) with a quiet line saying it is part of WeManageIt. */
 export function Brand({ home = false }: { home?: boolean }) {
@@ -385,20 +386,24 @@ function tableLabel(wrap: HTMLElement) {
 // names it; without one it takes the table's or its section's title.
 // On a phone its list table restacks as cards (lib/tableCards.ts); grid
 // keeps a data grid, such as a log or a wide metric table, scrolling.
+// workPane makes it the working pane of a full page (lib/workpane.ts).
 export function TableWrap({
   label,
   className,
   children,
   grid = false,
+  workPane,
   ...rest
 }: {
   label?: string;
   className?: string;
   children: ReactNode;
   grid?: boolean;
+  workPane?: "fill" | "least";
 } & Omit<HTMLAttributes<HTMLDivElement>, "children" | "className">) {
   const ref = useRef<HTMLDivElement>(null);
   const [derived, setDerived] = useState<string>();
+  useWorkPane(ref, workPane);
   useEffect(() => {
     if (label || !ref.current) return;
     setDerived(tableLabel(ref.current));
