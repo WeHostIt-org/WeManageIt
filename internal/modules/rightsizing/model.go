@@ -420,7 +420,7 @@ type Settings struct {
 
 func defaults() Settings {
 	return Settings{WindowDays: 14, RefreshHours: 6, CPUHeadroom: 25, MemoryHeadroom: 20, MinCPU: .05, MinMemoryMiB: 32,
-		ServerCPU: 60, ServerMemory: 75, MinCoverage: 50, Approval: Approval{Required: true, Groups: []string{}, ExpiresHours: 72}}
+		ServerCPU: 60, ServerMemory: 75, MinCoverage: 50, Approval: Approval{Required: true, NoSelfApproval: true, Groups: []string{}, ExpiresHours: 72}}
 }
 
 func (s *Settings) validate() error {

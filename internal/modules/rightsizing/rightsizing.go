@@ -33,7 +33,7 @@ CREATE TABLE rightsizing_items(
  server_id uuid NOT NULL, kind text NOT NULL CHECK (kind IN ('server','container')), name text NOT NULL,
  value jsonb NOT NULL, computed_at timestamptz NOT NULL, PRIMARY KEY (server_id, kind, name));
 CREATE TABLE rightsizing_requests(
- id uuid PRIMARY KEY, server_id uuid NOT NULL, server text NOT NULL, container text NOT NULL,
+ id uuid PRIMARY KEY, server_id uuid NOT NULL, server text NOT NULL, container text NOT NULL, engine_id text NOT NULL,
  cpu_before double precision, memory_before double precision,
  cpu_after double precision NOT NULL, memory_after double precision NOT NULL, evidence jsonb NOT NULL,
  state text NOT NULL CHECK (state IN ('approval','applying','applied','rejected','failed')),

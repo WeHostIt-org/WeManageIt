@@ -59,7 +59,7 @@ A Server's size should keep its 95th percentile under a target: 60% of the CPU a
 For a container that belongs to no Stack, an administrator with execute access to the Server chooses **Review → Request Change** and signs in again if the last sign-in is more than five minutes ago. Then:
 
 1. An [Approval](APPROVALS.md) opens with the limits before and after and the evidence. Administrators with execute access to the Server may answer it. Turn approvals off in the settings to apply at once.
-2. After approval, WeManageIt replaces the container as the person who asked, through the same steps as [editing it](CONTAINERS.md): their permissions as they are then, change freezes, Git locks and the container's own checks all apply, and a refusal fails the request with its reason. The container stops for a moment.
+2. After approval, WeManageIt replaces the container as the person who asked, through the same steps as [editing it](CONTAINERS.md): their permissions as they are then, change freezes, Git locks and the container's own checks all apply, and a refusal fails the request with its reason. It also checks that this is still the same container, in no Stack and with the limits the recommendation was made for, and that the person who asked is still an administrator; if not, nothing changes and the request says why. The container stops for a moment.
 3. The memory and swap limit becomes twice the memory, unless swap was unlimited. All other options stay.
 
 A container in a **Stack** gets its limits from the Compose file, and the next deployment would undo any other change. **Review** gives the lines to add, with **Copy Limits** and **Open Stack**.
@@ -82,7 +82,7 @@ A container in a **Stack** gets its limits from the Compose file, and the next d
 | Server CPU Target (%) | 60 |
 | Server Memory Target (%) | 75 |
 | Applying a recommendation needs an Approval | On |
-| Whoever asks may not approve their own request | Off |
+| Whoever asks may not approve their own request | On |
 | Groups That May Approve | Every administrator |
 | Approvals Wait (Hours) | 72 |
 

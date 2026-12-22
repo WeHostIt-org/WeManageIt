@@ -304,6 +304,8 @@ type Request struct {
 	CreatedAt    time.Time  `json:"createdAt"`
 	FinishedAt   *time.Time `json:"finishedAt"`
 	userID       string
+	// engineID is the engine's ID of the container the request was made for.
+	engineID string
 }
 
 // Report adds up what applied recommendations changed.
@@ -319,12 +321,12 @@ type Report struct {
 	Requests    []Request `json:"requests"`
 }
 
-const requestColumns = `id::text,server_id::text,server,container,cpu_before,memory_before,cpu_after,memory_after,evidence,state,approval_id,execution_id,message,requested_name,created_at,finished_at,requested_by`
+const requestColumns = `id::text,server_id::text,server,container,cpu_before,memory_before,cpu_after,memory_after,evidence,state,approval_id,execution_id,message,requested_name,created_at,finished_at,requested_by,engine_id`
 
 func scanRequest(row pgx.CollectableRow) (q Request, err error) {
 	var raw []byte
 	err = row.Scan(&q.ID, &q.ServerID, &q.Server, &q.Container, &q.CPUBefore, &q.MemoryBefore, &q.CPUAfter, &q.MemoryAfter, &raw, &q.State,
-		&q.ApprovalID, &q.ExecutionID, &q.Message, &q.RequestedBy, &q.CreatedAt, &q.FinishedAt, &q.userID)
+		&q.ApprovalID, &q.ExecutionID, &q.Message, &q.RequestedBy, &q.CreatedAt, &q.FinishedAt, &q.userID, &q.engineID)
 	if err == nil {
 		err = json.Unmarshal(raw, &q.Evidence)
 	}
@@ -449,9 +451,16 @@ func (m *Module) request(w http.ResponseWriter, r *http.Request) {
 	if set.Approval.Required {
 		q.State = "approval"
 	}
+	if q.engineID, err = m.engineID(ctx, u, &q); err == nil {
+		err = m.unchanged(ctx, u, &q)
+	}
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	evidence, _ := json.Marshal(q.Evidence)
-	_, err = m.DB.Exec(ctx, `INSERT INTO rightsizing_requests(id,server_id,server,container,cpu_before,memory_before,cpu_after,memory_after,evidence,state,requested_by,requested_name,created_at)
-VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, q.ID, q.ServerID, q.Server, q.Container, q.CPUBefore, q.MemoryBefore, q.CPUAfter, q.MemoryAfter, evidence, q.State, u.ID, u.Username, q.CreatedAt)
+	_, err = m.DB.Exec(ctx, `INSERT INTO rightsizing_requests(id,server_id,server,container,cpu_before,memory_before,cpu_after,memory_after,evidence,state,requested_by,requested_name,created_at,engine_id)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, q.ID, q.ServerID, q.Server, q.Container, q.CPUBefore, q.MemoryBefore, q.CPUAfter, q.MemoryAfter, evidence, q.State, u.ID, u.Username, q.CreatedAt, q.engineID)
 	var clash *pgconn.PgError
 	if errors.As(err, &clash) && clash.Code == "23505" {
 		platform.Error(w, 409, "A change of this container's limits is already waiting")
@@ -558,9 +567,52 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 	_ = m.apply(ctx, &q, u)
 }
 
+func (q *Request) path() string { return "/api/environments/" + q.ServerID + "/containers" }
+
+// engineID is the ID of the container that has the request's name now:
+// metrics know a container by its name, the engine's routes by its ID.
+func (m *Module) engineID(ctx context.Context, u platform.User, q *Request) (string, error) {
+	var running []struct {
+		ID    string `json:"Id"`
+		Names []string
+	}
+	if err := m.call(ctx, u, "GET", q.path(), nil, &running); err != nil {
+		return "", err
+	}
+	for _, c := range running {
+		if slices.Contains(c.Names, "/"+q.Container) {
+			return c.ID, nil
+		}
+	}
+	return "", errors.New("The container is not on the Server any more")
+}
+
+// unchanged fails when the request's container is no longer what the
+// recommendation was made for: in no Stack, with the limits it had.
+func (m *Module) unchanged(ctx context.Context, u platform.User, q *Request) error {
+	var now struct {
+		CPU     float64 `json:"cpuLimit"`
+		Memory  float64 `json:"memoryLimit"`
+		Project string  `json:"project"`
+	}
+	if err := m.call(ctx, u, "GET", q.path()+"/"+url.PathEscape(q.engineID)+"/summary", nil, &now); err != nil {
+		return err
+	}
+	// Metrics round, and an unknown limit cannot be compared.
+	same := func(before *float64, now, by float64) bool { return before != nil && math.Abs(*before-now) <= by }
+	switch {
+	case now.Project != "":
+		return errors.New("The container belongs to a Stack now. Set the limits in its Compose file.")
+	case !same(q.CPUBefore, now.CPU, .011) || !same(q.MemoryBefore, now.Memory, mib):
+		return errors.New("The container's limits are not the ones the recommendation was made for. Refresh the recommendations and review it again.")
+	}
+	return nil
+}
+
 // apply replaces the container with one that has the new limits, through
 // Core's API as the person who asked: their permissions, the Change
-// Calendar, Git locks and the audit trail all apply as in the app.
+// Calendar, Git locks and the audit trail all apply as in the app. An
+// Approval may take days, so what the request rests on is checked again.
 func (m *Module) apply(ctx context.Context, q *Request, u platform.User) error {
 	fail := func(err error) error {
 		q.State, q.Message = "failed", err.Error()
@@ -569,31 +621,27 @@ func (m *Module) apply(ctx context.Context, q *Request, u platform.User) error {
 			Details: map[string]any{"request": q.ID}})
 		return err
 	}
-	// Metrics know a container by its name, the engine's routes by its ID.
-	path := "/api/environments/" + q.ServerID + "/containers"
-	var running []struct {
-		ID    string `json:"Id"`
-		Names []string
+	if u.Role != "admin" {
+		return fail(errors.New("The person who asked is not an administrator any more"))
 	}
-	if err := m.call(ctx, u, "GET", path, nil, &running); err != nil {
+	id, err := m.engineID(ctx, u, q)
+	if err != nil {
 		return fail(err)
 	}
-	id := ""
-	for _, c := range running {
-		if slices.Contains(c.Names, "/"+q.Container) {
-			id = c.ID
-		}
+	if id != q.engineID {
+		return fail(errors.New("Another container has this name now. Refresh the recommendations and review it again."))
 	}
-	if id == "" {
-		return fail(errors.New("The container is not on the Server any more"))
-	}
-	path += "/" + url.PathEscape(id)
+	path := q.path() + "/" + url.PathEscape(id)
 	// The editor's form goes back as it came, with other options.
 	var definition struct {
 		Input    map[string]json.RawMessage `json:"input"`
 		Revision string                     `json:"revision"`
 	}
 	if err := m.call(ctx, u, "GET", path+"/definition", nil, &definition); err != nil {
+		return fail(err)
+	}
+	// After reading the definition, whose revision refuses later changes.
+	if err := m.unchanged(ctx, u, q); err != nil {
 		return fail(err)
 	}
 	var args []string

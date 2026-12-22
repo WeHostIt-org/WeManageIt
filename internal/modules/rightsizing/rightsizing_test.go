@@ -181,7 +181,11 @@ type fixture struct {
 	as       []string
 	refuse   string
 	active   bool
-	stepUp   bool
+	// What Core says about the container cache.
+	engineID, project string
+	cpu, memory       float64
+	role              string
+	stepUp            bool
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -231,7 +235,7 @@ func newFixture(t *testing.T) *fixture {
 	if _, err = New(ctx, db); err != nil {
 		t.Fatal("a second start:", err)
 	}
-	f := &fixture{T: t, m: m, db: db, mux: http.NewServeMux(), active: true, stepUp: true}
+	f := &fixture{T: t, m: m, db: db, mux: http.NewServeMux(), active: true, stepUp: true, engineID: cacheID, cpu: 2, memory: 2 * gib, role: "admin"}
 	m.Vector, m.Range = f.vector, f.points
 	m.CanRead = func(_ context.Context, user, _, id string) bool { return id == envA }
 	m.CanExecute = func(_ context.Context, user, _, id string) bool { return user == "ada" || id == envA }
@@ -246,7 +250,7 @@ func newFixture(t *testing.T) *fixture {
 		return f.stepUp
 	}
 	m.ActiveUser = func(_ context.Context, id string) (platform.User, bool) {
-		return platform.User{ID: id, Username: id, Role: "admin"}, f.active
+		return platform.User{ID: id, Username: id, Role: f.role}, f.active
 	}
 	m.OpenApproval = func(_ context.Context, q approvals.Request) (approvals.Approval, error) {
 		f.asked = append(f.asked, q)
@@ -262,12 +266,12 @@ func (f *fixture) core(w http.ResponseWriter, r *http.Request) {
 	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
 	f.as = append(f.as, platform.CurrentUser(r).Username+" via "+platform.Automation(r.Context()))
 	switch {
-	case f.refuse != "":
-		platform.Error(w, 409, f.refuse)
 	case strings.HasSuffix(r.URL.Path, "/containers"):
-		platform.JSON(w, 200, []map[string]any{{"Id": "0ther", "Names": []string{"/cache-2"}}, {"Id": cacheID, "Names": []string{"/cache"}}})
+		platform.JSON(w, 200, []map[string]any{{"Id": "0ther", "Names": []string{"/cache-2"}}, {"Id": f.engineID, "Names": []string{"/cache"}}})
+	case strings.HasSuffix(r.URL.Path, "/summary"):
+		platform.JSON(w, 200, map[string]any{"cpuLimit": f.cpu, "memoryLimit": f.memory, "project": f.project})
 	case strings.HasSuffix(r.URL.Path, "/definition"):
-		platform.JSON(w, 200, map[string]any{"revision": "r1", "input": map[string]any{"name": "cache", "image": "example/cache:1", "env": []string{"A=b"}, "args": []string{"--memory", "2g"}}})
+		platform.JSON(w, 200, map[string]any{"revision": "r1", "input": map[string]any{"name": "cache", "image": "example/cache:1", "env": []string{"A=b"}, "args": []string{"--cpus", "2", "--memory", "2g"}}})
 	default:
 		f.replaced = nil
 		_ = json.NewDecoder(r.Body).Decode(&f.replaced)
@@ -442,10 +446,10 @@ func TestApplyWithApproval(t *testing.T) {
 	post(same, "ada", "admin", 403)
 	f.stepUp = true
 	q := post(same, "ada", "admin", 201)
-	if q.State != "approval" || q.ApprovalID != "approval-1" || len(f.asked) != 1 || len(f.calls) != 0 {
+	if q.State != "approval" || q.ApprovalID != "approval-1" || len(f.asked) != 1 || slices.ContainsFunc(f.calls, func(c string) bool { return !strings.HasPrefix(c, "GET ") }) {
 		t.Fatalf("%+v, %v", q, f.calls)
 	}
-	if a := f.asked[0]; a.Kind != ApprovalKind || !a.StepUp || a.StartedBy.ID != "ada" || !strings.Contains(a.Description, "from 2 CPUs to 0.25 CPUs and the memory limit from 2048 MiB to 240 MiB") {
+	if a := f.asked[0]; a.Kind != ApprovalKind || !a.StepUp || !a.DisallowSelf || a.StartedBy.ID != "ada" || !strings.Contains(a.Description, "from 2 CPUs to 0.25 CPUs and the memory limit from 2048 MiB to 240 MiB") {
 		t.Fatalf("%+v", a)
 	}
 	post(same, "ada", "admin", 409)
@@ -457,10 +461,11 @@ func TestApplyWithApproval(t *testing.T) {
 	if ok, _ := f.m.ApprovalPermit(ctx, a, platform.User{ID: "eve"}); ok {
 		t.Fatal("someone without access to the Server may answer")
 	}
+	f.calls, f.as = nil, nil
 	f.m.ApprovalResolved(ctx, a)
 	f.m.ApprovalResolved(ctx, a)
 	base := "/api/environments/" + envA + "/containers"
-	if !slices.Equal(f.calls, []string{"GET " + base, "GET " + base + "/" + cacheID + "/definition", "POST " + base + "/" + cacheID + "/replace"}) || f.as[2] != "ada via right-sizing" {
+	if !slices.Equal(f.calls, []string{"GET " + base, "GET " + base + "/" + cacheID + "/definition", "GET " + base + "/" + cacheID + "/summary", "POST " + base + "/" + cacheID + "/replace"}) || f.as[3] != "ada via right-sizing" {
 		t.Fatalf("%v %v", f.calls, f.as)
 	}
 	if f.replaced["revision"] != "r1" || f.replaced["confirm"] != true || f.replaced["image"] != "example/cache:1" {
@@ -497,7 +502,7 @@ func TestApplyWithApproval(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	q = post(same, "ada", "admin", 201)
-	f.active = false
+	f.active, f.calls = false, nil
 	f.m.ApprovalResolved(ctx, approvals.Approval{RunID: q.ID, State: "approved"})
 	if got := read(); got.State != "failed" || len(f.calls) != 0 {
 		t.Fatalf("%+v, %v", got, f.calls)
@@ -522,13 +527,21 @@ func TestApplyDirectlyAndRefusals(t *testing.T) {
 	in := RequestInput{ServerID: envA, Container: "cache", CPU: .25, Memory: 240 * mib}
 	// What Core refuses, such as a change freeze, fails the request with
 	// Core's words.
+	core := f.m.API
+	f.m.API = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && f.refuse != "" {
+			platform.Error(w, 409, f.refuse)
+			return
+		}
+		f.core(w, r)
+	})
 	f.refuse = "A change freeze is on until Monday"
 	f.do("ada", "admin", "POST", "/api/right-sizing/requests", in, nil, 409)
 	list, err := f.m.load(ctx, ``)
 	if err != nil || len(list) != 1 || list[0].State != "failed" || list[0].Message != f.refuse {
 		t.Fatalf("%+v %v", list, err)
 	}
-	f.refuse = ""
+	f.refuse, f.m.API = "", core
 	var q Request
 	f.do("ada", "admin", "POST", "/api/right-sizing/requests", in, &q, 201)
 	if q.State != "applying" || q.ExecutionID == "" || len(f.asked) != 0 {
@@ -550,5 +563,52 @@ func TestApplyDirectlyAndRefusals(t *testing.T) {
 	f.do("ada", "admin", "GET", "/api/right-sizing", nil, &o, 200)
 	if len(o.Containers) != 2 {
 		t.Fatal("the recommendations are gone")
+	}
+}
+
+// TestApplyChecksAgain: an Approval may take days. What the recommendation
+// was made for must still be there, and the person who asked still an
+// administrator.
+func TestApplyChecksAgain(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if err := f.m.Compute(ctx); err != nil {
+		t.Fatal(err)
+	}
+	in := RequestInput{ServerID: envA, Container: "cache", CPU: .25, Memory: 240 * mib}
+	reset := func() {
+		f.engineID, f.project, f.cpu, f.memory, f.role, f.calls = cacheID, "", 2, 2*gib, "admin", nil
+	}
+	for name, tc := range map[string]struct {
+		change func()
+		says   string
+		asking bool // refused when asking too
+	}{
+		"another container": {func() { f.engineID = "c0ffee000002" }, "Another container", false},
+		"in a Stack":        {func() { f.project = "shop" }, "belongs to a Stack", true},
+		"another CPU limit": {func() { f.cpu = 1 }, "limits are not the ones", true},
+		"no memory limit":   {func() { f.memory = 0 }, "limits are not the ones", true},
+		"no administrator":  {func() { f.role = "operator" }, "not an administrator", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f.T = t
+			reset()
+			var q Request
+			f.do("ada", "admin", "POST", "/api/right-sizing/requests", in, &q, 201)
+			tc.change()
+			f.m.ApprovalResolved(ctx, approvals.Approval{RunID: q.ID, State: "approved"})
+			list, err := f.m.load(ctx, `WHERE id::text=$1`, q.ID)
+			if err != nil || list[0].State != "failed" || !strings.Contains(list[0].Message, tc.says) {
+				t.Fatalf("%+v %v", list, err)
+			}
+			if tc.asking {
+				f.do("ada", "admin", "POST", "/api/right-sizing/requests", in, nil, 409)
+			}
+			for _, c := range f.calls {
+				if !strings.HasPrefix(c, "GET ") {
+					t.Fatal(c)
+				}
+			}
+		})
 	}
 }

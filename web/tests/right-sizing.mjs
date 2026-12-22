@@ -212,7 +212,7 @@ const answers = {
     minCoverage: 50,
     approval: {
       required: true,
-      noSelfApproval: false,
+      noSelfApproval: true,
       groups: [],
       expiresHours: 72,
     },
