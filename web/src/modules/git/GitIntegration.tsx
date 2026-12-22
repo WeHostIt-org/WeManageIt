@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { GitBranch, Plus, RefreshCw } from "lucide-react";
 import MoveDialog from "../moves/MoveDialog";
 import RepositoryMove from "./RepositoryMove";
+import { editWarning, waitingJobs, type GitJob } from "./editwarning";
 import { api, message, type Environment, type Resource } from "../../lib/api";
 import {
   Details,
@@ -194,6 +195,21 @@ function RepoForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [hook, setHook] = useState(repo?.webhook ?? false);
+  const [waiting, setWaiting] = useState(0);
+  const saved = repo?.name;
+  useEffect(() => {
+    if (!saved) return;
+    let current = true;
+    api<{ items: GitJob[] }>(
+      "/jobs?state=pending,running&q=" + encodeURIComponent(saved),
+    )
+      .then((p) => current && setWaiting(waitingJobs(saved, p.items)))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [saved]);
+  const warning = editWarning(repo, waiting);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -380,9 +396,8 @@ function RepoForm({
           </>
         )}
         <div className="notice">
-          Saving changes clears the previous snapshot. Pending jobs with the old
-          configuration will fail for review. A deployment uses the configured
-          project name and can update an existing project with that name.
+          {warning && warning + " "}A deployment uses the configured project
+          name and can update an existing project with that name.
         </div>
         <div className="form-actions">
           <button type="button" onClick={onClose}>

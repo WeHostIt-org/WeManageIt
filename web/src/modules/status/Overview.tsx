@@ -13,8 +13,9 @@ import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
 import { formatDate } from "../../lib/datetime";
 
-// verdict says in words how the estate stands, worst first.
-function verdict(o: Overview) {
+// verdict says in words how the monitors stand, worst first. It speaks of
+// monitors only: the rest of the instance has its own health.
+export function verdict(o: Overview) {
   const c = o.counts;
   if ((c.total ?? 0) === 0) return null;
   if (c.down)
@@ -37,7 +38,17 @@ function verdict(o: Overview) {
       tone: "unknown" as const,
       text: `Everything checked is up; ${c.unknown} not checked yet`,
     };
-  return { tone: "good" as const, text: "Everything is up" };
+  const total = c.total ?? 0,
+    up = c.up ?? 0;
+  return {
+    tone: "good" as const,
+    text:
+      up < total
+        ? `${up} of ${total} monitors ${up === 1 ? "is" : "are"} up; the rest are paused or in maintenance`
+        : total === 1
+          ? "1 monitor is up"
+          : `All ${total} monitors are up`,
+  };
 }
 
 export default function StatusOverview({

@@ -8,7 +8,7 @@ In **Integrations → Git Repositories**, use **Accounts** and **Add Account** t
 
 Add each repository with its direct HTTPS clone URL, provider, selected account (or public access), short branch name, and optional full 40-character commit SHA. A pin overrides the branch. Credentials cannot be embedded in URLs; HTTP, SSH, file transports and redirects are rejected. The repository URL must remain inside its account's exact host/port and optional path scope. Use the username/token convention required by your provider. No provider account is created or changed by this module.
 
-**Sync** queues a fetch, resolves the exact commit and optionally reads a selected Compose file. The latest commit and encrypted file snapshot are saved. **Snapshot** shows the saved revision and file to administrators. Saving repository settings increments their version and clears the previous snapshot. Jobs reject obsolete/deleted configurations before fetching and recheck after fetch; a deployment already underway may still finish after an edit or deletion.
+**Sync** queues a fetch, resolves the exact commit and optionally reads a selected Compose file. The latest commit and encrypted file snapshot are saved. **Snapshot** shows the saved revision and file to administrators. Saving repository settings increments their version and clears the previous snapshot; the form warns about it when the repository has a snapshot, and about pending jobs when it has any. Jobs reject obsolete/deleted configurations before fetching and recheck after fetch; a deployment already underway may still finish after an edit or deletion.
 
 ### What uses a repository or account
 

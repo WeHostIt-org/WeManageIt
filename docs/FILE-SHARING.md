@@ -114,7 +114,8 @@ Folder** after confirming it's them. The agent still refuses writes where it alw
 
 **Edit** changes everything but the source. Edits are checked against the share's version, so two people editing at
 once can't overwrite each other's change. **Archive** stops every kind of access at once; grants are kept and no file
-is touched, and **Restore** brings the share back with its grants. A server with active shares cannot be removed;
+is touched, and **Restore** brings the share back with its grants. When no share is active, the list says so and offers **Show
+Archived Shares**. A server with active shares cannot be removed;
 archive its shares first. An archived share whose server was removed stays listed (for its Activity) and cannot be
 restored.
 

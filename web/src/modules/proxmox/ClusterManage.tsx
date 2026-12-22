@@ -9,6 +9,7 @@ import { formatDateTime } from "../../lib/datetime";
 import {
   snapshotKinds,
   startLayers,
+  taskLabel,
   taskTone,
   type CleanupResultView,
   type DecomItem,
@@ -110,9 +111,11 @@ export function TasksPanel({
                     className="text-button"
                     onClick={() => void open(t)}
                   >
-                    {t.type}
+                    {taskLabel(t.type)}
                   </button>
-                  <small>{t.node}</small>
+                  <small>
+                    <code>{t.type}</code> · {t.node}
+                  </small>
                 </td>
                 <td>{t.id || "—"}</td>
                 <td>
@@ -136,7 +139,7 @@ export function TasksPanel({
       </div>
       {log && (
         <Modal
-          title={`${log.task.type} on ${log.task.node}`}
+          title={`${taskLabel(log.task.type)} on ${log.task.node}`}
           onClose={() => setLog(null)}
           wide
         >
