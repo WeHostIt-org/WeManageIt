@@ -33,6 +33,7 @@ import {
 } from "../../components/workspace";
 import { Empty } from "../../components/ui";
 import { poll } from "../../lib/poll";
+import type { EnvironmentHealth } from "../../lib/healthpoll";
 
 export type AttentionItem = {
   source: string;
@@ -88,6 +89,7 @@ export default function Overview({
   environments,
   health,
   failures,
+  checks,
   refreshing,
   refreshSeconds,
   onRefresh,
@@ -100,6 +102,7 @@ export default function Overview({
   environments: Environment[];
   health: Record<string, Health>;
   failures: Record<string, string>;
+  checks: Record<string, EnvironmentHealth>;
   refreshing: boolean;
   refreshSeconds: number;
   onRefresh: () => void;
@@ -132,10 +135,13 @@ export default function Overview({
     (e) => e.kind !== "kubernetes" && failures[e.id],
   );
   const open = (attention?.items.length ?? 0) + offline.length;
-  const connected = environments.filter((e) => health[e.id]).length,
+  // The last known health of an unreachable engine shows in its row, not in
+  // the totals.
+  const reporting = environments.filter((e) => health[e.id] && !failures[e.id]);
+  const connected = reporting.length,
     unreachable = environments.filter((e) => failures[e.id]).length,
-    running = Object.values(health).reduce((n, h) => n + h.running, 0),
-    total = Object.values(health).reduce((n, h) => n + h.containers, 0);
+    running = reporting.reduce((n, e) => n + health[e.id].running, 0),
+    total = reporting.reduce((n, e) => n + health[e.id].containers, 0);
   const critical = attention?.items.filter(
       (i) => i.level === "critical",
     ).length,
@@ -391,10 +397,10 @@ export default function Overview({
                   const [tone, state]: [Tone, string] =
                     e.kind === "kubernetes"
                       ? ["neutral", "See cluster"]
-                      : h
-                        ? ["good", "Connected"]
-                        : failures[e.id]
-                          ? ["bad", "Unreachable"]
+                      : failures[e.id]
+                        ? ["bad", "Unreachable"]
+                        : h
+                          ? ["good", "Connected"]
                           : ["unknown", "Checking"];
                   return (
                     <tr key={e.id}>
@@ -419,6 +425,11 @@ export default function Overview({
                         {h
                           ? `${h.running} running of ${h.containers}`
                           : "Unknown"}
+                        {h && failures[e.id] && checks[e.id]?.healthAt && (
+                          <small className="row-detail">
+                            <Ago at={checks[e.id].healthAt!} prefix="as of " />
+                          </small>
+                        )}
                       </td>
                       <td>
                         {e.kind === "kubernetes"

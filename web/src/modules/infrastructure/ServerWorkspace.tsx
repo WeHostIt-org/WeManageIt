@@ -102,6 +102,7 @@ export default function ServerWorkspace({
   health,
   failure,
   checkedAt,
+  healthAt,
   tab,
   user,
   settings,
@@ -121,6 +122,9 @@ export default function ServerWorkspace({
   health?: Health;
   failure?: string;
   checkedAt?: number;
+  /** When health was read from the Server; it is older than checkedAt while
+   * the Server cannot be reached. */
+  healthAt?: number;
   tab: string;
   user: User;
   settings: Settings;
@@ -342,6 +346,12 @@ export default function ServerWorkspace({
         <p className="inline-error" role="alert">
           The engine could not be reached: {failure}. Containers may still be
           running; the last known state is not shown as stopped.
+          {health && healthAt && (
+            <>
+              {" "}
+              <Ago at={healthAt} prefix="Last answer: " />.
+            </>
+          )}
         </p>
       )}
       <MetricStrip label={`${environment.name} summary`} items={metrics} />

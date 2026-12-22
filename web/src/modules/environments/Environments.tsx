@@ -33,6 +33,8 @@ import {
 import { currentEdition, serves, useEdition } from "../../lib/edition";
 import { useFormErrors } from "../../lib/formErrors";
 import { formatTime } from "../../lib/datetime";
+import type { EnvironmentHealth } from "../../lib/healthpoll";
+import { Ago } from "../../components/workspace";
 import { HelpTip } from "../../components/HelpTip";
 // every formats a check-in interval in seconds.
 export const every = (s: number) =>
@@ -529,6 +531,7 @@ export default function Environments({
   environments,
   health,
   failures,
+  checks,
   admin,
   onRefresh,
   onSelect,
@@ -537,6 +540,7 @@ export default function Environments({
   environments: Environment[];
   health: Record<string, Health>;
   failures: Record<string, string>;
+  checks: Record<string, EnvironmentHealth>;
   admin: boolean;
   onRefresh: () => void;
   onSelect: (id: string) => void;
@@ -593,13 +597,13 @@ export default function Environments({
                   </span>
                   <Badge
                     tone={
-                      health[e.id] ? "good" : failures[e.id] ? "bad" : "neutral"
+                      failures[e.id] ? "bad" : health[e.id] ? "good" : "neutral"
                     }
                   >
-                    {health[e.id]
-                      ? "Connected"
-                      : failures[e.id]
-                        ? "Unreachable"
+                    {failures[e.id]
+                      ? "Unreachable"
+                      : health[e.id]
+                        ? "Connected"
                         : "Checking"}
                   </Badge>
                 </div>
@@ -650,7 +654,7 @@ export default function Environments({
                 {!serves(
                   edition,
                   e.kind === "kubernetes" ? "kubernetes" : "containers",
-                ) ? null : health[e.id] ? (
+                ) || !health[e.id] ? null : (
                   <div className="env-facts">
                     <span>
                       <b>{health[e.id].running}</b>{" "}
@@ -664,14 +668,28 @@ export default function Environments({
                       RAM
                     </span>
                   </div>
-                ) : (
-                  <p className="connection-error">
-                    {failures[e.id] ||
-                      (e.kind === "kubernetes"
-                        ? "Contacting cluster…"
-                        : "Contacting Docker engine…")}
-                  </p>
                 )}
+                {serves(
+                  edition,
+                  e.kind === "kubernetes" ? "kubernetes" : "containers",
+                ) &&
+                  (failures[e.id] || !health[e.id]) && (
+                    <p className="connection-error">
+                      {failures[e.id] ||
+                        (e.kind === "kubernetes"
+                          ? "Contacting cluster…"
+                          : "Contacting Docker engine…")}
+                      {health[e.id] && checks[e.id]?.healthAt && (
+                        <>
+                          {" · "}
+                          <Ago
+                            at={checks[e.id].healthAt!}
+                            prefix="figures as of "
+                          />
+                        </>
+                      )}
+                    </p>
+                  )}
               </div>
               <div className="card-bottom">
                 <button
