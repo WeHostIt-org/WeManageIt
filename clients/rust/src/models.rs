@@ -55687,6 +55687,8 @@ pub struct MeQuickAccessItemsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct MeSections {
+    #[serde(rename = "grouped", skip_serializing_if = "::std::option::Option::is_none")]
+    pub grouped: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, bool>>,
     #[serde(rename = "hidden", skip_serializing_if = "::std::option::Option::is_none")]
     pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "locks", skip_serializing_if = "::std::option::Option::is_none")]
@@ -82527,6 +82529,8 @@ pub struct SectionPolicyInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SectionPrefs {
+    #[serde(rename = "grouped", skip_serializing_if = "::std::option::Option::is_none")]
+    pub grouped: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, bool>>,
     #[serde(rename = "hidden", skip_serializing_if = "::std::option::Option::is_none")]
     pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "sidebarCollapsed", skip_serializing_if = "::std::option::Option::is_none")]
@@ -82537,6 +82541,8 @@ pub struct SectionPrefs {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SectionView {
+    #[serde(rename = "grouped", skip_serializing_if = "::std::option::Option::is_none")]
+    pub grouped: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, bool>>,
     #[serde(rename = "hidden", skip_serializing_if = "::std::option::Option::is_none")]
     pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "locks", skip_serializing_if = "::std::option::Option::is_none")]

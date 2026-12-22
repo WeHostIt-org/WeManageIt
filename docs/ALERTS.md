@@ -163,7 +163,7 @@ The **Alerts** page lists open alerts, critical first and then the newest.
 - **Counts.** Above the list are the open alerts in all and by severity. Each severity is a button that lists exactly the alerts it counts; press it again for every severity. The counts follow the other filters.
 - **Filters.** **Search** finds words in the title, message, details, resource and Server name. **Severity**, **Server** and **Resource or Service** narrow the list, and **Show** adds resolved alerts (**Open and recent**). The filters are kept in the address, such as `#Alerts?level=critical`, so a filtered list can be bookmarked or shared.
 - **Groups.** Alerts of the same rule about the same resource are one row, with how many there are and when the first and the last opened. "3 earlier" counts resolved ones that match the filters too. Opening the row lists each alert, resolved ones included, to resolve one by one. A rule is the alert type, and for Observe, database, detection and response rules the rule itself. An alert that never repeated is a plain row.
-- **Group Repeats** switches grouping off, for a row an alert. The choice is remembered for each person in this browser, apart from the same switch on [Events](NOTIFICATIONS.md#the-events-page) and [Executions](JOBS.md#grouped-by-job).
+- **Group Repeats** switches grouping off, for a row an alert. The choice is saved to your account, so it follows you to other browsers, apart from the same switch on [Events](NOTIFICATIONS.md#the-events-page) and [Executions](JOBS.md#grouped-by-job).
 
 Core filters, sorts, groups and counts, 50 rows a page, so the numbers are exact however many alerts are open. Alerts about a server or resource you cannot read are neither listed nor counted.
 

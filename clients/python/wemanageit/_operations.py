@@ -201,7 +201,7 @@ class Operations:
     def read_your_sections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your sections.
 
-        The workspaces and pages you hid (hidden; workspace or workspace/page, such as observe or observe/alert-rules), whether your sidebar is collapsed, and locks: the sections an administrator set to Always Shown or Always Hidden for you, with where it was set (user, group, instance, workspace or page) and conflict when your groups disagree. Also in GET /api/me as sections.
+        The workspaces and pages you hid (hidden; workspace or workspace/page, such as observe or observe/alert-rules), whether your sidebar is collapsed, grouped (the lists you chose to group or not: alerts, events, executions), and locks: the sections an administrator set to Always Shown or Always Hidden for you, with where it was set (user, group, instance, workspace or page) and conflict when your groups disagree. Also in GET /api/me as sections.
 
         ``GET /api/me/sections`` · requires any role.
         """
@@ -210,7 +210,7 @@ class Operations:
     def save_your_sections(self, body: Any) -> Any:
         """Save your sections.
 
-        hidden (up to 500 section names) and sidebarCollapsed. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
+        hidden (up to 500 section names), sidebarCollapsed and grouped (alerts, events or executions to true or false; lists left out keep their choice). A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
 
         ``PUT /api/me/sections`` · requires any role.
         Body schema: ``SectionPrefs`` in the OpenAPI contract.

@@ -40,7 +40,7 @@ Queue settings persist in PostgreSQL. Output retains its most recent 64 KiB and 
 
 ### Grouped by job
 
-**Group by Job** lists each job once instead of each run: the same kind of work on the same target (or with the same name, for work about no target). It is off until you switch it on, and the choice is remembered for each person in this browser.
+**Group by Job** lists each job once instead of each run: the same kind of work on the same target (or with the same name, for work about no target). It is off until you switch it on, and the choice is saved to your account.
 
 - **Current Failures** are jobs whose last finished run failed and nobody marked resolved. A job that is running again after a failure stays here until it succeeds.
 - **Past Failures** failed in the time shown, but have since succeeded or been marked resolved.

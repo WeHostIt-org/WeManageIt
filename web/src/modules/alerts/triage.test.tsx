@@ -7,6 +7,7 @@ import type { User } from "../../lib/api";
 import { pageCache } from "../../lib/pagecache";
 import { fakeAPI, type Answer } from "../../lib/liststate-testing";
 import { readGrouping, saveGrouping } from "../../lib/grouping";
+import { emptyView, sectionView, setSectionView } from "../../lib/sections";
 import { toggled } from "../../components/Grouped";
 import {
   badgeText,
@@ -47,6 +48,12 @@ Object.defineProperty(globalThis, "localStorage", {
     setItem: (k: string, v: string) => void stored.set(k, v),
     removeItem: (k: string) => void stored.delete(k),
   },
+});
+
+// And its window, for the event that says the saved choices changed.
+Object.defineProperty(globalThis, "window", {
+  configurable: true,
+  value: Object.assign(new EventTarget(), { localStorage }),
 });
 
 const user = { id: "u1", username: "ada", role: "operator" } as User;
@@ -169,7 +176,7 @@ test("pressing the critical count asks for exactly the critical alerts", () => {
 
 test("the critical link lists as many alerts as it counts", async () => {
   const rows = [1, 2, 3].map((id) => alert(id, { title: "Critical " + id }));
-  saveGrouping("alerts", user.id, false);
+  setSectionView({ ...emptyView, grouped: { alerts: false } });
   const out = await at("#Alerts?level=critical", () =>
     visit(() => <AlertList user={user} />, {
       "/alerts/triage?level=critical&grouped=false": page({
@@ -182,7 +189,7 @@ test("the critical link lists as many alerts as it counts", async () => {
       }),
     }),
   );
-  stored.clear();
+  setSectionView(emptyView);
   assert.equal(out.match(/<strong>Critical \d<\/strong>/g)?.length, 3);
   assert.match(out, /aria-pressed="true"[^>]*>.*?3 critical/);
   assert.match(out, /<option value="critical" selected="">Critical/);
@@ -212,16 +219,35 @@ test("filters round-trip through the address, and nonsense is dropped", () => {
   );
 });
 
-test("each person's grouping choice is remembered, per list", () => {
+test("each person's grouping choice is saved to their account, per list", async () => {
   stored.clear();
-  assert.equal(readGrouping("alerts", "u1", true), true);
+  setSectionView({ ...emptyView, hidden: ["observe"] });
+  const sent: unknown[] = [];
+  const usual = globalThis.fetch;
+  globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
+    sent.push(JSON.parse(String(init?.body)));
+    return new Response("{}", { status: 500 });
+  }) as typeof fetch;
   saveGrouping("alerts", "u1", false);
-  assert.equal(readGrouping("alerts", "u1", true), false);
-  assert.equal(readGrouping("alerts", "u2", true), true);
-  assert.equal(readGrouping("events", "u1", true), true);
-  saveGrouping("alerts", "u1", true);
-  assert.equal(readGrouping("alerts", "u1", false), true);
+  await new Promise((r) => setTimeout(r, 20));
+  globalThis.fetch = usual;
+  assert.deepEqual(sent, [
+    {
+      hidden: ["observe"],
+      sidebarCollapsed: false,
+      grouped: { alerts: false },
+    },
+  ]);
+  assert.equal(readGrouping(sectionView(), "alerts", "u1", true), false);
+  assert.equal(readGrouping(sectionView(), "events", "u1", true), true);
+  // The save failed: this browser still has it for that person only.
+  assert.equal(readGrouping(emptyView, "alerts", "u1", true), false);
+  assert.equal(readGrouping(emptyView, "alerts", "u2", true), true);
+  // The account's choice wins over this browser's copy.
+  const account = { ...emptyView, grouped: { alerts: true } };
+  assert.equal(readGrouping(account, "alerts", "u1", false), true);
   stored.clear();
+  setSectionView(emptyView);
 });
 
 test("Alerts groups by default, and asks for a flat list once switched off", async () => {
@@ -244,9 +270,9 @@ test("Alerts groups by default, and asks for a flat list once switched off", asy
   assert.match(grouped, /6 alerts in 1 group/);
   assert.match(grouped, /shop \(stack on edge\)/);
   assert.match(grouped, /type="checkbox" checked=""\/>Group Repeats/);
-  saveGrouping("alerts", user.id, false);
+  setSectionView({ ...emptyView, grouped: { alerts: false } });
   const flat = await visit(() => <AlertList user={user} />, answers);
-  stored.clear();
+  setSectionView(emptyView);
   assert.match(flat, /flat row/);
   assert.doesNotMatch(flat, /aria-expanded/);
 });

@@ -15,6 +15,7 @@ export type User = {
   sections?: {
     hidden: string[];
     sidebarCollapsed: boolean;
+    grouped?: Record<string, boolean>;
     locks: Record<
       string,
       {

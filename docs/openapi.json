@@ -110917,6 +110917,19 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "grouped": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": {
+                          "type": "boolean"
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "hidden": {
                     "anyOf": [
                       {
@@ -164152,6 +164165,19 @@
       "SectionPrefs": {
         "additionalProperties": false,
         "properties": {
+          "grouped": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "hidden": {
             "anyOf": [
               {
@@ -164174,6 +164200,19 @@
       "SectionView": {
         "additionalProperties": false,
         "properties": {
+          "grouped": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "hidden": {
             "anyOf": [
               {
@@ -417046,7 +417085,7 @@
     },
     "/api/me/sections": {
       "get": {
-        "description": "The workspaces and pages you hid (hidden; workspace or workspace/page, such as observe or observe/alert-rules), whether your sidebar is collapsed, and locks: the sections an administrator set to Always Shown or Always Hidden for you, with where it was set (user, group, instance, workspace or page) and conflict when your groups disagree. Also in GET /api/me as sections.",
+        "description": "The workspaces and pages you hid (hidden; workspace or workspace/page, such as observe or observe/alert-rules), whether your sidebar is collapsed, grouped (the lists you chose to group or not: alerts, events, executions), and locks: the sections an administrator set to Always Shown or Always Hidden for you, with where it was set (user, group, instance, workspace or page) and conflict when your groups disagree. Also in GET /api/me as sections.",
         "operationId": "get_api_me_sections",
         "parameters": [],
         "responses": {
@@ -417166,7 +417205,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "hidden (up to 500 section names) and sidebarCollapsed. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.",
+        "description": "hidden (up to 500 section names), sidebarCollapsed and grouped (alerts, events or executions to true or false; lists left out keep their choice). A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.",
         "operationId": "put_api_me_sections",
         "parameters": [
           {

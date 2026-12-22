@@ -65,7 +65,7 @@ Recording events changes nothing about how alerts were already delivered. Alerte
 
 ### The Events page
 
-Events of the same type about the same subject are one row, with how many there are and when the first and the last came; opening it lists each event. Rows whose latest event is still a problem come first, critical first among them, then those that resolved. **Group Repeats** switches this off, for every event newest first, and the choice is remembered for each person in this browser. The events of one digest are never grouped.
+Events of the same type about the same subject are one row, with how many there are and when the first and the last came; opening it lists each event. Rows whose latest event is still a problem come first, critical first among them, then those that resolved. **Group Repeats** switches this off, for every event newest first, and the choice is saved to your account. The events of one digest are never grouped.
 
 Each row shows its **level** (or **Resolved**), title, type and source, how many **routes** took it and how many deliveries were **sent**; for a group, those of its latest event. Filter by **Event Type** (a type or a prefix glob such as `gitlab.*`), **Source** and **Level**; Ungrouped, **Load Older** goes further back, as far as events are kept.
 
