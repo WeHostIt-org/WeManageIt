@@ -569,6 +569,16 @@ fn manager(st: &crate::AppState, x: &Value) -> bool {
     super::is_admin(st) || x["summary"].is_object()
 }
 
+/// The empty list's title, naming the chosen state, as the web's.
+fn empty_title(state: usize, filtered: bool) -> &'static str {
+    match (filtered, STATES[state].0) {
+        (true, _) => "No Share Matches",
+        (_, "active") => "No Active Shares",
+        (_, "archived") => "No Archived Shares",
+        _ => "No Shares Yet",
+    }
+}
+
 fn draw_list(st: &crate::AppState, x: &Value) {
     use crate::kube::{notice, one};
     let manage = manager(st, x);
@@ -612,16 +622,23 @@ fn draw_list(st: &crate::AppState, x: &Value) {
         k.footer = format!("Showing {} of {total} · Usage measured hourly and adjusted by every write through WeManageIt", list.len()).into();
     }
     if x["list"].is_array() && list.is_empty() {
-        let mut e = sec("sh-empty", 14, if total > 0 { "No Share Matches" } else { "No Shares Yet" });
+        let filtered = total > 0 || !f.query.trim().is_empty() || f.source > 0;
+        let mut e = sec("sh-empty", 14, empty_title(state_at(), filtered));
         e.note = if manage {
             "A share is a folder, disk or Docker volume on a server, with the people who may use it."
         } else {
             "You manage no shares. People with File sharing management, or a Manage grant on a share, see them here."
         }
         .into();
-        if manage && total == 0 {
-            e.buttons = super::model(vec![crate::kube::act("sh-new", "New Share", true)]);
+        let mut buttons = vec![];
+        if manage && !filtered {
+            buttons.push(crate::kube::act("sh-new", "New Share", true));
         }
+        // The count is unknown to people who cannot read the summary.
+        if state_at() == 0 && !filtered && !(sm.is_object() && n("archived") == 0) {
+            buttons.push(crate::kube::act("sh-archived", "Show Archived Shares", false));
+        }
+        e.buttons = super::model(buttons);
         bands.push(crate::kube::joined(vec![k, e]));
     } else {
         bands.push(one(k));
@@ -1140,6 +1157,12 @@ pub fn panel_act(app: &Rc<crate::App>, sid: &str, id: &str, row: i32, item: i32)
     let r = row.max(0) as usize;
     match (sid, id) {
         (_, "sh-new") => open_new(app, &x),
+        (_, "sh-archived") => {
+            if let Ok(mut st) = STATE.lock() {
+                *st = 1;
+            }
+            again(app);
+        }
         ("sh-tabs", "tab") => {
             TAB.with(|t| t.set(r.min(3)));
             app.render();
@@ -2249,6 +2272,14 @@ mod tests {
         assert_eq!(address_problem("10.0.0.0/8, 192.168.1.4"), "");
         assert_eq!(address_problem("10.0.0.0/40"), "10.0.0.0/40 has a prefix length above 32");
         assert_eq!(address_problem("nas"), "nas is not an address or network (such as 10.0.0.0/8)");
+    }
+
+    #[test]
+    fn an_empty_list_names_its_state() {
+        assert_eq!(empty_title(0, false), "No Active Shares");
+        assert_eq!(empty_title(1, false), "No Archived Shares");
+        assert_eq!(empty_title(2, false), "No Shares Yet");
+        assert_eq!(empty_title(0, true), "No Share Matches");
     }
 
     #[test]

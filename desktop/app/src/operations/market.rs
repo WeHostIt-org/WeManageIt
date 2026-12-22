@@ -223,7 +223,7 @@ fn lands(e: &Entry) -> String {
     }
     match e.manifest.pointer("/page/title").and_then(|t| t.as_str()) {
         Some(t) => format!("Integrations › {t}"),
-        None => "Its handlers only".into(),
+        None => "Flow Nodes Only".into(),
     }
 }
 
