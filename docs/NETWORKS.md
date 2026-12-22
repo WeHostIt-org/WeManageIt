@@ -12,7 +12,7 @@
 | Connect a container | Administrators | Choose a container, optional aliases (other names it answers to on the network) and a fixed IPv4 address inside the subnet. |
 | Disconnect | Administrators | From **Details**. Disconnecting is forced, so it also works for containers that are not running cleanly. |
 | Remove | Administrators | Refused while containers are attached; disconnect them first. Predefined networks cannot be removed. |
-| Remove unused | Administrators | **Remove Unused** runs Docker's network prune: removes every network no container uses. |
+| Remove unused | Administrators | **Remove Unused** asks first, naming the Server, then runs Docker's network prune: removes every network no container uses. |
 
 Every change is recorded in **Activity**. The container editor keeps attaching a container to one network when it is created or replaced; use **Connect** to add more.
 

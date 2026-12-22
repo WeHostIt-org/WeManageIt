@@ -97,7 +97,10 @@ test("Delete stays off until the usages are known", () => {
       onDeleted={() => undefined}
     />,
   );
-  assert.match(html, /Delete Repository\?/);
+  assert.match(
+    html,
+    /Delete Git Repository “git\.example\.com_docker-compose_files”\?/,
+  );
   assert.match(html, /Checking what uses this repository/);
   assert.match(
     html,

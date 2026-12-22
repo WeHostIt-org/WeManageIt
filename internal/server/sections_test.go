@@ -30,6 +30,19 @@ func TestHiddenSections(t *testing.T) {
 	if e := read(); len(e.Hidden) != 2 || !e.SidebarCollapsed || e.Visible("backup-recovery/backups") || !e.Visible("observe") {
 		t.Fatalf("own %+v", e)
 	}
+	// Whether lists group their repeats is kept with them: a save that
+	// leaves a list out, or all of them, changes nothing about it.
+	f.call(f.viewer, "PUT", "/api/me/sections", map[string]any{"hidden": []string{}, "grouped": map[string]bool{"hosts": true}}, 400)
+	own := map[string]any{"hidden": []string{"backup-recovery", "observe/traces"}, "sidebarCollapsed": true}
+	for _, grouped := range []map[string]bool{{"alerts": false}, {"executions": true}, nil} {
+		if delete(own, "grouped"); grouped != nil {
+			own["grouped"] = grouped
+		}
+		f.call(f.viewer, "PUT", "/api/me/sections", own, 200)
+	}
+	if e := read(); len(e.Hidden) != 2 || len(e.Grouped) != 2 || e.Grouped["alerts"] || !e.Grouped["executions"] {
+		t.Fatalf("grouped %+v", e)
+	}
 	// /api/me carries it, so the web app draws the right sidebar at once.
 	var me struct{ Sections *sections.Effective }
 	json.Unmarshal(f.call(f.viewer, "GET", "/api/me", nil, 200), &me)
@@ -38,7 +51,7 @@ func TestHiddenSections(t *testing.T) {
 	}
 	var other sections.Effective
 	json.Unmarshal(f.call(f.operator, "GET", "/api/me/sections", nil, 200), &other)
-	if len(other.Hidden) != 0 {
+	if len(other.Hidden) != 0 || len(other.Grouped) != 0 {
 		t.Fatalf("operator %+v", other)
 	}
 

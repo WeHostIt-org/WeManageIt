@@ -21,6 +21,7 @@ import {
 import { poll } from "../lib/poll";
 import { formatDateTime, formatRelative } from "../lib/datetime";
 import { PageStar } from "./QuickAccessStar";
+import { StickyContext } from "./StickyContext";
 
 export type Crumb = { label: string; onClick?: () => void };
 
@@ -47,35 +48,54 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
 }
 
 // ResourceHeader names a resource: where it sits, what it is, how fresh
-// the information is, and what can be done to it.
+// the information is, and what can be done to it. A resource's header (one
+// with a kind) leaves its name and where it is in a slim bar at the top of
+// the window once it has scrolled away; context adds to that, such as the
+// node a guest runs on.
 export function ResourceHeader({
   crumbs,
   title,
   kind,
   meta,
   actions,
+  context,
 }: {
   crumbs?: Crumb[];
   title: string;
   kind?: string;
   meta?: ReactNode;
   actions?: ReactNode;
+  context?: string;
 }) {
+  const head = useRef<HTMLElement>(null);
   return (
-    <header className="resource-head">
-      {crumbs && crumbs.length > 0 && <Breadcrumbs items={crumbs} />}
-      <div className="resource-head-row">
-        <div className="resource-identity">
-          <div className="resource-title">
-            <h1>{title}</h1>
-            {kind && <span className="kind-tag">{kind}</span>}
-            <PageStar />
+    <>
+      <header className="resource-head" ref={head}>
+        {crumbs && crumbs.length > 0 && <Breadcrumbs items={crumbs} />}
+        <div className="resource-head-row">
+          <div className="resource-identity">
+            <div className="resource-title">
+              <h1>{title}</h1>
+              {kind && <span className="kind-tag">{kind}</span>}
+              <PageStar />
+            </div>
+            {meta && <p className="resource-meta">{meta}</p>}
           </div>
-          {meta && <p className="resource-meta">{meta}</p>}
+          {actions && <div className="resource-actions">{actions}</div>}
         </div>
-        {actions && <div className="resource-actions">{actions}</div>}
-      </div>
-    </header>
+      </header>
+      {kind && (
+        <StickyContext
+          watch={head}
+          title={title}
+          kind={kind}
+          where={[
+            ...(crumbs ?? []).slice(0, -1).map((c) => c.label),
+            ...(context ? [context] : []),
+          ]}
+        />
+      )}
+    </>
   );
 }
 

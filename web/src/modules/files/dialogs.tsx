@@ -2,7 +2,8 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { message, type HostEntry } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
-import { confirmAction } from "../../components/ConfirmDialog";
+import { TargetScope, confirmAction } from "../../components/ConfirmDialog";
+import { targetTitle } from "../../lib/target";
 import { conflict, readFile, writeFile, type Route } from "./api";
 import {
   base64Bytes,
@@ -128,11 +129,14 @@ export function ConfirmDialog({
 export function DeleteDialog({
   items,
   folder,
+  server,
   submit,
   onClose,
 }: {
   items: HostEntry[];
   folder: string;
+  /** server names the server the files are on. */
+  server?: string;
   submit: () => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -142,6 +146,12 @@ export function DeleteDialog({
   const required = deleteConfirmation(items);
   const ready = !required || typed.trim() === required;
   const one = items.length === 1 ? items[0] : null;
+  const target = {
+    kind: one ? (one.type === "directory" ? "Folder" : "File") : "Item",
+    names: items.map((i) => i.name),
+    within: folder,
+    on: server,
+  };
   async function go(e: FormEvent) {
     e.preventDefault();
     if (!ready) return;
@@ -158,15 +168,12 @@ export function DeleteDialog({
   }
   return (
     <Modal
-      title={
-        one
-          ? `Delete ${one.type === "directory" ? "Folder" : "File"}?`
-          : `Delete ${items.length} Items?`
-      }
+      title={targetTitle("Delete", target)}
       onClose={() => !busy && onClose()}
     >
       <form onSubmit={go}>
         <ErrorBox error={error} />
+        <TargetScope target={target} />
         {one ? (
           <p>
             <code>{one.name}</code> in <code>{folder}</code> will be deleted
@@ -210,7 +217,11 @@ export function DeleteDialog({
             Cancel
           </button>
           <button className="danger" disabled={busy || !ready}>
-            {busy ? "Deleting…" : "Delete"}
+            {busy
+              ? "Deleting…"
+              : one
+                ? "Delete " + target.kind
+                : `Delete ${items.length} Items`}
           </button>
         </div>
       </form>

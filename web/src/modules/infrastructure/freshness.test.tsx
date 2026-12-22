@@ -15,6 +15,7 @@ import type {
   User,
 } from "../../lib/api";
 import ContainerActions from "../containers/ContainerActions";
+import { MenuItems, blockActions } from "../../components/RowMenu";
 import { RelatedView } from "../inventory/RelatedPanel";
 import type { Relationships } from "../inventory/types";
 import { lastKnown } from "./stackstate";
@@ -73,12 +74,33 @@ test("container actions are disabled with the reason while disconnected", () => 
   assert.ok(!actions().includes("disabled"), "connected");
   const html = actions(blockedReason(down));
   const buttons = html.match(/<button[^>]*>/g) ?? [];
-  assert.ok(buttons.length >= 4, html);
+  // Restart and Logs are off. The menu still opens, so its reasons can be
+  // read.
+  const off = buttons.filter((b) => !b.includes("aria-haspopup"));
+  assert.equal(off.length, 2, html);
   assert.ok(
-    buttons.every((b) => b.includes("disabled") && b.includes("cannot be")),
+    off.every((b) => b.includes("disabled") && b.includes("cannot be")),
     html,
   );
   assert.ok(/<small[^>]*>web-1 cannot be reached/.test(html), html);
+});
+
+test("actions in the menu are off with the reason too", () => {
+  let ran = 0;
+  const menu = [
+    { label: "Inspect", onSelect: () => ran++ },
+    { label: "Remove", danger: true, onSelect: () => ran++ },
+  ];
+  assert.equal(blockActions(menu, ""), menu);
+  const html = renderToStaticMarkup(
+    <MenuItems
+      actions={blockActions(menu, blockedReason(down))}
+      close={() => {}}
+    />,
+  );
+  assert.equal(html.split('aria-disabled="true"').length - 1, 2, html);
+  assert.equal(html.split(">web-1 cannot be reached").length - 1, 2, html);
+  assert.equal(ran, 0);
 });
 
 test("relationships show the connection, and when each state was read", () => {

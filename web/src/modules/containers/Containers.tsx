@@ -21,6 +21,7 @@ import {
   type Settings,
 } from "../../lib/api";
 import { Pager, SortHeader } from "../resources/Resources";
+import { DangerGroup } from "../../components/ActionGroup";
 import { CellLine, StackedSortHeader } from "../../components/StackedCell";
 import {
   AddEnvironment,
@@ -254,17 +255,21 @@ export default function Containers({
             {admin && chosen.length > 0 && (
               <span className="bulk-actions">
                 {chosen.length} selected
-                <button
-                  className="danger"
-                  disabled={!settings.allowContainerRemoval}
-                  title={
-                    settings.allowContainerRemoval ? undefined : removalOff
-                  }
-                  onClick={() => setRemoving(chosen)}
-                >
-                  <Trash2 size={16} aria-hidden="true" />
-                  Remove Selected
-                </button>
+                <DangerGroup>
+                  <button
+                    className="danger"
+                    disabled={!settings.allowContainerRemoval || !!blocked}
+                    title={
+                      settings.allowContainerRemoval
+                        ? blocked || undefined
+                        : removalOff
+                    }
+                    onClick={() => setRemoving(chosen)}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                    Remove Selected
+                  </button>
+                </DangerGroup>
                 {!settings.allowContainerRemoval && (
                   <a className="small" href={settingsLink}>
                     {removalOff}
@@ -486,6 +491,7 @@ export default function Containers({
       {removing && (
         <RemoveContainers
           environment={selected}
+          environmentName={environments.find((e) => e.id === selected)?.name}
           containers={removing}
           onClose={() => setRemoving(null)}
           onDone={() => {

@@ -1,7 +1,6 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { cachedRead } from "../../lib/pagecache";
 import { useScrollMemory } from "../../lib/remember";
 import { ListState, ReadStatus } from "../../components/ListState";
@@ -23,7 +22,10 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import ActionGroup, { DangerGroup } from "../../components/ActionGroup";
+import { TargetScope, confirmAction } from "../../components/ConfirmDialog";
 import { CellLine, CellStack } from "../../components/StackedCell";
+import { targetTitle } from "../../lib/target";
 import { joinShown } from "../../lib/stackedCells";
 
 type Subnet = { subnet: string; gateway?: string; ipRange?: string };
@@ -275,6 +277,31 @@ export default function Networks({
       setBusy(false);
     }
   }
+  const serverName = environments.find((e) => e.id === selected)?.name;
+  const removal = {
+    kind: "Network",
+    names: removing ? [removing.name] : [],
+    on: serverName,
+  };
+  async function prune() {
+    if (
+      !(await confirmAction({
+        title: `Remove Unused Networks${serverName ? " on " + serverName : ""}?`,
+        body: "Every network no container uses is deleted. Networks that Docker defines stay.",
+        confirmLabel: "Remove Unused Networks",
+        danger: true,
+      }))
+    )
+      return;
+    void act(async () => {
+      const r = await api<{ removed: string[] }>(base + "/prune", "POST");
+      setNotice(
+        r.removed.length
+          ? `Removed ${r.removed.join(", ")}.`
+          : "No unused networks.",
+      );
+    }, "");
+  }
   async function openConnect(n: Network) {
     setConnecting(n);
     setConnection({ container: "", aliases: "", ipv4: "" });
@@ -326,28 +353,19 @@ export default function Networks({
         action={
           admin && (
             <div className="button-row">
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void act(async () => {
-                    const r = await api<{ removed: string[] }>(
-                      base + "/prune",
-                      "POST",
-                    );
-                    setNotice(
-                      r.removed.length
-                        ? `Removed ${r.removed.join(", ")}.`
-                        : "No unused networks.",
-                    );
-                  }, "")
-                }
-              >
-                Remove Unused
-              </button>
               <button className="primary" onClick={() => setCreating(true)}>
                 <Plus size={18} />
                 Create Network
               </button>
+              <DangerGroup>
+                <button
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => void prune()}
+                >
+                  Remove Unused
+                </button>
+              </DangerGroup>
             </div>
           )
         }
@@ -428,20 +446,27 @@ export default function Networks({
                   )}
                 </td>
                 <td>
-                  <div className="button-row">
-                    <button onClick={() => setViewing(n)}>Details</button>
-                    {admin && !["host", "none"].includes(n.name) && (
-                      <Button
-                        busyLabel="Connecting…"
-                        onClick={() => openConnect(n)}
-                      >
-                        Connect
-                      </Button>
-                    )}
-                    {admin && !n.predefined && (
-                      <button onClick={() => setRemoving(n)}>Remove</button>
-                    )}
-                  </div>
+                  <ActionGroup
+                    target={n.name}
+                    main={[
+                      { label: "Details", onSelect: () => setViewing(n) },
+                      ...(admin && !["host", "none"].includes(n.name)
+                        ? [{ label: "Connect", onSelect: () => openConnect(n) }]
+                        : []),
+                    ]}
+                    more={
+                      admin && !n.predefined
+                        ? [
+                            {
+                              label: "Remove",
+                              icon: Trash2,
+                              danger: true,
+                              onSelect: () => setRemoving(n),
+                            },
+                          ]
+                        : []
+                    }
+                  />
                 </td>
               </tr>
             ))}
@@ -634,9 +659,10 @@ export default function Networks({
       )}
       {removing && (
         <Modal
-          title={`Remove ${removing.name}?`}
+          title={targetTitle("Remove", removal)}
           onClose={() => setRemoving(null)}
         >
+          <TargetScope target={removal} />
           <p>
             {removing.containers.length
               ? `${removing.containers.length} container(s) are attached; disconnect them first.`

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   ArrowRightLeft,
   Code2,
@@ -7,7 +7,6 @@ import {
   Eye,
   FolderInput,
   Globe,
-  MoreHorizontal,
   Pause,
   Pencil,
   Play,
@@ -42,7 +41,11 @@ import {
   type TerminalRequest,
   type User,
 } from "../../lib/api";
+import ActionGroup, { type GroupAction } from "../../components/ActionGroup";
+import { TargetScope } from "../../components/ConfirmDialog";
+import { blockActions, type RowAction } from "../../components/RowMenu";
 import { Field, Modal } from "../../components/ui";
+import { targetTitle } from "../../lib/target";
 import { HelpTip } from "../../components/HelpTip";
 
 // Target is the one container these actions act on.
@@ -68,7 +71,7 @@ const impact: Record<string, string> = {
 };
 
 // ContainerActions offers every action on one container with its dialogs.
-// "row" keeps routine actions visible and the rest under More; "header"
+// "row" shows the two everyday actions with the rest in a menu; "header"
 // does the same for a container's own page.
 export default function ContainerActions({
   target,
@@ -129,35 +132,10 @@ export default function ContainerActions({
       name: string;
       keepPorts: boolean;
       start: boolean;
-    } | null>(null),
-    [menu, setMenu] = useState<{
-      top: number;
-      right: number;
-      up: boolean;
     } | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const blockedId = useId();
-  // Every button here needs the Server, More too.
-  const off = blocked
-    ? { disabled: true, "aria-describedby": blockedId }
-    : { disabled: false };
   // Terminals and moves to another Server are parts of their own, which
   // standalone apps (WeSecureIt) leave out.
   const edition = useEdition();
-  function place(button: HTMLButtonElement) {
-    const r = button.getBoundingClientRect();
-    // Open upwards near the bottom of the window.
-    const up = r.bottom > window.innerHeight * 0.6;
-    setMenu({
-      top: up ? r.top - 6 : r.bottom + 6,
-      right: window.innerWidth - r.right,
-      up,
-    });
-  }
-  function toggle(button: HTMLButtonElement) {
-    if (menu) setMenu(null);
-    else place(button);
-  }
   const admin = user.role === "admin",
     operator = user.role !== "viewer",
     running = target.state === "running",
@@ -169,31 +147,6 @@ export default function ContainerActions({
       target.managedBy?.kind === "compose"
         ? target.managedBy.name
         : target.origin?.project;
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: PointerEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenu(null);
-    };
-    // Follow the button when the page or a table scrolls.
-    const away = () => {
-      const button = menuRef.current?.querySelector<HTMLButtonElement>(
-        "button[aria-haspopup]",
-      );
-      if (button) place(button);
-    };
-    document.addEventListener("pointerdown", close);
-    window.addEventListener("scroll", away, true);
-    window.addEventListener("resize", away);
-    // Focus the first item, as a menu button does.
-    menuRef.current
-      ?.querySelector<HTMLButtonElement>(".action-menu-list button")
-      ?.focus({ preventScroll: true });
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      window.removeEventListener("scroll", away, true);
-      window.removeEventListener("resize", away);
-    };
-  }, [menu !== null]);
   async function act() {
     setBusy(true);
     try {
@@ -273,251 +226,125 @@ export default function ContainerActions({
       setBusy(false);
     }
   }
-  const lifecycle = operator
-    ? running
-      ? (["stop", "restart"] as const)
-      : ([target.state === "paused" ? "unpause" : "start"] as const)
-    : [];
-  const icons = {
-    stop: Square,
-    restart: RotateCw,
-    start: Play,
-    unpause: Play,
+  const why = !settings.allowContainerRemoval
+    ? removalOff
+    : target.managedBy?.reason;
+  const self = {
+    kind: "Container",
+    names: [target.name],
+    on: environments.find((e) => e.id === environment)?.name,
   };
-  // More: everything that is not a routine action.
-  // The fifth item, when set, disables the action and says why.
-  const more: [string, typeof Square, () => void, boolean?, string?][] = [
-    ...(operator && running
-      ? [
-          ["Pause", Pause, () => setConfirm("pause")] as [
-            string,
-            typeof Square,
-            () => void,
-          ],
-          ["Kill or send a signal", Zap, () => setSignal("SIGKILL")] as [
-            string,
-            typeof Square,
-            () => void,
-          ],
-        ]
-      : []),
-    ...(admin && running && serves(edition, "terminals")
-      ? [
-          [
-            "Open terminal",
-            SquareTerminal,
-            () =>
-              onTerminal({
-                environmentId: environment,
-                target: "container",
-                container: target.name,
-              }),
-          ] as [string, typeof Square, () => void],
-        ]
-      : []),
-    ...(admin && running
-      ? [
-          ["Run a command", Terminal, () => setCommand(true)] as [
-            string,
-            typeof Square,
-            () => void,
-          ],
-        ]
-      : []),
-    ...(panels.length
-      ? [
-          [
-            panels.length === 1 ? panels[0].label : "Plugin panels",
-            Globe,
-            () => setAccess(true),
-          ] as [string, typeof Square, () => void],
-        ]
-      : []),
-    ...(canInspect
-      ? [
-          ["Inspect", Code2, () => view()] as [
-            string,
-            typeof Square,
-            () => void,
-          ],
-        ]
-      : []),
-    ...(admin &&
+  const change = (action: string, icon: typeof Play) => ({
+    label: action[0].toUpperCase() + action.slice(1),
+    icon,
+    onSelect: () => setConfirm(action),
+  });
+  // The buttons: Restart (or Start) and Logs. Everything else is under More,
+  // with what stops or removes the container in the destructive group.
+  const main: GroupAction[] = [];
+  if (operator)
+    main.push(
+      running
+        ? change("restart", RotateCw)
+        : change(target.state === "paused" ? "unpause" : "start", Play),
+    );
+  if (canLogs)
+    main.push({
+      label: "Logs",
+      name: variant === "row" ? `Logs of ${target.name}` : undefined,
+      icon: ScrollText,
+      onSelect: () => (onLogs ? onLogs() : setLogs(true)),
+    });
+  const more: RowAction[] = [];
+  if (admin && running && serves(edition, "terminals"))
+    more.push({
+      label: "Open Terminal",
+      icon: SquareTerminal,
+      onSelect: () =>
+        onTerminal({
+          environmentId: environment,
+          target: "container",
+          container: target.name,
+        }),
+    });
+  if (admin && running)
+    more.push({
+      label: "Run a Command",
+      icon: Terminal,
+      onSelect: () => setCommand(true),
+    });
+  if (panels.length)
+    more.push({
+      label: panels.length === 1 ? panels[0].label : "Plugin Panels",
+      icon: Globe,
+      onSelect: () => setAccess(true),
+    });
+  if (canInspect)
+    more.push({ label: "Inspect", icon: Code2, onSelect: () => void view() });
+  if (operator && running) more.push(change("pause", Pause));
+  if (
+    admin &&
     !target.project &&
     environments.length > 1 &&
     serves(edition, "moves")
-      ? [
-          ["Move to another Server", ArrowRightLeft, () => setMoving(true)] as [
-            string,
-            typeof Square,
-            () => void,
-          ],
-        ]
-      : []),
-    ...(admin
-      ? [
-          ["Edit / redeploy", Pencil, edit] as [
-            string,
-            typeof Square,
-            () => void,
-          ],
-          [
-            "Duplicate",
-            Copy,
-            () =>
-              setCopy({
-                name: (target.name + "-copy").slice(0, 63),
-                keepPorts: false,
-                start: running,
-              }),
-          ] as [string, typeof Square, () => void],
-        ]
-      : []),
-    // A Compose project that is not a Stack yet: Take Over adopts it.
-    ...(admin && unmanagedProject
-      ? [
-          ["Take Over Project", FolderInput, () => setTakingOver(true)] as [
-            string,
-            typeof Square,
-            () => void,
-          ],
-        ]
-      : []),
-    ...(admin
-      ? [
-          [
-            "Remove",
-            Trash2,
-            () => setRemoving(true),
-            true,
-            !settings.allowContainerRemoval
-              ? removalOff
-              : target.managedBy?.reason,
-          ] as [string, typeof Square, () => void, boolean, string?],
-        ]
-      : []),
-  ];
+  )
+    more.push({
+      label: "Move to Another Server",
+      icon: ArrowRightLeft,
+      onSelect: () => setMoving(true),
+    });
+  if (admin)
+    more.push(
+      { label: "Edit / Redeploy", icon: Pencil, onSelect: () => void edit() },
+      {
+        label: "Duplicate",
+        icon: Copy,
+        onSelect: () =>
+          setCopy({
+            name: (target.name + "-copy").slice(0, 63),
+            keepPorts: false,
+            start: running,
+          }),
+      },
+    );
+  // A Compose project that is not a Stack yet: Take Over adopts it.
+  if (admin && unmanagedProject)
+    more.push({
+      label: "Take Over Project",
+      icon: FolderInput,
+      onSelect: () => setTakingOver(true),
+    });
+  if (operator && running)
+    more.push(
+      { ...change("stop", Square), danger: true },
+      {
+        label: "Kill or Send a Signal",
+        icon: Zap,
+        danger: true,
+        onSelect: () => setSignal("SIGKILL"),
+      },
+    );
+  if (admin)
+    more.push({
+      label: "Remove",
+      icon: Trash2,
+      danger: true,
+      disabled: !!why,
+      reason: why,
+      showReason: true,
+      reasonLink: why === removalOff ? settingsLink : undefined,
+      onSelect: () => setRemoving(true),
+    });
   return (
     <div className={"container-actions " + variant}>
-      {lifecycle.map((a) => {
-        const Icon = icons[a];
-        const label = a[0].toUpperCase() + a.slice(1);
-        return (
-          <button
-            key={a}
-            type="button"
-            className={variant === "row" ? "icon-button" : ""}
-            aria-label={
-              variant === "row" ? `${label} ${target.name}` : undefined
-            }
-            title={blocked || (variant === "row" ? label : undefined)}
-            {...off}
-            onClick={() => setConfirm(a)}
-          >
-            <Icon size={16} aria-hidden="true" />
-            {variant === "header" && label}
-          </button>
-        );
-      })}
-      {canLogs && (
-        <button
-          type="button"
-          className={variant === "row" ? "icon-button" : ""}
-          aria-label={variant === "row" ? `Logs of ${target.name}` : undefined}
-          title={blocked || (variant === "row" ? "Logs" : undefined)}
-          {...off}
-          onClick={() => (onLogs ? onLogs() : setLogs(true))}
-        >
-          <ScrollText size={16} aria-hidden="true" />
-          {variant === "header" && "Logs"}
-        </button>
-      )}
-      <div className="action-menu" ref={menuRef}>
-        <button
-          type="button"
-          className={variant === "row" ? "icon-button" : ""}
-          aria-label={`More actions for ${target.name}`}
-          aria-haspopup="true"
-          aria-expanded={menu !== null}
-          title={blocked || undefined}
-          {...off}
-          onClick={(e) => toggle(e.currentTarget)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setMenu(null);
-          }}
-        >
-          <MoreHorizontal size={16} aria-hidden="true" />
-          {variant === "header" && "More"}
-        </button>
-        {menu && (
-          <ul
-            className="action-menu-list"
-            style={{
-              right: menu.right,
-              ...(menu.up
-                ? { bottom: window.innerHeight - menu.top }
-                : { top: menu.top }),
-            }}
-            onKeyDown={(e) => {
-              const items = Array.from(
-                e.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
-              );
-              const i = items.indexOf(
-                document.activeElement as HTMLButtonElement,
-              );
-              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                e.preventDefault();
-                items[
-                  (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
-                    items.length
-                ]?.focus();
-              }
-              if (e.key === "Escape") {
-                setMenu(null);
-                (
-                  menuRef.current?.querySelector(
-                    "button[aria-haspopup]",
-                  ) as HTMLButtonElement | null
-                )?.focus();
-              }
-            }}
-          >
-            {more.map(([label, Icon, run, danger, why]) => (
-              <li key={label} title={why}>
-                <button
-                  type="button"
-                  className={danger ? "destructive" : ""}
-                  disabled={!!why}
-                  aria-describedby={why ? `why-${target.id}` : undefined}
-                  onClick={() => {
-                    setMenu(null);
-                    run();
-                  }}
-                >
-                  <Icon size={16} aria-hidden="true" />
-                  {label}
-                </button>
-                {why && (
-                  <small className="menu-hint" id={`why-${target.id}`}>
-                    {why === removalOff ? (
-                      <a href={settingsLink} onClick={() => setMenu(null)}>
-                        {why}
-                      </a>
-                    ) : (
-                      why
-                    )}
-                  </small>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <ActionGroup
+        target={target.name}
+        variant={variant}
+        main={blockActions(main, blocked)}
+        more={blockActions(more, blocked)}
+      />
       {blocked && (
-        <small
-          id={blockedId}
-          className={variant === "row" ? "sr-only" : "menu-hint"}
-        >
+        <small className={variant === "row" ? "sr-only" : "menu-hint"}>
           {blocked}
         </small>
       )}
@@ -528,12 +355,13 @@ export default function ContainerActions({
       )}
       {confirm && (
         <Modal
-          title={`${confirm[0].toUpperCase() + confirm.slice(1)} ${target.name}?`}
+          title={targetTitle(confirm[0].toUpperCase() + confirm.slice(1), self)}
           onClose={() => {
             setConfirm("");
             setError("");
           }}
         >
+          <TargetScope target={self} />
           <p>{impact[confirm]}</p>
           {["stop", "restart", "pause"].includes(confirm) && (
             <ImpactGate
@@ -556,7 +384,7 @@ export default function ContainerActions({
             </button>
             <button
               type="button"
-              className="primary"
+              className={confirm === "stop" ? "danger" : "primary"}
               disabled={busy || !impactReady}
               onClick={act}
             >
@@ -660,13 +488,17 @@ export default function ContainerActions({
       )}
       {signal && (
         <Modal
-          title={"Kill or signal " + target.name}
+          title={targetTitle(
+            signal === "SIGKILL" ? "Kill" : "Send a Signal to",
+            self,
+          )}
           onClose={() => {
             setSignal(null);
             setError("");
           }}
         >
           <form onSubmit={kill}>
+            <TargetScope target={self} />
             <Field
               label="Signal"
               keepHint

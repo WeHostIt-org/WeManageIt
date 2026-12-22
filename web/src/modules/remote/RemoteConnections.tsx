@@ -11,7 +11,6 @@ import {
   FolderPlus,
   KeyRound,
   Monitor,
-  Play,
   Plus,
   RotateCcw,
   Search,
@@ -73,6 +72,7 @@ import {
 } from "./api";
 import {
   Approval,
+  OpenButton,
   Reachability,
   identityText,
   openBlock,
@@ -563,20 +563,11 @@ export default function RemoteConnections({
                               <Approval connection={c} />
                             </small>
                             {c.launchable && c.access !== "request" && (
-                              <button
-                                disabled={!!openBlock(c)}
-                                title={openBlock(c) || undefined}
-                                aria-describedby={
-                                  openBlock(c)
-                                    ? "remote-block-" + c.id
-                                    : undefined
-                                }
-                                onClick={() => void launch(c)}
-                                aria-label={"Open " + c.name}
-                              >
-                                <Play size={16} aria-hidden="true" />
-                                Open
-                              </button>
+                              <OpenButton
+                                connection={c}
+                                blockId={"remote-block-" + c.id}
+                                onOpen={() => void launch(c)}
+                              />
                             )}
                             {c.access === "request" && c.canRequest && (
                               <button

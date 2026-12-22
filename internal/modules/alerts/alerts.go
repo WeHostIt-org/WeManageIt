@@ -578,6 +578,7 @@ func (m *Module) now() time.Time {
 
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/alerts", m.list)
+	mux.HandleFunc("GET /api/alerts/triage", m.triage)
 	mux.HandleFunc("GET /api/alert-deliveries", m.listDeliveries)
 	mux.HandleFunc("POST /api/alert-deliveries/{id}/retry", m.retryDelivery)
 	mux.HandleFunc("GET /api/notifications", m.listInbox)
@@ -924,25 +925,13 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.type,a.level,COALESCE(a.environment_id::text,''),COALESCE(e.name,''),a.resource_kind,a.resource_id,a.resource_name,a.title,a.message,a.started_at,a.resolved_at,a.details,
- COALESCE((SELECT json_agg(json_build_object('alerter',x.name,'event',d.event,'state',d.state,'attempts',d.attempts,'error',d.last_error,'sentAt',d.sent_at) ORDER BY d.id)
-  FROM alert_deliveries d JOIN alerters x ON x.id=d.alerter_id WHERE d.alert_id=a.id),'[]')
- FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id
- WHERE ($1='all' OR a.resolved_at IS NULL) AND (a.type NOT IN ('identity','tenant_quota') OR $3 OR (a.type='identity' AND a.details->>'userId'=$4))
- ORDER BY (a.resolved_at IS NULL) DESC,a.started_at DESC,a.id DESC LIMIT $2`, state, limit, platform.CurrentUser(r).Role == "admin", platform.CurrentUser(r).ID)
+	rows, err := m.DB.Query(r.Context(), alertSelect+`WHERE ($1='all' OR a.resolved_at IS NULL) AND `+personal(`$2`, `$3`)+`
+ ORDER BY (a.resolved_at IS NULL) DESC,a.started_at DESC,a.id DESC LIMIT $4`, state, platform.CurrentUser(r).Role == "admin", platform.CurrentUser(r).ID, limit)
 	if err != nil {
 		platform.Error(w, 500, "Could not load alerts")
 		return
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Alert, error) {
-		var a Alert
-		var deliveries []byte
-		err := row.Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt, &a.Details, &deliveries)
-		if err == nil {
-			err = json.Unmarshal(deliveries, &a.Deliveries)
-		}
-		return a, err
-	})
+	out, err := pgx.CollectRows(rows, scanAlert)
 	if err != nil {
 		platform.Error(w, 500, "Could not read alerts")
 		return

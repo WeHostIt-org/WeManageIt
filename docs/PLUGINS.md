@@ -26,7 +26,7 @@ A category's view says what the category covers. **Has a Page** shows the plugin
 
 Search matches names, publishers, summaries, descriptions, keywords, categories, tabs, actions and Flow Builder nodes. Lists sort by **Category**, **Name** or **Trust**; catalogs carry no publication dates, so there is no sort by date.
 
-Each card shows the plugin's icon (a Lucide icon it names, or once installed its own image; otherwise its initials), its publisher and trust, and where it lands: **Appears in Infrastructure** for a plugin placed in an area (see [Where a plugin appears](#where-a-plugin-appears)), else **Integrations › Mailcow**, or its handlers only.
+Each card shows the plugin's icon (a Lucide icon it names, or once installed its own image; otherwise its initials), its publisher and trust, and where it lands: **Appears in Infrastructure** for a plugin placed in an area (see [Where a plugin appears](#where-a-plugin-appears)), else **Integrations › Mailcow**, or **Flow Nodes Only** for a plugin without a page of its own.
 
 A plugin's page has three tabs:
 

@@ -65,7 +65,9 @@ Recording events changes nothing about how alerts were already delivered. Alerte
 
 ### The Events page
 
-The list shows every event, newest first, with its **level** (or **Resolved**), title, type and source, how many **routes** took it and how many deliveries were **sent**. Filter by **Event Type** (a type or a prefix glob such as `gitlab.*`), **Source** and **Level**; **Load Older** goes further back, as far as events are kept.
+Events of the same type about the same subject are one row, with how many there are and when the first and the last came; opening it lists each event. Rows whose latest event is still a problem come first, critical first among them, then those that resolved. **Group Repeats** switches this off, for every event newest first, and the choice is saved to your account. The events of one digest are never grouped.
+
+Each row shows its **level** (or **Resolved**), title, type and source, how many **routes** took it and how many deliveries were **sent**; for a group, those of its latest event. Filter by **Event Type** (a type or a prefix glob such as `gitlab.*`), **Source** and **Level**; Ungrouped, **Load Older** goes further back, as far as events are kept.
 
 Each event's page has these tabs, with **Facts** beside them (event type, source, subject, deduplication key, alert and link):
 
@@ -368,7 +370,7 @@ What preferences hold back is released by the worker when it is due; a digest of
 
 ### The inbox and My Notifications
 
-Everyone's inbox under the bell holds alerts and the events routes send them, newest first, and updates live. Its tabs are **All** (not archived or snoozed), **Unread** and **Archived**. Each item can be marked read or unread, **snoozed** for an hour (it leaves the list and comes back unread) or **archived**; nothing is deleted. An event's item says where it came from (its source and route) and opens the event's page for those who can read Notifications. Alerts about a server or resource someone cannot read are left out of their inbox, as on the Alerts page. Alerts and events below critical from a section the person hid are left out too, and are not counted as unread.
+Everyone's inbox under the bell holds alerts and the events routes send them, newest first, and updates live. Its tabs are **All** (not archived or snoozed), **Unread** and **Archived**, and each can be filtered by severity and type. **Unread** keeps **Needs Attention** apart from **Everything Else**: a notification needs attention while its alert is still open at warning or critical, or when it is a critical one-time event. **Mark Read** beside Everything Else clears only that part, and with a filter on, **Mark Matching Read** marks only what the filter chooses. The badge on the bell stops at 99+; the panel and the bell's accessible name give the same exact number. Each item can be marked read or unread, **snoozed** for an hour (it leaves the list and comes back unread) or **archived**; nothing is deleted. An event's item says where it came from (its source and route) and opens the event's page for those who can read Notifications. Alerts about a server or resource someone cannot read are left out of their inbox, as on the Alerts page. Alerts and events below critical from a section the person hid are left out too, and are not counted as unread.
 
 Which alerts reach an inbox is decided by the person's preferences, as event type `alert.<type>` (such as `alert.backup_run`). The bell's old settings are kept in them: the minimum level is the default's, and choosing alert types moves the inbox from the default to one row per type. Upgrading carries existing settings over this way.
 

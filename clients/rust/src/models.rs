@@ -5838,6 +5838,194 @@ pub struct AlertSent {
     pub routed: bool,
 }
 
+/// `AlertTriage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AlertTriage {
+    #[serde(rename = "alerts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alerts: ::std::option::Option<::std::vec::Vec<AlertTriageAlertsItem>>,
+    #[serde(rename = "counts")]
+    pub counts: AlertTriageCounts,
+    #[serde(rename = "grouped")]
+    pub grouped: bool,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<AlertTriageGroupsItem>>,
+    #[serde(rename = "limit")]
+    pub limit: i64,
+    #[serde(rename = "matching")]
+    pub matching: i64,
+    #[serde(rename = "offset")]
+    pub offset: i64,
+    #[serde(rename = "resources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resources: ::std::option::Option<::std::vec::Vec<AlertTriageResourcesItem>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<AlertTriageServersItem>>,
+    #[serde(rename = "total")]
+    pub total: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AlertTriageAlertsItem {
+    #[serde(rename = "deliveries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub deliveries: ::std::option::Option<::std::vec::Vec<AlertTriageAlertsItemDeliveriesItem>>,
+    #[serde(rename = "details", skip_serializing_if = "::std::option::Option::is_none")]
+    pub details: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "resolvedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resolved_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "resourceId")]
+    pub resource_id: ::std::string::String,
+    #[serde(rename = "resourceKind")]
+    pub resource_kind: ::std::string::String,
+    #[serde(rename = "resourceName")]
+    pub resource_name: ::std::string::String,
+    #[serde(rename = "startedAt")]
+    pub started_at: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AlertTriageAlertsItemDeliveriesItem {
+    #[serde(rename = "alerter")]
+    pub alerter: ::std::string::String,
+    #[serde(rename = "attempts")]
+    pub attempts: i64,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "event")]
+    pub event: ::std::string::String,
+    #[serde(rename = "sentAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sent_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AlertTriageCounts {
+    #[serde(rename = "critical")]
+    pub critical: i64,
+    #[serde(rename = "info")]
+    pub info: i64,
+    #[serde(rename = "open")]
+    pub open: i64,
+    #[serde(rename = "warning")]
+    pub warning: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AlertTriageGroupsItem {
+    #[serde(rename = "alert")]
+    pub alert: AlertTriageGroupsItemAlert,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "earlier")]
+    pub earlier: i64,
+    #[serde(rename = "firstAt")]
+    pub first_at: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "lastAt")]
+    pub last_at: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AlertTriageGroupsItemAlert {
+    #[serde(rename = "deliveries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub deliveries: ::std::option::Option<::std::vec::Vec<AlertTriageGroupsItemAlertDeliveriesItem>>,
+    #[serde(rename = "details", skip_serializing_if = "::std::option::Option::is_none")]
+    pub details: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "resolvedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resolved_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "resourceId")]
+    pub resource_id: ::std::string::String,
+    #[serde(rename = "resourceKind")]
+    pub resource_kind: ::std::string::String,
+    #[serde(rename = "resourceName")]
+    pub resource_name: ::std::string::String,
+    #[serde(rename = "startedAt")]
+    pub started_at: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AlertTriageGroupsItemAlertDeliveriesItem {
+    #[serde(rename = "alerter")]
+    pub alerter: ::std::string::String,
+    #[serde(rename = "attempts")]
+    pub attempts: i64,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "event")]
+    pub event: ::std::string::String,
+    #[serde(rename = "sentAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sent_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AlertTriageResourcesItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AlertTriageServersItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
 /// `Alerter` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -42981,8 +43169,16 @@ pub struct ImportSummary {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct Inbox {
+    #[serde(rename = "attention")]
+    pub attention: i64,
     #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
     pub items: ::std::option::Option<::std::vec::Vec<InboxItemsItem>>,
+    #[serde(rename = "levels")]
+    pub levels: InboxLevels,
+    #[serde(rename = "nextBefore")]
+    pub next_before: i64,
+    #[serde(rename = "types", skip_serializing_if = "::std::option::Option::is_none")]
+    pub types: ::std::option::Option<::std::vec::Vec<InboxTypesItem>>,
     #[serde(rename = "unread")]
     pub unread: i64,
 }
@@ -43020,6 +43216,17 @@ pub struct InboxItemsItem {
     pub r#type: ::std::string::String,
 }
 
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct InboxLevels {
+    #[serde(rename = "critical")]
+    pub critical: i64,
+    #[serde(rename = "info")]
+    pub info: i64,
+    #[serde(rename = "warning")]
+    pub warning: i64,
+}
+
 /// `InboxSettings` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -43036,6 +43243,15 @@ pub struct InboxSettings {
 pub struct InboxSnooze {
     #[serde(rename = "minutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub minutes: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct InboxTypesItem {
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "unread")]
+    pub unread: i64,
 }
 
 /// `Incident` in the OpenAPI contract.
@@ -46799,6 +47015,132 @@ pub struct JobDispatcherStuckItem {
     pub label: ::std::string::String,
     #[serde(rename = "since")]
     pub since: ::std::string::String,
+}
+
+/// `JobGroupPage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct JobGroupPage {
+    #[serde(rename = "failing")]
+    pub failing: i64,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<JobGroupPageGroupsItem>>,
+    #[serde(rename = "limit")]
+    pub limit: i64,
+    #[serde(rename = "offset")]
+    pub offset: i64,
+    #[serde(rename = "recovered")]
+    pub recovered: i64,
+    #[serde(rename = "total")]
+    pub total: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct JobGroupPageGroupsItem {
+    #[serde(rename = "current")]
+    pub current: bool,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "failedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub failed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "firstAt")]
+    pub first_at: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "lastAt")]
+    pub last_at: ::std::string::String,
+    #[serde(rename = "latest")]
+    pub latest: JobGroupPageGroupsItemLatest,
+    #[serde(rename = "runs")]
+    pub runs: i64,
+    #[serde(rename = "unresolved")]
+    pub unresolved: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct JobGroupPageGroupsItemLatest {
+    #[serde(rename = "actor")]
+    pub actor: ::std::string::String,
+    #[serde(rename = "cancelRequested")]
+    pub cancel_requested: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "interrupted")]
+    pub interrupted: bool,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "output")]
+    pub output: ::std::string::String,
+    #[serde(rename = "parentId")]
+    pub parent_id: ::std::string::String,
+    #[serde(rename = "peakMemory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub peak_memory: ::std::option::Option<i64>,
+    #[serde(rename = "priority")]
+    pub priority: i64,
+    #[serde(rename = "progress", skip_serializing_if = "::std::option::Option::is_none")]
+    pub progress: ::std::option::Option<JobGroupPageGroupsItemLatestProgress>,
+    #[serde(rename = "remote")]
+    pub remote: bool,
+    #[serde(rename = "resolution")]
+    pub resolution: ::std::string::String,
+    #[serde(rename = "resolvedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resolved_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "resolvedBy")]
+    pub resolved_by: ::std::string::String,
+    #[serde(rename = "resource")]
+    pub resource: ::std::string::String,
+    #[serde(rename = "runAfter", skip_serializing_if = "::std::option::Option::is_none")]
+    pub run_after: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "scrubbed")]
+    pub scrubbed: bool,
+    #[serde(rename = "sequence")]
+    pub sequence: i64,
+    #[serde(rename = "stageIndex", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stage_index: ::std::option::Option<i64>,
+    #[serde(rename = "startedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub started_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "tag")]
+    pub tag: ::std::string::String,
+    #[serde(rename = "waiting", skip_serializing_if = "::std::option::Option::is_none")]
+    pub waiting: ::std::option::Option<JobGroupPageGroupsItemLatestWaiting>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct JobGroupPageGroupsItemLatestProgress {
+    #[serde(rename = "data", skip_serializing_if = "::std::option::Option::is_none")]
+    pub data: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(rename = "events")]
+    pub events: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "percent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub percent: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct JobGroupPageGroupsItemLatestWaiting {
+    #[serde(rename = "code")]
+    pub code: ::std::string::String,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "linkLabel")]
+    pub link_label: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
 }
 
 /// `JobPage` in the OpenAPI contract.
@@ -55368,6 +55710,8 @@ pub struct MeQuickAccessItemsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct MeSections {
+    #[serde(rename = "grouped", skip_serializing_if = "::std::option::Option::is_none")]
+    pub grouped: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, bool>>,
     #[serde(rename = "hidden", skip_serializing_if = "::std::option::Option::is_none")]
     pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "locks", skip_serializing_if = "::std::option::Option::is_none")]
@@ -56532,6 +56876,98 @@ pub struct NotifyEventDetailUnmatchedItemTraceItem {
     pub kind: ::std::string::String,
     #[serde(rename = "stepId")]
     pub step_id: ::std::string::String,
+}
+
+/// `NotifyEventGroupPage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NotifyEventGroupPage {
+    #[serde(rename = "counts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub counts: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, NotifyEventGroupPageCountsValue>>,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<NotifyEventGroupPageGroupsItem>>,
+    #[serde(rename = "limit")]
+    pub limit: i64,
+    #[serde(rename = "matching")]
+    pub matching: i64,
+    #[serde(rename = "offset")]
+    pub offset: i64,
+    #[serde(rename = "total")]
+    pub total: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NotifyEventGroupPageCountsValue {
+    #[serde(rename = "routes")]
+    pub routes: i64,
+    #[serde(rename = "sent")]
+    pub sent: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "until", skip_serializing_if = "::std::option::Option::is_none")]
+    pub until: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NotifyEventGroupPageGroupsItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "firstAt")]
+    pub first_at: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "lastAt")]
+    pub last_at: ::std::string::String,
+    #[serde(rename = "latest")]
+    pub latest: NotifyEventGroupPageGroupsItemLatest,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NotifyEventGroupPageGroupsItemLatest {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "alertId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alert_id: ::std::option::Option<i64>,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "dedupKey")]
+    pub dedup_key: ::std::string::String,
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "receivedAt")]
+    pub received_at: ::std::string::String,
+    #[serde(rename = "severity")]
+    pub severity: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "sourceId")]
+    pub source_id: ::std::string::String,
+    #[serde(rename = "subject")]
+    pub subject: NotifyEventGroupPageGroupsItemLatestSubject,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NotifyEventGroupPageGroupsItemLatestSubject {
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
 }
 
 /// `NotifyEventPage` in the OpenAPI contract.
@@ -82158,6 +82594,8 @@ pub struct SectionPolicyInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SectionPrefs {
+    #[serde(rename = "grouped", skip_serializing_if = "::std::option::Option::is_none")]
+    pub grouped: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, bool>>,
     #[serde(rename = "hidden", skip_serializing_if = "::std::option::Option::is_none")]
     pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "sidebarCollapsed", skip_serializing_if = "::std::option::Option::is_none")]
@@ -82168,6 +82606,8 @@ pub struct SectionPrefs {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SectionView {
+    #[serde(rename = "grouped", skip_serializing_if = "::std::option::Option::is_none")]
+    pub grouped: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, bool>>,
     #[serde(rename = "hidden", skip_serializing_if = "::std::option::Option::is_none")]
     pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "locks", skip_serializing_if = "::std::option::Option::is_none")]

@@ -1,7 +1,9 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
+import ActionGroup from "../../components/ActionGroup";
 import { api, message } from "../../lib/api";
+import { targetTitle } from "../../lib/target";
 import { Badge, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import type { Workspace } from "../workspaces/shared";
 import {
@@ -124,27 +126,28 @@ export default function SSHServers({
                   <td className="mono">{s.startPath}</td>
                   <td>{s.environment ? linkName(s.environment) : "—"}</td>
                   <td className="file-actions">
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={"Edit SSH Server " + s.name}
-                      title="Edit"
-                      onClick={() => setEdit(s)}
-                    >
-                      <Pencil size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button destructive"
-                      aria-label={"Remove SSH Server " + s.name}
-                      title="Remove"
-                      onClick={() => {
-                        setRemoveError("");
-                        setRemove(s);
-                      }}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    <ActionGroup
+                      target={s.name}
+                      main={[
+                        {
+                          label: "Edit",
+                          name: "Edit SSH Server " + s.name,
+                          icon: Pencil,
+                          onSelect: () => setEdit(s),
+                        },
+                      ]}
+                      more={[
+                        {
+                          label: "Remove SSH Server",
+                          icon: Trash2,
+                          danger: true,
+                          onSelect: () => {
+                            setRemoveError("");
+                            setRemove(s);
+                          },
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
@@ -162,7 +165,10 @@ export default function SSHServers({
       )}
       {remove && (
         <ConfirmDialog
-          title={"Remove " + remove.name + "?"}
+          title={targetTitle("Remove", {
+            kind: "SSH Server",
+            names: [remove.name],
+          })}
           action="Remove SSH Server"
           danger
           busy={busy}

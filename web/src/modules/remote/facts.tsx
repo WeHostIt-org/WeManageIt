@@ -2,6 +2,7 @@
 // the Server it opens through can be reached, who it signs in as, and
 // whether an approval is needed. What stops Open is said in words.
 import { Ago, Status } from "../../components/workspace";
+import { Play } from "lucide-react";
 import { formatDateTime } from "../../lib/datetime";
 import type { RemoteConnection } from "./api";
 
@@ -67,6 +68,32 @@ export function Reachability({
       )}
       {c.host && c.online ? ". The host is tried when you open it." : ""}
     </small>
+  );
+}
+
+/** OpenButton opens a connection, or is off with the reason, which the row
+ * shows under blockId. */
+export function OpenButton({
+  connection: c,
+  blockId,
+  onOpen,
+}: {
+  connection: RemoteConnection;
+  blockId: string;
+  onOpen: () => void;
+}) {
+  const why = openBlock(c);
+  return (
+    <button
+      disabled={!!why}
+      title={why || undefined}
+      aria-describedby={why ? blockId : undefined}
+      onClick={onOpen}
+      aria-label={"Open " + c.name}
+    >
+      <Play size={16} aria-hidden="true" />
+      Open
+    </button>
   );
 }
 

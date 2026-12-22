@@ -5,6 +5,7 @@ import { assert, test } from "../observe/lib/testing";
 import type { RemoteConnection } from "./api";
 import {
   Approval,
+  OpenButton,
   Reachability,
   identityText,
   openBlock,
@@ -36,6 +37,17 @@ test("an unreachable Server blocks Open with the reason", () => {
   assert.ok(serverBlock(c({ online: false })));
   // Not known is not unreachable: Core decides at launch.
   assert.equal(openBlock(c({ online: undefined })), "");
+});
+
+test("Open is off with the reason while the Server is unreachable", () => {
+  const show = (x: RemoteConnection) =>
+    renderToStaticMarkup(
+      <OpenButton connection={x} blockId="why" onOpen={() => {}} />,
+    );
+  assert.ok(!show(c()).includes("disabled"), show(c()));
+  const off = show(c({ online: false }));
+  assert.ok(off.includes("disabled") && off.includes("cannot be reached"), off);
+  assert.ok(off.includes('aria-describedby="why"'), off);
 });
 
 test("what a policy or the protocol says comes before reachability", () => {

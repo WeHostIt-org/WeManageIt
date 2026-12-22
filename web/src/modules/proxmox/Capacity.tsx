@@ -19,6 +19,7 @@ import { TimePicker, Viz } from "../observe/pages/common";
 import type { Frame } from "../observe/lib/frames";
 import { formatMoney } from "../costs/model";
 import {
+  costMonth,
   guestCharts,
   type Capacity,
   type Chart,
@@ -214,7 +215,7 @@ export function CostsPanel({ cluster }: { cluster: string }) {
         <Field label="Month">
           <input
             type="month"
-            value={month}
+            value={costMonth(month, data)}
             onChange={(e) => setMonth(e.target.value)}
           />
         </Field>

@@ -266,6 +266,22 @@ The desktop app draws the first three pieces (`desktop/app/ui/components/loading
 ### Confirm Dialog
 Never the browser's `confirm()`. `await confirmAction({ title, body, confirmLabel, danger })` (components/ConfirmDialog.tsx; `ConfirmHost` is mounted once in main.tsx) resolves true or false. It is a `role="alertdialog"` on `Modal`, labelled by its title and described by its body. The title names the thing (`Delete Rule “cpu-high”?`); the body states the consequence in one sentence, only where it is known; the confirm button names the action in Title Case (never "OK"), with the danger style when destructive. Focus starts on Cancel; Escape, Close and a backdrop click cancel; Tab is trapped; focus returns to the opener.
 
+A destructive question also says how much it affects and where. Build its title and that line from one `Target` (`lib/target.ts`): `targetTitle("Remove", t)` gives `Remove Container “web”?` or `Remove 3 Containers?`, and `confirmAction({ target })`, or `<TargetScope target>` in a dialog of its own, gives "Affects 3 containers on edge." The confirm button repeats the verb with the object ("Delete 2 Items"), never "Confirm".
+
+### Action Group
+What can be done to one thing, in a table row, on a card or in a page header (`components/ActionGroup.tsx`): at most **two labelled buttons**, the ones people come for, then one menu for the rest.
+
+- **Order in the menu:** routine actions, a rule, then the destructive ones in the danger colour. `RowMenu` sorts them itself, so a caller only sets `danger`. A `danger` action given as a main one still goes to the menu.
+- **What is destructive:** anything that deletes, stops, kills, restores over, rolls back, revokes, or cuts off something people use. Restart and Pause are routine: they are asked about but undo themselves.
+- **Never an unlabelled icon for a destructive action**, and never one directly beside a routine icon.
+- **Names:** a row's or card's buttons are named after their target ("Restart web"), the menu "More actions for web". A header's buttons are not, as the header names it.
+- **Menu:** `role="menu"` with `menuitem`s. Arrow keys, Home and End move; Escape and Tab close; focus is back on the menu's button before the action runs, so a dialog returns it there. An unavailable action stays focusable with its reason.
+- **Toolbars** whose buttons all show put the destructive ones last in a `DangerGroup`: after a rule, labelled, in the danger style, a `role="group"` named "Destructive actions".
+- Every target is at least 24px; row buttons are 36px high.
+
+### Sticky Context
+On a long page the target stays named. `ResourceHeader` with a `kind` does it by itself: once the header has scrolled away, a 44px bar at the top of the window shows where the resource is, its name and its kind (`components/StickyContext.tsx`). `context` adds a place the breadcrumbs lack, such as a guest's node. A page without a resource header passes `StickyContext` the element to watch. The bar repeats the header, so it is hidden from screen readers, holds no controls and takes no room. Names are cut with an ellipsis and keep the whole name in their title. The Files Manager keeps its server, folder and selection actions in view the same way, under the bar.
+
 ### Empty States
 `Empty` (components/ui.tsx) says why nothing shows and offers the next step: `action` is the page's own create, add or connect control (same handler, same Title Case label, same permission check, as a plain button so the header keeps the one cyan primary), or **Clear Filters** when a filter or search emptied the list; `secondary` holds the page's own docs link where it has one. No action is offered to someone who may not use it. The body says in one sentence what the thing is for. Show it only after a successful empty answer: use `ListState`.
 
@@ -332,7 +348,7 @@ Integrations → Marketplace is a storefront inside Graphite.
 
 ### Plugin pages
 Installed plugins' pages reuse the resource workspace: breadcrumbs, the header with a Plugin kind tag and connection state, and tabs. Core draws every section from the manifest:
-- **Tables:** flush panels, with filters and search on a divider row and row actions in the floating action menu.
+- **Tables:** flush panels, with filters and search on a divider row and row actions in the floating action menu. Toolbar actions a plugin marks `danger` come last, after Refresh, in the danger group; one without a question of its own still asks.
 - **Facts:** facts panels.
 - **Forms:** panels whose output shows in an 8px canvas inset with Copy and Download.
 - **Setup panel:** shown until a connection test passes, with a single cyan Save and test.

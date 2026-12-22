@@ -2271,13 +2271,13 @@ form
   margin-top: 2px;
   accent-color: var(--text-1c7564);
 }
-.git-card .button-row {
+.git-card :is(.button-row, .action-group) {
   flex-wrap: wrap;
   gap: var(--space-8);
 }
 /* Each wrapped row of actions fills the card's width, so rows end on one
    line; a long label wraps inside its button instead of leaving the card. */
-.git-card .button-row > button {
+.git-card :is(.button-row, .action-group) > button {
   flex: 1 1 auto;
   white-space: normal;
 }

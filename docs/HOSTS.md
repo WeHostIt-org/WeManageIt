@@ -89,6 +89,7 @@ The desktop app's **Hosts** page, and a Server's **Host** tab, are the same page
 
 ## Security model
 
+- The Server's name stays at the top while you scroll the page.
 - Access is read-only. There are no upload, rename, delete or permission-change operations.
 - The agent resolves every path inside the configured host root using Go's `os.Root`. Parent traversal is cleaned at the root, and symlinks that point outside the root (including absolute links when the root is not `/`) are refused.
 - Paths must be absolute, at most 4096 bytes, and contain no NUL or backslash. Core and the agent both validate them.

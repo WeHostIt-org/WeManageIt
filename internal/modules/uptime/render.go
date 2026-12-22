@@ -108,6 +108,17 @@ type groupView struct {
 	Monitors []monitorView
 }
 
+// HasDays reports whether a monitor of the group draws the daily strip,
+// which then needs its key.
+func (g groupView) HasDays() bool {
+	for _, m := range g.Monitors {
+		if len(m.Days) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 type monitorView struct {
 	ID         string
 	Name       string
@@ -377,7 +388,8 @@ func dayMarksN(days []dayStat, today time.Time, n int) ([]markView, string) {
 			default:
 				mk.State = "down"
 			}
-			mk.Title = fmt.Sprintf("%s: %s up", label, percent(r))
+			// The state in the key's words, then the exact share.
+			mk.Title = fmt.Sprintf("%s: %s, %s uptime", label, mk.State, percent(r))
 			up, down = up+d.Up, down+d.Down
 		}
 		mk.Cross = fmt.Sprintf("M%s 11L%s 17M%s 11L%s 17", num(x+0.75), num(x+dayW-0.75), num(x+dayW-0.75), num(x+0.75))

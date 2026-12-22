@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -61,10 +62,33 @@ type InboxItem struct {
 }
 
 // Inbox is a person's latest notifications and how many are unread (not
-// archived or snoozed).
+// archived or snoozed), whatever the list is filtered by.
 type Inbox struct {
-	Unread int         `json:"unread"`
+	// Unread is exact, however many there are.
+	Unread int `json:"unread"`
+	// Attention is how many of the unread need attention: critical
+	// one-time events, and warnings and criticals whose alert is still open.
+	Attention int `json:"attention"`
+	// Levels and Types count the unread by level and by event type.
+	Levels InboxLevels `json:"levels"`
+	Types  []InboxType `json:"types"`
 	Items  []InboxItem `json:"items"`
+	// NextBefore continues the list (before=NextBefore); 0 ends it.
+	NextBefore int64 `json:"nextBefore"`
+}
+
+// InboxLevels counts unread notifications by level.
+type InboxLevels struct {
+	Critical int `json:"critical"`
+	Warning  int `json:"warning"`
+	Info     int `json:"info"`
+}
+
+// InboxType counts the unread notifications of an event type, such as
+// alert.backup_run. Type is other for notices without one.
+type InboxType struct {
+	Type   string `json:"type"`
+	Unread int    `json:"unread"`
 }
 
 // InboxSettings choose what reaches a person's inbox: alerts at MinLevel
@@ -218,9 +242,116 @@ func scanInbox(row pgx.CollectableRow) (InboxItem, error) {
 	return i, err
 }
 
+// inboxFrom joins what the list and its filters read: $1 is the person.
+func inboxFrom(r *http.Request) string {
+	return ` FROM user_notifications n LEFT JOIN alerts a ON a.id=n.alert_id LEFT JOIN environments e ON e.id=a.environment_id WHERE n.user_id::text=$1 ` + ofTenant(r)
+}
+
+const inboxLevel = `COALESCE(NULLIF(n.severity,''),a.level,'info')`
+
+// inboxType is the SQL type a notification is filtered by.
+func (m *Module) inboxType() string {
+	if m.Prefs == nil {
+		return `COALESCE('alert.'||a.type,'other')`
+	}
+	return `COALESCE('alert.'||a.type,NULLIF((SELECT x.type FROM notify_events x WHERE x.id=n.event_id),''),'other')`
+}
+
+// inboxAttention says in SQL whether a notification needs attention: its
+// alert is still open at warning or above, or it is a critical one-time
+// event. What was resolved since, and what only informs, does not.
+func (m *Module) inboxAttention() string {
+	routed := ``
+	if m.Prefs != nil {
+		routed = ` AND NOT EXISTS(SELECT 1 FROM notify_events x LEFT JOIN alerts y ON y.id=x.alert_id WHERE x.id=n.event_id AND (x.action='resolve' OR y.resolved_at>y.started_at))`
+	}
+	return `(n.event<>'resolve' AND CASE WHEN a.id IS NULL THEN ` + inboxLevel + `='critical'` + routed + `
+ WHEN a.resolved_at IS NULL THEN ` + inboxLevel + `<>'info' ELSE a.resolved_at=a.started_at AND ` + inboxLevel + `='critical' END)`
+}
+
+// inboxFilter reads the level, type and attention filters into SQL, with
+// their arguments numbered from next.
+func (m *Module) inboxFilter(w http.ResponseWriter, r *http.Request, next int) (string, []any, bool) {
+	q := r.URL.Query()
+	where, args := "", []any{}
+	lvls, ok := parseLevels(q.Get("level"))
+	if !ok {
+		platform.Error(w, 400, "level must be info, warning or critical, or several separated by commas")
+		return "", nil, false
+	}
+	if len(lvls) > 0 {
+		args = append(args, lvls)
+		where += ` AND ` + inboxLevel + `=ANY($` + strconv.Itoa(next+len(args)-1) + `::text[])`
+	}
+	if t := q.Get("type"); t != "" {
+		args = append(args, t)
+		where += ` AND ` + m.inboxType() + `=$` + strconv.Itoa(next+len(args)-1)
+	}
+	switch q.Get("attention") {
+	case "":
+	case "true":
+		where += ` AND ` + m.inboxAttention()
+	case "false":
+		where += ` AND NOT ` + m.inboxAttention()
+	default:
+		platform.Error(w, 400, "attention must be true or false")
+		return "", nil, false
+	}
+	return where, args, true
+}
+
+// inboxActive keeps what is neither archived nor snoozed at $2.
+const inboxActive = ` AND n.archived_at IS NULL AND (n.snoozed_until IS NULL OR n.snoozed_until<=$2) `
+
+// countUnread fills in the unread counts. Who may see what is asked once
+// for each kind of notification, not for each one, so no cap is needed.
+func (m *Module) countUnread(r *http.Request, out *Inbox, shown func(InboxItem) bool) error {
+	eventType := `''`
+	if m.Prefs != nil {
+		eventType = `COALESCE((SELECT x.type FROM notify_events x WHERE x.id=n.event_id),'')`
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT min(n.alert_id),COALESCE(a.type,''),`+inboxLevel+`,COALESCE(a.environment_id::text,''),COALESCE(a.resource_kind,''),COALESCE(a.resource_id,''),
+ `+eventType+`,`+m.inboxType()+`,`+m.inboxAttention()+`,count(*)`+inboxFrom(r)+inboxActive+` AND n.read_at IS NULL GROUP BY n.alert_id IS NULL,2,3,4,5,6,7,8,9`, platform.CurrentUser(r).ID, m.now())
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	types := map[string]int{}
+	for rows.Next() {
+		var i InboxItem
+		var typ string
+		var attention bool
+		var n int
+		if err = rows.Scan(&i.AlertID, &i.Type, &i.Level, &i.envID, &i.resourceKind, &i.resourceID, &i.eventType, &typ, &attention, &n); err != nil {
+			return err
+		}
+		if !shown(i) {
+			continue
+		}
+		out.Unread += n
+		types[typ] += n
+		if attention {
+			out.Attention += n
+		}
+		switch i.Level {
+		case "critical":
+			out.Levels.Critical += n
+		case "warning":
+			out.Levels.Warning += n
+		default:
+			out.Levels.Info += n
+		}
+	}
+	for t, n := range types {
+		out.Types = append(out.Types, InboxType{Type: t, Unread: n})
+	}
+	slices.SortFunc(out.Types, func(a, b InboxType) int { return strings.Compare(a.Type, b.Type) })
+	return rows.Err()
+}
+
 // listInbox lists a person's inbox: tab all (the default; not archived,
 // not snoozed), unread, or archived. unread=true is the old name for
-// tab=unread.
+// tab=unread. level, type and attention filter the list, not the counts.
 func (m *Module) listInbox(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	limit := 30
@@ -255,52 +386,64 @@ func (m *Module) listInbox(w http.ResponseWriter, r *http.Request) {
 		}
 		return inboxVisible(i, reach, u.Role == "admin") && !hidden.Silenced(t, i.Level)
 	}
-	now := m.now()
-	from := ` FROM user_notifications n LEFT JOIN alerts a ON a.id=n.alert_id LEFT JOIN environments e ON e.id=a.environment_id WHERE n.user_id::text=$1 ` + ofTenant(r)
-	const active = ` AND n.archived_at IS NULL AND (n.snoozed_until IS NULL OR n.snoozed_until<=$2) `
-	fail := func() { platform.Error(w, 500, "Could not load notifications") }
-	rows, err := m.DB.Query(ctx, `SELECT `+m.inboxSelect()+from+active+` AND n.read_at IS NULL ORDER BY n.created_at DESC LIMIT 1000`, u.ID, now)
-	if err != nil {
-		fail()
-		return
-	}
-	unread, err := pgx.CollectRows(rows, scanInbox)
-	if err != nil {
-		fail()
-		return
-	}
-	out := Inbox{Items: []InboxItem{}}
-	for _, i := range unread {
-		if shown(i) {
-			out.Unread++
+	var before int64
+	if v := r.URL.Query().Get("before"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 1 {
+			platform.Error(w, 400, "before must be a notification ID")
+			return
 		}
+		before = n
 	}
-	where := active
+	filter, args, ok := m.inboxFilter(w, r, 5)
+	if !ok {
+		return
+	}
+	fail := func() { platform.Error(w, 500, "Could not load notifications") }
+	out := Inbox{Items: []InboxItem{}, Types: []InboxType{}}
+	if err := m.countUnread(r, &out, shown); err != nil {
+		fail()
+		return
+	}
+	where := inboxActive
 	switch tab {
 	case "unread":
 		where += ` AND n.read_at IS NULL`
 	case "archived":
 		where = ` AND n.archived_at IS NOT NULL AND $2::timestamptz IS NOT NULL`
 	}
-	// Read more than asked, since scoping may leave some out.
-	rows, err = m.DB.Query(ctx, `SELECT `+m.inboxSelect()+from+where+` ORDER BY n.created_at DESC,n.id DESC LIMIT $3`, u.ID, now, limit*3+10)
-	if err != nil {
-		fail()
-		return
-	}
-	list, err := pgx.CollectRows(rows, scanInbox)
-	if err != nil {
-		fail()
-		return
-	}
-	for _, i := range list {
-		if len(out.Items) < limit && shown(i) {
+	where += ` AND ($3::bigint=0 OR (n.created_at,n.id)<(SELECT b.created_at,b.id FROM user_notifications b WHERE b.id=$3 AND b.user_id::text=$1))` + filter
+	// Scoping may leave some out, so read on until the page is full and one
+	// more says whether there is a next one.
+	batch := limit*3 + 10
+	for limit > 0 {
+		rows, err := m.DB.Query(ctx, `SELECT `+m.inboxSelect()+inboxFrom(r)+where+` ORDER BY n.created_at DESC,n.id DESC LIMIT $4`, append([]any{u.ID, m.now(), before, batch}, args...)...)
+		if err != nil {
+			fail()
+			return
+		}
+		list, err := pgx.CollectRows(rows, scanInbox)
+		if err != nil {
+			fail()
+			return
+		}
+		for _, i := range list {
+			if !shown(i) {
+				continue
+			}
+			if len(out.Items) == limit {
+				out.NextBefore = out.Items[limit-1].ID
+				break
+			}
 			out.Items = append(out.Items, i)
 		}
+		if out.NextBefore > 0 || len(list) < batch {
+			break
+		}
+		before, batch = list[len(list)-1].ID, 1000
 	}
 	platform.JSON(w, 200, out)
 }
-
 func (m *Module) readOne(w http.ResponseWriter, r *http.Request) {
 	tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications n SET read_at=COALESCE(read_at,$3) WHERE id::text=$1 AND user_id::text=$2`+ofTenant(r), r.PathValue("id"), platform.CurrentUser(r).ID, m.now())
 	if err != nil || tag.RowsAffected() == 0 {
@@ -310,8 +453,18 @@ func (m *Module) readOne(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
+// readAll marks everything read, or only what the level, type and
+// attention filters choose.
 func (m *Module) readAll(w http.ResponseWriter, r *http.Request) {
-	tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications n SET read_at=$2 WHERE user_id::text=$1 AND read_at IS NULL AND archived_at IS NULL`+ofTenant(r), platform.CurrentUser(r).ID, m.now())
+	filter, args, ok := m.inboxFilter(w, r, 3)
+	if !ok {
+		return
+	}
+	if filter != "" {
+		// A snoozed one is not on the filtered list, so it stays unread.
+		filter = ` AND n.id IN (SELECT n.id` + inboxFrom(r) + inboxActive + filter + `)`
+	}
+	tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications n SET read_at=$2 WHERE user_id::text=$1 AND read_at IS NULL AND archived_at IS NULL`+ofTenant(r)+filter, append([]any{platform.CurrentUser(r).ID, m.now()}, args...)...)
 	if err != nil {
 		platform.Error(w, 500, "Could not mark notifications read")
 		return

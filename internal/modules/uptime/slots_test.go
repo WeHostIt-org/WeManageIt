@@ -125,7 +125,7 @@ func TestSlots(t *testing.T) {
 		`<section class="st-overall" data-state="partial"`, "Partial outage",
 		`<section class="st-section st-incidents"`, "Slow &lt;API&gt;", "Resolved in the last 14 days (1)",
 		"Database upgrade",
-		`<section class="services"><section class="st-group"`, `24 h:`, `30 days: 100.00 %`, "30 days ago",
+		`<section class="services"><section class="st-group"`, `24 h:`, `30 days: 100.00 %`, "30 days ago", `<ul class="st-days-key"`, `<details class="st-days-text">`, `: no data</li>`,
 		`<div class="one"><section class="st-group" data-state="partial" aria-label="Core &lt;services&gt;">`,
 		`<ul class="st-monitors st-monitors-single">`, `7 days: no data`,
 		`<span class="st-state" data-state="down" data-monitor="` + dbID + `">`, `<span class="st-uptime" data-range="90d" data-monitor="` + dbID + `">no data</span>`,
@@ -146,6 +146,10 @@ func TestSlots(t *testing.T) {
 	one := doc[strings.Index(doc, `<div class="one">`):strings.Index(doc, `<div class="card">`)]
 	if strings.Contains(one, "st-beats") || strings.Contains(one, "st-days") {
 		t.Error("bars=0 days=0 still draws")
+	}
+	// Each group with strips, and each monitor on its own, has one key.
+	if n := strings.Count(doc, "class=\"st-days-key\""); n != 3 {
+		t.Errorf("%d keys", n)
 	}
 	// A chart's gap breaks its line.
 	if strings.Count(doc[strings.Index(doc, `class="st-chart-line"`):], "M") < 2 {

@@ -38,6 +38,10 @@ import Vulnerabilities from ${src("modules/vulnerabilities/Vulnerabilities")};
 import Marketplace from ${src("modules/marketplace/Marketplace")};
 import SecurityReports from ${src("modules/secreports/SecurityReports")};
 import Assets from ${src("modules/websites/Assets")};
+import Alerts from ${src("modules/alerts/Alerts")};
+import { Events } from ${src("modules/notify/Events")};
+import Executions from ${src("modules/jobs/Executions")};
+import Inbox from ${src("components/NotificationInbox")};
 installLoadingSignals();
 setCacheScope("u1:admin");
 const user = { id: "u1", username: "ada", role: "admin" };
@@ -52,6 +56,10 @@ const pages = {
   market: () => <Marketplace onOpenPlugin={no} />,
   digest: () => <SecurityReports user={user} />,
   assets: () => <Assets site={site} />,
+  alerts: () => <Alerts user={{ ...user, role: "operator" }} />,
+  events: () => <Events user={user} />,
+  executions: () => <Executions username="ada" />,
+  inbox: () => <header className="topbar"><div className="header-actions" style={{ marginLeft: "auto" }}><Inbox refreshSeconds={600} canEvents onAlerts={no} onSettings={no} onEvents={no} /></div></header>,
 };
 const Page = pages[new URLSearchParams(location.search).get("page")];
 createRoot(document.getElementById("root")).render(
@@ -473,6 +481,295 @@ await check("the footer stays at the bottom while a page loads", async () => {
   await footer.waitFor();
   const box = await footer.boundingBox();
   assert.ok(box.y + box.height > 850, `footer ends at ${box.y + box.height}`);
+  await p.close();
+});
+
+// ---- alert triage (docs/ALERTS.md#triage) ----
+
+const ago = (hours) => new Date(Date.now() - hours * 3600e3).toISOString();
+const alertRow = (id, level, name, title, hours, resolved = false) => ({
+  id,
+  type: "container_state",
+  level,
+  environmentId: "s1",
+  environment: "edge",
+  resourceKind: "container",
+  resourceId: name,
+  resourceName: name,
+  title,
+  message: "Exited (137)",
+  startedAt: ago(hours),
+  resolvedAt: resolved ? ago(hours - 0.5) : null,
+  deliveries: [],
+});
+const allAlerts = [
+  alertRow(1, "critical", "web", "web stopped", 1),
+  alertRow(2, "critical", "web", "web stopped", 5),
+  alertRow(3, "critical", "db", "db stopped", 2),
+  alertRow(4, "warning", "cache", "cache is slow", 0.5),
+  alertRow(5, "warning", "cache", "cache is slow", 30, true),
+];
+// triage answers as Core does, over a few alerts.
+function triage(url) {
+  const q = url.searchParams;
+  const levels = q.get("level")?.split(",");
+  const base = allAlerts.filter(
+    (a) =>
+      a.title.includes(q.get("q") ?? "") &&
+      (!q.get("group") || a.resourceName === q.get("group")),
+  );
+  const open = base.filter((a) => !a.resolvedAt);
+  const rows = (q.get("state") === "all" ? base : open).filter(
+    (a) => !levels || levels.includes(a.level),
+  );
+  const grouped = !q.get("group") && q.get("grouped") !== "false";
+  const groups = [...new Set(rows.map((a) => a.resourceName))].map((key) => {
+    const own = rows.filter((a) => a.resourceName === key);
+    return {
+      key,
+      count: own.length,
+      open: own.filter((a) => !a.resolvedAt).length,
+      earlier: base.filter((a) => a.resourceName === key).length - own.length,
+      firstAt: own.at(-1).startedAt,
+      lastAt: own[0].startedAt,
+      alert: own[0],
+    };
+  });
+  const count = (l) => open.filter((a) => a.level === l).length;
+  return {
+    grouped,
+    groups: grouped ? groups : [],
+    alerts: grouped ? [] : rows,
+    total: grouped ? groups.length : rows.length,
+    matching: rows.length,
+    limit: 50,
+    offset: 0,
+    counts: {
+      open: open.length,
+      critical: count("critical"),
+      warning: count("warning"),
+      info: count("info"),
+    },
+    servers: [{ kind: "environment", id: "s1", name: "edge", count: 5 }],
+    resources: [
+      { kind: "container", id: "web", name: "web", environment: "edge" },
+    ],
+  };
+}
+
+await check("Alerts: groups, the critical count and the switch", async () => {
+  const p = await open("alerts", { "/alerts/triage": triage });
+  const table = p.getByRole("table", { name: "Alerts" });
+  const web = p.getByRole("button", { name: "web stopped 2 alerts" });
+  await web.waitFor();
+  assert.equal(await web.getAttribute("aria-expanded"), "false");
+  await shot(p, "alerts-grouped");
+  await web.focus();
+  await p.keyboard.press("Enter");
+  assert.equal(await web.getAttribute("aria-expanded"), "true");
+  await table.locator("tr.group-row").nth(1).waitFor();
+  assert.equal(await table.locator("tr.group-row").count(), 2);
+  await shot(p, "alerts-group-open");
+  // Off: one row an alert, and it stays off after a reload.
+  await p.getByLabel("Group Repeats").uncheck();
+  await table.locator("tbody tr").nth(3).waitFor();
+  await p.reload();
+  await table.locator("tbody tr").nth(3).waitFor();
+  assert.equal(await p.getByLabel("Group Repeats").isChecked(), false);
+  // The critical count lists exactly as many rows as it says.
+  await p.getByRole("button", { name: "3 critical" }).click();
+  await p.getByText("cache is slow").first().waitFor({ state: "hidden" });
+  assert.equal(await table.locator("tbody tr").count(), 3);
+  assert.match(p.url(), /#Alerts\?level=critical$/);
+  await shot(p, "alerts-critical");
+  await p.getByLabel("Search").fill("db");
+  await p.getByRole("button", { name: "1 critical" }).waitFor();
+  assert.equal(await table.locator("tbody tr").count(), 1);
+  await p.getByLabel("Search").fill("nothing here");
+  await see(p, "No Alerts Match");
+  await p.getByRole("button", { name: "Clear Filters" }).click();
+  await see(p, "cache is slow");
+  await p.close();
+});
+
+await check("Alerts on a phone", async () => {
+  const p = await open("alerts", { "/alerts/triage": triage });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await see(p, "web stopped");
+  await shot(p, "alerts-phone");
+  const wide = await p.evaluate(
+    () => document.documentElement.scrollWidth > innerWidth,
+  );
+  assert.equal(wide, false, "the page must not scroll sideways");
+  await p.close();
+});
+
+await check("Bell: exact numbers, attention apart, filters", async () => {
+  const item = (id, level, title) => ({
+    id,
+    alertId: id,
+    eventId: null,
+    event: "open",
+    type: "alert.backup_run",
+    level,
+    title,
+    message: "",
+    link: "",
+    context: "",
+    environment: "edge",
+    createdAt: ago(id),
+    readAt: null,
+    archivedAt: null,
+  });
+  const asked = [];
+  const p = await open("inbox", {
+    "/me/notify/preferences": { mutedUntil: null },
+    "/notifications/read": (url) => (asked.push(url.search), { read: 1 }),
+    "/notifications": (url) => {
+      asked.push(url.search);
+      const attention = url.searchParams.get("attention");
+      const items = [
+        item(1, "critical", "Backup failed"),
+        item(2, "warning", "Old warning"),
+      ];
+      return {
+        unread: 1205,
+        attention: 1,
+        levels: { critical: 4, warning: 1201, info: 0 },
+        types: [{ type: "alert.backup_run", unread: 1205 }],
+        items:
+          attention === null ? items : [items[attention === "true" ? 0 : 1]],
+        nextBefore: attention === "false" ? 2 : 0,
+      };
+    },
+  });
+  const exact = "1,205 unread, 1 needs attention";
+  const bell = p.getByLabel("Notifications: " + exact, { exact: true });
+  await bell.waitFor();
+  await see(p, "99+");
+  await bell.click();
+  const panel = p.getByRole("dialog", { name: "Notifications" });
+  await panel.getByText(exact, { exact: true }).waitFor();
+  await panel.getByRole("tab", { name: "Unread" }).click();
+  await panel.getByRole("heading", { name: "Needs Attention (1)" }).waitFor();
+  await panel
+    .getByRole("heading", { name: "Everything Else (1,204)" })
+    .waitFor();
+  await shot(p, "bell-unread");
+  await panel.getByRole("button", { name: "Load More" }).click();
+  await panel
+    .getByRole("button", { name: "Mark everything else read" })
+    .click();
+  await panel.getByLabel("Severity").selectOption("critical");
+  await panel.getByRole("button", { name: "Mark Matching Read" }).waitFor();
+  await p.waitForTimeout(300);
+  assert.ok(asked.includes("?attention=false&tab=unread&limit=60"));
+  assert.ok(asked.includes("?attention=false"));
+  assert.ok(asked.some((s) => s.startsWith("?level=critical&attention=true")));
+  await p.close();
+});
+
+const job = (n, label, state) => ({
+  id: "j" + n,
+  sequence: n,
+  kind: "stack.deploy",
+  resource: "stack:" + label,
+  label,
+  actor: "ada",
+  state,
+  cancelRequested: false,
+  interrupted: false,
+  createdAt: ago(n),
+  startedAt: ago(n),
+  finishedAt: ago(n - 0.1),
+});
+await check("Executions: grouped by job, current failures first", async () => {
+  const jobs = [
+    job(1, "Deploy shop", "failed"),
+    job(2, "Pull web", "succeeded"),
+  ];
+  const group = (latest, current, failed) => ({
+    key: latest.id,
+    current,
+    runs: 5,
+    failed,
+    unresolved: failed,
+    firstAt: ago(90),
+    lastAt: latest.createdAt,
+    failedAt: null,
+    latest,
+  });
+  const p = await open("executions", {
+    "/jobs": (url) => ({
+      items: url.searchParams.get("group") ? [jobs[0]] : jobs,
+      nextCursor: 0,
+    }),
+    "/jobs/groups": {
+      groups: [group(jobs[0], true, 5), group(jobs[1], false, 2)],
+      total: 2,
+      failing: 1,
+      recovered: 1,
+      limit: 50,
+      offset: 0,
+      from: ago(168),
+    },
+  });
+  await p.getByRole("table", { name: "Executions", exact: true }).waitFor();
+  await p.getByLabel("Group by Job").check();
+  await see(p, "Current Failures");
+  await see(p, "Past Failures");
+  const toggle = p.getByRole("button", { name: "Deploy shop 5 runs" });
+  await toggle.click();
+  await see(p, "Run #1");
+  await shot(p, "executions-grouped");
+  await p.getByLabel("Group by Job").uncheck();
+  await p.getByRole("table", { name: "Executions", exact: true }).waitFor();
+  await p.close();
+});
+
+await check("Events: grouped, opened and flat", async () => {
+  const event = (id) => ({
+    id,
+    type: "alert.backup_run",
+    sourceId: "w",
+    source: "Core",
+    severity: "critical",
+    action: "trigger",
+    title: "Backup failed",
+    body: "",
+    receivedAt: ago(id),
+    subject: { name: "nightly" },
+  });
+  const p = await open("events", {
+    "/notify/sources": [],
+    "/notify/events": {
+      events: [event(1), event(2)],
+      nextBefore: 0,
+      counts: {},
+    },
+    "/notify/event-groups": {
+      groups: [
+        {
+          key: "k",
+          count: 2,
+          firstAt: ago(2),
+          lastAt: ago(1),
+          latest: event(1),
+        },
+      ],
+      total: 1,
+      matching: 2,
+      limit: 50,
+      offset: 0,
+      counts: { 1: { routes: 1, sent: 1 } },
+    },
+  });
+  await p.getByRole("button", { name: "Backup failed 2 events" }).click();
+  await p.locator("tr.group-row").nth(1).waitFor();
+  await shot(p, "events-grouped");
+  await p.getByLabel("Group Repeats").uncheck();
+  await p.getByRole("table", { name: "Events", exact: true }).waitFor();
+  assert.equal(await p.locator("tr.group-row").count(), 0);
   await p.close();
 });
 

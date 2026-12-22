@@ -13,6 +13,8 @@
         {
           "file": "README.md",
           "label": "Introduction",
+          "title": "Introduction to WeManageIt",
+          "summary": "What WeManageIt does, how to start it, and where each part is documented.",
           "pages": ["Overview"]
         },
         {

@@ -96,7 +96,9 @@ func prioritize(s signals) (int, string, []Factor) {
 	if s.EPSS != nil {
 		d := fmt.Sprintf("EPSS %.1f%% chance of exploitation in 30 days", *s.EPSS*100)
 		if s.Percentile != nil {
-			d += fmt.Sprintf(" (higher than %.0f%% of CVEs)", *s.Percentile*100)
+			// The highest percentiles round to 100, which no CVE is above; the
+			// exact one follows.
+			d += fmt.Sprintf(" (higher than %.0f%% of CVEs; percentile %.5f)", math.Min(math.Round(*s.Percentile*100), 99), *s.Percentile)
 		}
 		factors = append(factors, Factor{"Exploit likelihood", d, math.Round(*s.EPSS * 20), "FIRST EPSS", s.EPSSDate})
 	}

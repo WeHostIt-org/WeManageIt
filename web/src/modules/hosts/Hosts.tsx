@@ -26,6 +26,7 @@ import {
 import { tabKeys } from "../../components/workspace";
 import { isEngine, useKnownList, useList } from "../../lib/liststate";
 import { ListState } from "../../components/ListState";
+import { StickyContext } from "../../components/StickyContext";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
@@ -79,6 +80,7 @@ export default function Hosts({
     [disks, setDisks] = useState<Disk[] | null>(null),
     [hostError, setHostError] = useState(""),
     [agentOptions, setAgentOptions] = useState(false);
+  const toolbar = useRef<HTMLDivElement>(null);
   const serverName = environments.find((e) => e.id === selected)?.name;
   const base = "/environments/" + selected + "/host";
   // Responses for a previous environment or tab are discarded.
@@ -195,7 +197,7 @@ export default function Hosts({
         />
       ) : (
         <>
-          <div className="toolbar">
+          <div className="toolbar" ref={toolbar}>
             <select
               aria-label="Environment"
               value={selected}
@@ -215,6 +217,14 @@ export default function Hosts({
               <RefreshCw size={17} className={loading ? "spin" : ""} />
             </button>
           </div>
+          {serverName && (
+            <StickyContext
+              watch={toolbar}
+              title={serverName}
+              kind="Host"
+              where={["Hosts"]}
+            />
+          )}
           <ErrorBox error={error} />
           <ListState
             read={read}

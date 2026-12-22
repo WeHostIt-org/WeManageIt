@@ -1,6 +1,14 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, File, Folder, Link2, Plus, RefreshCw } from "lucide-react";
+import {
+  ArrowUp,
+  File,
+  Folder,
+  Link2,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import {
   api,
   message,
@@ -28,7 +36,10 @@ import { ListState, ReadStatus } from "../../components/ListState";
 import { isEngine, useKnownList, useList } from "../../lib/liststate";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import ActionGroup, { DangerGroup } from "../../components/ActionGroup";
+import { TargetScope } from "../../components/ConfirmDialog";
 import { CellLine, CellStack } from "../../components/StackedCell";
+import { targetTitle } from "../../lib/target";
 import { joinShown } from "../../lib/stackedCells";
 
 type Volume = {
@@ -332,6 +343,12 @@ export default function Volumes({
       setError(message(e));
     }
   }
+  const serverName = environments.find((e) => e.id === selected)?.name;
+  const removal = {
+    kind: "Volume",
+    names: removing ? [short(removing.name, removing.anonymous)] : [],
+    on: serverName,
+  };
   const browsable = (v: Volume) =>
     hostFiles && v.driver === "local" && v.mountpoint.startsWith("/");
   if (known.phase !== "loaded")
@@ -369,13 +386,19 @@ export default function Volumes({
         action={
           admin && (
             <div className="button-row">
-              <button disabled={busy} onClick={() => setPruning(true)}>
-                Remove Unused
-              </button>
               <button className="primary" onClick={() => setCreating(true)}>
                 <Plus size={18} />
                 Create Volume
               </button>
+              <DangerGroup>
+                <button
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => setPruning(true)}
+                >
+                  Remove Unused
+                </button>
+              </DangerGroup>
             </div>
           )
         }
@@ -463,22 +486,33 @@ export default function Volumes({
                 </td>
                 <td className="numeric">{v.size >= 0 ? bytes(v.size) : "—"}</td>
                 <td>
-                  <div className="button-row">
-                    <button
-                      onClick={() => {
-                        setBrowsing(false);
-                        setViewing(v);
-                      }}
-                    >
-                      Details
-                    </button>
-                    {admin && (
-                      <button onClick={() => void openAttach(v)}>Attach</button>
-                    )}
-                    {admin && (
-                      <button onClick={() => setRemoving(v)}>Remove</button>
-                    )}
-                  </div>
+                  <ActionGroup
+                    target={v.name}
+                    main={[
+                      {
+                        label: "Details",
+                        onSelect: () => {
+                          setBrowsing(false);
+                          setViewing(v);
+                        },
+                      },
+                      ...(admin
+                        ? [{ label: "Attach", onSelect: () => openAttach(v) }]
+                        : []),
+                    ]}
+                    more={
+                      admin
+                        ? [
+                            {
+                              label: "Remove",
+                              icon: Trash2,
+                              danger: true,
+                              onSelect: () => setRemoving(v),
+                            },
+                          ]
+                        : []
+                    }
+                  />
                 </td>
               </tr>
             ))}
@@ -658,9 +692,10 @@ export default function Volumes({
       )}
       {removing && (
         <Modal
-          title={`Remove ${short(removing.name, removing.anonymous)}?`}
+          title={targetTitle("Remove", removal)}
           onClose={() => setRemoving(null)}
         >
+          <TargetScope target={removal} />
           <p>
             {removing.containers.length
               ? `Used by ${removing.containers.map((c) => c.name).join(", ")}; remove those containers first.`
@@ -688,7 +723,14 @@ export default function Volumes({
         </Modal>
       )}
       {pruning && (
-        <Modal title="Remove Unused Volumes?" onClose={() => setPruning(false)}>
+        <Modal
+          title={
+            "Remove Unused Volumes" +
+            (serverName ? " on " + serverName : "") +
+            "?"
+          }
+          onClose={() => setPruning(false)}
+        >
           <p>
             Volumes no container uses are deleted with their data. Docker
             removes only anonymous volumes unless you include named ones.

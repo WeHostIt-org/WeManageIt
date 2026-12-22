@@ -12,7 +12,7 @@ Status is separate from [Monitoring](MONITORING.md), which measures the CPU, mem
 
 | Page | What it shows |
 |---|---|
-| **Status Overview** | A one-line verdict, monitor counts by state, uptime over 24 hours, monitors that are down or retrying, certificates expiring within the warning days, maintenance now or within 7 days, and checks the scheduler had to skip |
+| **Status Overview** | A one-line verdict on the monitors (such as **All 8 monitors are up**), monitor counts by state, uptime over 24 hours, monitors that are down or retrying, certificates expiring within the warning days, maintenance now or within 7 days, and checks the scheduler had to skip |
 | **Monitors** | Every monitor with its state, its last 30 checks, uptime over 24 hours and latest response time. Groups show their members beneath them. Search by name, address or host, and filter by state, type and tag. Select monitors to pause, resume or delete them together |
 | **Monitor page** (`#monitor/<id>`) | State, uptime over 24 hours, 30 days and a year, average response time and certificate. **Overview** holds the last 100 checks, the response-time chart (1 hour to 1 year), the push URL or screenshot where they apply, and details. **Checks** shows each vantage point's latest result and the last decision. **Events** lists changes of state. **Settings** is the editor |
 | **Status Pages** | Public status pages and their editor (`#page/<id>`); see [Status pages](STATUS-PAGES.md) |

@@ -54,6 +54,42 @@ button.file-route[aria-pressed="false"] .badge {
   font-size: 0.875rem;
   line-height: 1.5;
 }
+/* The server, the folder and what the selection can do stay in view while
+   a long folder scrolls, under the page's own bar when it has one. */
+.file-context {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+  background: var(--panel);
+}
+.context-bar ~ * .file-context,
+.context-bar ~ .file-context {
+  top: 2.75rem;
+}
+.file-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.file-server {
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-crumbs {
+  min-width: 0;
+}
+.file-crumbs li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+}
 .file-crumbs ol {
   display: flex;
   flex-wrap: wrap;
@@ -74,8 +110,13 @@ button.file-route[aria-pressed="false"] .badge {
 .file-crumbs button {
   border: 0;
   background: transparent;
-  min-height: 0;
-  padding: 3px 4px;
+  display: block;
+  min-height: 1.5rem;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 4px;
   font: inherit;
   color: var(--green);
 }

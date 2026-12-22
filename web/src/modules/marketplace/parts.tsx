@@ -4,6 +4,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Copy, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Modal } from "../../components/ui";
 import { Ago, Status, bytes, type Tone } from "../../components/workspace";
 import {
@@ -167,6 +168,21 @@ export const text = (v: unknown) =>
       : typeof v === "object"
         ? JSON.stringify(v)
         : String(v);
+
+// asksNothing is whether an action runs without a dialog of its own.
+export const asksNothing = (
+  a: Pick<Action, "fields" | "confirm" | "confirmText">,
+) => !a.fields?.length && !a.confirm && !a.confirmText;
+
+// confirmDanger asks before a destructive action its plugin gave no question:
+// it names the action and what it runs on, the row or else the plugin.
+export const confirmDanger = (label: string, on: string) =>
+  confirmAction({
+    title: on ? `${label}: ${on}?` : `${label}?`,
+    body: "It runs as soon as you confirm.",
+    confirmLabel: label,
+    danger: true,
+  });
 
 // confirmWanted is an action's confirmText filled from its input: the
 // text the person types before it runs (API 6), or "" when it asks none.

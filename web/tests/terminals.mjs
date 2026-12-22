@@ -206,7 +206,7 @@ try {
     .getByRole("button", { name: /^More actions for / })
     .first()
     .click();
-  await page.getByRole("button", { name: "Open terminal" }).click();
+  await page.getByRole("menuitem", { name: "Open terminal" }).click();
   await expect(page.getByRole("heading", { name: "Terminals" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("Connected", {
     timeout: 20000,
@@ -308,7 +308,7 @@ try {
     .getByRole("button", { name: /^More actions for / })
     .first()
     .click();
-  await page.getByRole("button", { name: "Open terminal" }).click();
+  await page.getByRole("menuitem", { name: "Open terminal" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "disabled container terminals",
   );
@@ -345,7 +345,7 @@ try {
   await openPage(viewer, "Containers");
   await expect(viewer.getByText("web-1")).toBeVisible();
   await expect(
-    viewer.getByRole("button", { name: "Open terminal" }),
+    viewer.getByRole("menuitem", { name: "Open terminal" }),
   ).toHaveCount(0);
   assert.equal(
     (await request("/terminals", "GET", undefined, viewerContext)).status,
@@ -359,7 +359,7 @@ try {
     .getByRole("button", { name: /^More actions for / })
     .first()
     .click();
-  await page.getByRole("button", { name: "Open terminal" }).click();
+  await page.getByRole("menuitem", { name: "Open terminal" }).click();
   await expect(page.getByRole("status")).toHaveText("Connected", {
     timeout: 20000,
   });

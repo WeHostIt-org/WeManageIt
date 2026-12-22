@@ -19,7 +19,11 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
+import ActionGroup from "../../components/ActionGroup";
+import { confirmAction } from "../../components/ConfirmDialog";
+import RowMenu from "../../components/RowMenu";
 import { api, message } from "../../lib/api";
+import { targetTitle } from "../../lib/target";
 import { Empty, ErrorBox, Modal } from "../../components/ui";
 import type { Site } from "./Sites";
 import {
@@ -298,7 +302,17 @@ export default function Content({
     schedule();
   }
   async function discardFile(path: string) {
-    const kept = ops.filter((o) => o.path !== path);
+    if (
+      !(await confirmAction({
+        title: `Discard Changes to “${path}”?`,
+        body: `${changedPaths[path]} unpublished change${changedPaths[path] === 1 ? "" : "s"} to this file on ${site.name} are removed for everyone. The live site is not affected.`,
+        confirmLabel: "Discard Changes",
+        danger: true,
+      }))
+    )
+      return;
+    // Edits made while the question was open are kept.
+    const kept = latest.current.ops.filter((o) => o.path !== path);
     setOps(kept);
     latest.current = { ...latest.current, ops: kept };
     const original = content?.files.find((f) => f.path === path)?.value;
@@ -385,24 +399,32 @@ export default function Content({
             </>
           }
           actions={
-            <>
-              <button
-                disabled={!total || save === "saving"}
-                onClick={() => setConfirm(true)}
-              >
-                <RotateCcw size={18} />
-                Discard Draft
-              </button>
-              {onReview && (
-                <button
-                  className="primary"
-                  disabled={!total || save !== "saved"}
-                  onClick={onReview}
-                >
-                  Review {total || ""} Change{total === 1 ? "" : "s"}
-                </button>
-              )}
-            </>
+            <ActionGroup
+              target={site.name}
+              variant="header"
+              main={
+                onReview
+                  ? [
+                      {
+                        label: `Review ${total || ""} Change${total === 1 ? "" : "s"}`,
+                        primary: true,
+                        disabled: !total || save !== "saved",
+                        onSelect: onReview,
+                      },
+                    ]
+                  : []
+              }
+              more={[
+                {
+                  label: "Discard Draft",
+                  icon: RotateCcw,
+                  danger: true,
+                  disabled: !total || save === "saving",
+                  reason: total ? undefined : "There are no changes",
+                  onSelect: () => setConfirm(true),
+                },
+              ]}
+            />
           }
         />
         <ErrorBox error={error} />
@@ -496,7 +518,10 @@ export default function Content({
           </div>
         )}
         {confirm && (
-          <Modal title="Discard the Draft?" onClose={() => setConfirm(false)}>
+          <Modal
+            title={`Discard the Draft of “${site.name}”?`}
+            onClose={() => setConfirm(false)}
+          >
             <p>
               All {total} unpublished change{total === 1 ? "" : "s"} on{" "}
               {site.name} are removed for everyone working on the site. The live
@@ -766,14 +791,15 @@ function ScalarList({ field, pointer, value, onChange, changed }: EditorProps) {
             }
           />
           <button
-            className="icon-button"
+            type="button"
             aria-label={`Remove ${field.label} ${i + 1}`}
             disabled={field.readOnly}
             onClick={() =>
               onChange({ op: "remove", pointer: `${pointer}/${i}` })
             }
           >
-            <Trash2 size={18} />
+            <Trash2 size={16} aria-hidden="true" />
+            Remove
           </button>
         </div>
       ))}
@@ -883,33 +909,46 @@ function RecordList(props: EditorProps) {
                   {isChanged(changed, p) && <ChangedTag />}
                 </button>
                 <div className="content-record-actions">
-                  <button
-                    className="icon-button"
-                    aria-label={`Move ${title(r, i)} up`}
-                    disabled={i === 0 || field.readOnly}
-                    onClick={() => move(i, i - 1)}
-                  >
-                    <ArrowUp size={18} />
-                  </button>
-                  <button
-                    className="icon-button"
-                    aria-label={`Move ${title(r, i)} down`}
-                    disabled={i === records.length - 1 || field.readOnly}
-                    onClick={() => move(i, i + 1)}
-                  >
-                    <ArrowDown size={18} />
-                  </button>
-                  <button
-                    className="icon-button"
-                    aria-label={`Remove ${title(r, i)}`}
-                    disabled={field.readOnly}
-                    onClick={() => {
-                      onChange({ op: "remove", pointer: p });
-                      setOpen(null);
-                    }}
-                  >
-                    <Trash2 size={18} />
-                  </button>
+                  <RowMenu
+                    label={title(r, i)}
+                    actions={[
+                      {
+                        label: "Move Up",
+                        icon: ArrowUp,
+                        disabled: i === 0 || field.readOnly,
+                        onSelect: () => move(i, i - 1),
+                      },
+                      {
+                        label: "Move Down",
+                        icon: ArrowDown,
+                        disabled: i === records.length - 1 || field.readOnly,
+                        onSelect: () => move(i, i + 1),
+                      },
+                      {
+                        label: "Remove",
+                        icon: Trash2,
+                        danger: true,
+                        disabled: field.readOnly,
+                        onSelect: async () => {
+                          if (
+                            !(await confirmAction({
+                              title: targetTitle("Remove", {
+                                kind:
+                                  item.label === "Item" ? "Record" : item.label,
+                                names: [title(r, i)],
+                              }),
+                              body: `It is taken out of ${field.label} in the draft. The live site changes when the draft is published.`,
+                              confirmLabel: "Remove",
+                              danger: true,
+                            }))
+                          )
+                            return;
+                          onChange({ op: "remove", pointer: p });
+                          setOpen(null);
+                        },
+                      },
+                    ]}
+                  />
                 </div>
               </div>
               {expanded && (

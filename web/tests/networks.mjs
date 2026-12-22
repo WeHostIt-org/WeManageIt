@@ -232,7 +232,9 @@ try {
   const bridge = table.getByRole("row", { name: /bridge/ });
   await expect(bridge).toContainText("predefined");
   await expect(bridge).toContainText("172.17.0.0/16");
-  await expect(bridge.getByRole("button", { name: "Remove" })).toHaveCount(0);
+  await expect(
+    bridge.getByRole("button", { name: /^More actions for / }),
+  ).toHaveCount(0);
 
   // Create, with validation of the gateway.
   await page.getByRole("button", { name: "Create network" }).first().click();
@@ -281,9 +283,10 @@ try {
   );
 
   // Removing an attached network explains why it cannot be removed.
-  await backend.getByRole("button", { name: "Remove" }).click();
+  await backend.getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
   await page
-    .locator("dialog", { hasText: "Remove backend?" })
+    .locator("dialog", { hasText: "Remove Network “backend”?" })
     .getByRole("button", { name: "Remove network" })
     .click();
   await expect(page.getByRole("alert")).toContainText(
@@ -300,9 +303,10 @@ try {
   await attached.getByRole("button", { name: "Disconnect" }).click();
   await expect(details).toContainText("No containers are attached.");
   await details.getByRole("button", { name: "Close dialog" }).click();
-  await backend.getByRole("button", { name: "Remove" }).click();
+  await backend.getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
   await page
-    .locator("dialog", { hasText: "Remove backend?" })
+    .locator("dialog", { hasText: "Remove Network “backend”?" })
     .getByRole("button", { name: "Remove network" })
     .click();
   await expect(page.getByRole("status")).toContainText("Removed backend.");
@@ -322,6 +326,7 @@ try {
   await page.getByRole("button", { name: "Refresh networks" }).click();
   await expect(table).toContainText("leftover");
   await page.getByRole("button", { name: "Remove unused" }).click();
+  await page.getByRole("button", { name: "Remove unused networks" }).click();
   await expect(page.getByRole("status")).toContainText("Removed leftover.");
   if (process.env.WMI_SCREENSHOT_DIR)
     await page.screenshot({

@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Globe, Plus, Trash2, UserPlus } from "lucide-react";
+import { DangerGroup } from "../../components/ActionGroup";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { api, message, type User } from "../../lib/api";
+import { targetTitle } from "../../lib/target";
 import {
   Badge,
   Empty,
@@ -448,16 +451,32 @@ function Members({ site, admin }: { site: Site; admin: boolean }) {
                   {admin && (
                     <td className="cell-actions">
                       <button
-                        className="icon-button"
+                        type="button"
                         aria-label={`Remove ${m.username}`}
                         disabled={busy}
-                        onClick={() =>
-                          void save(
-                            members.filter((x) => x.userId !== m.userId),
+                        onClick={async () => {
+                          if (
+                            await confirmAction({
+                              title: targetTitle("Remove", {
+                                kind: "Member",
+                                names: [m.username],
+                              }),
+                              target: {
+                                kind: "Member",
+                                names: [m.username],
+                                on: site.name,
+                              },
+                              confirmLabel: "Remove Member",
+                              danger: true,
+                            })
                           )
-                        }
+                            void save(
+                              members.filter((x) => x.userId !== m.userId),
+                            );
+                        }}
                       >
-                        <Trash2 size={18} />
+                        <Trash2 size={16} aria-hidden="true" />
+                        Remove
                       </button>
                     </td>
                   )}
@@ -647,9 +666,11 @@ export default function Sites({
               {admin && (
                 <div className="button-row">
                   <button onClick={() => setEditing(site)}>Edit</button>
-                  <button className="danger" onClick={() => setConfirm(true)}>
-                    Disconnect
-                  </button>
+                  <DangerGroup>
+                    <button className="danger" onClick={() => setConfirm(true)}>
+                      Disconnect
+                    </button>
+                  </DangerGroup>
                 </div>
               )}
             </div>
