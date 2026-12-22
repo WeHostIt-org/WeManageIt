@@ -207,10 +207,15 @@ button.studio-test {
 /* Frame: explorer | editor | inspector over a full-width results drawer. */
 .studio-frame {
   display: grid;
+  /* The panes keep a readable floor (Actions.tsx has the same) and grow in
+     proportion with the frame. */
+  --explorer-size: max(200px, var(--explorer));
+  --inspector-size: max(260px, var(--inspector));
+  --work-min: 40rem;
   grid-template-columns:
-    var(--explorer) 0.375rem minmax(22rem, 1fr) 0.375rem
-    var(--inspector);
-  grid-template-rows: minmax(22rem, 1fr) 0.375rem var(--drawer);
+    var(--explorer-size) 0.375rem minmax(18rem, 1fr) 0.375rem
+    var(--inspector-size);
+  grid-template-rows: minmax(14rem, 1fr) 0.375rem max(160px, var(--drawer));
   grid-template-areas:
     "scripts split-explorer editor split-inspector inspector"
     "split-drawer split-drawer split-drawer split-drawer split-drawer"
@@ -223,18 +228,18 @@ button.studio-test {
   overflow: hidden;
 }
 .studio-frame[data-explorer="closed"] {
-  grid-template-columns: 0 0 minmax(22rem, 1fr) 0.375rem var(--inspector);
+  grid-template-columns: 0 0 minmax(18rem, 1fr) 0.375rem var(--inspector-size);
 }
 .studio-frame[data-explorer="closed"] .region-scripts {
   display: none;
 }
 .studio-frame[data-empty] {
-  grid-template-columns: var(--explorer) 0.375rem minmax(0, 1fr);
+  grid-template-columns: var(--explorer-size) 0.375rem minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   grid-template-areas: "scripts split-explorer editor";
 }
 .studio-frame[data-empty][data-explorer="closed"] {
-  grid-template-columns: var(--explorer) 0.375rem minmax(0, 1fr);
+  grid-template-columns: var(--explorer-size) 0.375rem minmax(0, 1fr);
 }
 .studio-frame[data-empty][data-explorer="closed"] .region-scripts {
   display: block;
@@ -259,46 +264,6 @@ button.studio-test {
   grid-area: drawer;
   border-top: 1px solid var(--st-divider);
 }
-.studio-splitter {
-  position: relative;
-  background: transparent;
-  touch-action: none;
-}
-.studio-splitter.vertical {
-  cursor: col-resize;
-}
-.studio-splitter.horizontal {
-  cursor: row-resize;
-}
-.studio-splitter::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  border-radius: 2px;
-  background: transparent;
-}
-.studio-splitter.vertical::after {
-  width: 2px;
-  height: 2.5rem;
-}
-.studio-splitter.horizontal::after {
-  height: 2px;
-  width: 2.5rem;
-}
-.studio-splitter:focus-visible::after {
-  background: var(--cyan);
-}
-@media (hover: hover) {
-  .studio-splitter:hover::after {
-    background: var(--cyan);
-  }
-}
-.studio-splitter:focus-visible {
-  outline: 2px solid var(--cyan);
-  outline-offset: -2px;
-}
-
 /* Explorer */
 .studio-explorer {
   display: flex;
@@ -959,7 +924,7 @@ button.inspector-test kbd:first-of-type {
 
 @media (max-width: 1100px) {
   .studio-frame {
-    grid-template-columns: 0 0 minmax(0, 1fr) 0.375rem var(--inspector);
+    grid-template-columns: 0 0 minmax(0, 1fr) 0.375rem var(--inspector-size);
   }
   .studio-frame .region-scripts {
     display: none;
@@ -1012,7 +977,7 @@ button.inspector-test kbd:first-of-type {
     display: block;
     height: auto;
   }
-  .studio-frame .studio-splitter,
+  .studio-frame .pane-splitter,
   .studio-frame .studio-region,
   .studio-frame .studio-welcome,
   .editor-explorer-toggle {
@@ -1022,7 +987,8 @@ button.inspector-test kbd:first-of-type {
   .studio[data-view="code"] .region-code,
   .studio[data-view="inputs"] .region-inputs,
   .studio[data-view="results"] .region-results,
-  .studio[data-view="code"] .studio-frame[data-empty] .studio-welcome {
+  .studio[data-view="code"] .studio-frame[data-empty] .studio-welcome,
+  .studio .studio-frame[data-none] .studio-welcome {
     display: flex;
     flex-direction: column;
     border: 0;
@@ -1035,6 +1001,10 @@ button.inspector-test kbd:first-of-type {
   }
   .studio-frame[data-empty] .region-scripts {
     display: block;
+  }
+  /* With no scripts, the welcome under the list holds the actions. */
+  .studio .studio-frame[data-none] .region-scripts {
+    min-height: 0;
   }
   .region-code {
     height: 70vh;
@@ -1062,11 +1032,5 @@ button.inspector-test kbd:first-of-type {
   .studio-menu {
     right: 0;
     min-width: min(18rem, calc(100vw - 2rem));
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion="true"]) .studio-splitter::after {
-    transition: background-color var(--duration-140) ease-out;
   }
 }

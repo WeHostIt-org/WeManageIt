@@ -83,6 +83,10 @@
 .remote-actions {
   width: 1%;
 }
+.remote-approval {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
 .remote-actions-row {
   display: flex;
   align-items: center;

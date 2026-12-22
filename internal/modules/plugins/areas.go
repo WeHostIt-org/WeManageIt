@@ -76,5 +76,6 @@ func (m *Module) saveArea(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = platform.AuditTx(r.Context(), m.DB, r, "plugin.area", p.ID, "success", map[string]string{"area": p.Area}, map[string]string{"area": in.Area})
 	placeArea(&p, chosen)
+	m.withReads(r.Context(), &p)
 	platform.JSON(w, 200, p)
 }

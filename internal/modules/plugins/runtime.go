@@ -284,6 +284,8 @@ type Result struct {
 // connection. The handler runs in Deno with no environment, read access to
 // the plugin's own files only, and network access to the declared hosts.
 func (m *Module) Run(ctx context.Context, id, handler string, args map[string]any) (Result, error) {
+	called, _ := invocationFrom(ctx)
+	revision := m.revision(ctx, id, called.Connection)
 	var packed []byte
 	if err := m.DB.QueryRow(ctx, `SELECT bundle FROM plugins WHERE id=$1`, id).Scan(&packed); err != nil {
 		return Result{}, errNotInstalled
@@ -359,9 +361,18 @@ func (m *Module) Run(ctx context.Context, id, handler string, args map[string]an
 	case h.Mode == "job":
 		timeout = 10 * time.Minute
 	}
+	asked := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	res, err := m.execute(ctx, b, handler, h, args, values)
+	// A read nobody waited for says nothing about the connection.
+	if inv.counts(h) && asked.Err() == nil {
+		problem := res.Error
+		if err != nil {
+			problem = err.Error()
+		}
+		m.recordRead(asked, id, inv.Connection, handler, revision, problem)
+	}
 	if err == nil && res.Error == "" && p.Manifest.API >= 4 {
 		// A returned file is checked before it leaves Core (files.go).
 		raw, f, ferr := normalizeFile(res.Result)
@@ -881,7 +892,7 @@ func (m *Module) testConnection(w http.ResponseWriter, r *http.Request) {
 			t.Error = "Fill in the required settings"
 		}
 	} else {
-		res, err := m.Run(r.Context(), id, p.Manifest.Connection.Test, nil)
+		res, err := m.Run(withInvocation(r.Context(), invocation{Uncounted: true}), id, p.Manifest.Connection.Test, nil)
 		switch {
 		case err != nil:
 			t.Error = err.Error()

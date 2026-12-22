@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useState,
+  type CSSProperties,
   type FormEvent,
 } from "react";
 import {
@@ -29,6 +30,8 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { usePane } from "../../lib/panes";
+import Splitter from "../../components/Splitter";
 // Asking for access when an access policy refuses a terminal (Remote Access).
 const AccessAsk = lazy(() => import("../remote/AccessAsk"));
 import type { ConnectionState } from "./TerminalView";
@@ -87,6 +90,7 @@ export default function Terminals({
   request: TerminalRequest | null;
   onRequestHandled: () => void;
 }) {
+  const [listSize, setListSize] = usePane("terminals/sessions", 14);
   const [sessions, setSessions] = useState<Session[]>([]),
     [selected, setSelected] = useState(""),
     [error, setError] = useState(""),
@@ -203,7 +207,10 @@ export default function Terminals({
           />
         </Suspense>
       )}
-      <div className="terminals-layout">
+      <div
+        className="terminals-layout pane-split"
+        style={{ "--side": listSize + "%" } as CSSProperties}
+      >
         <aside className="actions-list" aria-label="Terminal sessions">
           {sessions.length === 0 && <p className="muted">No open terminals.</p>}
           {sessions.map((s) => (
@@ -241,6 +248,16 @@ export default function Terminals({
             </button>
           ))}
         </aside>
+        <Splitter
+          label="Resize the session list"
+          orientation="vertical"
+          value={listSize}
+          min={8}
+          max={35}
+          floor={200}
+          grow={1}
+          onChange={setListSize}
+        />
         {!current ? (
           <Empty
             title="Open a Terminal"

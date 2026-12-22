@@ -19,6 +19,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import RowMenu from "../../components/RowMenu";
+import { OpenView } from "../../lib/pagewidth";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { usePrincipals } from "../kubernetes/Namespaces";
 import {
@@ -332,6 +333,7 @@ function Player({
       className="panel terminal-panel remote-replay"
       aria-label={"Replay of " + recording.name}
     >
+      <OpenView name="Session recordings/Replay" />
       <div className="terminal-toolbar">
         <div>
           <strong>{recording.name}</strong>

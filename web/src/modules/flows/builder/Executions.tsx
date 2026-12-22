@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Check,
   ChevronDown,
@@ -28,6 +21,9 @@ import "./executions.css";
 import { poll } from "../../../lib/poll";
 import { formatDate, formatTime } from "../../../lib/datetime";
 import { HelpTip } from "../../../components/HelpTip";
+import { workPane } from "../../../lib/workpane";
+import { usePane } from "../../../lib/panes";
+import Splitter from "../../../components/Splitter";
 
 // RunInfo is a Flow run as the run list has it.
 export type RunInfo = {
@@ -144,23 +140,24 @@ function stateText(r: RunInfo): string {
   }
 }
 
+// In the Executions tab the panel is the page's working pane; in the drawer
+// it takes the drawer's height.
+const tabPane = (el: HTMLElement | null) =>
+  el?.closest(".fx-tab") ? workPane(el) : undefined;
+
 // ---- the drawer ----
 
 const DRAWER_KEY = "wmi.flows.executionsDrawer";
-type DrawerPrefs = { open: boolean; height: number };
-function readPrefs(): DrawerPrefs {
+function readOpen() {
   try {
-    const v = JSON.parse(localStorage.getItem(DRAWER_KEY) ?? "");
-    if (typeof v?.height === "number")
-      return { open: !!v.open, height: v.height };
+    return !!JSON.parse(localStorage.getItem(DRAWER_KEY) ?? "{}").open;
   } catch {
-    // No saved preference.
+    return false;
   }
-  return { open: false, height: 300 };
 }
-function writePrefs(p: DrawerPrefs) {
+function writeOpen(open: boolean) {
   try {
-    localStorage.setItem(DRAWER_KEY, JSON.stringify(p));
+    localStorage.setItem(DRAWER_KEY, JSON.stringify({ open }));
   } catch {
     // Storage is unavailable; the drawer just forgets.
   }
@@ -181,19 +178,19 @@ export function ExecutionsDrawer({
   onOpen?: (open: boolean) => void;
   children: ReactNode;
 }) {
-  const [prefs, setPrefs] = useState(readPrefs);
-  const open = openProp ?? prefs.open;
-  const set = (p: DrawerPrefs) => {
-    setPrefs(p);
-    writePrefs(p);
+  const [kept, setKept] = useState(readOpen);
+  const [size, setSize] = usePane("flows/executions", 34);
+  const open = openProp ?? kept;
+  const set = (o: boolean) => {
+    setKept(o);
+    writeOpen(o);
   };
   const toggle = (o: boolean) => {
-    set({ ...prefs, open: o });
+    set(o);
     onOpen?.(o);
   };
   useEffect(() => {
-    if (openProp !== undefined && openProp !== prefs.open)
-      set({ ...prefs, open: openProp });
+    if (openProp !== undefined && openProp !== kept) set(openProp);
   }, [openProp]);
   // E opens and closes the drawer, outside text fields.
   useEffect(() => {
@@ -214,25 +211,6 @@ export function ExecutionsDrawer({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  const drag = useRef<{ y: number; h: number } | null>(null);
-  const max = () => Math.max(220, Math.round(window.innerHeight * 0.7));
-  function onGrip(e: ReactPointerEvent<HTMLDivElement>) {
-    drag.current = { y: e.clientY, h: prefs.height };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  }
-  function onMove(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!drag.current) return;
-    const h = Math.min(
-      max(),
-      Math.max(180, drag.current.h + drag.current.y - e.clientY),
-    );
-    setPrefs((p) => ({ ...p, height: h }));
-  }
-  function onUp() {
-    if (!drag.current) return;
-    drag.current = null;
-    writePrefs(prefs);
-  }
   const summary = latest
     ? `#${latest.number ?? ""} ${stateText(latest).toLowerCase()}${latest.state === "waiting" ? " for an Approval" : ""}`
     : "No runs yet";
@@ -262,27 +240,18 @@ export function ExecutionsDrawer({
     <section
       className="fx-drawer"
       aria-label="Executions"
-      style={{ height: Math.min(prefs.height, max()) }}
+      style={{ height: size + "%" }}
     >
-      <div
-        className="fx-grip"
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Resize Executions"
-        tabIndex={0}
-        onPointerDown={onGrip}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onKeyDown={(e) => {
-          const step =
-            e.key === "ArrowUp" ? 24 : e.key === "ArrowDown" ? -24 : 0;
-          if (!step) return;
-          e.preventDefault();
-          set({
-            ...prefs,
-            height: Math.min(max(), Math.max(180, prefs.height + step)),
-          });
-        }}
+      <Splitter
+        label="Resize Executions"
+        orientation="horizontal"
+        within=".bn-stage"
+        value={size}
+        min={15}
+        max={70}
+        floor={180}
+        grow={-1}
+        onChange={setSize}
       />
       <div className="fx-head">
         <h4>Executions</h4>
@@ -677,7 +646,7 @@ export function ExecutionsPanel({
   }, [copyRequested, run?.jobId, !!onCopy]);
   const shown = run && run.flowId === flowId ? run : null;
   return (
-    <div className="fx-body">
+    <div className="fx-body" ref={tabPane}>
       <RunList
         list={list}
         q={q}

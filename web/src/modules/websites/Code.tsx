@@ -1,12 +1,23 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { PageStar } from "../../components/QuickAccessStar";
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { FilePlus2, FileText, RotateCcw, Search } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import type { Site } from "./Sites";
 import { tabKeys } from "../../components/workspace";
 import { HelpTip } from "../../components/HelpTip";
+import { usePane } from "../../lib/panes";
+import { workPane } from "../../lib/workpane";
+import Splitter from "../../components/Splitter";
 
 const CodeEditor = lazy(() => import("../actions/CodeEditor"));
 const DiffView = lazy(() => import("../actions/DiffView"));
@@ -63,6 +74,7 @@ export default function Code({
   site: Site;
   onContent: () => void;
 }) {
+  const [filesSize, setFilesSize] = usePane("website-code/files", 15);
   const [tree, setTree] = useState<CodeTree | null>(null),
     [path, setPath] = useState(""),
     [source, setSource] = useState<CodeSource | null>(null),
@@ -192,7 +204,10 @@ export default function Code({
         </button>
       </div>
       <ErrorBox error={error} />
-      <div className="code-layout">
+      <div
+        className="code-layout pane-split"
+        style={{ "--side": filesSize + "%" } as CSSProperties}
+      >
         <nav className="panel code-files" aria-label="Repository files">
           <label className="content-search">
             <Search size={16} />
@@ -223,6 +238,16 @@ export default function Code({
             )}
           </ul>
         </nav>
+        <Splitter
+          label="Resize the file list"
+          orientation="vertical"
+          value={filesSize}
+          min={10}
+          max={35}
+          floor={224}
+          grow={1}
+          onChange={setFilesSize}
+        />
         <section className="panel code-main" aria-label="File">
           {!source ? (
             <p className="muted">
@@ -296,7 +321,7 @@ export default function Code({
                   />
                 }
               >
-                <div className="code-editor">
+                <div className="code-editor" ref={workPane}>
                   {mode === "edit" ? (
                     <CodeEditor
                       key={source.path}

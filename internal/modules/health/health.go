@@ -50,7 +50,12 @@ type Condition struct {
 
 // OpenAlert is an open Instance health alert.
 type OpenAlert struct {
-	ID      int64  `json:"id"`
+	ID int64 `json:"id"`
+	// Check is the Key of the check in Report.Checks that raised the alert:
+	// the check's current detail belongs with the report's checkedAt, while
+	// Title and Message stay as they were when the alert opened. Alerts that
+	// report something that happened once name no check in the report.
+	Check   string `json:"check"`
 	Level   string `json:"level"`
 	Title   string `json:"title"`
 	Message string `json:"message"`
@@ -62,7 +67,9 @@ type OpenAlert struct {
 	AcknowledgedBy []string `json:"acknowledgedBy"`
 }
 
-// Report is the checks and the open alerts.
+// Report is the checks and the open alerts, read together: the banner and
+// the Instance Health panel both show it, so they name one reading and one
+// check time.
 type Report struct {
 	CheckedAt *time.Time  `json:"checkedAt"`
 	Checks    []Check     `json:"checks"`
@@ -437,7 +444,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	m.mu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	rows, err := m.DB.Query(ctx, `SELECT a.id,a.level,a.title,a.message,COALESCE(a.details->>'link',''),a.started_at,
+	rows, err := m.DB.Query(ctx, `SELECT a.id,a.key,a.level,a.title,a.message,COALESCE(a.details->>'link',''),a.started_at,
  EXISTS(SELECT 1 FROM health_acks k WHERE k.alert_id=a.id AND k.user_id::text=$2),
  COALESCE((SELECT array_agg(u.username ORDER BY k.at) FROM health_acks k JOIN users u ON u.id=k.user_id WHERE k.alert_id=a.id),'{}')
  FROM alerts a WHERE a.type=$1 AND a.resolved_at IS NULL ORDER BY a.level='critical' DESC,a.started_at DESC LIMIT 50`, alerts.InstanceHealth, platform.CurrentUser(r).ID)
@@ -448,7 +455,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	for rows.Next() {
 		var a OpenAlert
-		if rows.Scan(&a.ID, &a.Level, &a.Title, &a.Message, &a.Link, &a.StartedAt, &a.Acknowledged, &a.AcknowledgedBy) == nil {
+		if rows.Scan(&a.ID, &a.Check, &a.Level, &a.Title, &a.Message, &a.Link, &a.StartedAt, &a.Acknowledged, &a.AcknowledgedBy) == nil {
 			out.Alerts = append(out.Alerts, a)
 		}
 	}

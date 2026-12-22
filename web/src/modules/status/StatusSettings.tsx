@@ -190,6 +190,21 @@ export default function StatusSettings({ role }: { role: Role }) {
                 />
               </Field>
               <Field
+                label="Mark status pages as out of date after (minutes)"
+                hint="1–10080. Counted from the last check of any service on the page."
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={10080}
+                  required
+                  value={s.staleMinutes}
+                  onChange={(e) =>
+                    set({ staleMinutes: Number(e.target.value) })
+                  }
+                />
+              </Field>
+              <Field
                 helpDoc="status"
                 label="Chromium for real-browser checks"
                 hint="An absolute path on Core. Empty uses UPTIME_CHROMIUM, or a monitor's remote browser."

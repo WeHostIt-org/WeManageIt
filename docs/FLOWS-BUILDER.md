@@ -29,7 +29,7 @@ A new Flow starts with a **Start** node, the trigger for running it by hand, fro
 
 ## Start From a Template or an Import
 
-**New Flow ▾ → From a Template…** opens the template gallery. **Built-in** has templates for common jobs, such as approving and then running an Action, or opening an incident when a Flow fails. **Workspace Library** has the templates saved in this workspace. Choose a template to preview its nodes, what you will set and the permissions its WeManageIt nodes run with, then choose **Use Template**. It opens as a new, unsaved Flow; save it to keep it.
+**New Flow ▾ → From a Template…** opens the template gallery. **Built-in** has templates for common jobs, such as approving and then running an Action, or opening an incident when a Flow fails. **Workspace Library** has the templates saved in this workspace. Each card shows the template's full name, description, category and what it needs. Choose a template to preview its nodes, what you will set and the permissions its WeManageIt nodes run with, then choose **Use Template**. It opens as a new, unsaved Flow; save it to keep it.
 
 To add a template to the library, open a Builder Flow and choose **Save as Template** at the bottom of the Builder, or choose a built-in and **Copy to Library**. A library template's **Edit Template Details** changes its name, description and category, and **Archive** hides it (tick **Show archived** to find it again and **Restore** it). Developers and workspace admins save, edit, archive and restore the library's templates; every member can browse them, and anyone who can create Flows can use them. A template keeps the nodes and their settings but never Credentials, pinned data, the Error Flow or password fields.
 

@@ -214,6 +214,9 @@ try {
     page.getByRole("button", { name: "Edit APP_REGION", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
+  // The page opens on the list; New Stack opens the editor.
+  await expect(page.getByLabel(fieldLabel("Compose YAML"))).toHaveCount(0);
+  await page.getByRole("button", { name: "New Stack", exact: true }).click();
   await page.getByLabel(fieldLabel("Project name")).fill("app");
   await page.getByLabel(fieldLabel("Upload Compose files")).setInputFiles([
     {

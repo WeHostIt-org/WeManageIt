@@ -72,6 +72,11 @@ type Stack struct {
 	GitCommit     string `json:"gitCommit,omitempty"`
 	GitLatest     string `json:"gitLatest,omitempty"`
 	WebhookSecret bool   `json:"webhookSecret"`
+	// Relocatable is set when the Stack runs in a directory outside its
+	// Server's projects directory, so Relocate Stack applies.
+	// KeptDirectories are the ones it was moved out of, still there.
+	Relocatable     bool            `json:"relocatable,omitempty"`
+	KeptDirectories []KeptDirectory `json:"keptDirectories,omitempty"`
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -81,6 +86,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.Jobs.Handle("compose.deploy", m.deploy)
 	m.Jobs.Handle("compose.pull", m.pull)
 	m.Jobs.Inspect("compose.pull", nil, m.pullResult)
+	m.registerRelocate(mux)
 	mux.HandleFunc("GET /api/stacks", m.list)
 	mux.HandleFunc("GET /api/stacks/{id}/pull", m.latestPull)
 	mux.HandleFunc("GET /api/stacks/status", m.status)
@@ -107,7 +113,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), "SELECT id,environment_id,name,definition,updated_at::text,configuration,version,git_commit,git_latest,webhook_secret<>'' FROM stacks ORDER BY name")
+	rows, err := m.DB.Query(r.Context(), "SELECT id,environment_id,name,definition,updated_at::text,configuration,version,git_commit,git_latest,webhook_secret<>'',relocation FROM stacks ORDER BY name")
 	if err != nil {
 		platform.Error(w, 500, "Could not load stacks")
 		return
@@ -120,7 +126,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var s Stack
 		var configuration string
-		if rows.Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &configuration, &s.Version, &s.GitCommit, &s.GitLatest, &s.WebhookSecret) != nil {
+		var relocation []byte
+		if rows.Scan(&s.ID, &s.EnvironmentID, &s.Name, &s.Definition, &s.Updated, &configuration, &s.Version, &s.GitCommit, &s.GitLatest, &s.WebhookSecret, &relocation) != nil {
 			platform.Error(w, 500, "Could not read stack")
 			return
 		}
@@ -140,6 +147,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		s.setRelocation(relocation)
 		out = append(out, s)
 	}
 	if rows.Err() != nil {

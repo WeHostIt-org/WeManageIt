@@ -500,7 +500,7 @@ func (m *Module) runScript(ctx context.Context, in execution, sc StackCommand, d
 	if env == nil {
 		env = map[string]string{}
 	}
-	run, err := planCommand(in.Options.Run, sc, c.WorkingDirectory, m.StackDirs, in.Environment.Endpoint, env)
+	run, err := planCommand(in.Options.Run, sc, c.WorkingDirectory, m.RunDirs(c.WorkingDirectory), in.Environment.Endpoint, env)
 	if err != nil {
 		return err
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"wemanageit/internal/modules/inventory"
 )
@@ -122,7 +123,10 @@ func TestInventory(t *testing.T) {
 	}
 	type rels struct {
 		Edges []edge
-		Nodes []struct{ ID, Key string }
+		Nodes []struct {
+			ID, Key  string
+			LastSeen *time.Time
+		}
 	}
 	relsOf := func(c *http.Client, key, query string, want int) rels {
 		t.Helper()
@@ -138,6 +142,13 @@ func TestInventory(t *testing.T) {
 	keyOfID := map[string]string{}
 	for _, s := range assets {
 		keyOfID[s.ID] = s.Key
+	}
+	// Each related resource says when it was last read, which its health is
+	// as of.
+	for _, n := range r.Nodes {
+		if n.LastSeen == nil || time.Since(*n.LastSeen) > time.Hour {
+			t.Fatalf("%s was last read %v", n.Key, n.LastSeen)
+		}
 	}
 	has := func(r rels, from, typ, to string) *edge {
 		for i, e := range r.Edges {

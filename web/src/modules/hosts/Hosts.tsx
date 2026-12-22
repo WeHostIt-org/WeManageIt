@@ -30,6 +30,7 @@ import { StickyContext } from "../../components/StickyContext";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { OpenView } from "../../lib/pagewidth";
 
 type Tab = "files" | "devices" | "disks";
 const tabs: [Tab, string][] = [
@@ -446,6 +447,7 @@ export default function Hosts({
                         )}
                       </div>
                       <ErrorBox error={hostError} />
+                      {tab === "files" && <OpenView name="Hosts/Files" />}
                       {tab === "files" && (
                         <FileManager
                           key={selected}

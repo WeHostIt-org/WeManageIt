@@ -1,4 +1,5 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Button } from "../../components/Button";
 import { JobDialog, type Job } from "../jobs/Executions";
 import LogViewer from "../containers/LogViewer";
@@ -7,15 +8,30 @@ import { ImpactGate } from "../../components/ImpactSummary";
 import MoveDialog from "../moves/MoveDialog";
 import AdoptDirectories from "./AdoptDirectories";
 import TakeOver from "./TakeOver";
+import RelocateDialog, {
+  KeptDirectories,
+  RelocateRow,
+  RelocateStacks,
+  RemoveOldDirectory,
+} from "./Relocate";
 import PullImages from "./PullImages";
 import { BulkBar, BulkDialog } from "./BulkStacks";
 import RepositoryMove from "../git/RepositoryMove";
 import { DriftDialog, DriftNotice } from "./GitDrift";
 import { drifted, withUpdates, type BulkAction } from "./bulk";
-import { Fragment, useEffect, useMemo, useState } from "react";
 import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import {
+  ArrowLeft,
   Plus,
   Layers3,
+  Server as ServerIcon,
   Play,
   Square,
   Check,
@@ -27,6 +43,7 @@ import {
   Download,
   ArrowUpRight,
   GitCompareArrows,
+  FolderInput,
 } from "lucide-react";
 import FilterBar, {
   CheckGroup,
@@ -65,10 +82,18 @@ import {
   type TerminalRequest,
   type Resource,
 } from "../../lib/api";
+import { blockedReason, hostConnection } from "../../lib/connection";
+import type { EnvironmentHealth } from "../../lib/healthpoll";
 import { useFormErrors } from "../../lib/formErrors";
 import { useLive } from "../../lib/live";
-import { isEngine, useKnownList } from "../../lib/liststate";
-import { ListState } from "../../components/ListState";
+import {
+  isEngine,
+  listState,
+  useKnownList,
+  type Read,
+} from "../../lib/liststate";
+import { knownCount, ListState, ReadStatus } from "../../components/ListState";
+import { deployText, stateText } from "./landing";
 import { commandFor } from "./commands";
 import {
   Details,
@@ -94,6 +119,9 @@ import {
   BreakableName,
 } from "../../components/ui";
 import { HelpTip } from "../../components/HelpTip";
+import { usePane } from "../../lib/panes";
+import { workPane } from "../../lib/workpane";
+import Splitter from "../../components/Splitter";
 const example =
   'services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "127.0.0.1:8081:80"\n    restart: unless-stopped\n';
 type Service = {
@@ -138,6 +166,8 @@ export default function Stacks({
   onTerminal,
   focus: requested,
   only,
+  blocked: pageBlocked = "",
+  checks,
   onOpen,
   onConnect,
 }: {
@@ -149,6 +179,10 @@ export default function Stacks({
   focus?: { stack: string; service?: string };
   // only edits one stack, on its own page: no list or page title.
   only?: string;
+  // blocked says why the Stack's Server cannot be used now.
+  blocked?: string;
+  // checks are the Servers' last connection checks, for the list.
+  checks?: Record<string, EnvironmentHealth>;
   // onOpen opens a saved stack's own page.
   onOpen?: (id: string) => void;
 }) {
@@ -156,10 +190,10 @@ export default function Stacks({
   // None here may only mean the app has not read them yet.
   const known = useKnownList(environments, "/environments", isEngine);
   const [stacks, setStacks] = useState<Stack[]>([]),
-    // stacksRead is set by a successful answer only: a failed read is not
-    // an empty list.
-    [stacksRead, setStacksRead] = useState(false),
-    [stacksFailed, setStacksFailed] = useState(false),
+    // stacksRead is when a successful answer last came: a failed read is
+    // not an empty list.
+    [stacksRead, setStacksRead] = useState(0),
+    [stacksError, setStacksError] = useState<unknown>(null),
     [filters, setFilters] = useState<Filters>(() => ({
       ...filtersFromLocation(),
       ...(focus?.service ? { text: focus.service } : {}),
@@ -171,6 +205,9 @@ export default function Stacks({
     }),
     [describing, setDescribing] = useState<Resource | null>(null),
     [selected, setSelected] = useState(""),
+    // creating is a new Stack in the editor. The page opens on the list:
+    // the editor shows for that, or for a chosen Stack.
+    [creating, setCreating] = useState(false),
     [name, setName] = useState(""),
     [env, setEnv] = useState(environments[0]?.id || ""),
     [definition, setDefinition] = useState(example),
@@ -181,6 +218,7 @@ export default function Stacks({
     [impactReady, setImpactReady] = useState(true),
     [dirty, setDirty] = useState(false);
   // Errors from Core and the project name check show under their field.
+  const [listSize, setListSize] = usePane("stacks/list", 18);
   const errs = useFormErrors({
       name: ["project name", "name"],
       // Named only so an error about both stays above the form.
@@ -197,7 +235,9 @@ export default function Stacks({
   const [shared, setShared] = useState(false),
     [importing, setImporting] = useState(false),
     [importCandidate, setImportCandidate] = useState(false),
-    [projects, setProjects] = useState<Project[]>([]),
+    [projects, setProjects] = useState<Project[] | null>(null),
+    // projectsOn is the Server whose projects Not Managed Yet lists.
+    [projectsOn, setProjectsOn] = useState(""),
     [projectError, setProjectError] = useState(""),
     [projectFilter, setProjectFilter] = useState("");
   const [logService, setLogService] = useState<string | null>(null);
@@ -211,6 +251,11 @@ export default function Stacks({
       .catch(() => setRepositories([]));
   }, []);
   const [moving, setMoving] = useState(false);
+  // relocating is the Stack Relocate Stack is open for, relocatingAll opens
+  // it for a Server's; removing is the old directory to remove.
+  const [relocating, setRelocating] = useState<Stack | null>(null),
+    [relocatingAll, setRelocatingAll] = useState(false),
+    [removing, setRemoving] = useState("");
   // picked are the Stacks ticked for a bulk action; bulk the action open.
   const [picked, setPicked] = useState<string[]>([]),
     [bulk, setBulk] = useState<BulkAction | null>(null),
@@ -245,17 +290,24 @@ export default function Stacks({
     setServiceError("");
     if (selected) void loadServices();
   }, [selected, version]);
-  async function discover() {
+  // The environments may arrive after the page.
+  useEffect(() => {
+    if (!env && environments[0]) setEnv(environments[0].id);
+  }, [env, environments]);
+  const asked = useRef("");
+  async function discover(on: string) {
+    asked.current = on;
+    setProjectsOn(on);
     setProjectError("");
     setProjectFilter("");
-    setProjects([]);
+    setProjects(null);
     setImporting(true);
     try {
-      setProjects(
-        await api<Project[]>(`/environments/${env}/compose-projects`),
-      );
+      const list = await api<Project[]>(`/environments/${on}/compose-projects`);
+      // A late answer for another Server is not this one's.
+      if (asked.current === on) setProjects(list);
     } catch (e) {
-      setProjectError(message(e));
+      if (asked.current === on) setProjectError(message(e));
     }
   }
   async function upload(files: FileList | null) {
@@ -285,8 +337,8 @@ export default function Stacks({
     try {
       const list = await api<Stack[]>("/stacks");
       setStacks(list);
-      setStacksRead(true);
-      setStacksFailed(false);
+      setStacksRead(Date.now());
+      setStacksError(null);
       // The list shows at once; status and image updates fill in after.
       if (!only) {
         void api<StackStatus[]>("/stacks/status")
@@ -300,17 +352,33 @@ export default function Stacks({
       }
       return list;
     } catch (e) {
-      setError(message(e));
-      setStacksFailed(true);
+      setStacksError(e);
       return [];
     }
   }
-  useEffect(() => {
-    void load().then((list) => {
+  const open = () =>
+    load().then((list) => {
       const s = list.find((s) => s.id === focus?.stack);
       if (s) choose(s);
     });
-  }, [focus?.stack]);
+  useEffect(() => void open(), [focus?.stack]);
+  const snap = {
+    data: stacksRead ? stacks : undefined,
+    error: stacksError,
+    waiting: false,
+    loading: false,
+    fetchedAt: stacksRead,
+    state: null,
+  };
+  const read: Read<Stack[]> = {
+    ...snap,
+    ...listState(snap),
+    // Before the first answer, Retry also opens the Stack asked for.
+    retry: async () => {
+      setStacksError(null);
+      await (stacksRead ? load() : open());
+    },
+  };
   // The list and its states follow saves, deploys and other Stack jobs, by
   // anyone; the editor keeps its own input. Reading every state asks each
   // Server, so it polls only once a minute while the stream is down.
@@ -419,10 +487,46 @@ export default function Stacks({
         count: rows.filter((r) => of(r) === v).length,
       }))
       .filter((o) => o.count > 0);
-  const shownProjects = projects.filter((p) =>
+  const shownProjects = (projects ?? []).filter((p) =>
     p.name.toLowerCase().includes(projectFilter.trim().toLowerCase()),
   );
+  // After opening or closing the editor, focus goes to its heading or back
+  // to what opened it.
+  const layout = useRef<HTMLDivElement>(null),
+    newStack = useRef<HTMLButtonElement>(null),
+    focusOn = useRef<{ stack?: string } | "editor" | null>(null);
+  useEffect(() => {
+    const to = focusOn.current;
+    if (!to) return;
+    focusOn.current = null;
+    if (to === "editor")
+      layout.current?.querySelector<HTMLElement>(".stack-editor h2")?.focus();
+    else
+      (
+        layout.current?.querySelector<HTMLElement>(
+          `[data-stack="${to.stack}"]`,
+        ) ?? newStack.current
+      )?.focus();
+  }, [selected, creating]);
+  // close goes back to the list, asking first when there are changes.
+  async function close() {
+    if (
+      dirty &&
+      !(await confirmAction({
+        title: `Discard Changes to “${name || "New Stack"}”?`,
+        body: "What was changed since the last save is lost.",
+        confirmLabel: "Discard Changes",
+        danger: true,
+      }))
+    )
+      return;
+    focusOn.current = { stack: selected };
+    choose();
+    setCreating(false);
+  }
+  // choose opens a saved Stack in the editor, or a new one.
   function choose(s?: Stack) {
+    setCreating(!s);
     setSelected(s?.id || "");
     setName(s?.name || "");
     setEnv(s?.environmentId || environments[0]?.id || "");
@@ -463,6 +567,7 @@ export default function Stacks({
         },
       );
       setSelected(result.id);
+      setCreating(false);
       setVersion(result.version);
       setConfiguration(cleaned);
       setImportCandidate(false);
@@ -488,7 +593,9 @@ export default function Stacks({
     try {
       if (action === "forget") {
         await api("/stacks/" + selected, "DELETE");
+        focusOn.current = {};
         choose();
+        setCreating(false);
         await load();
       } else {
         const result = await api<Job>(
@@ -519,6 +626,21 @@ export default function Stacks({
     ]),
   ].sort();
   const updatesAvailable = !!rows.find((r) => r.stack.id === selected)?.updates;
+  const editing = !!selected || creating;
+  // blockedOn says why a Server cannot be used now, blocked the same for the
+  // open Stack's. A new Stack can always be saved.
+  const blockedOn = (id: string) =>
+    blockedReason(
+      hostConnection(
+        environments.find((e) => e.id === id)?.name ?? "This Server",
+        checks?.[id],
+      ),
+    );
+  const blocked =
+    pageBlocked || (current ? blockedOn(current.environmentId) : "");
+  // The Server the open Stack runs on, or a new one is for.
+  const serverName =
+    environments.find((e) => e.id === env)?.name ?? "Unknown environment";
   return (
     <>
       {pulling && current && (
@@ -547,8 +669,48 @@ export default function Stacks({
           id={jobId}
           onClose={() => {
             setJobId("");
-            void load();
+            void load().then((list) => {
+              // A move changes where the Stack runs, so the editor follows.
+              const now = list.find((s) => s.id === selected);
+              if (now && !dirty && now.version !== version) choose(now);
+            });
           }}
+        />
+      )}
+      {relocating && (
+        <RelocateDialog
+          stack={relocating}
+          onClose={() => setRelocating(null)}
+          onQueued={(id) => {
+            setRelocating(null);
+            setJobId(id);
+          }}
+        />
+      )}
+      {removing && current && (
+        <RemoveOldDirectory
+          stack={current}
+          path={removing}
+          onClose={() => setRemoving("")}
+          onQueued={(id) => {
+            setRemoving("");
+            setJobId(id);
+          }}
+        />
+      )}
+      {relocatingAll && (
+        <RelocateStacks
+          stacks={stacks}
+          environments={environments}
+          initial={env}
+          blockedOn={blockedOn}
+          onClose={() => setRelocatingAll(false)}
+          onDone={() =>
+            void load().then((list) => {
+              const now = list.find((s) => s.id === selected);
+              if (now && !dirty && now.version !== version) choose(now);
+            })
+          }
         />
       )}
       {moving && selected && (
@@ -594,17 +756,29 @@ export default function Stacks({
               <button onClick={() => setAdopting(true)}>
                 Adopt Running Directories
               </button>
+              {stacks.some((s) => s.relocatable) && (
+                <button
+                  disabled={dirty || busy}
+                  onClick={() => setRelocatingAll(true)}
+                >
+                  Relocate Stacks
+                </button>
+              )}
               <Button
                 busyLabel="Importing…"
                 disabled={dirty || busy || !env}
-                onClick={() => discover()}
+                onClick={() => discover(env)}
               >
                 Not Managed Yet
               </Button>
               <button
                 className="primary"
-                disabled={dirty || busy}
-                onClick={() => choose()}
+                ref={newStack}
+                disabled={dirty || busy || known.phase !== "loaded"}
+                onClick={() => {
+                  focusOn.current = "editor";
+                  choose();
+                }}
               >
                 <Plus size={18} />
                 New Stack
@@ -630,15 +804,44 @@ export default function Stacks({
           }
         />
       ) : (
-        <div className={only ? "stack-layout single" : "stack-layout"}>
+        <div
+          ref={layout}
+          className={
+            "stack-layout" +
+            (only ? " single" : editing ? " pane-split" : " browse")
+          }
+          style={{ "--side": listSize + "%" } as CSSProperties}
+        >
           {!only && (
-            <aside className="stack-list">
-              <div className="eyebrow">
+            <section className="stack-list" aria-label="Saved Stacks">
+              <h2 className="eyebrow">
                 SAVED STACKS{" "}
-                <span>
-                  {stacksRead ? stacks.length : stacksFailed ? "Unknown" : "…"}
+                <span className="stack-count">
+                  {knownCount(read, stacks.length)}
                 </span>
-              </div>
+              </h2>
+              <HelpTip doc="stacks" className="muted small">
+                Drifted from Git means a Stack runs with other settings than its
+                repository has. Image Update Available means a registry has a
+                newer image for a tag it uses. A Stack can have both.
+              </HelpTip>
+              <ListState
+                read={read}
+                loading={
+                  <LoadingPlaceholder
+                    label="Loading Stacks…"
+                    rows={3}
+                    columns={editing ? 1 : 4}
+                  />
+                }
+                empty={
+                  // The header has the actions.
+                  <Empty title="No Stacks Yet">
+                    New Stack starts one. Not Managed Yet takes over a project
+                    that already runs.
+                  </Empty>
+                }
+              />
               {stacks.length > 0 && (
                 <FilterBar
                   search={filters.text}
@@ -867,6 +1070,10 @@ export default function Stacks({
                           />
                           <button
                             disabled={dirty || busy}
+                            data-stack={s.id}
+                            aria-current={
+                              selected === s.id ? "true" : undefined
+                            }
                             className={
                               selected === s.id
                                 ? "stack-item active"
@@ -875,7 +1082,10 @@ export default function Stacks({
                             title={
                               r.server ? `${s.name} on ${r.server}` : s.name
                             }
-                            onClick={() => choose(s)}
+                            onClick={() => {
+                              focusOn.current = "editor";
+                              choose(s);
+                            }}
                           >
                             <Layers3 size={19} aria-hidden="true" />
                             <span className="stack-item-text">
@@ -894,6 +1104,11 @@ export default function Stacks({
                                   Drifted from Git
                                 </small>
                               )}
+                              {r.updates && (
+                                <small className="stack-update">
+                                  Image Update Available
+                                </small>
+                              )}
                               {serviceMatches(r, filters.text).map((v) => (
                                 <small className="service-match" key={v.name}>
                                   <Name>{v.name}</Name> ·{" "}
@@ -904,11 +1119,29 @@ export default function Stacks({
                                 </small>
                               ))}
                             </span>
+                            {!editing && (
+                              <>
+                                <span className="stack-fact">
+                                  {SOURCE_LABELS[source(s)]}
+                                  {r.repository && (
+                                    <>
+                                      {": "}
+                                      <Name>{r.repository}</Name>
+                                    </>
+                                  )}
+                                </span>
+                                <span className="stack-fact">
+                                  {deployText(r.status)}
+                                </span>
+                              </>
+                            )}
                             {r.status && (
                               <span className={"stack-state " + state}>
                                 <i aria-hidden="true" />
-                                <span className="sr-only">
-                                  {STATE_LABELS[state]}
+                                <span className={editing ? "sr-only" : ""}>
+                                  {editing
+                                    ? STATE_LABELS[state]
+                                    : stateText(r.status)}
                                 </span>
                               </span>
                             )}
@@ -925,394 +1158,490 @@ export default function Stacks({
                             Review Git Differences
                           </button>
                         )}
+                        {!editing && (
+                          <RelocateRow
+                            stack={s}
+                            blocked={blockedOn(s.environmentId)}
+                            disabled={busy}
+                            onRelocate={setRelocating}
+                          />
+                        )}
                       </Fragment>
                     );
                   })}
                 </Fragment>
               ))}
-              {stacks.length === 0 && stacksFailed && (
-                <p className="muted">
-                  The Stacks could not be loaded.{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError("");
-                      void load();
-                    }}
-                  >
-                    Retry
-                  </button>
-                </p>
-              )}
-              {stacks.length === 0 && !stacksRead && !stacksFailed && (
-                <LoadingPlaceholder
-                  label="Loading Stacks…"
-                  rows={3}
-                  columns={1}
-                />
-              )}
-              {stacks.length === 0 && stacksRead && !stacksFailed && (
-                <p className="muted">No Stacks yet.</p>
-              )}
               {stacks.length > 0 && listed.length === 0 && (
                 <p className="muted">No Stack matches these filters.</p>
               )}
               {dirty && (
                 <p className="notice">
-                  Save your changes before switching Stacks.
+                  Save or discard your changes before opening another Stack.
                 </p>
               )}
-            </aside>
+            </section>
           )}
-          <section className="editor-panel" ref={errs.formRef}>
-            <ErrorBox error={error} stay />
-            {current?.configuration.source === "git" && !dirty && (
-              <DriftNotice key={current.id} stack={current} />
-            )}
-            {selected && (
-              <Details
-                actions={
-                  onOpen &&
-                  !only && (
-                    <button type="button" onClick={() => onOpen(selected)}>
-                      <ArrowUpRight size={16} aria-hidden="true" />
-                      Open {name}'s Page
-                    </button>
-                  )
-                }
-                resource={details[selected]}
-                onEdit={
-                  details[selected]
-                    ? () => setDescribing(details[selected])
+          {only &&
+            !editing &&
+            (read.phase === "empty" ||
+            (read.phase === "loaded" && !stacks.some((s) => s.id === only)) ? (
+              <Empty title="Stack Not Found">
+                This Stack is no longer saved.
+              </Empty>
+            ) : (
+              <>
+                <ReadStatus read={read} />
+                {read.phase !== "error" && (
+                  <LoadingPlaceholder label="Loading Stack…" kind="card" />
+                )}
+              </>
+            ))}
+          {!only && editing && (
+            <Splitter
+              label="Resize the Stack list"
+              orientation="vertical"
+              value={listSize}
+              min={10}
+              max={35}
+              floor={240}
+              grow={1}
+              onChange={setListSize}
+            />
+          )}
+          {editing && (
+            <section
+              className="editor-panel stack-editor"
+              aria-label={selected ? "Stack " + name : "New Stack"}
+              ref={errs.formRef}
+            >
+              {!only && (
+                <header className="stack-editor-head">
+                  <button type="button" disabled={busy} onClick={() => close()}>
+                    <ArrowLeft size={16} aria-hidden="true" />
+                    All Stacks
+                  </button>
+                  <div className="stack-editor-target">
+                    <h2 tabIndex={-1}>
+                      {selected || importCandidate ? (
+                        <Name>{name}</Name>
+                      ) : (
+                        "New Stack"
+                      )}
+                    </h2>
+                    <p>
+                      <ServerIcon size={15} aria-hidden="true" />
+                      <span className="sr-only">Server: </span>
+                      <Name>{serverName}</Name>
+                    </p>
+                  </div>
+                  <span role="status">
+                    <Badge tone={dirty || !selected ? "warn" : "good"}>
+                      {dirty
+                        ? "Unsaved Changes"
+                        : selected
+                          ? "Saved"
+                          : "Not Saved Yet"}
+                    </Badge>
+                  </span>
+                </header>
+              )}
+              {only && read.error != null && <ReadStatus read={read} />}
+              <ErrorBox error={error} stay />
+              {current?.configuration.source === "git" && !dirty && (
+                <DriftNotice key={current.id} stack={current} />
+              )}
+              {selected && (
+                <Details
+                  actions={
+                    onOpen &&
+                    !only && (
+                      <button type="button" onClick={() => onOpen(selected)}>
+                        <ArrowUpRight size={16} aria-hidden="true" />
+                        Open {name}'s Page
+                      </button>
+                    )
+                  }
+                  resource={details[selected]}
+                  onEdit={
+                    details[selected]
+                      ? () => setDescribing(details[selected])
+                      : undefined
+                  }
+                />
+              )}
+              {current && (
+                <KeptDirectories
+                  stack={current}
+                  disabled={busy || !!blocked}
+                  onRemove={setRemoving}
+                />
+              )}
+              {importCandidate && (
+                <p className="notice">
+                  Importing existing project{" "}
+                  <strong>
+                    <BreakableName name={name} />
+                  </strong>
+                  . Saving does not change running containers; a later deploy
+                  may recreate them.
+                </p>
+              )}
+              <StackSettings
+                key={editorKey}
+                value={configuration}
+                onChange={changeConfiguration}
+                disabled={busy}
+                stack={stacks.find((s) => s.id === selected)}
+                repositories={repositories}
+                onReload={() => void load()}
+                onRelocate={
+                  current?.relocatable && !dirty
+                    ? () => setRelocating(current)
                     : undefined
                 }
-              />
-            )}
-            {importCandidate && (
-              <p className="notice">
-                Importing existing project{" "}
-                <strong>
-                  <BreakableName name={name} />
-                </strong>
-                . Saving does not change running containers; a later deploy may
-                recreate them.
-              </p>
-            )}
-            <StackSettings
-              key={editorKey}
-              value={configuration}
-              onChange={changeConfiguration}
-              disabled={busy}
-              stack={stacks.find((s) => s.id === selected)}
-              repositories={repositories}
-              onReload={() => void load()}
-              server={
-                <Field label="Server">
-                  <select
-                    value={env}
-                    disabled={!!selected || busy || importCandidate}
-                    onChange={(e) => {
-                      setEnv(e.target.value);
-                      setDirty(true);
-                    }}
-                  >
-                    {environments.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              }
-              project={
-                <Field label="Project name" {...errs.field("name")}>
-                  <input
-                    required
-                    maxLength={63}
-                    value={name}
-                    disabled={!!selected || busy || importCandidate}
-                    placeholder="my-application"
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      setDirty(true);
-                    }}
-                  />
-                </Field>
-              }
-              editor={
-                <>
-                  <Field
-                    label="Upload Compose files"
-                    keepHint
-                    hint="The first file becomes compose.yaml. This replaces the current editor files."
-                  >
-                    <input
-                      type="file"
-                      accept=".yaml,.yml"
-                      multiple
-                      disabled={busy}
+                blocked={blocked}
+                server={
+                  <Field label="Server">
+                    <select
+                      value={env}
+                      disabled={!!selected || busy || importCandidate}
                       onChange={(e) => {
-                        void upload(e.target.files);
-                        e.target.value = "";
+                        setEnv(e.target.value);
+                        setDirty(true);
+                      }}
+                    >
+                      {environments.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                }
+                project={
+                  <Field label="Project name" {...errs.field("name")}>
+                    <input
+                      required
+                      maxLength={63}
+                      value={name}
+                      disabled={!!selected || busy || importCandidate}
+                      placeholder="my-application"
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        setDirty(true);
                       }}
                     />
                   </Field>
-                  <div className="editor-title">
-                    <span>compose.yaml</span>
-                    <span>
-                      {dirty
-                        ? "Unsaved changes"
-                        : selected
-                          ? "Saved definition"
-                          : "NEW DEFINITION"}
-                    </span>
-                  </div>
-                  <textarea
-                    className="code-editor"
-                    aria-label="Compose YAML"
-                    spellCheck={false}
-                    value={definition}
+                }
+                editor={
+                  <>
+                    <Field
+                      label="Upload Compose files"
+                      keepHint
+                      hint="The first file becomes compose.yaml. This replaces the current editor files."
+                    >
+                      <input
+                        type="file"
+                        accept=".yaml,.yml"
+                        multiple
+                        disabled={busy}
+                        onChange={(e) => {
+                          void upload(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </Field>
+                    <div className="editor-title">
+                      <span>compose.yaml</span>
+                      <span>
+                        {dirty
+                          ? "Unsaved changes"
+                          : selected
+                            ? "Saved definition"
+                            : "NEW DEFINITION"}
+                      </span>
+                    </div>
+                    <textarea
+                      className="code-editor"
+                      aria-label="Compose YAML"
+                      ref={workPane}
+                      spellCheck={false}
+                      value={definition}
+                      disabled={busy}
+                      onChange={(e) => {
+                        setDefinition(e.target.value);
+                        setDirty(true);
+                      }}
+                    />
+                  </>
+                }
+              />
+              <HelpTip doc="stacks" className="muted small">
+                Editor files use a temporary directory; host files use the first
+                file’s directory for relative paths.
+              </HelpTip>
+              {selected && updatesAvailable && !dirty && (
+                <p className="notice pull-notice">
+                  A newer image is available for this Stack.{" "}
+                  <button
+                    className="text-button"
                     disabled={busy}
-                    onChange={(e) => {
-                      setDefinition(e.target.value);
-                      setDirty(true);
-                    }}
-                  />
-                </>
-              }
-            />
-            <HelpTip doc="stacks" className="muted small">
-              Editor files use a temporary directory; host files use the first
-              file’s directory for relative paths.
-            </HelpTip>
-            {selected && updatesAvailable && !dirty && (
-              <p className="notice pull-notice">
-                A newer image is available for this Stack.{" "}
-                <button
-                  className="text-button"
-                  disabled={busy}
-                  onClick={() => setPulling([])}
-                >
-                  Pull Images
-                </button>
-              </p>
-            )}
-            <div className="editor-actions">
-              <button
-                className="primary"
-                disabled={busy || !name || !env}
-                onClick={save}
-              >
-                {busy
-                  ? "Working…"
-                  : importCandidate
-                    ? "Import Stack"
-                    : "Save Definition"}
-              </button>
-              <button
-                disabled={busy || !selected || dirty}
-                onClick={() => run("validate")}
-              >
-                <Check size={16} />
-                Validate
-              </button>
-              <button
-                disabled={busy || !selected || dirty}
-                onClick={() => {
-                  setServiceTarget("");
-                  setConfirm("deploy");
-                }}
-              >
-                <Upload size={16} />
-                Deploy
-              </button>
-              <button
-                title="Pull the Stack's images again on its Server"
-                disabled={busy || !selected || dirty}
-                onClick={() => setPulling([])}
-              >
-                <Download size={16} />
-                Pull Images
-              </button>
-              <button
-                title="Start existing services"
-                aria-label="Start Stack"
-                disabled={busy || !selected || dirty}
-                onClick={() => {
-                  setServiceTarget("");
-                  setConfirm("start");
-                }}
-              >
-                <Play size={16} />
-              </button>
-              <button
-                title="Stop services"
-                aria-label="Stop Stack"
-                disabled={busy || !selected || dirty}
-                onClick={() => {
-                  setServiceTarget("");
-                  setConfirm("stop");
-                }}
-              >
-                <Square size={16} />
-              </button>
-              <button
-                disabled={busy || !selected || dirty}
-                onClick={() => setConfirm("down")}
-              >
-                Tear Down
-              </button>
-              <button
-                title="Move to another Server with its data"
-                disabled={busy || !selected || dirty}
-                onClick={() => setMoving(true)}
-              >
-                <ArrowRightLeft size={16} />
-                Move
-              </button>
-              <button
-                title="Forget saved definition"
-                aria-label="Forget Stack"
-                disabled={busy || !selected || dirty}
-                onClick={() => setConfirm("forget")}
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-            {output && (
-              <pre className="log-output" role="status">
-                {output}
-              </pre>
-            )}
-            {selected && (
-              <section className="stack-services">
-                <div className="stack-subheading">
-                  <h3>Services</h3>
-                  <Badge
-                    tone={
-                      health === "healthy"
-                        ? "good"
-                        : health === "unhealthy"
-                          ? "bad"
-                          : "neutral"
-                    }
+                    onClick={() => setPulling([])}
                   >
-                    {health}
-                  </Badge>
-                  <button disabled={busy} onClick={() => void loadServices()}>
-                    Refresh Services
+                    Pull Images
                   </button>
-                  <button onClick={() => setLogService("")}>
-                    <ScrollText size={16} />
-                    All Logs
+                </p>
+              )}
+              <div className="editor-actions stack-actions">
+                <button
+                  className="primary"
+                  disabled={busy || !name || !env}
+                  onClick={save}
+                >
+                  {busy
+                    ? "Working…"
+                    : importCandidate
+                      ? "Import Stack"
+                      : "Save Definition"}
+                </button>
+                {only && dirty && <Badge tone="warn">Unsaved Changes</Badge>}
+                {!selected && (
+                  <button type="button" disabled={busy} onClick={() => close()}>
+                    Cancel
                   </button>
-                </div>
-                <ErrorBox error={serviceError} />
-                <HelpTip doc="stacks" className="muted small">
-                  Health counts discovered containers, except one-off containers
-                  and ignored services.
-                </HelpTip>
-                {services.length === 0 ? (
-                  <p>No service containers discovered.</p>
-                ) : (
-                  services.map((s) => (
-                    <article className="stack-service" key={s.name}>
-                      <div className="stack-subheading">
-                        <h4>{s.name}</h4>
-                        <Badge
-                          tone={
-                            s.ignored
-                              ? "neutral"
-                              : s.state === "healthy"
-                                ? "good"
-                                : "warn"
-                          }
-                        >
-                          {s.ignored ? "Ignored for health" : s.state}
-                        </Badge>
-                      </div>
-                      {s.containers.map((c) => (
-                        <div className="stack-container" key={c.Id}>
-                          <strong>
-                            {c.Names?.[0]?.replace(/^\//, "") ||
-                              c.Id.slice(0, 12)}
-                          </strong>
-                          <span>{c.Image}</span>
-                          <span>{c.Status}</span>
-                          {c.State === "running" && (
-                            <button
-                              className="icon-button"
-                              title="Terminal"
-                              aria-label={"Open terminal in " + s.name}
-                              onClick={() =>
-                                onTerminal({
-                                  environmentId:
-                                    stacks.find((x) => x.id === selected)
-                                      ?.environmentId || "",
-                                  target: "container",
-                                  container: c.Id,
-                                  name: s.name,
-                                })
-                              }
-                            >
-                              <SquareTerminal size={16} />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                      <div className="stack-service-actions">
-                        <button onClick={() => setLogService(s.name)}>
-                          <ScrollText size={16} />
-                          Logs
-                        </button>
-                        {["deploy", "start", "stop"].map((action) => (
-                          <button
-                            key={action}
-                            disabled={busy || dirty}
-                            onClick={() => {
-                              setServiceTarget(s.name);
-                              setConfirm(action);
-                            }}
-                          >
-                            {action[0].toUpperCase() + action.slice(1)} {s.name}
-                          </button>
-                        ))}
-                        <button
-                          disabled={busy || dirty}
-                          onClick={() => setPulling([s.name])}
-                        >
-                          <Download size={16} />
-                          Pull {s.name}
-                        </button>
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            changeConfiguration({
-                              ...configuration,
-                              ignoredServices: s.ignored
-                                ? configuration.ignoredServices.filter(
-                                    (n) => n !== s.name,
-                                  )
-                                : [
-                                    ...configuration.ignoredServices.filter(
-                                      Boolean,
-                                    ),
-                                    s.name,
-                                  ],
-                            })
-                          }
-                        >
-                          {s.ignored
-                            ? "Include in Health"
-                            : "Ignore for Health"}
-                        </button>
-                      </div>
-                    </article>
-                  ))
                 )}
-              </section>
-            )}
-          </section>
+                {selected && (
+                  <>
+                    <button
+                      disabled={busy || !selected || dirty || !!blocked}
+                      onClick={() => run("validate")}
+                    >
+                      <Check size={16} />
+                      Validate
+                    </button>
+                    <button
+                      disabled={busy || !selected || dirty || !!blocked}
+                      onClick={() => {
+                        setServiceTarget("");
+                        setConfirm("deploy");
+                      }}
+                    >
+                      <Upload size={16} />
+                      Deploy
+                    </button>
+                    <button
+                      title="Pull the Stack's images again on its Server"
+                      disabled={busy || !selected || dirty || !!blocked}
+                      onClick={() => setPulling([])}
+                    >
+                      <Download size={16} />
+                      Pull Images
+                    </button>
+                    <button
+                      title="Start existing services"
+                      aria-label="Start Stack"
+                      disabled={busy || !selected || dirty || !!blocked}
+                      onClick={() => {
+                        setServiceTarget("");
+                        setConfirm("start");
+                      }}
+                    >
+                      <Play size={16} />
+                    </button>
+                    <button
+                      title="Stop services"
+                      aria-label="Stop Stack"
+                      disabled={busy || !selected || dirty || !!blocked}
+                      onClick={() => {
+                        setServiceTarget("");
+                        setConfirm("stop");
+                      }}
+                    >
+                      <Square size={16} />
+                    </button>
+                    <button
+                      disabled={busy || !selected || dirty || !!blocked}
+                      onClick={() => setConfirm("down")}
+                    >
+                      Tear Down
+                    </button>
+                    <button
+                      title="Move to another Server with its data"
+                      disabled={busy || !selected || dirty || !!blocked}
+                      onClick={() => setMoving(true)}
+                    >
+                      <ArrowRightLeft size={16} />
+                      Move
+                    </button>
+                    {current?.relocatable && (
+                      <button
+                        title="Move out of another tool's directory on the same Server"
+                        disabled={busy || dirty || !!blocked}
+                        onClick={() => setRelocating(current)}
+                      >
+                        <FolderInput size={16} />
+                        Relocate…
+                      </button>
+                    )}
+                    <button
+                      title="Forget saved definition"
+                      aria-label="Forget Stack"
+                      disabled={busy || !selected || dirty}
+                      onClick={() => setConfirm("forget")}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </>
+                )}
+              </div>
+              {blocked && (
+                <p className="muted small" role="status">
+                  {blocked}
+                </p>
+              )}
+              {output && (
+                <pre className="log-output" role="status">
+                  {output}
+                </pre>
+              )}
+              {selected && (
+                <section className="stack-services">
+                  <div className="stack-subheading">
+                    <h3>Services</h3>
+                    <Badge
+                      tone={
+                        health === "healthy"
+                          ? "good"
+                          : health === "unhealthy"
+                            ? "bad"
+                            : "neutral"
+                      }
+                    >
+                      {health}
+                    </Badge>
+                    <button disabled={busy} onClick={() => void loadServices()}>
+                      Refresh Services
+                    </button>
+                    <button
+                      disabled={!!blocked}
+                      onClick={() => setLogService("")}
+                    >
+                      <ScrollText size={16} />
+                      All Logs
+                    </button>
+                  </div>
+                  <ErrorBox error={serviceError} />
+                  <HelpTip doc="stacks" className="muted small">
+                    Health counts discovered containers, except one-off
+                    containers and ignored services.
+                  </HelpTip>
+                  {services.length === 0 ? (
+                    <p>No service containers discovered.</p>
+                  ) : (
+                    services.map((s) => (
+                      <article className="stack-service" key={s.name}>
+                        <div className="stack-subheading">
+                          <h4>{s.name}</h4>
+                          <Badge
+                            tone={
+                              s.ignored
+                                ? "neutral"
+                                : s.state === "healthy"
+                                  ? "good"
+                                  : "warn"
+                            }
+                          >
+                            {s.ignored ? "Ignored for health" : s.state}
+                          </Badge>
+                        </div>
+                        {s.containers.map((c) => (
+                          <div className="stack-container" key={c.Id}>
+                            <strong>
+                              {c.Names?.[0]?.replace(/^\//, "") ||
+                                c.Id.slice(0, 12)}
+                            </strong>
+                            <span>{c.Image}</span>
+                            <span>{c.Status}</span>
+                            {c.State === "running" && (
+                              <button
+                                className="icon-button"
+                                title={blocked || "Terminal"}
+                                disabled={!!blocked}
+                                aria-label={"Open terminal in " + s.name}
+                                onClick={() =>
+                                  onTerminal({
+                                    environmentId:
+                                      stacks.find((x) => x.id === selected)
+                                        ?.environmentId || "",
+                                    target: "container",
+                                    container: c.Id,
+                                    name: s.name,
+                                  })
+                                }
+                              >
+                                <SquareTerminal size={16} />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                        <div className="stack-service-actions">
+                          <button
+                            disabled={!!blocked}
+                            onClick={() => setLogService(s.name)}
+                          >
+                            <ScrollText size={16} />
+                            Logs
+                          </button>
+                          {["deploy", "start", "stop"].map((action) => (
+                            <button
+                              key={action}
+                              disabled={busy || dirty || !!blocked}
+                              onClick={() => {
+                                setServiceTarget(s.name);
+                                setConfirm(action);
+                              }}
+                            >
+                              {action[0].toUpperCase() + action.slice(1)}{" "}
+                              {s.name}
+                            </button>
+                          ))}
+                          <button
+                            disabled={busy || dirty || !!blocked}
+                            onClick={() => setPulling([s.name])}
+                          >
+                            <Download size={16} />
+                            Pull {s.name}
+                          </button>
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              changeConfiguration({
+                                ...configuration,
+                                ignoredServices: s.ignored
+                                  ? configuration.ignoredServices.filter(
+                                      (n) => n !== s.name,
+                                    )
+                                  : [
+                                      ...configuration.ignoredServices.filter(
+                                        Boolean,
+                                      ),
+                                      s.name,
+                                    ],
+                              })
+                            }
+                          >
+                            {s.ignored
+                              ? "Include in Health"
+                              : "Ignore for Health"}
+                          </button>
+                        </div>
+                      </article>
+                    ))
+                  )}
+                </section>
+              )}
+            </section>
+          )}
         </div>
       )}
       {confirm && (
@@ -1397,6 +1726,7 @@ export default function Stacks({
         <BulkDialog
           action={bulk}
           rows={pickedRows}
+          blockedOn={blockedOn}
           onClose={() => setBulk(null)}
           onDone={(failed) => {
             setPicked(failed);
@@ -1429,17 +1759,25 @@ export default function Stacks({
           onClose={() => setImporting(false)}
           medium
         >
-          <p>
-            Compose projects running on{" "}
-            {environments.find((e) => e.id === env)?.name}.
-          </p>
           <HelpTip doc="stacks">
             Take Over adopts a project where it runs, with its files and
             directory. Supply Definition imports it with a Compose definition
             you give.
           </HelpTip>
+          <Field label="Server">
+            <select
+              value={projectsOn}
+              onChange={(e) => void discover(e.target.value)}
+            >
+              {environments.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          </Field>
           <ErrorBox error={projectError} />
-          {projects.length > 8 && (
+          {projects && projects.length > 8 && (
             <Field label="Find a Project">
               <input
                 type="search"
@@ -1449,7 +1787,15 @@ export default function Stacks({
               />
             </Field>
           )}
-          {projects.length === 0 ? (
+          {projects === null ? (
+            !projectError && (
+              <LoadingPlaceholder
+                label="Loading projects…"
+                kind="list"
+                rows={3}
+              />
+            )
+          ) : projects.length === 0 ? (
             <p>No projects found.</p>
           ) : shownProjects.length === 0 ? (
             <p>No projects match.</p>
@@ -1457,7 +1803,7 @@ export default function Stacks({
             <ul className="pick-list">
               {shownProjects.map((p) => {
                 const managed = stacks.some(
-                  (s) => s.environmentId === env && s.name === p.name,
+                  (s) => s.environmentId === projectsOn && s.name === p.name,
                 );
                 return (
                   <li key={p.name}>
@@ -1486,9 +1832,8 @@ export default function Stacks({
                         <button
                           aria-label={"Supply a definition for " + p.name}
                           onClick={() => {
-                            const environment = env;
                             choose();
-                            setEnv(environment);
+                            setEnv(projectsOn);
                             setName(p.name);
                             setDefinition("");
                             setImportCandidate(true);
@@ -1509,7 +1854,7 @@ export default function Stacks({
       )}
       {takingOver && (
         <TakeOver
-          environment={env}
+          environment={projectsOn}
           project={takingOver}
           onClose={() => setTakingOver("")}
           onDone={() => void load()}

@@ -19,7 +19,9 @@ import {
 import { api } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { Badge } from "../../components/ui";
-import { Panel } from "../../components/workspace";
+import { Ago, Panel } from "../../components/workspace";
+import { ConnectionNow } from "../../components/HostState";
+import type { HostConnection } from "../../lib/connection";
 import {
   assetHash,
   assetPath,
@@ -80,8 +82,15 @@ const healthTones: Record<HealthState, string> = {
 // RelatedPanel shows, on a server, stack or container page, what the
 // inventory relates it to (§10.6), and follows inventory changes. It shows
 // nothing when the asset is not in the inventory (not yet collected) or not
-// readable.
-export default function RelatedPanel({ assetKey }: { assetKey: string }) {
+// readable. The connection to its Server now is named apart from the state
+// each related resource had when the inventory last read it.
+export default function RelatedPanel({
+  assetKey,
+  connection,
+}: {
+  assetKey: string;
+  connection?: HostConnection;
+}) {
   const [rels, setRels] = useState<Relationships | null>(null);
   const kinds = useKinds();
   const path = assetPath(assetKey) + "/relationships";
@@ -98,6 +107,19 @@ export default function RelatedPanel({ assetKey }: { assetKey: string }) {
   }, [load]);
   useLive(["api:/inventory/assets"], load);
   if (!rels) return null;
+  return <RelatedView rels={rels} kinds={kinds} connection={connection} />;
+}
+
+export function RelatedView({
+  rels,
+  kinds,
+  connection,
+}: {
+  rels: Relationships;
+  kinds: ReturnType<typeof useKinds>;
+  connection?: HostConnection;
+}) {
+  const down = connection?.state === "unreachable";
   const node = (id: string) => rels.nodes.find((n) => n.id === id);
   const out = rels.edges.filter((e) => e.from === rels.asset);
   const inn = rels.edges.filter((e) => e.to === rels.asset);
@@ -119,7 +141,17 @@ export default function RelatedPanel({ assetKey }: { assetKey: string }) {
           <span className="related-name">{name}</span>
         </a>
         {n && (
-          <Badge tone={healthTones[n.health]}>{healthLabels[n.health]}</Badge>
+          <span className="related-state">
+            <Badge tone={healthTones[n.health]}>{healthLabels[n.health]}</Badge>
+            {n.lastSeen && (
+              <small>
+                <Ago
+                  at={n.lastSeen}
+                  prefix={down ? "last known, read " : "read "}
+                />
+              </small>
+            )}
+          </span>
         )}
       </li>
     );
@@ -154,6 +186,7 @@ export default function RelatedPanel({ assetKey }: { assetKey: string }) {
           </a>
         </div>
       }
+      meta={connection && <ConnectionNow connection={connection} />}
       flush
     >
       {rels.edges.length === 0 ? (

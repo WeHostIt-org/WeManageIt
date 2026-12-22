@@ -39,8 +39,9 @@ func (m *Module) mySections(w http.ResponseWriter, r *http.Request) {
 }
 
 // saveMySections stores the person's own choices. Locked sections may be
-// listed; the lock still decides them. Lists that grouped leaves out keep
-// their saved choice, so a client that does not know them changes nothing.
+// listed; the lock still decides them. Lists that grouped leaves out, and
+// panes that panes leaves out, keep their saved choice, so a client that does
+// not know them changes nothing.
 func (m *Module) saveMySections(w http.ResponseWriter, r *http.Request) {
 	var in sections.Prefs
 	if !platform.Decode(w, r, &in) {
@@ -55,11 +56,16 @@ func (m *Module) saveMySections(w http.ResponseWriter, r *http.Request) {
 	if grouped == nil {
 		grouped = map[string]bool{}
 	}
-	p.Grouped = nil
+	panes := p.Panes
+	if panes == nil {
+		panes = map[string]float64{}
+	}
+	p.Grouped, p.Panes = nil, nil
 	b, _ := json.Marshal(p)
 	g, _ := json.Marshal(grouped)
+	s, _ := json.Marshal(panes)
 	u := platform.CurrentUser(r)
-	if _, err := m.DB.Exec(r.Context(), `UPDATE users SET section_prefs=$2::jsonb||jsonb_build_object('grouped',COALESCE(section_prefs->'grouped','{}'::jsonb)||$3::jsonb) WHERE id::text=$1`, u.ID, b, g); err != nil {
+	if _, err := m.DB.Exec(r.Context(), `UPDATE users SET section_prefs=$2::jsonb||jsonb_build_object('grouped',COALESCE(section_prefs->'grouped','{}'::jsonb)||$3::jsonb,'panes',COALESCE(section_prefs->'panes','{}'::jsonb)||$4::jsonb) WHERE id::text=$1`, u.ID, b, g, s); err != nil {
 		platform.Error(w, 500, "Could not save your sections")
 		return
 	}

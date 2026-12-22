@@ -1028,7 +1028,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	// Backups of large volumes take longer than other operations; the
 	// execution timeout still bounds them.
 	limit := 2 * time.Hour
-	if task.Kind == "backup" || task.Kind == "os-update" || task.Kind == agentprotocol.HostScriptTask {
+	if task.Kind == "backup" || task.Kind == "os-update" || task.Kind == agentprotocol.HostScriptTask || task.Kind == agentprotocol.StackRelocateTask {
 		limit = 24 * time.Hour
 	}
 	deadline := time.Now().Add(limit)
@@ -1393,4 +1393,41 @@ func (m *Module) StackCommands(ctx context.Context, id, directory string, out an
 		return err
 	}
 	return m.agentJSON(ctx, id, agentprotocol.Task{Kind: agentprotocol.StackCommandsTask, Body: body}, "Stack commands", out)
+}
+
+// StackRelocate runs one step of Relocate Stack on an agent (op is one of
+// agentprotocol's Relocate operations). The preview is decoded into
+// preview; the other steps write their progress to out. An agent predating
+// it does not know the task, so nothing was stopped or copied.
+func (m *Module) StackRelocate(ctx context.Context, id, op string, in agentprotocol.RelocateRequest, preview *agentprotocol.RelocatePreview, out io.Writer) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.StackRelocateTask, Action: op, Project: in.Project, Body: body})
+	if err != nil {
+		return relocateError(err)
+	}
+	defer response.Body.Close()
+	if op == agentprotocol.RelocatePreviewOp {
+		raw, err := io.ReadAll(io.LimitReader(response.Body, 16<<20))
+		if err != nil {
+			return err
+		}
+		if json.Unmarshal(raw, preview) != nil {
+			return errors.New("The agent answered in a form Core does not read")
+		}
+		return nil
+	}
+	_, err = io.Copy(out, response.Body)
+	return err
+}
+
+// relocateError names what to do about an agent that predates Relocate
+// Stack.
+func relocateError(err error) error {
+	if strings.Contains(err.Error(), "Unknown agent operation") {
+		return errors.New("This Server's agent predates Relocate Stack, so nothing was changed. Upgrade the agent, then try again")
+	}
+	return err
 }

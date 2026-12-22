@@ -147,6 +147,7 @@ var inventoryOperations = []inventory.Operation{
 		Ops: map[string]string{"stop": "stop", "kill": "stop", "pause": "stop", "restart": "restart", "remove": "delete"}, Target: "container:{id}/{container}"},
 	{Method: "POST", Path: "/api/stacks/{id}/{action}", OpFrom: "action",
 		Ops: map[string]string{"down": "stop", "stop": "stop", "restart": "restart", "deploy": "upgrade", "redeploy": "upgrade", "pull": "upgrade", "remove": "delete", "delete": "delete"}, Target: "stack:{id}"},
+	{Method: "POST", Path: "/api/stacks/{id}/relocate", Op: "restart", Target: "stack:{id}"},
 	{Method: "DELETE", Path: "/api/environments/{id}", Op: "delete", Target: "server:{id}"},
 	{Method: "POST", Path: "/api/environments/{id}/host/update-plans", Op: "upgrade", Target: "server:{id}"},
 	{Method: "DELETE", Path: "/api/environments/{id}/volumes/{volume}", Op: "delete", Target: "volume:{id}/{volume}"},

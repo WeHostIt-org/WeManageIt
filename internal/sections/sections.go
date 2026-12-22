@@ -57,17 +57,37 @@ type Prefs struct {
 	// events, executions), whether they want it grouped. A list they never
 	// chose for is left out.
 	Grouped map[string]bool `json:"grouped,omitempty"`
+	// Panes is the size, in percent, they dragged each pane of a
+	// full-width page to. A pane they never resized is left out.
+	Panes map[string]float64 `json:"panes,omitempty"`
 }
 
 // GroupedLists are the lists Grouped may name.
 var GroupedLists = []string{"alerts", "events", "executions"}
 
+// PaneNames are the panes Panes may name, as page/pane. The web app lists
+// the same (web/src/lib/panes.ts).
+var PaneNames = []string{
+	"scripts/list", "scripts/inputs", "scripts/results", "flows/executions",
+	"stacks/list", "terminals/sessions", "website-code/files",
+}
+
+// validPane says whether a pane may be saved at a size.
+func validPane(name string, size float64) bool {
+	return slices.Contains(PaneNames, name) && size >= 1 && size <= 99
+}
+
 // Normalize sorts and checks the hidden sections, dropping duplicates.
 func (p Prefs) Normalize() (Prefs, error) {
-	out := Prefs{Hidden: []string{}, SidebarCollapsed: p.SidebarCollapsed, Grouped: p.Grouped}
+	out := Prefs{Hidden: []string{}, SidebarCollapsed: p.SidebarCollapsed, Grouped: p.Grouped, Panes: p.Panes}
 	for k := range p.Grouped {
 		if !slices.Contains(GroupedLists, k) {
 			return Prefs{Hidden: []string{}}, errors.New("grouped may name alerts, events and executions")
+		}
+	}
+	for k, size := range p.Panes {
+		if !validPane(k, size) {
+			return Prefs{Hidden: []string{}}, errors.New("panes may name " + strings.Join(PaneNames, ", ") + ", each from 1 to 99 percent")
 		}
 	}
 	for _, k := range p.Hidden {
@@ -257,6 +277,14 @@ func LoadPrefs(ctx context.Context, q Querier, userID string) Prefs {
 					out.Grouped = map[string]bool{}
 				}
 				out.Grouped[k] = on
+			}
+		}
+		for k, size := range p.Panes {
+			if validPane(k, size) {
+				if out.Panes == nil {
+					out.Panes = map[string]float64{}
+				}
+				out.Panes[k] = size
 			}
 		}
 	}

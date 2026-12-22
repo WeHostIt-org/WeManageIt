@@ -132,3 +132,17 @@ func TestPrefsNormalize(t *testing.T) {
 		}
 	}
 }
+
+// TestPrefsPanes keeps a pane's size only for the panes the web app has,
+// from 1 to 99 percent.
+func TestPrefsPanes(t *testing.T) {
+	p, err := Prefs{Panes: map[string]float64{"scripts/list": 18.5}}.Normalize()
+	if err != nil || p.Panes["scripts/list"] != 18.5 {
+		t.Fatalf("panes %+v %v", p, err)
+	}
+	for _, bad := range []map[string]float64{{"scripts/other": 20}, {"scripts/list": 0}, {"scripts/list": 100}} {
+		if _, err := (Prefs{Panes: bad}).Normalize(); err == nil {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+}

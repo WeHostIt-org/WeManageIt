@@ -59,6 +59,7 @@ import { tidy } from "./tidy";
 import type { CollabStatus } from "../../../lib/collab";
 import type { FlowRoom, PeerView } from "./coedit";
 import { HelpTip } from "../../../components/HelpTip";
+import { workPane } from "../../../lib/workpane";
 
 // Collab is the co-editing room of the open Flow and who is in it.
 export type Collab = {
@@ -630,6 +631,7 @@ export default function GraphEditor({
             "bn-body" +
             (current || building || (chatting && chatNode) ? " with-panel" : "")
           }
+          ref={drawer ? undefined : workPane}
           onFocus={(e) => {
             const id = (e.target as HTMLElement).id;
             if (room && id.startsWith("nd-")) room.setPresence({ field: id });
@@ -775,7 +777,7 @@ function Stage({
 }) {
   if (!drawer) return <>{children}</>;
   return (
-    <div className="bn-stage">
+    <div className="bn-stage" ref={workPane}>
       {children}
       {drawer}
     </div>

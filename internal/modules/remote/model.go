@@ -60,9 +60,14 @@ type Connection struct {
 	// Jump says whether the server's agent allows jumps to hosts behind
 	// it: allowed, off, or unknown for agents that do not report their
 	// options (older than jumps).
-	Jump       string `json:"jump,omitempty"`
-	Launchable bool   `json:"launchable"`
-	Reason     string `json:"reason,omitempty"`
+	Jump string `json:"jump,omitempty"`
+	// Online is whether the server's agent is connected now, and LastSeen
+	// when it last was. Neither says anything about a host behind it, which
+	// is only tried when the connection opens. Absent when not known.
+	Online     *bool      `json:"online,omitempty"`
+	LastSeen   *time.Time `json:"lastSeen,omitempty"`
+	Launchable bool       `json:"launchable"`
+	Reason     string     `json:"reason,omitempty"`
 	// Access is open (the person may open it now), request (a policy asks
 	// for an approved access request first) or closed (AccessNote says
 	// why: outside its hours, or a protocol a policy does not allow).
@@ -354,11 +359,17 @@ type server struct {
 	// Jump is whether the server's agent allows jumps: allowed, off, or
 	// unknown for agents that do not report their options.
 	Jump string
+	// Online and Seen are the agent's connection; nil without one.
+	Online *bool
+	Seen   *time.Time
 }
 
 // serverColumns reads a server and whether its agent allows jumps.
 const serverColumns = `id::text,name,COALESCE(tags,'{}'),` +
-	`COALESCE((SELECT CASE WHEN a.options IS NULL THEN 'unknown' WHEN 'jump'=ANY(a.options) THEN 'allowed' ELSE 'off' END FROM agents a WHERE a.id=environments.id),'unknown')`
+	`COALESCE((SELECT CASE WHEN a.options IS NULL THEN 'unknown' WHEN 'jump'=ANY(a.options) THEN 'allowed' ELSE 'off' END FROM agents a WHERE a.id=environments.id),'unknown'),` +
+	// The same window as the agents module's own Online.
+	`(SELECT NOT a.revoked AND a.last_seen>now()-CASE WHEN a.mode='async' THEN make_interval(secs => a.checkin_seconds*2+60) ELSE interval '60 seconds' END FROM agents a WHERE a.id=environments.id),` +
+	`(SELECT a.last_seen FROM agents a WHERE a.id=environments.id)`
 
 // agentServer finds an agent-managed server by ID.
 func (m *Module) agentServer(ctx context.Context, id string) (server, bool) {
@@ -375,7 +386,7 @@ func (m *Module) agentServerErr(ctx context.Context, id string) (server, error) 
 		return s, pgx.ErrNoRows
 	}
 	err := m.DB.QueryRow(ctx, `SELECT `+serverColumns+` FROM environments WHERE id::text=$1 AND endpoint LIKE 'agent://%'`+m.ownedBy(ctx, "environments", "", 2),
-		id, int64(tenant.Of(ctx))).Scan(&s.ID, &s.Name, &s.Tags, &s.Jump)
+		id, int64(tenant.Of(ctx))).Scan(&s.ID, &s.Name, &s.Tags, &s.Jump, &s.Online, &s.Seen)
 	return s, err
 }
 
@@ -389,7 +400,7 @@ func (m *Module) agentServers(ctx context.Context) (map[string]server, []string,
 	out, order := map[string]server{}, []string{}
 	for rows.Next() {
 		var s server
-		if err = rows.Scan(&s.ID, &s.Name, &s.Tags, &s.Jump); err != nil {
+		if err = rows.Scan(&s.ID, &s.Name, &s.Tags, &s.Jump, &s.Online, &s.Seen); err != nil {
 			return nil, nil, err
 		}
 		out[s.ID] = s
@@ -496,6 +507,7 @@ func finish(c *Connection, servers map[string]server) {
 	if s, ok := servers[c.EnvironmentID]; ok {
 		c.Environment = s.Name
 		c.Jump = s.Jump
+		c.Online, c.LastSeen = s.Online, s.Seen
 	}
 	c.Launchable = Launchable(c.Protocol)
 	if !c.Launchable {
