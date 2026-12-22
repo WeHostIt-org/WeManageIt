@@ -23,7 +23,10 @@ import {
   Modal,
   TableWrap,
 } from "../../components/ui";
+import ActionGroup from "../../components/ActionGroup";
+import { TargetScope } from "../../components/ConfirmDialog";
 import { ResourceHeader, Facts, Status } from "../../components/workspace";
+import { targetTitle } from "../../lib/target";
 
 type PreviewItem = {
   id: string;
@@ -1460,48 +1463,41 @@ export default function Policies({
                     )}
                   </td>
                   <td>
-                    <div className="button-row">
-                      <button
-                        className="icon-button"
-                        aria-label={"Back up " + p.name + " now"}
-                        title="Back up now"
-                        onClick={() => void run(p)}
-                      >
-                        <Play size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"History of " + p.name}
-                        title="History"
-                        onClick={() => setHistory(p)}
-                      >
-                        <History size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"Health check of " + p.name}
-                        title="Health check pings"
-                        onClick={() => setPinging(p)}
-                      >
-                        <HeartPulse size={16} />
-                      </button>
-                      <button
-                        className="icon-button"
-                        aria-label={"Edit " + p.name}
-                        title="Edit"
-                        onClick={() => setEditing(p)}
-                      >
-                        <Pencil size={16} />
-                      </button>
-                      <button
-                        className="icon-button destructive"
-                        aria-label={"Delete " + p.name}
-                        title="Delete"
-                        onClick={() => setRemove(p)}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
+                    <ActionGroup
+                      target={p.name}
+                      main={[
+                        {
+                          label: "Back Up",
+                          name: "Back Up " + p.name + " Now",
+                          icon: Play,
+                          onSelect: () => run(p),
+                        },
+                        {
+                          label: "History",
+                          name: "History of " + p.name,
+                          icon: History,
+                          onSelect: () => setHistory(p),
+                        },
+                      ]}
+                      more={[
+                        {
+                          label: "Edit",
+                          icon: Pencil,
+                          onSelect: () => setEditing(p),
+                        },
+                        {
+                          label: "Health Check",
+                          icon: HeartPulse,
+                          onSelect: () => setPinging(p),
+                        },
+                        {
+                          label: "Delete",
+                          icon: Trash2,
+                          danger: true,
+                          onSelect: () => setRemove(p),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
@@ -1529,7 +1525,20 @@ export default function Policies({
         />
       )}
       {remove && (
-        <Modal title="Delete Backup Policy?" onClose={() => setRemove(null)}>
+        <Modal
+          title={targetTitle("Delete", {
+            kind: "Backup Policy",
+            names: [remove.name],
+          })}
+          onClose={() => setRemove(null)}
+        >
+          <TargetScope
+            target={{
+              kind: "Policy",
+              names: [remove.name],
+              on: remove.server,
+            }}
+          />
           <p>
             <strong>{remove.name}</strong>, its history and its schedule are
             deleted. Its snapshots stay in the repositories.

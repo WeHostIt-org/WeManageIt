@@ -21,6 +21,7 @@ import {
 } from "../../components/ui";
 import FilterBar from "../../components/FilterBar";
 import { confirmAction } from "../../components/ConfirmDialog";
+import ActionGroup from "../../components/ActionGroup";
 import RowMenu from "../../components/RowMenu";
 import {
   Ago,
@@ -43,6 +44,7 @@ import {
   guestActions,
   guestName,
   guestState,
+  interrupts,
   kindLabel,
   noFilters,
   percent,
@@ -233,36 +235,43 @@ export default function Proxmox({
         )}
         {current && (
           <>
-            <button disabled={busy} onClick={() => void refresh()}>
-              <RefreshCw size={16} />
-              {busy ? "Refreshing…" : "Refresh"}
-            </button>
-            <button
-              className="icon-button"
-              aria-label={"Edit " + current.name}
-              onClick={() => setEditing(current)}
-            >
-              <Pencil size={16} />
-            </button>
-            <button
-              className="icon-button"
-              aria-label={"Delete " + current.name}
-              onClick={async () => {
-                if (
-                  !(await confirmAction({
-                    title: `Remove Cluster “${current.name}” From WeManageIt?`,
-                    confirmLabel: "Remove Cluster",
-                    danger: true,
-                  }))
-                )
-                  return;
-                await api(`/proxmox/${current.id}`, "DELETE");
-                setSelected("");
-                void load();
-              }}
-            >
-              <Trash2 size={16} />
-            </button>
+            <ActionGroup
+              target={current.name}
+              variant="card"
+              main={[
+                {
+                  label: busy ? "Refreshing…" : "Refresh",
+                  icon: RefreshCw,
+                  disabled: busy,
+                  onSelect: () => refresh(),
+                },
+                {
+                  label: "Edit",
+                  icon: Pencil,
+                  onSelect: () => setEditing(current),
+                },
+              ]}
+              more={[
+                {
+                  label: "Remove Cluster",
+                  icon: Trash2,
+                  danger: true,
+                  onSelect: async () => {
+                    if (
+                      !(await confirmAction({
+                        title: `Remove Cluster “${current.name}” From WeManageIt?`,
+                        confirmLabel: "Remove Cluster",
+                        danger: true,
+                      }))
+                    )
+                      return;
+                    await api(`/proxmox/${current.id}`, "DELETE");
+                    setSelected("");
+                    void load();
+                  },
+                },
+              ]}
+            />
           </>
         )}
         <a className="button" href="#Proxmox Backup Server">
@@ -579,7 +588,7 @@ export default function Proxmox({
                                 nodes: nodeCount,
                               }).map((a) => ({
                                 label: a.label,
-                                danger: a.danger,
+                                danger: a.danger || interrupts(a.action),
                                 disabled: a.disabled,
                                 reason: a.reason,
                                 onSelect: () => ops.run(g, a.action),

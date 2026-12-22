@@ -214,6 +214,11 @@ export const destructive = new Set([
   "delsnapshot",
 ]);
 
+// interrupts is whether a power action takes a running Guest down, cleanly
+// or not, so it is offered with the destructive ones and asks first.
+export const interrupts = (a: GuestAction) =>
+  a === "shutdown" || a === "reboot";
+
 const privilegeOf: Record<GuestAction, string> = {
   start: "power",
   shutdown: "power",

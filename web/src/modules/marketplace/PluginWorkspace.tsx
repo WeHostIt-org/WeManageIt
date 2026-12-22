@@ -43,7 +43,8 @@ import {
   Tabs,
   type Tone,
 } from "../../components/workspace";
-import RowMenu from "../../components/RowMenu";
+import { DangerGroup } from "../../components/ActionGroup";
+import RowMenu, { splitActions } from "../../components/RowMenu";
 import { Blocks, ViewBlocks, type Block } from "./Blocks";
 import {
   FieldInputs,
@@ -57,6 +58,8 @@ import {
 } from "./Fields";
 import {
   ActionDialog,
+  asksNothing,
+  confirmDanger,
   confirmWanted,
   Failure,
   SecretDialog,
@@ -1365,9 +1368,20 @@ function TableView({
     )
       refresh.bump();
   }
-  function start(action: Action, row?: Row) {
+  const tools = splitActions(view.toolbar ?? []);
+  async function start(action: Action, row?: Row) {
     setNotice(null);
-    if (!action.fields?.length && !action.confirm && !action.confirmText) {
+    // A destructive action always asks, also when its plugin does not.
+    if (
+      asksNothing(action) &&
+      action.danger &&
+      !(await confirmDanger(
+        action.label,
+        row ? subject(row) : plugin.manifest.name,
+      ))
+    )
+      return;
+    if (asksNothing(action)) {
       run(action, row, {}).catch((e) =>
         setNotice({ tone: "bad", text: message(e) }),
       );
@@ -1447,13 +1461,8 @@ function TableView({
       meta={count}
       action={
         <div className="plugin-table-tools">
-          {(view.toolbar ?? []).map((a) => (
-            <button
-              key={a.label}
-              type="button"
-              className={a.danger ? "danger" : ""}
-              onClick={() => start(a)}
-            >
+          {tools.routine.map((a) => (
+            <button key={a.label} type="button" onClick={() => start(a)}>
               {a.label}
             </button>
           ))}
@@ -1466,6 +1475,20 @@ function TableView({
           >
             <RefreshCw size={16} aria-hidden="true" />
           </button>
+          {tools.danger.length > 0 && (
+            <DangerGroup>
+              {tools.danger.map((a) => (
+                <button
+                  key={a.label}
+                  type="button"
+                  className="danger"
+                  onClick={() => start(a)}
+                >
+                  {a.label}
+                </button>
+              ))}
+            </DangerGroup>
+          )}
         </div>
       }
     >

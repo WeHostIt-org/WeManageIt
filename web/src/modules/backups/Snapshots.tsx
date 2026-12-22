@@ -21,7 +21,10 @@ import {
   Modal,
   TableWrap,
 } from "../../components/ui";
+import ActionGroup from "../../components/ActionGroup";
+import { TargetScope } from "../../components/ConfirmDialog";
 import { size } from "./format";
+import { targetTitle } from "../../lib/target";
 import { Facts, Status } from "../../components/workspace";
 import { JobDialog } from "../jobs/Executions";
 import Variables, { envOf, type Row } from "./Variables";
@@ -361,75 +364,67 @@ export default function Snapshots({
                     )}
                   </td>
                   <td>
-                    <button
-                      className="icon-button"
-                      aria-label={"Test restoring " + s.snapshot.slice(0, 8)}
-                      title="Restore into a temporary directory, read it back, and remove it"
-                      disabled={!s.repositoryId || servers.length === 0}
-                      onClick={async () => {
-                        try {
-                          const j = await api<{ id: string }>(
-                            `/backup-snapshots/${s.id}/restore-test`,
-                            "POST",
-                            {},
-                          );
-                          setJob(j.id);
-                        } catch (e) {
-                          setError(message(e));
-                        }
-                      }}
-                    >
-                      <FlaskConical size={16} />
-                    </button>
-                    <button
-                      className="icon-button"
-                      aria-label={"Restore " + s.snapshot.slice(0, 8)}
-                      title={
-                        s.repositoryId
-                          ? "Restore this snapshot"
-                          : "Add " + s.repositoryName + " again to restore"
-                      }
-                      disabled={!s.repositoryId || servers.length === 0}
-                      onClick={() => setRestoring({ snapshot: s })}
-                    >
-                      <RotateCcw size={16} />
-                    </button>
-                    <button
-                      className="icon-button"
-                      aria-label={"Browse " + s.snapshot.slice(0, 8)}
-                      title={
-                        s.repositoryId
-                          ? "Browse this snapshot's files"
-                          : "Add " + s.repositoryName + " again to browse"
-                      }
-                      disabled={!s.repositoryId || servers.length === 0}
-                      onClick={() => setBrowsing(s)}
-                    >
-                      <FolderOpen size={16} />
-                    </button>
-                    <button
-                      className="icon-button"
-                      aria-label={
-                        (s.hold ? "Release " : "Hold ") + s.snapshot.slice(0, 8)
-                      }
-                      title={
-                        s.hold
-                          ? "Release the hold: retention may forget it"
-                          : "Hold: keep it through retention"
-                      }
-                      disabled={!s.policyId}
-                      onClick={() => setHolding(s)}
-                    >
-                      {s.hold ? <LockOpen size={16} /> : <Lock size={16} />}
-                    </button>
-                    <button
-                      className="icon-button"
-                      aria-label={"Remove record of " + s.snapshot.slice(0, 8)}
-                      title="Remove this record from the catalog"
-                      onClick={() => setRemoving(s)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    <ActionGroup
+                      target={s.snapshot.slice(0, 8)}
+                      main={[
+                        {
+                          label: "Browse",
+                          icon: FolderOpen,
+                          disabled: !s.repositoryId || servers.length === 0,
+                          reason: s.repositoryId
+                            ? undefined
+                            : "Add " + s.repositoryName + " again to browse",
+                          onSelect: () => setBrowsing(s),
+                        },
+                        {
+                          label: "Test",
+                          name: "Test Restoring " + s.snapshot.slice(0, 8),
+                          icon: FlaskConical,
+                          disabled: !s.repositoryId || servers.length === 0,
+                          reason:
+                            "Restores into a temporary directory, reads it back, and removes it",
+                          onSelect: async () => {
+                            try {
+                              const j = await api<{ id: string }>(
+                                `/backup-snapshots/${s.id}/restore-test`,
+                                "POST",
+                                {},
+                              );
+                              setJob(j.id);
+                            } catch (e) {
+                              setError(message(e));
+                            }
+                          },
+                        },
+                      ]}
+                      more={[
+                        {
+                          label: s.hold ? "Release Hold" : "Hold",
+                          icon: s.hold ? LockOpen : Lock,
+                          disabled: !s.policyId,
+                          reason: s.policyId
+                            ? undefined
+                            : "Only a policy's snapshots can be held",
+                          onSelect: () => setHolding(s),
+                        },
+                        {
+                          label: "Restore",
+                          icon: RotateCcw,
+                          danger: true,
+                          disabled: !s.repositoryId || servers.length === 0,
+                          reason: s.repositoryId
+                            ? "Connect a Server and start its agent with -backups first"
+                            : "Add " + s.repositoryName + " again to restore",
+                          onSelect: () => setRestoring({ snapshot: s }),
+                        },
+                        {
+                          label: "Remove Record",
+                          icon: Trash2,
+                          danger: true,
+                          onSelect: () => setRemoving(s),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
@@ -524,6 +519,11 @@ function RemoveRecord({
   onRemoved: () => void;
 }) {
   const short = snapshot.snapshot.slice(0, 8);
+  const target = {
+    kind: "Record of Snapshot",
+    names: [short],
+    within: snapshot.repositoryName,
+  };
   const [confirm, setConfirm] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -539,9 +539,10 @@ function RemoveRecord({
     }
   }
   return (
-    <Modal title={"Remove the record of " + short} onClose={onClose}>
+    <Modal title={targetTitle("Remove", target)} onClose={onClose}>
       <form onSubmit={remove}>
         <ErrorBox error={error} />
+        <TargetScope target={target} />
         <p>
           This removes snapshot <span className="mono">{short}</span> from
           {currentEdition().product}&rsquo;s catalog only.{" "}
