@@ -10,13 +10,13 @@ The **Incidents** workspace area has these pages:
 
 - **Incidents Overview**: open incidents, who is on call now, and MTTA and MTTR for 30 days. When no rule is on yet, it offers **Turn On**.
 - **Incidents**: the list, with filters, and **Declare Incident**. Each incident has its own page, `#incident/<number>/<tab>`, with Overview, Timeline, Review, Pages and Proposals tabs.
-- **On-Call**: schedules and their overrides.
-- **Escalation Policies**: the policies, with who each step would page now.
-- **My On-Call**: your shifts for the next 30 days, the incidents you are on, your contact methods and your notification rules.
+- **On-Call**: schedules, their overrides, swaps, handoff notes and who is unavailable, and **Page On-Call**.
+- **Escalation Policies**: the policies, with who each step would page now, an editor and a test for each step.
+- **My On-Call**: your shifts for the next 30 days, the incidents you are on, when you are unavailable, your shift swaps, push notifications, your contact methods and your notification rules.
 - **Incident Reports**: time to acknowledge and resolve, and on-call load.
 - **Incident Rules**: the rules in order, each with a switch and up and down buttons, and **Test the Rules**, which shows what a sample alert (type, level and title) would do.
 - **Inbound Integrations**: endpoints for Alertmanager, Grafana and other systems. A new integration shows its endpoint and token once.
-- **Incident Settings**: the grouping window (5 minutes by default), the reopen window (30 minutes), how long acknowledge links last (24 hours, at most 168), how long resolved incidents and reviews are kept (730 days, 90 to 3650), the private hosts people may page through, and whether everyone who can read an incident sees audit details on its timeline.
+- **Incident Settings**: the grouping window (5 minutes by default), the reopen window (30 minutes), how long acknowledge links last (24 hours, at most 168), how long resolved incidents and reviews are kept (730 days, 90 to 3650), the private hosts people may page through, whether everyone who can read an incident sees audit details on its timeline, how long a push page waits for its device (60 seconds), whether low-urgency pages wait for the end of a person's quiet hours, and the office hours reports count with.
 
 Incident Rules, Inbound Integrations and Incident Settings are for administrators and the Incident management right.
 
@@ -60,17 +60,47 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
 
 - **Schedules.** A schedule has layers (daily, weekly or custom rotations) with time-of-day restrictions, plus overrides. Daily and weekly handoffs follow the wall clock across daylight saving changes. Participants can cover shifts themselves, and a private ICS feed is available.
 - **From Notifications.** A Notifications route's [Escalate step](NOTIFICATIONS.md#escalate) opens an incident with a policy, or joins the one it opened for the same group. The incident's page names the route and links each event; acknowledging it marks the route's runs acknowledged, and with Resolve The Incident When The Event Resolves it resolves once every event has.
-- **Escalation policies.** Each step pages people, schedules or groups, then waits for an acknowledgement. Steps nobody can be paged on are skipped. When nobody acknowledges, administrators get an **incident_unrouted** alert, which closes once someone takes the incident.
-- **Contact methods.** These are your own: email, SMS, ntfy, Pushover, Slack, Discord, Teams, Telegram, Matrix, Apprise or a webhook.
+- **Escalation policies.** Each step pages someone, then waits for an acknowledgement. Steps nobody can be paged on are skipped. The steps can repeat up to 9 times. When nobody acknowledges, administrators get an **incident_unrouted** alert, which closes once someone takes the incident.
+  - A step's targets are who is **On Call Now** on a schedule, who is **Next On Call** after them, a **Person**, **Everyone in a Group** or **A Group's Managers**, up to 10.
+  - A step can choose its methods: push, SMS, email or chat. Someone who has none of them is paged through their own rules. With none ticked, everyone's own rules decide.
+  - A step can also post to up to 5 Alerters, such as a service that makes voice calls. Administrators choose them.
+  - **Test** on a step sends a message marked as a test to whoever it would page now and says how each went. No incident opens. Each person can send 3 in 10 minutes.
+- **Page On-Call.** Operators page a policy, whoever is on call on a schedule, or one person, from the On-Call page, `POST /api/oncall/page` or the [Page On-Call](flow-nodes/page-on-call.md) Flow node. It opens an incident. With a `key`, a second page about the same thing joins the open incident and pages nobody again.
+- **Contact methods.** These are your own: a browser or phone with [push notifications](NOTIFICATIONS.md#push-notifications) on, email, SMS, ntfy, Pushover, Slack, Discord, Teams, Telegram, Matrix, Apprise or a webhook.
   - They are stored sealed, and only a hint is ever shown. The audit trail never keeps their fields.
   - Addresses on private networks are refused unless an administrator allows the host.
   - **Apprise** reaches any service Apprise supports (`matrix://`, `signal://`, `msteams://`, `gotify://` and over 100 more) through an Apprise API server: the [Apprise add-on](ADDONS.md#apprise) or your own. Enter its address with a saved configuration's key (`http://user:password@apprise:8000/notify/<key>`), optionally with a tag. Or enter `/notify` with your own Apprise URLs. Pages carry the title, the body with the incident's links, and a type that follows the severity. Apprise URLs whose hosts are private addresses are refused too, because the Apprise server would reach them for you.
   - Email and SMS are verified with a code; the others by a test that succeeds.
 - **Notification rules** say which method is paged at once and which after a delay, for each urgency. Pages not sent yet are cancelled once someone acknowledges.
 - **Paging providers.** Email and SMS go out through a paging provider. That is the incident's team's provider, then its asset owner's, then its workspace's, then the instance's. Email falls back to the instance mail settings.
-- **Acknowledge links.** Every page carries an acknowledge link, and ntfy shows it as a button. Opening the link changes nothing until you press **Acknowledge**. Links only ever acknowledge, never resolve. They expire after 24 hours by default.
+- **Acknowledge links.** Every page carries an acknowledge link, and push notifications and ntfy show it as a button. Opening the link changes nothing until you press **Acknowledge**. Links only ever acknowledge, never resolve. They expire after 24 hours by default.
 - **Maintenance windows** (Status → Maintenance) can cover servers, stacks, services and incident rules as well as monitors. Incidents about them still open, but nobody is paged. When the window ends, incidents still open are paged, unless the window says not to. The Maintenance page picks monitors only; the other targets (`targets`), and the switches `suppressPaging` and `pageAfter` (both on by default), are set through `/api/uptime/maintenance`.
 - **When Core itself is down**, Core cannot page anyone. Give the uptime **watchers** a dedicated ntfy topic or Pushover group, and subscribe the on-call phone to it. Watchers never receive people's contact methods.
+
+### Delivery and fallback
+
+The Pages tab of an incident shows the stage of each page:
+
+| Stage | Means |
+|---|---|
+| **Queued** | Waiting for its time in the person's rules |
+| **Held for Quiet Hours** | A low-urgency page waiting for the person's quiet hours to end |
+| **Retrying** | The last try failed; another follows |
+| **Sent** | The service took it |
+| **Delivered** | The device showed it. Only push notifications report this |
+| **Acknowledged** | The person acknowledged through this page |
+| **Failed** | No try worked |
+| **Cancelled** | Someone acknowledged before it went out |
+
+A push page that its device does not confirm in time (Incident Settings, 60 seconds by default), and any page that fails for good, falls back once to the person's next method: the next one in their rules, or else another verified method. When there is none and nobody else at the step can be reached, the policy moves to its next step at once. Two steps that reach the same person within a minute page them once.
+
+### Unavailable, swaps and handoff notes
+
+- **I Am Unavailable** on My On-Call takes you off call for up to 93 days. The next person of each rotation covers you, and policy steps pass over you. Colleagues see when, and only you see the reason. You are warned about schedules that nobody else covers.
+- **Swap a Shift** on the On-Call page asks another participant to take one of your coming shifts, optionally for one of theirs. The shift stays yours until they accept; accepting makes the overrides.
+- **Handoff notes** belong to a schedule. Its participants and managers read and write them, and whoever comes on call next gets the latest one with the notice that their shift has started.
+
+Asking for a swap, its answer and the start of a shift reach people through their own [preferences](NOTIFICATIONS.md#preferences), as `oncall.swap` and `oncall.shift.started`.
 
 ## Reviews, metrics and the timeline
 
@@ -79,7 +109,7 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
 - **Action items** have an owner, a due date and an optional https ticket link.
 - **Publishing to a status page** creates or links a status page incident. The public text is written separately.
 - **Search.** `in:oncall` searches incidents' text in [Search](SEARCH.md#logs-executions-and-history), with the same visibility as the Incidents list.
-- **Reports** show MTTA, MTTR and time to mitigate (mean, median and p90), the share acknowledged within five minutes, and pages per person including those outside 08:00–20:00 UTC. Merged, wholly suppressed and retroactive incidents are left out.
+- **Reports** show MTTA, MTTR and time to mitigate (mean, median and p90), the share acknowledged within five minutes, and the load on each person: pages, incidents, how many of each came off-hours, pages acknowledged, the median time to acknowledge, and failed pages. Office hours are 08:00–20:00 UTC on weekdays until an administrator changes them in Incident Settings. Merged, wholly suppressed and retroactive incidents are left out.
 
 - **Runbooks.** An incident's page suggests [Runbooks](RUNBOOKS.md#where-runbooks-are-offered) linked to its alert types, Servers, Stacks, assets and tags, and lists runs started from it. Their steps appear on the timeline, and the commander and responders may do a run's manual steps. Incident notifications link to the best match.
 - **Change freezes.** An [emergency override](CHANGE-CALENDAR.md#emergency-overrides) of a freeze can name the incident it is for (by number or ID), and some freezes require one. The override, `OVR-<n>`, is noted on the incident's timeline with its freezes, end time and reason.
@@ -98,7 +128,7 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
 
 ## API
 
-See the [OpenAPI contract](openapi.json): `/api/incidents…`, `/api/incident-rules…`, `/api/incident-integrations…`, `/api/oncall/…`, `/api/escalation-policies…`, `/api/me/contact-methods…`, `/api/me/notification-rules`, `/api/incident-providers…`, `/api/incident-assets/…`, `/api/action-items` and `/api/auth/scopes`.
+See the [OpenAPI contract](openapi.json): `/api/incidents…`, `/api/incident-rules…`, `/api/incident-integrations…`, `/api/oncall/…`, `/api/escalation-policies…`, `/api/me/oncall…`, `/api/me/push…`, `/api/me/contact-methods…`, `/api/me/notification-rules`, `/api/incident-providers…`, `/api/incident-assets/…`, `/api/action-items` and `/api/auth/scopes`.
 
 ## Verification
 
@@ -107,4 +137,6 @@ See the [OpenAPI contract](openapi.json): `/api/incidents…`, `/api/incident-ru
   - **TestIncidentsCore**: rules, dedup, auto-resolve, reopen, the state machine and roles, notes, merge, the timeline, and resource-mode visibility with responders.
   - **TestOnCallAndPaging**: schedules, overrides, the ICS feed, contact methods behind the SSRF guard, escalation with a fake clock, the unrouted alert, and acknowledge links (GET does nothing, forged forms are refused).
   - **TestIncidentSourcesAndResponders**: Alertmanager and Events v2 integrations, reviews and action items, reports, runbook validation, scoped API keys, proposals answered through approvals, and the context bundle.
+  - **TestOnCallPush**: push pages confirmed by the device, fallback and escalation without a confirmation, acknowledging from the notification, joined pages, policy tests and the report.
+  - **TestOnCallPeople**: unavailable people, swaps, handoff notes and shift notices, with who may do what.
 - Live checks against real ntfy, Pushover, Twilio, Slack, Teams and Alertmanager are tracked as INC-LIVE.
