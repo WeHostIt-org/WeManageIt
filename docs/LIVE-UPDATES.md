@@ -131,9 +131,22 @@ A page you are not looking at, or in a hidden tab, is only marked as changed and
 
 In code: `useCached(path)` in `web/src/lib/pagecache.ts` reads through the cache and returns the data, the error, `waiting`, and the state headers; `cachedRead(path)` does the same outside a component. `useRemembered` and `useScrollMemory` in `web/src/lib/remember.ts` keep a page's filters and scroll position. `StateAge` (`web/src/components/StateAge.tsx`) shows **As Of** and **Waiting For The Server**; the time is formatted in `web/src/lib/asof.ts` through the shared formatter `web/src/lib/datetime.ts`. `useLive` keys that start with `api:` follow `state` events too.
 
-**Still polling, and why:** Service Logs and a container's logs follow the log while it is open (every 3 seconds); a container's statistics; Monitoring usage; Overview's counts and the attention list; the notification bell, active freezes and instance health; and the Server list in the app's frame (`/environments`, `/settings`), whose last-seen times change without an event. All pause while the tab is hidden. A Server's health in the frame is read through the page cache.
+**Still polling, and why:** Service Logs and a container's logs follow the log while it is open (every 3 seconds); a container's statistics; Monitoring usage; Overview's counts and the attention list; the notification bell, active freezes and instance health; and the Server list in the app's frame (`/environments`, `/settings`), whose last-seen times change without an event. All pause while the tab is hidden. Every environment's health is checked in the background too ([Environment health](#environment-health)).
 
 The desktop client keeps a page cache of its own for Containers, Images, Volumes, Networks, Compose Stacks and a Server's page, with the same rules for what makes a page read again, **As Of** and **Waiting For The Server** ([DESKTOP.md](DESKTOP.md#page-cache-and-as-of)).
+
+## Environment health
+
+The app checks every environment's health in the background, for the Infrastructure overview, **Environments** and a Server's page. Each environment is checked on its own and shows as soon as it answers. A slow or unreachable one never holds up the page, the **Refresh** button or another environment.
+
+- An environment that answers is checked every refresh interval, through the page cache above.
+- One that does not answer shows **Unreachable** with the reason, and keeps its last known figures with the time they were read. It is checked again after 30 seconds, then after 1, 2 and 4 minutes, and from then on every 5 minutes. The first answer starts over.
+- **Refresh** checks every environment at once, whatever its wait.
+- Checks rest while the tab is hidden.
+
+Administrators set the limits in **Settings → General → Workspace**: **Health Check Timeout** (5 seconds by default), **First Retry of an Unreachable Environment** (30 seconds) and **Longest Retry Wait** (300 seconds). An environment that answers more slowly than the timeout shows as unreachable until Core has its answer, so raise the timeout for slow links. Retries happen on the refresh interval, so a wait is never shorter than that interval.
+
+In code: `web/src/lib/healthpoll.ts`; the route is described under [Environment health](API.md#environment-health) in the API guide.
 
 ## Errors and request IDs
 

@@ -55,7 +55,10 @@ export type Snapshot<T> = {
 type Headers = { get(name: string): string | null };
 
 export type CacheEnv = {
-  fetch: (path: string) => Promise<{ data: unknown; headers: Headers }>;
+  fetch: (
+    path: string,
+    signal?: AbortSignal,
+  ) => Promise<{ data: unknown; headers: Headers }>;
   now: () => number;
   hidden: () => boolean;
   setTimer: (fn: () => void, ms: number) => unknown;
@@ -329,11 +332,15 @@ export class PageCache {
   }
 
   /** get resolves with path's data: the cached data while it is fresh,
-   * else a new read (shared with any in flight). */
-  async get<T>(path: string, maxAge = DEFAULT_MAX_AGE): Promise<T> {
+   * else a new read (shared with any in flight), which signal ends early. */
+  async get<T>(
+    path: string,
+    maxAge = DEFAULT_MAX_AGE,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const e = this.entry(path);
     if (!e.watchers.size) e.maxAge = maxAge;
-    if (this.due(e) || e.inflight) await this.revalidate(e);
+    if (this.due(e) || e.inflight) await this.revalidate(e, false, signal);
     if (e.snap.error || e.snap.data === undefined)
       throw e.snap.error ?? new Error("No data");
     return e.snap.data as T;
@@ -401,13 +408,17 @@ export class PageCache {
     this.shown();
   }
 
-  private revalidate(e: Entry, foreground = false): Promise<void> {
+  private revalidate(
+    e: Entry,
+    foreground = false,
+    signal?: AbortSignal,
+  ): Promise<void> {
     if (e.inflight) return e.inflight;
     const gen = e.gen;
     const quiet = e.snap.data !== undefined && !foreground;
     if (e.snap.data === undefined && !e.snap.loading)
       this.update(e, { loading: true });
-    const read = () => this.o.fetch(e.path);
+    const read = () => this.o.fetch(e.path, signal);
     const pending =
       quiet && this.o.background ? this.o.background(read) : read();
     const done = pending.then(
@@ -595,6 +606,10 @@ export function useCached<T>(
 
 /** cachedRead resolves with path's data through the page cache, for code
  * outside a component (such as the app's Server health). */
-export function cachedRead<T>(path: string, maxAge?: number) {
-  return pageCache().get<T>(path, maxAge);
+export function cachedRead<T>(
+  path: string,
+  maxAge?: number,
+  signal?: AbortSignal,
+) {
+  return pageCache().get<T>(path, maxAge, signal);
 }

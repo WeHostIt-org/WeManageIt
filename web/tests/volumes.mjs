@@ -346,16 +346,20 @@ try {
   );
 
   // A volume in use cannot be removed; an unused one can.
-  await data.getByRole("button", { name: "Remove" }).click();
-  const removeData = page.locator("dialog", { hasText: "Remove data?" });
+  await data.getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  const removeData = page.locator("dialog", {
+    hasText: "Remove Volume “data”?",
+  });
   await expect(removeData).toContainText("Used by web");
   await removeData.getByRole("button", { name: "Remove volume" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Remove the containers using this volume first",
   );
-  await media.getByRole("button", { name: "Remove" }).click();
+  await media.getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
   await page
-    .locator("dialog", { hasText: "Remove media?" })
+    .locator("dialog", { hasText: "Remove Volume “media”?" })
     .getByRole("button", { name: "Remove volume" })
     .click();
   await expect(page.getByRole("status")).toContainText("Removed media.");

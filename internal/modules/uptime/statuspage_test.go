@@ -147,6 +147,12 @@ func TestDayMarks(t *testing.T) {
 			t.Errorf("day %d is %s, want %s", i, marks[i].State, s)
 		}
 	}
+	for i, s := range map[int]string{daySlots - 1: "18 Oct 2026: up, 100.00 % uptime", daySlots - 2: "17 Oct 2026: degraded, 99.00 % uptime",
+		daySlots - 3: "16 Oct 2026: down, 50.00 % uptime", daySlots - 4: "15 Oct 2026: maintenance", daySlots - 5: "14 Oct 2026: no data"} {
+		if marks[i].Title != s {
+			t.Errorf("day %d reads %q, want %q", i, marks[i].Title, s)
+		}
+	}
 	if uptime != "83.00 % uptime" {
 		t.Errorf("uptime %q", uptime)
 	}

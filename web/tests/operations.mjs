@@ -126,7 +126,8 @@ try {
   await page.getByRole("button", { name: "Save retention" }).click();
   await expect(page.getByRole("status")).toContainText("retention saved");
   assert.equal((await request("/backups")).body.settings.retention, 5);
-  await page.getByRole("button", { name: "Delete " + name }).click();
+  await page.getByRole("button", { name: "More actions for " + name }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete snapshot" }).click();
   await expect(page.getByText("No snapshots yet")).toBeVisible();
 
@@ -180,12 +181,25 @@ try {
   await expect.poll(() => received.length).toBe(2);
 
   // Alerts render with their deliveries and can be resolved.
+  const triageOf = (alerts) =>
+    JSON.stringify({
+      grouped: false,
+      groups: [],
+      alerts,
+      total: alerts.length,
+      matching: alerts.length,
+      limit: 50,
+      offset: 0,
+      counts: { open: 1, critical: 1, warning: 0, info: 0 },
+      servers: [],
+      resources: [],
+    });
   let resolved = 0;
   const now = Date.now();
-  await page.route(/\/api\/alerts(\?.*)?$/, (route) =>
+  await page.route(/\/api\/alerts\/triage(\?.*)?$/, (route) =>
     route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify([
+      body: triageOf([
         {
           id: 41,
           type: "container_state",
@@ -396,7 +410,7 @@ try {
     .getByRole("button", { name: /^More actions for / })
     .first()
     .click();
-  await page.getByRole("button", { name: "Inspect", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Inspect", exact: true }).click();
   const inspect = page.getByRole("dialog");
   await expect(inspect).toContainText("Environment values are masked");
   await expect(inspect.locator("pre")).toContainText("PASSWORD=••••••");
@@ -408,7 +422,7 @@ try {
     .getByRole("button", { name: /^More actions for / })
     .first()
     .click();
-  await page.getByRole("button", { name: "Run a command" }).click();
+  await page.getByRole("menuitem", { name: "Run a command" }).click();
   const runDialog = page.getByRole("dialog");
   await runDialog.getByLabel(fieldLabel("Command")).fill("df -h | tail -1");
   await runDialog.getByLabel(fieldLabel("User")).fill("root");

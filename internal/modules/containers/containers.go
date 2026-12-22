@@ -45,6 +45,8 @@ type Module struct {
 	// State is the cache of Servers' last known state (RegisterState); nil
 	// reads every Server live.
 	State *statecache.Cache
+	// clusters holds each Kubernetes cluster's last known health (health.go).
+	clusters clusterHealth
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -101,42 +103,6 @@ func (m *Module) engine(w http.ResponseWriter, r *http.Request) *Engine {
 		return nil
 	}
 	return engine
-}
-func (m *Module) health(w http.ResponseWriter, r *http.Request) {
-	if env, creds, err := m.Environments.Get(r.Context(), r.PathValue("id")); err == nil && env.Kind == "kubernetes" {
-		if m.Environments.KubernetesHealth == nil {
-			platform.Error(w, 503, "Kubernetes support unavailable")
-			return
-		}
-		h, err := m.Environments.KubernetesHealth(r.Context(), env, creds)
-		if err != nil {
-			platform.Error(w, 502, err.Error())
-			return
-		}
-		platform.JSON(w, 200, h)
-		return
-	}
-	res, ok := m.states(w, r, StateHost)
-	if !ok {
-		return
-	}
-	var bundle map[string]json.RawMessage
-	var data map[string]any
-	var version struct {
-		APIVersion string `json:"ApiVersion"`
-		Components []struct{ Name string }
-	}
-	if json.Unmarshal(res[0].Data, &bundle) != nil || json.Unmarshal(bundle["/info"], &data) != nil || json.Unmarshal(bundle["/version"], &version) != nil {
-		platform.Error(w, 502, "Invalid engine response")
-		return
-	}
-	product := "Docker"
-	for _, c := range version.Components {
-		if strings.Contains(strings.ToLower(c.Name), "podman") {
-			product = "Podman"
-		}
-	}
-	platform.JSON(w, 200, map[string]any{"name": data["Name"], "version": data["ServerVersion"], "os": data["OperatingSystem"], "cpus": data["NCPU"], "memory": data["MemTotal"], "containers": data["Containers"], "running": data["ContainersRunning"], "engine": product, "apiVersion": version.APIVersion})
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	b, ok := m.state(w, r, StateContainers)

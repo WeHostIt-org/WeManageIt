@@ -1,4 +1,6 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
+import ActionGroup, { DangerGroup } from "../../components/ActionGroup";
+import { TargetScope } from "../../components/ConfirmDialog";
 import { Button } from "../../components/Button";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
@@ -49,6 +51,7 @@ import {
 } from "./paths";
 import "./files.css";
 import { poll } from "../../lib/poll";
+import { targetTitle } from "../../lib/target";
 import { formatDateTime } from "../../lib/datetime";
 
 type Dialog =
@@ -107,6 +110,7 @@ export default function FileManager({
   const servers = server ? [server] : linked;
   const sftp =
     route.kind === "sftp" ? servers.find((s) => s.id === route.server) : null;
+  const serverName = agent ? environmentName : sftp?.name;
   const browsable = !agent || !settings || settings.hostManagement;
   const canChange = !agent || !!settings?.allowChanges;
   const dropHint = agent
@@ -323,6 +327,13 @@ export default function FileManager({
 
   const all = entries.length > 0 && chosen.length === entries.length;
   const trail = crumbs(folder);
+  // replaced is the file an upload would overwrite.
+  const replaced = {
+    kind: "File",
+    names: [replace?.name ?? ""],
+    within: folder,
+    on: serverName,
+  };
   return (
     <section className="file-manager" aria-label="Files">
       <div className="file-head">
@@ -461,63 +472,79 @@ export default function FileManager({
       )}
       {browsable && (
         <>
-          <nav className="file-crumbs mono" aria-label="Folder">
-            <ol>
-              {trail.map((c, i) => (
-                <li key={c.path}>
-                  <button
-                    type="button"
-                    aria-current={
-                      i === trail.length - 1 ? "location" : undefined
-                    }
-                    onClick={() => setPath(c.path)}
-                  >
-                    {c.name}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
-          {chosen.length > 0 && (
-            <div
-              className="file-selection"
-              role="region"
-              aria-label="Selection"
-            >
-              <strong>{chosen.length} selected</strong>
-              <button
-                type="button"
-                disabled={!!busy}
-                onClick={() => void downloadSelected()}
-              >
-                <Download size={16} aria-hidden="true" />
-                Download
-              </button>
-              {canChange && (
-                <>
-                  <button
-                    type="button"
-                    disabled={!!busy}
-                    onClick={() => setDialog({ kind: "move", items: chosen })}
-                  >
-                    <FolderInput size={16} aria-hidden="true" />
-                    Move
-                  </button>
-                  <button
-                    type="button"
-                    className="danger"
-                    disabled={!!busy}
-                    onClick={() => setDialog({ kind: "delete", items: chosen })}
-                  >
-                    <Trash2 size={16} aria-hidden="true" />
-                    Delete
-                  </button>
-                </>
+          {/* The server and folder stay in view while a long list scrolls,
+              with what the selection can do. */}
+          <div className="file-context">
+            <div className="file-place">
+              {serverName && (
+                <strong className="file-server" title={serverName}>
+                  {serverName}
+                </strong>
               )}
-              <span className="file-spacer" />
-              {canChange && <small className="muted">{dropHint}</small>}
+              <nav className="file-crumbs mono" aria-label="Folder">
+                <ol>
+                  {trail.map((c, i) => (
+                    <li key={c.path}>
+                      <button
+                        type="button"
+                        aria-current={
+                          i === trail.length - 1 ? "location" : undefined
+                        }
+                        title={c.name}
+                        onClick={() => setPath(c.path)}
+                      >
+                        {c.name}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
             </div>
-          )}
+            {chosen.length > 0 && (
+              <div
+                className="file-selection"
+                role="region"
+                aria-label="Selection"
+              >
+                <strong>{chosen.length} selected</strong>
+                <button
+                  type="button"
+                  disabled={!!busy}
+                  onClick={() => void downloadSelected()}
+                >
+                  <Download size={16} aria-hidden="true" />
+                  Download
+                </button>
+                {canChange && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => setDialog({ kind: "move", items: chosen })}
+                    >
+                      <FolderInput size={16} aria-hidden="true" />
+                      Move
+                    </button>
+                    <DangerGroup>
+                      <button
+                        type="button"
+                        className="danger"
+                        disabled={!!busy}
+                        onClick={() =>
+                          setDialog({ kind: "delete", items: chosen })
+                        }
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                        Delete
+                      </button>
+                    </DangerGroup>
+                  </>
+                )}
+                <span className="file-spacer" />
+                {canChange && <small className="muted">{dropHint}</small>}
+              </div>
+            )}
+          </div>
           {listing?.truncated && (
             <p className="notice" role="note">
               Showing the first {entries.length} entries.
@@ -595,59 +622,58 @@ export default function FileManager({
                     <td>{e.modified ? formatDateTime(e.modified) : "—"}</td>
                     <td className="mono">{e.mode}</td>
                     <td className="file-actions">
-                      {(e.type === "file" || e.type === "symlink") && (
-                        <button
-                          type="button"
-                          className="icon-button"
-                          aria-label={"Download " + e.name}
-                          title="Download"
-                          onClick={() => void downloadOne(e)}
-                        >
-                          <Download size={16} />
-                        </button>
-                      )}
-                      {canChange && editable(e) && (
-                        <button
-                          type="button"
-                          className="icon-button"
-                          aria-label={"Edit " + e.name}
-                          title="Edit"
-                          onClick={() =>
-                            setDialog({
-                              kind: "edit",
-                              path: joinPath(folder, e.name),
-                            })
-                          }
-                        >
-                          <FilePen size={16} />
-                        </button>
-                      )}
-                      {canChange && (
-                        <>
-                          <button
-                            type="button"
-                            className="icon-button"
-                            aria-label={"Rename " + e.name}
-                            title="Rename"
-                            onClick={() =>
-                              setDialog({ kind: "rename", entry: e })
-                            }
-                          >
-                            <TextCursorInput size={16} />
-                          </button>
-                          <button
-                            type="button"
-                            className="icon-button destructive"
-                            aria-label={"Delete " + e.name}
-                            title="Delete"
-                            onClick={() =>
-                              setDialog({ kind: "delete", items: [e] })
-                            }
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </>
-                      )}
+                      <ActionGroup
+                        target={e.name}
+                        main={[
+                          ...(e.type === "file" || e.type === "symlink"
+                            ? [
+                                {
+                                  label: "Download",
+                                  icon: Download,
+                                  onSelect: () => downloadOne(e),
+                                },
+                              ]
+                            : []),
+                          ...(canChange && editable(e)
+                            ? [
+                                {
+                                  label: "Edit",
+                                  icon: FilePen,
+                                  onSelect: () =>
+                                    setDialog({
+                                      kind: "edit",
+                                      path: joinPath(folder, e.name),
+                                    }),
+                                },
+                              ]
+                            : []),
+                        ]}
+                        more={
+                          canChange
+                            ? [
+                                {
+                                  label: "Rename",
+                                  icon: TextCursorInput,
+                                  onSelect: () =>
+                                    setDialog({ kind: "rename", entry: e }),
+                                },
+                                {
+                                  label: "Move",
+                                  icon: FolderInput,
+                                  onSelect: () =>
+                                    setDialog({ kind: "move", items: [e] }),
+                                },
+                                {
+                                  label: "Delete",
+                                  icon: Trash2,
+                                  danger: true,
+                                  onSelect: () =>
+                                    setDialog({ kind: "delete", items: [e] }),
+                                },
+                              ]
+                            : []
+                        }
+                      />
                     </td>
                   </tr>
                 ))}
@@ -754,6 +780,7 @@ export default function FileManager({
         <DeleteDialog
           items={dialog.items}
           folder={folder}
+          server={serverName}
           submit={() =>
             each(dialog.items, (e) =>
               changeFile(route, {
@@ -795,7 +822,7 @@ export default function FileManager({
       )}
       {replace && (
         <ConfirmDialog
-          title={"Replace " + replace.name + "?"}
+          title={targetTitle("Replace", replaced)}
           action="Replace"
           danger
           onConfirm={() => {
@@ -807,6 +834,7 @@ export default function FileManager({
             setReplace(null);
           }}
         >
+          <TargetScope target={replaced} />
           <p>
             A file named <code>{replace.name}</code> already exists in{" "}
             <code>{folder}</code>. Replacing it overwrites its content; it keeps

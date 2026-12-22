@@ -11,9 +11,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 438 | 19 |
+| Infrastructure | 407 | 33 |
 | Automation | 276 | 70 |
-| Git, GitOps and integrations | 194 | 49 |
+| Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
 | Security & access | 248 | 29 |
 | Websites | 22 | 0 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 236 | 121 |
+| Platform | 252 | 103 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1678** | **364** |
+| **Total** | **1694** | **346** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2945,17 +2945,17 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P1 Copy, Link and Formatting Fixes**
 
-- [ ] WMI-3043 — View Containers on an environment card opens that server's Containers tab, with a test.
-- [ ] WMI-3044 — The Create Container form says private images use the credentials of a matching registry, as creation already does.
-- [ ] WMI-3045 — Empty states name their scope: Unattached costs say No Unattached Costs, Shares names the selected state and links to archived shares, and the uptime overview says how many monitors are up.
-- [ ] WMI-3046 — Marketplace cards for plugins without a page of their own say Flow Nodes Only.
-- [ ] WMI-3047 — Wiki titles and summaries come from the first heading outside code blocks, or from an explicit title in the Wiki catalogue, with a test for the Introduction page.
-- [ ] WMI-3048 — Vulnerability scores are shown to one decimal and exploit percentiles never read as 100%, with the exact values in the finding detail, with tests.
-- [ ] WMI-3049 — Proxmox tasks are listed by a readable action name with the original task code beside it.
-- [ ] WMI-3050 — The public status page's 90-day strip has a visible colour key and a text description for each day.
-- [ ] WMI-3051 — The Schedules Timeline names the timezone its times are shown in.
-- [ ] WMI-3052 — The Proxmox cost month field starts at the month the report shows.
-- [ ] WMI-3053 — The Git repository form shows the snapshot warning only when editing a repository that has a snapshot or pending work.
+- [x] WMI-3043 — View Containers on an environment card opens that server's Containers tab, with a test.
+- [x] WMI-3044 — The Create Container form says private images use the credentials of a matching registry, as creation already does.
+- [x] WMI-3045 — Empty states name their scope: Unattached costs say No Unattached Costs, Shares names the selected state and links to archived shares, and the uptime overview says how many monitors are up.
+- [x] WMI-3046 — Marketplace cards for plugins without a page of their own say Flow Nodes Only.
+- [x] WMI-3047 — Wiki titles and summaries come from the first heading outside code blocks, or from an explicit title in the Wiki catalogue, with a test for the Introduction page.
+- [x] WMI-3048 — Vulnerability scores are shown to one decimal and exploit percentiles never read as 100%, with the exact values in the finding detail, with tests.
+- [x] WMI-3049 — Proxmox tasks are listed by a readable action name with the original task code beside it.
+- [x] WMI-3050 — The public status page's 90-day strip has a visible colour key and a text description for each day.
+- [x] WMI-3051 — The Schedules Timeline names the timezone its times are shown in.
+- [x] WMI-3052 — The Proxmox cost month field starts at the month the report shows.
+- [x] WMI-3053 — The Git repository form shows the snapshot warning only when editing a repository that has a snapshot or pending work.
 
 **User Experience: UX-P2 Shared Loading, Empty, Error and Stale State Model**
 
@@ -2977,20 +2977,20 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P4 Background Health Polling and Request Timing**
 
-- [ ] WMI-3066 — Environment health is polled per environment with backoff for unreachable ones and never delays a page's own data, with tests.
-- [ ] WMI-3067 — Every API response carries a request ID and a Server-Timing header with handler, database, cache and agent time.
+- [x] WMI-3066 — Environment health is polled per environment with backoff for unreachable ones and never delays a page's own data, with tests.
+- [x] WMI-3067 — Every API response carries a request ID and a Server-Timing header with handler, database, cache and agent time.
 - [ ] WMI-3068 — Time to usable data per page is measured in the browser for first and repeat visits and shown with its 50th and 95th percentiles in the Performance settings.
 
 **User Experience: UX-P5 Alert Triage: Severity, Grouping and Search**
 
-- [ ] WMI-3069 — Alerts can be filtered by severity, searched, sorted critical first and scoped to a resource or service; the critical count opens the critical alerts.
-- [ ] WMI-3070 — Repeated alerts and notification events are grouped by rule and resource by default, critical first, with count, first seen and last seen, and each person can turn grouping off.
-- [ ] WMI-3071 — Executions can be grouped by job and target, with current failures separated from past ones.
+- [x] WMI-3069 — Alerts can be filtered by severity, searched, sorted critical first and scoped to a resource or service; the critical count opens the critical alerts.
+- [x] WMI-3070 — Repeated alerts and notification events are grouped by rule and resource by default, critical first, with count, first seen and last seen, and each person can turn grouping off.
+- [x] WMI-3071 — Executions can be grouped by job and target, with current failures separated from past ones.
 
 **User Experience: UX-P6 Action Hierarchy and Sticky Target Context**
 
-- [ ] WMI-3072 — Rows and cards show at most two primary actions, with destructive actions in a separate, confirmed group that names the target.
-- [ ] WMI-3073 — Host and file views keep the selected server and path visible while scrolling.
+- [x] WMI-3072 — Rows and cards show at most two primary actions, with destructive actions in a separate, confirmed group that names the target.
+- [x] WMI-3073 — Host and file views keep the selected server and path visible while scrolling.
 - [ ] WMI-3074 — Remote connections show reachability, the identity used and any approval needed before Open, and an unreachable target cannot be opened.
 
 **User Experience: UX-P7 Change Review Panels for Create, Bulk and Recovery Forms**

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/timing"
 )
 
 // Requests wraps everything Core serves: it gives each request an ID, logs
@@ -23,6 +24,10 @@ import (
 // request's context (platform.RequestID), its X-Request-ID header (so it is
 // forwarded), the response's X-Request-ID header, every request log line
 // and, through platform.Error, every error response's request_id.
+//
+// Every /api/ response also carries Server-Timing: how long the request took
+// until its answer began and, for someone signed in, how much of that was
+// the database, the cache and the Server or its agent (platform/timing).
 //
 // Request lines are debug for answered requests, info for 4xx and error
 // for 5xx, so the default info level logs only what went wrong; set
@@ -38,9 +43,14 @@ func Requests(next http.Handler, route func(*http.Request) string) http.Handler 
 			id = platform.ID()
 		}
 		r.Header.Set(platform.RequestIDHeader, id)
-		r = r.WithContext(platform.WithRequestID(r.Context(), id))
+		ctx := platform.WithRequestID(r.Context(), id)
+		var clock *timing.Clock
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			ctx, clock = timing.With(ctx)
+		}
+		r = r.WithContext(ctx)
 		w.Header().Set(platform.RequestIDHeader, id)
-		rec := &requestRecorder{ResponseWriter: w, id: id}
+		rec := &requestRecorder{ResponseWriter: w, id: id, clock: clock}
 		defer func() {
 			if p := recover(); p != nil {
 				if p == http.ErrAbortHandler {
@@ -55,6 +65,10 @@ func Requests(next http.Handler, route func(*http.Request) string) http.Handler 
 			status := rec.status
 			if status == 0 {
 				status = 200
+				// The server writes the header itself after this.
+				if !rec.hijacked {
+					rec.header(200)
+				}
 			}
 			level := slog.LevelDebug
 			switch {
@@ -106,6 +120,7 @@ func logPath(p string) string {
 type requestRecorder struct {
 	http.ResponseWriter
 	id          string
+	clock       *timing.Clock
 	status      int
 	bytes       int64
 	wroteHeader bool
@@ -114,15 +129,26 @@ type requestRecorder struct {
 
 // header sets the ID again before the header is written: a handler that
 // copies another response's header (a standby's reverse proxy) adds its
-// own copy.
-func (r *requestRecorder) header() {
-	if !r.wroteHeader {
-		r.ResponseWriter.Header().Set(platform.RequestIDHeader, r.id)
+// own copy. Server-Timing is set as the final header is written; a standby
+// keeps what the active Core measured and adds its own total.
+func (r *requestRecorder) header(code int) {
+	if r.wroteHeader {
+		return
 	}
+	h := r.ResponseWriter.Header()
+	h.Set(platform.RequestIDHeader, r.id)
+	if r.clock == nil || code < 200 {
+		return
+	}
+	if upstream := h.Values(timing.Header); len(upstream) > 0 {
+		h.Set(timing.Header, strings.Join(upstream, ", ")+strings.Replace(", "+r.clock.String(), `, total;desc="Total"`, `, forwarded;desc="Forwarded"`, 1))
+		return
+	}
+	h.Set(timing.Header, r.clock.String())
 }
 
 func (r *requestRecorder) WriteHeader(code int) {
-	r.header()
+	r.header(code)
 	if !r.wroteHeader && code >= 200 {
 		r.status, r.wroteHeader = code, true
 	}
@@ -130,7 +156,7 @@ func (r *requestRecorder) WriteHeader(code int) {
 }
 
 func (r *requestRecorder) Write(b []byte) (int, error) {
-	r.header()
+	r.header(200)
 	if !r.wroteHeader {
 		r.status, r.wroteHeader = 200, true
 	}
@@ -140,6 +166,11 @@ func (r *requestRecorder) Write(b []byte) (int, error) {
 }
 
 func (r *requestRecorder) Flush() {
+	// A flush before the first write sends the header.
+	if !r.wroteHeader {
+		r.header(200)
+		r.status, r.wroteHeader = 200, true
+	}
 	if f, ok := r.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}

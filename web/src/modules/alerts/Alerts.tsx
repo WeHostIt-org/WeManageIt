@@ -9,7 +9,6 @@ import {
   type User,
 } from "../../lib/api";
 import {
-  Badge,
   Empty,
   ErrorBox,
   Field,
@@ -27,31 +26,8 @@ import { poll } from "../../lib/poll";
 import { currentEdition, serves } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
-import { AIHelpButton, AIHelperButton } from "../ai/assistant/AIHelp";
+import { AlertList } from "./AlertList";
 
-type Delivery = {
-  alerter: string;
-  event: string;
-  state: "pending" | "sent" | "failed";
-  attempts: number;
-  error: string;
-  sentAt: string | null;
-};
-type Alert = {
-  id: number;
-  type: string;
-  level: "info" | "warning" | "critical";
-  environmentId: string;
-  environment: string;
-  resourceKind: string;
-  resourceName: string;
-  title: string;
-  message: string;
-  details?: Record<string, string>;
-  startedAt: string;
-  resolvedAt: string | null;
-  deliveries: Delivery[];
-};
 type Ref = {
   kind: "environment" | "stack" | "container" | "monitor" | "monitor-tag";
   id: string;
@@ -193,7 +169,6 @@ const kinds: [string, string][] = [
   ["email", "Email (SMTP)"],
   ["webhook", "Custom webhook"],
 ];
-const tones = { info: "neutral", warning: "warn", critical: "bad" };
 const emptyDestination: Destination = {
   url: "",
   token: "",
@@ -210,38 +185,31 @@ const emptyDestination: Destination = {
   to: [],
 };
 
-function since(from: string, to: string | null) {
-  const ms = new Date(to ?? Date.now()).getTime() - new Date(from).getTime();
-  const m = Math.round(ms / 60000);
-  if (m < 1) return "under a minute";
-  if (m < 60) return m + " min";
-  if (m < 1440) return Math.round(m / 60) + " h";
-  return Math.round(m / 1440) + " d";
-}
-
 // Alerts lists open and recent alerts. The Alerters that deliver them are
 // the Notifications workspace's Channels, and their deliveries its
 // Deliveries page; links to the old Alerts tabs land there.
-export default function Alerts({
-  user,
-  environments,
-}: {
-  user: User;
-  environments: Environment[];
-}) {
-  return <AlertsView user={user} environments={environments} tab="alerts" />;
-}
-
-// Channels lists the Alerters (shared destinations) for administrators,
-// with their direct rules, and adds, edits, tests and deletes them.
-export function Channels({
-  user,
-  environments,
-}: {
-  user: User;
-  environments: Environment[];
-}) {
-  return <AlertsView user={user} environments={environments} tab="channels" />;
+export default function Alerts({ user }: { user: User }) {
+  return (
+    <>
+      <SectionTitle
+        helpDoc="alerts"
+        eyebrow="STAY INFORMED"
+        title="Alerts"
+        description="Problems with Servers, containers and Stacks, as they open and resolve."
+      />
+      {user.role === "admin" && (
+        <>
+          <InstanceHealth />
+          <HelpTip doc="alerts" className="muted small">
+            Where alerts are sent is set up under Notifications:{" "}
+            <a href="#Channels">Channels</a> and{" "}
+            <a href="#Deliveries">Deliveries</a>.
+          </HelpTip>
+        </>
+      )}
+      <AlertList user={user} />
+    </>
+  );
 }
 
 // ChannelDeliveries is the Notifications workspace's Deliveries page.
@@ -259,21 +227,18 @@ export function ChannelDeliveries() {
   );
 }
 
-function AlertsView({
+// Channels lists the Alerters (shared destinations) for administrators,
+// with their direct rules, and adds, edits, tests and deletes them.
+export function Channels({
   user,
   environments,
-  tab,
 }: {
   user: User;
   environments: Environment[];
-  tab: "alerts" | "channels";
 }) {
   const admin = user.role === "admin",
-    operator = user.role !== "viewer",
     types = useAlertTypes();
-  const [state, setState] = useState<"open" | "all">("open"),
-    [alerts, setAlerts] = useState<Alert[]>([]),
-    [alerters, setAlerters] = useState<Alerter[]>([]),
+  const [alerters, setAlerters] = useState<Alerter[]>([]),
     [stacks, setStacks] = useState<Stack[]>([]),
     [kindList, setKindList] = useState<Kind[]>([]),
     [editing, setEditing] = useState<Alerter | null>(null),
@@ -285,9 +250,7 @@ function AlertsView({
     [loaded, setLoaded] = useState(false);
   async function load() {
     try {
-      if (tab === "alerts")
-        setAlerts(await api<Alert[]>("/alerts?state=" + state));
-      else if (admin) {
+      if (admin) {
         setAlerters(await api<Alerter[]>("/alerters"));
         const unsent = await api<{
           deliveries: { alerter: string; alerterId: string; state: string }[];
@@ -304,9 +267,9 @@ function AlertsView({
   useEffect(() => {
     void load();
     return poll(load, 15000);
-  }, [state, tab]);
+  }, []);
   useEffect(() => {
-    if (admin && tab === "channels") {
+    if (admin) {
       // Stacks only where the edition serves them (docs/EDITIONS.md).
       if (serves(currentEdition(), "stacks"))
         api<Stack[]>("/stacks")
@@ -316,7 +279,7 @@ function AlertsView({
         .then(setKindList)
         .catch(() => setKindList([]));
     }
-  }, [admin, tab]);
+  }, [admin]);
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     setNotice("");
@@ -351,21 +314,15 @@ function AlertsView({
       lastError: "",
     });
   }
-  const open = alerts.filter((a) => !a.resolvedAt);
   return (
     <>
       <SectionTitle
         helpDoc="alerts"
-        eyebrow={tab === "alerts" ? "STAY INFORMED" : "NOTIFICATIONS"}
-        title={tab === "alerts" ? "Alerts" : "Channels"}
-        description={
-          tab === "alerts"
-            ? "Problems with Servers, containers and Stacks, as they open and resolve."
-            : "Shared destinations, such as chat, push, email and webhooks. Direct rules choose which alerts each one receives."
-        }
+        eyebrow="NOTIFICATIONS"
+        title="Channels"
+        description="Shared destinations, such as chat, push, email and webhooks. Direct rules choose which alerts each one receives."
         action={
-          admin &&
-          tab === "channels" && (
+          admin && (
             <button className="primary" onClick={addChannel}>
               <BellPlus size={17} />
               Add Channel
@@ -379,164 +336,7 @@ function AlertsView({
           {notice}
         </div>
       )}
-      {tab === "alerts" ? (
-        <>
-          {admin && <InstanceHealth />}
-          {admin && (
-            <HelpTip doc="alerts" className="muted small">
-              Where alerts are sent is set up under Notifications:{" "}
-              <a href="#Channels">Channels</a> and{" "}
-              <a href="#Deliveries">Deliveries</a>.
-            </HelpTip>
-          )}
-          <div className="toolbar">
-            <select
-              aria-label="Alerts to show"
-              value={state}
-              onChange={(e) => setState(e.target.value as "open" | "all")}
-            >
-              <option value="open">Open alerts</option>
-              <option value="all">Open and recent</option>
-            </select>
-            <span className="muted">
-              {open.length} open
-              {open.some((a) => a.level === "critical") &&
-                ` · ${open.filter((a) => a.level === "critical").length} critical`}
-            </span>
-          </div>
-          {!loaded ? (
-            <LoadingPlaceholder label="Loading alerts…" />
-          ) : alerts.length === 0 ? (
-            <Empty title={state === "open" ? "All Clear" : "No Alerts Yet"}>
-              <HelpTip as="span" doc="alerts">
-                Alerts open when a Server goes offline, a container stops or a
-                Stack becomes unhealthy.
-              </HelpTip>
-            </Empty>
-          ) : (
-            <TableWrap>
-              <div className="ai-helpers">
-                <AIHelperButton helper="alert_dedupe" node="overview/alerts" />
-              </div>
-              <table aria-label="Alerts">
-                <thead>
-                  <tr>
-                    <th>ALERT</th>
-                    <th>LEVEL</th>
-                    <th>WHEN</th>
-                    <th>NOTIFIED</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {alerts.map((a) => (
-                    <tr key={a.id}>
-                      <td>
-                        <strong>{a.title}</strong>
-                        {a.message && <small>{a.message}</small>}
-                        {!a.resolvedAt && a.level !== "info" && (
-                          <AIHelpButton
-                            kind="error"
-                            node="overview/alerts"
-                            title={a.title}
-                            item={{
-                              kind: "alert",
-                              id: String(a.id),
-                              name: a.title,
-                            }}
-                            error={[a.title, a.message]
-                              .filter(Boolean)
-                              .join("\n")}
-                            details={a.details}
-                          />
-                        )}
-                        {a.details && Object.keys(a.details).length > 0 && (
-                          <small aria-label={"Details of " + a.title}>
-                            {Object.entries(a.details)
-                              .sort(([x], [y]) => x.localeCompare(y))
-                              .map(([k, v]) => `${k}: ${v}`)
-                              .join(" · ")}
-                          </small>
-                        )}
-                      </td>
-                      <td>
-                        <Badge tone={a.resolvedAt ? "good" : tones[a.level]}>
-                          {a.resolvedAt
-                            ? a.type === "image_update"
-                              ? "notice"
-                              : "resolved"
-                            : a.level}
-                        </Badge>
-                      </td>
-                      <td>
-                        {formatDateTime(a.startedAt)}
-                        <small>
-                          {a.resolvedAt
-                            ? a.type === "image_update"
-                              ? "One-time event"
-                              : "Lasted " + since(a.startedAt, a.resolvedAt)
-                            : "Open for " + since(a.startedAt, null)}
-                        </small>
-                      </td>
-                      <td>
-                        {a.deliveries.length === 0 ? (
-                          <small className="muted">
-                            No Channel selected it
-                          </small>
-                        ) : (
-                          a.deliveries.map((d, i) => (
-                            <span
-                              key={i}
-                              className={
-                                "update-chip" +
-                                (d.state === "sent" ? "" : " outdated")
-                              }
-                              title={
-                                d.error
-                                  ? `${d.error} (${d.attempts} attempts)`
-                                  : `${d.event} · ${d.state}`
-                              }
-                            >
-                              {d.alerter}
-                              {d.event === "resolve" ? " ✓" : ""}
-                              {d.state !== "sent" ? " · " + d.state : ""}
-                            </span>
-                          ))
-                        )}
-                      </td>
-                      <td>
-                        {operator && !a.resolvedAt && (
-                          <button
-                            disabled={busy}
-                            onClick={() =>
-                              void act(
-                                () => api(`/alerts/${a.id}/resolve`, "POST"),
-                                "Alert resolved. It opens again if the problem is still there at the next check.",
-                              )
-                            }
-                          >
-                            Resolve
-                          </button>
-                        )}
-                        {/^(security_detection|fail2ban|crowdsec_)/.test(
-                          a.type,
-                        ) && (
-                          <a
-                            className="button"
-                            href={`#Cases?from=alert&id=${a.id}`}
-                          >
-                            Open Case
-                          </a>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrap>
-          )}
-        </>
-      ) : !admin ? (
+      {!admin ? (
         <Empty title="Administrators Only">
           Only administrators set up where notifications are sent.
         </Empty>

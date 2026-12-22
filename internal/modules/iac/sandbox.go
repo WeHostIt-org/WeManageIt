@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"wemanageit/internal/modules/containers"
@@ -278,6 +279,9 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 	defer cancel()
 	// Disk: watched on the writable layer whether or not the runner has
 	// quotas, and the run is stopped past its limit.
+	// It warns in the output while the log is streamed, and the masking
+	// writer takes one write at a time.
+	out = &lockedWriter{w: out}
 	watchCtx, stopWatch := context.WithCancel(limited)
 	diskErr := make(chan error, 1)
 	go func() { diskErr <- watchDisk(watchCtx, e, c.ID, s, out, cancel) }()
@@ -400,6 +404,18 @@ func readBack(e *containers.Engine, stream *http.Client, id string, names []stri
 		files[name] = b
 	}
 	return files, errs
+}
+
+// lockedWriter lets goroutines share a writer, one write at a time.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 // diskPoll is how often a run's disk use is read.

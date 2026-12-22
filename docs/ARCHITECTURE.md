@@ -371,6 +371,11 @@ SAML providers (`saml.go`) are `auth_providers` rows of kind `saml` whose sealed
 ## Server state cache
 
 `internal/platform/statecache` keeps each Server's containers, images, volumes, networks and host facts in Core's Valkey, sealed with the vault, under `wmi:<schema>:state:v1:<kind>:<server>` with a TTL. `internal/modules/containers/state.go` registers the kinds and serves the list pages from it, with the state's age in `X-WMI-State-*` headers. Reads are stale-while-revalidate: concurrent misses share one load, a lock in Valkey keeps Cores from reading one Server at once, and state someone looks at is refreshed every 15 seconds. `internal/server/statecache.go` forgets a Server's state after API writes and executions that change it, and stores what asynchronous agents send at check-in. A refresh that finds a change publishes a `state` live event ([LIVE-UPDATES.md](LIVE-UPDATES.md#server-state)). Permissions are checked per request, before the cache is used. See [CACHE.md](CACHE.md).
+
+`internal/modules/containers/health.go` answers `GET /api/environments/{id}/health`; with `?wait=` it is bounded and reports an unreachable environment as an answer ([API.md](API.md#environment-health)). Kubernetes clusters are not in the state cache, so it keeps each cluster's last known health in the process and lets requests share one read. The web app's `lib/healthpoll.ts` checks each environment on its own, with a growing wait for unreachable ones.
+
+`internal/platform/timing` measures a request for the `Server-Timing` header: `server.Requests` puts a clock in the request's context, and the database pool's tracer, the Valkey client, the engine client, the agent transport and the Kubernetes client report their waits to it. Work outside a request has no clock and costs one context lookup.
+
 - **Apprise API** and **ntfy**: Alerter kinds and on-call contact methods.
 
 ## Fail2ban

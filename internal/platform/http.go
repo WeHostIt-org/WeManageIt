@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"wemanageit/internal/platform/timing"
 )
 
 type User struct {
@@ -25,6 +27,9 @@ type User struct {
 type userKey struct{}
 
 func WithUser(ctx context.Context, u User) context.Context {
+	// Server-Timing names what a request waited for only to someone signed
+	// in.
+	timing.Of(ctx).ShowDetail()
 	return context.WithValue(ctx, userKey{}, u)
 }
 func CurrentUser(r *http.Request) User { return ContextUser(r.Context()) }

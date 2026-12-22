@@ -16,7 +16,9 @@ import Snapshots from "./Snapshots";
 import Overview from "./Overview";
 import Coverage from "./Coverage";
 import RecoveryPage from "./recovery/RecoveryPage";
+import ActionGroup from "../../components/ActionGroup";
 import { ResourceHeader, Tabs } from "../../components/workspace";
+import { targetTitle } from "../../lib/target";
 import { size } from "./format";
 import { LegacyNotice } from "./layout/LegacyNotice";
 import { NotIncluded } from "../../components/Edition";
@@ -332,25 +334,26 @@ function CoreDatabase() {
                         {s.actor && <small>{s.actor}</small>}
                       </td>
                       <td>
-                        <div className="button-row">
-                          <a
-                            className="icon-link"
-                            href={`/api/backups/${encodeURIComponent(s.name)}/download`}
-                            download={s.name}
-                            title="Download"
-                            aria-label={"Download " + s.name}
-                          >
-                            <Download size={16} />
-                          </a>
-                          <button
-                            className="icon-button destructive"
-                            title="Delete"
-                            aria-label={"Delete " + s.name}
-                            onClick={() => setRemove(s)}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
+                        <ActionGroup
+                          target={s.name}
+                          main={[
+                            {
+                              label: "Download",
+                              icon: Download,
+                              href: `/api/backups/${encodeURIComponent(s.name)}/download`,
+                              download: s.name,
+                              onSelect: () => {},
+                            },
+                          ]}
+                          more={[
+                            {
+                              label: "Delete",
+                              icon: Trash2,
+                              danger: true,
+                              onSelect: () => setRemove(s),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -408,7 +411,13 @@ docker compose start app`}
         </>
       )}
       {remove && (
-        <Modal title="Delete Snapshot?" onClose={() => setRemove(null)}>
+        <Modal
+          title={targetTitle("Delete", {
+            kind: "Snapshot",
+            names: [remove.name],
+          })}
+          onClose={() => setRemove(null)}
+        >
           <p>
             <strong className="mono">{remove.name}</strong> is deleted from
             Core. Downloaded copies are not affected.

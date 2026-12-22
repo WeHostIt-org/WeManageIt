@@ -62,6 +62,9 @@ import {
 } from "./filters";
 import { RunInspector } from "./RunInspector";
 import { QueueSettings } from "./QueueSettings";
+import { RunGroups } from "./RunGroups";
+import { GroupSwitch } from "../../components/Grouped";
+import { useGrouping } from "../../lib/grouping";
 import "./executions.css";
 import { poll } from "../../lib/poll";
 import { formatDate } from "../../lib/datetime";
@@ -139,7 +142,13 @@ export default function Executions({
     [cancelOne, setCancelOne] = useState<Job | null>(null),
     [busy, setBusy] = useState(false),
     [now, setNow] = useState(Date.now()),
-    [refresh, setRefresh] = useState(0);
+    [refresh, setRefresh] = useState(0),
+    [grouped, setGrouped] = useGrouping("executions", username, false),
+    [tick, setTick] = useState(0);
+  // The groups cost more to read than the newest runs: every 10 seconds.
+  useEffect(() => {
+    if (grouped && live) return poll(() => setTick((n) => n + 1), 10_000);
+  }, [grouped, live]);
   const wide = useWide();
   const filters = useMemo(() => parse(line), [line]);
   const issues = problems(filters);
@@ -207,6 +216,7 @@ export default function Executions({
 
   // The newest page refreshes while live; older pages are kept as read.
   useEffect(() => {
+    if (grouped) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
@@ -239,7 +249,7 @@ export default function Executions({
       alive = false;
       clearTimeout(timer);
     };
-  }, [filters, live, refresh]);
+  }, [filters, live, refresh, grouped]);
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -409,7 +419,7 @@ export default function Executions({
     else if (e.key === "x") {
       e.preventDefault();
       const id = target.closest("tr")?.dataset.run;
-      if (id) toggle(id);
+      if (id && !grouped) toggle(id);
     }
   }
   // "/" stays the app's global search; the filter line has no shortcut.
@@ -607,10 +617,21 @@ export default function Executions({
               <span className="rpanel-meta" aria-live="off">
                 {!live
                   ? "Updates paused"
-                  : updatedAt
-                    ? `Live · every ${filters.text ? 10 : 2} seconds`
-                    : "Connecting…"}
+                  : grouped
+                    ? "Live · every 10 seconds"
+                    : updatedAt
+                      ? `Live · every ${filters.text ? 10 : 2} seconds`
+                      : "Connecting…"}
               </span>
+              <GroupSwitch
+                label="Group by Job"
+                on={grouped}
+                onChange={(on) => {
+                  setGrouped(on);
+                  setSelected(new Set());
+                  setLoaded(false);
+                }}
+              />
               <button
                 type="button"
                 className="ex-toggle"
@@ -647,11 +668,13 @@ export default function Executions({
             onApply={apply}
             onFilters={applyFilters}
           />
-          {(issues.length > 0 || (filters.text && loaded)) && (
+          {(issues.length > 0 || (filters.text && (loaded || grouped))) && (
             <p className="ex-filter-note" role="status">
               {issues.length
                 ? issues.join(" ")
-                : `Searched the output of ${searched} recent run${searched === 1 ? "" : "s"}${next ? "; load older runs to search further" : ""}.`}
+                : grouped
+                  ? "Words find jobs by name here. Turn off Group by Job to search the output."
+                  : `Searched the output of ${searched} recent run${searched === 1 ? "" : "s"}${next ? "; load older runs to search further" : ""}.`}
             </p>
           )}
           {selected.size > 0 && (
@@ -673,7 +696,19 @@ export default function Executions({
             </div>
           )}
           <ErrorBox error={error} />
-          {!loaded ? (
+          {grouped ? (
+            issues.length === 0 && (
+              <div ref={listRef} onKeyDown={rowKeys}>
+                <RunGroups
+                  filters={filters}
+                  version={`${tick}.${refresh}`}
+                  run={run}
+                  onOpen={open}
+                  onClear={() => apply("")}
+                />
+              </div>
+            )
+          ) : !loaded ? (
             <LoadingPlaceholder
               label="Loading executions…"
               headers={["Run", "Status", "Started by", "Queued", "Duration"]}
@@ -832,7 +867,7 @@ export default function Executions({
               </table>
             </div>
           )}
-          {loaded && items.length > 0 && (
+          {!grouped && loaded && items.length > 0 && (
             <footer className="ex-foot">
               <span>
                 {items.length} run{items.length === 1 ? "" : "s"} shown

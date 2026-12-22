@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { SecurityRestrictions, restrictionSummary } from "./Restrictions";
+import { viewEnvironment } from "./open";
 import AgentInstall from "../agents/AgentInstall";
 import {
   api,
@@ -33,6 +34,8 @@ import {
 import { currentEdition, serves, useEdition } from "../../lib/edition";
 import { useFormErrors } from "../../lib/formErrors";
 import { formatTime } from "../../lib/datetime";
+import type { EnvironmentHealth } from "../../lib/healthpoll";
+import { Ago } from "../../components/workspace";
 import { useKnownList } from "../../lib/liststate";
 import { ListState } from "../../components/ListState";
 import { LoadingPlaceholder } from "../../components/Skeleton";
@@ -532,6 +535,7 @@ export default function Environments({
   environments,
   health,
   failures,
+  checks,
   admin,
   onRefresh,
   onSelect,
@@ -540,9 +544,10 @@ export default function Environments({
   environments: Environment[];
   health: Record<string, Health>;
   failures: Record<string, string>;
+  checks: Record<string, EnvironmentHealth>;
   admin: boolean;
   onRefresh: () => void;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, tab?: string) => void;
   onCluster: (id: string) => void;
 }) {
   const [edit, setEdit] = useState<Environment | true | null>(null),
@@ -598,13 +603,13 @@ export default function Environments({
                   </span>
                   <Badge
                     tone={
-                      health[e.id] ? "good" : failures[e.id] ? "bad" : "neutral"
+                      failures[e.id] ? "bad" : health[e.id] ? "good" : "neutral"
                     }
                   >
-                    {health[e.id]
-                      ? "Connected"
-                      : failures[e.id]
-                        ? "Unreachable"
+                    {failures[e.id]
+                      ? "Unreachable"
+                      : health[e.id]
+                        ? "Connected"
                         : "Checking"}
                   </Badge>
                 </div>
@@ -655,7 +660,7 @@ export default function Environments({
                 {!serves(
                   edition,
                   e.kind === "kubernetes" ? "kubernetes" : "containers",
-                ) ? null : health[e.id] ? (
+                ) || !health[e.id] ? null : (
                   <div className="env-facts">
                     <span>
                       <b>{health[e.id].running}</b>{" "}
@@ -669,21 +674,31 @@ export default function Environments({
                       RAM
                     </span>
                   </div>
-                ) : (
-                  <p className="connection-error">
-                    {failures[e.id] ||
-                      (e.kind === "kubernetes"
-                        ? "Contacting cluster…"
-                        : "Contacting Docker engine…")}
-                  </p>
                 )}
+                {serves(
+                  edition,
+                  e.kind === "kubernetes" ? "kubernetes" : "containers",
+                ) &&
+                  (failures[e.id] || !health[e.id]) && (
+                    <p className="connection-error">
+                      {failures[e.id] ||
+                        (e.kind === "kubernetes"
+                          ? "Contacting cluster…"
+                          : "Contacting Docker engine…")}
+                      {health[e.id] && checks[e.id]?.healthAt && (
+                        <>
+                          {" · "}
+                          <Ago
+                            at={checks[e.id].healthAt!}
+                            prefix="figures as of "
+                          />
+                        </>
+                      )}
+                    </p>
+                  )}
               </div>
               <div className="card-bottom">
-                <button
-                  onClick={() =>
-                    e.kind === "kubernetes" ? onCluster(e.id) : onSelect(e.id)
-                  }
-                >
+                <button onClick={() => viewEnvironment(e, onSelect, onCluster)}>
                   {e.kind === "kubernetes" ? "View Cluster" : "View Containers"}
                   <ArrowUpRight size={16} />
                 </button>

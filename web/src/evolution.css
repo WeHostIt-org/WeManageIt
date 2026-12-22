@@ -953,22 +953,99 @@ td {
   }
 }
 
-/* Container actions: routine actions visible, the rest under More. */
+/* Actions on one thing (components/ActionGroup): up to two labelled buttons
+   and a menu that holds the rest, destructive ones apart. */
+.action-group,
 .container-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
 }
+.action-group.row,
 .container-actions.row {
   flex-wrap: nowrap;
-  gap: var(--space-4);
 }
-.container-actions.row .icon-button {
+.action-group.row > :is(button, .button) {
+  min-height: 2.25rem;
+  padding-block: 0;
+  white-space: nowrap;
+}
+.action-group.row .icon-button {
   width: 2.25rem;
   height: 2.25rem;
   min-height: 2.25rem;
   padding: 0;
+}
+td > .action-group.row {
+  justify-content: flex-end;
+}
+/* Destructive buttons in a toolbar stand apart from the routine ones. */
+.danger-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-left: var(--space-8);
+  padding-left: var(--space-16);
+  border-left: 1px solid var(--edge);
+}
+/* How much a destructive question affects, and where. */
+.confirm-target {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* A long name wraps in a dialog's title instead of widening it. */
+dialog h2,
+[role="dialog"] h2 {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+/* The slim bar that names a page's target once its header has scrolled away
+   (components/StickyContext). It takes no room of its own. */
+.context-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  height: 0;
+}
+.workspace-page > .resource-head:has(+ .context-bar) {
+  margin-bottom: calc(-1 * var(--gap));
+}
+/* A page inside a resource's page has that resource's bar already. */
+.scoped-module .context-bar {
+  display: none;
+}
+.context-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 2.75rem;
+  padding: 0 var(--space-16);
+  background: var(--panel-raised);
+  border: 1px solid var(--edge);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-inset) var(--radius-inset);
+  white-space: nowrap;
+}
+.context-line > * {
+  flex: none;
+}
+.context-line strong,
+.context-where {
+  flex: 0 1 auto;
+  min-width: 2rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.context-where {
+  flex-shrink: 3;
+  color: var(--muted);
+}
+/* What takes focus is not left under the bar. */
+html:has(.context-bar) {
+  scroll-padding-top: 3.5rem;
 }
 .action-menu {
   position: relative;
@@ -977,7 +1054,6 @@ td {
 .action-menu-list {
   position: fixed;
   z-index: 80;
-  max-height: min(70vh, 28rem);
   overflow-y: auto;
   min-width: 15rem;
   margin: 0;
@@ -1004,6 +1080,11 @@ td {
   .action-menu-list button[aria-disabled="true"]:hover {
     background: none;
   }
+}
+.action-menu-divider {
+  height: 1px;
+  margin: var(--space-6) 0;
+  background: var(--edge);
 }
 .action-menu-list button.destructive {
   color: var(--status-bad);

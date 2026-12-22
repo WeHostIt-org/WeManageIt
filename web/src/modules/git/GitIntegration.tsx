@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { GitBranch, Plus, RefreshCw } from "lucide-react";
 import MoveDialog from "../moves/MoveDialog";
 import RepositoryMove from "./RepositoryMove";
+import { editWarning, waitingJobs, type GitJob } from "./editwarning";
 import { api, message, type Environment, type Resource } from "../../lib/api";
 import {
   Details,
@@ -16,9 +17,12 @@ import {
   ErrorBox,
   Badge,
 } from "../../components/ui";
+import ActionGroup from "../../components/ActionGroup";
+import { TargetScope } from "../../components/ConfirmDialog";
 import { ListState, knownCount } from "../../components/ListState";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useList } from "../../lib/liststate";
+import { targetTitle } from "../../lib/target";
 import { JobDialog, type Job } from "../jobs/Executions";
 import {
   DeleteUsages,
@@ -197,6 +201,21 @@ function RepoForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [hook, setHook] = useState(repo?.webhook ?? false);
+  const [waiting, setWaiting] = useState(0);
+  const saved = repo?.name;
+  useEffect(() => {
+    if (!saved) return;
+    let current = true;
+    api<{ items: GitJob[] }>(
+      "/jobs?state=pending,running&q=" + encodeURIComponent(saved),
+    )
+      .then((p) => current && setWaiting(waitingJobs(saved, p.items)))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [saved]);
+  const warning = editWarning(repo, waiting);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -383,9 +402,8 @@ function RepoForm({
           </>
         )}
         <div className="notice">
-          Saving changes clears the previous snapshot. Pending jobs with the old
-          configuration will fail for review. A deployment uses the configured
-          project name and can update an existing project with that name.
+          {warning && warning + " "}A deployment uses the configured project
+          name and can update an existing project with that name.
         </div>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
@@ -437,13 +455,14 @@ export function DeleteDialog({
   }
   return (
     <Modal
-      title={of === "repositories" ? "Delete Repository?" : "Remove Account?"}
+      title={
+        of === "repositories"
+          ? targetTitle("Delete", { kind: "Git Repository", names: [name] })
+          : targetTitle("Remove", { kind: "Git Account", names: [name] })
+      }
       onClose={onClose}
       medium
     >
-      <p>
-        <strong>{name}</strong>
-      </p>
       <DeleteUsages what={what} usages={usages} error={error} />
       <ErrorBox error={failed} />
       <div className="form-actions">
@@ -586,6 +605,8 @@ export default function GitIntegration({
       setBusy(false);
     }
   }
+  // confirmed is the repository a question is about.
+  const confirmed = repos.find((r) => r.id === confirm?.id);
   return (
     <>
       <SectionTitle
@@ -732,60 +753,90 @@ export default function GitIntegration({
                       : "Disabled"}
                   </dd>
                 </dl>
-                <div className="button-row">
-                  <button disabled={busy} onClick={() => sync(r.id)}>
-                    Sync
-                  </button>
-                  {r.environmentId && (
-                    <button
-                      disabled={busy}
-                      className="primary"
-                      onClick={() =>
-                        setConfirm({ kind: "deploy", id: r.id, name: r.name })
-                      }
-                    >
-                      Deploy
-                    </button>
-                  )}
-                  {r.environmentId && (
-                    <button disabled={busy} onClick={() => setMoving(r)}>
-                      Move
-                    </button>
-                  )}
-                  {r.environmentId && (
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        setConfirm({ kind: "convert", id: r.id, name: r.name })
-                      }
-                    >
-                      Convert to Git Stack
-                    </button>
-                  )}
-                  <button onClick={() => setRepo(r)}>Edit</button>
-                  {repos.length > 1 && (
-                    <button onClick={() => setRehoming({ from: r })}>
-                      Move Everything To Another Repository
-                    </button>
-                  )}
-                  <button onClick={() => snapshot(r)}>Snapshot</button>
-                  {r.webhook && (
-                    <button
-                      onClick={() =>
-                        setConfirm({ kind: "secret", id: r.id, name: r.name })
-                      }
-                    >
-                      Webhook Secret
-                    </button>
-                  )}
-                  <button
-                    onClick={() =>
-                      setConfirm({ kind: "repository", id: r.id, name: r.name })
-                    }
-                  >
-                    Delete
-                  </button>
-                </div>
+                <ActionGroup
+                  target={r.name}
+                  variant="card"
+                  main={[
+                    ...(r.environmentId
+                      ? [
+                          {
+                            label: "Deploy",
+                            primary: true,
+                            disabled: busy,
+                            onSelect: () =>
+                              setConfirm({
+                                kind: "deploy",
+                                id: r.id,
+                                name: r.name,
+                              }),
+                          },
+                        ]
+                      : []),
+                    {
+                      label: "Sync",
+                      disabled: busy,
+                      onSelect: () => sync(r.id),
+                    },
+                  ]}
+                  more={[
+                    { label: "Edit", onSelect: () => setRepo(r) },
+                    {
+                      label: "Snapshot",
+                      onSelect: () => void snapshot(r),
+                    },
+                    ...(r.environmentId
+                      ? [
+                          {
+                            label: "Move",
+                            disabled: busy,
+                            onSelect: () => setMoving(r),
+                          },
+                          {
+                            label: "Convert to Git Stack",
+                            disabled: busy,
+                            onSelect: () =>
+                              setConfirm({
+                                kind: "convert",
+                                id: r.id,
+                                name: r.name,
+                              }),
+                          },
+                        ]
+                      : []),
+                    ...(repos.length > 1
+                      ? [
+                          {
+                            label: "Move Everything to Another Repository",
+                            onSelect: () => setRehoming({ from: r }),
+                          },
+                        ]
+                      : []),
+                    ...(r.webhook
+                      ? [
+                          {
+                            label: "New Webhook Secret",
+                            danger: true,
+                            onSelect: () =>
+                              setConfirm({
+                                kind: "secret",
+                                id: r.id,
+                                name: r.name,
+                              }),
+                          },
+                        ]
+                      : []),
+                    {
+                      label: "Delete",
+                      danger: true,
+                      onSelect: () =>
+                        setConfirm({
+                          kind: "repository",
+                          id: r.id,
+                          name: r.name,
+                        }),
+                    },
+                  ]}
+                />
                 <UsedBy id={r.id} />
               </article>
             ))}
@@ -803,16 +854,21 @@ export default function GitIntegration({
                   {a.hasToken ? "Token saved" : "No token"}
                   {a.hasCA ? " · Custom CA" : ""}
                 </p>
-                <div className="button-row">
-                  <button onClick={() => setAccount(a)}>Edit Account</button>
-                  <button
-                    onClick={() =>
-                      setConfirm({ kind: "account", id: a.id, name: a.name })
-                    }
-                  >
-                    Remove Account
-                  </button>
-                </div>
+                <ActionGroup
+                  target={a.name}
+                  variant="card"
+                  main={[
+                    { label: "Edit Account", onSelect: () => setAccount(a) },
+                  ]}
+                  more={[
+                    {
+                      label: "Remove Account",
+                      danger: true,
+                      onSelect: () =>
+                        setConfirm({ kind: "account", id: a.id, name: a.name }),
+                    },
+                  ]}
+                />
               </article>
             ))}
           </div>
@@ -900,16 +956,23 @@ export default function GitIntegration({
           <Modal
             title={
               confirm.kind === "deploy"
-                ? "Deploy From Git?"
+                ? `Deploy “${confirm.name}” From Git?`
                 : confirm.kind === "convert"
-                  ? "Convert to a Git Stack?"
-                  : "Generate a New Webhook Secret?"
+                  ? `Convert “${confirm.name}” to a Git Stack?`
+                  : `Generate a New Webhook Secret for “${confirm.name}”?`
             }
             onClose={() => setConfirm(null)}
           >
-            <p>
-              <strong>{confirm.name}</strong>
-            </p>
+            {confirm.kind === "deploy" && confirmed && (
+              <TargetScope
+                target={{
+                  kind: "Compose project",
+                  names: [confirmed.project],
+                  on: environments.find((e) => e.id === confirmed.environmentId)
+                    ?.name,
+                }}
+              />
+            )}
             <p>
               {confirm.kind === "deploy"
                 ? "This fetches the configured branch or pinned commit and deploys its Compose file. It may change running services and remove orphan services in the target project."
@@ -919,8 +982,18 @@ export default function GitIntegration({
             </p>
             <div className="form-actions">
               <button onClick={() => setConfirm(null)}>Cancel</button>
-              <button className="primary" disabled={busy} onClick={perform}>
-                {busy ? "Working…" : "Confirm"}
+              <button
+                className={confirm.kind === "secret" ? "danger" : "primary"}
+                disabled={busy}
+                onClick={perform}
+              >
+                {busy
+                  ? "Working…"
+                  : confirm.kind === "deploy"
+                    ? "Deploy"
+                    : confirm.kind === "convert"
+                      ? "Convert to Git Stack"
+                      : "Generate New Secret"}
               </button>
             </div>
           </Modal>

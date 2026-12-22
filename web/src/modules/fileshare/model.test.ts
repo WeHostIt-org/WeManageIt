@@ -21,6 +21,7 @@ import {
   runText,
   runsLabel,
   scheduleText,
+  sharesEmpty,
   splitPatterns,
   transferBytes,
   whenText,
@@ -887,4 +888,22 @@ test("connectorProblem checks the Add Connector form", () => {
     connectorProblem({ ...f, identityId: "", shares: [], enabled: false }),
     "",
   );
+});
+
+test("an empty Shares list names its state and offers archived shares", () => {
+  assert.deepEqual(sharesEmpty("active", false, 2), {
+    title: "No Active Shares",
+    archived: true,
+  });
+  assert.equal(sharesEmpty("active", false, 0).archived, false);
+  assert.equal(sharesEmpty("active", false).archived, true);
+  assert.deepEqual(sharesEmpty("archived", false, 0), {
+    title: "No Archived Shares",
+    archived: false,
+  });
+  assert.equal(sharesEmpty("all", false, 0).title, "No Shares Yet");
+  assert.deepEqual(sharesEmpty("active", true, 2), {
+    title: "No Share Matches",
+    archived: false,
+  });
 });

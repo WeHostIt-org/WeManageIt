@@ -38,6 +38,16 @@ Queue settings persist in PostgreSQL. Output retains its most recent 64 KiB and 
 - **The run:** opens beside the list on wide screens (over it below 1280 pixels): its state, why it waits, progress, and **Cancel Execution** or **Open the Action** (or Flows, Procedures). Tabs hold the **Output** (line numbers, find with match count, wrap, copy and download; it follows new output and pauses while you scroll up, offering **Resume Live**), a Builder Flow run's **Nodes** (the timeline of its nodes, as in the [Executions drawer](FLOWS.md#executions), with **Open in Builder**), **Inputs & result**, a Procedure's **Stages** (each opens in place, with Back), and **Details**: a timeline of queued, started and finished with the wait and run times, facts (peak memory, where it ran, worker tag, priority, resource, ID), resolution and public links.
 - Live updates can be paused from the Runs panel. The page is usable down to phone widths, in light, dark and high-contrast themes.
 
+### Grouped by job
+
+**Group by Job** lists each job once instead of each run: the same kind of work on the same target (or with the same name, for work about no target). It is off until you switch it on, and the choice is saved to your account.
+
+- **Current Failures** are jobs whose last finished run failed and nobody marked resolved. A job that is running again after a failure stays here until it succeeds.
+- **Past Failures** failed in the time shown, but have since succeeded or been marked resolved.
+- **Other Jobs** did not fail.
+
+Each row shows the last run, when the first and the last were queued, and how many failed; opening it lists the runs. The list covers the last 7 days unless `after` says otherwise, 50 jobs a page, and takes the same filters. Words find jobs by name or target here, not the output of their runs. A filter never changes whether a job counts as a current failure. The API is `GET /api/jobs/groups`, and `GET /api/jobs?group=<key>` lists one group's runs.
+
 ### Why a run waits
 
 A waiting run says why it has not started (`waiting` on `GET /api/jobs/{id}`, and in `GET /api/jobs/summary` for the first 25 runs in line): a `code`, the `reason` in words, and a `link` to the page that resolves it when there is one. The checks follow the dispatcher's own, in this order:
@@ -94,7 +104,7 @@ History is pruned only when a retention period is set. Procedures, Flows and out
 
 ## Verification
 
-Real PostgreSQL tests cover competing submissions, restart recovery, permission revocation, worker limits, pause/resume, single-dispatcher ownership, pending/running cancellation, deadlines/shutdown, encrypted progress, transactional audit, pagination, and browser-request independence. A subprocess fixture exercises Compose arguments, temporary-file cleanup, and cancellation. An HTTPS Docker fixture exercises incremental pull output and cancellation. Browser tests cover queue controls, reload persistence, cancellation, and access restrictions; `web/tests/executions.mjs` covers the Executions page (summary and pause, waiting reasons, deep links and Back, live output with find and wrap, filter tokens, suggestions, quick filters and saved views, bulk resolution, row cancellation, keyboard movement, queue settings, and the phone layout in both themes). `TestSummaryAndStates` covers the summary's counts and waiting reasons and the multi-state history filter against PostgreSQL.
+Real PostgreSQL tests cover competing submissions, restart recovery, permission revocation, worker limits, pause/resume, single-dispatcher ownership, pending/running cancellation, deadlines/shutdown, encrypted progress, transactional audit, pagination, and browser-request independence. A subprocess fixture exercises Compose arguments, temporary-file cleanup, and cancellation. An HTTPS Docker fixture exercises incremental pull output and cancellation. Browser tests cover queue controls, reload persistence, cancellation, and access restrictions; `web/tests/executions.mjs` covers the Executions page (summary and pause, waiting reasons, deep links and Back, live output with find and wrap, filter tokens, suggestions, quick filters and saved views, bulk resolution, row cancellation, keyboard movement, queue settings, and the phone layout in both themes). `TestGroups` covers jobs grouped by target with current and past failures, and `TestSummaryAndStates` covers the summary's counts and waiting reasons and the multi-state history filter against PostgreSQL.
 
 Actual Docker deployment/image builds and live Compose changes still need a running Docker engine. These tests do not claim live-engine verification.
 

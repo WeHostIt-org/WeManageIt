@@ -57,6 +57,7 @@ const overview = (environments: Environment[] = []) => (
     environments={environments}
     health={{}}
     failures={{}}
+    checks={{}}
     refreshing={false}
     refreshSeconds={15}
     onRefresh={nothing}

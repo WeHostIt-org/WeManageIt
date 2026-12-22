@@ -1,7 +1,9 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { ImpactGate } from "../../components/ImpactSummary";
+import { TargetScope } from "../../components/ConfirmDialog";
 import { Modal } from "../../components/ui";
+import { targetTitle, type Target } from "../../lib/target";
 import {
   api,
   message,
@@ -56,7 +58,10 @@ export function RemoveContainer({
     blocked = !about || !about.allowed || !!about.managedBy,
     confirmed = !about?.running || typed === about.name;
   return (
-    <Modal title={`Remove ${name}?`} onClose={onClose}>
+    <Modal
+      title={targetTitle("Remove", { kind: "Container", names: [name] })}
+      onClose={onClose}
+    >
       {!about && !error && <LoadingPlaceholder label="Loading…" />}
       {about && (
         <>
@@ -192,17 +197,24 @@ type Outcome = { name: string; ok: boolean; message: string };
 // reports each result.
 export function RemoveContainers({
   environment,
+  environmentName,
   containers,
   onClose,
   onDone,
 }: {
   environment: string;
+  environmentName?: string;
   containers: Container[];
   onClose: () => void;
   onDone: () => void;
 }) {
   const nameOf = (c: Container) =>
     c.Names[0]?.replace(/^\//, "") || c.Id.slice(0, 12);
+  const target: Target = {
+    kind: "Container",
+    names: containers.map(nameOf),
+    on: environmentName,
+  };
   const running = containers.filter((c) =>
     ["running", "paused", "restarting"].includes(c.State),
   );
@@ -250,10 +262,7 @@ export function RemoveContainers({
     onDone();
   }
   return (
-    <Modal
-      title={`Remove ${containers.length} Container${containers.length === 1 ? "" : "s"}?`}
-      onClose={onClose}
-    >
+    <Modal title={targetTitle("Remove", target)} onClose={onClose}>
       {results ? (
         <ul className="removal-results" aria-label="Results">
           {results.map((r) => (
@@ -265,6 +274,7 @@ export function RemoveContainers({
         </ul>
       ) : (
         <>
+          <TargetScope target={target} />
           <p>
             Deletes these standalone containers and their writable layers. Named
             volumes and bind-mounted data are kept. This cannot be undone.

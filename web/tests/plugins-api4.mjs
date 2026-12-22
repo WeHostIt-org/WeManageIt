@@ -178,7 +178,7 @@ try {
   await client.getByRole("button", { name: "Actions for inv-7" }).click();
   const [pdf] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download PDF", exact: true }).click(),
+    page.getByRole("menuitem", { name: "Download PDF", exact: true }).click(),
   ]);
   assert.equal(pdf.suggestedFilename(), "inv-7.pdf");
   const bytes = fs.readFileSync(await pdf.path());

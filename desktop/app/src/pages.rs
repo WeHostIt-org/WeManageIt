@@ -1064,6 +1064,13 @@ impl App {
     /// A Server's page as the web's: breadcrumbs, its kind, a line of facts,
     /// the metric strip and the web's tabs (detail.rs).
     pub fn open_server(&self, env: Environment) {
+        self.open_server_tab(env, "overview");
+    }
+
+    /// A Server's page on a tab, or its Overview when the edition does not
+    /// serve that tab.
+    fn open_server_tab(&self, env: Environment, id: &str) {
+        let tab = crate::detail::server_tab_at(&env, id);
         let Some(ui) = self.state() else { return };
         self.close_pane();
         let s = ui.global::<AppState>();
@@ -1074,7 +1081,7 @@ impl App {
         clear_side(&s);
         self.remember_visit(Visit { hash: format!("server/{}", env.id), title: env.name.clone(), kind: "Server".into(), ..Default::default() });
         *self.server.borrow_mut() = Some(env);
-        self.show_server_tab(0);
+        self.show_server_tab(tab);
     }
 
     /// The id of the Server page's chosen tab.
@@ -2251,9 +2258,7 @@ impl App {
             Some(Next::Attach(t)) => self.attach_terminal(t),
             Some(Next::Stack(page)) => self.open_stack(page),
             Some(Next::ServerTab(env, id)) => {
-                let tab = crate::detail::server_tabs(&env).iter().position(|t| t.0 == id).unwrap_or(0) as i32;
-                self.open_server(env);
-                self.show_server_tab(tab);
+                self.open_server_tab(env, id);
             }
             None => {}
         }
@@ -2642,13 +2647,13 @@ impl App {
         );
     }
 
-    /// View Containers (the Server's page) or View Cluster.
+    /// View Containers (the Server's Containers tab) or View Cluster.
     fn env_open(&self, i: i32) {
         let Some(e) = crate::environments::env(i) else { return };
         if e["kind"] == "kubernetes" {
             self.open_platform(crate::platforms::cluster(crate::platforms::Kind::Kubernetes, &e));
         } else if let Ok(env) = serde_json::from_value::<Environment>(e) {
-            self.open_server(env);
+            self.open_server_tab(env, "containers");
         }
     }
 
@@ -3307,7 +3312,17 @@ impl App {
             return;
         }
         match id {
-            "open" => return self.activated(row),
+            "open" => {
+                // View Containers on a Server's card.
+                let env = match &*self.data.borrow() {
+                    Data::Servers(l) => self.index(row).and_then(|i| l.get(i).cloned()),
+                    _ => None,
+                };
+                return match env.filter(|e| e.kind != "kubernetes") {
+                    Some(env) => self.open_server_tab(env, "containers"),
+                    None => self.activated(row),
+                };
+            }
             "browser" | "add-server" => return self.open_browser(&self.web_page()),
             "row-button" => return self.alert_button(row),
             _ => {}

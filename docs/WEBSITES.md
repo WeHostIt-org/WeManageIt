@@ -6,6 +6,8 @@ Sites keep their own framework, components and styling. Nothing is converted to 
 
 The **Websites** area has these pages: **Sites** (connected sites), **Content** (the site's content files as forms, edited in a draft), **Assets** (its images; one that cannot be loaded shows an icon and **Retry**), **Code** (its source files, not shown to editors), **Preview** ([previews](#previews)), **Onboarding Report** (what the build, release and content checks found in the site's repository), **Changes** (the draft's changes, with **Request Review**, **Approve** and **Publish**) and **Releases** ([releases](#releases)).
 
+On **Content**, **Review Changes** is the button; **Discard Draft** is in red under **More** and names the site before it removes anything. A record's menu has **Move Up**, **Move Down** and **Remove**, and removing a record or the changes to one file asks first.
+
 ## Connecting a site
 
 Administrators connect a site under **Websites › Sites › Connect a Website**:

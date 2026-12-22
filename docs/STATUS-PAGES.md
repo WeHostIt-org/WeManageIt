@@ -18,7 +18,7 @@ A status page tells your users how your services are doing, without signing in: 
 
 **Check details** is off by default. Failed checks then read as generic words on the page and in its JSON: *timed out*, *connection refused*, *certificate error*, *name not found*, *unexpected status 503*, *check failed*. A probe's own message can name internal addresses, database users, agents and parts of a response, so it is shown only when you turn this on. Successful checks never carry a message, and a group's "Down: …" lists only the members shown on the same page. **Show URL** links the address without its credentials, query string or fragment.
 
-The page shows an overall verdict (*All systems operational*, *Partial outage*, *Major outage*, *Under maintenance*), each group's monitors with their state in words, a bar of recent checks drawn by shape, uptime over 24 hours and 90 days with a day-by-day strip, and, as chosen, response times, certificate expiry and tags. Open incidents come first, then those resolved within the chosen days, and maintenance windows that are on or coming up for the page's monitors.
+The page shows an overall verdict (*All systems operational*, *Partial outage*, *Major outage*, *Under maintenance*), each group's monitors with their state in words, a bar of recent checks drawn by shape, uptime over 24 hours and 90 days with a day-by-day strip (a key under each group says what its colours and shapes mean: up, degraded, down, maintenance or no data; **Day by day** lists each day in words), and, as chosen, response times, certificate expiry and tags. Open incidents come first, then those resolved within the chosen days, and maintenance windows that are on or coming up for the page's monitors.
 
 ## Custom domains
 

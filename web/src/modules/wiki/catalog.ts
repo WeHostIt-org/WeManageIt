@@ -33,6 +33,10 @@ type Entry = {
   file: string;
   // The short name in the index, matching the page it documents.
   label: string;
+  // For a document without a heading or opening sentence of its own (the
+  // README): what to show instead of what is read from it.
+  title?: string;
+  summary?: string;
   pages?: Page[];
 };
 type SectionSpec = { title: string; entries: Entry[] };
@@ -70,10 +74,30 @@ export function plain(text: string) {
     .replace(/&gt;/g, ">");
 }
 
-// summaryOf is a page's first sentence of prose, for the Wiki's home.
-function summaryOf(markdown: string) {
+// headingAt is the line of a page's title: its first "# " heading outside
+// fenced code (a shell comment in an example is not one), or -1.
+export function headingAt(lines: string[]) {
+  let fence = "";
+  for (let i = 0; i < lines.length; i++) {
+    const f = lines[i].match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+    if (f) {
+      if (!fence) fence = f[0];
+      else if (f[0] === fence) fence = "";
+    } else if (!fence && /^# ./.test(lines[i])) return i;
+  }
+  return -1;
+}
+
+// headingOf is a page's title as written, if it has one.
+export function headingOf(markdown: string) {
   const lines = markdown.split(/\r?\n/);
-  let i = lines.findIndex((l) => l.startsWith("# ")) + 1;
+  return lines[headingAt(lines)]?.slice(2);
+}
+
+// summaryOf is a page's first sentence of prose, for the Wiki's home.
+export function summaryOf(markdown: string) {
+  const lines = markdown.split(/\r?\n/);
+  let i = headingAt(lines) + 1;
   const para: string[] = [];
   for (let fence = false; i < lines.length; i++) {
     const l = lines[i].trim();
@@ -98,21 +122,24 @@ const slugOf = (file: string) =>
 
 const nodePage = (file: string) => file.startsWith("flow-nodes/");
 
-function build(): { sections: Section[]; docs: Doc[] } {
+export function build(from: Record<string, string>): {
+  sections: Section[];
+  docs: Doc[];
+} {
   const byFile = new Map<string, string>();
-  for (const [file, markdown] of Object.entries(sources))
+  for (const [file, markdown] of Object.entries(from))
     byFile.set(file, markdown);
   const make = (e: Entry, section: string): Doc => {
     const markdown = byFile.get(e.file)!;
     const title =
-      plain(markdown.match(/^# (.+)$/m)?.[1] ?? e.label).trim() || e.label;
+      e.title ?? (plain(headingOf(markdown) ?? e.label).trim() || e.label);
     return {
       slug: slugOf(e.file),
       file: e.file,
       path: e.file === "README.md" ? "README.md" : "docs/" + e.file,
       label: titleCase(e.label),
       title,
-      summary: summaryOf(markdown),
+      summary: e.summary ?? summaryOf(markdown),
       section,
       markdown,
       pages: e.pages ?? [],
@@ -128,8 +155,7 @@ function build(): { sections: Section[]; docs: Doc[] } {
         return make(e, titleCase(s.title));
       }),
   }));
-  const titleOf = (file: string) =>
-    plain(byFile.get(file)!.match(/^# (.+)$/m)?.[1] ?? file);
+  const titleOf = (file: string) => plain(headingOf(byFile.get(file)!) ?? file);
   const nodes = [...byFile.keys()]
     .filter((f) => nodePage(f) && !listed.has(f))
     .map((file) => make({ file, label: titleOf(file) }, "Flow Nodes"))
@@ -139,7 +165,7 @@ function build(): { sections: Section[]; docs: Doc[] } {
     .filter((f) => !nodePage(f) && !listed.has(f))
     .sort()
     .map((file) => {
-      const heading = byFile.get(file)!.match(/^# (.+)$/m)?.[1];
+      const heading = headingOf(byFile.get(file)!);
       return make({ file, label: plain(heading ?? file) }, "More");
     });
   if (more.length) sections.push({ title: "More", docs: more });
@@ -147,7 +173,7 @@ function build(): { sections: Section[]; docs: Doc[] } {
   return { sections: kept, docs: kept.flatMap((s) => s.docs) };
 }
 
-export const { sections, docs } = build();
+export const { sections, docs } = build(sources);
 export const docBySlug = new Map(docs.map((d) => [d.slug, d]));
 const docByFile = new Map(docs.map((d) => [d.file, d]));
 

@@ -176,7 +176,7 @@ The password and each credential can instead come from a **shared value** in [Sh
 
 ### Importing existing repositories
 
-A restic repository made elsewhere (by hand, another tool, or a WeManageIt install you are replacing) can be added like any repository, with its password. **Import history** then lists its snapshots from a server that can reach it, any server with the agent, not necessarily the one that made them, and adds them to WeManageIt's snapshot catalog marked *imported*, with who imported them and when. Nothing in the repository changes, and neither its original policy nor its original server is needed. Snapshots WeManageIt made carry their policy's tag, and are linked to that policy when it still exists. Importing again adds only new snapshots.
+A restic repository made elsewhere (by hand, another tool, or a WeManageIt install you are replacing) can be added like any repository, with its password. **Import History** in its menu then lists its snapshots from a server that can reach it, any server with the agent, not necessarily the one that made them, and adds them to WeManageIt's snapshot catalog marked *imported*, with who imported them and when. Nothing in the repository changes, and neither its original policy nor its original server is needed. Snapshots WeManageIt made carry their policy's tag, and are linked to that policy when it still exists. Importing again adds only new snapshots.
 
 **One record per repository.** Policies share a repository by choosing the same record. A second record for the same location (the same derived restic repository) is refused, and the existing one is named.
 
@@ -189,7 +189,7 @@ WeManageIt keeps a **catalog** of the snapshots in each repository, so their his
 The catalog is synchronized:
 
 - **after every backup**, for each of its repositories, which also covers its retention. Snapshots the run made are linked to the run and its execution;
-- on request: **Sync catalog** (the arrows on a repository) from a server you choose, or **Sync all** for every enabled repository. Sync all reads each repository from the server of a policy that uses it, or else the server of its last connection test, and names the repositories it could not;
+- on request: **Sync Catalog** (in a repository's menu) from a server you choose, or **Sync all** for every enabled repository. Sync all reads each repository from the server of a policy that uses it, or else the server of its last connection test, and names the repositories it could not;
 - **periodically**, every *Sync catalogs every (hours)* hours (under the repository list; 0, the default, turns it off), for every enabled repository not synchronized within that time. It runs as the administrator who set it, and stops, saying so, if that account is no longer an active administrator.
 
 Each repository shows when its catalog was last synchronized, or why the last synchronization failed.
@@ -212,7 +212,7 @@ Snapshot history outlives what made it:
 - **Deleting a repository record** keeps its snapshots in the catalog, with the repository's name and location, but deletes its password and credentials. Snapshots shows such repositories with how many snapshots are kept. **Add it again** asks for the location (prefilled), password and backend credentials, and adding a repository at the same location, here or under Repositories, attaches the kept snapshots to it again.
 - **Restore** (on a snapshot) restores it through any server with the agent that can reach its repository, defaulting to the server that made it. When that server is gone, the dialog says so; restore through another one.
 
-**Removing a record** (the bin on a snapshot) takes it out of the catalog only, after you type its short ID, and is audited (`backup.snapshot.record.remove`). It is not deleting the snapshot: the snapshot and its data stay in the repository and restic can still restore it, and while it is there the next synchronization records it again. Snapshots leave repositories through the policy's [retention](#retention) (forget and prune). Core's own database snapshots have their own deletion, under *Core database*. Remove records of snapshots that are already gone, such as those of a lost repository whose catalog cannot be synchronized.
+**Removing a record** (**Remove Record** in a snapshot's menu) takes it out of the catalog only, after you type its short ID, and is audited (`backup.snapshot.record.remove`). It is not deleting the snapshot: the snapshot and its data stay in the repository and restic can still restore it, and while it is there the next synchronization records it again. Snapshots leave repositories through the policy's [retention](#retention) (forget and prune). Core's own database snapshots have their own deletion, under *Core database*. Remove records of snapshots that are already gone, such as those of a lost repository whose catalog cannot be synchronized.
 
 ### Append-only and object-locked storage
 
@@ -230,13 +230,13 @@ The setting describes the storage; it does not configure it. Turn on object lock
 
 ### Size and maintenance
 
-**Measure** (the ruler on each repository) reads, from a server you choose, what the repository stores after deduplication and compression, what that is before compression, and how many snapshots it holds, without locking it. The list shows the last measurement, when and from which server it was taken, under *Stored*; a repository never measured shows *Not measured*.
+**Measure Stored Size** (in each repository's menu) reads, from a server you choose, what the repository stores after deduplication and compression, what that is before compression, and how many snapshots it holds, without locking it. The list shows the last measurement, when and from which server it was taken, under *Stored*; a repository never measured shows *Not measured*.
 
 Measuring runs as **repository maintenance**, a `backup.maintenance` execution in Executions that holds the repository, so maintenance of one repository runs one at a time. Maintenance running or waiting shows on the repository, and opens its output.
 
 ### Replication
 
-**Replication** (the copy icon on a repository) keeps a second physical copy of another repository's snapshots in this one, with `restic copy` run by a server whose agent reaches both. **Copy now** copies what is missing; to copy on a schedule, add the Procedure step **Copy snapshots into a backup repository** (`backup.replicate`) to a scheduled Procedure. Each copy is repository maintenance in Executions and holds both repositories.
+**Replication** (in a repository's menu) keeps a second physical copy of another repository's snapshots in this one, with `restic copy` run by a server whose agent reaches both. **Copy now** copies what is missing; to copy on a schedule, add the Procedure step **Copy snapshots into a backup repository** (`backup.replicate`) to a scheduled Procedure. Each copy is repository maintenance in Executions and holds both repositories.
 
 - A copy adds what the target lacks and never deletes. Snapshots forgotten in the source stay in the target until the target's own retention (a policy that saves there) or a person removes them.
 - An empty target is created with the source's chunker parameters, so copied data deduplicates as it did in the source.
@@ -274,7 +274,7 @@ Two kinds of key protect backups, and they are separate:
 
 Losing the repository password loses the backups; losing master.key loses only Core's copy of it. Keep the repository password (or a reveal of it) somewhere Core is not.
 
-**Keys** on a repository manages its data key through a server's agent:
+**Keys** in a repository's menu manages its data key through a server's agent:
 
 - **Rotate** to a password you bring (12 characters or more), or leave it empty to generate one (256 random bits). The agent adds a restic key for the new password, checks that it opens the repository, then removes the key the old password opened; backups and restores use the new password from then on. The new password is stored before anything changes, so a rotation that stops halfway never loses access: its version shows *failed* with whether both passwords open the repository. Each password is a **version**: *active* (in use), *retired* (removed from the repository), *failed* or *pending*. Passwords are never listed.
 - **Keys in the repository** lists the restic keys the repository holds, read through the agent. **Revoke** removes one that is not in use, such as a key added by hand outside WeManageIt or left by a rotation that did not finish. The key in use cannot be revoked; rotate it instead.
@@ -286,7 +286,7 @@ To recover without Core, reveal (or keep) the password, then follow [Restoring w
 
 ### Integrity checks
 
-**Check integrity** (the shield on each repository) runs `restic check` from a server you choose, as repository maintenance with its output in Executions. Choose how deeply:
+**Check Integrity** (in each repository's menu) runs `restic check` from a server you choose, as repository maintenance with its output in Executions. Choose how deeply:
 
 | Check | Reads | Finds |
 |---|---|---|
@@ -296,7 +296,7 @@ To recover without Core, reveal (or keep) the password, then follow [Restoring w
 
 The repository shows its last check: *Intact*, or *Damaged* or *Check failed* with restic's message, the packs restic named, and the repair steps. The steps are to read restic's troubleshooting guide, `restic repair packs <packs>` for damaged packs, `restic repair index`, `restic repair snapshots --forget`, then a backup and a full check. The failed execution lists them too. WeManageIt does not repair repositories itself.
 
-**Check schedule** (the calendar on each repository) checks it on a schedule of its own, independent of the policies that save to it: a cron expression and timezone, the check depth and the server to check from. It runs as a managed Procedure, *Repository check: <name>*, with a Schedule, like a policy's schedule; turning it off removes them, and so does deleting the repository. Procedures can also check repositories with the *Check a backup repository's integrity* step (`backup.verify`), which uses the repository's schedule settings, or a metadata check from the server of a policy using it.
+**Check Schedule** (in each repository's menu) checks it on a schedule of its own, independent of the policies that save to it: a cron expression and timezone, the check depth and the server to check from. It runs as a managed Procedure, *Repository check: <name>*, with a Schedule, like a policy's schedule; turning it off removes them, and so does deleting the repository. Procedures can also check repositories with the *Check a backup repository's integrity* step (`backup.verify`), which uses the repository's schedule settings, or a metadata check from the server of a policy using it.
 
 ### Testing and disabling
 
@@ -441,7 +441,7 @@ A policy backs up one Server, so a Server's backups are those of the policies th
 
 ## Restoring
 
-**Restore** (on each repository) restores a snapshot through a server's agent, any server that can reach the repository, as a `backup.restore` execution with live output; canceling it stops restic. Choose:
+**Restore** (in each repository's menu, in the red group with **Delete**) restores a snapshot through a server's agent, any server that can reach the repository, as a `backup.restore` execution with live output; canceling it stops restic. Choose:
 
 - the **snapshot**, by its ID or `latest`;
 - optionally a **directory in the snapshot**, such as `/srv/app`, to restore only its contents. restic names a Windows path `C:\Data` as `/C/Data`. Without one, the whole snapshot is restored under its full paths;
@@ -459,7 +459,7 @@ Into a directory, one selected directory restores its contents, one file restore
 
 ### Restore tests
 
-A backup is only as good as its restore. A **restore test** (the flask on a snapshot) proves the data comes back readable, not just that restic exited cleanly:
+A backup is only as good as its restore. A **restore test** (**Test** on a snapshot) proves the data comes back readable, not just that restic exited cleanly:
 
 1. The server's agent restores the snapshot, each of its paths, into a private temporary directory beside its identity file, away from live data.
 2. restic verifies what it wrote against the repository (`restic restore --verify`).
@@ -559,7 +559,7 @@ The flask on a container or machine in Recovery tests restoring its newest point
 - **Container**: restores it into temporary volumes on its server (or another), creates it under a temporary name with **no network** and no published ports, starts it, and passes when it keeps running for the test window (30 seconds by default) and, when its image has a health check, is healthy. The container and its volumes are removed afterwards.
 - **Machine** (file systems): restores `/boot` and `/etc` into a private directory and checks the image could boot: a kernel and initramfs, the bootloader's configuration, every UUID in `/etc/fstab` among the recorded file systems, and a layout a bare-metal restore can rebuild. A real boot needs a virtual machine: restore onto one, or use the Proxmox verification.
 
-The file read-back test (the flask in Snapshots) works on container and machine snapshots too.
+The file read-back test (**Test** in Snapshots) works on container and machine snapshots too.
 
 ### Recovery API
 
@@ -592,7 +592,7 @@ A container capture restores with restic too: `restic dump <id> <manifest path>`
 
 ### Health check pings
 
-A policy can ping a **Healthchecks.io** check, hosted or self-hosted (**Health check** on the policy). Set the check's ping URL, such as `https://hc-ping.com/<uuid>` or `https://hc-ping.com/<ping key>/<slug>`; it is stored encrypted and never shown again. Each run sends:
+A policy can ping a **Healthchecks.io** check, hosted or self-hosted (**Health Check** in the policy's menu). Set the check's ping URL, such as `https://hc-ping.com/<uuid>` or `https://hc-ping.com/<ping key>/<slug>`; it is stored encrypted and never shown again. Each run sends:
 
 | When | Ping | Body |
 |---|---|---|

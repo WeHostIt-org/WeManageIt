@@ -199,10 +199,7 @@ try {
   // A row action starts at the row's values: groups as a multi-select
   // searched by its handler, and SSH users only while SSH is on.
   await page.getByRole("button", { name: "Actions for p2" }).click();
-  await page
-    .getByRole("listitem")
-    .getByRole("button", { name: "Change", exact: true })
-    .click();
+  await page.getByRole("menuitem", { name: "Change", exact: true }).click();
   const change = dialog("Change: p2");
   await expect(change.getByLabel("Name")).toHaveValue("web-02");
   const groups = change.getByRole("group", { name: /^Groups/ });
@@ -327,10 +324,7 @@ try {
   await secret.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("cell", { name: "servers" })).toBeVisible();
   await page.getByRole("button", { name: /^Actions for/ }).click();
-  await page
-    .getByRole("listitem")
-    .getByRole("button", { name: "Usage", exact: true })
-    .click();
+  await page.getByRole("menuitem", { name: "Usage", exact: true }).click();
   const usage = dialog("Usage: Servers");
   await expect(
     usage.getByText("Peers that join with Servers are added to servers."),
