@@ -59,6 +59,7 @@ const run: Run = {
   startedAt: null,
   graceUntil: null,
   finishedAt: null,
+  keepsValues: true,
   steps: [
     {
       name: "Deploy again",
@@ -116,7 +117,9 @@ test("the policy form waits for approval by default and warns without overlap", 
     );
   assert.ok(!draw().includes("Wait for Approval"));
   const on = draw({ ...emptyPolicy, enabled: true });
-  assert.ok(/checked=""[^>]*\/> Wait for Approval/.test(on));
+  assert.ok(
+    /checked=""[^>]*\/><span class="secret-option">Wait for Approval/.test(on),
+  );
   assert.ok(!on.includes("stops working as soon as"));
   assert.ok(
     draw({ ...emptyPolicy, rotator: "postgresql" }).includes(
@@ -132,15 +135,20 @@ test("the policy form waits for approval by default and warns without overlap", 
 
 test("only a stuck run and one in its grace period can be decided", () => {
   assert.deepEqual(
-    decisions({ state: "stuck" }).map((d) => d.action),
+    decisions({ state: "stuck", keepsValues: true }).map((d) => d.action),
     ["rollback", "revoke", "close"],
   );
+  // Core destroyed the values after the limit: nothing is left to undo.
   assert.deepEqual(
-    decisions({ state: "grace" }).map((d) => d.action),
+    decisions({ state: "stuck", keepsValues: false }).map((d) => d.action),
+    ["close"],
+  );
+  assert.deepEqual(
+    decisions({ state: "grace", keepsValues: true }).map((d) => d.action),
     ["revoke", "rollback"],
   );
   for (const state of ["running", "succeeded", "rolled_back"] as const)
-    assert.deepEqual(decisions({ state }), []);
+    assert.deepEqual(decisions({ state, keepsValues: false }), []);
   assert.ok(active({ state: "grace" }) && !active({ state: "failed" }));
 });
 

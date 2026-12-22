@@ -112,7 +112,20 @@ export type Settings = {
   approveRotations: boolean;
   revealMinutes: number;
   hideSeconds: number;
+  stuckDays: number;
   version: number;
+};
+
+/** SettingsView is the settings in force, with a request to stop requiring
+ * a second administrator that waits for another one. */
+export type SettingsView = Settings & {
+  pending: {
+    username: string;
+    reason: string;
+    createdAt: string;
+    secondApprover: boolean;
+    approveRotations: boolean;
+  } | null;
 };
 
 export const findingLabels: Record<Finding["kind"], string> = {
@@ -279,11 +292,12 @@ export const numberFields: {
     | "unusedDays"
     | "maxConsumers"
     | "revealMinutes"
-    | "hideSeconds";
+    | "hideSeconds"
+    | "stuckDays";
   label: string;
   min: number;
   max: number;
-  group: "inventory" | "reveal";
+  group: "inventory" | "reveal" | "rotation";
 }[] = [
   {
     key: "scanMinutes",
@@ -334,6 +348,13 @@ export const numberFields: {
     max: 300,
     group: "reveal",
   },
+  {
+    key: "stuckDays",
+    label: "Keep a Stuck Rotation's Values For (Days)",
+    min: 1,
+    max: 90,
+    group: "rotation",
+  },
 ];
 
 export function settingsProblems(s: Settings) {
@@ -348,6 +369,18 @@ export function settingsProblems(s: Settings) {
     );
 }
 
+/** turnsOff says whether saving takes a second administrator away. That
+ * needs a reason, and another administrator to approve it. */
+export const turnsOff = (a: Settings, b: Settings) =>
+  (a.secondApprover && !b.secondApprover) ||
+  (a.approveRotations && !b.approveRotations);
+
+/** settingsInput is what is saved: the settings without what Core adds. */
+export function settingsInput(s: Settings, reason: string) {
+  const { pending: _, ...settings } = s as SettingsView;
+  return { ...settings, reason };
+}
+
 /** settingsChanges lists what saving would change, in words. */
 export function settingsChanges(a: Settings, b: Settings) {
   const out = numberFields
@@ -358,7 +391,7 @@ export function settingsChanges(a: Settings, b: Settings) {
   if (a.secondApprover !== b.secondApprover)
     out.push(
       b.secondApprover
-        ? "Every reveal waits for a second administrator"
+        ? "Every reveal and rotation waits for a second administrator"
         : "A reveal no longer needs a second administrator",
     );
   if (a.approveRotations !== b.approveRotations)

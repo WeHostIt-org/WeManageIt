@@ -1777,14 +1777,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3136 — Findings for unused, not rotated, expiring, expired, widely shared, weak and reused secrets, with reuse found by keyed fingerprints that never leave Core.
 - [x] WMI-3137 — Alerts for expiring, not rotated and unused secrets that name the secret and never its value.
 - [x] WMI-3138 — Revealing a secret needs an administrator in their own right, a recent sign-in and a written reason, is audited before the value is read, is rate limited and hides the value again after a set time.
-- [x] WMI-3139 — Optional second administrator for every reveal, opened once, only by the person who asked and within a set time.
+- [x] WMI-3139 — Optional second administrator for every reveal and rotation, which one administrator cannot turn off alone; an approved reveal opens once, only for the person who asked and within a set time.
 - [x] WMI-3140 — Automated leak tests over the API, audit trail, alerts, approvals, executions, search and the module's own tables.
 - [x] WMI-3141 — The Secrets page in Security & Access of the full app and the security edition, controlled by Sections.
 - [x] WMI-3143 — Tenants keep their own secrets, use them in their Stacks by name and reveal them under their own administrators' rules, without seeing the platform's.
 - [x] WMI-3145 — Rotation policy per secret: interval, on demand, how it is rotated, grace period, deployment batches, and approval on by default for rotations nobody started.
 - [x] WMI-3146 — Rotators for a generated value and for a value a person supplies, keeping the rest of a connection string.
-- [x] WMI-3147 — SSH key pair rotator that adds the new key, verifies it and removes the old one after the grace period.
-- [x] WMI-3148 — PostgreSQL password rotator that sends only a SCRAM verifier and tests the new sign-in.
+- [x] WMI-3147 — SSH key pair rotator that adds the new key with the old one's options, verifies it and removes the old one after the grace period.
+- [x] WMI-3148 — PostgreSQL password rotator that sends only a SCRAM verifier and tests the new sign-in over verified TLS, refusing any sign-in that would show the password.
 - [x] WMI-3152 — Safe sequence: check, create, apply at the source, verify, update Shared Configuration, deploy again, verify again, then revoke after the grace period.
 - [x] WMI-3153 — Stacks and containers that hold a copy are deployed again a few at a time, with a health check after each; stopped ones stay stopped.
 - [x] WMI-3154 — Automatic rollback of the source, Shared Configuration and the consumers already deployed when any step fails.
@@ -1792,7 +1792,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3156 — Rotation when the account of a secret's owner is disabled or deleted.
 - [x] WMI-3157 — Rotations respect freeze windows of the Change Calendar.
 - [x] WMI-3158 — Rotation history with each step, outcome, duration, who asked and who approved, without values.
-- [x] WMI-3159 — Alerts for failed, rolled back and stuck rotations, and a runbook with the actions that settle a stuck one.
+- [x] WMI-3159 — Alerts for failed, rolled back and stuck rotations, repeated daily while one is stuck, a limit on how long it keeps its values, and a runbook with the actions that settle it.
 - [x] WMI-3160 — `wmi secrets` commands to list secrets, show what uses them and list past rotations; starting one stays in the browser because it needs a recent sign-in.
 
 #### Security analytics

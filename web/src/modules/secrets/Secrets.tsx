@@ -24,17 +24,20 @@ import {
 } from "../../components/workspace";
 import { CreateDialog, DeleteDialog, EditDialog } from "./Dialogs";
 import RevealDialog from "./RevealDialog";
-import { RotationPanel, RotationsTab } from "./Rotation";
+import { ReasonField, RotationPanel, RotationsTab } from "./Rotation";
 import {
   counts,
   findingLabels,
   findingTone,
   matches,
   numberFields,
+  reasonProblem,
   requestState,
   sensitivities,
   settingsChanges,
+  settingsInput,
   settingsProblems,
+  turnsOff,
   usageKind,
   usesText,
   type Detail,
@@ -45,6 +48,7 @@ import {
   type Secret,
   type SecretRequest,
   type Settings,
+  type SettingsView,
   type Usage,
 } from "./model";
 import "./secrets.css";
@@ -627,12 +631,13 @@ function MapTab({
 }
 
 function SettingsTab() {
-  const [before, setBefore] = useState<Settings | null>(null),
+  const [before, setBefore] = useState<SettingsView | null>(null),
     [s, setS] = useState<Settings | null>(null),
+    [reason, setReason] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const load = () =>
-    api<Settings>("/secrets/settings")
+    api<SettingsView>("/secrets/settings")
       .then((got) => {
         setBefore(got);
         setS(got);
@@ -652,28 +657,40 @@ function SettingsTab() {
       <LoadingPlaceholder label="Loading settings…" kind="card" />
     );
   const problems = settingsProblems(s),
-    changes = settingsChanges(before, s);
+    changes = settingsChanges(before, s),
+    off = turnsOff(before, s),
+    input = settingsInput(s, off ? reason : "");
   async function save() {
     if (
       !(await confirmAction({
         title: "Save Secrets Settings?",
-        body: changes.join(". ") + ".",
+        body:
+          changes.join(". ") +
+          "." +
+          (off
+            ? " Another active administrator has to approve that part first."
+            : ""),
         confirmLabel: "Save Settings",
       }))
     )
       return;
     setNotice("");
     try {
-      const got = await api<Settings>("/secrets/settings", "PUT", s);
+      const got = await api<SettingsView>("/secrets/settings", "PUT", input);
       setBefore(got);
       setS(got);
+      setReason("");
       setError("");
-      setNotice("Settings saved.");
+      setNotice(
+        off && got.pending
+          ? "Another administrator was asked to approve it under Approvals. Your other changes are saved."
+          : "Settings saved.",
+      );
     } catch (e) {
       setError(message(e));
     }
   }
-  const numbers = (group: "inventory" | "reveal") =>
+  const numbers = (group: "inventory" | "reveal" | "rotation") =>
     numberFields
       .filter((f) => f.group === group)
       .map((f) => (
@@ -700,6 +717,13 @@ function SettingsTab() {
           {notice}
         </div>
       )}
+      {before.pending && (
+        <p className="notice warning" role="status">
+          {before.pending.username} asked to stop requiring a second
+          administrator. Another administrator has to approve it under
+          Approvals. Reason: {before.pending.reason}
+        </p>
+      )}
       <Panel title="Inventory">
         <div className="form-grid">{numbers("inventory")}</div>
         <label className="check">
@@ -717,13 +741,15 @@ function SettingsTab() {
             type="checkbox"
             checked={s.secondApprover}
             onChange={(e) => setS({ ...s, secondApprover: e.target.checked })}
-          />{" "}
-          Require a Second Administrator
-          <small className="help-text">
-            Every reveal then waits until another administrator approves it
-            under Approvals. With only one administrator, nobody can reveal a
-            secret.
-          </small>
+          />
+          <span className="secret-option">
+            Require a Second Administrator
+            <small className="help-text">
+              Every reveal and every rotation then waits until another
+              administrator approves it under Approvals. With only one
+              administrator, nobody can reveal a secret.
+            </small>
+          </span>
         </label>
         <div className="form-grid">{numbers("reveal")}</div>
       </Panel>
@@ -733,12 +759,19 @@ function SettingsTab() {
             type="checkbox"
             checked={s.approveRotations}
             onChange={(e) => setS({ ...s, approveRotations: e.target.checked })}
-          />{" "}
-          Rotations Someone Starts Need a Second Administrator
-          <small className="help-text">
-            Scheduled rotations wait for approval by their own policy.
-          </small>
+          />
+          <span className="secret-option">
+            Rotations Someone Starts Need a Second Administrator
+            <small className="help-text">
+              Scheduled rotations wait for approval by their own policy.
+            </small>
+          </span>
         </label>
+        <div className="form-grid">{numbers("rotation")}</div>
+        <p className="help-text">
+          Core then destroys the old and the new value it kept to finish or undo
+          the rotation. The value in use stays.
+        </p>
       </Panel>
       {problems.length > 0 && (
         <ul className="notice warning plain-list" role="status">
@@ -747,11 +780,25 @@ function SettingsTab() {
           ))}
         </ul>
       )}
+      {off && (
+        <Panel title="Stop Requiring a Second Administrator">
+          <p>
+            Another administrator has to approve this. If there is no other
+            active administrator, it is done at once and every administrator is
+            told.
+          </p>
+          <ReasonField value={reason} onChange={setReason} />
+        </Panel>
+      )}
       <div className="form-actions">
         <button
           type="submit"
           className="primary"
-          disabled={problems.length > 0 || changes.length === 0}
+          disabled={
+            problems.length > 0 ||
+            changes.length === 0 ||
+            (off && !!reasonProblem(reason))
+          }
         >
           Review and Save
         </button>

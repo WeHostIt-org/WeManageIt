@@ -42,6 +42,7 @@ test("a member sees names and uses, and only managers see actions", () => {
 test("the person who asked cannot answer, and only they can open", () => {
   const request: TenantSecretRequest = {
     id: "r1",
+    kind: "reveal",
     secretId: "s1",
     secretName: "DB_PASSWORD",
     username: "ann",
@@ -60,6 +61,14 @@ test("the person who asked cannot answer, and only they can open", () => {
     !/<button/.test(row({ ...request, state: "approved", mine: false })),
   );
   assert.ok(!/<button/.test(row({ ...request, state: "done" })));
+  const off = row({
+    ...request,
+    kind: "settings",
+    secretId: "",
+    secretName: "",
+    mine: false,
+  });
+  assert.ok(/Stop requiring a second Admin.*Approve/s.test(off));
 });
 
 test("a tenant's waiting reveal points at its own tab", () => {

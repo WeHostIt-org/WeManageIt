@@ -32,7 +32,7 @@ import {
   type Run,
 } from "./rotationModel";
 
-function ReasonField({
+export function ReasonField({
   value,
   onChange,
 }: {
@@ -152,7 +152,13 @@ export function RunView({
         ]}
       />
       {run.message && (
-        <p className={run.state === "stuck" ? "notice warning" : undefined}>
+        <p
+          className={
+            run.state === "stuck"
+              ? "notice warning secret-message"
+              : "secret-message"
+          }
+        >
           {run.message}
         </p>
       )}
@@ -183,9 +189,11 @@ export function RunView({
                 name="decision"
                 checked={choice === d.action}
                 onChange={() => onChoice(d.action)}
-              />{" "}
-              {d.label}
-              <small>{d.what}</small>
+              />
+              <span className="secret-option">
+                {d.label}
+                <small>{d.what}</small>
+              </span>
             </label>
           ))}
         </fieldset>
@@ -377,12 +385,14 @@ export function PolicyFields({
               onChange={(e) =>
                 onChange({ ...policy, onOffboarding: e.target.checked })
               }
-            />{" "}
-            Rotate When the Owner Leaves
-            <small className="help-text">
-              Starts when the account whose username is the owner is disabled or
-              deleted.
-            </small>
+            />
+            <span className="secret-option">
+              Rotate When the Owner Leaves
+              <small className="help-text">
+                Starts when the account whose username is the owner is disabled
+                or deleted.
+              </small>
+            </span>
           </label>
           {(policy.enabled || policy.onOffboarding) && (
             <label className="check">
@@ -392,13 +402,15 @@ export function PolicyFields({
                 onChange={(e) =>
                   onChange({ ...policy, approval: e.target.checked })
                 }
-              />{" "}
-              Wait for Approval
-              <small>
-                {policy.approval
-                  ? "An administrator approves each one under Approvals."
-                  : "Rotations then start with nobody watching."}
-              </small>
+              />
+              <span className="secret-option">
+                Wait for Approval
+                <small>
+                  {policy.approval
+                    ? "An administrator approves each one under Approvals."
+                    : "Rotations then start with nobody watching."}
+                </small>
+              </span>
             </label>
           )}
         </>

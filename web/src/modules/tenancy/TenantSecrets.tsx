@@ -12,7 +12,8 @@ import { ListState } from "../../components/ListState";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import RevealDialog from "../secrets/RevealDialog";
-import { requestState } from "../secrets/model";
+import { ReasonField } from "../secrets/Rotation";
+import { reasonProblem, requestState } from "../secrets/model";
 
 export type TenantSecret = {
   id: string;
@@ -27,6 +28,8 @@ export type TenantSecret = {
 
 export type TenantSecretRequest = {
   id: string;
+  /** settings: to stop requiring a second Admin. */
+  kind: "reveal" | "settings";
   secretId: string;
   secretName: string;
   username: string;
@@ -131,8 +134,8 @@ export function TenantSecretsTable({
   );
 }
 
-/** TenantRequests lists asked reveals: another Admin answers, the person who
- * asked opens. */
+/** TenantRequests lists what waits for another Admin: they answer, and the
+ * person who asked for a value opens it. */
 export function TenantRequests({
   requests,
   onAnswer,
@@ -143,7 +146,7 @@ export function TenantRequests({
   onOpen: (r: TenantSecretRequest) => void;
 }) {
   return (
-    <TableWrap label="Reveal requests">
+    <TableWrap label="Requests">
       <table>
         <thead>
           <tr>
@@ -157,13 +160,21 @@ export function TenantRequests({
         </thead>
         <tbody>
           {requests.map((r) => {
-            const st = requestState(r);
+            const st = requestState(r),
+              what =
+                r.kind === "settings"
+                  ? `the request of ${r.username} to stop requiring a second Admin`
+                  : `the reveal of ${r.secretName} for ${r.username}`;
             return (
               <tr key={r.id}>
                 <td>
                   <Ago at={r.createdAt} />
                 </td>
-                <td className="mono">{r.secretName}</td>
+                {r.kind === "settings" ? (
+                  <td>Stop requiring a second Admin</td>
+                ) : (
+                  <td className="mono">{r.secretName}</td>
+                )}
                 <td>{r.username}</td>
                 <td>{r.reason}</td>
                 <td>
@@ -181,20 +192,14 @@ export function TenantRequests({
                           onClick={() => onAnswer(r, "approve")}
                         >
                           Approve
-                          <span className="sr-only">
-                            {" "}
-                            the reveal of {r.secretName} for {r.username}
-                          </span>
+                          <span className="sr-only"> {what}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => onAnswer(r, "reject")}
                         >
                           Reject
-                          <span className="sr-only">
-                            {" "}
-                            the reveal of {r.secretName} for {r.username}
-                          </span>
+                          <span className="sr-only"> {what}</span>
                         </button>
                       </>
                     )}
@@ -393,8 +398,70 @@ function DeleteDialog({
   );
 }
 
+/** ApproverDialog stops requiring a second Admin, which another one has to
+ * approve. */
+function ApproverDialog({
+  onClose,
+  onDone,
+}: {
+  onClose: () => void;
+  onDone: (notice: string) => void;
+}) {
+  const [reason, setReason] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try {
+      const got = await api<{ waiting: boolean }>(
+        "/tenant/secret-settings",
+        "PUT",
+        { secondApprover: false, reason },
+      );
+      onDone(
+        got.waiting
+          ? "Another Owner or Admin has to approve it on this tab."
+          : "An Owner or Admin can now reveal a secret alone.",
+      );
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title="Stop Requiring a Second Admin" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <ErrorBox error={error} />
+        <p>
+          Another Owner or Admin has to approve this. If there is no other
+          active one, it is done at once and every Owner and Admin is told.
+        </p>
+        <ReasonField value={reason} onChange={setReason} />
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <Button
+            type="submit"
+            className="primary"
+            busy={busy}
+            disabled={!!reasonProblem(reason)}
+          >
+            Stop Requiring
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 type Dialog =
-  | { kind: "create" }
+  | { kind: "create" | "approver" }
   | { kind: "edit" | "delete" | "reveal"; secret: TenantSecret }
   | { kind: "open"; request: TenantSecretRequest };
 
@@ -419,19 +486,15 @@ export function SecretsPanel({ manage }: { manage: boolean }) {
     }
     void read.reload();
   }
-  async function approver(on: boolean) {
+  async function requireSecond() {
     if (
       await confirmAction({
-        title: on
-          ? "Require a Second Admin?"
-          : "Stop Requiring a Second Admin?",
-        body: on
-          ? "Every reveal then waits until another Owner or Admin of this tenant approves it. With only one, nobody can reveal a secret."
-          : "An Owner or Admin can then reveal a secret alone.",
-        confirmLabel: on ? "Require a Second Admin" : "Stop Requiring",
+        title: "Require a Second Admin?",
+        body: "Every reveal then waits until another Owner or Admin of this tenant approves it. With only one, nobody can reveal a secret.",
+        confirmLabel: "Require a Second Admin",
       })
     )
-      await send("/tenant/secret-settings", "PUT", { secondApprover: on });
+      await send("/tenant/secret-settings", "PUT", { secondApprover: true });
   }
   const data = read.data;
   return (
@@ -488,14 +551,18 @@ export function SecretsPanel({ manage }: { manage: boolean }) {
           <input
             type="checkbox"
             checked={data.secondApprover}
-            onChange={(e) => void approver(e.target.checked)}
+            onChange={(e) =>
+              e.target.checked
+                ? void requireSecond()
+                : setDialog({ kind: "approver" })
+            }
           />{" "}
           Require a Second Admin to Reveal
         </label>
       )}
       {manage && !!data?.requests.length && (
         <>
-          <h3>Reveal Requests</h3>
+          <h3>Requests</h3>
           <TenantRequests
             requests={data.requests}
             onAnswer={(r, action) =>
@@ -511,6 +578,9 @@ export function SecretsPanel({ manage }: { manage: boolean }) {
           onClose={() => setDialog(null)}
           onSaved={done}
         />
+      )}
+      {dialog?.kind === "approver" && (
+        <ApproverDialog onClose={() => setDialog(null)} onDone={done} />
       )}
       {dialog?.kind === "delete" && (
         <DeleteDialog

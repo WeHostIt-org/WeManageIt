@@ -68,6 +68,8 @@ export type Run = {
   startedAt: string | null;
   graceUntil: string | null;
   finishedAt: string | null;
+  /** keepsValues: Core still holds both values, so it can be undone. */
+  keepsValues: boolean;
   steps?: Step[];
 };
 
@@ -145,7 +147,7 @@ export type Decision = "rollback" | "revoke" | "close";
 
 /** decisions are the ways to settle a run, with what each one does. */
 export function decisions(
-  r: Pick<Run, "state">,
+  r: Pick<Run, "state" | "keepsValues">,
 ): { action: Decision; label: string; what: string; danger: boolean }[] {
   const rollback = {
     action: "rollback" as const,
@@ -160,17 +162,17 @@ export function decisions(
     danger: true,
   };
   if (r.state === "grace") return [revoke, rollback];
-  if (r.state === "stuck")
-    return [
-      rollback,
-      revoke,
-      {
-        action: "close",
-        label: "Close Without Changes",
-        what: "Changes nothing and forgets both values this rotation kept. Choose it after you repaired it by hand.",
-        danger: true,
-      },
-    ];
+  if (r.state === "stuck") {
+    const close = {
+      action: "close" as const,
+      label: "Close Without Changes",
+      what: r.keepsValues
+        ? "Changes nothing and forgets both values this rotation kept. Choose it after you repaired it by hand."
+        : "Core no longer has the values of this rotation. Choose it once the value in Shared Configuration works.",
+      danger: true,
+    };
+    return r.keepsValues ? [rollback, revoke, close] : [close];
+  }
   return [];
 }
 

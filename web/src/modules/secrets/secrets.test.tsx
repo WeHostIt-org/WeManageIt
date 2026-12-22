@@ -9,12 +9,15 @@ import {
   reasonProblem,
   revealStep,
   settingsChanges,
+  settingsInput,
   settingsProblems,
+  turnsOff,
   usesText,
   type Impact,
   type RevealState,
   type Secret,
   type Settings,
+  type SettingsView,
 } from "./model";
 import { RevealView } from "./RevealDialog";
 import { place, RequestsTable, SecretsTable, UsageTable } from "./Secrets";
@@ -248,6 +251,7 @@ test("settings are checked and their changes named", () => {
     approveRotations: false,
     revealMinutes: 15,
     hideSeconds: 30,
+    stuckDays: 14,
     version: 0,
   };
   assert.deepEqual(settingsProblems(s), []);
@@ -255,6 +259,16 @@ test("settings are checked and their changes named", () => {
   assert.deepEqual(settingsChanges(s, { ...s, secondApprover: false }), [
     "A reveal no longer needs a second administrator",
   ]);
+  assert.equal(settingsProblems({ ...s, stuckDays: 0 }).length, 1);
+  // Taking a second administrator away needs a reason; adding one does not.
+  assert.ok(turnsOff(s, { ...s, secondApprover: false }));
+  assert.ok(!turnsOff({ ...s, secondApprover: false }, s));
+  assert.ok(!turnsOff(s, { ...s, hideSeconds: 60 }));
+  const view: SettingsView = { ...s, pending: null };
+  assert.deepEqual(settingsInput(view, "One person now"), {
+    ...s,
+    reason: "One person now",
+  });
   assert.equal(dateInput(fromDateInput("2026-05-01")), "2026-05-01");
   assert.equal(fromDateInput(""), null);
   assert.deepEqual(place("#Secrets?tab=map&secret=x"), {
