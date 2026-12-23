@@ -286,7 +286,7 @@ The **Capacity** tab compares what the running guests are given against what the
 
 - **Nodes**: vCPUs per physical core, memory allocated and used, and when memory runs out at the current trend.
 - **Storage**: space used and the thin-provisioned space allocated, and when it fills at the current trend.
-- **Right-Sizing**: guests that used under the percentage you set (20 by default) of their CPU and memory over the kept samples, with a suggested size. Suggestions are for review only; WeManageIt changes nothing.
+- **Right-Sizing**: guests that used under the percentage you set (20 by default) of their CPU and memory over the kept samples, with a suggested size. Suggestions are for review only; WeManageIt changes nothing. Containers and Servers have [their own recommendations](RIGHT-SIZING.md).
 
 WeManageIt keeps an hourly sample of each node, storage and running guest for 35 days (each kind at most once an hour), and forecasts from a straight line through them. The limits are set under Monitoring: **vCPUs Per Core** (4), **Memory Overcommit** (1.2 times the node's memory), **Thin Disk Overcommit** (1.5 times the storage) and **Alert When Full Within** (30 days).
 

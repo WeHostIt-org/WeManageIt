@@ -128,7 +128,7 @@ Each check writes the same generated series to Prometheus and to WeManageIt, run
 | Google Cloud Monitoring | **Partial** | Service account key sign-in; metric queries (filters, aligner, reducer, group by) and PromQL. MQL **Skip** (deprecated by Google), SLO queries **Defer** | O17 |
 | SQLite and CSV files | **Match** | From an address or a File Sharing share read through the adder's grants and recorded in Activity; SQLite on a read-only copy with an authorizer (no ATTACH, PRAGMA or writes); CSV typed from values or a schema | O17 |
 | Google Sheets | **Match** | API key or service account key, range as a table or time series, answers cached for five minutes by default | O17 |
-| Other Grafana data sources (OpenTSDB, Splunk, Datadog…) | **Defer** | Added on demand behind the same interface; a way for others to add sources is in [observe-plugin-data-sources.md](observe-plugin-data-sources.md) | - |
+| Other Grafana data sources (OpenTSDB, Splunk, Datadog…) | **Defer** | Added on demand behind the same interface; a way for others to add sources is in [observe-plugin-data-sources.md](design/observe-plugin-data-sources.md) | - |
 | Data source plugins from the Grafana catalog | **Skip** | Same reason as panel plugins | - |
 
 ## Alerting
@@ -177,5 +177,5 @@ Each check writes the same generated series to Prometheus and to WeManageIt, run
 | Pyroscope (profiling) | **Match** | Alloy collects profiles and the Pyroscope Core add-on stores them; the Profiles page (flame graph, top table, diff between ranges), the Flame graph panel, the WeManageIt profiles and Pyroscope data sources, and span-to-profile links | C6 |
 | k6 (load testing) | **Partial** | Not embedded: k6 is AGPL and a large binary. An Automation **template** runs `grafana/k6` as a container job and streams results to WeManageIt through k6's Prometheus remote-write output (§5.4). A "k6 results" dashboard template. Cloud k6 **Skip** | O13 |
 | Grafana OnCall / IRM | **Hand-off** | Incidents and on-call design | Incidents |
-| Grafana Alloy / Agent | **Managed** | The WeManageIt agent (§5.1) keeps collecting the basics. Alloy is a Core-managed collector for what the agent does not do: the Alloy Gateway Core add-on (OTLP gRPC and HTTP, syslog, gRPC at Core's address), then edge collectors on each server. Plan: [observe-collectors.md](observe-collectors.md) | C1 |
+| Grafana Alloy / Agent | **Managed** | The WeManageIt agent (§5.1) keeps collecting the basics. Alloy is a Core-managed collector for what the agent does not do: the Alloy Gateway Core add-on (OTLP gRPC and HTTP, syslog, gRPC at Core's address), then edge collectors on each server. Plan: [observe-collectors.md](design/observe-collectors.md) | C1 |
 | Faro (frontend RUM) | **Defer** |  | - |

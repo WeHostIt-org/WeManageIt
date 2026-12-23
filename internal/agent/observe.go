@@ -55,6 +55,12 @@ type observeConfig struct {
 	AllowPaths       []string        `json:"allowPaths"`
 	Redact           bool            `json:"redact"`
 	Scrapes          []observeScrape `json:"scrapes"`
+	// Host are the host collectors to run (hostcollect.go), HostCPUPercent
+	// the share of one CPU they may use, and CertPaths the folders the
+	// certificates collector looks in.
+	Host           []agentprotocol.HostCollect `json:"host"`
+	HostCPUPercent int                         `json:"hostCpuPercent"`
+	CertPaths      []string                    `json:"certPaths"`
 }
 
 type observeSource struct {
@@ -123,12 +129,15 @@ func parseObserveConfig(body []byte) (observeConfig, error) {
 			return cfg, errors.New("Too many scrape targets")
 		}
 	}
+	if err := checkHostConfig(&cfg); err != nil {
+		return cfg, err
+	}
 	return cfg, nil
 }
 
 // active reports whether the settings collect anything.
 func (cfg observeConfig) active() bool {
-	if cfg.MetricsIntervalS > 0 || len(cfg.Scrapes) > 0 {
+	if cfg.MetricsIntervalS > 0 || len(cfg.Scrapes) > 0 || len(cfg.Host) > 0 {
 		return true
 	}
 	for _, s := range cfg.Sources {
@@ -239,6 +248,9 @@ func (o *observer) apply(body []byte) (string, error) {
 	}
 	if cfg.MetricsIntervalS > 0 {
 		run(func(ctx context.Context) { o.metricsLoop(ctx, time.Duration(cfg.MetricsIntervalS)*time.Second) })
+	}
+	if len(cfg.Host) > 0 {
+		run(func(ctx context.Context) { o.hostLoop(ctx, cfg) })
 	}
 	for _, s := range cfg.Sources {
 		if s.Mode == "off" {

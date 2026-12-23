@@ -61,6 +61,8 @@ func TestPolicyBuiltinsAllowList(t *testing.T) {
 // process with a memory limit: a policy that builds a huge value fails, and
 // Core goes on.
 func TestPolicyMemoryBounded(t *testing.T) {
+	// Memory stops it, not the time.
+	defer SetPolicyTimeout(maxPolicyTimeout)()
 	src := `package wmi
 deny contains "big" if {
 	xs := [sprintf("%d-padding-padding-padding-padding", [x]) | some x in numbers.range(1, 50000000)]
@@ -85,6 +87,7 @@ deny contains "big" if {
 // cut are named, and a plan too large to give in full fails enforced
 // policies.
 func TestPolicyInputComplete(t *testing.T) {
+	defer SetPolicyTimeout(maxPolicyTimeout)()
 	changes := []map[string]any{}
 	for i := range maxChanges + 5 {
 		changes = append(changes, map[string]any{"address": "fake_thing.n" + itoa(i), "mode": "managed", "type": "fake_thing", "name": "n",
