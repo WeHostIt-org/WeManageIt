@@ -207,6 +207,7 @@ const setup: Record<Source["kind"], string> = {
 export function Sources() {
   const read = useList<Source[]>("/delivery-metrics/sources");
   const [adding, setAdding] = useState(false),
+    [removing, setRemoving] = useState<Source | null>(null),
     [secret, setSecret] = useState<
       (SourceSecret & Pick<Source, "kind">) | null
     >(null),
@@ -241,17 +242,6 @@ export function Sources() {
           kind: s.kind,
         }),
       );
-  };
-  const remove = async (s: Source) => {
-    if (
-      await confirmAction({
-        title: `Remove “${s.name}”?`,
-        body: `Its ${s.deployments} deployments are deleted with it, so past numbers change. Turn it off instead to keep them.`,
-        confirmLabel: "Remove Source",
-        danger: true,
-      })
-    )
-      await run(() => api(`/delivery-metrics/sources/${s.id}`, "DELETE"));
   };
   const add = (
     <button type="button" className="primary" onClick={() => setAdding(true)}>
@@ -330,7 +320,7 @@ export function Sources() {
                           {
                             label: "Remove Source",
                             danger: true,
-                            onSelect: () => remove(s),
+                            onSelect: () => setRemoving(s),
                           },
                         ]}
                       />
@@ -348,6 +338,16 @@ export function Sources() {
           onSaved={(s) => {
             setAdding(false);
             setSecret(s);
+            reload();
+          }}
+        />
+      )}
+      {removing && (
+        <RemoveSource
+          source={removing}
+          onClose={() => setRemoving(null)}
+          onRemoved={() => {
+            setRemoving(null);
             reload();
           }}
         />
@@ -385,6 +385,74 @@ export function Sources() {
   );
 }
 
+function RemoveSource({
+  source,
+  onClose,
+  onRemoved,
+}: {
+  source: Source;
+  onClose: () => void;
+  onRemoved: () => void;
+}) {
+  const [what, setWhat] = useState<"keep" | "remove">("keep"),
+    [error, setError] = useState("");
+  const many = countOf(source.deployments);
+  async function remove(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await api(
+        `/delivery-metrics/sources/${source.id}?deployments=${what}`,
+        "DELETE",
+      );
+      onRemoved();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  return (
+    <Modal title={`Remove Source “${source.name}”`} onClose={onClose}>
+      <form onSubmit={(e) => void remove(e)}>
+        <p>
+          It takes no more deliveries, and its secret stops working at once.{" "}
+          {many} came from it.
+        </p>
+        {source.deployments > 0 && (
+          <Field
+            label="Its Deployments"
+            hint={
+              what === "keep"
+                ? "They stay in every number."
+                : `${many} will be deleted for good, and past numbers change.`
+            }
+            keepHint
+          >
+            <select
+              value={what}
+              onChange={(e) => setWhat(e.target.value as "keep" | "remove")}
+            >
+              <option value="keep">Keep History</option>
+              <option value="remove">Remove Its Deployments</option>
+            </select>
+          </Field>
+        )}
+        <ErrorBox error={error} />
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="danger">
+            {what === "keep"
+              ? "Remove Source"
+              : "Remove Source And Deployments"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+const countOf = (n: number) =>
+  `${n.toLocaleString()} ${n === 1 ? "deployment" : "deployments"}`;
 function SourceForm({
   onClose,
   onSaved,

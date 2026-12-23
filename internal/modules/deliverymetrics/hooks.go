@@ -240,15 +240,31 @@ func (m *Module) rotateSource(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// deleteSource removes a source. Its deployments stay, without a source to
+// change them, unless the caller asks for them to go too.
 func (m *Module) deleteSource(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
+	what := r.URL.Query().Get("deployments")
+	if what == "" {
+		what = "keep"
+	}
+	if what != "keep" && what != "remove" {
+		platform.Error(w, 400, "deployments is keep or remove")
+		return
+	}
 	if _, ok := m.changeSource(w, r, "deliverymetrics.source.delete", func(ctx context.Context, tx pgx.Tx, before Source) (any, int, string) {
+		if what == "keep" {
+			// They keep the source's name, and no longer go with its row.
+			if _, err := tx.Exec(ctx, `UPDATE delivery_metric_deployments SET source_name=$2,source_id=NULL WHERE source_id=$1`, before.ID, before.Name); err != nil {
+				return nil, 500, "Could not remove the source"
+			}
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM delivery_metric_sources WHERE id=$1`, before.ID); err != nil {
 			return nil, 500, "Could not remove the source"
 		}
-		return nil, 0, ""
+		return map[string]string{"deployments": what}, 0, ""
 	}); ok {
 		platform.JSON(w, 200, map[string]bool{"ok": true})
 	}

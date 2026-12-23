@@ -5445,7 +5445,7 @@
     "Method": "DELETE",
     "Path": "/api/delivery-metrics/sources/{id}",
     "Title": "Remove a delivery source",
-    "Note": "Its deployments are removed with it. Audited as deliverymetrics.source.delete.",
+    "Note": "Its deployments stay, with its name, unless ?deployments=remove; keep is the default. Audited as deliverymetrics.source.delete.",
     "Access": "admin",
     "Input": "",
     "Output": "OK",

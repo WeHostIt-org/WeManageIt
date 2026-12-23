@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS delivery_metric_services(id uuid PRIMARY KEY,ref text
 CREATE TABLE IF NOT EXISTS delivery_metric_sources(id uuid PRIMARY KEY,name text NOT NULL,kind text NOT NULL CHECK(kind IN ('gitlab','github','generic')),secret text NOT NULL,
  enabled boolean NOT NULL DEFAULT true,last_at timestamptz,last_result text NOT NULL DEFAULT '',revision integer NOT NULL DEFAULT 1,created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS delivery_metric_deployments(id uuid PRIMARY KEY,service_id uuid NOT NULL REFERENCES delivery_metric_services(id) ON DELETE CASCADE,
- source_id uuid REFERENCES delivery_metric_sources(id) ON DELETE CASCADE,key text NOT NULL UNIQUE,environment text NOT NULL DEFAULT '',kind text NOT NULL,label text NOT NULL DEFAULT '',
+ source_id uuid REFERENCES delivery_metric_sources(id) ON DELETE CASCADE,source_name text NOT NULL DEFAULT '',key text NOT NULL UNIQUE,environment text NOT NULL DEFAULT '',kind text NOT NULL,label text NOT NULL DEFAULT '',
  at timestamptz NOT NULL,state text NOT NULL CHECK(state IN ('succeeded','failed')),job_id uuid,commit text NOT NULL DEFAULT '',committed_at timestamptz,tries smallint NOT NULL DEFAULT 0,
  rollback boolean NOT NULL DEFAULT false,hotfix boolean NOT NULL DEFAULT false,url text NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS delivery_metric_deployments_at ON delivery_metric_deployments(at);

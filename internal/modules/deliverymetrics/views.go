@@ -48,7 +48,7 @@ type ServiceInput struct {
 
 func (m *Module) services(ctx context.Context) (map[string]Service, error) {
 	rows, err := m.DB.Query(ctx, `SELECT s.id::text,s.ref,s.name,s.team,s.environment,COALESCE(s.merged_into::text,''),COALESCE(s.stack_id::text,''),COALESCE(s.server_id::text,''),s.revision,
- count(d.id),max(d.at),COALESCE(max(x.name),'') FROM delivery_metric_services s LEFT JOIN delivery_metric_deployments d ON d.service_id=s.id LEFT JOIN delivery_metric_sources x ON x.id=d.source_id GROUP BY s.id`)
+ count(d.id),max(d.at),COALESCE(max(x.name),max(d.source_name),'') FROM delivery_metric_services s LEFT JOIN delivery_metric_deployments d ON d.service_id=s.id LEFT JOIN delivery_metric_sources x ON x.id=d.source_id GROUP BY s.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +115,7 @@ func (m *Module) load(ctx context.Context, d Definitions, from time.Time) (data,
 	if out.services, err = m.services(ctx); err != nil {
 		return out, err
 	}
-	rows, err := m.DB.Query(ctx, `SELECT d.id::text,d.service_id::text,COALESCE(x.name,'core'),d.environment,d.kind,d.label,d.at,d.state,d.commit,d.committed_at,d.url,COALESCE(d.job_id::text,''),d.rollback,d.hotfix
+	rows, err := m.DB.Query(ctx, `SELECT d.id::text,d.service_id::text,COALESCE(x.name,NULLIF(d.source_name,''),'core'),d.environment,d.kind,d.label,d.at,d.state,d.commit,d.committed_at,d.url,COALESCE(d.job_id::text,''),d.rollback,d.hotfix
  FROM delivery_metric_deployments d LEFT JOIN delivery_metric_sources x ON x.id=d.source_id WHERE d.at>=$1`, from.Add(-lookback))
 	if err != nil {
 		return out, err

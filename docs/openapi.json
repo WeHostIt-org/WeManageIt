@@ -289069,7 +289069,7 @@
     },
     "/api/delivery-metrics/sources/{id}": {
       "delete": {
-        "description": "Its deployments are removed with it. Audited as deliverymetrics.source.delete.",
+        "description": "Its deployments stay, with its name, unless ?deployments=remove; keep is the default. Audited as deliverymetrics.source.delete.",
         "operationId": "delete_api_delivery_metrics_sources_id_",
         "parameters": [
           {

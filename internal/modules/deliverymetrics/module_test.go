@@ -368,7 +368,34 @@ func TestWebhooks(t *testing.T) {
 	if leaked != 0 || strings.Contains(b.do("GET", "/api/delivery-metrics/sources", nil, "admin", nil).Body.String(), rotated.Secret) {
 		t.Fatal("a secret is shown")
 	}
-	into[map[string]bool](t, b.do("DELETE", "/api/delivery-metrics/sources/"+gitlab.ID, nil, "admin", nil), 200)
+	// Removing a source keeps its deployments and their source's name,
+	// unless both are to go.
+	remove := func(s SourceSecret, query string, want int) {
+		t.Helper()
+		if w := b.do("DELETE", "/api/delivery-metrics/sources/"+s.ID+query, nil, "admin", nil); w.Code != want {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	from := func() (out []string) {
+		for _, d := range into[DeploymentList](t, b.do("GET", "/api/delivery-metrics/deployments?days=1", nil, "admin", nil), 200).Items {
+			out = append(out, d.Source)
+		}
+		slices.Sort(out)
+		return
+	}
+	remove(gitlab, "?deployments=some", 400)
+	remove(gitlab, "", 200)
+	if got := from(); !slices.Equal(got, []string{"generic", "github", "gitlab"}) {
+		t.Fatal(got)
+	}
+	remove(github, "?deployments=keep", 200)
+	remove(generic, "?deployments=remove", 200)
+	if got := from(); !slices.Equal(got, []string{"github", "gitlab"}) {
+		t.Fatal(got)
+	}
+	if list := into[[]Service](t, b.do("GET", "/api/delivery-metrics/services", nil, "admin", nil), 200); !slices.ContainsFunc(list, func(s Service) bool { return s.Name == "team/shop" && s.Origin == "gitlab" }) {
+		t.Fatalf("%+v", list)
+	}
 }
 
 func TestWeeklyReport(t *testing.T) {

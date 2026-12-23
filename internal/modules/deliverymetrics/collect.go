@@ -152,7 +152,7 @@ func (m *Module) findCommits(ctx context.Context) {
 		return
 	}
 	rows, err := m.DB.Query(ctx, `SELECT DISTINCT ON (d.commit) d.commit,s.stack_id::text FROM delivery_metric_deployments d JOIN delivery_metric_services s ON s.id=d.service_id
- WHERE d.committed_at IS NULL AND d.commit<>'' AND d.tries<3 AND d.source_id IS NULL AND s.stack_id IS NOT NULL ORDER BY d.commit,d.at DESC LIMIT 5`)
+ WHERE d.committed_at IS NULL AND d.commit<>'' AND d.tries<3 AND d.kind<>'external' AND s.stack_id IS NOT NULL ORDER BY d.commit,d.at DESC LIMIT 5`)
 	if err != nil {
 		return
 	}
@@ -171,9 +171,9 @@ func (m *Module) findCommits(ctx context.Context) {
 			return
 		}
 		if err != nil || at.IsZero() {
-			_, err = m.DB.Exec(ctx, `UPDATE delivery_metric_deployments SET tries=tries+1 WHERE commit=$1 AND source_id IS NULL AND committed_at IS NULL`, x.sha)
+			_, err = m.DB.Exec(ctx, `UPDATE delivery_metric_deployments SET tries=tries+1 WHERE commit=$1 AND kind<>'external' AND committed_at IS NULL`, x.sha)
 		} else {
-			_, err = m.DB.Exec(ctx, `UPDATE delivery_metric_deployments SET committed_at=$2,url=$3 WHERE commit=$1 AND source_id IS NULL AND committed_at IS NULL`, x.sha, at, link(url))
+			_, err = m.DB.Exec(ctx, `UPDATE delivery_metric_deployments SET committed_at=$2,url=$3 WHERE commit=$1 AND kind<>'external' AND committed_at IS NULL`, x.sha, at, link(url))
 		}
 		if err != nil {
 			slog.WarnContext(ctx, "Delivery Metrics: could not keep a commit's time", "error", err)

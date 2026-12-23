@@ -3680,7 +3680,7 @@ class Operations:
     def remove_delivery_source(self, id: str) -> Any:
         """Remove a delivery source.
 
-        Its deployments are removed with it. Audited as deliverymetrics.source.delete.
+        Its deployments stay, with its name, unless ?deployments=remove; keep is the default. Audited as deliverymetrics.source.delete.
 
         ``DELETE /api/delivery-metrics/sources/{id}`` · requires administrator.
         """

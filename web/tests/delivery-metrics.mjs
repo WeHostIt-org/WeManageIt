@@ -198,7 +198,7 @@ function answer({ path, method, body, query }) {
         path: "/hooks/delivery-metrics/x1",
         lastAt: null,
         lastResult: "",
-        deployments: 0,
+        deployments: 1204,
         revision: 1,
       });
       return {
@@ -206,6 +206,9 @@ function answer({ path, method, body, query }) {
         path: "/hooks/delivery-metrics/x1",
         secret: "simulated-secret",
       };
+    case "DELETE /delivery-metrics/sources/x1":
+      sources.length = 0;
+      return { ok: true };
     case "GET /delivery-metrics/settings":
       return settings;
     case "PUT /delivery-metrics/settings":
@@ -215,7 +218,7 @@ function answer({ path, method, body, query }) {
 
 const base = "#Delivery%20metrics";
 const answers = Object.fromEntries(
-  ["", "/deployments", "/incidents", "/services", "/sources", "/settings"].map(
+  ["", "/deployments", "/incidents", "/services", "/sources", "/sources/x1", "/settings"].map(
     (p) => ["/delivery-metrics" + p, answer],
   ),
 );
@@ -252,6 +255,26 @@ try {
   await app.shoot(page, "delivery-metrics-source");
   await page.getByRole("button", { name: "Done" }).click();
   assert.equal(await page.getByText("simulated-secret").count(), 0);
+  // Removing it names what is at stake, and keeps the history by default.
+  const remove = async () => {
+    await page
+      .getByRole("button", { name: "Actions for Docs pipeline" })
+      .click();
+    await page.getByRole("menuitem", { name: "Remove Source" }).click();
+    return page.getByRole("dialog", { name: /Remove Source/ });
+  };
+  let asked = await remove();
+  await asked.getByText("1,204 deployments came from it").waitFor();
+  const choice = asked.getByRole("combobox", { name: /^Its Deployments/ });
+  assert.equal(await choice.inputValue(), "keep");
+  await app.shoot(page, "delivery-metrics-remove-source");
+  await choice.selectOption("remove");
+  await asked.getByText("1,204 deployments will be deleted for good").waitFor();
+  await asked.getByRole("button", { name: "Cancel" }).click();
+  asked = await remove();
+  await asked.getByRole("button", { name: "Remove Source" }).click();
+  await page.getByText("No Webhook Sources Yet").waitFor();
+  assert.ok(app.calls.some((c) => c.method === "DELETE"));
 
   await page.getByRole("tab", { name: "Settings" }).click();
   await page
