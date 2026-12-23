@@ -284,6 +284,11 @@
           "pages": ["Fleets"]
         },
         {
+          "file": "APP-CATALOG.md",
+          "label": "App catalog",
+          "pages": ["App catalog"]
+        },
+        {
           "file": "TEMPLATES.md",
           "label": "App templates",
           "pages": ["App templates"]

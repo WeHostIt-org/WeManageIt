@@ -43,6 +43,7 @@ export const pageWidths: Record<Page, PageWidth> = {
   Hardware: "wide",
   Environments: "wide",
   Fleets: "wide",
+  "App catalog": "bounded",
   "App templates": "bounded",
   Kubernetes: "wide",
   "Docker Swarm": "wide",

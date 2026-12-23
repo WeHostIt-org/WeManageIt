@@ -436,6 +436,12 @@ func (m *Module) CreateStack(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	m.createStack(w, r, a, in)
+}
+
+// createStack is CreateStack once the input is read; an app from the
+// catalog is created the same way, with the same checks (apps.go).
+func (m *Module) createStack(w http.ResponseWriter, r *http.Request, a Access, in StackInput) {
 	if !shortStack.MatchString(in.Name) {
 		platform.Error(w, 400, "Use a Stack name of lower-case letters, digits, dashes and underscores, up to 41 characters")
 		return

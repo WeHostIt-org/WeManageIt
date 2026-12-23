@@ -627,6 +627,17 @@ func (m *Module) address(ctx context.Context, r *http.Request, env environments.
 	return host, source
 }
 
+// AddressOf is where browsers reach a server's published ports, "" when it
+// is not known.
+func (m *Module) AddressOf(ctx context.Context, r *http.Request, environmentID string) string {
+	env, _, err := m.Environments.Get(ctx, environmentID)
+	if err != nil {
+		return ""
+	}
+	a, _ := m.address(ctx, r, env)
+	return a
+}
+
 func (m *Module) apps(w http.ResponseWriter, r *http.Request) {
 	env, _, err := m.Environments.Get(r.Context(), r.PathValue("id"))
 	if err != nil {

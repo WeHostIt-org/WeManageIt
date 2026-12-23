@@ -25,6 +25,7 @@ import (
 	"wemanageit/internal/modules/fleets"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/params"
 	"wemanageit/internal/platform"
 )
@@ -693,7 +694,15 @@ func (m *Module) importCommunity(w http.ResponseWriter, r *http.Request) {
 		}
 		client := m.HTTP
 		if client == nil {
-			client = &http.Client{Timeout: 20 * time.Second}
+			// Checked against the address really connected to, so neither
+			// a name nor a redirect leads into the private network.
+			client = &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{DialContext: netguard.GuardedDialer(false, 10*time.Second).DialContext, TLSHandshakeTimeout: 10 * time.Second},
+				CheckRedirect: func(req *http.Request, via []*http.Request) error {
+					if len(via) >= 5 || req.URL.Scheme != "https" {
+						return errors.New("refused redirect")
+					}
+					return nil
+				}}
 		}
 		req, _ := http.NewRequestWithContext(r.Context(), "GET", u.String(), nil)
 		res, err := client.Do(req)

@@ -15555,6 +15555,261 @@ impl Client {
         self.call("POST", &crate::path("/api/templates/deployments/{id}/reject", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List catalog apps.
+    ///
+    /// Self-hosted apps of every enabled catalog (docs/APP-CATALOG.md): source is official (shipped with Core), imported (added here) or a catalog's id. signed says the app came from a signed catalog; warnings counts the risks an install must accept; installed counts installations. formats are the other formats an import reads.
+    ///
+    /// `GET /api/app-catalog` · requires administrator.
+    pub async fn list_catalog_apps(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/app-catalog", query, None).await
+    }
+
+    /// Get what an app can be wired to.
+    ///
+    /// routers are the proxy plugins that can serve a host name; address is where browsers reach the environmentId server's ports; monitors and backups say whether the edition has them.
+    ///
+    /// `GET /api/app-catalog/options` · requires administrator.
+    pub async fn get_what_app_can_be_wired_to(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/app-catalog/options", query, None).await
+    }
+
+    /// Convert an app definition.
+    ///
+    /// Converts a Portainer template file, or a CasaOS, Runtipi or Umbrel app, into this catalog's format. main and compose are the files' texts, or mainUrl and composeUrl their https addresses (public addresses only, 4 MiB and one minute). Each app has its manifest, a report of what was kept, changed and lost, and any problems left to fix. Nothing is saved; save a manifest with PUT /api/app-catalog/apps.
+    ///
+    /// `POST /api/app-catalog/import` · requires administrator.
+    ///
+    /// Body schema: `CatalogImport` in the OpenAPI contract.
+    pub async fn convert_app_definition<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/app-catalog/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Check an app manifest.
+    ///
+    /// Validates a manifest and says what it would run: images, ports, volumes and risks. Nothing is saved.
+    ///
+    /// `POST /api/app-catalog/check` · requires administrator.
+    ///
+    /// Body schema: `CatalogText` in the OpenAPI contract.
+    pub async fn check_app_manifest<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/app-catalog/check", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add an app to the catalog.
+    ///
+    /// Validates and saves a manifest as an app added here. 409 when its id was added before and replace is not set. Audited as appcatalog.app.save.
+    ///
+    /// `PUT /api/app-catalog/apps` · requires administrator.
+    ///
+    /// Body schema: `CatalogAppInput` in the OpenAPI contract.
+    pub async fn add_app_to_catalog<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/app-catalog/apps", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Get a catalog app.
+    ///
+    /// The app's manifest, its services, images, ports, volumes and risks, and its digest. text is the manifest's YAML for apps added here.
+    ///
+    /// `GET /api/app-catalog/apps/{source}/{app}` · requires administrator.
+    pub async fn get_catalog_app(&self, source: &str, app: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/app-catalog/apps/{source}/{app}", &[("source", source), ("app", app)]), query, None).await
+    }
+
+    /// Remove an app added here.
+    ///
+    /// Only source imported. Installations keep running and keep their own copy of the manifest.
+    ///
+    /// `DELETE /api/app-catalog/apps/{source}/{app}` · requires administrator.
+    pub async fn remove_app_added_here(&self, source: &str, app: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/app-catalog/apps/{source}/{app}", &[("source", source), ("app", app)]), &[], None).await
+    }
+
+    /// Review an app installation.
+    ///
+    /// Checks an install without doing anything: the name, settings, risks to accept, ports in use, governance policies, free memory and disk, and what would be made.
+    ///
+    /// `POST /api/app-catalog/apps/{source}/{app}/review` · requires administrator.
+    ///
+    /// Body schema: `CatalogInstall` in the OpenAPI contract.
+    pub async fn review_app_installation<B: Serialize + ?Sized>(&self, source: &str, app: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/apps/{source}/{app}/review", &[("source", source), ("app", app)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Install a catalog app.
+    ///
+    /// Runs the app as a Stack, then makes what options ask for: a host name, a monitor and a backup policy. Secrets left empty are generated and sealed; values are redacted in the audit trail. 409 names the first check that refuses it. Each risk to accept is named by id in accept, and accepting one needs a recent sign-in (step-up). When the app does not start it is taken down and nothing is wired.
+    ///
+    /// `POST /api/app-catalog/apps/{source}/{app}/install` · requires administrator.
+    ///
+    /// Body schema: `CatalogInstall` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn install_catalog_app<B: Serialize + ?Sized>(&self, source: &str, app: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/apps/{source}/{app}/install", &[("source", source), ("app", app)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List app catalogs.
+    ///
+    /// The catalogs added here, with when each was last read, its error and the apps it skipped and why.
+    ///
+    /// `GET /api/app-catalog/sources` · requires administrator.
+    pub async fn list_app_catalogs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/app-catalog/sources", query, None).await
+    }
+
+    /// Add an app catalog.
+    ///
+    /// kind git reads catalog.yaml from path of a saved Git repository; kind url reads an https address of a catalog.yaml. With publicKey (ed25519:…) the catalog is refused unless catalog.yaml.sig signs it. allowPrivate lets url be a private address. The catalog is read at once, then every six hours.
+    ///
+    /// `POST /api/app-catalog/sources` · requires administrator.
+    ///
+    /// Body schema: `CatalogSourceInput` in the OpenAPI contract.
+    pub async fn add_app_catalog<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/app-catalog/sources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an app catalog.
+    ///
+    /// version is the one you read; 409 when it changed since.
+    ///
+    /// `PUT /api/app-catalog/sources/{id}` · requires administrator.
+    ///
+    /// Body schema: `CatalogSourceInput` in the OpenAPI contract.
+    pub async fn change_app_catalog<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/app-catalog/sources/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an app catalog.
+    ///
+    /// Its apps leave the catalog. Installations keep running.
+    ///
+    /// `DELETE /api/app-catalog/sources/{id}` · requires administrator.
+    pub async fn remove_app_catalog(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/app-catalog/sources/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read an app catalog again.
+    ///
+    /// Answers with the catalog; error says why it could not be read, and it then keeps the apps it had.
+    ///
+    /// `POST /api/app-catalog/sources/{id}/sync` · requires administrator.
+    pub async fn read_app_catalog_again(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/sources/{id}/sync", &[("id", id)]), &[], None).await
+    }
+
+    /// List installed apps.
+    ///
+    /// Installed apps with their containers' health, what was set up for each (steps) and latest, the catalog's version when it is newer.
+    ///
+    /// `GET /api/app-catalog/installations` · requires administrator.
+    pub async fn list_installed_apps(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/app-catalog/installations", query, None).await
+    }
+
+    /// Get an installed app.
+    ///
+    /// Adds the settings (secrets are only named), and drift: what was set up and is no longer as it was made, with repairable for what a repair makes again.
+    ///
+    /// `GET /api/app-catalog/installations/{id}` · requires administrator.
+    pub async fn get_installed_app(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/app-catalog/installations/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Export an installed app.
+    ///
+    /// The app's manifest, settings and options, without its secrets.
+    ///
+    /// `GET /api/app-catalog/installations/{id}/export` · requires administrator.
+    pub async fn export_installed_app(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/app-catalog/installations/{id}/export", &[("id", id)]), query, None).await
+    }
+
+    /// Show an app's secrets.
+    ///
+    /// Entered and generated secrets, such as a first administrator's password. Needs a recent sign-in (step-up) and is audited.
+    ///
+    /// `POST /api/app-catalog/installations/{id}/reveal` · requires administrator.
+    pub async fn show_app_s_secrets(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/reveal", &[("id", id)]), &[], None).await
+    }
+
+    /// Repair an installed app.
+    ///
+    /// Makes the named steps again (deploy, domain, monitor, backup), or everything that drifted. What is still there is left alone.
+    ///
+    /// `POST /api/app-catalog/installations/{id}/repair` · requires administrator.
+    ///
+    /// Body schema: `CatalogRepair` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn repair_installed_app<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/repair", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review an app update.
+    ///
+    /// What moving to the catalog's version, or changing settings, does, with the notes of every version passed.
+    ///
+    /// `POST /api/app-catalog/installations/{id}/update/review` · requires administrator.
+    ///
+    /// Body schema: `CatalogUpdate` in the OpenAPI contract.
+    pub async fn review_app_update<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/update/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update an installed app.
+    ///
+    /// Moves to the catalog's version when it is newer, with values changed on the way; left out ones, and empty secrets, keep what they are. backupFirst runs the app's backup policy and stops when it fails. When the app is not healthy afterwards the version before is deployed again; its data is not rolled back.
+    ///
+    /// `POST /api/app-catalog/installations/{id}/update` · requires administrator.
+    ///
+    /// Body schema: `CatalogUpdate` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn update_installed_app<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/update", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review an app removal.
+    ///
+    /// What an uninstall removes and keeps.
+    ///
+    /// `POST /api/app-catalog/installations/{id}/uninstall/review` · requires administrator.
+    ///
+    /// Body schema: `CatalogRemove` in the OpenAPI contract.
+    pub async fn review_app_removal<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/uninstall/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Uninstall an app.
+    ///
+    /// Takes the app's Stack and route away, and its monitor and backup policy when asked. volumes deletes its data: it needs confirm to repeat the name and a recent sign-in (step-up).
+    ///
+    /// `POST /api/app-catalog/installations/{id}/uninstall` · requires administrator.
+    ///
+    /// Body schema: `CatalogRemove` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn uninstall_app<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/app-catalog/installations/{id}/uninstall", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Get what tenants may install.
+    ///
+    /// The default for every tenant and the tenants with their own. mode is none, official or listed (apps, as source/id).
+    ///
+    /// `GET /api/app-catalog/tenants` · requires administrator.
+    pub async fn get_what_tenants_may_install(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/app-catalog/tenants", query, None).await
+    }
+
+    /// Set what tenants may install.
+    ///
+    /// tenantId 0 sets the default; mode default takes a tenant's own away. An app that needs a risk accepted is never offered to a tenant, listed or not.
+    ///
+    /// `PUT /api/app-catalog/tenants` · requires administrator.
+    ///
+    /// Body schema: `CatalogTenantInput` in the OpenAPI contract.
+    pub async fn set_what_tenants_may_install<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/app-catalog/tenants", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List Core add-ons.
     ///
     /// The add-on catalog (version changes with any entry): optional services WeManageIt deploys and uses itself, unlike plugins, which manage an outside product. Each entry has what it improves, its footprint, upstream links, images pinned by digest, its Compose definition and parameters, integration (state available, partial, planned or none; usedBy lists the Core features that consume it; design is the repository path of a planned integration's design), and its installations. retired, when set, says why an add-on is no longer offered (the Valkey add-on: Built into Core); a retired add-on is listed only while it has installations, which keep running and can be changed and uninstalled. status is not-installed or the most pressing installation status: unhealthy, installing, pending, installed or running, from the deployment's execution and its stack's containers (read from each server for at most 5 seconds).

@@ -55,6 +55,7 @@ var pages = []Node{
 	{"infrastructure/hardware", "Hardware"},
 	{"infrastructure/environments", "Environments"},
 	{"infrastructure/fleets", "Fleets"},
+	{"infrastructure/app-catalog", "App catalog"},
 	{"infrastructure/app-templates", "App templates"},
 	{"infrastructure/kubernetes", "Kubernetes"},
 	{"infrastructure/docker-swarm", "Docker Swarm"},

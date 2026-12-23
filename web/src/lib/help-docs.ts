@@ -26,6 +26,7 @@ export const helpTopics = {
   alerts: { file: "ALERTS.md" },
   api: { file: "API-INTEGRATION.md" },
   approvals: { file: "APPROVALS.md" },
+  appcatalog: { file: "APP-CATALOG.md" },
   apps: { file: "APPS.md" },
   auth: { file: "AUTHENTICATION.md" },
   backups: { file: "BACKUPS.md" },

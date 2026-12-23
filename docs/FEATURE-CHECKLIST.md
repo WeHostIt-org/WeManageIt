@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 411 | 33 |
+| Infrastructure | 431 | 36 |
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 269 | 86 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1715** | **329** |
+| **Total** | **1735** | **332** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -397,6 +397,31 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0446 — Published internal catalogs of templates with predefined values, limited to environment groups.
 - [x] WMI-0447 — Self-service deployment from published catalogs by operators of a group's environments, with their own deployments listed, followed and removed.
 - [x] WMI-0599 — Self-service guardrails from governance policies: disable, allowed catalogs, name prefix, per-person limit and administrator approval, plus enforced policy checks of rendered definitions.
+
+#### App catalog
+
+[App catalog](APP-CATALOG.md)
+
+- [x] WMI-3760 — A versioned YAML app format with a strict validator: unknown settings, YAML anchors, tags and repeated keys refused, values put into the parsed Compose file so they cannot add settings.
+- [x] WMI-3761 — An official catalog of twenty self-hosted apps, built in, every image pinned by version and digest, none asking for a risk to accept.
+- [x] WMI-3762 — Catalogs from a Git repository or an https address, read every six hours, with invalid apps left out and named, and the last good apps kept when a read fails.
+- [x] WMI-3763 — Optional Ed25519 signatures for catalogs: with a public key, an unsigned or changed catalog is refused.
+- [x] WMI-3764 — An install form with a review before anything runs: name, settings, ports in use, free memory and disk, governance policies, image pinning and required apps.
+- [x] WMI-3765 — Risks accepted one by one: host paths, the engine socket, privileged mode, host networking, capabilities, devices and other tools' labels install only after an administrator accepts each, with a confirmed sign-in and an audit entry.
+- [x] WMI-3766 — A domain for an app through a proxy plugin's route or through Traefik labels, with host names used once.
+- [x] WMI-3767 — An uptime monitor and a backup policy, with database dumps, made for an app through the modules that own them.
+- [x] WMI-3768 — Generated and entered secrets kept sealed, redacted in the audit trail and executions, and shown only after a confirmed sign-in.
+- [x] WMI-3769 — Single sign-on instructions per app with the exact redirect addresses to register.
+- [x] WMI-3770 — A failed install takes its containers down and leaves no Stack, monitor or policy behind.
+- [x] WMI-3771 — An installed app's page with everything set up for it, drift found against what was made, and a repair that makes only what is missing.
+- [x] WMI-3772 — Updates to the catalog's version with its notes, an optional backup first, a health check and automatic return to the version before.
+- [x] WMI-3773 — Settings of an installed app changed in place, with its route and monitor following a new port or address.
+- [x] WMI-3774 — Uninstalling with choices for data, monitor and backup policy, reviewed first; deleting data needs the app's name and a confirmed sign-in.
+- [x] WMI-3775 — Export of an installed app without its secrets.
+- [x] WMI-3776 — Converting Portainer templates and CasaOS, Runtipi and Umbrel app definitions that you paste or give the address of, with a report of what was kept, changed and lost. Imported templates only come from public addresses.
+- [x] WMI-3777 — Apps for tenants: none, the official ones or a list, per tenant or for all, installed as the tenant's own Stacks inside its limits, never an app that needs a risk accepted.
+- [x] WMI-3778 — `wmi catalog` checks, indexes and signs a catalog and converts other formats without an instance, for a catalog's CI.
+- [x] WMI-3779 — App installs, updates, repairs and uninstalls follow the change calendar.
 
 #### Kubernetes
 
@@ -2346,6 +2371,12 @@ Later phases of each plan follow its own order. The Work management customer por
 - [ ] WMI-1367 — Ephemeral servers with a time to live and automatic destroy, for recovery drills and CI runners.
 - [ ] WMI-1368 — Scheduled short-lived capacity for events, and documented multi-provider failover patterns.
 - [ ] WMI-1369 — `wmi cloud` CLI, MCP read tools and propose-only assistant helpers.
+
+#### App catalog
+
+- [ ] WMI-3780 — Register an app with the identity provider automatically and fill in its single sign-on settings.
+- [ ] WMI-3781 — One database server shared by several apps, with a user and database for each.
+- [ ] WMI-3782 — The App catalog in the desktop app.
 
 ### Automation
 

@@ -127,6 +127,16 @@ Resources:
   report <summary|vulnerabilities|sboms|backups|remediation> [--format md|csv|json] [--out FILE]
   report send <kind>          Send a vulnerability report to the Alerters
 
+App catalogs (see docs/APP-CATALOG.md):
+  catalog lint [dir] [--json]            Check every app of a catalog; needs no instance
+  catalog index [dir] [--name N]         Write catalog.yaml
+  catalog sign [dir] --key FILE          Write catalog.yaml.sig
+  catalog keygen --out FILE              Make a signing key
+  catalog import <format> <file> [compose-file]   Convert another format; prints the manifest
+  catalog list | installed | show <id>
+  catalog add <app.yaml> [--replace]     Add an app to this instance
+  catalog sync <catalog id>              Read a catalog again
+
 Your Quick Access (favourite pages; see docs/QUICK-ACCESS.md):
   quick-access list
   quick-access add <workspace/page> [--label L]   Such as observe/alert-rules
@@ -415,6 +425,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.instance(ctx, args[1:])
 	case "operator":
 		err = c.operator(ctx, args[1:])
+	case "catalog":
+		err = c.catalog(ctx, args[1:])
 	case "quick-access", "qa":
 		err = c.quickAccess(ctx, args[1:])
 	case "tenants", "tenant":

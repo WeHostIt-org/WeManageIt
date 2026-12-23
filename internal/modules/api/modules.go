@@ -21,6 +21,7 @@ var moduleRules = map[string]string{
 	"/api/action-items":                           "incidents",
 	"/api/actions":                                "actions",
 	"/api/actions/{}/collaborate":                 "workspaces",
+	"/api/app-catalog":                            "appcatalog",
 	"/api/addons":                                 "addons",
 	"/api/addons/step-ca":                         "stepca",
 	"/api/agent-keys":                             "agents",

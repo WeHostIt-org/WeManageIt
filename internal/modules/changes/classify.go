@@ -25,6 +25,10 @@ var kinds = map[string]string{
 	"gitops.apply":                 Deploys,
 	"gitops.reconcile":             Deploys,
 	"iac.apply":                    Deploys, // applies an approved infrastructure plan
+	"appcatalog.install":           Deploys,
+	"appcatalog.repair":            Deploys,
+	"appcatalog.remove":            Deploys,
+	"appcatalog.update":            Updates,
 	"template.kubernetes":          Deploys,
 	"container.create":             Deploys,
 	"container.replace":            Deploys,

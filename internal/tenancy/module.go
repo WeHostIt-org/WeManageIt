@@ -72,6 +72,10 @@ type Module struct {
 	// disk caches TenantDisk readings for diskFresh (caps.go).
 	disk          diskCache
 	TenantCompose func(ctx context.Context, server, action, project, definition string) (string, error)
+	// Apps lists the catalog apps a tenant may install, and AppDefinition
+	// renders one as a Compose file (apps.go); nil without the app catalog.
+	Apps          func(ctx context.Context, t int64) (any, error)
+	AppDefinition func(ctx context.Context, t int64, source, app, name, address string, values map[string]string) (string, error)
 	// ChangeAllowed asks the Change Calendar whether a tenant's change on a
 	// server may happen now; its error is the refusal the tenant sees.
 	ChangeAllowed func(ctx context.Context, kind, server, label string) error

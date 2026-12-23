@@ -26,6 +26,7 @@ import (
 	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/modules/alerts"
 	apimodule "wemanageit/internal/modules/api"
+	"wemanageit/internal/modules/appcatalog"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/apps"
 	"wemanageit/internal/modules/audit"
@@ -238,6 +239,9 @@ type App struct {
 	// RunValkey connects every Core to Core's own Valkey (or, without one,
 	// to the retired Valkey add-on when its Use for Core setting is on).
 	Addons *addons.Module
+	// AppCatalog installs self-hosted apps; tests replace its container list,
+	// download client and proxy routes.
+	AppCatalog *appcatalog.Module
 	// Agents enrols Servers and keeps the agent trust anchors (step-ca).
 	Agents *agents.Module
 	// Performance is the performance layer's settings; Run its flush of
@@ -2509,6 +2513,43 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return made.ID, made.Note, err
 	}
 	docsModule.RouteRemove = pluginModule.SiteRouteRemove
+	// The app catalog wires apps through the modules that own each part:
+	// Stacks, proxy plugins, monitors and backup policies.
+	appCatalog, err := appcatalog.New(migrationCtx, db, vault, queue, stackModule)
+	if err != nil {
+		return nil, errors.New("app catalog: " + err.Error())
+	}
+	appCatalog.API, appCatalog.StepUp, appCatalog.Serves = private, a.Recent, has
+	appCatalog.Containers = containerModule.ListLive
+	appCatalog.Policy = func(ctx context.Context, env, definition string) ([]appcatalog.Finding, error) {
+		found, err := fleetModule.Check(ctx, env, "compose", definition)
+		out := make([]appcatalog.Finding, 0, len(found))
+		for _, f := range found {
+			out = append(out, appcatalog.Finding{Resource: f.Resource, Message: f.Message})
+		}
+		return out, err
+	}
+	appCatalog.Address = webViewModule.AddressOf
+	appCatalog.Routers = func(ctx context.Context) ([]appcatalog.Router, error) {
+		list, err := pluginModule.SiteRouters(ctx)
+		out := make([]appcatalog.Router, 0, len(list))
+		for _, r := range list {
+			out = append(out, appcatalog.Router{ID: r.ID, Name: r.Name, Label: r.Label})
+		}
+		return out, err
+	}
+	appCatalog.Route = docsModule.RouteApply
+	appCatalog.Unroute = pluginModule.SiteRouteRemove
+	appCatalog.Backup = policyModule.PrepareProcedure
+	appCatalog.GitFiles = func(ctx context.Context, repository, dir string) (string, map[string][]byte, error) {
+		repo, cred, err := gitModule.Credentials(ctx, repository)
+		if err != nil {
+			return "", nil, err
+		}
+		return gitmodule.Files(ctx, repo, cred, "", dir)
+	}
+	appCatalog.Register(route("appcatalog", private))
+	lead("appcatalog", func(ctx context.Context) error { go appCatalog.Run(ctx); return nil })
 	docsModule.DefaultTarget = actionModule.PublicURL
 	docsModule.StepUp = a.Recent
 	fileshareModule.SetHostname = func(host string) {
@@ -3560,6 +3601,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	tenancyModule.TenantDocker = agentModule.TenantDocker
 	tenancyModule.TenantDisk = agentModule.TenantDisk
 	tenancyModule.TenantCompose = agentModule.TenantCompose
+	if has("appcatalog") {
+		tenancyModule.Apps, tenancyModule.AppDefinition = appCatalog.TenantApps, appCatalog.TenantDefinition
+	}
 	tenancyModule.Seal, tenancyModule.Open = vault.Seal, vault.Open
 	tenancyModule.ChangeAllowed = func(ctx context.Context, kind, server, label string) error {
 		d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: server, Label: label, Servers: []string{server}, Origin: platform.OriginManual})
@@ -3648,7 +3692,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
+	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, AppCatalog: appCatalog, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

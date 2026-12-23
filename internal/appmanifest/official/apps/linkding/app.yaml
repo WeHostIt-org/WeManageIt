@@ -12,7 +12,7 @@ resources: {memoryMb: 256, cpus: 1, diskGb: 1}
 variables:
   - {name: HTTP_PORT, label: Web Port, type: port, default: "9090", required: true}
   - {name: ADMIN_USER, label: Administrator User Name, default: admin, required: true}
-  - {name: ADMIN_PASSWORD, label: Administrator Password, type: secret, generate: 16, description: Leave empty to generate one}
+  - {name: ADMIN_PASSWORD, label: Administrator Password, type: secret, generate: 16}
 web: {service: app, port: 9090, portVariable: HTTP_PORT, healthPath: /health}
 backup: {volumes: [data]}
 compose: |

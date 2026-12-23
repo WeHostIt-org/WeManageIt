@@ -124,6 +124,7 @@ Your containers' networks reach the internet, but not the server's own addresses
 The **Stacks** tab lists your Compose Stacks, by server, with their services. Viewers and Billing members can open a Stack to read its Compose file. Operators, Admins and Owners can:
 
 - **New Stack**: choose a server, a name and paste a Compose file. WeManageIt checks the file, saves it and deploys it.
+- **Install App**: install one of the apps your provider offers, with its settings. The server needs the app's images already; the form names them. It becomes a Stack like the others. Shown only when your provider offers apps.
 - **Edit**: change the Compose file and deploy it again.
 - **Deploy**, **Start**, **Stop** and **Restart** a Stack.
 - **Remove** a Stack: type its name to confirm. This takes its containers and networks down and forgets the Stack; choose **Also Remove Its Volumes** to remove its named volumes too.

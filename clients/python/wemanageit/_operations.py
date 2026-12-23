@@ -14900,6 +14900,248 @@ class Operations:
         """
         return self.call("POST", self._path("/api/templates/deployments/{id}/reject", {"id": id}), None, body)
 
+    def list_catalog_apps(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List catalog apps.
+
+        Self-hosted apps of every enabled catalog (docs/APP-CATALOG.md): source is official (shipped with Core), imported (added here) or a catalog's id. signed says the app came from a signed catalog; warnings counts the risks an install must accept; installed counts installations. formats are the other formats an import reads.
+
+        ``GET /api/app-catalog`` · requires administrator.
+        """
+        return self.call("GET", "/api/app-catalog", query, None)
+
+    def get_what_app_can_be_wired_to(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get what an app can be wired to.
+
+        routers are the proxy plugins that can serve a host name; address is where browsers reach the environmentId server's ports; monitors and backups say whether the edition has them.
+
+        ``GET /api/app-catalog/options`` · requires administrator.
+        """
+        return self.call("GET", "/api/app-catalog/options", query, None)
+
+    def convert_app_definition(self, body: Any) -> Any:
+        """Convert an app definition.
+
+        Converts a Portainer template file, or a CasaOS, Runtipi or Umbrel app, into this catalog's format. main and compose are the files' texts, or mainUrl and composeUrl their https addresses (public addresses only, 4 MiB and one minute). Each app has its manifest, a report of what was kept, changed and lost, and any problems left to fix. Nothing is saved; save a manifest with PUT /api/app-catalog/apps.
+
+        ``POST /api/app-catalog/import`` · requires administrator.
+        Body schema: ``CatalogImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/app-catalog/import", None, body)
+
+    def check_app_manifest(self, body: Any) -> Any:
+        """Check an app manifest.
+
+        Validates a manifest and says what it would run: images, ports, volumes and risks. Nothing is saved.
+
+        ``POST /api/app-catalog/check`` · requires administrator.
+        Body schema: ``CatalogText`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/app-catalog/check", None, body)
+
+    def add_app_to_catalog(self, body: Any) -> Any:
+        """Add an app to the catalog.
+
+        Validates and saves a manifest as an app added here. 409 when its id was added before and replace is not set. Audited as appcatalog.app.save.
+
+        ``PUT /api/app-catalog/apps`` · requires administrator.
+        Body schema: ``CatalogAppInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/app-catalog/apps", None, body)
+
+    def get_catalog_app(self, source: str, app: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get a catalog app.
+
+        The app's manifest, its services, images, ports, volumes and risks, and its digest. text is the manifest's YAML for apps added here.
+
+        ``GET /api/app-catalog/apps/{source}/{app}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/app-catalog/apps/{source}/{app}", {"source": source, "app": app}), query, None)
+
+    def remove_app_added_here(self, source: str, app: str) -> Any:
+        """Remove an app added here.
+
+        Only source imported. Installations keep running and keep their own copy of the manifest.
+
+        ``DELETE /api/app-catalog/apps/{source}/{app}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/app-catalog/apps/{source}/{app}", {"source": source, "app": app}), None, None)
+
+    def review_app_installation(self, source: str, app: str, body: Any) -> Any:
+        """Review an app installation.
+
+        Checks an install without doing anything: the name, settings, risks to accept, ports in use, governance policies, free memory and disk, and what would be made.
+
+        ``POST /api/app-catalog/apps/{source}/{app}/review`` · requires administrator.
+        Body schema: ``CatalogInstall`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/app-catalog/apps/{source}/{app}/review", {"source": source, "app": app}), None, body)
+
+    def install_catalog_app(self, source: str, app: str, body: Any) -> Any:
+        """Install a catalog app.
+
+        Runs the app as a Stack, then makes what options ask for: a host name, a monitor and a backup policy. Secrets left empty are generated and sealed; values are redacted in the audit trail. 409 names the first check that refuses it. Each risk to accept is named by id in accept, and accepting one needs a recent sign-in (step-up). When the app does not start it is taken down and nothing is wired.
+
+        ``POST /api/app-catalog/apps/{source}/{app}/install`` · requires administrator.
+        Body schema: ``CatalogInstall`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/app-catalog/apps/{source}/{app}/install", {"source": source, "app": app}), None, body)
+
+    def list_app_catalogs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List app catalogs.
+
+        The catalogs added here, with when each was last read, its error and the apps it skipped and why.
+
+        ``GET /api/app-catalog/sources`` · requires administrator.
+        """
+        return self.call("GET", "/api/app-catalog/sources", query, None)
+
+    def add_app_catalog(self, body: Any) -> Any:
+        """Add an app catalog.
+
+        kind git reads catalog.yaml from path of a saved Git repository; kind url reads an https address of a catalog.yaml. With publicKey (ed25519:…) the catalog is refused unless catalog.yaml.sig signs it. allowPrivate lets url be a private address. The catalog is read at once, then every six hours.
+
+        ``POST /api/app-catalog/sources`` · requires administrator.
+        Body schema: ``CatalogSourceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/app-catalog/sources", None, body)
+
+    def change_app_catalog(self, id: str, body: Any) -> Any:
+        """Change an app catalog.
+
+        version is the one you read; 409 when it changed since.
+
+        ``PUT /api/app-catalog/sources/{id}`` · requires administrator.
+        Body schema: ``CatalogSourceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/app-catalog/sources/{id}", {"id": id}), None, body)
+
+    def remove_app_catalog(self, id: str) -> Any:
+        """Remove an app catalog.
+
+        Its apps leave the catalog. Installations keep running.
+
+        ``DELETE /api/app-catalog/sources/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/app-catalog/sources/{id}", {"id": id}), None, None)
+
+    def read_app_catalog_again(self, id: str) -> Any:
+        """Read an app catalog again.
+
+        Answers with the catalog; error says why it could not be read, and it then keeps the apps it had.
+
+        ``POST /api/app-catalog/sources/{id}/sync`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/app-catalog/sources/{id}/sync", {"id": id}), None, None)
+
+    def list_installed_apps(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List installed apps.
+
+        Installed apps with their containers' health, what was set up for each (steps) and latest, the catalog's version when it is newer.
+
+        ``GET /api/app-catalog/installations`` · requires administrator.
+        """
+        return self.call("GET", "/api/app-catalog/installations", query, None)
+
+    def get_installed_app(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get an installed app.
+
+        Adds the settings (secrets are only named), and drift: what was set up and is no longer as it was made, with repairable for what a repair makes again.
+
+        ``GET /api/app-catalog/installations/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/app-catalog/installations/{id}", {"id": id}), query, None)
+
+    def export_installed_app(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export an installed app.
+
+        The app's manifest, settings and options, without its secrets.
+
+        ``GET /api/app-catalog/installations/{id}/export`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/app-catalog/installations/{id}/export", {"id": id}), query, None)
+
+    def show_app_s_secrets(self, id: str) -> Any:
+        """Show an app's secrets.
+
+        Entered and generated secrets, such as a first administrator's password. Needs a recent sign-in (step-up) and is audited.
+
+        ``POST /api/app-catalog/installations/{id}/reveal`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/app-catalog/installations/{id}/reveal", {"id": id}), None, None)
+
+    def repair_installed_app(self, id: str, body: Any) -> Any:
+        """Repair an installed app.
+
+        Makes the named steps again (deploy, domain, monitor, backup), or everything that drifted. What is still there is left alone.
+
+        ``POST /api/app-catalog/installations/{id}/repair`` · requires administrator.
+        Body schema: ``CatalogRepair`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/app-catalog/installations/{id}/repair", {"id": id}), None, body)
+
+    def review_app_update(self, id: str, body: Any) -> Any:
+        """Review an app update.
+
+        What moving to the catalog's version, or changing settings, does, with the notes of every version passed.
+
+        ``POST /api/app-catalog/installations/{id}/update/review`` · requires administrator.
+        Body schema: ``CatalogUpdate`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/app-catalog/installations/{id}/update/review", {"id": id}), None, body)
+
+    def update_installed_app(self, id: str, body: Any) -> Any:
+        """Update an installed app.
+
+        Moves to the catalog's version when it is newer, with values changed on the way; left out ones, and empty secrets, keep what they are. backupFirst runs the app's backup policy and stops when it fails. When the app is not healthy afterwards the version before is deployed again; its data is not rolled back.
+
+        ``POST /api/app-catalog/installations/{id}/update`` · requires administrator.
+        Body schema: ``CatalogUpdate`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/app-catalog/installations/{id}/update", {"id": id}), None, body)
+
+    def review_app_removal(self, id: str, body: Any) -> Any:
+        """Review an app removal.
+
+        What an uninstall removes and keeps.
+
+        ``POST /api/app-catalog/installations/{id}/uninstall/review`` · requires administrator.
+        Body schema: ``CatalogRemove`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/app-catalog/installations/{id}/uninstall/review", {"id": id}), None, body)
+
+    def uninstall_app(self, id: str, body: Any) -> Any:
+        """Uninstall an app.
+
+        Takes the app's Stack and route away, and its monitor and backup policy when asked. volumes deletes its data: it needs confirm to repeat the name and a recent sign-in (step-up).
+
+        ``POST /api/app-catalog/installations/{id}/uninstall`` · requires administrator.
+        Body schema: ``CatalogRemove`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/app-catalog/installations/{id}/uninstall", {"id": id}), None, body)
+
+    def get_what_tenants_may_install(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get what tenants may install.
+
+        The default for every tenant and the tenants with their own. mode is none, official or listed (apps, as source/id).
+
+        ``GET /api/app-catalog/tenants`` · requires administrator.
+        """
+        return self.call("GET", "/api/app-catalog/tenants", query, None)
+
+    def set_what_tenants_may_install(self, body: Any) -> Any:
+        """Set what tenants may install.
+
+        tenantId 0 sets the default; mode default takes a tenant's own away. An app that needs a risk accepted is never offered to a tenant, listed or not.
+
+        ``PUT /api/app-catalog/tenants`` · requires administrator.
+        Body schema: ``CatalogTenantInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/app-catalog/tenants", None, body)
+
     def list_core_add_ons(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Core add-ons.
 

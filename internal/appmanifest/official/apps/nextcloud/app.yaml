@@ -14,7 +14,7 @@ resources: {memoryMb: 1024, cpus: 2, diskGb: 20}
 variables:
   - {name: HTTP_PORT, label: Web Port, type: port, default: "8081", required: true}
   - {name: ADMIN_USER, label: Administrator User Name, default: admin, required: true}
-  - {name: ADMIN_PASSWORD, label: Administrator Password, type: secret, generate: 16, description: Leave empty to generate one}
+  - {name: ADMIN_PASSWORD, label: Administrator Password, type: secret, generate: 16}
   - {name: DB_PASSWORD, label: Database Password, type: secret, generate: 24, advanced: true}
 web: {service: app, port: 80, portVariable: HTTP_PORT, healthPath: /status.php}
 backup:

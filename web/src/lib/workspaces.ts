@@ -86,6 +86,7 @@ export const pageAreas = {
   Hardware: "Infrastructure",
   Environments: "Infrastructure",
   Fleets: "Infrastructure",
+  "App catalog": "Infrastructure",
   "App templates": "Infrastructure",
   Kubernetes: "Infrastructure",
   "Docker Swarm": "Infrastructure",
@@ -371,6 +372,7 @@ export const adminPages: Page[] = [
   "Activity",
   "Access policies",
   "Access reviews",
+  "App catalog",
   "Backups",
   "Identity & access",
   "Tenants",
@@ -413,6 +415,7 @@ export const adminPages: Page[] = [
 // Other words people search for a page by. scripts/search-static.mjs reads
 // these, with the page names, into the palette's static index.
 export const pageKeywords: Partial<Record<Page, string[]>> = {
+  "App catalog": ["self-hosted", "install", "app store", "marketplace"],
   Dashboard: ["home", "widgets", "kiosk", "tv mode"],
   "Manage dashboards": ["playlists", "library panels", "folders"],
   Profiles: ["pyroscope", "profiling", "flame graph", "pprof", "cpu"],

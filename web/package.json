@@ -86,6 +86,7 @@
     "test:addons": "node tests/addons.mjs",
     "test:collectors": "node tests/collectors.mjs",
     "test:webviews": "node tests/web-views.mjs",
+    "test:app-catalog": "node tests/app-catalog.mjs",
     "test:dashboard": "node tests/dashboard.mjs",
     "test:websites": "node tests/websites.mjs",
     "test:websites-preview": "node tests/websites-preview.mjs",

@@ -21271,6 +21271,340 @@
     "Status": 200
   },
   {
+    "Name": "listCatalogApps",
+    "Method": "GET",
+    "Path": "/api/app-catalog",
+    "Title": "List catalog apps",
+    "Note": "Self-hosted apps of every enabled catalog (docs/APP-CATALOG.md): source is official (shipped with Core), imported (added here) or a catalog's id. signed says the app came from a signed catalog; warnings counts the risks an install must accept; installed counts installations. formats are the other formats an import reads.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogApps",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "getWhatAppCanBeWiredTo",
+    "Method": "GET",
+    "Path": "/api/app-catalog/options",
+    "Title": "Get what an app can be wired to",
+    "Note": "routers are the proxy plugins that can serve a host name; address is where browsers reach the environmentId server's ports; monitors and backups say whether the edition has them.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogOptions",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "convertAppDefinition",
+    "Method": "POST",
+    "Path": "/api/app-catalog/import",
+    "Title": "Convert an app definition",
+    "Note": "Converts a Portainer template file, or a CasaOS, Runtipi or Umbrel app, into this catalog's format. main and compose are the files' texts, or mainUrl and composeUrl their https addresses (public addresses only, 4 MiB and one minute). Each app has its manifest, a report of what was kept, changed and lost, and any problems left to fix. Nothing is saved; save a manifest with PUT /api/app-catalog/apps.",
+    "Access": "admin",
+    "Input": "CatalogImport",
+    "Output": "CatalogImported",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkAppManifest",
+    "Method": "POST",
+    "Path": "/api/app-catalog/check",
+    "Title": "Check an app manifest",
+    "Note": "Validates a manifest and says what it would run: images, ports, volumes and risks. Nothing is saved.",
+    "Access": "admin",
+    "Input": "CatalogText",
+    "Output": "CatalogCheck",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAppToCatalog",
+    "Method": "PUT",
+    "Path": "/api/app-catalog/apps",
+    "Title": "Add an app to the catalog",
+    "Note": "Validates and saves a manifest as an app added here. 409 when its id was added before and replace is not set. Audited as appcatalog.app.save.",
+    "Access": "admin",
+    "Input": "CatalogAppInput",
+    "Output": "CatalogAppRef",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "getCatalogApp",
+    "Method": "GET",
+    "Path": "/api/app-catalog/apps/{source}/{app}",
+    "Title": "Get a catalog app",
+    "Note": "The app's manifest, its services, images, ports, volumes and risks, and its digest. text is the manifest's YAML for apps added here.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogApp",
+    "Params": [
+      "source",
+      "app"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAppAddedHere",
+    "Method": "DELETE",
+    "Path": "/api/app-catalog/apps/{source}/{app}",
+    "Title": "Remove an app added here",
+    "Note": "Only source imported. Installations keep running and keep their own copy of the manifest.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "source",
+      "app"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reviewAppInstallation",
+    "Method": "POST",
+    "Path": "/api/app-catalog/apps/{source}/{app}/review",
+    "Title": "Review an app installation",
+    "Note": "Checks an install without doing anything: the name, settings, risks to accept, ports in use, governance policies, free memory and disk, and what would be made.",
+    "Access": "admin",
+    "Input": "CatalogInstall",
+    "Output": "Review",
+    "Params": [
+      "source",
+      "app"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "installCatalogApp",
+    "Method": "POST",
+    "Path": "/api/app-catalog/apps/{source}/{app}/install",
+    "Title": "Install a catalog app",
+    "Note": "Runs the app as a Stack, then makes what options ask for: a host name, a monitor and a backup policy. Secrets left empty are generated and sealed; values are redacted in the audit trail. 409 names the first check that refuses it. Each risk to accept is named by id in accept, and accepting one needs a recent sign-in (step-up). When the app does not start it is taken down and nothing is wired.",
+    "Access": "admin",
+    "Input": "CatalogInstall",
+    "Output": "CatalogJob",
+    "Params": [
+      "source",
+      "app"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listAppCatalogs",
+    "Method": "GET",
+    "Path": "/api/app-catalog/sources",
+    "Title": "List app catalogs",
+    "Note": "The catalogs added here, with when each was last read, its error and the apps it skipped and why.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogSource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAppCatalog",
+    "Method": "POST",
+    "Path": "/api/app-catalog/sources",
+    "Title": "Add an app catalog",
+    "Note": "kind git reads catalog.yaml from path of a saved Git repository; kind url reads an https address of a catalog.yaml. With publicKey (ed25519:…) the catalog is refused unless catalog.yaml.sig signs it. allowPrivate lets url be a private address. The catalog is read at once, then every six hours.",
+    "Access": "admin",
+    "Input": "CatalogSourceInput",
+    "Output": "CatalogSource",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAppCatalog",
+    "Method": "PUT",
+    "Path": "/api/app-catalog/sources/{id}",
+    "Title": "Change an app catalog",
+    "Note": "version is the one you read; 409 when it changed since.",
+    "Access": "admin",
+    "Input": "CatalogSourceInput",
+    "Output": "CatalogSource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAppCatalog",
+    "Method": "DELETE",
+    "Path": "/api/app-catalog/sources/{id}",
+    "Title": "Remove an app catalog",
+    "Note": "Its apps leave the catalog. Installations keep running.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAppCatalogAgain",
+    "Method": "POST",
+    "Path": "/api/app-catalog/sources/{id}/sync",
+    "Title": "Read an app catalog again",
+    "Note": "Answers with the catalog; error says why it could not be read, and it then keeps the apps it had.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogSource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listInstalledApps",
+    "Method": "GET",
+    "Path": "/api/app-catalog/installations",
+    "Title": "List installed apps",
+    "Note": "Installed apps with their containers' health, what was set up for each (steps) and latest, the catalog's version when it is newer.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstalledApp[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "getInstalledApp",
+    "Method": "GET",
+    "Path": "/api/app-catalog/installations/{id}",
+    "Title": "Get an installed app",
+    "Note": "Adds the settings (secrets are only named), and drift: what was set up and is no longer as it was made, with repairable for what a repair makes again.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstalledAppDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportInstalledApp",
+    "Method": "GET",
+    "Path": "/api/app-catalog/installations/{id}/export",
+    "Title": "Export an installed app",
+    "Note": "The app's manifest, settings and options, without its secrets.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstalledAppExport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "showAppSSecrets",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/reveal",
+    "Title": "Show an app's secrets",
+    "Note": "Entered and generated secrets, such as a first administrator's password. Needs a recent sign-in (step-up) and is audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "InstalledAppSecrets",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "repairInstalledApp",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/repair",
+    "Title": "Repair an installed app",
+    "Note": "Makes the named steps again (deploy, domain, monitor, backup), or everything that drifted. What is still there is left alone.",
+    "Access": "admin",
+    "Input": "CatalogRepair",
+    "Output": "CatalogJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "reviewAppUpdate",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/update/review",
+    "Title": "Review an app update",
+    "Note": "What moving to the catalog's version, or changing settings, does, with the notes of every version passed.",
+    "Access": "admin",
+    "Input": "CatalogUpdate",
+    "Output": "Review",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateInstalledApp",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/update",
+    "Title": "Update an installed app",
+    "Note": "Moves to the catalog's version when it is newer, with values changed on the way; left out ones, and empty secrets, keep what they are. backupFirst runs the app's backup policy and stops when it fails. When the app is not healthy afterwards the version before is deployed again; its data is not rolled back.",
+    "Access": "admin",
+    "Input": "CatalogUpdate",
+    "Output": "CatalogJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "reviewAppRemoval",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/uninstall/review",
+    "Title": "Review an app removal",
+    "Note": "What an uninstall removes and keeps.",
+    "Access": "admin",
+    "Input": "CatalogRemove",
+    "Output": "Review",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uninstallApp",
+    "Method": "POST",
+    "Path": "/api/app-catalog/installations/{id}/uninstall",
+    "Title": "Uninstall an app",
+    "Note": "Takes the app's Stack and route away, and its monitor and backup policy when asked. volumes deletes its data: it needs confirm to repeat the name and a recent sign-in (step-up).",
+    "Access": "admin",
+    "Input": "CatalogRemove",
+    "Output": "CatalogJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "getWhatTenantsMayInstall",
+    "Method": "GET",
+    "Path": "/api/app-catalog/tenants",
+    "Title": "Get what tenants may install",
+    "Note": "The default for every tenant and the tenants with their own. mode is none, official or listed (apps, as source/id).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CatalogTenants",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setWhatTenantsMayInstall",
+    "Method": "PUT",
+    "Path": "/api/app-catalog/tenants",
+    "Title": "Set what tenants may install",
+    "Note": "tenantId 0 sets the default; mode default takes a tenant's own away. An app that needs a risk accepted is never offered to a tenant, listed or not.",
+    "Access": "admin",
+    "Input": "CatalogTenantInput",
+    "Output": "CatalogTenants",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listCoreAddOns",
     "Method": "GET",
     "Path": "/api/addons",

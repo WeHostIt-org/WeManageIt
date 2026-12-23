@@ -72,6 +72,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Hardware: "inventory",
   Environments: "environments",
   Fleets: "fleets",
+  "App catalog": "appcatalog",
   "App templates": "templates",
   Kubernetes: "kubernetes",
   "Docker Swarm": "swarm",

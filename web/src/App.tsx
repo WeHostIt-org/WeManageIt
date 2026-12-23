@@ -557,6 +557,7 @@ const AccessPolicies = lazy(() => import("./modules/remote/AccessPolicies"));
 const AccessReviews = lazy(() => import("./modules/remote/AccessReviews"));
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
+const AppCatalog = lazy(() => import("./modules/appcatalog/AppCatalog"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
 const Backups = lazy(() => import("./modules/backups/Backups"));
 const BackupServers = lazy(() => import("./modules/proxmox/pbs/BackupServers"));
@@ -2127,6 +2128,7 @@ export default function App() {
     ["Service map", Network],
     ["Hardware", Cpu],
     ["Fleets", Satellite],
+    ["App catalog", LayoutGrid],
     ["App templates", LayoutTemplate],
     ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
     ["Docker Swarm", Hexagon],
@@ -3129,6 +3131,9 @@ export default function App() {
                 )}
                 {page === "Fleets" && (
                   <Fleets environments={environments} user={user} />
+                )}
+                {page === "App catalog" && admin && (
+                  <AppCatalog environments={environments} />
                 )}
                 {page === "App templates" && (
                   <AppTemplates environments={environments} user={user} />

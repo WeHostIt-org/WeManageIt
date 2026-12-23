@@ -12,7 +12,7 @@ resources: {memoryMb: 2048, cpus: 2, diskGb: 20}
 variables:
   - {name: HTTP_PORT, label: Web Port, type: port, default: "8010", required: true}
   - {name: ADMIN_USER, label: Administrator User Name, default: admin, required: true}
-  - {name: ADMIN_PASSWORD, label: Administrator Password, type: secret, generate: 16, description: Leave empty to generate one}
+  - {name: ADMIN_PASSWORD, label: Administrator Password, type: secret, generate: 16}
   - {name: OCR_LANGUAGE, label: Document Language, default: eng, required: true, description: "Three letters, such as eng or deu"}
   - {name: TIME_ZONE, label: Time Zone, default: UTC, required: true}
   - {name: SECRET_KEY, label: Session Key, type: secret, generate: 32, advanced: true}
