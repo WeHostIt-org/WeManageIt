@@ -4,6 +4,8 @@
 package supplytest
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -284,6 +286,10 @@ type Registry struct {
 	tags map[string]map[string]string
 	// Sources are images' source annotations.
 	sources map[string]string
+	// content are manifests by repository and tag or digest, and blobs by
+	// digest.
+	content map[string][]byte
+	broken  bool
 	// Paths are what was asked, in order.
 	Paths []string
 }
@@ -299,7 +305,7 @@ func Digest(c string) string { return "sha256:" + strings.Repeat(c, 64) }
 
 // NewRegistry starts the registry empty.
 func NewRegistry(t *testing.T) *Registry {
-	g := &Registry{tags: map[string]map[string]string{}, sources: map[string]string{}}
+	g := &Registry{tags: map[string]map[string]string{}, sources: map[string]string{}, content: map[string][]byte{}}
 	g.Server = httptest.NewTLSServer(http.HandlerFunc(g.serve))
 	t.Cleanup(g.Close)
 	g.CA, g.Host = certificate(g.Server), strings.TrimPrefix(g.URL, "https://")
@@ -314,6 +320,32 @@ func (g *Registry) Push(repo, tag, digest string) {
 		g.tags[repo] = map[string]string{}
 	}
 	g.tags[repo][tag] = digest
+}
+
+// Break makes the registry answer nothing but errors, or work again.
+func (g *Registry) Break(broken bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.broken = broken
+}
+
+// Attach stores a signature or statement of an image as release pipelines
+// do: a layer of the manifest under a tag named after the image's digest,
+// with kind sig or att.
+func (g *Registry) Attach(repo, digest, kind string, layer []byte, annotations map[string]string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	sum := func(b []byte) string { h := sha256.Sum256(b); return "sha256:" + hex.EncodeToString(h[:]) }
+	key := repo + "/manifests/" + strings.Replace(digest, ":", "-", 1) + "." + kind
+	var m struct {
+		SchemaVersion int              `json:"schemaVersion"`
+		Layers        []map[string]any `json:"layers"`
+	}
+	_ = json.Unmarshal(g.content[key], &m)
+	m.SchemaVersion = 2
+	m.Layers = append(m.Layers, map[string]any{"digest": sum(layer), "size": len(layer), "annotations": annotations})
+	g.content[repo+"/blobs/"+sum(layer)] = layer
+	g.content[key], _ = json.Marshal(m)
 }
 
 // Source sets the source address a repository's images are annotated with.
@@ -333,6 +365,14 @@ func (g *Registry) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	g.Paths = append(g.Paths, r.Method+" "+r.URL.Path)
 	path := strings.TrimPrefix(r.URL.Path, "/v2/")
+	if g.broken {
+		w.WriteHeader(500)
+		return
+	}
+	if b, ok := g.content[path]; ok {
+		_, _ = w.Write(b)
+		return
+	}
 	if repo, ok := strings.CutSuffix(path, "/tags/list"); ok && g.tags[repo] != nil {
 		tags := []string{}
 		for t := range g.tags[repo] {

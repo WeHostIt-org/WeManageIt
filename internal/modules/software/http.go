@@ -28,6 +28,37 @@ type Filter struct {
 	// Server and Stack narrow the fleet view; Artifact one SBOM of a
 	// Server or Stack.
 	Server, Stack, Artifact string
+	// PURL is a package URL in its normal form; without a version, it finds
+	// every version.
+	PURL string
+	// Documents also finds packages in the component lists build pipelines
+	// handed in, for people who see every Server.
+	Documents bool
+}
+
+// plainPURL is a package URL column without its qualifiers, with the
+// characters tools encode differently written out.
+const plainPURL = `replace(replace(replace(replace(split_part(split_part(lower(c.purl),'?',1),'#',1),'%40','@'),'%2b','+'),'%3a',':'),'%7e','~')`
+
+func purlClause(p string, a *args) string {
+	p = strings.NewReplacer("%40", "@", "%2b", "+", "%3a", ":", "%7e", "~").Replace(strings.ToLower(p))
+	col := plainPURL
+	if strings.HasPrefix(p, "pkg:pypi/") {
+		col = "replace(" + col + ",'_','-')"
+	}
+	if strings.LastIndex(p, "@") > strings.LastIndex(p, "/") {
+		return col + "=" + a.add(p)
+	}
+	return "(" + col + "=" + a.add(p) + " OR " + col + " LIKE " + a.add(like(p)+"@%") + ")"
+}
+
+// links is where packages are: what runs, and with documents what was only
+// built, which has no Server.
+func (f Filter) links() string {
+	if !f.Documents {
+		return "vuln_links"
+	}
+	return `(SELECT artifact_id,environment_id,kind,resource,project FROM vuln_links UNION ALL SELECT artifact_id,NULL::uuid,'document',repository||'@'||digest,'' FROM supply_documents)`
 }
 
 func filterOf(r *http.Request) Filter {
@@ -89,6 +120,9 @@ func (f Filter) where(a *args) (string, error) {
 	if f.License != "" {
 		conds = append(conds, "EXISTS(SELECT 1 FROM unnest(c.licenses) x WHERE lower(x) LIKE "+a.add("%"+like(f.License)+"%")+")")
 	}
+	if f.PURL != "" {
+		conds = append(conds, purlClause(f.PURL, a))
+	}
 	if f.Artifact != "" {
 		conds = append(conds, "c.artifact_id::text="+a.add(f.Artifact))
 	}
@@ -117,7 +151,8 @@ func (m *Module) scopeClause(ctx context.Context, u platform.User, a *args) (str
 type Use struct {
 	ServerID   string `json:"serverId"`
 	ServerName string `json:"serverName"`
-	// Kind is host, container or image.
+	// Kind is host, container, image, or document for a component list of an
+	// image that a pipeline built.
 	Kind     string `json:"kind"`
 	Resource string `json:"resource"`
 	StackID  string `json:"stackId,omitempty"`
@@ -179,7 +214,7 @@ func (m *Module) Fleet(ctx context.Context, u platform.User, f Filter, limit, of
 	if f.Stack != "" {
 		scope += " AND EXISTS(SELECT 1 FROM stacks s WHERE s.id::text=" + a.add(f.Stack) + " AND s.environment_id=l.environment_id AND s.name=l.project)"
 	}
-	base := `FROM software_components c JOIN vuln_links l ON l.artifact_id=c.artifact_id WHERE ` + where + ` AND ` + scope
+	base := `FROM software_components c JOIN ` + f.links() + ` l ON l.artifact_id=c.artifact_id WHERE ` + where + ` AND ` + scope
 	out := FleetPage{Items: []Group{}}
 	if err = m.DB.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 `+base+` GROUP BY lower(c.name),c.version,c.ecosystem) g`, a...).Scan(&out.Total); err != nil {
 		return out, err
@@ -195,7 +230,7 @@ func (m *Module) Fleet(ctx context.Context, u platform.User, f Filter, limit, of
  count(DISTINCT l.environment_id),count(DISTINCT st.id),
  to_jsonb((array_agg(DISTINCT jsonb_build_object('serverId',l.environment_id::text,'serverName',COALESCE(e.name,''),'kind',CASE WHEN va.kind='host' THEN 'host' ELSE l.kind END,
   'resource',CASE WHEN va.kind='host' THEN COALESCE(e.name,'') ELSE l.resource END,'stackId',COALESCE(st.id::text,''),'stack',COALESCE(st.name,''))))[1:25])
- FROM software_components c JOIN vuln_links l ON l.artifact_id=c.artifact_id JOIN vuln_artifacts va ON va.id=c.artifact_id
+ FROM software_components c JOIN `+f.links()+` l ON l.artifact_id=c.artifact_id JOIN vuln_artifacts va ON va.id=c.artifact_id
  LEFT JOIN environments e ON e.id=l.environment_id LEFT JOIN stacks st ON st.environment_id=l.environment_id AND st.name=l.project AND l.project<>''
  WHERE `+where+` AND `+scope+` GROUP BY lower(c.name),c.version,c.ecosystem ORDER BY lower(min(c.name)),max(c.version_key) DESC LIMIT `+lim+` OFFSET `+off, a...)
 	if err != nil {
