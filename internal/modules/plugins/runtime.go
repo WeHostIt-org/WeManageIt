@@ -18,6 +18,7 @@ import (
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
+	"wemanageit/internal/secretscan"
 )
 
 // wrapper runs one handler: it reads the call from stdin's first line,
@@ -233,6 +234,11 @@ function makeContext(call) {
       plan: (id) => host("backups.plan", id),
       restore: (id, digest, confirm) => host("backups.restore", id, digest, confirm),
       state: (servers) => host("backupState.read", servers ?? []),
+    },
+    files: {
+      list: (folder) => host("files.list", folder),
+      read: (folder, name = "") => host("files.read", folder, name),
+      write: (folder, name, content, o = {}) => host("files.write", folder, name, content, o),
     },
     legacy: {
       tables: () => host("legacy.tables"),
@@ -672,7 +678,7 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	if h.StepUp && m.Host.StepUp != nil && !m.Host.StepUp(w, r) {
 		return
 	}
-	inv := invocation{Connection: in.Connection, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope, Guarded: true}
+	inv := invocation{Connection: in.Connection, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope, Guarded: true, Tool: isTool(r.Context())}
 	if !g.Admin {
 		inv.WorkspaceRole = g.Role
 	}
@@ -690,8 +696,15 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := m.Run(ctx, id, handler, in.Args)
 	if err != nil {
-		platform.Error(w, 409, err.Error())
+		msg := err.Error()
+		if inv.Tool {
+			msg = secretscan.Mask(msg, true)
+		}
+		platform.Error(w, 409, msg)
 		return
+	}
+	if inv.Tool {
+		res = maskTool(res)
 	}
 	if !g.Admin {
 		// The handler's logs are for administrators.
