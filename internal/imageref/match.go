@@ -20,24 +20,28 @@ func Glob(pattern, s string) bool {
 	return strings.HasSuffix(s, parts[len(parts)-1])
 }
 
-// Full writes an image's name with its registry: postgres is
-// docker.io/library/postgres.
+// Full writes an image's name with its registry, one way for every spelling
+// that pulls the same image: postgres is docker.io/library/postgres, and
+// Registry.example.com:443/web is registry.example.com/web.
 func Full(name string) string {
-	if Host(name) != "docker.io" {
-		return name
-	}
-	if first, rest, ok := strings.Cut(name, "/"); ok && strings.HasSuffix(first, "docker.io") {
+	host := Host(name)
+	if first, rest, ok := strings.Cut(name, "/"); ok && isHost(first) {
 		name = rest
 	}
-	if !strings.Contains(name, "/") {
+	if host == "docker.io" && !strings.Contains(name, "/") {
 		name = "library/" + name
 	}
-	return "docker.io/" + name
+	return host + "/" + name
 }
 
-// Match matches an image's name against a pattern, as the name is written
-// and in full. A full name also matches a pattern of its short form.
+// Match matches an image's name against a pattern. However either is
+// spelled, the name is compared in full (see Full) and as Docker Hub's short
+// form.
 func Match(pattern, name string) bool {
-	full := Full(name)
-	return Glob(pattern, name) || Glob(pattern, full) || (full == name && Glob(Full(pattern), full))
+	full, pattern := Full(name), strings.ToLower(pattern)
+	short := strings.TrimPrefix(strings.TrimPrefix(full, "docker.io/"), "library/")
+	if !strings.HasPrefix(full, "docker.io/") {
+		short = full
+	}
+	return Glob(pattern, full) || Glob(pattern, short) || Glob(Full(pattern), full)
 }

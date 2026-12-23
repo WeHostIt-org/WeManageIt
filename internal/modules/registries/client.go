@@ -483,7 +483,7 @@ func (m *Module) credentialFor(ctx context.Context, environmentID, host string) 
 	if err != nil {
 		return nil, err
 	}
-	c, err := m.open(ctx, `address=$2 AND `+scoped(3)+` ORDER BY `+specific+`, name LIMIT 1`, environmentID, host, groups)
+	c, err := m.open(ctx, `(address=$2 OR address=$2||':443') AND `+scoped(3)+` ORDER BY `+specific+`, name LIMIT 1`, environmentID, host, groups)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &credential{Registry: Registry{Address: host, Name: host}}, nil
 	}

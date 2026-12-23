@@ -203,13 +203,40 @@ func Valid(ref string) bool {
 func ValidTag(tag string) bool       { return validTag.MatchString(tag) }
 func ValidDigest(digest string) bool { return validDigest.MatchString(digest) }
 
-// Host is the registry a reference names; docker.io when it names none.
+// Host is the registry a reference names, in its one canonical spelling;
+// docker.io when it names none.
 func Host(ref string) string {
 	first, _, ok := strings.Cut(ref, "/")
-	if !ok || (!strings.ContainsAny(first, ".:") && first != "localhost") || first == "index.docker.io" || first == "registry-1.docker.io" {
+	if !ok || !isHost(first) {
 		return "docker.io"
 	}
-	return strings.ToLower(first)
+	return CanonicalHost(first)
+}
+
+// isHost tells a registry from the first part of a Docker Hub name, the way
+// engines do: a dot, a port, upper case, or localhost.
+func isHost(first string) bool {
+	return strings.ContainsAny(first, ".:") || first == "localhost" || strings.ToLower(first) != first
+}
+
+// CanonicalHost spells a registry's address one way: lower case, no closing
+// dot, no zeros before the port and no port when it is HTTPS's own, and
+// docker.io for every address of Docker Hub.
+func CanonicalHost(host string) string {
+	host = strings.ToLower(host)
+	port := ""
+	if i := strings.LastIndex(host, ":"); i >= 0 && !strings.HasSuffix(host, "]") {
+		host, port = host[:i], strings.TrimLeft(host[i+1:], "0")
+	}
+	host = strings.TrimRight(host, ".")
+	if port != "" && port != "443" {
+		return host + ":" + port
+	}
+	switch host {
+	case "index.docker.io", "registry-1.docker.io", "registry.docker.io", "www.docker.io", "registry.hub.docker.com", "hub.docker.com":
+		return "docker.io"
+	}
+	return host
 }
 
 // Floating reports a tag that moves between releases by design: none,
