@@ -580,6 +580,9 @@ const Vulnerabilities = lazy(
 );
 const Software = lazy(() => import("./modules/software/Software"));
 const Compliance = lazy(() => import("./modules/compliance/Compliance"));
+const DeployPolicies = lazy(
+  () => import("./modules/deploypolicies/DeployPolicies"),
+);
 const Fail2banPage = lazy(() => import("./modules/fail2ban/Fail2ban"));
 const FirewallPage = lazy(() => import("./modules/firewall/Firewall"));
 const DetectionsPage = lazy(() => import("./modules/detections/Detections"));
@@ -2172,6 +2175,7 @@ export default function App() {
     ["Vulnerabilities", ShieldAlert],
     ["Software", PackageSearch],
     ["Compliance", ShieldCheck],
+    ["Deploy Policies", ShieldCheck],
     ["Fail2ban", ShieldBan],
     ["Firewall", BrickWall],
     ["Detections", Radar],
@@ -3578,6 +3582,13 @@ export default function App() {
                 {page === "Azure containers" && <AzureContainers user={user} />}
                 {page === "Compliance" && (
                   <Compliance role={user.role} userId={user.id} />
+                )}
+                {page === "Deploy Policies" && (
+                  <DeployPolicies
+                    environments={environments}
+                    operator={user.role !== "viewer"}
+                    admin={admin}
+                  />
                 )}
                 {page === "Software" && <Software onOpen={openDetail} />}
                 {page === "Tenants" && <Tenants />}

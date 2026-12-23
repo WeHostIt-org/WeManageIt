@@ -640,6 +640,11 @@
           "file": "COMPLIANCE.md",
           "label": "Compliance and drift",
           "pages": ["Compliance"]
+        },
+        {
+          "id": "deploy-policies",
+          "file": "DEPLOY-POLICIES.md",
+          "pages": ["Deploy Policies"]
         }
       ]
     },

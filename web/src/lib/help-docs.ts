@@ -38,6 +38,7 @@ export const helpTopics = {
   checkouts: { file: "CHECKOUTS.md" },
   cloud: { file: "CLOUD.md" },
   compliance: { file: "COMPLIANCE.md" },
+  "deploy-policies": { file: "DEPLOY-POLICIES.md" },
   connections: { file: "AUTOMATION-RESOURCES.md" },
   containers: { file: "CONTAINERS.md" },
   costs: { file: "COST.md" },

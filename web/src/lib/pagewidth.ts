@@ -106,6 +106,7 @@ export const pageWidths: Record<Page, PageWidth> = {
   Vulnerabilities: "wide",
   Software: "wide",
   Compliance: "wide",
+  "Deploy Policies": "wide",
   Fail2ban: "wide",
   Tenants: "wide",
   Firewall: "wide",
