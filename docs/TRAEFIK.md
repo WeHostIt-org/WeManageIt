@@ -50,10 +50,11 @@ Settings that decide what is written, where, or who approves it are guarded: cha
 itself asks for. By default that includes another administrator's approval, also for turning approvals off. A connection
 that only reads needs no approval.
 
-An installation with a single administrator is not locked out. When nobody else could approve, that administrator may
-approve their own request with a recent sign-in and a written reason, which is audited and sent as a notice. As soon as
-there is a second administrator, their approval is needed. **Automation → Approvals → Approval Settings** turns this off
-or on, and changing it is held to the same rule.
+An installation with a single administrator need not be locked out. When nobody else could approve, that administrator
+may approve their own request with a recent sign-in and a written reason, which is audited and sent as a notice. This is
+off until it is turned on under **Automation → Approvals → Approval Settings**, which needs an Alerter outside the app
+that got a test notice. It does not apply for 7 days (a setting there) after another administrator was suspended,
+demoted or deleted, and as soon as there is a second administrator, their approval is needed.
 
 ## Making changes
 
