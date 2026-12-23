@@ -101,13 +101,13 @@ func journeyOf(spec map[string]any) *probe.Journey {
 }
 
 // journeyKept lists the stored secrets an update would send to a host, or
-// type into a browser, they were not entered for.
-func journeyKept(old, next, given, stored map[string]any, cleared []string) []string {
+// type into a browser, they were not entered for. moved says that the way
+// there changed already.
+func journeyKept(old, next, given, stored map[string]any, cleared []string, moved bool) []string {
 	a, b := journeyOf(old), journeyOf(next)
 	if a == nil || b == nil {
 		return nil
 	}
-	moved := false
 	for _, h := range b.AllowedHosts() {
 		moved = moved || !a.Reaches(h)
 	}
@@ -531,8 +531,8 @@ func (m *Module) testJourney(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if before != nil {
-		if kept := keptAcrossHosts(before.Spec, &input, stored); len(kept) > 0 {
-			platform.Error(w, 400, "The journey now reaches another host, so its saved secrets are not sent there: re-enter or clear "+strings.Join(kept, ", "))
+		if kept := keptAcrossHosts(before.Spec, before.ProxyID, &input, stored); len(kept) > 0 {
+			platform.Error(w, 400, "The journey now reaches another host or uses another proxy, so its saved secrets are not sent there: re-enter or clear "+strings.Join(kept, ", "))
 			return
 		}
 	}

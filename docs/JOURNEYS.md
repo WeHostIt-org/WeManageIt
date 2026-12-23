@@ -127,7 +127,7 @@ Choose agents under **Vantage Points** as for other monitors. **Vantage Points C
 - **Pages.** A page has no way of its own to the network: WeManageIt makes or carries every connection and checks where it really goes. Service workers, shared workers, peer connections and new windows are not available to pages.
 - **Cookies.** Every run starts empty, and no two journeys share anything.
 - **Secrets.** They are encrypted and never returned. In messages, addresses, console lines and headers they show as `***`. Values saved from cookies and tokens are masked as well.
-- **Other hosts.** When a change lets a journey reach a new host, use HTTP instead of HTTPS or another browser runner, its stored secrets must be entered again.
+- **Other hosts.** When a change lets a journey reach a new host, use HTTP instead of HTTPS, another proxy or another browser runner, its stored secrets must be entered again.
 - **Credentials.** Instead of storing a secret with the monitor, **Use a Credential** reads a field of one from [Credentials](CREDENTIALS.md) for every run, as the person who last changed the journey. When that person can no longer use it, the journey goes down and says so. Agents get it only if they are trusted.
 - **Limits.** 30 steps, 50 hosts, 20 secrets, 10 redirects a step. A page may make 1,000 requests and load 64 MB. Two browser journeys run at a time.
 

@@ -876,8 +876,8 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if before != nil {
-		if kept := keptAcrossHosts(before.Spec, &in, stored); len(kept) > 0 {
-			platform.Error(w, 400, "The monitor now checks another host, so its saved secrets are not sent there: re-enter or clear "+strings.Join(kept, ", "))
+		if kept := keptAcrossHosts(before.Spec, before.ProxyID, &in, stored); len(kept) > 0 {
+			platform.Error(w, 400, "The monitor now checks another host or uses another proxy, so its saved secrets are not sent there: re-enter or clear "+strings.Join(kept, ", "))
 			return
 		}
 	}

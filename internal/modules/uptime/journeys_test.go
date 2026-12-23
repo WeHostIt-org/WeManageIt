@@ -57,8 +57,24 @@ func TestJourneyKeptSecrets(t *testing.T) {
 		"entered again":         {`{"journey":{"steps":[{"name":"a","url":"https://evil.example.org/x"}]}}`, map[string]any{journeySecrets: map[string]any{"PASSWORD": "again"}}, nil},
 		"another browser":       {`{"journey":{"steps":[{"name":"a","url":"https://shop.example.com/x"}]}}`, map[string]any{journeySecrets: map[string]any{"PASSWORD": ""}, "remoteBrowser": "ws://evil.example.org"}, []string{"PASSWORD"}},
 	} {
-		if got := journeyKept(old, journeySpec(t, c.next), c.given, stored, nil); !slices.Equal(got, c.want) && len(got)+len(c.want) > 0 {
+		if got := journeyKept(old, journeySpec(t, c.next), c.given, stored, nil, false); !slices.Equal(got, c.want) && len(got)+len(c.want) > 0 {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// Nor does it go through a proxy it was not entered for.
+func TestJourneyProxyKeepsNoSecrets(t *testing.T) {
+	spec := json.RawMessage(`{"journey":{"steps":[{"name":"a","url":"http://shop.example.com/x"}],"secrets":{"PASSWORD":""}}}`)
+	stored := map[string]any{journeySecrets: map[string]any{"PASSWORD": "p"}}
+	one, two, none := "proxy-1", "proxy-2", ""
+	for _, c := range []struct {
+		old, next *string
+		kept      int
+	}{{nil, nil, 0}, {nil, &none, 0}, {&one, &one, 0}, {nil, &one, 1}, {&one, &two, 1}, {&one, nil, 1}} {
+		in := &MonitorInput{Type: "journey", Spec: spec, ProxyID: c.next}
+		if got := keptAcrossHosts(spec, c.old, in, stored); len(got) != c.kept {
+			t.Errorf("%v to %v: %v", deref(c.old), deref(c.next), got)
 		}
 	}
 }
