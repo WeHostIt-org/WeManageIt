@@ -1,0 +1,57 @@
+# Restores a snapshot into a temporary folder, checks every file and removes it.
+spec:
+  inputs:
+    url:
+      description: Core's address, such as https://wmi.example.com.
+    image:
+      description: Your Core's image, which holds the wmi command. Use the same release as Core.
+    stage:
+      description: The pipeline stage.
+      default: test
+    job-name:
+      description: The job's name.
+      default: wemanageit-restore-test
+    minutes:
+      description: Minutes the job's key lasts, at most 60 and at most what the token issuer allows.
+      type: number
+      default: 15
+    repository:
+      description: The backup repository, by name or ID.
+    snapshot:
+      description: The snapshot, or latest.
+      default: latest
+    server:
+      description: The server whose agent restores it; the one browsing would use if left out.
+      default: ""
+    path:
+      description: Only this path of the snapshot.
+      default: ""
+---
+"$[[ inputs.job-name ]]":
+  stage: "$[[ inputs.stage ]]"
+  image:
+    name: "$[[ inputs.image ]]"
+    entrypoint: [""]
+  id_tokens:
+    WMI_ID_TOKEN:
+      aud: "$[[ inputs.url ]]"
+  variables:
+    GIT_STRATEGY: none
+    WMI_URL: "$[[ inputs.url ]]"
+    WMI_IN_MINUTES: "$[[ inputs.minutes ]]"
+    WMI_IN_REPOSITORY: "$[[ inputs.repository ]]"
+    WMI_IN_SNAPSHOT: "$[[ inputs.snapshot ]]"
+    WMI_IN_SERVER: "$[[ inputs.server ]]"
+    WMI_IN_PATH: "$[[ inputs.path ]]"
+  before_script:
+    # The job's own token is traded for a key that lasts minutes. The key
+    # stays in a variable and is never printed.
+    - WMI_API_KEY=$(wmi ci-token --minutes "$WMI_IN_MINUTES") || exit 1
+    - export WMI_API_KEY
+    - unset WMI_ID_TOKEN
+  script:
+    - |
+      set -- "$WMI_IN_REPOSITORY" --snapshot "$WMI_IN_SNAPSHOT"
+      if [ -n "$WMI_IN_SERVER" ]; then set -- "$@" --server "$WMI_IN_SERVER"; fi
+      if [ -n "$WMI_IN_PATH" ]; then set -- "$@" --path "$WMI_IN_PATH"; fi
+      wmi repositories test-restore "$@"

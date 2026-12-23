@@ -1,0 +1,55 @@
+# Runs a Flow, an Action or a Procedure and waits for the result.
+spec:
+  inputs:
+    url:
+      description: Core's address, such as https://wmi.example.com.
+    image:
+      description: Your Core's image, which holds the wmi command. Use the same release as Core.
+    stage:
+      description: The pipeline stage.
+      default: deploy
+    job-name:
+      description: The job's name.
+      default: wemanageit-run
+    minutes:
+      description: Minutes the job's key lasts, at most 60 and at most what the token issuer allows.
+      type: number
+      default: 15
+    kind:
+      description: What to run.
+      options: [flow, action, procedure]
+      default: flow
+    name:
+      description: Its name, workspace/name or ID.
+    arguments:
+      description: Arguments of a Flow or Action as a JSON object. Do not put secrets here.
+      default: "{}"
+---
+"$[[ inputs.job-name ]]":
+  stage: "$[[ inputs.stage ]]"
+  image:
+    name: "$[[ inputs.image ]]"
+    entrypoint: [""]
+  id_tokens:
+    WMI_ID_TOKEN:
+      aud: "$[[ inputs.url ]]"
+  variables:
+    GIT_STRATEGY: none
+    WMI_URL: "$[[ inputs.url ]]"
+    WMI_IN_MINUTES: "$[[ inputs.minutes ]]"
+    WMI_IN_KIND: "$[[ inputs.kind ]]"
+    WMI_IN_NAME: "$[[ inputs.name ]]"
+    WMI_IN_ARGUMENTS: "$[[ inputs.arguments ]]"
+  before_script:
+    # The job's own token is traded for a key that lasts minutes. The key
+    # stays in a variable and is never printed.
+    - WMI_API_KEY=$(wmi ci-token --minutes "$WMI_IN_MINUTES") || exit 1
+    - export WMI_API_KEY
+    - unset WMI_ID_TOKEN
+  script:
+    - |
+      case "$WMI_IN_KIND" in
+        procedure) wmi procedures run "$WMI_IN_NAME" ;;
+        action) wmi actions run "$WMI_IN_NAME" --args "$WMI_IN_ARGUMENTS" ;;
+        *) wmi flows run "$WMI_IN_NAME" --args "$WMI_IN_ARGUMENTS" ;;
+      esac

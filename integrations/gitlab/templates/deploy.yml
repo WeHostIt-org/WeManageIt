@@ -1,0 +1,48 @@
+# Deploys a saved stack and waits for the result.
+spec:
+  inputs:
+    url:
+      description: Core's address, such as https://wmi.example.com.
+    image:
+      description: Your Core's image, which holds the wmi command. Use the same release as Core.
+    stage:
+      description: The pipeline stage.
+      default: deploy
+    job-name:
+      description: The job's name.
+      default: wemanageit-deploy
+    minutes:
+      description: Minutes the job's key lasts, at most 60 and at most what the token issuer allows.
+      type: number
+      default: 15
+    stack:
+      description: The stack, by name or ID.
+    services:
+      description: Only these services, separated by commas.
+      default: ""
+---
+"$[[ inputs.job-name ]]":
+  stage: "$[[ inputs.stage ]]"
+  image:
+    name: "$[[ inputs.image ]]"
+    entrypoint: [""]
+  id_tokens:
+    WMI_ID_TOKEN:
+      aud: "$[[ inputs.url ]]"
+  variables:
+    GIT_STRATEGY: none
+    WMI_URL: "$[[ inputs.url ]]"
+    WMI_IN_MINUTES: "$[[ inputs.minutes ]]"
+    WMI_IN_STACK: "$[[ inputs.stack ]]"
+    WMI_IN_SERVICES: "$[[ inputs.services ]]"
+  before_script:
+    # The job's own token is traded for a key that lasts minutes. The key
+    # stays in a variable and is never printed.
+    - WMI_API_KEY=$(wmi ci-token --minutes "$WMI_IN_MINUTES") || exit 1
+    - export WMI_API_KEY
+    - unset WMI_ID_TOKEN
+  script:
+    - |
+      set -- "$WMI_IN_STACK"
+      if [ -n "$WMI_IN_SERVICES" ]; then set -- "$@" --services "$WMI_IN_SERVICES"; fi
+      wmi stacks deploy "$@"
