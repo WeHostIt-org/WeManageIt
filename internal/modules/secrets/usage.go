@@ -178,6 +178,13 @@ func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]
 			}
 		}
 	}
+	files, err := m.fileUsages(ctx, x.shared)
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("could not read config files: %w", err)
+	}
+	for _, u := range files {
+		add(u)
+	}
 	filter := func(table, where string) string {
 		if tenanted[table] {
 			where = "t.tenant_id=" + tenant.Platform.String() + " AND " + or(where, "true")

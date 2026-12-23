@@ -117,6 +117,9 @@ export type Revealed = {
 export type Settings = {
   scanMinutes: number;
   searchHours: number;
+  filesApprover: boolean;
+  filesMinutes: number;
+  filesKeepHours: number;
   unusedDays: number;
   staleDays: number;
   expiringDays: number;
@@ -163,6 +166,7 @@ export type SettingsView = Settings & {
     breakGlass: boolean;
     bindings: boolean;
     backends: boolean;
+    files: boolean;
   } | null;
 };
 
@@ -184,6 +188,7 @@ const usageKinds: Record<string, string> = {
   action: "Action",
   app: "App",
   backup_repository: "Backup Repository",
+  config_file: "Config Files",
   container: "Container",
   credential: "Credential",
   flow: "Flow",
@@ -327,6 +332,8 @@ export const numberFields: {
   key:
     | "scanMinutes"
     | "searchHours"
+    | "filesMinutes"
+    | "filesKeepHours"
     | "expiringDays"
     | "staleDays"
     | "unusedDays"
@@ -340,7 +347,7 @@ export const numberFields: {
   label: string;
   min: number;
   max: number;
-  group: "inventory" | "reveal" | "access" | "rotation" | "backends";
+  group: "inventory" | "reveal" | "access" | "rotation" | "backends" | "files";
 }[] = [
   {
     key: "scanMinutes",
@@ -355,6 +362,20 @@ export const numberFields: {
     min: 0,
     max: 720,
     group: "inventory",
+  },
+  {
+    key: "filesMinutes",
+    label: "Check Servers Every (Minutes)",
+    min: 1,
+    max: 1440,
+    group: "files",
+  },
+  {
+    key: "filesKeepHours",
+    label: "Keep Files Without Core For (Hours, 0 Is Always)",
+    min: 0,
+    max: 8760,
+    group: "files",
   },
   {
     key: "expiringDays",
@@ -458,6 +479,7 @@ export const turnsOff = (a: Settings, b: Settings) =>
   (a.approveRotations && !b.approveRotations) ||
   (a.bindNeedsGrant && !b.bindNeedsGrant) ||
   (a.backendApprover && !b.backendApprover) ||
+  (a.filesApprover && !b.filesApprover) ||
   (strictness(a) > 0 && b.breakGlass && !a.breakGlass);
 
 /** pendingText words what a waiting request would allow. */
@@ -471,6 +493,7 @@ export function pendingText(p: NonNullable<SettingsView["pending"]>) {
     p.breakGlass && "reveal secrets at once with break-glass",
     p.bindings && "let operators bind any secret without a grant",
     p.backends && "set values in a backend without a second administrator",
+    p.files && "release config files without a second administrator",
   ]
     .filter(Boolean)
     .join(", ");
@@ -526,6 +549,12 @@ export function settingsChanges(a: Settings, b: Settings) {
       b.backendApprover
         ? "New values in a backend wait for a second administrator"
         : "New values in a backend need no second administrator",
+    );
+  if (a.filesApprover !== b.filesApprover)
+    out.push(
+      b.filesApprover
+        ? "Releases of production config files wait for a second administrator"
+        : "Releases of production config files need no second administrator",
     );
   if (a.notifyOwner !== b.notifyOwner)
     out.push(

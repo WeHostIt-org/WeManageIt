@@ -100,6 +100,10 @@ func (m *Module) adminAnswered(ctx context.Context, a approvals.Approval) {
 	err = m.DB.QueryRow(ctx, `UPDATE secret_admin_requests SET state=$2,approver=$3,answered_at=now(),open_until=CASE WHEN $2='approved' THEN $5::timestamptz END
  WHERE id::text=$1 AND state='waiting' AND ($2<>'approved' OR user_id<>$4) RETURNING kind,user_id,username,reason,target`, a.RunID, state, a.Responder, a.ResponderID, m.now().Add(time.Duration(s.RevealMinutes)*time.Minute)).
 		Scan(&kind, &userID, &username, &reason, &target)
+	if err == nil && state == "approved" && kind == releaseKind {
+		m.releaseAnswered(ctx, a, userID, reason, target)
+		return
+	}
 	if err != nil || state != "approved" || !strings.HasPrefix(kind, masterKind) {
 		return // The person who asked uses an approval of another kind.
 	}

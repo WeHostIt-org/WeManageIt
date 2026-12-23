@@ -605,7 +605,17 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id string, in agen
 	}
 	m.polls[id] = time.Now()
 	m.open[id]++
+	started := in.Instance != "" && m.started[id] != in.Instance
+	if started {
+		if m.started == nil {
+			m.started = map[string]string{}
+		}
+		m.started[id] = in.Instance
+	}
 	m.mu.Unlock()
+	if started && m.Connected != nil {
+		m.Connected(id)
+	}
 	// slept is set when Core lets the agent sleep: it is asleep from then
 	// on, not for the grace after a poll, so work queued now wakes it at
 	// its next check-in instead of waiting for a poll that will not come.

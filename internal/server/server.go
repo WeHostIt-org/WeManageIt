@@ -3096,6 +3096,11 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return skipped
 	}
+	secretsModule.Deliver = agentModule.SecretFiles
+	agentModule.Connected = secretsModule.ServerConnected
+	secretsModule.Reload = func(ctx context.Context, server string, x secrets.FileReload) error {
+		return containerModule.Tell(ctx, server, x.Container, x.Signal)
+	}
 	secretsModule.ApprovalOpen = approvalModule.Open
 	secretsModule.Jobs = queue
 	secretsModule.Keyring = keys

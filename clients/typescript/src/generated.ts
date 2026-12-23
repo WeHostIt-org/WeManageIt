@@ -352,6 +352,16 @@ export type ComplianceWaiverDecision = { approve: boolean; note?: string; };
 export type ComplianceWaiverInput = { expiresAt: string; findings?: string[] | null; kind: string; ownerId?: string; reason: string; scope?: { admission?: { digest?: string; environments?: string[] | null; policies?: string[] | null; subjects?: string[] | null; } | null; checks?: string[] | null; items?: ({ asset?: string; checkId?: string; key?: string; })[] | null; keys?: string[] | null; selector?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; }; }; workspaceId?: string; };
 export type ComposeProject = { containers: number; name: string; services: number; tool: string; };
 export type ComposeService = { containers: ({ Digests: string[] | null; Id: string; Image: string; ImageID: string; Labels: Record<string, string> | null; Names: string[] | null; State: string; Status: string; })[] | null; ignored: boolean; name: string; state: string; };
+export type ConfigAssignment = { createdAt: string; createdBy: string; deliveries: ({ checkedAt: string; deliveredAt: string | null; digest: string; driftAt: string | null; message: string; path: string; server: string; serverId: string; state: string; swap: boolean; versions: string; })[] | null; endedAt: string | null; endsAt: string | null; folder: string; gid: number; id: string; production: boolean; reason: string; reload: ({ container: string; signal: string; })[] | null; targetKind: string; targetName: string; targetRef: string; treeId: string; treePath: string; uid: number; unreleased: ({ latest: number; path: string; released: number; treeId: string; })[] | null; };
+export type ConfigAssignmentInput = { endsAt?: string | null; folder: string; gid?: number; production?: boolean; reason: string; reload?: ({ container?: string; signal?: string; })[] | null; targetKind: string; targetRef: string; treeId: string; uid?: number; };
+export type ConfigCheckpointInput = { name: string; number?: number; };
+export type ConfigReleaseInput = { reason: string; versions: Record<string, number> | null; };
+export type ConfigRestoreInput = { checkpoint?: string; note?: string; number?: number; };
+export type ConfigTree = { archivedAt: string | null; assignments: number; description: string; files: number; id: string; name: string; parentId: string; path: string; updatedAt: string; updatedBy: string; version: number; };
+export type ConfigTreeArchive = { restore?: boolean; };
+export type ConfigTreeChange = { after: string; before: string; masked: boolean; path: string; what: string; };
+export type ConfigTreeDetail = { archivedAt: string | null; assignments: number; checkpoints: ({ createdAt: string; name: string; number: number; username: string; })[] | null; description: string; effective: ({ content: string; from: string; hidden: boolean; keep: boolean; mode: string; path: string; refs: string[] | null; sensitive: boolean; })[] | null; files: number; id: string; inherited: Record<string, string> | null; name: string; own: ({ content: string; from: string; hidden: boolean; keep: boolean; mode: string; path: string; refs: string[] | null; sensitive: boolean; })[] | null; parentId: string; path: string; problem: string; updatedAt: string; updatedBy: string; values: Record<string, string> | null; version: number; versions: ({ createdAt: string; note: string; number: number; username: string; })[] | null; };
+export type ConfigTreeInput = { description?: string; files?: ({ content?: string; from?: string; hidden?: boolean; keep?: boolean; mode?: string; path?: string; refs?: string[] | null; sensitive?: boolean; })[] | null; name: string; note?: string; parentId?: string; values?: Record<string, string> | null; version?: number; };
 export type ConnectionResource = { access: string; description: string; folder: string; folderId: string | null; id: string; name: string; secrets: string[] | null; type: string; updatedAt: string; updatedBy: string; value: Record<string, unknown> | null; version: number; workspaceId: string; };
 export type ConnectionResourceInput = { clear?: string[] | null; description?: string; folderId?: string | null; name: string; type: string; value?: Record<string, unknown> | null; version?: number; workspaceId?: string; };
 export type ConnectionResourceTest = { message: string; milliseconds: number; ok: boolean; };
@@ -1742,8 +1752,8 @@ export type SecretTransitInput = { action: string; key?: string; };
 export type SecretTransitResult = { error: string; left: number; moved: number; };
 export type SecretUpdateInput = { expiresOn?: string | null; owner?: string; ownerKind?: string; ownerRef?: string; production?: boolean; purpose?: string; reason?: string; sensitivity?: string; version: number; };
 export type SecretValueInput = { generate?: boolean; length?: number; reason: string; value?: string; };
-export type SecretsSettings = { accessHours: number; alerts: boolean; approveRotations: boolean; backendApprover: boolean; bindNeedsGrant: boolean; breakGlass: boolean; expiringDays: number; grantedReveals: boolean; healthMinutes: number; hideSeconds: number; hostGroupTags: string; maxConsumers: number; notifyOwner: boolean; pending: { approveRotations: boolean; backends: boolean; bindings: boolean; breakGlass: boolean; createdAt: string; productionOnly: boolean; reason: string; secondApprover: boolean; username: string; } | null; productionApprover: boolean; revealMinutes: number; scanMinutes: number; searchHours: number; secondApprover: boolean; staleDays: number; stuckDays: number; tokenDays: number; unusedDays: number; version: number; };
-export type SecretsSettingsInput = { accessHours?: number; alerts?: boolean; approveRotations?: boolean; backendApprover?: boolean; bindNeedsGrant?: boolean; breakGlass?: boolean; expiringDays?: number; grantedReveals?: boolean; healthMinutes?: number; hideSeconds?: number; hostGroupTags?: string; maxConsumers?: number; notifyOwner?: boolean; productionApprover?: boolean; reason?: string; revealMinutes?: number; scanMinutes?: number; searchHours?: number; secondApprover?: boolean; staleDays?: number; stuckDays?: number; tokenDays?: number; unusedDays?: number; version: number; };
+export type SecretsSettings = { accessHours: number; alerts: boolean; approveRotations: boolean; backendApprover: boolean; bindNeedsGrant: boolean; breakGlass: boolean; expiringDays: number; filesApprover: boolean; filesKeepHours: number; filesMinutes: number; grantedReveals: boolean; healthMinutes: number; hideSeconds: number; hostGroupTags: string; maxConsumers: number; notifyOwner: boolean; pending: { approveRotations: boolean; backends: boolean; bindings: boolean; breakGlass: boolean; createdAt: string; files: boolean; productionOnly: boolean; reason: string; secondApprover: boolean; username: string; } | null; productionApprover: boolean; revealMinutes: number; scanMinutes: number; searchHours: number; secondApprover: boolean; staleDays: number; stuckDays: number; tokenDays: number; unusedDays: number; version: number; };
+export type SecretsSettingsInput = { accessHours?: number; alerts?: boolean; approveRotations?: boolean; backendApprover?: boolean; bindNeedsGrant?: boolean; breakGlass?: boolean; expiringDays?: number; filesApprover?: boolean; filesKeepHours?: number; filesMinutes?: number; grantedReveals?: boolean; healthMinutes?: number; hideSeconds?: number; hostGroupTags?: string; maxConsumers?: number; notifyOwner?: boolean; productionApprover?: boolean; reason?: string; revealMinutes?: number; scanMinutes?: number; searchHours?: number; secondApprover?: boolean; staleDays?: number; stuckDays?: number; tokenDays?: number; unusedDays?: number; version: number; };
 export type SectionPolicies = { policies: ({ mode: string; scope: string; scopeId: string; scopeName: string; section: string; })[] | null; };
 export type SectionPolicyInput = { modes?: Record<string, string> | null; scope?: string; scopeId?: string; };
 export type SectionPrefs = { grouped?: Record<string, boolean> | null; hidden?: string[] | null; panes?: Record<string, number> | null; sidebarCollapsed?: boolean; };
@@ -6681,6 +6691,82 @@ export interface Operations {
    * `POST /api/secret-references/{name}/rotate` · requires any role.
    */
   askForRotationBySecretSPolicy(name: string, body: SecretRotationReason): Promise<Job>;
+  /**
+   * List config file trees.
+   * `GET /api/config-trees` · requires administrator.
+   */
+  listConfigFileTrees(query?: Query): Promise<ConfigTree[]>;
+  /**
+   * Create a config file tree.
+   * Administrators in their own right. Text may name secrets as ${secret:NAME} and values as ${value:NAME}; they are filled in at delivery and never stored.
+   * `POST /api/config-trees` · requires administrator.
+   */
+  createConfigFileTree(body: ConfigTreeInput): Promise<ConfigTreeDetail>;
+  /**
+   * Read a config file tree.
+   * Its own files, the effective ones with its parents, versions and checkpoints. A sensitive file has no content here.
+   * `GET /api/config-trees/{id}` · requires administrator.
+   */
+  readConfigFileTree(id: string, query?: Query): Promise<ConfigTreeDetail>;
+  /**
+   * Save a new version of a config file tree.
+   * version is the one the change was made from. A sensitive file with keep keeps its content.
+   * `PUT /api/config-trees/{id}` · requires administrator.
+   */
+  saveNewVersionOfConfigFileTree(id: string, body: ConfigTreeInput): Promise<ConfigTreeDetail>;
+  /**
+   * Archive or bring back a config file tree.
+   * Its versions stay. 409 while it is assigned or has children.
+   * `POST /api/config-trees/{id}/archive` · requires administrator.
+   */
+  archiveOrBringBackConfigFileTree(id: string, body: ConfigTreeArchive): Promise<ConfigTreeDetail>;
+  /**
+   * Name a config file version.
+   * number 0 is the current one.
+   * `POST /api/config-trees/{id}/checkpoints` · requires administrator.
+   */
+  nameConfigFileVersion(id: string, body: ConfigCheckpointInput): Promise<ConfigTreeDetail>;
+  /**
+   * Restore a config file version.
+   * Makes a new version from the old one.
+   * `POST /api/config-trees/{id}/restore` · requires administrator.
+   */
+  restoreConfigFileVersion(id: string, body: ConfigRestoreInput): Promise<ConfigTreeDetail>;
+  /**
+   * Compare config file versions.
+   * from and to are version numbers. The text of a sensitive file is not in the answer.
+   * `GET /api/config-trees/{id}/compare` · requires administrator.
+   */
+  compareConfigFileVersions(id: string, query?: Query): Promise<ConfigTreeChange[]>;
+  /**
+   * List config file assignments.
+   * With the state on every Server and what waits for a release.
+   * `GET /api/config-assignments` · requires administrator.
+   */
+  listConfigFileAssignments(query?: Query): Promise<ConfigAssignment[]>;
+  /**
+   * Assign a config file tree.
+   * To a Server, a host group or a Stack's Server. Administrators in their own right, with a recent sign-in and a reason.
+   * `POST /api/config-assignments` · requires administrator.
+   */
+  assignConfigFileTree(body: ConfigAssignmentInput): Promise<ConfigAssignment>;
+  /**
+   * Release config files to production.
+   * 202 when it waits for another administrator. The Change Calendar is asked.
+   * `POST /api/config-assignments/{id}/release` · requires administrator.
+   */
+  releaseConfigFilesToProduction(id: string, body: ConfigReleaseInput): Promise<SecretStoreResult>;
+  /**
+   * End a config file assignment.
+   * The files are removed from the Servers at the next contact.
+   * `POST /api/config-assignments/{id}/end` · requires administrator.
+   */
+  endConfigFileAssignment(id: string): Promise<OK>;
+  /**
+   * Check config files on Servers.
+   * `POST /api/config-deliveries/sync` · requires administrator.
+   */
+  checkConfigFilesOnServers(): Promise<ConfigAssignment[]>;
   /**
    * List where secrets were found.
    * Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value.
@@ -19158,6 +19244,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveIntrusionDetectionRuleSet: ["POST","/api/firewall/ids/rulesets/{id}/archive",["id"],false],
   archiveNote: ["POST","/api/firewall/investigate/notes/{id}/archive",["id"],false],
   archiveNotification: ["POST","/api/notifications/{id}/archive",["id"],false],
+  archiveOrBringBackConfigFileTree: ["POST","/api/config-trees/{id}/archive",["id"],true],
   archiveProviderConnection: ["POST","/api/cloud/providers/{id}/archive",["id"],false],
   archiveRecoveryPlan: ["POST","/api/recovery/plans/{id}/archive",["id"],true],
   archiveRemediationPlans: ["POST","/api/vulnerabilities/plans/archive",[],true],
@@ -19182,6 +19269,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   askToMakeChangeDuringFreeze: ["POST","/api/changes/requests",[],true],
   assessServerNow: ["POST","/api/environments/{id}/assessment/run",["id"],false],
   assignBenchmark: ["POST","/api/compliance/assignments",[],true],
+  assignConfigFileTree: ["POST","/api/config-assignments",[],true],
   assignUnattachedCostToServer: ["POST","/api/costs/assignments",[],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
   attachAlert: ["POST","/api/incidents/{id}/signals",["id"],true],
@@ -19374,6 +19462,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkBuilder: ["POST","/api/builders/{id}/check",["id"],false],
   checkChangeAgainstFreezeWindows: ["POST","/api/changes/check",[],true],
+  checkConfigFilesOnServers: ["POST","/api/config-deliveries/sync",[],false],
   checkEverySecretBackendNow: ["POST","/api/secret-backends/check",[],false],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkForDriftNow: ["POST","/api/compliance/drift/check",[],true],
@@ -19428,6 +19517,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   commentOnPage: ["POST","/api/docs/pages/{id}/comments",["id"],true],
   commitNewMasterKey: ["POST","/api/secrets/master-key/commit",[],true],
   commitWorkspaceToGitNow: ["POST","/api/workspaces/{id}/git/push",["id"],false],
+  compareConfigFileVersions: ["GET","/api/config-trees/{id}/compare",["id"],false],
   compareForkWithItsParent: ["GET","/api/workspaces/{id}/fork",["id"],false],
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
   compareProvisioningProfileWithChange: ["POST","/api/proxmox-provisioning/profiles/{profile}/diff",["profile"],true],
@@ -19477,6 +19567,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createCheckout: ["POST","/api/checkouts",[],true],
   createCloudServer: ["POST","/api/cloud/servers",[],true],
   createClusterVolume: ["POST","/api/swarms/{id}/volumes",["id"],true],
+  createConfigFileTree: ["POST","/api/config-trees",[],true],
   createConfigMap: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps",["id","ns"],true],
   createConnectionResource: ["POST","/api/connection-resources",[],true],
   createContainerGroup: ["POST","/api/aci/connections/{id}/groups",["id"],true],
@@ -19762,6 +19853,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
   endAccessToSecret: ["DELETE","/api/secret-access/{grant}",["grant"],false],
+  endConfigFileAssignment: ["POST","/api/config-assignments/{id}/end",["id"],false],
   endLentDatabaseAccount: ["POST","/api/secret-leases/{id}/revoke",["id"],false],
   endMajorIncident: ["POST","/api/work/issues/{issue}/major/end",["issue"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
@@ -19972,6 +20064,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCloudflareConnections: ["GET","/api/firewall/cloudflare/connections",[],false],
   listCollectors: ["GET","/api/observe/collectors",[],false],
   listCommands: ["GET","/api/search/commands",[],false],
+  listConfigFileAssignments: ["GET","/api/config-assignments",[],false],
+  listConfigFileTrees: ["GET","/api/config-trees",[],false],
   listConnectAccess: ["GET","/api/remote/access",[],false],
   listConnectionResources: ["GET","/api/connection-resources",[],false],
   listConnectionSScopes: ["GET","/api/plugins/{id}/connections/{conn}/scopes",["id","conn"],false],
@@ -20473,6 +20567,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveWorkload: ["POST","/api/moves",[],true],
   muteOrUnmuteProject: ["PUT","/api/work/projects/{project}/mute",["project"],true],
   muteYourNotifications: ["PUT","/api/me/notify/mute",[],true],
+  nameConfigFileVersion: ["POST","/api/config-trees/{id}/checkpoints",["id"],true],
   offerServerToTenants: ["PUT","/api/tenancy/nodes/{id}",["id"],true],
   openApprovedReveal: ["POST","/api/secrets/{id}/reveal/{request}/open",["id","request"],false],
   openHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
@@ -20655,6 +20750,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readCollectorSConfiguration: ["GET","/api/observe/collectors/{id}/config",["id"],false],
   readComplianceSettings: ["GET","/api/compliance/settings",[],false],
   readComposeServiceLogs: ["GET","/api/stacks/{id}/logs",["id"],false],
+  readConfigFileTree: ["GET","/api/config-trees/{id}",["id"],false],
   readConfigMap: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],false],
   readConnectionResource: ["GET","/api/connection-resources/{id}",["id"],false],
   readConnectionSScopesAgain: ["POST","/api/plugins/{id}/connections/{conn}/scopes/refresh",["id","conn"],false],
@@ -21113,6 +21209,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reject: ["POST","/api/approvals/{id}/reject",["id"],true],
   rejectApplicationDeployment: ["POST","/api/templates/deployments/{id}/reject",["id"],true],
   relayPluginRequestThroughAgent: ["POST","/api/plugin-runtime/relay",[],true],
+  releaseConfigFilesToProduction: ["POST","/api/config-assignments/{id}/release",["id"],true],
   releaseGuestAddress: ["DELETE","/api/proxmox-provisioning/networks/{network}/addresses/{address}",["network","address"],false],
   releaseHeldSnapshot: ["DELETE","/api/backup-snapshots/{id}/hold",["id"],false],
   relocateStack: ["POST","/api/stacks/{id}/relocate",["id"],true],
@@ -21256,6 +21353,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreArchivedRecoveryPlan: ["POST","/api/recovery/plans/{id}/restore",["id"],true],
   restoreArchivedRemediationPlans: ["POST","/api/vulnerabilities/plans/restore",[],true],
   restoreArchivedWorkProject: ["POST","/api/work/projects/{project}/restore",["project"],false],
+  restoreConfigFileVersion: ["POST","/api/config-trees/{id}/restore",["id"],true],
   restoreDashboardVersion: ["POST","/api/dashboards/{id}/versions/{version}/restore",["id","version"],false],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
   restoreDocsPageFromTrash: ["POST","/api/docs/pages/{id}/restore",["id"],true],
@@ -21419,6 +21517,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   saveMyAIKey: ["PUT","/api/ai/me/keys/{provider}",["provider"],true],
   saveNeverBanList: ["PUT","/api/intrusion/never-ban",[],true],
+  saveNewVersionOfConfigFileTree: ["PUT","/api/config-trees/{id}",["id"],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
   saveProxmoxGuestManagementSettings: ["PUT","/api/proxmox-guests/settings",[],true],

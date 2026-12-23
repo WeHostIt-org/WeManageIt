@@ -87,6 +87,9 @@ type Config struct {
 	// Checkouts is the directory repository checkouts are written to; empty
 	// disables checkouts and their scripts.
 	Checkouts string
+	// SecretFiles is a directory in memory (tmpfs) for configuration files
+	// with secrets; empty disables them.
+	SecretFiles string
 	// Projects is the directory Compose projects deployed with their
 	// repository's files are kept in; empty disables them.
 	Projects string
@@ -173,6 +176,7 @@ func (c Config) Options() []string {
 	add(c.Kubernetes, "kubernetes")
 	add(c.Checkouts != "", "checkouts")
 	add(c.Projects != "", "projects")
+	add(c.SecretFiles != "", "secret-files")
 	add(len(c.StackDirs) > 0, "stack-dirs")
 	add(c.Builds, "builds")
 	add(c.Backups, "backups")
@@ -206,6 +210,10 @@ type Client struct {
 	mu       sync.RWMutex
 	identity agentprotocol.Identity
 	procRoot string // Host /proc parent; replaced in tests.
+	// secretMu holds the secret files (secretfiles.go) to one change at a
+	// time; secretMemory replaces the check for tmpfs in tests.
+	secretMu     sync.Mutex
+	secretMemory func(dir string) error
 	// reachDial dials for drill reach checks; replaced in tests.
 	reachDial func(ctx context.Context, network, address string) (net.Conn, error)
 	terminals chan struct{}
@@ -335,7 +343,7 @@ func New(config Config) (*Client, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return nil, errors.New("Core must be an HTTPS origin")
 	}
-	if !filepath.IsAbs(config.Socket) || !filepath.IsAbs(config.StateFile) || (config.HostRoot != "" && !filepath.IsAbs(config.HostRoot)) || (config.Checkouts != "" && !filepath.IsAbs(config.Checkouts)) || (config.Projects != "" && !filepath.IsAbs(config.Projects)) {
+	if !filepath.IsAbs(config.Socket) || !filepath.IsAbs(config.StateFile) || (config.HostRoot != "" && !filepath.IsAbs(config.HostRoot)) || (config.Checkouts != "" && !filepath.IsAbs(config.Checkouts)) || (config.SecretFiles != "" && !filepath.IsAbs(config.SecretFiles)) || (config.Projects != "" && !filepath.IsAbs(config.Projects)) {
 		return nil, errors.New("Socket, identity file, host root, checkouts and projects directories must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
@@ -948,6 +956,7 @@ func (c *Client) Run(ctx context.Context) error {
 		defer func() { stop(); <-done }()
 	}
 	defer c.stopObserving()
+	go c.watchSecretFiles(ctx)
 	if c.tenancyReady() == "" {
 		fctx, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
@@ -1405,6 +1414,15 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		}
 	case "kubernetes":
 		err = c.kubernetes(ctx, task, out)
+	case agentprotocol.SecretFilesTask:
+		var body []byte
+		var state agentprotocol.SecretFilesState
+		if state, err = c.secretFiles(ctx, task); err == nil {
+			if body, err = json.Marshal(state); err == nil {
+				out.header.Set("Content-Type", "application/json")
+				_, err = out.Write(body)
+			}
+		}
 	case "checkout":
 		err = c.checkout(ctx, task, out)
 	// v3 is v2 from agents that check a working directory and moved bind

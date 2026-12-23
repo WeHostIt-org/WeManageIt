@@ -617,6 +617,11 @@ Type=simple
 User=root
 UMask=0077
 StateDirectory=wemanageit-agent
+# Memory for config files, used when agent.env sets
+# WMI_SECRET_FILES=/run/wemanageit-files. An agent restart keeps them.
+RuntimeDirectory=wemanageit-files
+RuntimeDirectoryMode=0711
+RuntimeDirectoryPreserve=yes
 EnvironmentFile=/etc/wemanageit/agent.env
 ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}
 Restart=on-failure

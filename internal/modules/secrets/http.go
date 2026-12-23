@@ -43,6 +43,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerStore(mux)
 	m.registerMaster(mux)
 	m.registerExposure(mux)
+	m.registerFiles(mux)
 	m.registerFlows(mux)
 	m.registerBundle(mux)
 	m.registerReports(mux)

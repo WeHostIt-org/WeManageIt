@@ -27,6 +27,10 @@ func TestSecretsCommands(t *testing.T) {
 			w.Write([]byte(`[{"id":"g","secretName":"DB_PASSWORD","principalKind":"group","principalName":"Web Team","rights":["bind"],"appliesKind":"host_group","appliesName":"edge","state":"active"}]`))
 		case "/api/secret-exposures":
 			w.Write([]byte(`{"items":[{"secretName":"DB_PASSWORD","kind":"git","place":"shop","detail":".env:3","bound":false,"firstSeen":"2026-01-02T08:00:00Z"}]}`))
+		case "/api/config-trees":
+			w.Write([]byte(`[{"path":"shop/production","version":4,"files":2,"assignments":1,"updatedAt":"2026-01-02T08:00:00Z","updatedBy":"admin","archivedAt":null}]`))
+		case "/api/config-assignments":
+			w.Write([]byte(`[{"folder":"shop","treePath":"shop/production","endedAt":null,"deliveries":[{"server":"web-1","state":"failed","message":"The secret DB_PASSWORD does not exist"}]},{"folder":"gone","treePath":"old","endedAt":"2026-01-02T08:00:00Z","deliveries":[{"server":"web-2","state":"delivered"}]}]`))
 		default:
 			t.Errorf("unexpected %s", r.URL)
 		}
@@ -46,6 +50,9 @@ func TestSecretsCommands(t *testing.T) {
 		{[]string{"rotations", "OTHER", "--json"}, "[]", "DB_PASSWORD", 0},
 		{[]string{"access", "DB_PASSWORD"}, "host group edge", "", 0},
 		{[]string{"exposures"}, "written there", "", 0},
+		{[]string{"files"}, "shop/production", "", 0},
+		{[]string{"deliveries"}, "does not exist", "web-2", 0},
+		{[]string{"deliveries", "other", "--json"}, "[]", "web-1", 0},
 		{[]string{"rotate"}, "usage: wmi secrets", "", 1},
 	} {
 		var out bytes.Buffer

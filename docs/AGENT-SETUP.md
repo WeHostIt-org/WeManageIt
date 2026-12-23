@@ -322,6 +322,24 @@ With `-exposure-scanner` (or `WMI_EXPOSURE_SCANNER=true`), the server may be the
 
 Whatever Core asks, the agent dials IP addresses only (never a name), refuses private, loopback, link-local, shared, documentation, multicast and cloud metadata addresses, sends nothing but a TLS handshake on TLS ports, and keeps to at most 16 addresses and 1,024 ports an address per task, 20 connections a second, 8 at once, 3 seconds per connection and 180 seconds per task. Stopping a scan in Core stops the agent within about 5 seconds.
 
+## Config files with secrets
+
+With `-secret-files /run/wemanageit-files` (or `WMI_SECRET_FILES`), Core may write [config files](CONFIG-FILES.md) that contain secrets
+into that folder. WeManageIt cannot turn this on. The folder must be in memory (`tmpfs`), like everything under `/run`; the agent
+refuses one on a disk. It writes nowhere else, follows no links, and removes the files when Core ends the assignment or has not
+been heard for the time Core set.
+
+- **systemd:** add the flag to the agent's one `ExecStart`. The unit makes the folder with `RuntimeDirectory=`.
+- **Docker container:** also mount the folder at the same path, and create it at every start of the server, for example with
+  `d /run/wemanageit-files 0711 root root` in `/etc/tmpfiles.d/wemanageit.conf`:
+
+  ```yaml
+      volumes:
+        - /run/wemanageit-files:/run/wemanageit-files
+  ```
+
+Swap can move memory to a disk. Encrypt it or turn it off on servers that hold secrets.
+
 ## Host firewall changes
 
 With `-firewall-manage` (or `WMI_FIREWALL_MANAGE=true`), Core may apply [rule sets](FIREWALL.md#rule-sets-and-changes) to this server's host firewall. WeManageIt cannot turn this on. It also needs `-host-root`, the host's network namespace (the native agent, or a container with `network_mode: host` and `pid: host`) and `nft` on the host.

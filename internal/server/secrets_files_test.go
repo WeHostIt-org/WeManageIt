@@ -1,0 +1,367 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/secrets"
+	"wemanageit/internal/platform"
+)
+
+// fakeHosts keeps what the agents of some Servers would have in memory,
+// and holds every delivery to the agent's own rules.
+type fakeHosts struct {
+	mu      sync.Mutex
+	folders map[string]map[string][]agentprotocol.SecretFile // server, folder
+	offline map[string]bool
+	syncs   int
+	told    []string
+}
+
+func (h *fakeHosts) deliver(_ context.Context, server, action string, in agentprotocol.SecretFiles) (out agentprotocol.SecretFilesState, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.offline[server] {
+		return out, errors.New("Server is offline or revoked")
+	}
+	if h.folders[server] == nil {
+		h.folders[server] = map[string][]agentprotocol.SecretFile{}
+	}
+	switch action {
+	case "sync":
+		if err = in.Check(); err != nil {
+			return out, err
+		}
+		h.syncs++
+		h.folders[server][in.Name] = in.Files
+	case "remove":
+		delete(h.folders[server], in.Name)
+	}
+	out.Dir = "/run/wemanageit-files"
+	for name, files := range h.folders[server] {
+		out.Folders = append(out.Folders, agentprotocol.SecretFolder{Name: name, Digest: agentprotocol.Digest(files)})
+	}
+	return out, nil
+}
+
+func (h *fakeHosts) read(server, folder, path string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, f := range h.folders[server][folder] {
+		if f.Path == path {
+			return string(f.Content)
+		}
+	}
+	return "(none)"
+}
+
+type filesTest struct {
+	*secretsFixture
+	hosts *fakeHosts
+}
+
+func newFilesTest(t *testing.T, name string) *filesTest {
+	f := &filesTest{newSecretsFixture(t, name), &fakeHosts{folders: map[string]map[string][]agentprotocol.SecretFile{}, offline: map[string]bool{}}}
+	f.app.Secrets.Deliver = f.hosts.deliver
+	f.app.Secrets.Reload = func(_ context.Context, _ string, x secrets.FileReload) error {
+		f.hosts.mu.Lock()
+		defer f.hosts.mu.Unlock()
+		f.hosts.told = append(f.hosts.told, x.Container+" "+x.Signal)
+		return nil
+	}
+	return f
+}
+
+func (f *filesTest) tree(method, path string, in map[string]any, want int) (out secrets.TreeDetail) {
+	f.t.Helper()
+	body := f.call(f.admin, method, "/api/config-trees"+path, in, want)
+	f.clean(method+" "+path, body)
+	if want < 300 {
+		f.decode(body, &out)
+	}
+	return out
+}
+
+func (f *filesTest) sync() map[string]secrets.FileAssignment {
+	f.t.Helper()
+	body := f.call(f.admin, "POST", "/api/config-deliveries/sync", map[string]any{}, 200)
+	f.clean("sync", body)
+	var list []secrets.FileAssignment
+	f.decode(body, &list)
+	out := map[string]secrets.FileAssignment{}
+	for _, a := range list {
+		if a.EndedAt == nil {
+			out[a.Folder] = a
+		}
+	}
+	return out
+}
+
+func (f *filesTest) assign(in map[string]any, want int) (out secrets.FileAssignment) {
+	f.t.Helper()
+	in["reason"] = "The shop needs it"
+	body := f.call(f.admin, "POST", "/api/config-assignments", in, want)
+	if want < 300 {
+		f.decode(body, &out)
+	}
+	return out
+}
+
+func text(path, content string) map[string]any {
+	return map[string]any{"path": path, "mode": "0440", "content": content}
+}
+
+// TestSecretsConfigFiles: a tree takes its parent's files over, templates
+// are filled in at delivery only, a missing reference writes nothing, and a
+// Server that is no longer assigned loses the files.
+func TestSecretsConfigFiles(t *testing.T) {
+	f := newFilesTest(t, "secretsfiles")
+	const value, key = "Vq7dTz4m$1Rk9wXc2pLh6s", "tR5nCb8yKe3uZg6x"
+	f.secret("APP_DB_PASSWORD", value)
+	f.planted = append(f.planted, key)
+	app := f.tree("POST", "", map[string]any{"name": "app", "values": map[string]string{"HOST": "db.example.com", "DSN": "postgres://app:${secret:APP_DB_PASSWORD}@db.example.com/app"},
+		"files": []any{text("app.conf", "host=${value:HOST}\npassword=${secret:APP_DB_PASSWORD}\nkeep=$${secret:LITERAL} ${OTHER}\n"), text("old.conf", "old"), text("dsn", "${value:DSN}")}}, 201)
+	prod := f.tree("POST", "", map[string]any{"name": "prod", "parentId": app.ID, "values": map[string]string{"HOST": "db.prod.example.com"},
+		"files": []any{map[string]any{"path": "old.conf", "hidden": true}, map[string]any{"path": "tls/key.pem", "sensitive": true, "content": key}}}, 201)
+	if prod.Path != "app/prod" || len(prod.Effective) != 3 || prod.Inherited["HOST"] != "db.example.com" || prod.Problem != "" {
+		t.Fatalf("%+v", prod)
+	}
+	for _, x := range prod.Effective {
+		if x.Path == "tls/key.pem" && (x.Content != "" || !x.Sensitive) || x.Path == "app.conf" && x.From != "app" {
+			t.Fatalf("%+v", x)
+		}
+	}
+	// What can never be delivered is refused when it is saved.
+	for name, file := range map[string]map[string]any{
+		"traversal": text("a/../../b", "x"), "absolute": text("/etc/passwd", "x"), "secret in the open": text("k", "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYzzzzzzKEY0"),
+		"open brace": text("k", "${secret:X"), "bad name": text("k", "${secret:a b}"), "mode": {"path": "k", "mode": "4755", "content": "x"}, "large": text("k", strings.Repeat("x", 129<<10)),
+	} {
+		t.Log(name)
+		f.tree("POST", "", map[string]any{"name": "bad", "files": []any{file}}, 400)
+	}
+	f.assign(map[string]any{"treeId": prod.ID, "folder": "../up", "targetKind": "server", "targetRef": f.env}, 400)
+	f.assign(map[string]any{"treeId": prod.ID, "folder": "shop", "targetKind": "server", "targetRef": platform.ID()}, 400)
+	f.assign(map[string]any{"treeId": prod.ID, "folder": "shop", "targetKind": "server", "targetRef": f.env, "uid": 1000, "gid": 1000,
+		"reload": []any{map[string]any{"container": "web", "signal": "HUP"}}}, 201)
+	f.assign(map[string]any{"treeId": app.ID, "folder": "shop", "targetKind": "server", "targetRef": f.env}, 409)
+	a := f.sync()["shop"]
+	if len(a.Deliveries) != 1 || a.Deliveries[0].State != "delivered" || a.Deliveries[0].Path != "/run/wemanageit-files/shop" || !strings.Contains(a.Deliveries[0].Versions, "app/prod 1") {
+		t.Fatalf("%+v", a)
+	}
+	if got := f.hosts.read(f.env, "shop", "app.conf"); got != "host=db.prod.example.com\npassword="+value+"\nkeep=${secret:LITERAL} ${OTHER}\n" {
+		t.Fatalf("%d bytes are not what was expected", len(got))
+	}
+	if f.hosts.read(f.env, "shop", "dsn") != "postgres://app:"+value+"@db.example.com/app" || f.hosts.read(f.env, "shop", "tls/key.pem") != key || f.hosts.read(f.env, "shop", "old.conf") != "(none)" {
+		t.Fatal("inheritance, override or hiding is wrong")
+	}
+	syncs := f.hosts.syncs
+	f.sync()
+	if f.hosts.syncs != syncs || len(f.hosts.told) != 1 {
+		t.Fatalf("unchanged files were delivered again, or web was told %d times", len(f.hosts.told))
+	}
+	// A reference that cannot be resolved changes nothing on the Server.
+	app = f.tree("PUT", "/"+app.ID, map[string]any{"name": "app", "version": app.Version, "values": app.Values, "note": "A new one",
+		"files": []any{text("app.conf", "password=${secret:NOT_THERE}"), text("dsn", "changed")}}, 200)
+	if app.Problem != "The secret NOT_THERE does not exist" {
+		t.Fatal(app.Problem)
+	}
+	if d := f.sync()["shop"].Deliveries[0]; d.State != "failed" || !strings.Contains(d.Message, "NOT_THERE") || f.hosts.read(f.env, "shop", "dsn") == "changed" {
+		t.Fatalf("%+v", d)
+	}
+	f.tree("PUT", "/"+app.ID, map[string]any{"name": "app", "version": 1, "files": []any{}}, 409)
+	// Compare, checkpoint and restore.
+	f.tree("POST", "/"+app.ID+"/checkpoints", map[string]any{"name": "Known good", "number": 1}, 201)
+	var changes []secrets.TreeChange
+	f.decode(f.call(f.admin, "GET", "/api/config-trees/"+app.ID+"/compare?from=1&to=2", nil, 200), &changes)
+	if len(changes) != 3 || changes[0].What != "changed" || changes[2].What != "removed" {
+		t.Fatalf("%+v", changes)
+	}
+	app = f.tree("POST", "/"+app.ID+"/restore", map[string]any{"checkpoint": "Known good"}, 200)
+	if app.Version != 3 || len(app.Versions) != 3 || len(app.Checkpoints) != 1 {
+		t.Fatalf("%+v", app)
+	}
+	if d := f.sync()["shop"].Deliveries[0]; d.State != "delivered" {
+		t.Fatalf("%+v", d)
+	}
+	// A changed secret reaches the Server; a sensitive file is kept without
+	// being read and never compared in the open.
+	const next = "Hn8vBs3jWe5yQa7tUk2m"
+	f.planted = append(f.planted, next)
+	f.exec(`UPDATE stack_values SET value=$1 WHERE name='APP_DB_PASSWORD'`, f.vault.Seal(next))
+	prod = f.tree("PUT", "/"+prod.ID, map[string]any{"name": "prod", "version": prod.Version, "values": prod.Values, "files": []any{map[string]any{"path": "tls/key.pem", "sensitive": true, "keep": true, "mode": "0400"}}}, 200)
+	f.sync()
+	if f.hosts.read(f.env, "shop", "dsn") != "postgres://app:"+next+"@db.example.com/app" || f.hosts.read(f.env, "shop", "tls/key.pem") != key || f.hosts.read(f.env, "shop", "old.conf") != "old" {
+		t.Fatal("the change did not arrive")
+	}
+	f.tree("PUT", "/"+prod.ID, map[string]any{"name": "prod", "version": prod.Version, "files": []any{map[string]any{"path": "tls/key.pem", "keep": true}}}, 400)
+	f.tree("PUT", "/"+prod.ID, map[string]any{"name": "prod", "version": prod.Version, "files": []any{map[string]any{"path": "tls/key.pem", "sensitive": true, "content": "other"}}}, 200)
+	body := f.call(f.admin, "GET", "/api/config-trees/"+prod.ID+"/compare?from=2&to=3", nil, 200)
+	f.clean("compare", body)
+	if !strings.Contains(string(body), `"masked":true`) || strings.Contains(string(body), `"other"`) {
+		t.Fatal(string(body))
+	}
+	// Drift is put right and shown.
+	f.hosts.mu.Lock()
+	f.hosts.folders[f.env]["shop"][0].Content = []byte("edited by hand")
+	f.hosts.mu.Unlock()
+	f.sync()
+	f.hosts.mu.Lock()
+	f.hosts.folders[f.env]["shop"][0].Content = []byte("edited by hand")
+	f.hosts.mu.Unlock()
+	if d := f.sync()["shop"].Deliveries[0]; d.DriftAt == nil || d.State != "delivered" || strings.Contains(f.hosts.read(f.env, "shop", "app.conf"), "by hand") {
+		t.Fatalf("%+v", d)
+	}
+	// The usage map knows, so the secret cannot be deleted by mistake.
+	if err := f.app.Secrets.Scan(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(`SELECT count(*) FROM secret_usages WHERE kind='config_file' AND server_id::text=$1`, f.env); n == 0 {
+		t.Fatal("the usage map does not know the files")
+	}
+	// Archiving waits for the assignment; ending that takes the files away.
+	f.tree("POST", "/"+prod.ID+"/archive", map[string]any{}, 409)
+	// Offline: said plainly, and removed at the next contact.
+	f.hosts.offline[f.env] = true
+	if d := f.sync()["shop"].Deliveries[0]; d.State != "offline" {
+		t.Fatalf("%+v", d)
+	}
+	f.call(f.admin, "POST", "/api/config-assignments/"+a.ID+"/end", map[string]any{}, 200)
+	f.sync()
+	f.hosts.mu.Lock()
+	f.hosts.offline[f.env] = false
+	f.hosts.mu.Unlock()
+	f.sync()
+	if len(f.hosts.folders[f.env]) != 0 {
+		t.Fatal("the files are still there")
+	}
+	f.tree("POST", "/"+prod.ID+"/archive", map[string]any{}, 200)
+	if n := f.count(`SELECT count(*) FROM config_versions WHERE tree_id::text=$1`, prod.ID); n != 3 {
+		t.Fatal("archiving lost versions")
+	}
+	// Only administrators, in their own right.
+	for _, role := range []string{"viewer", "operator"} {
+		c := f.user("files-"+role, role)
+		for _, x := range [][2]string{{"GET", "/api/config-trees"}, {"POST", "/api/config-trees"}, {"GET", "/api/config-trees/" + app.ID}, {"PUT", "/api/config-trees/" + app.ID}, {"POST", "/api/config-trees/" + app.ID + "/archive"},
+			{"POST", "/api/config-trees/" + app.ID + "/checkpoints"}, {"POST", "/api/config-trees/" + app.ID + "/restore"}, {"GET", "/api/config-trees/" + app.ID + "/compare?from=1&to=2"}, {"GET", "/api/config-assignments"},
+			{"POST", "/api/config-assignments"}, {"POST", "/api/config-assignments/" + a.ID + "/release"}, {"POST", "/api/config-assignments/" + a.ID + "/end"}, {"POST", "/api/config-deliveries/sync"}} {
+			f.call(c, x[0], x[1], map[string]any{}, 403)
+		}
+	}
+	f.sweep()
+}
+
+// TestSecretsConfigFilesProduction: a production assignment gets a change
+// only when another administrator agreed, a rollback included.
+func TestSecretsConfigFilesProduction(t *testing.T) {
+	f := newFilesTest(t, "secretsfilesprod")
+	tree := f.tree("POST", "", map[string]any{"name": "app", "files": []any{text("a", "one")}}, 201)
+	a := f.assign(map[string]any{"treeId": tree.ID, "folder": "app", "targetKind": "server", "targetRef": f.env, "production": true}, 201)
+	if d := f.sync()["app"].Deliveries[0]; d.State != "failed" || !strings.Contains(d.Message, "first release") || len(f.hosts.folders[f.env]) != 0 {
+		t.Fatalf("%+v", d)
+	}
+	release := func(version, want int) {
+		t.Helper()
+		f.call(f.admin, "POST", "/api/config-assignments/"+a.ID+"/release", map[string]any{"reason": "Tested in staging", "versions": map[string]int{tree.ID: version}}, want)
+	}
+	release(2, 400)
+	release(1, 202)
+	release(1, 409)
+	f.approve(f.admin, "approve", 403)
+	f.sync()
+	if f.hosts.read(f.env, "app", "a") != "(none)" {
+		t.Fatal("delivered before it was approved")
+	}
+	f.approve(f.other, "approve", 200)
+	f.sync()
+	if f.hosts.read(f.env, "app", "a") != "one" {
+		t.Fatal("not delivered after the approval")
+	}
+	f.tree("PUT", "/"+tree.ID, map[string]any{"name": "app", "version": 1, "files": []any{text("a", "two")}}, 200)
+	if x := f.sync()["app"]; len(x.Unreleased) != 1 || x.Unreleased[0].Released != 1 || x.Unreleased[0].Latest != 2 || f.hosts.read(f.env, "app", "a") != "one" {
+		t.Fatalf("%+v", x)
+	}
+	release(2, 202)
+	f.approve(f.other, "reject", 200)
+	f.sync()
+	if f.hosts.read(f.env, "app", "a") != "one" {
+		t.Fatal("delivered although it was refused")
+	}
+	release(2, 202)
+	f.approve(f.other, "approve", 200)
+	f.sync()
+	// Going back is a release too.
+	f.tree("POST", "/"+tree.ID+"/restore", map[string]any{"number": 1}, 200)
+	f.sync()
+	if f.hosts.read(f.env, "app", "a") != "two" {
+		t.Fatal("a restore went around the approval")
+	}
+	release(3, 202)
+	f.approve(f.other, "approve", 200)
+	f.sync()
+	if f.hosts.read(f.env, "app", "a") != "one" {
+		t.Fatal("not rolled back")
+	}
+	// Turning the second administrator off needs one.
+	var s secrets.SettingsView
+	f.decode(f.call(f.admin, "GET", "/api/secrets/settings", nil, 200), &s)
+	in := map[string]any{}
+	raw, _ := json.Marshal(s.Settings)
+	_ = json.Unmarshal(raw, &in)
+	in["filesApprover"], in["reason"] = false, "One person on call"
+	f.call(f.admin, "PUT", "/api/secrets/settings", in, 202)
+	release(2, 202)
+	f.sweep()
+}
+
+// TestSecretsConfigFilesGroup: a limited onboarding key puts new Servers
+// into a host group, which gets the files; the tag taken off, a Stack
+// removed or the end reached takes them away.
+func TestSecretsConfigFilesGroup(t *testing.T) {
+	f := newFilesTest(t, "secretsfilesgroup")
+	tree := f.tree("POST", "", map[string]any{"name": "app", "files": []any{text("a", "one")}}, 201)
+	var k struct{ ID, Key string }
+	f.decode(f.call(f.admin, "POST", "/api/agent-keys", map[string]any{"name": "Web servers", "days": 1, "maxUses": 1, "tags": []string{"web"}, "autoApprove": true}, 201), &k)
+	enroll := func(name string, want int) (id agentprotocol.Identity) {
+		t.Helper()
+		csr, _ := newCSRKey(t)
+		body := f.call(f.admin, "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: k.Key, Name: name, CSR: csr}, want)
+		if want < 300 {
+			f.decode(body, &id)
+		}
+		return id
+	}
+	one := enroll("web-1", 201)
+	enroll("web-2", 401) // Used up.
+	f.exec(`UPDATE agent_keys SET max_uses=5,expires_at=now()-interval '1 minute'`)
+	enroll("web-3", 401) // Too late.
+	f.assign(map[string]any{"treeId": tree.ID, "folder": "group", "targetKind": "host_group", "targetRef": "web"}, 201)
+	f.stack("shop", nil)
+	f.assign(map[string]any{"treeId": tree.ID, "folder": "stack", "targetKind": "stack", "targetRef": f.env + "/shop"}, 201)
+	f.sync()
+	if f.hosts.read(one.ID, "group", "a") != "one" || f.hosts.read(f.env, "group", "a") != "(none)" || f.hosts.read(f.env, "stack", "a") != "one" {
+		t.Fatal("the group or the Stack did not get exactly its files")
+	}
+	f.exec(`UPDATE environments SET tags='{}' WHERE id::text=$1`, one.ID)
+	f.exec(`DELETE FROM stacks WHERE name='shop'`)
+	f.sync()
+	if len(f.hosts.folders[one.ID])+len(f.hosts.folders[f.env]) != 0 {
+		t.Fatal("access ended and the files stayed")
+	}
+	f.exec(`UPDATE environments SET tags='{web}' WHERE id::text=$1`, one.ID)
+	f.sync()
+	f.exec(`UPDATE config_assignments SET ends_at=now()-interval '1 minute' WHERE folder='group'`)
+	f.sync()
+	if len(f.hosts.folders[one.ID]) != 0 {
+		t.Fatal("the end was reached and the files stayed")
+	}
+	// A tenant's Server is out of reach, even with the same tag.
+	if n := f.count(`SELECT count(*) FROM config_deliveries`); n != 0 {
+		t.Fatal(fmt.Sprint(n, " deliveries are left"))
+	}
+}

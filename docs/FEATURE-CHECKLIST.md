@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 292 | 43 |
+| Security & access | 300 | 35 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1756** | **346** |
+| **Total** | **1764** | **338** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1812,6 +1812,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3177 — Rotation of the master key without downtime, with a verification report, and a documented backup and recovery procedure.
 - [x] WMI-3178 — Encrypted export and import of secret metadata, with values only after a recent sign-in and with a passphrase.
 - [x] WMI-3179 — Reports for auditors on rotation compliance, access reviews, reveals and exceptions.
+- [x] WMI-3180 — Trees of configuration files per environment, where children inherit from their parent and may override it.
+- [x] WMI-3181 — Templates that refer to secrets, rendered at delivery and never stored rendered; an unresolved reference fails the delivery and writes nothing.
+- [x] WMI-3182 — Delivery to hosts into memory-backed storage by the agent, with atomic replace, a content hash and a reload hook.
+- [x] WMI-3183 — Assignments of a tree to hosts, host groups or Stacks, cut off when access ends, with the last delivered version and drift per host.
+- [x] WMI-3184 — Versions, named checkpoints, compare and restore of a tree, with approval for assignments marked production.
+- [x] WMI-3185 — Time-limited and usage-limited onboarding keys that let hosts join a group.
+- [x] WMI-3186 — Path allow-list, size limits and protection against symlinks and traversal for delivered files.
+- [x] WMI-3187 — The Config Files tab, its API and its `wmi secrets files` commands.
 
 #### Security analytics
 
@@ -2683,17 +2691,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Secrets management: SM5**
 
 - [ ] WMI-3173 — A setting per binding that delivers a secret as an environment variable, a file or a file in memory.
-
-**Secrets management: SM6**
-
-- [ ] WMI-3180 — Trees of configuration files per environment, where children inherit from their parent and may override it.
-- [ ] WMI-3181 — Templates that refer to secrets, rendered at delivery and never stored rendered; an unresolved reference fails the delivery and writes nothing.
-- [ ] WMI-3182 — Delivery to hosts into memory-backed storage by the agent, with atomic replace, a content hash and a reload hook.
-- [ ] WMI-3183 — Assignments of a tree to hosts, host groups or Stacks, cut off when access ends, with the last delivered version and drift per host.
-- [ ] WMI-3184 — Versions, named checkpoints, compare and restore of a tree, with approval for assignments marked production.
-- [ ] WMI-3185 — Time-limited and usage-limited onboarding keys that let hosts join a group.
-- [ ] WMI-3186 — Path allow-list, size limits and protection against symlinks and traversal for delivered files.
-- [ ] WMI-3187 — The Config Files tab, its API and its `wmi secrets files` commands.
 
 #### Security analytics
 

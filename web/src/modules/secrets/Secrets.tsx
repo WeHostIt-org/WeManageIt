@@ -34,6 +34,7 @@ import {
 import { AccessPanel, AccessTab, MyAccessTab } from "./Access";
 import { CreateDialog, DeleteDialog, EditDialog } from "./Dialogs";
 import { ExposureTab } from "./Exposure";
+import { FilesTab } from "./Files";
 import { MasterKeyTab } from "./MasterKey";
 import { ReportsTab } from "./Reports";
 import RevealDialog from "./RevealDialog";
@@ -75,6 +76,7 @@ type TabId =
   | "access"
   | "rotations"
   | "exposure"
+  | "files"
   | "reports"
   | "master-key"
   | "settings"
@@ -85,6 +87,7 @@ const tabs: { id: TabId; label: string }[] = [
   { id: "access", label: "Access" },
   { id: "rotations", label: "Rotations" },
   { id: "exposure", label: "Exposure" },
+  { id: "files", label: "Config Files" },
   { id: "reports", label: "Reports" },
   { id: "master-key", label: "Master Key" },
   { id: "settings", label: "Settings" },
@@ -941,6 +944,17 @@ function SettingsTab() {
         </label>
         <div className="form-grid">{numbers("backends")}</div>
       </Panel>
+      <Panel title="Config Files">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.filesApprover}
+            onChange={(e) => setS({ ...s, filesApprover: e.target.checked })}
+          />{" "}
+          Production Releases Need a Second Administrator
+        </label>
+        <div className="form-grid">{numbers("files")}</div>
+      </Panel>
       {problems.length > 0 && (
         <ul className="notice warning plain-list" role="status">
           {problems.map((p) => (
@@ -1146,6 +1160,7 @@ function AdminPage({ environments }: { environments: Environment[] }) {
               onOpen={(id) => show("exposure", id)}
             />
           )}
+          {at.tab === "files" && <FilesTab />}
           {at.tab === "reports" && <ReportsTab />}
           {at.tab === "master-key" && <MasterKeyTab />}
           {at.tab === "settings" && <SettingsTab />}

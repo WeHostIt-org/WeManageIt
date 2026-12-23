@@ -650,8 +650,17 @@ func (x *rotation) save(ctx context.Context, value string, version int) error {
 // deploy gives the consumers that hold a copy the value now in Shared
 // Configuration, a batch at a time. The first that fails stops it.
 func (x *rotation) deploy(ctx context.Context, usages []Usage) error {
-	n := 0
+	n, files := 0, false
 	for _, u := range usages {
+		if u.Kind == "config_file" && !files {
+			// One round reaches every Server; one that is offline gets the
+			// files when it is back.
+			files = true
+			x.done = append(x.done, u)
+			if err := x.step(ctx, "Deliver config files", "", func() error { return x.SyncFiles(ctx) }); err != nil {
+				return err
+			}
+		}
 		if !u.Redeploy {
 			continue
 		}

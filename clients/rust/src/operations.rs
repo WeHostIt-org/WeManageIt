@@ -7283,6 +7283,133 @@ impl Client {
         self.call("POST", &crate::path("/api/secret-references/{name}/rotate", &[("name", name)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List config file trees.
+    ///
+    /// `GET /api/config-trees` · requires administrator.
+    pub async fn list_config_file_trees(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/config-trees", query, None).await
+    }
+
+    /// Create a config file tree.
+    ///
+    /// Administrators in their own right. Text may name secrets as ${secret:NAME} and values as ${value:NAME}; they are filled in at delivery and never stored.
+    ///
+    /// `POST /api/config-trees` · requires administrator.
+    ///
+    /// Body schema: `ConfigTreeInput` in the OpenAPI contract.
+    pub async fn create_config_file_tree<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/config-trees", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a config file tree.
+    ///
+    /// Its own files, the effective ones with its parents, versions and checkpoints. A sensitive file has no content here.
+    ///
+    /// `GET /api/config-trees/{id}` · requires administrator.
+    pub async fn read_config_file_tree(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/config-trees/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Save a new version of a config file tree.
+    ///
+    /// version is the one the change was made from. A sensitive file with keep keeps its content.
+    ///
+    /// `PUT /api/config-trees/{id}` · requires administrator.
+    ///
+    /// Body schema: `ConfigTreeInput` in the OpenAPI contract.
+    pub async fn save_new_version_of_config_file_tree<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/config-trees/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive or bring back a config file tree.
+    ///
+    /// Its versions stay. 409 while it is assigned or has children.
+    ///
+    /// `POST /api/config-trees/{id}/archive` · requires administrator.
+    ///
+    /// Body schema: `ConfigTreeArchive` in the OpenAPI contract.
+    pub async fn archive_or_bring_back_config_file_tree<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/config-trees/{id}/archive", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Name a config file version.
+    ///
+    /// number 0 is the current one.
+    ///
+    /// `POST /api/config-trees/{id}/checkpoints` · requires administrator.
+    ///
+    /// Body schema: `ConfigCheckpointInput` in the OpenAPI contract.
+    pub async fn name_config_file_version<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/config-trees/{id}/checkpoints", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore a config file version.
+    ///
+    /// Makes a new version from the old one.
+    ///
+    /// `POST /api/config-trees/{id}/restore` · requires administrator.
+    ///
+    /// Body schema: `ConfigRestoreInput` in the OpenAPI contract.
+    pub async fn restore_config_file_version<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/config-trees/{id}/restore", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Compare config file versions.
+    ///
+    /// from and to are version numbers. The text of a sensitive file is not in the answer.
+    ///
+    /// `GET /api/config-trees/{id}/compare` · requires administrator.
+    pub async fn compare_config_file_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/config-trees/{id}/compare", &[("id", id)]), query, None).await
+    }
+
+    /// List config file assignments.
+    ///
+    /// With the state on every Server and what waits for a release.
+    ///
+    /// `GET /api/config-assignments` · requires administrator.
+    pub async fn list_config_file_assignments(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/config-assignments", query, None).await
+    }
+
+    /// Assign a config file tree.
+    ///
+    /// To a Server, a host group or a Stack's Server. Administrators in their own right, with a recent sign-in and a reason.
+    ///
+    /// `POST /api/config-assignments` · requires administrator.
+    ///
+    /// Body schema: `ConfigAssignmentInput` in the OpenAPI contract.
+    pub async fn assign_config_file_tree<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/config-assignments", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Release config files to production.
+    ///
+    /// 202 when it waits for another administrator. The Change Calendar is asked.
+    ///
+    /// `POST /api/config-assignments/{id}/release` · requires administrator.
+    ///
+    /// Body schema: `ConfigReleaseInput` in the OpenAPI contract.
+    pub async fn release_config_files_to_production<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/config-assignments/{id}/release", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End a config file assignment.
+    ///
+    /// The files are removed from the Servers at the next contact.
+    ///
+    /// `POST /api/config-assignments/{id}/end` · requires administrator.
+    pub async fn end_config_file_assignment(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/config-assignments/{id}/end", &[("id", id)]), &[], None).await
+    }
+
+    /// Check config files on Servers.
+    ///
+    /// `POST /api/config-deliveries/sync` · requires administrator.
+    pub async fn check_config_files_on_servers(&self) -> Result<Value> {
+        self.call("POST", "/api/config-deliveries/sync", &[], None).await
+    }
+
     /// List where secrets were found.
     ///
     /// Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value.

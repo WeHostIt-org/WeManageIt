@@ -6972,6 +6972,126 @@ class Operations:
         """
         return self.call("POST", self._path("/api/secret-references/{name}/rotate", {"name": name}), None, body)
 
+    def list_config_file_trees(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List config file trees.
+
+        ``GET /api/config-trees`` · requires administrator.
+        """
+        return self.call("GET", "/api/config-trees", query, None)
+
+    def create_config_file_tree(self, body: Any) -> Any:
+        """Create a config file tree.
+
+        Administrators in their own right. Text may name secrets as ${secret:NAME} and values as ${value:NAME}; they are filled in at delivery and never stored.
+
+        ``POST /api/config-trees`` · requires administrator.
+        Body schema: ``ConfigTreeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/config-trees", None, body)
+
+    def read_config_file_tree(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a config file tree.
+
+        Its own files, the effective ones with its parents, versions and checkpoints. A sensitive file has no content here.
+
+        ``GET /api/config-trees/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/config-trees/{id}", {"id": id}), query, None)
+
+    def save_new_version_of_config_file_tree(self, id: str, body: Any) -> Any:
+        """Save a new version of a config file tree.
+
+        version is the one the change was made from. A sensitive file with keep keeps its content.
+
+        ``PUT /api/config-trees/{id}`` · requires administrator.
+        Body schema: ``ConfigTreeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/config-trees/{id}", {"id": id}), None, body)
+
+    def archive_or_bring_back_config_file_tree(self, id: str, body: Any) -> Any:
+        """Archive or bring back a config file tree.
+
+        Its versions stay. 409 while it is assigned or has children.
+
+        ``POST /api/config-trees/{id}/archive`` · requires administrator.
+        Body schema: ``ConfigTreeArchive`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/config-trees/{id}/archive", {"id": id}), None, body)
+
+    def name_config_file_version(self, id: str, body: Any) -> Any:
+        """Name a config file version.
+
+        number 0 is the current one.
+
+        ``POST /api/config-trees/{id}/checkpoints`` · requires administrator.
+        Body schema: ``ConfigCheckpointInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/config-trees/{id}/checkpoints", {"id": id}), None, body)
+
+    def restore_config_file_version(self, id: str, body: Any) -> Any:
+        """Restore a config file version.
+
+        Makes a new version from the old one.
+
+        ``POST /api/config-trees/{id}/restore`` · requires administrator.
+        Body schema: ``ConfigRestoreInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/config-trees/{id}/restore", {"id": id}), None, body)
+
+    def compare_config_file_versions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Compare config file versions.
+
+        from and to are version numbers. The text of a sensitive file is not in the answer.
+
+        ``GET /api/config-trees/{id}/compare`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/config-trees/{id}/compare", {"id": id}), query, None)
+
+    def list_config_file_assignments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List config file assignments.
+
+        With the state on every Server and what waits for a release.
+
+        ``GET /api/config-assignments`` · requires administrator.
+        """
+        return self.call("GET", "/api/config-assignments", query, None)
+
+    def assign_config_file_tree(self, body: Any) -> Any:
+        """Assign a config file tree.
+
+        To a Server, a host group or a Stack's Server. Administrators in their own right, with a recent sign-in and a reason.
+
+        ``POST /api/config-assignments`` · requires administrator.
+        Body schema: ``ConfigAssignmentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/config-assignments", None, body)
+
+    def release_config_files_to_production(self, id: str, body: Any) -> Any:
+        """Release config files to production.
+
+        202 when it waits for another administrator. The Change Calendar is asked.
+
+        ``POST /api/config-assignments/{id}/release`` · requires administrator.
+        Body schema: ``ConfigReleaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/config-assignments/{id}/release", {"id": id}), None, body)
+
+    def end_config_file_assignment(self, id: str) -> Any:
+        """End a config file assignment.
+
+        The files are removed from the Servers at the next contact.
+
+        ``POST /api/config-assignments/{id}/end`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/config-assignments/{id}/end", {"id": id}), None, None)
+
+    def check_config_files_on_servers(self) -> Any:
+        """Check config files on Servers.
+
+        ``POST /api/config-deliveries/sync`` · requires administrator.
+        """
+        return self.call("POST", "/api/config-deliveries/sync", None, None)
+
     def list_where_secrets_were_found(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List where secrets were found.
 

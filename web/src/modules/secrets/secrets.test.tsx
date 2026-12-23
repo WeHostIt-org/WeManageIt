@@ -268,6 +268,9 @@ test("settings are checked and their changes named", () => {
     bindNeedsGrant: true,
     hostGroupTags: "",
     backendApprover: false,
+    filesApprover: true,
+    filesMinutes: 5,
+    filesKeepHours: 168,
     version: 0,
   };
   assert.deepEqual(settingsProblems(s), []);
@@ -288,7 +291,11 @@ test("settings are checked and their changes named", () => {
   assert.ok(!turnsOff(none, some));
   assert.ok(turnsOff(some, { ...some, breakGlass: true }));
   assert.ok(!turnsOff(none, { ...none, breakGlass: true }));
-  for (const k of ["backendApprover", "bindNeedsGrant"] as const) {
+  for (const k of [
+    "filesApprover",
+    "backendApprover",
+    "bindNeedsGrant",
+  ] as const) {
     assert.ok(turnsOff({ ...s, [k]: true }, { ...s, [k]: false }), k);
     assert.ok(!turnsOff({ ...s, [k]: false }, { ...s, [k]: true }), k);
     assert.equal(
@@ -310,6 +317,7 @@ test("settings are checked and their changes named", () => {
       breakGlass: true,
       bindings: false,
       backends: false,
+      files: false,
     }),
     "reveal secrets that are not production without a second administrator, reveal secrets at once with break-glass",
   );

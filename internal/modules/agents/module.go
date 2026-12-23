@@ -66,6 +66,9 @@ type Module struct {
 	// executions waiting for the agent to connect (Await).
 	polls, activity map[string]time.Time
 	open, waiting   map[string]int
+	// started is each agent's last process; Connected is told of a new one.
+	started   map[string]string
+	Connected func(id string)
 	// AwakeGrace and IdleSleep are shortened in tests.
 	AwakeGrace, IdleSleep time.Duration
 	// CheckinsPerMinute, when set, replaces each agent's check-in limit:

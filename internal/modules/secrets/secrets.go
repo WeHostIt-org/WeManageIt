@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/keyring"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
@@ -61,7 +62,7 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema}
+var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema}
 
 // Container is a container that names Shared Configuration values in its
 // bindings label, as its Server last reported it.
@@ -110,6 +111,10 @@ type Module struct {
 	// Texts visits what the search may read on Servers and in Git, and
 	// answers with the Servers and repositories it could not read.
 	Texts func(ctx context.Context, visit func(Text)) (skipped []string)
+	// Deliver sends config files into a Server's memory, or asks what is
+	// there. Reload tells a container about changed ones.
+	Deliver func(ctx context.Context, server, action string, in agentprotocol.SecretFiles) (agentprotocol.SecretFilesState, error)
+	Reload  func(ctx context.Context, server string, x FileReload) error
 	// Keyring replaces the master key.
 	Keyring *keyring.Module
 	// Now is replaced in tests.
@@ -119,8 +124,11 @@ type Module struct {
 	scanning sync.Mutex
 	// searching: a search for exposed values runs.
 	searching sync.Mutex
-	usedMu    sync.Mutex
-	used      map[string]time.Time
+	// filesWake starts a round of deliveries; delivering holds them to one.
+	filesWake  chan struct{}
+	delivering sync.Mutex
+	usedMu     sync.Mutex
+	used       map[string]time.Time
 }
 
 // New creates the module's tables on first start.
@@ -147,7 +155,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, used: map[string]time.Time{}, rotators: rotators()}, nil
+	return &Module{DB: db, Vault: vault, used: map[string]time.Time{}, rotators: rotators(), filesWake: make(chan struct{}, 1)}, nil
 }
 
 func (m *Module) now() time.Time {
@@ -245,7 +253,15 @@ type Settings struct {
 	// SearchHours is how often Core looks for the inventory's values outside
 	// the place they are kept in; 0 is never.
 	SearchHours int `json:"searchHours"`
-	Version     int `json:"version"`
+	// FilesApprover: releasing config files to a production assignment needs
+	// a second administrator.
+	FilesApprover bool `json:"filesApprover"`
+	// FilesMinutes is how often Servers' config files are checked.
+	// FilesKeepHours is after how long without Core an agent removes them; 0
+	// is never.
+	FilesMinutes   int `json:"filesMinutes"`
+	FilesKeepHours int `json:"filesKeepHours"`
+	Version        int `json:"version"`
 }
 
 // needsSecond says whether another administrator has to agree before
@@ -262,7 +278,7 @@ func (s Settings) rotationsWait(x Secret) bool { return s.ApproveRotations || s.
 const settingsKey = "secrets"
 
 func defaultSettings() Settings {
-	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, BindNeedsGrant: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7, SearchHours: 24}
+	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, BindNeedsGrant: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7, SearchHours: 24, FilesApprover: true, FilesMinutes: 5, FilesKeepHours: 168}
 }
 
 func (s Settings) validate() error {
@@ -284,6 +300,10 @@ func (s Settings) validate() error {
 		return errors.New("What a host group's tag begins with has at most 40 characters, without spaces or commas")
 	case !in(s.SearchHours, 0, 720):
 		return errors.New("Look for exposed values every 1 to 720 hours, or 0 for never")
+	case !in(s.FilesMinutes, 1, 1440):
+		return errors.New("Check config files every 1 to 1,440 minutes")
+	case !in(s.FilesKeepHours, 0, 8760):
+		return errors.New("Servers keep config files without Core for 1 to 8,760 hours, or 0 for always")
 	case !in(s.StuckDays, 1, 90):
 		return errors.New("A stuck rotation keeps its values for 1 to 90 days")
 	case !in(s.HealthMinutes, 1, 1440), !in(s.TokenDays, 1, 90):
@@ -357,6 +377,7 @@ func (m *Module) stepUp(w http.ResponseWriter, r *http.Request) bool {
 
 // Run keeps the inventory and the alerts current on the leading Core.
 func (m *Module) Run(ctx context.Context) {
+	go m.runFiles(ctx)
 	t := time.NewTimer(20 * time.Second)
 	defer t.Stop()
 	var last time.Time

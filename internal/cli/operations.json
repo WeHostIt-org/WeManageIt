@@ -10141,6 +10141,178 @@
     "Status": 202
   },
   {
+    "Name": "listConfigFileTrees",
+    "Method": "GET",
+    "Path": "/api/config-trees",
+    "Title": "List config file trees",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ConfigTree[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createConfigFileTree",
+    "Method": "POST",
+    "Path": "/api/config-trees",
+    "Title": "Create a config file tree",
+    "Note": "Administrators in their own right. Text may name secrets as ${secret:NAME} and values as ${value:NAME}; they are filled in at delivery and never stored.",
+    "Access": "admin",
+    "Input": "ConfigTreeInput",
+    "Output": "ConfigTreeDetail",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readConfigFileTree",
+    "Method": "GET",
+    "Path": "/api/config-trees/{id}",
+    "Title": "Read a config file tree",
+    "Note": "Its own files, the effective ones with its parents, versions and checkpoints. A sensitive file has no content here.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ConfigTreeDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveNewVersionOfConfigFileTree",
+    "Method": "PUT",
+    "Path": "/api/config-trees/{id}",
+    "Title": "Save a new version of a config file tree",
+    "Note": "version is the one the change was made from. A sensitive file with keep keeps its content.",
+    "Access": "admin",
+    "Input": "ConfigTreeInput",
+    "Output": "ConfigTreeDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveOrBringBackConfigFileTree",
+    "Method": "POST",
+    "Path": "/api/config-trees/{id}/archive",
+    "Title": "Archive or bring back a config file tree",
+    "Note": "Its versions stay. 409 while it is assigned or has children.",
+    "Access": "admin",
+    "Input": "ConfigTreeArchive",
+    "Output": "ConfigTreeDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "nameConfigFileVersion",
+    "Method": "POST",
+    "Path": "/api/config-trees/{id}/checkpoints",
+    "Title": "Name a config file version",
+    "Note": "number 0 is the current one.",
+    "Access": "admin",
+    "Input": "ConfigCheckpointInput",
+    "Output": "ConfigTreeDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "restoreConfigFileVersion",
+    "Method": "POST",
+    "Path": "/api/config-trees/{id}/restore",
+    "Title": "Restore a config file version",
+    "Note": "Makes a new version from the old one.",
+    "Access": "admin",
+    "Input": "ConfigRestoreInput",
+    "Output": "ConfigTreeDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "compareConfigFileVersions",
+    "Method": "GET",
+    "Path": "/api/config-trees/{id}/compare",
+    "Title": "Compare config file versions",
+    "Note": "from and to are version numbers. The text of a sensitive file is not in the answer.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ConfigTreeChange[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listConfigFileAssignments",
+    "Method": "GET",
+    "Path": "/api/config-assignments",
+    "Title": "List config file assignments",
+    "Note": "With the state on every Server and what waits for a release.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ConfigAssignment[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "assignConfigFileTree",
+    "Method": "POST",
+    "Path": "/api/config-assignments",
+    "Title": "Assign a config file tree",
+    "Note": "To a Server, a host group or a Stack's Server. Administrators in their own right, with a recent sign-in and a reason.",
+    "Access": "admin",
+    "Input": "ConfigAssignmentInput",
+    "Output": "ConfigAssignment",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "releaseConfigFilesToProduction",
+    "Method": "POST",
+    "Path": "/api/config-assignments/{id}/release",
+    "Title": "Release config files to production",
+    "Note": "202 when it waits for another administrator. The Change Calendar is asked.",
+    "Access": "admin",
+    "Input": "ConfigReleaseInput",
+    "Output": "SecretStoreResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "endConfigFileAssignment",
+    "Method": "POST",
+    "Path": "/api/config-assignments/{id}/end",
+    "Title": "End a config file assignment",
+    "Note": "The files are removed from the Servers at the next contact.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkConfigFilesOnServers",
+    "Method": "POST",
+    "Path": "/api/config-deliveries/sync",
+    "Title": "Check config files on Servers",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ConfigAssignment[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listWhereSecretsWereFound",
     "Method": "GET",
     "Path": "/api/secret-exposures",

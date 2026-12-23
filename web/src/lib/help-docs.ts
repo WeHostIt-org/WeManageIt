@@ -59,6 +59,7 @@ export const helpTopics = {
   hunting: { file: "HUNTING.md" },
   secrets: { file: "SECRETS.md" },
   "secrets.master-key": { file: "MASTER-KEY.md" },
+  "secrets.files": { file: "CONFIG-FILES.md" },
   "secret-scanning": { file: "SECRET-SCANNING.md" },
   "security-reports": { file: "SECURITY-REPORTS.md" },
   crowdsec: { file: "CROWDSEC.md" },

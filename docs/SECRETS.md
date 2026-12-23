@@ -126,7 +126,7 @@ place, the variable or file and the line, never the value. Remove it there, then
 [rotate the secret](#rotate-a-secret): what was once in a repository stays in its history.
 
 Containers that get a secret as an environment variable on purpose are listed apart, because everybody who may inspect
-the container can read it.
+the container can read it. [Config files](CONFIG-FILES.md) keep a value out of the environment.
 
 Core searches every 24 hours; **Search Now** does it at once. Change the hours under **Settings**, or set 0 to never
 search. Very short and very common values are not searched for. Places Core could not read are named. Core looks at the
@@ -292,6 +292,10 @@ keys or has accounts lent cannot be removed.
 undone until it is committed. [The master key](MASTER-KEY.md) has the steps, the recovery and what stays with the first
 key.
 
+## Config files
+
+Files with references to secrets, kept in trees and delivered into the memory of Servers. See [Config files](CONFIG-FILES.md).
+
 ## Rotate a secret
 
 Rotating replaces a secret's value with a new one, everywhere it is used, without anybody seeing it. It works for
@@ -446,6 +450,7 @@ delete the value there too. Other secrets are deleted where they are kept.
 | Manage and check backends, end a lent account | Administrators in their own right | `secret.backend.save`, `.delete`, `.test`, `.check`, `secret.lease`, `secret.lease.revoke` |
 | Search for exposed values, make a report | Administrators | `secret.search`, `secret.report` |
 | Export and import | Administrators in their own right; with a recent sign-in and a reason; with values also another administrator's approval where a reveal needs it | `secret.export`, `secret.export.request`, `secret.import` |
+| Change, assign and release [config files](CONFIG-FILES.md) | Administrators in their own right; assigning and releasing with a recent sign-in and a reason, production releases with another administrator's approval | `secret.files.*` |
 | Wrap workspace keys with transit | The same, with a recent sign-in | `secret.backend.transit` |
 | Delete | The same, with a recent sign-in and a reason | `secret.delete`, `secret.delete.request`, `secret.delete.forced` |
 

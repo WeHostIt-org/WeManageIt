@@ -14,7 +14,7 @@ import (
 // past rotations. No answer holds a value. Revealing and rotating need a
 // recent sign-in in a browser, so they are on the Secrets page only.
 func (c *CLI) secrets(ctx context.Context, args []string) error {
-	usage := errors.New("usage: wmi secrets list [--finding KIND|any] [--json] | usage [NAME] [--server ID] [--json] | rotations [NAME] [--json] | access [NAME] [--json] | exposures [--json]")
+	usage := errors.New("usage: wmi secrets list [--finding KIND|any] [--json] | usage [NAME] [--server ID] [--json] | rotations [NAME] [--json] | access [NAME] [--json] | exposures [--json] | files [--json] | deliveries [FOLDER] [--json]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -27,7 +27,7 @@ func (c *CLI) secrets(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(rest) > 1 || len(rest) == 1 && (args[0] == "list" || args[0] == "exposures") {
+	if len(rest) > 1 || len(rest) == 1 && (args[0] == "list" || args[0] == "exposures" || args[0] == "files") {
 		return usage
 	}
 	name := ""
@@ -146,6 +146,62 @@ func (c *CLI) secrets(ctx context.Context, args []string) error {
 			rows = append(rows, []string{x.SecretName, x.Kind, x.Place, x.Detail, what, when(&x.FirstSeen)})
 		}
 		c.table("SECRET\tFOUND IN\tPLACE\tWHERE\tWHY\tSINCE", rows)
+		return nil
+	case "files":
+		var v []struct {
+			Path        string     `json:"path"`
+			Version     int        `json:"version"`
+			Files       int        `json:"files"`
+			Assignments int        `json:"assignments"`
+			UpdatedAt   time.Time  `json:"updatedAt"`
+			UpdatedBy   string     `json:"updatedBy"`
+			ArchivedAt  *time.Time `json:"archivedAt"`
+		}
+		if err = c.api(ctx, "GET", "/api/config-trees", nil, &v); err != nil {
+			return err
+		}
+		if *asJSON {
+			return c.printJSON(v)
+		}
+		rows := [][]string{}
+		for _, t := range v {
+			rows = append(rows, []string{t.Path, strconv.Itoa(t.Version), strconv.Itoa(t.Files), strconv.Itoa(t.Assignments), when(&t.UpdatedAt), t.UpdatedBy, when(t.ArchivedAt)})
+		}
+		c.table("TREE\tVERSION\tFILES\tASSIGNED\tCHANGED\tBY\tARCHIVED", rows)
+		return nil
+	case "deliveries":
+		type delivery struct {
+			Server      string     `json:"server"`
+			State       string     `json:"state"`
+			Versions    string     `json:"versions"`
+			Message     string     `json:"message"`
+			DeliveredAt *time.Time `json:"deliveredAt"`
+			DriftAt     *time.Time `json:"driftAt"`
+		}
+		type assignment struct {
+			Folder     string     `json:"folder"`
+			TreePath   string     `json:"treePath"`
+			EndedAt    *time.Time `json:"endedAt"`
+			Deliveries []delivery `json:"deliveries"`
+		}
+		var v []assignment
+		if err = c.api(ctx, "GET", "/api/config-assignments", nil, &v); err != nil {
+			return err
+		}
+		list, rows := []assignment{}, [][]string{}
+		for _, a := range v {
+			if a.EndedAt != nil || name != "" && a.Folder != name {
+				continue
+			}
+			list = append(list, a)
+			for _, d := range a.Deliveries {
+				rows = append(rows, []string{a.Folder, a.TreePath, dash(d.Server), d.State, dash(d.Versions), when(d.DeliveredAt), when(d.DriftAt), dash(d.Message)})
+			}
+		}
+		if *asJSON {
+			return c.printJSON(list)
+		}
+		c.table("FOLDER\tTREE\tSERVER\tSTATE\tVERSIONS\tDELIVERED\tLAST CHANGED THERE\tMESSAGE", rows)
 		return nil
 	case "access":
 		type access struct {
