@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 430 | 64 |
+| Infrastructure | 445 | 49 |
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1740** | **365** |
+| **Total** | **1755** | **350** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2397,30 +2397,30 @@ Later phases of each plan follow its own order. The Work management customer por
 
 **IPAM: IP1**
 
-- [ ] WMI-3530 — Prefixes with hierarchy, roles and status, and addresses that are assigned, reserved, in a DHCP range or free, for IPv4 and IPv6.
-- [ ] WMI-3531 — Routing domains, so tenants and networks may use overlapping prefixes.
-- [ ] WMI-3532 — The next free address of a prefix as a reservation, through an idempotent API for Flows, cloud pools and templates.
-- [ ] WMI-3533 — Rights per prefix and site, audited changes with before and after, and deletes that list what depends on them.
+- [x] WMI-3530 — Prefixes with hierarchy, roles and status, and addresses that are assigned, reserved, in a DHCP range or free, for IPv4 and IPv6.
+- [x] WMI-3531 — Routing domains, so tenants and networks may use overlapping prefixes.
+- [x] WMI-3532 — The next free address of a prefix as a reservation, through an idempotent API for Flows, cloud pools and templates.
+- [x] WMI-3533 — Rights per prefix and site, audited changes with before and after, and deletes that list what depends on them.
 
 **IPAM: IP2**
 
-- [ ] WMI-3534 — Agents report interfaces, addresses, routes and neighbours, which fill the address records.
-- [ ] WMI-3535 — Unknown addresses, duplicates, overlapping prefixes, stale records and assigned addresses nobody has seen are flagged.
-- [ ] WMI-3536 — Cloud servers register their addresses, and DHCP leases import through a plugin.
+- [x] WMI-3534 — Agents report interfaces, addresses, routes and neighbours, which fill the address records.
+- [x] WMI-3535 — Unknown addresses, duplicates, overlapping prefixes, stale records and assigned addresses nobody has seen are flagged.
+- [x] WMI-3536 — Cloud servers register their addresses, and DHCP leases import through a plugin.
 
 **IPAM: IP3**
 
-- [ ] WMI-3537 — VLANs and VLAN groups.
-- [ ] WMI-3538 — Sites, racks and devices with role, type, serial and asset tag, on top of Inventory.
-- [ ] WMI-3539 — Interfaces, cables, links and power feeds.
-- [ ] WMI-3540 — Rack elevation view, prefix tree with use bars and VLAN map.
+- [x] WMI-3537 — VLANs and VLAN groups.
+- [x] WMI-3538 — Sites, racks and devices with role, type, serial and asset tag, on top of Inventory.
+- [x] WMI-3539 — Interfaces, cables, links and power feeds.
+- [x] WMI-3540 — Rack elevation view, prefix tree with use bars and VLAN map.
 
 **IPAM: IP4**
 
-- [ ] WMI-3541 — Forward and reverse DNS records through DNS plugins, with approvals and a drift report.
-- [ ] WMI-3542 — CSV and JSON import and export, and importers for NetBox and phpIPAM.
-- [ ] WMI-3543 — Topology map from discovered links and cables, and search by address, MAC and name.
-- [ ] WMI-3544 — Network pages in Inventory under Sections, with API, CLI and MCP.
+- [x] WMI-3541 — Forward and reverse DNS records through DNS plugins, with approvals and a drift report.
+- [x] WMI-3542 — CSV and JSON import and export, and importers for NetBox and phpIPAM.
+- [x] WMI-3543 — Topology map from discovered links and cables, and search by address, MAC and name.
+- [x] WMI-3544 — Network pages in Inventory under Sections, with API, CLI and MCP.
 
 #### Linux workstations and devices
 

@@ -1444,6 +1444,21 @@ For a plugin with several connections (`connection.multiple`):
 
 Only Core runs them: the plugin's page, nodes, Flows and the call route cannot (`only WeManageIt runs it`), so they may not need step-up or approval. Core calls them only on instance connections, never a workspace's own, only for a site whose space is Public and online and whose host name is verified, and only when an instance administrator who administers the space chose the connection. Core removes the old route before it makes a new one, records the host name and connection before each `apply`, gives each call 30 seconds, asks the Change Calendar first (kind `docs.site.route`) and audits each call. The plugin is listed for consent with `site-route`.
 
+## DHCP leases and DNS records (API 18)
+
+`contributes.network` connects a DHCP server or a DNS provider to the [Network Inventory](NETWORK-INVENTORY.md). Core names no provider: each instance connection of a plugin that contributes it is offered there.
+
+```json
+"contributes": { "network": { "label": "Example DNS", "leases": "leases", "records": "records", "apply": "applyRecords" } }
+```
+
+- **`label`** (1 to 40 characters) names it, beside the connection's name. Give `leases`, or `records` with `apply`, or all three.
+- **`leases`**, a read handler, answers `{ "leases": [{ "address", "mac", "name" }] }`: the addresses in use now, at most 50,000. `mac` and `name` are optional.
+- **`records`**, a read handler, answers `{ "zones": [{ "id", "name", "records": [{ "id", "type", "name", "content", "ttl" }] }] }`: at most 500 zones and 50,000 records. Names are whole names (`web.example.com`), reverse zones included (`2.0.192.in-addr.arpa`). Core reads `A`, `AAAA` and `PTR` records and ignores the others.
+- **`apply`**, a write handler, gets `{ "key", "changes": [{ "zone", "id", "type", "name", "from", "to", "ttl" }] }` and answers `{ "results": [{ "ok", "error" }] }` in the same order. An empty `from` adds a record; otherwise the plugin changes the record `id` only while it still holds `from`, and says so when it does not. `key` is the same for every try of one request. Core never asks to delete a record.
+
+Only Core runs them: the plugin's page, nodes, Flows and the call route cannot. Core reads leases only once an administrator turns the source on, and calls `apply` only for records an administrator chose, by default after another administrator approved them. The plugin is listed for consent with `network:leases` and `network:dns`.
+
 ## API
 | Route | Does |
 | --- | --- |

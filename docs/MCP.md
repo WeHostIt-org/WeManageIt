@@ -104,6 +104,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 
 | Domain | Tools |
 | --- | --- |
+| Network Inventory | `wmi_network_search` (an address, MAC address or name) and `wmi_network_prefixes` (how full each prefix is): see [Network Inventory](NETWORK-INVENTORY.md) |
 | Inventory and Service Map | `wmi_inventory_list_assets`, `wmi_inventory_get_asset`, `wmi_inventory_service_map` |
 | Servers | `wmi_servers_list`, `wmi_servers_host_status` |
 | Containers | `wmi_containers_list`, `wmi_containers_summary`, `wmi_updates_list_proposals` (image [update proposals](UPDATE-PROPOSALS.md); AI never applies them) |

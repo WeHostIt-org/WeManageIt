@@ -111,6 +111,12 @@ The hosts module reads engine details through the existing engine adapter. It se
 
 Applying is an execution. A Stack or container is saved, pulled and restarted through the same guarded path as Image Updates (`updates/guarded.go`), with its backup gate, health window, rollback and data decision. The loop `update-proposals` claims due sources in one statement, refreshes open requests, applies what a source allows by itself, and watches Stacks after a merge. The parent gives the module its engines, findings, freezes and monitors in `internal/server/updatebot.go`, so it imports none of those modules.
 
+## Network inventory
+
+`internal/modules/ipam` keeps the plan of the network ([Network Inventory](NETWORK-INVENTORY.md)). Its kinds of objects are a table in `model.go`: fields, references and the SQL that says which sites and networks an object belongs to. Lists, forms, search, permissions, deletion and import work from that table, so a new kind is one entry and one migration. Changes of one tenant follow one another behind an advisory lock, so two reservations never take the same address.
+
+The twelve object tables are tenant-owned and open in tenants. Discovery (`discover.go`), DNS (`dns.go`) and their six tables are the platform's. The loop `ipam` asks agents with the `network-facts` task, reads cloud servers and the leases of plugins, and compares them with the plan in one function without a database (`judge`). `internal/server/ipam.go` connects the modules, so none imports another.
+
 ## Supply chain
 
 `internal/modules/supplychain` answers who signed the images that run, what they are built on and which licences they bring ([Supply Chain](SUPPLY-CHAIN.md)). `internal/signing` checks signatures, certificates, transparency log entries and attestations with the standard library, against the keys and authorities an administrator trusts; it makes no requests. What it checks comes through `registries.Module.Content`, which asks only saved hosts and the public list, limits sizes and compares content with its digest.

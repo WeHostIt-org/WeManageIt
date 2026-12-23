@@ -84,6 +84,19 @@ wmi updates close 3f6c…                             # these versions are not p
 wmi updates rollback 3f6c…
 ```
 
+### Network inventory
+
+Prefixes, addresses and reservations (see [Network Inventory](NETWORK-INVENTORY.md)).
+
+```bash
+wmi network search 192.0.2.17                       # or a MAC address or a name
+wmi network prefixes                                # how full each is, and its next free address
+wmi network reserve 192.0.2.0/24 --key web-7        # the same key gives the same address
+wmi network release web-7
+wmi network import plan.csv --format csv --kind prefixes --preview
+wmi network export > network.json
+```
+
 ### Supply chain
 
 Components, image signatures and VEX statements (see [Supply Chain](SUPPLY-CHAIN.md)). `sbom` is made for build pipelines and needs an operator's API key; `-` reads standard input.
