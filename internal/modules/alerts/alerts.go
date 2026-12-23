@@ -241,6 +241,12 @@ const (
 	// cleared; an unknown service resolves nothing.
 	RecoveryRPOBreach = "recovery_rpo_breach"
 	RecoveryUntested  = "recovery_untested"
+	// ReadinessShortfall is a service below the level a readiness rule asks
+	// of its tier (warning, key readiness_shortfall:<rule>:<service>);
+	// ReadinessSlipped one that lost a level within a week (warning, key
+	// readiness_slipped:<service>).
+	ReadinessShortfall = "readiness_shortfall"
+	ReadinessSlipped   = "readiness_slipped"
 	// RemoteBreakGlass is a break-glass use in Remote Access (critical,
 	// already resolved: one notification per use).
 	RemoteBreakGlass = "remote_break_glass"
@@ -262,7 +268,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -962,8 +968,9 @@ var permissionKinds = map[string]string{"environment": "server", "stack": "stack
 
 // AdminOnlyKinds are resource kinds of alerts about no Server that only
 // administrators see: Proxmox clusters and backup servers, and Network
-// Paths findings without a Server (a guest with no outbound path).
-var AdminOnlyKinds = map[string]bool{"proxmox": true, "proxmox-backup-server": true, "network-path": true}
+// Paths findings without a Server (a guest with no outbound path), and
+// readiness, whose alerts name a service of the inventory.
+var AdminOnlyKinds = map[string]bool{"proxmox": true, "proxmox-backup-server": true, "network-path": true, "readiness": true}
 
 // scoped keeps the alerts about resources reach allows: the server an
 // alert names, and the stack, swarm or monitor it is about. Alerts about

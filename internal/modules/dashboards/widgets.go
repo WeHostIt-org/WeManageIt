@@ -232,6 +232,32 @@ var specs = []Spec{
 			n, _ := limit(c, 200, 25)
 			return []string{"/api/alerts?state=open&limit=" + strconv.Itoa(n)}
 		}},
+	{Type: "readiness", Category: "Status", Name: "Readiness",
+		Description: "Services with their readiness score and level, the least ready first",
+		MinW:        4, MinH: 4, W: 6, H: 8, Role: "viewer",
+		check: func(c config) error {
+			owner, err := c.text("owner", 36)
+			if owner != "" && owner != "none" && !uuidish.MatchString(owner) {
+				err = errors.Join(err, errors.New("owner must be a team's ID or none"))
+			}
+			return checkAll(c.allow("owner", "tier", "below", "limit"), err, ignore(c.choice("tier", "", "0", "1", "2", "3", "4")), c.flag("below"), ignore(limit(c, 100, 10)))
+		},
+		keys: func(c config) []string {
+			q := url.Values{}
+			for _, k := range []string{"owner", "tier"} {
+				if v, _ := c.text(k, 36); v != "" {
+					q.Set(k, v)
+				}
+			}
+			if on, _ := c["below"].(bool); on {
+				q.Set("below", "1")
+			}
+			path := "/api/readiness/services"
+			if len(q) > 0 {
+				path += "?" + q.Encode()
+			}
+			return []string{path}
+		}, needs: []string{"readiness"}},
 	{Type: "slos", Category: "Status", Name: "Error budgets",
 		Description: "Service level objectives with their target, result and the error budget left",
 		MinW:        4, MinH: 4, W: 6, H: 8, Role: "viewer",

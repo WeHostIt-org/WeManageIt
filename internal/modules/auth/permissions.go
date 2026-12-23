@@ -231,6 +231,8 @@ var Rights = []Right{
 		match: []string{"* /api/observe/rules*", "* /api/observe/silences*", "* /api/observe/slos*", "* /api/observe/annotations*", "* /api/observe/policies*", "* /api/observe/time-intervals*"}},
 	{Name: "slo.read", Label: "Read SLOs", Description: "Applies to Service Level Objectives in the Observe workspace: their targets, error budgets, breaches and reports. It never shows an SLO about a monitor, Flow, Action or backup policy its holder could not otherwise read.",
 		match: []string{"GET /api/observe/slos*", "GET /api/observe/slo-breaches", "GET /api/observe/slo-reports"}},
+	{Name: "readiness.manage", Label: "Manage readiness", Description: "Applies to Readiness in the Infrastructure workspace: levels, weights and settings, exemptions, custom checks over the inventory, and rules that alert or hold deployments back. It shows no service its holder could not otherwise see, and never lets anyone save a check that runs a Flow, which needs an administrator.",
+		match: []string{"* /api/readiness*"}},
 	{Name: "slo.manage", Label: "Manage SLOs", Description: "Applies to Service Level Objectives in the Observe workspace: create, change and delete them, exclude times and incidents from them with a reason, and choose which ones status pages may show.",
 		match: []string{"* /api/observe/slos*", "GET /api/observe/slo-breaches", "GET /api/observe/slo-reports"}},
 	{Name: "settings.read", Label: "Read instance settings", Description: "General, HTTPS, encryption status, telemetry, terminal, job and audit settings, read-only.",

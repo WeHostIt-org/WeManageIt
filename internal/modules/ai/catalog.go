@@ -53,6 +53,7 @@ var pages = []Node{
 	{"infrastructure/inventory", "Inventory"},
 	{"infrastructure/service-map", "Service map"},
 	{"infrastructure/hardware", "Hardware"},
+	{"infrastructure/readiness", "Readiness"},
 	{"infrastructure/environments", "Environments"},
 	{"infrastructure/fleets", "Fleets"},
 	{"infrastructure/app-templates", "App templates"},

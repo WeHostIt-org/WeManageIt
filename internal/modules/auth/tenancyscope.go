@@ -55,6 +55,7 @@ var rightScopes = map[string]Scope{
 	"observability.write":   TenantSafe,
 	"slo.read":              PlatformOnly, // SLOs measure the platform's telemetry, monitors, Flows and backups
 	"slo.manage":            PlatformOnly,
+	"readiness.manage":      PlatformOnly, // Readiness judges the platform's service catalog, which tenants do not see
 	"settings.read":         PlatformOnly,
 	"servers.create":        PlatformOnly,
 	"builds.create":         TenantSafe,

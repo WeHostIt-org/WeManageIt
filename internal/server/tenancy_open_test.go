@@ -279,6 +279,16 @@ func TestTenancyOpenModules(t *testing.T) {
 	for _, path := range []string{"/api/changes/timeline", "/api/changes/related?object=server:" + platform.ID(), "/api/changes/timeline/settings"} {
 		f.expect(ann, "GET", path, nil, nil, 404, "")
 	}
+	// Readiness judges the platform's service catalog: closed.
+	ready := "/api/readiness/"
+	for _, path := range []string{"overview", "services", "services/" + platform.ID(), "export", "checks", "exemptions", "rules", "settings"} {
+		f.expect(ann, "GET", ready+path, nil, nil, 404, "")
+	}
+	for _, path := range []string{"evaluate", "checks", "checks/preview", "exemptions", "rules"} {
+		f.expect(ann, "POST", ready+path, map[string]any{"name": "x"}, nil, 404, "")
+	}
+	f.expect(ann, "PUT", ready+"settings", map[string]any{}, nil, 404, "")
+	f.expect(ann, "DELETE", ready+"exemptions/"+platform.ID(), nil, nil, 404, "")
 	// SLOs measure the platform's telemetry, monitors, Flows and backups:
 	// closed.
 	slo := "/api/observe/slos/" + platform.ID()

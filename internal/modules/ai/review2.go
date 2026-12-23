@@ -37,6 +37,7 @@ var sourcePlaces = []struct{ prefix, node, capability string }{
 	{"/api/vulnerabilities", "security-access/vulnerabilities", "read.state"},
 	{"/api/backup-dashboard", "backup-recovery/backups", "read.state"},
 	{"/api/backup-recovery-points", "backup-recovery/recovery", "read.state"},
+	{"/api/readiness", "infrastructure/readiness", "read.state"},
 	{"/api/recovery", "backup-recovery/recovery", "read.state"},
 	{"/api/costs", "overview/cost", "read.metrics"},
 	{"/api/actions", "automation/actions", "read.config"},

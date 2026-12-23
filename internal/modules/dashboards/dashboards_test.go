@@ -30,6 +30,7 @@ func TestWidgetSettings(t *testing.T) {
 		widget("h", "servers", `{"tags":["prod"],"problems":true}`),
 		widget("i", "verdict", ""),
 		widget("j", "slos", `{"service":"0b9f2a64-5d1c-4c1e-9f55-0f3b1c2d3e4f","states":["low","exhausted"],"limit":5}`),
+		widget("k", "readiness", `{"owner":"none","tier":"1","below":true,"limit":5}`),
 	}
 	for _, w := range ok {
 		if err := checkWidget(&w, false); err != nil {
@@ -48,6 +49,8 @@ func TestWidgetSettings(t *testing.T) {
 		"tag not an ID":      widget("a", "monitors", `{"tag":"../x"}`),
 		"service not an ID":  widget("a", "slos", `{"service":"x&state=low"}`),
 		"unknown SLO state":  widget("a", "slos", `{"states":["fine"]}`),
+		"team not an ID":     widget("a", "readiness", `{"owner":"x&tier=1"}`),
+		"unknown tier":       widget("a", "readiness", `{"tier":"9"}`),
 		"group in a group":   widget("a", "group", `{"children":[{"id":"x","type":"group"}]}`),
 		"group child is bad": widget("a", "group", `{"children":[{"id":"x","type":"alerts","config":{"limit":0}}]}`),
 		"settings not obj":   widget("a", "clock", `[1]`),
