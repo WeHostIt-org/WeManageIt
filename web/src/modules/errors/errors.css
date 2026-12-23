@@ -78,3 +78,8 @@
   gap: var(--space-8);
   margin-block-end: var(--space-8);
 }
+
+.er-kept {
+  margin: 0;
+  padding: var(--space-12) var(--space-16) 0;
+}

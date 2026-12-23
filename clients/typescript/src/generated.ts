@@ -147,11 +147,12 @@ export type AnalyticsLive = { minutes: number[] | null; pages: ({ count: number;
 export type AnalyticsNewShare = { createdAt: string; createdBy: string; expiresAt: string; id: string; name: string; path: string; };
 export type AnalyticsReport = { breakdowns: Record<string, ({ count: number; value: string; visitors: number; visits: number; })[] | null> | null; from: string; goals: ({ kind: string; match: string; name: string; rate: number | null; visits: number; })[] | null; imported: boolean; previous: { bounce: number | null; events: number; seconds: number | null; views: number; visitors: number; visits: number; }; series: ({ at: string; views: number; visitors: number; visits: number; })[] | null; site: string; timezone: string; to: string; totals: { bounce: number | null; events: number; seconds: number | null; views: number; visitors: number; visits: number; }; unit: string; };
 export type AnalyticsRow = { count: number; value: string; visitors: number; visits: number; };
+export type AnalyticsSettings = { limits: { concurrent?: number; concurrentSite?: number; importRows?: number; secretParameters?: string[] | null; }; revision: number; };
 export type AnalyticsShare = { createdAt: string; createdBy: string; expiresAt: string; id: string; name: string; };
 export type AnalyticsShareInput = { days: number; name: string; };
 export type AnalyticsSite = { createdAt: string; domains: string[] | null; enabled: boolean; events: number; goals: ({ kind: string; match: string; name: string; })[] | null; id: string; keepMonths: number; keepQuery: string[] | null; key: string; lastAt: string | null; logMessage: string; logPath: string; logServer: string; logState: string; name: string; refused: number; report: string; respectSignals: boolean; revision: number; timezone: string; };
 export type AnalyticsSiteInput = { domains: string[] | null; enabled?: boolean; goals?: ({ kind?: string; match?: string; name?: string; })[] | null; keepMonths?: number; keepQuery?: string[] | null; logPath?: string; logServer?: string; name: string; report?: string; respectSignals?: boolean; revision?: number; timezone?: string; };
-export type AnalyticsSiteList = { manage: boolean; sites: ({ createdAt: string; domains: string[] | null; enabled: boolean; events: number; goals: ({ kind: string; match: string; name: string; })[] | null; id: string; keepMonths: number; keepQuery: string[] | null; key: string; lastAt: string | null; logMessage: string; logPath: string; logServer: string; logState: string; name: string; refused: number; report: string; respectSignals: boolean; revision: number; timezone: string; })[] | null; tenant: boolean; };
+export type AnalyticsSiteList = { importRows: number; imported: number; manage: boolean; sites: ({ createdAt: string; domains: string[] | null; enabled: boolean; events: number; goals: ({ kind: string; match: string; name: string; })[] | null; id: string; keepMonths: number; keepQuery: string[] | null; key: string; lastAt: string | null; logMessage: string; logPath: string; logServer: string; logState: string; name: string; refused: number; report: string; respectSignals: boolean; revision: number; timezone: string; })[] | null; tenant: boolean; };
 export type AnalyticsSiteSecret = { createdAt: string; domains: string[] | null; enabled: boolean; events: number; goals: ({ kind: string; match: string; name: string; })[] | null; id: string; keepMonths: number; keepQuery: string[] | null; key: string; lastAt: string | null; logMessage: string; logPath: string; logServer: string; logState: string; name: string; refused: number; report: string; respectSignals: boolean; revision: number; secret: string; timezone: string; };
 export type AnalyticsView = { id: string; name: string; query: string; };
 export type AnalyticsViewInput = { name: string; query: string; };
@@ -596,9 +597,10 @@ export type ErrorKeyInput = { name: string; };
 export type ErrorMergeInput = { issues: string[] | null; };
 export type ErrorProject = { alerts: { hourly: number; level: string; new: boolean; regression: boolean; spike: boolean; }; createdAt: string; enabled: boolean; events: number; filtered: number; filters: { crawlers: boolean; environments: string[] | null; extensions: boolean; local: boolean; messages: string[] | null; releases: string[] | null; }; id: string; keepDays: number; lastAt: string | null; name: string; number: number; origins: string[] | null; perMinute: number; platform: string; privacy: { keepAddresses: boolean; keepBodies: boolean; keepEmails: boolean; keepVariables: boolean; names: string[] | null; patterns: string[] | null; }; protect: boolean; refusal: string; refused: number; refusedAt: string | null; revision: number; rules: ({ field: string; group: string; match: string; })[] | null; sample: number; unresolved: number; };
 export type ErrorProjectInput = { alerts?: { hourly?: number; level?: string; new?: boolean; regression?: boolean; spike?: boolean; }; enabled?: boolean; filters?: { crawlers?: boolean; environments?: string[] | null; extensions?: boolean; local?: boolean; messages?: string[] | null; releases?: string[] | null; }; keepDays?: number; name: string; origins?: string[] | null; perMinute?: number; platform?: string; privacy?: { keepAddresses?: boolean; keepBodies?: boolean; keepEmails?: boolean; keepVariables?: boolean; names?: string[] | null; patterns?: string[] | null; }; protect?: boolean; revision?: number; rules?: ({ field?: string; group?: string; match?: string; })[] | null; sample?: number; };
-export type ErrorProjectList = { manage: boolean; projects: ({ alerts: { hourly: number; level: string; new: boolean; regression: boolean; spike: boolean; }; createdAt: string; enabled: boolean; events: number; filtered: number; filters: { crawlers: boolean; environments: string[] | null; extensions: boolean; local: boolean; messages: string[] | null; releases: string[] | null; }; id: string; keepDays: number; lastAt: string | null; name: string; number: number; origins: string[] | null; perMinute: number; platform: string; privacy: { keepAddresses: boolean; keepBodies: boolean; keepEmails: boolean; keepVariables: boolean; names: string[] | null; patterns: string[] | null; }; protect: boolean; refusal: string; refused: number; refusedAt: string | null; revision: number; rules: ({ field: string; group: string; match: string; })[] | null; sample: number; unresolved: number; })[] | null; tenant: boolean; triage: boolean; };
+export type ErrorProjectList = { manage: boolean; mapStorage: number; mapsKept: number; projects: ({ alerts: { hourly: number; level: string; new: boolean; regression: boolean; spike: boolean; }; createdAt: string; enabled: boolean; events: number; filtered: number; filters: { crawlers: boolean; environments: string[] | null; extensions: boolean; local: boolean; messages: string[] | null; releases: string[] | null; }; id: string; keepDays: number; lastAt: string | null; name: string; number: number; origins: string[] | null; perMinute: number; platform: string; privacy: { keepAddresses: boolean; keepBodies: boolean; keepEmails: boolean; keepVariables: boolean; names: string[] | null; patterns: string[] | null; }; protect: boolean; refusal: string; refused: number; refusedAt: string | null; revision: number; rules: ({ field: string; group: string; match: string; })[] | null; sample: number; unresolved: number; })[] | null; tenant: boolean; triage: boolean; };
 export type ErrorRelease = { commit: string; createdAt: string; deployedAt: string | null; environment: string; events: number; id: string; lastAt: string | null; newIssues: number; sourceMaps: number; url: string; version: string; };
 export type ErrorReleaseInput = { commit?: string; deployed?: boolean; environment?: string; url?: string; version: string; };
+export type ErrorSettings = { limits: { concurrent?: number; concurrentProject?: number; mapStorage?: number; }; revision: number; };
 export type ErrorSourceMap = { createdAt: string; debugId: string; file: string; id: string; release: string; size: number; };
 export type ErrorSplitInput = { hash: string; };
 export type EscalationPolicy = { ackTimeoutMinutes?: number; alerterIds?: string[] | null; description?: string; fallback?: string; id?: string; name: string; now?: ({ delayMinutes?: number; people?: ({ id?: string; name?: string; schedule?: string; until?: string | null; })[] | null; position?: number; problems?: string[] | null; })[] | null; repeats?: number; steps: ({ delayMinutes?: number; position?: number; targets?: ({ id?: string; kind?: string; })[] | null; })[] | null; team?: string; teamId?: string; updatedAt?: string; version?: number; warnings?: string[] | null; };
@@ -1149,10 +1151,10 @@ export type NetworkCreated = { id: string; warning: string; };
 export type NetworkInput = { attachable?: boolean; driver?: string; internal?: boolean; ipv6?: boolean; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; subnets?: ({ gateway?: string; ipRange?: string; subnet?: string; })[] | null; };
 export type NetworkPrune = { removed: string[]; };
 export type NetworkQuality = { groups: number; links: Record<string, number> | null; manage: boolean; oneWay: number; probing: number; servers: number; worst: ({ address: string; count: number; error: string; group: string; groupId: string; id: string; intervalSeconds: number; jitterMs: number | null; lastAt: string | null; loss: number | null; method: string; oneWay: boolean; p50Ms: number | null; p95Ms: number | null; port: number; problem: string; reverseId: string; reverseState: string; since: string; source: string; sourceId: string; state: string; target: string; targetId: string; })[] | null; };
-export type NetworkQualityGroup = { alerts: boolean; breaches: number; capturePaths: boolean; count: number; createdAt: string; description: string; enabled: boolean; hubs: string[] | null; id: string; intervalSeconds: number; links: Record<string, number> | null; maxLinks: number; memberCount: number; members: string[] | null; method: string; name: string; pairs: ({ a: string; b: string; })[] | null; port: number; possible: number; prefer: string; recoveries: number; revision: number; size: number; tags: string[] | null; targets: ({ address: string; name: string; })[] | null; timeoutMs: number; topology: string; updatedAt: string; warnJitterMs: number; warnLoss: number; warnRttMs: number; };
-export type NetworkQualityGroupInput = { alerts?: boolean | null; breaches?: number; capturePaths?: boolean | null; count?: number; description?: string; enabled?: boolean | null; hubs?: string[] | null; intervalSeconds?: number; maxLinks?: number; members?: string[] | null; method?: string; name: string; pairs?: ({ a?: string; b?: string; })[] | null; port?: number; prefer?: string; recoveries?: number; revision?: number; size?: number | null; tags?: string[] | null; targets?: ({ address?: string; name?: string; })[] | null; timeoutMs?: number; topology?: string; warnJitterMs?: number | null; warnLoss?: number | null; warnRttMs?: number | null; };
+export type NetworkQualityGroup = { alerts: boolean; breaches: number; capturePaths: boolean; count: number; createdAt: string; description: string; enabled: boolean; hubs: string[] | null; id: string; intervalSeconds: number; links: Record<string, number> | null; maxLinks: number; memberCount: number; members: string[] | null; method: string; name: string; pairs: ({ a: string; b: string; })[] | null; port: number; possible: number; recoveries: number; revision: number; size: number; tags: string[] | null; targets: ({ address: string; name: string; })[] | null; timeoutMs: number; topology: string; updatedAt: string; warnJitterMs: number; warnLoss: number; warnRttMs: number; };
+export type NetworkQualityGroupInput = { alerts?: boolean | null; breaches?: number; capturePaths?: boolean | null; count?: number; description?: string; enabled?: boolean | null; hubs?: string[] | null; intervalSeconds?: number; maxLinks?: number; members?: string[] | null; method?: string; name: string; pairs?: ({ a?: string; b?: string; })[] | null; port?: number; recoveries?: number; revision?: number; size?: number | null; tags?: string[] | null; targets?: ({ address?: string; name?: string; })[] | null; timeoutMs?: number; topology?: string; warnJitterMs?: number | null; warnLoss?: number | null; warnRttMs?: number | null; };
 export type NetworkQualityHistory = { before: { jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; } | null; from: string; points: ({ at: string; jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; })[] | null; previous: ({ at: string; jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; })[] | null; stepSeconds: number; summary: { jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; }; to: string; };
-export type NetworkQualityHost = { addresses: string[] | null; current: boolean; echoPort: number; groups: string[] | null; id: string; lastResults: string | null; name: string; override: string; packetsPerSecond: number; peer: string; planError: string; probes: boolean; problem: string; slowed: boolean; };
+export type NetworkQualityHost = { address: string; addresses: string[] | null; current: boolean; echoPort: number; groups: string[] | null; id: string; lastResults: string | null; name: string; override: string; packetsPerSecond: number; peer: string; planError: string; probes: boolean; problem: string; slowed: boolean; };
 export type NetworkQualityHostInput = { override?: string; };
 export type NetworkQualityLink = { address: string; count: number; error: string; group: string; groupId: string; id: string; intervalSeconds: number; jitterMs: number | null; lastAt: string | null; loss: number | null; method: string; oneWay: boolean; p50Ms: number | null; p95Ms: number | null; port: number; problem: string; reverseId: string; reverseState: string; since: string; source: string; sourceId: string; state: string; target: string; targetId: string; };
 export type NetworkQualityMatrix = { cells: ({ before: { jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; } | null; linkId: string; now: { jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; } | null; oneWay: boolean; sourceId: string; state: string; targetId: string; })[] | null; from: string; groupId: string; nodes: ({ external: boolean; id: string; name: string; })[] | null; to: string; window: string; };
@@ -2710,7 +2712,7 @@ export interface Operations {
   listPlans(query?: Query): Promise<TenantPlan[]>;
   /**
    * Create a plan.
-   * Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.
+   * Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, web_events, error_events, web_imported_rows, error_source_maps, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.
    * `POST /api/tenancy/plans` · requires administrator.
    */
   createPlan(body: TenantPlanInput): Promise<TenantPlan>;
@@ -4465,7 +4467,7 @@ export interface Operations {
   listNetworkQualityGroups(query?: Query): Promise<NetworkQualityGroup[]>;
   /**
    * Create a network quality group.
-   * topology is full (every pair), hub (every member with each of hubs) or custom (pairs). members are server IDs; servers with one of tags join too. targets are external addresses every member measures (in a hub group, every hub). method is icmp, tcp (to port) or udp (to each server's echo port). Defaults: 5 packets of 56 bytes every 15 seconds, 1000 ms timeout, at most 200 links counting both directions (up to 2000; a full mesh past it is sampled), degraded at 5 percent loss, 250 ms p95 or 50 ms jitter for 3 rounds. Only agents started with -network-probes send probes. Loopback, link-local, multicast and cloud metadata addresses are refused, here and by the agents. Needs an administrator or the netmesh.manage right. Audited as netmesh.group.create.
+   * topology is full (every pair), hub (every member with each of hubs) or custom (pairs). members are server IDs; servers with one of tags join too. targets are external addresses every member measures (in a hub group, every hub). method is icmp, tcp (to port) or udp (to each server's echo port, port). Defaults: 5 packets of 56 bytes every 15 seconds, 1000 ms timeout, at most 200 links counting both directions (up to 2000; a full mesh past it is sampled), degraded at 5 percent loss, 250 ms p95 or 50 ms jitter for 3 rounds. Only agents started with -network-probes send probes. Loopback, link-local, multicast and cloud metadata addresses are refused, here and by the agents. Needs an administrator or the netmesh.manage right. Audited as netmesh.group.create.
    * `POST /api/network-quality/groups` · requires administrator.
    */
   createNetworkQualityGroup(body: NetworkQualityGroupInput): Promise<NetworkQualitySaved>;
@@ -4525,13 +4527,13 @@ export interface Operations {
   readNetworkQualityMatrix(query?: Query): Promise<NetworkQualityMatrix>;
   /**
    * List network quality servers.
-   * Servers in groups or with network probes: the addresses they report, where the others reach them, whether they run the current plan, and what they cannot do.
+   * Servers in groups or with network probes: the address the others measure them at, the addresses they report (shown only), whether they run the current plan, and what they cannot do.
    * `GET /api/network-quality/hosts` · requires any role.
    */
   listNetworkQualityServers(query?: Query): Promise<NetworkQualityHost[]>;
   /**
    * Set a server's network quality address.
-   * override is the address or host name others measure it at, for servers behind address translation; empty uses what it reports. Audited as netmesh.host.update.
+   * override is the address or host name others measure it at, for servers behind address translation; empty uses the address its agent connects from. Addresses an agent reports are never used. Audited as netmesh.host.update.
    * `PUT /api/network-quality/hosts/{id}` · requires administrator.
    */
   setServerSNetworkQualityAddress(id: string, body: NetworkQualityHostInput): Promise<NetworkQualityHostInput>;
@@ -4675,7 +4677,7 @@ export interface Operations {
   readSiteSLiveVisitors(id: string, query?: Query): Promise<AnalyticsLive>;
   /**
    * Import a site's earlier numbers.
-   * Needs webanalytics.manage. The body is a CSV file up to 10 MiB with a date, visitors or page views, and optionally visits and one dimension. Days the site already counts itself are skipped. Audited as webanalytics.import.
+   * Needs webanalytics.manage. The body is a CSV file up to 10 MiB with a date, visitors or page views, and optionally visits and one dimension. Days the site already counts itself are skipped. 409 past the tenant's imported rows. Audited as webanalytics.import.
    * `POST /api/web-analytics/sites/{id}/import` · requires any role.
    */
   importSiteSEarlierNumbers(id: string): Promise<AnalyticsImported>;
@@ -4715,6 +4717,30 @@ export interface Operations {
    * `DELETE /api/web-analytics/sites/{id}/views/{view}` · requires any role.
    */
   removeSavedView(id: string, view: string): Promise<OK>;
+  /**
+   * Read Web Analytics limits.
+   * The platform's limits: events counted at once, each tenant's imported rows, and the query parameters the site script never sends.
+   * `GET /api/web-analytics/settings` · requires administrator.
+   */
+  readWebAnalyticsLimits(query?: Query): Promise<AnalyticsSettings>;
+  /**
+   * Change Web Analytics limits.
+   * Current revision required. concurrent 2 to 1024, concurrentSite up to concurrent, importRows 1000 to 1000000000 (a tenant's plan or quota goes before it), secretParameters up to 100 words: a query parameter whose name ends with one stays in the visitor's browser. Audited as webanalytics.settings.
+   * `PUT /api/web-analytics/settings` · requires administrator.
+   */
+  changeWebAnalyticsLimits(body: AnalyticsSettings): Promise<AnalyticsSettings>;
+  /**
+   * Read Errors limits.
+   * The platform's limits: requests worked on at once and each tenant's source map storage.
+   * `GET /api/errors/settings` · requires administrator.
+   */
+  readErrorsLimits(query?: Query): Promise<ErrorSettings>;
+  /**
+   * Change Errors limits.
+   * Current revision required. concurrent 2 to 256, concurrentProject up to concurrent, mapStorage in bytes (a tenant's plan or quota goes before it). Audited as errors.settings.
+   * `PUT /api/errors/settings` · requires administrator.
+   */
+  changeErrorsLimits(body: ErrorSettings): Promise<ErrorSettings>;
   /**
    * List Errors projects.
    * Projects of the caller's tenant with this month's events. Needs errors.read or the right to read everything; inside a tenant every member reads. manage says whether the caller may change projects, and triage issues.
@@ -4777,7 +4803,7 @@ export interface Operations {
   listProjectSSourceMaps(id: string, query?: Query): Promise<ErrorSourceMap[]>;
   /**
    * Upload a source map.
-   * Needs errors.manage. The body is the source map (version 3), up to 16 MiB; file is the path of the built file it belongs to, such as /assets/app.js, and release the release that contains it, which a map with a debug ID can go without. Replaces the one of the same release and file. Audited as errors.sourcemap.upload.
+   * Needs errors.manage. The body is the source map (version 3), up to 16 MiB; file is the path of the built file it belongs to, such as /assets/app.js, and release the release that contains it, which a map with a debug ID can go without. Replaces the one of the same release and file. 409 when the tenant's source map storage is full, 429 when others are being read. Audited as errors.sourcemap.upload.
    * `POST /api/errors/projects/{id}/sourcemaps` · requires any role.
    */
   uploadSourceMap(id: string): Promise<ErrorSourceMap>;
@@ -19367,6 +19393,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDocsSpace: ["PUT","/api/docs/spaces/{space}",["space"],true],
   changeDrillSchedule: ["PUT","/api/recovery/drill-schedules/{id}",["id"],true],
   changeDrillTarget: ["PUT","/api/recovery/drill-targets/{id}",["id"],true],
+  changeErrorsLimits: ["PUT","/api/errors/settings",[],true],
   changeErrorsProject: ["PUT","/api/errors/projects/{id}",["id"],true],
   changeEvaluation: ["PUT","/api/ai/evals/{id}",["id"],true],
   changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
@@ -19466,6 +19493,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeTransferJob: ["PUT","/api/transfer-jobs/{id}",["id"],true],
   changeVersion: ["PUT","/api/work/versions/{id}",["id"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
+  changeWebAnalyticsLimits: ["PUT","/api/web-analytics/settings",[],true],
   changeWebAnalyticsSite: ["PUT","/api/web-analytics/sites/{id}",["id"],true],
   changeWebhook: ["PUT","/api/work/projects/{project}/hooks/{id}",["project","id"],true],
   changeWebhookSource: ["PUT","/api/notify/sources/{id}",["id"],true],
@@ -20815,6 +20843,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
   readEnvironmentSOutputs: ["GET","/api/iac/environments/{id}/outputs",["id"],false],
   readEnvironmentSState: ["GET","/api/iac/environments/{id}/state",["id"],false],
+  readErrorsLimits: ["GET","/api/errors/settings",[],false],
   readEscalationPolicy: ["GET","/api/escalation-policies/{id}",["id"],false],
   readEvaluation: ["GET","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],false],
   readEvaluationRun: ["GET","/api/ai/eval-runs/{run}",["run"],false],
@@ -21147,6 +21176,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readVersionSReleaseNotes: ["GET","/api/work/versions/{id}/notes",["id"],false],
   readVersions: ["GET","/api/versions",[],false],
   readVulnerabilityPolicy: ["GET","/api/vulnerabilities/policy",[],false],
+  readWebAnalyticsLimits: ["GET","/api/web-analytics/settings",[],false],
   readWebViewBoard: ["GET","/api/web-views/boards/{id}",["id"],false],
   readWebhookDeliveries: ["GET","/api/webhooks/{id}/deliveries",["id"],false],
   readWebhookOrFormNodeSTestEvent: ["GET","/api/flows/{id}/nodes/{node}/listen",["id","node"],false],

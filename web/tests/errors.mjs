@@ -55,6 +55,11 @@ const project = (id, number, name, more = {}) => ({
   createdAt: at(60),
   ...more,
 });
+const limits = {
+  concurrent: 16,
+  concurrentProject: 4,
+  mapStorage: 2 * 1024 ** 3,
+};
 const projects = [
   project("p1", 1, "Online Shop"),
   project("p2", 2, "Order Service"),
@@ -218,7 +223,18 @@ function answer({ path: p, method, body, query }) {
   const one = issues.find((i) => p.startsWith("/errors/issues/" + i.id));
   switch (`${method} ${p}`) {
     case "GET /errors/projects":
-      return { projects, manage: true, triage: true, tenant: false };
+      return {
+        projects,
+        manage: true,
+        triage: true,
+        tenant: false,
+        mapStorage: 2 * 1024 ** 3,
+        mapsKept: 48 * 1024 ** 2,
+      };
+    case "GET /errors/settings":
+      return { limits, revision: 3 };
+    case "PUT /errors/settings":
+      return { limits, revision: 4 };
     case "POST /errors/projects": {
       const made = project("p3", 3, body.name, { ...body, lastAt: null });
       projects.push(made);
@@ -277,6 +293,7 @@ function answer({ path: p, method, body, query }) {
 const app = await mockApp(
   Object.fromEntries(
     [
+      "/settings",
       "/projects",
       "/projects/p1/releases",
       "/projects/p1/sourcemaps",
@@ -350,7 +367,20 @@ try {
   await page.getByRole("tab", { name: "Releases" }).click();
   await page.getByText("4f2a91c0b7de").waitFor();
   await page.getByText("/assets/app.js").waitFor();
+  await page.getByText(/^48(\.0)? Mi?B of 2(\.0)? Gi?B used/).waitFor();
   await app.shoot(page, "errors-releases");
+
+  await page.getByRole("button", { name: "Platform Limits" }).click();
+  await page
+    .getByRole("spinbutton", { name: /^Source Map Storage/ })
+    .fill("1.5");
+  await app.shoot(page, "errors-limits");
+  await page.getByRole("button", { name: "Save Limits" }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  assert.deepEqual(
+    app.calls.findLast((c) => c.path.endsWith("/settings")).body,
+    { limits: { ...limits, mapStorage: 1.5 * 1024 ** 3 }, revision: 3 },
+  );
 
   await page.getByRole("tab", { name: "Setup" }).click();
   await page

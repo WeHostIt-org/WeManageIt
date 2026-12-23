@@ -160,14 +160,19 @@ error message does not run and cannot be clicked.
 | Limit | Value |
 |---|---|
 | One event | 1 MiB; long texts, stack traces and lists are cut |
-| One request | 4 MiB, and 8 MiB unpacked (gzip, deflate or zstd) |
-| Requests of one address | 600 a minute |
+| One request | 4 MiB, and 1 MiB of events unpacked (gzip, deflate or zstd). Attachments and other parts are passed over, up to 8 MiB with them |
+| Requests of one address | 600 a minute. IPv6 addresses of one /64 network count as one |
+| Requests at once | 16 on each Core, 4 of them from one project or one address, and half of them from one tenant |
 | Events of a project | 300 a minute, or 1 to 10,000 as you choose |
 | Far more events than usual | Refused for the rest of the hour once a project had over 1,000 events in it and 10 times its usual number; you can turn this off |
 | Whole events kept of one issue | 100 a day; the rest only count |
 | Events of a tenant | Its [quota](TENANCY.md) *Error Events per Month* |
 | A source map | 16 MiB, 500 a project |
+| All source maps together | 2 GB for each tenant and for the platform, compressed, or a tenant's [quota](TENANCY.md) *Source Map Storage*. **Releases** shows how much is used |
 | Source maps read for a project | 60 a minute, for up to 8 built files of an event; further calls show the built code |
+
+**Platform Limits**, on the page's title, changes how many requests are taken at once
+and how much of source maps is kept. Only the platform's administrators see it.
 
 An application over a limit is answered with status 429 and how long to wait,
 which the client libraries respect. **Projects** counts what was refused and what
@@ -189,7 +194,8 @@ rules take them. A project chooses which:
 - There are far more events than usual.
 
 At most 10 are sent for a project in a minute. Their text holds no formatting,
-mentions or links, because anyone with the key of a public web page can choose
+mentions or links, and web addresses in it are taken apart (`example .com`) so that no
+mail or chat program makes a link of them, because anyone with the key of a public web page can choose
 what an error says.
 
 ## Who May Do What

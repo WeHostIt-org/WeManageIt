@@ -681,10 +681,14 @@ export function Setup({ project }: { project: Project }) {
 }
 
 export function Releases({
+  list,
+  onChanged,
   project,
   manage,
   go,
 }: {
+  list: ProjectList;
+  onChanged: () => void;
   project: Project;
   manage: boolean;
   go: Go;
@@ -696,7 +700,7 @@ export function Releases({
     [uploading, setUploading] = useState(false);
   const { error, run } = useRun();
   const reload = () => {
-    invalidateCached(base);
+    onChanged();
     void read.reload();
     void maps.reload();
   };
@@ -794,6 +798,10 @@ export function Releases({
         }
       >
         <Panel title="Source Maps" action={upload} flush>
+          <p className="er-kept muted small">
+            {bytes(list.mapsKept)} of {bytes(list.mapStorage)} used by the
+            source maps of every project here.
+          </p>
           <TableWrap label="Source maps">
             <table>
               <thead>

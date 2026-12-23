@@ -53,6 +53,9 @@ export type ProjectList = {
   manage: boolean;
   triage: boolean;
   tenant: boolean;
+  /** Bytes of source maps the tenant may keep, and how many it does. */
+  mapStorage: number;
+  mapsKept: number;
 };
 export type Key = {
   id: string;

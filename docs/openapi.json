@@ -12901,6 +12901,47 @@
         },
         "type": "object"
       },
+      "AnalyticsSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "limits": {
+            "additionalProperties": false,
+            "properties": {
+              "concurrent": {
+                "type": "integer"
+              },
+              "concurrentSite": {
+                "type": "integer"
+              },
+              "importRows": {
+                "type": "integer"
+              },
+              "secretParameters": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limits",
+          "revision"
+        ],
+        "type": "object"
+      },
       "AnalyticsShare": {
         "additionalProperties": false,
         "properties": {
@@ -13148,6 +13189,12 @@
       "AnalyticsSiteList": {
         "additionalProperties": false,
         "properties": {
+          "importRows": {
+            "type": "integer"
+          },
+          "imported": {
+            "type": "integer"
+          },
           "manage": {
             "type": "boolean"
           },
@@ -52036,6 +52083,12 @@
           "manage": {
             "type": "boolean"
           },
+          "mapStorage": {
+            "type": "integer"
+          },
+          "mapsKept": {
+            "type": "integer"
+          },
           "projects": {
             "anyOf": [
               {
@@ -52366,6 +52419,34 @@
         },
         "required": [
           "version"
+        ],
+        "type": "object"
+      },
+      "ErrorSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "limits": {
+            "additionalProperties": false,
+            "properties": {
+              "concurrent": {
+                "type": "integer"
+              },
+              "concurrentProject": {
+                "type": "integer"
+              },
+              "mapStorage": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limits",
+          "revision"
         ],
         "type": "object"
       },
@@ -116526,9 +116607,6 @@
           "possible": {
             "type": "integer"
           },
-          "prefer": {
-            "type": "string"
-          },
           "recoveries": {
             "type": "integer"
           },
@@ -116699,9 +116777,6 @@
           },
           "port": {
             "type": "integer"
-          },
-          "prefer": {
-            "type": "string"
           },
           "recoveries": {
             "type": "integer"
@@ -117139,6 +117214,9 @@
       "NetworkQualityHost": {
         "additionalProperties": false,
         "properties": {
+          "address": {
+            "type": "string"
+          },
           "addresses": {
             "anyOf": [
               {
@@ -339793,7 +339871,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "Needs errors.manage. The body is the source map (version 3), up to 16 MiB; file is the path of the built file it belongs to, such as /assets/app.js, and release the release that contains it, which a map with a debug ID can go without. Replaces the one of the same release and file. Audited as errors.sourcemap.upload.",
+        "description": "Needs errors.manage. The body is the source map (version 3), up to 16 MiB; file is the path of the built file it belongs to, such as /assets/app.js, and release the release that contains it, which a map with a debug ID can go without. Replaces the one of the same release and file. 409 when the tenant's source map storage is full, 429 when others are being read. Audited as errors.sourcemap.upload.",
         "operationId": "post_api_errors_projects_id_sourcemaps",
         "parameters": [
           {
@@ -340082,6 +340160,269 @@
           "errors"
         ],
         "x-access": "user"
+      }
+    },
+    "/api/errors/settings": {
+      "get": {
+        "description": "The platform's limits: requests worked on at once and each tenant's source map storage.",
+        "operationId": "get_api_errors_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorSettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read Errors limits",
+        "tags": [
+          "errors"
+        ],
+        "x-access": "admin"
+      },
+      "put": {
+        "description": "Current revision required. concurrent 2 to 256, concurrentProject up to concurrent, mapStorage in bytes (a tenant's plan or quota goes before it). Audited as errors.settings.",
+        "operationId": "put_api_errors_settings",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErrorSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorSettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Change Errors limits",
+        "tags": [
+          "errors"
+        ],
+        "x-access": "admin"
       }
     },
     "/api/escalation-policies": {
@@ -430829,7 +431170,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "topology is full (every pair), hub (every member with each of hubs) or custom (pairs). members are server IDs; servers with one of tags join too. targets are external addresses every member measures (in a hub group, every hub). method is icmp, tcp (to port) or udp (to each server's echo port). Defaults: 5 packets of 56 bytes every 15 seconds, 1000 ms timeout, at most 200 links counting both directions (up to 2000; a full mesh past it is sampled), degraded at 5 percent loss, 250 ms p95 or 50 ms jitter for 3 rounds. Only agents started with -network-probes send probes. Loopback, link-local, multicast and cloud metadata addresses are refused, here and by the agents. Needs an administrator or the netmesh.manage right. Audited as netmesh.group.create.",
+        "description": "topology is full (every pair), hub (every member with each of hubs) or custom (pairs). members are server IDs; servers with one of tags join too. targets are external addresses every member measures (in a hub group, every hub). method is icmp, tcp (to port) or udp (to each server's echo port, port). Defaults: 5 packets of 56 bytes every 15 seconds, 1000 ms timeout, at most 200 links counting both directions (up to 2000; a full mesh past it is sampled), degraded at 5 percent loss, 250 ms p95 or 50 ms jitter for 3 rounds. Only agents started with -network-probes send probes. Loopback, link-local, multicast and cloud metadata addresses are refused, here and by the agents. Needs an administrator or the netmesh.manage right. Audited as netmesh.group.create.",
         "operationId": "post_api_network_quality_groups",
         "parameters": [
           {
@@ -431264,7 +431605,7 @@
     },
     "/api/network-quality/hosts": {
       "get": {
-        "description": "Servers in groups or with network probes: the addresses they report, where the others reach them, whether they run the current plan, and what they cannot do.",
+        "description": "Servers in groups or with network probes: the address the others measure them at, the addresses they report (shown only), whether they run the current plan, and what they cannot do.",
         "operationId": "get_api_network_quality_hosts",
         "parameters": [],
         "responses": {
@@ -431389,7 +431730,7 @@
     },
     "/api/network-quality/hosts/{id}": {
       "put": {
-        "description": "override is the address or host name others measure it at, for servers behind address translation; empty uses what it reports. Audited as netmesh.host.update.",
+        "description": "override is the address or host name others measure it at, for servers behind address translation; empty uses the address its agent connects from. Addresses an agent reports are never used. Audited as netmesh.host.update.",
         "operationId": "put_api_network_quality_hosts_id_",
         "parameters": [
           {
@@ -550396,7 +550737,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.",
+        "description": "Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, web_events, error_events, web_imported_rows, error_source_maps, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.",
         "operationId": "post_api_tenancy_plans",
         "parameters": [
           {
@@ -583245,6 +583586,269 @@
         "x-access": "user"
       }
     },
+    "/api/web-analytics/settings": {
+      "get": {
+        "description": "The platform's limits: events counted at once, each tenant's imported rows, and the query parameters the site script never sends.",
+        "operationId": "get_api_web_analytics_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsSettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read Web Analytics limits",
+        "tags": [
+          "web-analytics"
+        ],
+        "x-access": "admin"
+      },
+      "put": {
+        "description": "Current revision required. concurrent 2 to 1024, concurrentSite up to concurrent, importRows 1000 to 1000000000 (a tenant's plan or quota goes before it), secretParameters up to 100 words: a query parameter whose name ends with one stays in the visitor's browser. Audited as webanalytics.settings.",
+        "operationId": "put_api_web_analytics_settings",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyticsSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsSettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Change Web Analytics limits",
+        "tags": [
+          "web-analytics"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/web-analytics/sites": {
       "get": {
         "description": "Sites of the caller's tenant with this month's events. Needs webanalytics.read or the right to read everything; inside a tenant every member reads. manage says whether the caller may change sites.",
@@ -584070,7 +584674,7 @@
     },
     "/api/web-analytics/sites/{id}/import": {
       "post": {
-        "description": "Needs webanalytics.manage. The body is a CSV file up to 10 MiB with a date, visitors or page views, and optionally visits and one dimension. Days the site already counts itself are skipped. Audited as webanalytics.import.",
+        "description": "Needs webanalytics.manage. The body is a CSV file up to 10 MiB with a date, visitors or page views, and optionally visits and one dimension. Days the site already counts itself are skipped. 409 past the tenant's imported rows. Audited as webanalytics.import.",
         "operationId": "post_api_web_analytics_sites_id_import",
         "parameters": [
           {

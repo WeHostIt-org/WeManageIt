@@ -714,7 +714,7 @@ impl Client {
 
     /// Create a plan.
     ///
-    /// Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.
+    /// Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, web_events, error_events, web_imported_rows, error_source_maps, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.
     ///
     /// `POST /api/tenancy/plans` · requires administrator.
     ///
@@ -3592,7 +3592,7 @@ impl Client {
 
     /// Create a network quality group.
     ///
-    /// topology is full (every pair), hub (every member with each of hubs) or custom (pairs). members are server IDs; servers with one of tags join too. targets are external addresses every member measures (in a hub group, every hub). method is icmp, tcp (to port) or udp (to each server's echo port). Defaults: 5 packets of 56 bytes every 15 seconds, 1000 ms timeout, at most 200 links counting both directions (up to 2000; a full mesh past it is sampled), degraded at 5 percent loss, 250 ms p95 or 50 ms jitter for 3 rounds. Only agents started with -network-probes send probes. Loopback, link-local, multicast and cloud metadata addresses are refused, here and by the agents. Needs an administrator or the netmesh.manage right. Audited as netmesh.group.create.
+    /// topology is full (every pair), hub (every member with each of hubs) or custom (pairs). members are server IDs; servers with one of tags join too. targets are external addresses every member measures (in a hub group, every hub). method is icmp, tcp (to port) or udp (to each server's echo port, port). Defaults: 5 packets of 56 bytes every 15 seconds, 1000 ms timeout, at most 200 links counting both directions (up to 2000; a full mesh past it is sampled), degraded at 5 percent loss, 250 ms p95 or 50 ms jitter for 3 rounds. Only agents started with -network-probes send probes. Loopback, link-local, multicast and cloud metadata addresses are refused, here and by the agents. Needs an administrator or the netmesh.manage right. Audited as netmesh.group.create.
     ///
     /// `POST /api/network-quality/groups` · requires administrator.
     ///
@@ -3688,7 +3688,7 @@ impl Client {
 
     /// List network quality servers.
     ///
-    /// Servers in groups or with network probes: the addresses they report, where the others reach them, whether they run the current plan, and what they cannot do.
+    /// Servers in groups or with network probes: the address the others measure them at, the addresses they report (shown only), whether they run the current plan, and what they cannot do.
     ///
     /// `GET /api/network-quality/hosts` · requires any role.
     pub async fn list_network_quality_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -3697,7 +3697,7 @@ impl Client {
 
     /// Set a server's network quality address.
     ///
-    /// override is the address or host name others measure it at, for servers behind address translation; empty uses what it reports. Audited as netmesh.host.update.
+    /// override is the address or host name others measure it at, for servers behind address translation; empty uses the address its agent connects from. Addresses an agent reports are never used. Audited as netmesh.host.update.
     ///
     /// `PUT /api/network-quality/hosts/{id}` · requires administrator.
     ///
@@ -3929,7 +3929,7 @@ impl Client {
 
     /// Import a site's earlier numbers.
     ///
-    /// Needs webanalytics.manage. The body is a CSV file up to 10 MiB with a date, visitors or page views, and optionally visits and one dimension. Days the site already counts itself are skipped. Audited as webanalytics.import.
+    /// Needs webanalytics.manage. The body is a CSV file up to 10 MiB with a date, visitors or page views, and optionally visits and one dimension. Days the site already counts itself are skipped. 409 past the tenant's imported rows. Audited as webanalytics.import.
     ///
     /// `POST /api/web-analytics/sites/{id}/import` · requires any role.
     pub async fn import_site_s_earlier_numbers(&self, id: &str) -> Result<Value> {
@@ -3992,6 +3992,46 @@ impl Client {
     /// `DELETE /api/web-analytics/sites/{id}/views/{view}` · requires any role.
     pub async fn remove_saved_view(&self, id: &str, view: &str) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/web-analytics/sites/{id}/views/{view}", &[("id", id), ("view", view)]), &[], None).await
+    }
+
+    /// Read Web Analytics limits.
+    ///
+    /// The platform's limits: events counted at once, each tenant's imported rows, and the query parameters the site script never sends.
+    ///
+    /// `GET /api/web-analytics/settings` · requires administrator.
+    pub async fn read_web_analytics_limits(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/web-analytics/settings", query, None).await
+    }
+
+    /// Change Web Analytics limits.
+    ///
+    /// Current revision required. concurrent 2 to 1024, concurrentSite up to concurrent, importRows 1000 to 1000000000 (a tenant's plan or quota goes before it), secretParameters up to 100 words: a query parameter whose name ends with one stays in the visitor's browser. Audited as webanalytics.settings.
+    ///
+    /// `PUT /api/web-analytics/settings` · requires administrator.
+    ///
+    /// Body schema: `AnalyticsSettings` in the OpenAPI contract.
+    pub async fn change_web_analytics_limits<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/web-analytics/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Errors limits.
+    ///
+    /// The platform's limits: requests worked on at once and each tenant's source map storage.
+    ///
+    /// `GET /api/errors/settings` · requires administrator.
+    pub async fn read_errors_limits(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/errors/settings", query, None).await
+    }
+
+    /// Change Errors limits.
+    ///
+    /// Current revision required. concurrent 2 to 256, concurrentProject up to concurrent, mapStorage in bytes (a tenant's plan or quota goes before it). Audited as errors.settings.
+    ///
+    /// `PUT /api/errors/settings` · requires administrator.
+    ///
+    /// Body schema: `ErrorSettings` in the OpenAPI contract.
+    pub async fn change_errors_limits<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/errors/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List Errors projects.
@@ -4094,7 +4134,7 @@ impl Client {
 
     /// Upload a source map.
     ///
-    /// Needs errors.manage. The body is the source map (version 3), up to 16 MiB; file is the path of the built file it belongs to, such as /assets/app.js, and release the release that contains it, which a map with a debug ID can go without. Replaces the one of the same release and file. Audited as errors.sourcemap.upload.
+    /// Needs errors.manage. The body is the source map (version 3), up to 16 MiB; file is the path of the built file it belongs to, such as /assets/app.js, and release the release that contains it, which a map with a debug ID can go without. Replaces the one of the same release and file. 409 when the tenant's source map storage is full, 429 when others are being read. Audited as errors.sourcemap.upload.
     ///
     /// `POST /api/errors/projects/{id}/sourcemaps` · requires any role.
     pub async fn upload_source_map(&self, id: &str) -> Result<Value> {

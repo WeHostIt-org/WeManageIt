@@ -385,6 +385,9 @@ A limit has a **warning level** (soft) and a **limit** (hard), each a whole numb
 | `api_keys` | `auth_api_keys` rows not expired | Yes, on `auth_api_keys` |
 | `backup_storage` (bytes) | `backup_snapshots.bytes` | Warns only |
 | `ai_tokens` (per calendar month) | `ai_usage` input and output tokens this month | Warns only |
+| `web_events`, `error_events` (per calendar month, UTC) | `web_analytics_usage` and `error_usage` this month | By the module, for each Core within a minute |
+| `web_imported_rows` | `web_analytics_imported` rows | By Web Analytics, before an import is kept; without a limit, the default of its settings |
+| `error_source_maps` (bytes) | The size of `error_sourcemaps.body` | By Errors, before a source map is kept; without a limit, the default of its settings |
 | `sessions` | Active sessions of the tenant's members | Warns only |
 | `containers`, `container_memory` (bytes), `container_cpus` (thousandths of a CPU), each per server (TN5) | The tenant's containers on the server and the sum of their limits, read from the server's agent ([Caps](#caps-on-a-tenants-containers-tn5-part-four)) | Yes, in Core when the tenant creates a container or deploys a Stack; a limit only, not metered |
 | `api_requests` (per minute) | Requests the tenancy gate lets through, per Core, per calendar minute; requests it refuses (address, second factor, closed route, role, suspension), the person's own account, choosing a tenant and the platform's support access are not counted | Yes, in the gate (429 with `Retry-After`, the seconds left in the minute); support access is never refused |

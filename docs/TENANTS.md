@@ -189,6 +189,7 @@ A **plan** is a named set of limits you give tenants. For each quantity it has a
 | API Requests per Minute | Requests answer 429 until the minute ends, on each WeManageIt server. Only requests WeManageIt lets through count; your support access is never limited |
 | Error Events per Month | Further errors of the tenant's applications are refused until the month ends (UTC) |
 | Web Analytics Events per Month | Further visits and events of the tenant's sites are not counted until the month ends (UTC) |
+| Source Map Storage, Imported Web Analytics Rows | A source map or an import that would pass it is refused; without a limit here, the platform's own under **Platform Limits** on the Errors and Web Analytics pages applies. Source maps are in bytes |
 | Backup Storage, AI Tokens per Month, Signed-In Sessions | Owners and the platform are told; nothing is refused |
 | Containers per Server, Container Memory per Server, Container CPUs per Server, Container Disk per Server | A new container, or a Stack deployed, that would pass the cap on that server is refused; for disk, once the tenant's containers and volumes there take the limit, new ones are refused. These have a limit only, no warning level, and are counted on each server when the tenant makes a change there, so the Usage tabs do not show them. Memory and disk are in bytes and CPUs in thousandths of a CPU |
 

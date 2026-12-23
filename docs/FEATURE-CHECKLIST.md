@@ -21,10 +21,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
-| Observe | 47 | 78 |
+| Observe | 50 | 78 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1765** | **338** |
+| **Total** | **1768** | **338** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1981,7 +1981,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 [Errors](ERROR-TRACKING.md)
 
-- [x] WMI-3699 — Errors taken from the open source Sentry client libraries by address, as envelopes or single events, packed with gzip, deflate or zstd, for browsers, servers and apps.
+- [x] WMI-3699 — Errors taken from standard open source error reporting client libraries by changing only the address they send to, as envelopes or single events, packed with gzip, deflate or zstd, for browsers, servers and apps.
 - [x] WMI-3700 — A key per application that can only send, kept sealed, added and removed without a restart, and a list of the websites whose pages may send.
 - [x] WMI-3701 — Events grouped into issues by error type and the calls in the application's own code, whatever the line, build or value, with rules and fingerprints for other groupings.
 - [x] WMI-3702 — Issues merged by hand, with their later events, and split off again.
@@ -1997,6 +1997,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3712 — Retention chosen by project, 30 days by default, and at most 100 whole events of an issue a day while all are counted.
 - [x] WMI-3713 — Open to tenants for their own applications, with a monthly event quota in plans.
 - [x] WMI-3714 — Rights to read and to manage, audited changes, and the API, CLI, client library and read-only MCP operations.
+- [x] WMI-3719 — Limits on what applications send at once and on the source maps each tenant keeps, changed by the platform's administrators and by a tenant's plan, with what is used shown.
 - [ ] WMI-3715 — A dashboard widget of an application's latest issues.
 - [ ] WMI-3716 — Releases recorded by themselves when a Stack is deployed, and the configuration changes around an issue's start shown with it.
 - [ ] WMI-3717 — Source maps uploaded for a whole folder in one command.
@@ -2020,6 +2021,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3694 — Weekly and monthly reports to Alerters, and a dashboard widget.
 - [x] WMI-3695 — Open to tenants for their own sites, with a monthly event quota in plans.
 - [x] WMI-3696 — Rights to read and to manage, limits on the size and rate of events, audited changes, and the API, CLI, client library and read-only MCP operations.
+- [x] WMI-3720 — Query parameters that may sign someone in, by a list administrators change, and the fragment of an address never leave the visitor's browser.
+- [x] WMI-3721 — Limits on events counted at once and on the imported rows each tenant keeps, changed by the platform's administrators and by a tenant's plan, with what is used shown.
 - [ ] WMI-3697 — Funnels: the share of visits that go through several steps in order.
 - [ ] WMI-3698 — A site's visits shown with the matching website in Websites.
 

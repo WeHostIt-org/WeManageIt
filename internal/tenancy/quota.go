@@ -115,6 +115,15 @@ var Kinds = []Kind{
 	{Key: "error_events", Label: "Error Events per Month", Noun: "error events this month", Unit: "count", Period: "month",
 		Used:  `(SELECT COALESCE(sum(r.events),0) FROM error_usage r WHERE r.tenant_id=$T AND r.month=` + monthDay + `)`,
 		Group: `SELECT r.tenant_id,sum(r.events) FROM error_usage r WHERE r.tenant_id<>1 AND r.month=` + monthDay + ` GROUP BY 1`, Needs: []string{"error_usage"}},
+	// What stays until somebody removes it: the modules refuse an import or
+	// an upload that would pass the hard limit, or without one the default of
+	// their settings.
+	{Key: "web_imported_rows", Label: "Imported Web Analytics Rows", Noun: "imported Web Analytics rows", Unit: "count",
+		Used:  `(SELECT count(*) FROM web_analytics_imported r WHERE r.tenant_id=$T)`,
+		Group: `SELECT r.tenant_id,count(*) FROM web_analytics_imported r WHERE r.tenant_id<>1 GROUP BY 1`, Needs: []string{"web_analytics_imported"}},
+	{Key: "error_source_maps", Label: "Source Map Storage", Noun: "bytes of source maps", Unit: "bytes",
+		Used:  `(SELECT COALESCE(sum(octet_length(r.body)),0) FROM error_sourcemaps r WHERE r.tenant_id=$T)`,
+		Group: `SELECT r.tenant_id,sum(octet_length(r.body)) FROM error_sourcemaps r WHERE r.tenant_id<>1 GROUP BY 1`, Needs: []string{"error_sourcemaps"}},
 	{Key: "sessions", Label: "Signed-In Sessions", Noun: "signed-in sessions", Unit: "count",
 		Used:  `(SELECT count(*) FROM sessions z JOIN tenant_members r ON r.user_id=z.user_id WHERE r.tenant_id=$T AND r.removed_at IS NULL AND z.expires_at>now())`,
 		Group: `SELECT r.tenant_id,count(*) FROM sessions z JOIN tenant_members r ON r.user_id=z.user_id WHERE r.tenant_id<>1 AND r.removed_at IS NULL AND z.expires_at>now() GROUP BY 1`, Needs: []string{"sessions", "tenant_members"}},

@@ -83,6 +83,20 @@ export const quotaKinds: QuotaKind[] = [
     enforced: false,
   },
   {
+    key: "web_imported_rows",
+    label: "Imported Web Analytics Rows",
+    unit: "count",
+    period: "",
+    enforced: false,
+  },
+  {
+    key: "error_source_maps",
+    label: "Source Map Storage",
+    unit: "bytes",
+    period: "",
+    enforced: false,
+  },
+  {
     key: "sessions",
     label: "Signed-In Sessions",
     unit: "count",

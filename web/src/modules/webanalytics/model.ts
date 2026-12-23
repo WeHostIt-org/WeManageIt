@@ -26,7 +26,14 @@ export type Site = SiteSettings & {
   createdAt: string;
 };
 export type SiteSecret = Site & { secret: string };
-export type SiteList = { sites: Site[]; manage: boolean; tenant: boolean };
+export type SiteList = {
+  sites: Site[];
+  manage: boolean;
+  tenant: boolean;
+  /** Imported rows the tenant may keep, and how many it does. */
+  importRows: number;
+  imported: number;
+};
 export type Totals = {
   visitors: number;
   visits: number;

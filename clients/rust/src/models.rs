@@ -6445,6 +6445,29 @@ pub struct AnalyticsRow {
     pub visits: i64,
 }
 
+/// `AnalyticsSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsSettings {
+    #[serde(rename = "limits")]
+    pub limits: AnalyticsSettingsLimits,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsSettingsLimits {
+    #[serde(rename = "concurrent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub concurrent: ::std::option::Option<i64>,
+    #[serde(rename = "concurrentSite", skip_serializing_if = "::std::option::Option::is_none")]
+    pub concurrent_site: ::std::option::Option<i64>,
+    #[serde(rename = "importRows", skip_serializing_if = "::std::option::Option::is_none")]
+    pub import_rows: ::std::option::Option<i64>,
+    #[serde(rename = "secretParameters", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secret_parameters: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
 /// `AnalyticsShare` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -6573,6 +6596,10 @@ pub struct AnalyticsSiteInputGoalsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AnalyticsSiteList {
+    #[serde(rename = "importRows")]
+    pub import_rows: i64,
+    #[serde(rename = "imported")]
+    pub imported: i64,
     #[serde(rename = "manage")]
     pub manage: bool,
     #[serde(rename = "sites", skip_serializing_if = "::std::option::Option::is_none")]
@@ -26043,6 +26070,10 @@ pub struct ErrorProjectInputRulesItem {
 pub struct ErrorProjectList {
     #[serde(rename = "manage")]
     pub manage: bool,
+    #[serde(rename = "mapStorage")]
+    pub map_storage: i64,
+    #[serde(rename = "mapsKept")]
+    pub maps_kept: i64,
     #[serde(rename = "projects", skip_serializing_if = "::std::option::Option::is_none")]
     pub projects: ::std::option::Option<::std::vec::Vec<ErrorProjectListProjectsItem>>,
     #[serde(rename = "tenant")]
@@ -26232,6 +26263,27 @@ pub struct ErrorReleaseInput {
     pub url: ::std::option::Option<::std::string::String>,
     #[serde(rename = "version")]
     pub version: ::std::string::String,
+}
+
+/// `ErrorSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ErrorSettings {
+    #[serde(rename = "limits")]
+    pub limits: ErrorSettingsLimits,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ErrorSettingsLimits {
+    #[serde(rename = "concurrent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub concurrent: ::std::option::Option<i64>,
+    #[serde(rename = "concurrentProject", skip_serializing_if = "::std::option::Option::is_none")]
+    pub concurrent_project: ::std::option::Option<i64>,
+    #[serde(rename = "mapStorage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub map_storage: ::std::option::Option<i64>,
 }
 
 /// `ErrorSourceMap` in the OpenAPI contract.
@@ -58377,8 +58429,6 @@ pub struct NetworkQualityGroup {
     pub port: i64,
     #[serde(rename = "possible")]
     pub possible: i64,
-    #[serde(rename = "prefer")]
-    pub prefer: ::std::string::String,
     #[serde(rename = "recoveries")]
     pub recoveries: i64,
     #[serde(rename = "revision")]
@@ -58435,8 +58485,6 @@ pub struct NetworkQualityGroupInput {
     pub pairs: ::std::option::Option<::std::vec::Vec<NetworkQualityGroupInputPairsItem>>,
     #[serde(rename = "port", skip_serializing_if = "::std::option::Option::is_none")]
     pub port: ::std::option::Option<i64>,
-    #[serde(rename = "prefer", skip_serializing_if = "::std::option::Option::is_none")]
-    pub prefer: ::std::option::Option<::std::string::String>,
     #[serde(rename = "recoveries", skip_serializing_if = "::std::option::Option::is_none")]
     pub recoveries: ::std::option::Option<i64>,
     #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
@@ -58607,6 +58655,8 @@ pub struct NetworkQualityHistorySummary {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct NetworkQualityHost {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
     #[serde(rename = "addresses", skip_serializing_if = "::std::option::Option::is_none")]
     pub addresses: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "current")]

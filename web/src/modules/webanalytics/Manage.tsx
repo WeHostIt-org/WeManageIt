@@ -4,7 +4,6 @@ import { Plus } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { formatDate } from "../../lib/datetime";
 import { useList } from "../../lib/liststate";
-import { invalidateCached } from "../../lib/pagecache";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { ListState } from "../../components/ListState";
 import RowMenu from "../../components/RowMenu";
@@ -19,6 +18,7 @@ import {
   type Goal,
   type Share,
   type Site,
+  type SiteList,
   type SiteSecret,
   type SiteSettings,
 } from "./model";
@@ -378,7 +378,15 @@ export function Install({
   );
 }
 
-export function Sharing({ base }: { base: string }) {
+export function Sharing({
+  base,
+  list,
+  reload,
+}: {
+  base: string;
+  list: SiteList;
+  reload: () => void;
+}) {
   const read = useList<Share[]>(base + "/shares");
   const [name, setName] = useState(""),
     [days, setDays] = useState(30),
@@ -492,12 +500,16 @@ export function Sharing({ base }: { base: string }) {
                   setImported(
                     `${count(r.rows)} rows imported, ${count(r.skipped)} skipped.`,
                   );
-                  invalidateCached("/web-analytics");
+                  reload();
                 });
             }}
           />
         </Field>
         <p role="status">{imported}</p>
+        <p className="muted small">
+          {count(list.imported)} of {count(list.importRows)} rows used by the
+          imports of every site here.
+        </p>
       </Panel>
       {adding && (
         <Modal title="New Share Link" onClose={() => setAdding(false)}>

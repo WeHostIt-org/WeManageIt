@@ -3386,7 +3386,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT status='active' FROM tenants WHERE id=$1`, int64(id)).Scan(&active)
 		return err == nil && active
 	}
-	monthly := func(kind string) func(context.Context, tenant.ID) *int64 {
+	quota := func(kind string) func(context.Context, tenant.ID) *int64 {
 		return func(ctx context.Context, id tenant.ID) *int64 {
 			var most *int64
 			if err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT wmi_quota_limit($1,$2,'hard')`, int64(id), kind).Scan(&most); err != nil {
@@ -3395,7 +3395,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return most
 		}
 	}
-	webAnalytics.TenantOpen, webAnalytics.Limit = tenantOpen, monthly("web_events")
+	webAnalytics.TenantOpen, webAnalytics.Limit, webAnalytics.ImportLimit = tenantOpen, quota("web_events"), quota("web_imported_rows")
 	webAnalytics.Notify = func(ctx context.Context, key, title, message string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.AnalyticsReport, Level: "info", Title: title, Message: message})
 	}
@@ -3408,7 +3408,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	errorTracking.HoldsRight, errorTracking.TenantOpen, errorTracking.Limit = a.HoldsRight, tenantOpen, monthly("error_events")
+	errorTracking.HoldsRight, errorTracking.TenantOpen = a.HoldsRight, tenantOpen
+	errorTracking.Limit, errorTracking.MapLimit = quota("error_events"), quota("error_source_maps")
 	errorTracking.Notify = func(ctx context.Context, x errortracking.Alert) error {
 		details := map[string]string{"project": x.Project, "change": x.Kind}
 		for k, v := range map[string]string{"issue": x.IssueID, "environment": x.Environment, "release": x.Release} {

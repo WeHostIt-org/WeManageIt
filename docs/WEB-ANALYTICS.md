@@ -25,6 +25,10 @@ wmiAnalytics("signup")
 
 Never put a name, an email address or an account number in an event's name.
 
+### What the script does not send
+
+The script sends a page's address without its fragment (what follows `#`), and of a referrer only the website. Query parameters whose names end with a word such as `token`, `code`, `key`, `password`, `signature`, `session` or `email` stay in the visitor's browser. The platform's administrators change the list under **Platform Limits → Parameters Never Sent**; browsers pick the change up within an hour.
+
 ## From your server
 
 A server can send events the browser cannot, with the secret shown once when the site is added:
@@ -86,7 +90,9 @@ A site can send its numbers every Monday or on the first of the month, as a **We
 
 ## Limits
 
-- An event is at most 8 KiB. One address may send 120 a minute and one site 6,000; more are refused.
+- An event is at most 8 KiB. One address may send 120 a minute (IPv6 addresses of one /64 network count as one) and one site 6,000; more are refused. Each Core counts 64 at once, 16 of them for one site or one address.
+- Each tenant, and the platform, may keep 2,000,000 imported rows, or as many as a tenant's quota *Imported Web Analytics Rows* says. **Sharing And Import** shows how many are used. An import that would pass it changes nothing.
+- The platform's administrators change how many events are counted at once and the imported rows under **Platform Limits**, on the page's title.
 - A tenant's plan can limit its events in a month ([Plans and quotas](TENANTS.md#plans-quotas-and-usage)). Events past the limit are not counted, and the page says how many.
 - Someone who knows a site's key can send made-up visits, as with any script in a page. The domain check stops other sites' pages, not a program. Treat the numbers as measurements, not as proof.
 

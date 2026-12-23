@@ -7,6 +7,9 @@ import { useList } from "../../lib/liststate";
 import { invalidateCached } from "../../lib/pagecache";
 import FilterBar, { SelectFilter } from "../../components/FilterBar";
 import { ListState } from "../../components/ListState";
+import PlatformLimits, {
+  type LimitField,
+} from "../../components/PlatformLimits";
 import { Badge, Empty, SectionTitle, TableWrap } from "../../components/ui";
 import { Ago, Tabs } from "../../components/workspace";
 import { IssuePage } from "./Issue";
@@ -32,6 +35,31 @@ import {
   type Route,
 } from "./model";
 import "./errors.css";
+
+const limitFields: LimitField[] = [
+  {
+    key: "concurrent",
+    label: "Requests At Once",
+    hint: "How many requests from applications each WeManageIt server works on at a time. More are asked to come back in a few seconds.",
+    min: 2,
+    max: 256,
+  },
+  {
+    key: "concurrentProject",
+    label: "Of Them From One Project",
+    hint: "One project, or one address, gets at most this many of them.",
+    min: 1,
+    max: 256,
+  },
+  {
+    key: "mapStorage",
+    label: "Source Map Storage (GB)",
+    hint: "What the platform and each tenant may keep. A tenant's plan or quota for Source Map Storage goes before it.",
+    min: 0.001,
+    max: 1048576,
+    scale: 1024 ** 3,
+  },
+];
 
 export type Go = (next: Partial<Route>, step?: boolean) => void;
 
@@ -116,6 +144,15 @@ export default function Errors({
           eyebrow="OBSERVE"
           title="Errors"
           description="Errors your applications report, grouped into issues, with the code, the release and what happened before. Nothing leaves this server."
+          action={
+            user.role === "admin" && (
+              <PlatformLimits
+                path="/errors/settings"
+                title="Errors Limits"
+                fields={limitFields}
+              />
+            )
+          }
         />
       )}
       <ListState
@@ -165,6 +202,8 @@ export default function Errors({
               )}
               {tab === "releases" && (
                 <Releases
+                  list={list}
+                  onChanged={reload}
                   project={project ?? list.projects[0]}
                   manage={manage}
                   go={go}

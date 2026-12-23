@@ -9,6 +9,9 @@ import { invalidateCached } from "../../lib/pagecache";
 import { confirmAction } from "../../components/ConfirmDialog";
 import BarChart from "../../components/BarChart";
 import { ListState } from "../../components/ListState";
+import PlatformLimits, {
+  type LimitField,
+} from "../../components/PlatformLimits";
 import { Empty, ErrorBox, SectionTitle } from "../../components/ui";
 import { MetricStrip, Panel, Tabs } from "../../components/workspace";
 import { Install, Secret, Settings, Sharing } from "./Manage";
@@ -30,6 +33,36 @@ import {
   type View,
 } from "./model";
 import "./webanalytics.css";
+
+const limitFields: LimitField[] = [
+  {
+    key: "secretParameters",
+    label: "Parameters Never Sent",
+    hint: "The script leaves a query parameter in the visitor's browser when its name ends with one of these words.",
+    words: true,
+  },
+  {
+    key: "concurrent",
+    label: "Events At Once",
+    hint: "How many events each WeManageIt server counts at a time. More are asked to come back in a few seconds.",
+    min: 2,
+    max: 1024,
+  },
+  {
+    key: "concurrentSite",
+    label: "Of Them From One Site",
+    hint: "One site, or one address, gets at most this many of them.",
+    min: 1,
+    max: 1024,
+  },
+  {
+    key: "importRows",
+    label: "Imported Rows",
+    hint: "What the platform and each tenant may keep. A tenant's plan or quota for Imported Web Analytics Rows goes before it.",
+    min: 1000,
+    max: 1000000000,
+  },
+];
 
 const changed = () => invalidateCached("/web-analytics");
 
@@ -91,6 +124,15 @@ export default function WebAnalytics({
           eyebrow="OBSERVE"
           title="Web Analytics"
           description="How many people visit your websites, what they read and where they come from, without cookies or anything that says who they are."
+          action={
+            user.role === "admin" && (
+              <PlatformLimits
+                path="/web-analytics/settings"
+                title="Web Analytics Limits"
+                fields={limitFields}
+              />
+            )
+          }
         />
       )}
       <ListState
@@ -327,7 +369,7 @@ function SitePage({
             }
           />
         )}
-        {tab === "sharing" && <Sharing base={base} />}
+        {tab === "sharing" && <Sharing base={base} list={list} reload={reload} />}
       </Tabs>
       {editing && (
         <Settings
