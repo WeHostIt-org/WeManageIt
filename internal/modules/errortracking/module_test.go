@@ -5,7 +5,9 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/intake"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -231,7 +234,7 @@ func TestIngest(t *testing.T) {
 	}
 	var bomb bytes.Buffer
 	z = gzip.NewWriter(&bomb)
-	z.Write(bytes.Repeat([]byte(" "), maxBody+100))
+	z.Write(bytes.Repeat([]byte(" "), maxRead+100))
 	z.Close()
 	if w := b.post(a, "envelope", bomb.String(), "Content-Encoding", "gzip"); w.Code != 413 {
 		t.Error("a bomb", w.Code)
@@ -588,4 +591,170 @@ func TestSettingsCheck(t *testing.T) {
 			t.Errorf("%s was taken", name)
 		}
 	}
+}
+
+// slow is a body that arrives only when it is let go.
+type slow struct {
+	started, let chan struct{}
+	once         sync.Once
+	rest         io.Reader
+}
+
+func (s *slow) Read(p []byte) (int, error) {
+	s.once.Do(func() { s.started <- struct{}{}; <-s.let })
+	return s.rest.Read(p)
+}
+
+// A sender that holds requests open gets no more than its share, and
+// everyone else is still served.
+func TestConcurrentRequests(t *testing.T) {
+	b := newBench(t)
+	b.m.Limits.Default = Limits{Concurrent: 4, ConcurrentProject: 1, MapStorage: 1 << 20}
+	projects := []app{}
+	for range 3 {
+		projects = append(projects, b.project(5, nil))
+	}
+	other := b.project(6, nil)
+	hold := &slow{started: make(chan struct{}, 9), let: make(chan struct{}), rest: strings.NewReader("{}\n")}
+	done := make(chan int, 9)
+	request := func(a app, address string, body io.Reader) int {
+		r := httptest.NewRequest("POST", "/hooks/errors/api/"+strconv.FormatInt(a.Number, 10)+"/envelope/?sentry_key="+a.key, body)
+		r.RemoteAddr = address + ":4000"
+		mux := http.NewServeMux()
+		b.m.RegisterPublic(mux)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code == 429 && w.Header().Get("Retry-After") == "" {
+			t.Error("no Retry-After")
+		}
+		return w.Code
+	}
+	go func() { done <- request(projects[0], "198.51.100.1", hold) }()
+	<-hold.started
+	second := &slow{started: hold.started, let: hold.let, rest: strings.NewReader("{}\n")}
+	go func() { done <- request(projects[1], "198.51.100.2", second) }()
+	<-hold.started
+	for name, got := range map[string]int{
+		"the same project": request(projects[0], "198.51.100.3", strings.NewReader("{}\n")),
+		"the same address": request(other, "198.51.100.1", strings.NewReader("{}\n")),
+		"the same tenant":  request(projects[2], "198.51.100.4", strings.NewReader("{}\n")),
+	} {
+		if got != 429 {
+			t.Error(name, got)
+		}
+	}
+	if got := request(other, "198.51.100.5", strings.NewReader("{}\n")); got != 200 {
+		t.Error("another tenant is locked out", got)
+	}
+	close(hold.let)
+	if x, y := <-done, <-done; x != 200 || y != 200 {
+		t.Error(x, y)
+	}
+	if got := request(projects[0], "198.51.100.1", strings.NewReader("{}\n")); got != 200 {
+		t.Error("a place is not given back", got)
+	}
+}
+
+// While one project reads a source map, others read theirs, and an event
+// waits for its own only so long.
+func TestSourceMapsOfOthers(t *testing.T) {
+	b := newBench(t)
+	a, o := b.project(5, nil), b.project(6, nil)
+	for id, p := range map[tenant.ID]app{5: a, 6: o} {
+		read[SourceMap](b, b.as("admin", id, "POST", "/projects/"+p.ID+"/sourcemaps?release=1&file=/assets/app.js", appMap), 201)
+	}
+	leave, ok := b.m.parsing.Enter(parsingSeats(5, a.ID)...)
+	if !ok {
+		t.Fatal("busy")
+	}
+	find := func(id tenant.ID, p app) (*parsedMap, error) {
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		defer cancel()
+		return b.m.sourceMap(ctx, id, p.ID, "1", "/assets/app.js", "")
+	}
+	if x, err := find(6, o); err != nil || x == nil {
+		t.Error("another tenant waits", err)
+	}
+	if _, err := find(5, a); !errors.Is(err, context.DeadlineExceeded) {
+		t.Error("read twice at once", err)
+	}
+	leave()
+	if x, err := find(5, a); err != nil || x == nil {
+		t.Error(err)
+	}
+	for i := range 6 { // one tenant does not push out the others
+		file := "/assets/" + strconv.Itoa(i) + ".js"
+		read[SourceMap](b, b.as("admin", 5, "POST", "/projects/"+a.ID+"/sourcemaps?release=1&file="+file, appMap), 201)
+		if _, err := b.m.sourceMap(t.Context(), 5, a.ID, "1", file, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	own := 0
+	for _, x := range b.m.maps {
+		if x.tenant == 6 {
+			own++
+		}
+	}
+	if own != 1 || len(b.m.maps) != 3 {
+		t.Error("open maps", len(b.m.maps), own)
+	}
+}
+
+func TestSourceMapStorage(t *testing.T) {
+	b := newBench(t)
+	a, second, o := b.project(5, nil), b.project(5, nil), b.project(6, nil)
+	upload := func(id tenant.ID, p app, file string, want int) {
+		t.Helper()
+		read[any](b, b.as("admin", id, "POST", "/projects/"+p.ID+"/sourcemaps?release=1&file="+file, appMap), want)
+	}
+	upload(5, a, "/a.js", 201)
+	list := read[ProjectList](b, b.as("viewer", 5, "GET", "/projects", nil), 200)
+	if list.MapsKept < 50 || list.MapStorage != defaultLimits.MapStorage {
+		t.Fatalf("%+v", list)
+	}
+	// The plan of tenant 5 allows two of them, in all of its projects.
+	most := list.MapsKept*2 + 10
+	b.m.MapLimit = func(_ context.Context, id tenant.ID) *int64 {
+		if id == 5 {
+			return &most
+		}
+		return nil
+	}
+	upload(5, second, "/a.js", 201)
+	upload(5, second, "/b.js", 409)
+	upload(5, a, "/c.js", 409)
+	upload(5, a, "/a.js", 201) // in place of the one there
+	upload(6, o, "/a.js", 201)
+	if x := read[ProjectList](b, b.as("viewer", 5, "GET", "/projects", nil), 200); x.MapStorage != most || x.MapsKept > most {
+		t.Fatalf("%+v", x)
+	}
+}
+
+func TestLimits(t *testing.T) {
+	b := newBench(t)
+	if _, err := b.db.Exec(t.Context(), `CREATE TABLE IF NOT EXISTS settings(key text PRIMARY KEY,value jsonb NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	s := read[intake.Saved[Limits]](b, b.as("admin", tenant.Platform, "GET", "/settings", nil), 200)
+	if s.Limits != defaultLimits || s.Revision != 1 {
+		t.Fatalf("%+v", s)
+	}
+	s.Limits.Concurrent = 8
+	for name, w := range map[string]*httptest.ResponseRecorder{
+		"a viewer": b.as("viewer", tenant.Platform, "GET", "/settings", nil), "an operator": b.as("operator", tenant.Platform, "PUT", "/settings", s),
+		"a tenant": b.as("admin", 5, "GET", "/settings", nil), "a tenant that saves": b.as("admin", 5, "PUT", "/settings", s),
+	} {
+		if w.Code != 403 {
+			t.Error(name, w.Code)
+		}
+	}
+	b.m.HoldsRight = func(*http.Request, string) bool { return true }
+	read[any](b, b.as("operator", tenant.Platform, "PUT", "/settings", s), 403)
+	read[any](b, b.as("admin", tenant.Platform, "PUT", "/settings", intake.Saved[Limits]{Limits: Limits{Concurrent: 1000, ConcurrentProject: 1, MapStorage: 1 << 30}, Revision: 1}), 400)
+	s = read[intake.Saved[Limits]](b, b.as("admin", tenant.Platform, "PUT", "/settings", s), 200)
+	if s.Revision != 2 || b.m.Limits.Get(t.Context()).Concurrent != 8 {
+		t.Fatalf("%+v", s)
+	}
+	s.Revision = 1
+	read[any](b, b.as("admin", tenant.Platform, "PUT", "/settings", s), 409)
 }

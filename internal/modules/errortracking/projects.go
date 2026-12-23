@@ -109,6 +109,10 @@ type ProjectList struct {
 	Manage bool `json:"manage"`
 	Triage bool `json:"triage"`
 	Tenant bool `json:"tenant"`
+	// MapStorage is how many bytes of source maps the tenant may keep, and
+	// MapsKept how many it does.
+	MapStorage int64 `json:"mapStorage"`
+	MapsKept   int64 `json:"mapsKept"`
 }
 
 func defaults() ProjectSettings {
@@ -121,7 +125,17 @@ func defaults() ProjectSettings {
 const (
 	maxProjects = 200
 	maxMaps     = 500
+	// uploadWait is how long an upload waits for its turn, and uploadFor
+	// how long it may take.
+	uploadWait = 20 * time.Second
+	uploadFor  = 2 * time.Minute
 )
+
+var errStorage = errors.New("no storage left")
+
+func megabytes(n int64) string {
+	return strconv.FormatFloat(float64(n)/(1<<20), 'f', 1, 64) + " MiB"
+}
 
 var originText = regexp.MustCompile(`^(\*|https?://(\*\.)?[a-z0-9.\-]+(:\d{1,5})?)$`)
 
@@ -289,6 +303,11 @@ func (m *Module) listProjects(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out.Projects = append(out.Projects, list...)
+		if out.MapsKept, err = mapsKept(r.Context(), m.DB, owner(r)); err != nil {
+			platform.Error(w, 500, "Could not load the projects")
+			return
+		}
+		out.MapStorage = m.mapStorage(r.Context(), tenant.ID(owner(r)))
 	}
 	platform.JSON(w, 200, out)
 }
@@ -652,15 +671,25 @@ func (m *Module) uploadMap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	version, file := line(r.URL.Query().Get("release"), 200), strings.TrimSuffix(fileName(r.URL.Query().Get("file")), ".map")
+	// A large map takes much memory to receive and to read, so each project
+	// uploads one at a time and holds up no other tenant's.
+	owned := tenant.ID(owner(r))
+	waiting, stop := context.WithTimeout(r.Context(), uploadWait)
+	defer stop()
+	leave, err := m.uploads.Wait(waiting, parsingSeats(owned, p.ID)...)
+	if err != nil {
+		w.Header().Set("Retry-After", "30")
+		platform.Error(w, 429, "Too many source maps are being uploaded; try again in a moment")
+		return
+	}
+	defer leave()
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadFor))
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMap))
 	if err != nil {
 		platform.Error(w, 413, "A source map is at most 16 MiB")
 		return
 	}
-	// One at a time: a large map takes much memory to read.
-	m.parsing.Lock()
 	id, err := readMap(b)
-	m.parsing.Unlock()
 	switch {
 	case err != nil:
 		platform.Error(w, 400, "The file is not a source map (version 3)")
@@ -678,7 +707,7 @@ func (m *Module) uploadMap(w http.ResponseWriter, r *http.Request) {
 	_ = z.Close()
 	ctx := r.Context()
 	x := SourceMap{ID: platform.ID(), Release: version, File: file, DebugID: id, Size: len(b), CreatedAt: m.now().UTC()}
-	full := false
+	full, most, kept := false, m.mapStorage(ctx, owned), int64(0)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM error_sourcemaps WHERE project_id=$1`, p.ID).Scan(&n); err != nil {
@@ -695,9 +724,24 @@ func (m *Module) uploadMap(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO error_sourcemaps(id,project_id,release,file,debug_id,size,body,created_at,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, x.ID, p.ID, version, file, id, x.Size, packed.Bytes(), x.CreatedAt, owner(r))
+		// Two uploads at once must not both take what is left.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema()||':errors.maps:'||$1::text))`, strconv.FormatInt(owner(r), 10)); err != nil {
+			return err
+		}
+		var err error
+		if kept, err = mapsKept(ctx, tx, owner(r)); err != nil {
+			return err
+		}
+		if kept+int64(packed.Len()) > most {
+			return errStorage
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO error_sourcemaps(id,project_id,release,file,debug_id,size,body,created_at,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, x.ID, p.ID, version, file, id, x.Size, packed.Bytes(), x.CreatedAt, owner(r))
 		return err
 	})
+	if errors.Is(err, errStorage) {
+		platform.Error(w, 409, "Source maps may take "+megabytes(most)+" and take "+megabytes(kept)+" already; remove old ones first")
+		return
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not keep the source map")
 		return

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/klauspost/compress/gzip"
 
+	"wemanageit/internal/platform/intake"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -71,20 +73,25 @@ func (m *Module) load(ctx context.Context, p *known, now time.Time) (*counted, e
 }
 
 // maxOpenMaps and maxOpenSize are how many source maps, and bytes of them,
-// stay read; each can take many times its size in memory. mapsAMinute is how
-// many a project may have read in a minute, and filesAnEvent how many built
-// files of one event are looked up: whoever has a project's key chooses the
-// files an event names.
+// stay read; each can take many times its size in memory. One tenant's are
+// at most half of the maps, so it cannot push out everyone else's. mapsAMinute
+// is how many a project may have read in a minute, and filesAnEvent how many
+// built files of one event are looked up: whoever has a project's key chooses
+// the files an event names. parsers is how many maps are read at once, one of
+// each project and two of each tenant, and mapWait how long an event or a
+// person waits for that; places in the event then stay as they were built.
 const (
 	maxOpenMaps  = 4
 	maxOpenSize  = 32 << 20
+	parsers      = 4
+	mapWait      = 4 * time.Second
 	mapsAMinute  = 60
 	filesAnEvent = 8
 )
 
 // resolve replaces places in built files by where they were written, with
 // the project's source maps.
-func (m *Module) resolve(ctx context.Context, project string, e *Event) {
+func (m *Module) resolve(ctx context.Context, owner tenant.ID, project string, e *Event) {
 	tried := map[string]*parsedMap{}
 	for i := range e.Exceptions {
 		for j := range e.Exceptions[i].Frames {
@@ -99,7 +106,7 @@ func (m *Module) resolve(ctx context.Context, project string, e *Event) {
 					continue
 				}
 				var err error
-				if c, err = m.sourceMap(ctx, project, e.Release, file, e.debugIDs[f.address]); err != nil {
+				if c, err = m.sourceMap(ctx, owner, project, e.Release, file, e.debugIDs[f.address]); err != nil {
 					slog.WarnContext(ctx, "Errors: a source map could not be read", "project", project, "error", err)
 				}
 				tried[file] = c
@@ -113,7 +120,7 @@ func (m *Module) resolve(ctx context.Context, project string, e *Event) {
 
 // sourceMap finds the map of a built file: by the build's own ID, or by the
 // release and the file's name.
-func (m *Module) sourceMap(ctx context.Context, project, release, file, debugID string) (*parsedMap, error) {
+func (m *Module) sourceMap(ctx context.Context, owner tenant.ID, project, release, file, debugID string) (*parsedMap, error) {
 	var id string
 	err := m.DB.QueryRow(ctx, `SELECT id::text FROM error_sourcemaps WHERE project_id=$1 AND ((debug_id<>'' AND debug_id=$2) OR (release<>'' AND release=$3 AND file=$4)) ORDER BY debug_id=$2 DESC LIMIT 1`, project, debugID, release, file).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -122,16 +129,20 @@ func (m *Module) sourceMap(ctx context.Context, project, release, file, debugID 
 	if err != nil {
 		return nil, err
 	}
-	m.parsing.Lock()
-	defer m.parsing.Unlock()
-	for i, x := range m.maps {
-		if x.id == id {
-			copy(m.maps[1:i+1], m.maps[:i])
-			m.maps[0] = x
-			return &x, nil
-		}
+	if x := m.openMap(id); x != nil {
+		return x, nil
 	}
-	if !m.rate.allow("m:"+project, mapsAMinute, m.now()) {
+	// Reading a map takes much time and memory. Only the project's own
+	// events wait for its map, and only while whoever sent them does.
+	leave, err := m.parsing.Wait(ctx, parsingSeats(owner, project)...)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	if x := m.openMap(id); x != nil { // read while this one waited
+		return x, nil
+	}
+	if !m.rate.Key("m:"+project, mapsAMinute, m.now()) {
 		return nil, nil
 	}
 	var packed []byte
@@ -150,14 +161,37 @@ func (m *Module) sourceMap(ctx context.Context, project, release, file, debugID 
 	if err != nil {
 		return nil, err
 	}
-	x := parsedMap{id, c, len(b)}
-	kept, size := []parsedMap{x}, len(b)
+	x := parsedMap{id, owner, c, len(b)}
+	m.mapsMu.Lock()
+	defer m.mapsMu.Unlock()
+	kept, size, own := []parsedMap{x}, len(b), 1
 	for _, old := range m.maps {
-		if size += old.size; len(kept) == maxOpenMaps || size > maxOpenSize {
-			break
+		if old.tenant == owner {
+			own++
 		}
-		kept = append(kept, old)
+		if len(kept) == maxOpenMaps || size+old.size > maxOpenSize || (old.tenant == owner && own > maxOpenMaps/2) {
+			continue
+		}
+		kept, size = append(kept, old), size+old.size
 	}
 	m.maps = kept
 	return &x, nil
+}
+
+func parsingSeats(owner tenant.ID, project string) []intake.Seat {
+	return []intake.Seat{{Key: "", Most: parsers}, {Key: "t:" + strconv.FormatInt(int64(owner), 10), Most: parsers / 2}, {Key: "p:" + project, Most: 1}}
+}
+
+// openMap is a map that is still read, which makes it the latest used.
+func (m *Module) openMap(id string) *parsedMap {
+	m.mapsMu.Lock()
+	defer m.mapsMu.Unlock()
+	for i, x := range m.maps {
+		if x.id == id {
+			copy(m.maps[1:i+1], m.maps[:i])
+			m.maps[0] = x
+			return &x
+		}
+	}
+	return nil
 }

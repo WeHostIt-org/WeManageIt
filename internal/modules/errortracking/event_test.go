@@ -1,8 +1,10 @@
 package errortracking
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -147,15 +149,34 @@ func TestGrouping(t *testing.T) {
 	}
 }
 
+func envelope(raw string) (string, [][]byte, error) {
+	return readEnvelope(bufio.NewReaderSize(strings.NewReader(raw), maxHeader))
+}
+
 func TestEnvelope(t *testing.T) {
-	id, items, err := parseEnvelope([]byte("{\"event_id\":\"a\"}\n{\"type\":\"event\",\"length\":7}\n{\"a\":\n1\n{\"type\":\"session\"}\n{\"s\":1}\n{\"type\":\"attachment\",\"length\":0}\n\n"))
-	if err != nil || id != "a" || len(items) != 3 || string(items[0].body) != "{\"a\":\n1" || string(items[1].body) != `{"s":1}` || len(items[2].body) != 0 {
-		t.Fatalf("%v %q %+v", err, id, items)
+	big := strings.Repeat("x", 3<<20)
+	id, events, err := envelope("{\"event_id\":\"a\"}\n{\"type\":\"attachment\",\"length\":" + strconv.Itoa(len(big)) + "}\n" + big + "\n{\"type\":\"event\",\"length\":7}\n{\"a\":\n1\n{\"type\":\"session\"}\n" + big + "\n{\"type\":\"attachment\",\"length\":0}\n\n{\"type\":\"event\"}\n{\"b\":2}")
+	if err != nil || id != "a" || len(events) != 2 || string(events[0]) != "{\"a\":\n1" || string(events[1]) != `{"b":2}` {
+		t.Fatalf("%v %q %q", err, id, events)
 	}
-	for _, raw := range []string{"", "x\n", "{}\n{\"type\":\"event\",\"length\":99}\n{}", "{}\n{\"type\":\"event\",\"length\":-1}\n{}", "{}\nx\n", "{}\n{}\n{}"} {
-		if _, _, err := parseEnvelope([]byte(raw)); err == nil {
-			t.Errorf("%q was taken", raw)
+	half := `{"type":"event"}` + "\n" + strings.Repeat("x", maxEvent/2+1) + "\n"
+	for raw, want := range map[string]error{
+		"": nil, "x\n": nil, "{}\n{\"type\":\"event\",\"length\":99}\n{}": nil, "{}\n{\"type\":\"x\",\"length\":99}\n{}": nil, "{}\n{\"type\":\"event\",\"length\":-1}\n{}": nil, "{}\nx\n": nil, "{}\n{}\n{}": nil,
+		"{\"a\":\"" + big + "\"}\n": errSize, "{}\n{\"type\":\"event\",\"length\":1048577}\n": errEventSize, "{}\n{\"type\":\"event\"}\n" + big: errEventSize, "{}\n" + half + half: errEventSize,
+	} {
+		if _, _, err := envelope(raw); err == nil || (want != nil && err != want) {
+			t.Errorf("%.40q: %v", raw, err)
 		}
+	}
+}
+
+func TestManyValues(t *testing.T) {
+	now := time.Now()
+	if _, err := parseEvent([]byte(`{"extra":[`+strings.Repeat("{},", maxValues/2)+`1]}`), now); err != errValues {
+		t.Error(err)
+	}
+	if _, err := parseEvent([]byte(`{"message":"\"`+strings.Repeat("{[,", maxValues)+`"}`), now); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -183,16 +204,5 @@ func TestSourceMap(t *testing.T) {
 	}
 	if id, err := readMap([]byte(strings.Replace(appMap, `"version":3`, `"version":3,"debug_id":"395835F4-03e0-4436-80d3-136f0749a893"`, 1))); err != nil || id != "395835f403e0443680d3136f0749a893" {
 		t.Error(id, err)
-	}
-}
-
-func TestAlertText(t *testing.T) {
-	for in, want := range map[string]string{
-		"<!channel> see [here](https://evil.example)": " !channel  see  here (https: //evil.example)",
-		"@everyone\n**now** order_id is None":         " everyone   now   order_id is None",
-	} {
-		if got := unmarked(in); got != want {
-			t.Errorf("%q became %q", in, got)
-		}
 	}
 }

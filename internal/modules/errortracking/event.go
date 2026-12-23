@@ -271,10 +271,16 @@ var (
 	levels = map[string]string{"fatal": "fatal", "critical": "fatal", "error": "error", "warning": "warning", "warn": "warning", "info": "info", "log": "info", "debug": "debug"}
 )
 
-var errEvent = errors.New("the event is not valid JSON")
+var (
+	errEvent  = errors.New("the event is not valid JSON")
+	errValues = errors.New("the event has more than 100,000 values")
+)
 
 // parseEvent reads an event a client library sent.
 func parseEvent(raw []byte, now time.Time) (*Event, error) {
+	if tooManyValues(raw) {
+		return nil, errValues
+	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
 	var in object
@@ -464,63 +470,4 @@ func source(v any) []string {
 		out = append(out, text(l, 300))
 	}
 	return out
-}
-
-// envelopeItem is one part of an envelope.
-type envelopeItem struct {
-	kind string
-	body []byte
-}
-
-// parseEnvelope reads an envelope: a line of JSON, then for each item a
-// line of JSON and its payload, of the length it gives or up to the end of
-// the line.
-func parseEnvelope(b []byte) (id string, items []envelopeItem, err error) {
-	cut := func() []byte {
-		i := bytes.IndexByte(b, '\n')
-		if i < 0 {
-			l := b
-			b = nil
-			return l
-		}
-		l := b[:i]
-		b = b[i+1:]
-		return l
-	}
-	var head struct {
-		ID string `json:"event_id"`
-	}
-	if json.Unmarshal(cut(), &head) != nil {
-		return "", nil, errors.New("the envelope's header is not valid JSON")
-	}
-	for len(b) > 0 {
-		l := bytes.TrimSpace(cut())
-		if len(l) == 0 {
-			continue
-		}
-		var h struct {
-			Type   string `json:"type"`
-			Length *int   `json:"length"`
-		}
-		if json.Unmarshal(l, &h) != nil || h.Type == "" {
-			return head.ID, items, errors.New("an item's header is not valid JSON")
-		}
-		var body []byte
-		if h.Length == nil {
-			body = cut()
-		} else {
-			if *h.Length < 0 || *h.Length > len(b) {
-				return head.ID, items, errors.New("an item is shorter than its length")
-			}
-			body, b = b[:*h.Length], b[*h.Length:]
-			if len(b) > 0 && b[0] == '\n' {
-				b = b[1:]
-			}
-		}
-		if len(items) == 100 {
-			return head.ID, items, errors.New("the envelope has too many items")
-		}
-		items = append(items, envelopeItem{h.Type, body})
-	}
-	return head.ID, items, nil
 }

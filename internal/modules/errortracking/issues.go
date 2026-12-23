@@ -531,7 +531,9 @@ func (m *Module) getEvent(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	m.resolve(ctx, x.ProjectID, &out.Event)
+	waiting, stop := context.WithTimeout(ctx, mapWait)
+	m.resolve(waiting, tenant.ID(owner(r)), x.ProjectID, &out.Event)
+	stop()
 	s := newScrubber(set.Privacy)
 	for _, f := range plain {
 		if f.Mapped {

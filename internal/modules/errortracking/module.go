@@ -15,7 +15,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"regexp"
 	"sync"
 	"time"
@@ -25,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/intake"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
 )
@@ -91,17 +91,26 @@ type Module struct {
 	// Notify sends an alert about a platform project's issue.
 	Notify func(ctx context.Context, a Alert) error
 
+	// Limits are the platform's own (limits.go), and MapLimit the bytes of
+	// source maps a tenant's plan allows; nil leaves it to Limits.
+	Limits   intake.Settings[Limits]
+	MapLimit func(ctx context.Context, id tenant.ID) *int64
+
 	now      func() time.Time
-	rate     limiter
-	projects sync.Map // key digest -> cached
-	busy     sync.Map // project -> load
-	refusals sync.Map // project -> how many refusals are not written yet
-	parsing  sync.Mutex
+	rate     intake.Rates
+	taking   intake.Gate // requests being read and kept
+	parsing  intake.Gate // source maps being read
+	uploads  intake.Gate // source maps being uploaded
+	projects sync.Map    // key digest -> cached
+	busy     sync.Map    // project -> load
+	refusals sync.Map    // project -> how many refusals are not written yet
+	mapsMu   sync.Mutex
 	maps     []parsedMap // the latest used first
 }
 
 type parsedMap struct {
 	id      string
+	tenant  tenant.ID
 	content *sourcemap.Consumer
 	size    int
 }
@@ -130,11 +139,13 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, now: time.Now, rate: limiter{hits: map[string]*window{}}}, nil
+	return &Module{DB: db, Vault: vault, now: time.Now, Limits: intake.Settings[Limits]{DB: db, Key: "errors", Action: "errors.settings", Default: defaultLimits, Check: (*Limits).check}}, nil
 }
 
 // Register adds the routes for signed-in people.
 func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/errors/settings", m.Limits.Read)
+	mux.HandleFunc("PUT /api/errors/settings", m.Limits.Save)
 	mux.HandleFunc("GET /api/errors/projects", m.listProjects)
 	mux.HandleFunc("POST /api/errors/projects", m.createProject)
 	mux.HandleFunc("PUT /api/errors/projects/{id}", m.updateProject)
@@ -191,6 +202,7 @@ func (m *Module) step(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(tenant.AsPlatform(ctx), 5*time.Minute)
 	defer cancel()
 	now := m.now().UTC()
+	m.rate.Sweep(now)
 	_, err := m.DB.Exec(ctx, `UPDATE error_issues SET status='unresolved',ignored_until=NULL,ignored_events=NULL,revision=revision+1 WHERE status='ignored' AND ignored_until<=$1`, now)
 	list, err2 := m.list(ctx, `true`)
 	if err = errors.Join(err, err2); err != nil {
@@ -215,56 +227,6 @@ func (m *Module) step(ctx context.Context) error {
 }
 
 var uuidText = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-
-// window counts what happened in a minute.
-type window struct {
-	from time.Time
-	n    int
-}
-
-// limiter counts per key and minute, in memory only. Its keys hold
-// addresses, so each is forgotten within two minutes of traffic.
-type limiter struct {
-	mu    sync.Mutex
-	hits  map[string]*window
-	swept time.Time
-}
-
-func (l *limiter) allow(key string, most int, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if now.Sub(l.swept) >= time.Minute {
-		l.swept = now
-		for k, w := range l.hits {
-			if now.Sub(w.from) >= time.Minute {
-				delete(l.hits, k)
-			}
-		}
-	}
-	w := l.hits[key]
-	if w == nil {
-		if len(l.hits) > 50_000 {
-			return false
-		}
-		w = &window{from: now}
-		l.hits[key] = w
-	} else if now.Sub(w.from) >= time.Minute {
-		*w = window{from: now}
-	}
-	w.n++
-	return w.n <= most
-}
-
-// network is what an address is limited by: itself, or for IPv6 the /64 a
-// single connection gets.
-func network(address string) string {
-	a, err := netip.ParseAddr(address)
-	if err != nil || a.Unmap().Is4() {
-		return address
-	}
-	p, _ := a.WithZone("").Prefix(64)
-	return p.String()
-}
 
 type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)

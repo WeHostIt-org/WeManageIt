@@ -1,13 +1,11 @@
 package errortracking
 
 import (
-	"compress/zlib"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
@@ -19,17 +17,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/klauspost/compress/gzip"
-	"github.com/klauspost/compress/zstd"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/intake"
 	"wemanageit/internal/platform/tenant"
 )
 
 const (
-	// maxPacked and maxBody are the largest request, as sent and unpacked.
-	maxPacked = 4 << 20
-	maxBody   = 8 << 20
 	// perAddress is the most requests of one address in a minute.
 	perAddress = 600
 	// keptADay is how many events of one issue are kept in a day; the rest
@@ -142,45 +136,12 @@ func (p Project) allows(origin string) bool {
 	return false
 }
 
-// unpack reads a request's body.
-func unpack(w http.ResponseWriter, r *http.Request) ([]byte, int, string) {
-	var in io.Reader = http.MaxBytesReader(w, r.Body, maxPacked)
-	var err error
-	switch strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Encoding"))) {
-	case "", "identity":
-	case "gzip":
-		in, err = gzip.NewReader(in)
-	case "deflate":
-		in, err = zlib.NewReader(in)
-	case "zstd":
-		var z *zstd.Decoder
-		if z, err = zstd.NewReader(in, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(maxBody)); err == nil {
-			defer z.Close()
-			in = z
-		}
-	default:
-		return nil, http.StatusUnsupportedMediaType, "Send the body as it is, or packed with gzip, deflate or zstd"
-	}
-	var b []byte
-	if err == nil {
-		b, err = io.ReadAll(io.LimitReader(in, maxBody+1))
-	}
-	var big *http.MaxBytesError
-	switch {
-	case errors.As(err, &big) || len(b) > maxBody:
-		return nil, http.StatusRequestEntityTooLarge, "A request is at most 4 MiB, and 8 MiB unpacked"
-	case err != nil:
-		return nil, http.StatusBadRequest, "The body could not be read"
-	}
-	return b, 0, ""
-}
-
 // ingest takes what a client library sends.
 func (m *Module) ingest(end string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cors(w)
 		now := m.now()
-		if !m.rate.allow("a:"+network(platform.ClientIP(r)), perAddress, now) {
+		if !m.rate.Address("a:", platform.ClientIP(r), perAddress, now) {
 			later(w, time.Minute, "Too many requests")
 			return
 		}
@@ -201,28 +162,36 @@ func (m *Module) ingest(end string) http.HandlerFunc {
 		}
 		// Libraries send other things than errors too; those do not count
 		// as events, but they are not free either.
-		if !m.rate.allow("q:"+p.ID, 600+10*p.PerMinute, now) {
+		if !m.rate.Key("q:"+p.ID, 600+10*p.PerMinute, now) {
 			later(w, time.Minute, "Too many requests")
 			return
 		}
-		body, status, why := unpack(w, r)
-		if status != 0 {
-			refuse(w, status, why)
+		// Reading and keeping an event takes memory, so only so many
+		// requests are worked on at once; none of them may dawdle.
+		leave, ok := m.taking.Enter(m.Limits.Get(ctx).seats(p, platform.ClientIP(r))...)
+		if !ok {
+			why := "Too many requests at once"
+			m.refused(ctx, p, why)
+			later(w, 5*time.Second, why)
 			return
 		}
-		id, events := "", [][]byte{body}
-		if end == "envelope" {
-			var items []envelopeItem
-			if id, items, err = parseEnvelope(body); err != nil {
-				refuse(w, http.StatusBadRequest, err.Error())
-				return
-			}
-			events = nil
-			for _, it := range items {
-				if it.kind == "event" {
-					events = append(events, it.body)
-				}
-			}
+		defer leave()
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(readFor))
+		id, events, err := readBody(w, r, end == "envelope")
+		switch {
+		case errors.Is(err, errEventSize):
+			m.refused(ctx, p, err.Error())
+			refuse(w, http.StatusRequestEntityTooLarge, err.Error())
+			return
+		case errors.Is(err, errSize):
+			refuse(w, http.StatusRequestEntityTooLarge, err.Error())
+			return
+		case errors.Is(err, errPacking):
+			refuse(w, http.StatusUnsupportedMediaType, err.Error())
+			return
+		case err != nil:
+			refuse(w, http.StatusBadRequest, err.Error())
+			return
 		}
 		if id = strings.ToLower(strings.ReplaceAll(id, "-", "")); !hex32.MatchString(id) {
 			id = ""
@@ -253,7 +222,7 @@ func (m *Module) refused(ctx context.Context, p *known, why string) {
 	v, _ := m.refusals.LoadOrStore(p.ID, &atomic.Int64{})
 	waiting := v.(*atomic.Int64)
 	waiting.Add(1)
-	if !m.rate.allow("f:"+p.ID, 10, m.now()) {
+	if !m.rate.Key("f:"+p.ID, 10, m.now()) {
 		return
 	}
 	if _, err := m.DB.Exec(ctx, `UPDATE error_projects SET refusal=$2,refused_at=$3 WHERE id=$1`, p.ID, line(p.scrub.text(why), 300), m.now().UTC()); err != nil {
@@ -276,10 +245,7 @@ func (m *Module) count(ctx context.Context, p *known, column string, n int64) {
 // a status and why.
 func (m *Module) take(ctx context.Context, p *known, raw []byte, r *http.Request) (id string, wait time.Duration, status int, why string) {
 	now := m.now().UTC()
-	if len(raw) > maxEvent {
-		return "", 0, http.StatusRequestEntityTooLarge, "An event is at most 1 MiB"
-	}
-	if !m.rate.allow("e:"+p.ID, p.PerMinute, now) {
+	if !m.rate.Key("e:"+p.ID, p.PerMinute, now) {
 		return "", time.Minute, 0, "More events in a minute than the project takes"
 	}
 	l, err := m.load(ctx, p, now)
@@ -306,7 +272,9 @@ func (m *Module) take(ctx context.Context, p *known, raw []byte, r *http.Request
 		m.used(ctx, p, "filtered")
 		return e.ID, 0, 0, ""
 	}
-	m.resolve(ctx, p.ID, e)
+	waiting, stop := context.WithTimeout(ctx, mapWait)
+	m.resolve(waiting, p.tenant, p.ID, e)
+	stop()
 	person := []byte(nil)
 	if e.person == "ip_address:{{auto}}" || (e.person == "" && e.User["ip_address"] == "{{auto}}") {
 		e.person = "ip_address:" + platform.ClientIP(r)
@@ -381,26 +349,16 @@ func (p *known) leavesOut(e *Event, r *http.Request) bool {
 	return any(f.Messages, texts...) || any(f.Releases, e.Release) || any(f.Environments, e.Environment)
 }
 
-// unmarked keeps an alert's text from being read as markup, a mention or a link
-// by a channel: whoever has the key of a public web page chooses it.
-func unmarked(s string) string {
-	return strings.ReplaceAll(strings.Map(func(r rune) rune {
-		if r < ' ' || strings.ContainsRune("*`[]<>|\\~@", r) {
-			return ' '
-		}
-		return r
-	}, s), "://", ": //")
-}
-
 // tell sends an alert, a few a minute at most: a broken release can bring
 // many new issues at once.
 func (m *Module) tell(ctx context.Context, p *known, a Alert) {
 	// A tenant has no Alerters; its members see the issues themselves.
-	if m.Notify == nil || p.tenant != tenant.Platform || !m.rate.allow("n:"+p.ID, 10, m.now()) {
+	if m.Notify == nil || p.tenant != tenant.Platform || !m.rate.Key("n:"+p.ID, 10, m.now()) {
 		return
 	}
 	a.Project, a.Level = p.Name, p.Alerts.Level
-	a.Title, a.Detail, a.Environment, a.Release = unmarked(a.Title), unmarked(a.Detail), unmarked(a.Environment), unmarked(a.Release)
+	// Whoever has the key of a public web page chose these texts.
+	a.Title, a.Detail, a.Environment, a.Release = intake.Quote(a.Title), intake.Quote(a.Detail), intake.Quote(a.Environment), intake.Quote(a.Release)
 	if err := m.Notify(ctx, a); err != nil {
 		slog.WarnContext(ctx, "Errors: an alert was not sent", "project", p.ID, "error", err)
 	}
