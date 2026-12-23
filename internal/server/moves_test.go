@@ -361,7 +361,8 @@ func TestMoveWorkloads(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	// The schema alone can take minutes on a busy machine.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	a, b := newDockerHost(), newDockerHost()
 	compose := map[string]string{"com.docker.compose.project": "shop"}

@@ -110,7 +110,11 @@ func TestRejectedCatchUpIsNotAskedAgain(t *testing.T) {
 	if n != 2 || approval == "" {
 		t.Fatalf("%d runs, waiting %q", n, approval)
 	}
-	f.call(f.admin, "POST", "/api/approvals/"+approval+"/reject", map[string]any{"message": "Not now"}, 200)
+	// Whoever started it cannot answer it: another administrator does.
+	if _, err := db.Exec(f.ctx, `UPDATE users SET role='admin' WHERE username='inc-operator'`); err != nil {
+		t.Fatal(err)
+	}
+	f.call(f.operator, "POST", "/api/approvals/"+approval+"/reject", map[string]any{"message": "Not now"}, 200)
 	for end := time.Now().Add(time.Minute); ; time.Sleep(50 * time.Millisecond) {
 		var state string
 		if err := db.QueryRow(f.ctx, `SELECT state FROM action_host_runs WHERE approval_id::text=$1`, approval).Scan(&state); err != nil {
