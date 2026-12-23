@@ -6,6 +6,95 @@
   gap: var(--gap);
   min-width: 0;
 }
+/* A project's tab: its heading and actions, then its sections, all one gap
+   apart. */
+.work-tab-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-12);
+  min-width: 0;
+}
+.work-tab-head h2 {
+  margin: 0;
+}
+/* Settings by section: links beside the open one, or a list to choose from
+   where there is no room for them. */
+.work-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.work-settings-nav {
+  display: grid;
+  gap: var(--space-4);
+}
+.work-settings-nav a {
+  padding: var(--space-8) var(--space-12);
+  border-left: 3px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  text-decoration: none;
+}
+.work-settings-nav a:hover {
+  background: var(--selected);
+}
+.work-settings-nav a[aria-current="page"] {
+  border-left-color: var(--cyan);
+  background: var(--selected);
+  font-weight: 600;
+}
+.work-settings-pick {
+  display: none;
+}
+.work-settings-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+}
+@media (max-width: 960px) {
+  .work-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .work-settings-nav {
+    display: none;
+  }
+  .work-settings-pick {
+    display: block;
+  }
+}
+/* The project Summary */
+.work-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--gap);
+}
+.work-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.work-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  padding-block: var(--space-8);
+  border-bottom: 1px solid var(--divider);
+  min-width: 0;
+}
+.work-rows li:last-child {
+  border-bottom: 0;
+}
+.work-rows-main {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .work-muted {
   color: var(--muted);
   margin: 0;
@@ -97,14 +186,23 @@
 .work-card {
   display: grid;
   gap: var(--space-6);
+  align-content: start;
   padding: var(--space-14) var(--space-16);
   border: 1px solid var(--edge);
   border-radius: var(--radius-panel);
   background: var(--panel);
   min-width: 0;
 }
+.work-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
 .work-card h3 {
   margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 .work-card p {
@@ -368,24 +466,26 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(16rem, 1fr);
-  gap: var(--space-12);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   padding-bottom: var(--space-8);
   min-width: 0;
 }
+/* Columns have no box: a line stands between two, and only cards are
+   boxed. */
 .work-column {
   display: grid;
   align-content: start;
-  gap: var(--space-8);
-  padding: var(--space-10);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-panel);
-  background: var(--canvas);
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-12);
   min-width: 0;
 }
+.work-column + .work-column {
+  border-left: 1px solid var(--edge);
+}
 .work-column-target {
-  border-color: var(--cyan);
+  background: var(--selected);
+  box-shadow: inset 0 3px 0 var(--cyan);
 }
 .work-column-head {
   display: flex;
@@ -448,7 +548,27 @@
   border-radius: var(--radius-tag);
 }
 .work-move-to {
-  width: 100%;
+  justify-self: start;
+}
+.work-refused {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--status-warn);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.work-refused ul {
+  flex: 1 1 16rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
 }
 .work-inline-create {
   display: grid;
@@ -607,6 +727,13 @@
   gap: var(--space-4);
 }
 .work-share-label {
+  overflow-wrap: anywhere;
+}
+.work-share-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-12);
   overflow-wrap: anywhere;
 }
 .work-share-track {

@@ -38990,6 +38990,8 @@ pub struct FlowWorkRule {
     pub name: ::std::string::String,
     #[serde(rename = "operations", skip_serializing_if = "::std::option::Option::is_none")]
     pub operations: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "projects", skip_serializing_if = "::std::option::Option::is_none")]
+    pub projects: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "scheduled")]
     pub scheduled: bool,
     #[serde(rename = "updatedAt")]

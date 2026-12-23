@@ -235,7 +235,7 @@ export const pageWidths: Record<Page, PageWidth> = {
   Issues: "wide",
   "Work boards": "full",
   Backlog: "full",
-  "Work reports": "bounded",
+  "Work reports": "wide",
   "Work filters": "wide",
   "Work dashboards": "bounded",
   "Work queues": "wide",
@@ -243,6 +243,9 @@ export const pageWidths: Record<Page, PageWidth> = {
   "Work plans": "full",
   "Work calendar": "wide",
   "Work goals": "bounded",
+  "Work teams": "bounded",
+  "Work summary": "wide",
+  "Work project settings": "wide",
   "Work automation": "bounded",
   "Work settings": "bounded",
 };

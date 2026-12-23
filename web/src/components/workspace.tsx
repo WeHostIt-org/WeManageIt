@@ -54,6 +54,7 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
 // node a guest runs on.
 export function ResourceHeader({
   crumbs,
+  mark,
   title,
   kind,
   meta,
@@ -61,6 +62,8 @@ export function ResourceHeader({
   context,
 }: {
   crumbs?: Crumb[];
+  /** mark is a small badge before the name, such as a project's key. */
+  mark?: ReactNode;
   title: string;
   kind?: string;
   meta?: ReactNode;
@@ -75,6 +78,7 @@ export function ResourceHeader({
         <div className="resource-head-row">
           <div className="resource-identity">
             <div className="resource-title">
+              {mark}
               <h1>{title}</h1>
               {kind && <span className="kind-tag">{kind}</span>}
               <PageStar />

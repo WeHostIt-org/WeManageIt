@@ -59,6 +59,7 @@ import {
   type Status,
   type Worklog,
 } from "./model";
+import { allIssuesHash, workHash } from "../../lib/workroute";
 import { CreateIssue } from "./Issues";
 import { CannedPicker, RequestPanel } from "./ServiceDesk";
 import { ChangeReviewPanel } from "./ChangeReview";
@@ -136,12 +137,12 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
     }
   }
   const crumbs = [
-    { label: "Issues", href: "#Issues" },
+    { label: "Projects", href: "#Work projects" },
     ...(issue
       ? [
           {
-            label: issue.projectKey,
-            href: "#Issues?project=" + issue.projectKey,
+            label: project?.name ?? issue.projectKey,
+            href: workHash(issue.projectKey, "list"),
           },
         ]
       : []),
@@ -154,7 +155,7 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
         <Empty
           title="Issue Not Found"
           action={
-            <a className="button" href="#Issues">
+            <a className="button" href={allIssuesHash()}>
               All Issues
             </a>
           }

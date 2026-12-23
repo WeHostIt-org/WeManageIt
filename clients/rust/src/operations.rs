@@ -19499,7 +19499,7 @@ impl Client {
 
     /// List Work automation rules.
     ///
-    /// Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.
+    /// Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, the project keys they name (none: any project), whether all their triggers are off, and their five latest flow.* audit entries.
     ///
     /// `GET /api/flows/work-rules` · requires administrator.
     pub async fn list_work_automation_rules(&self, query: &[(&str, &str)]) -> Result<Value> {

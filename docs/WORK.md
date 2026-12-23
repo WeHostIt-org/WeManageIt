@@ -6,27 +6,50 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
 
 ## Pages
 
+Work has two levels. The sidebar holds what spans projects; everything about one project is in that project, as tabs.
+
+### The Sidebar
+
 | Page | What it shows |
 |---|---|
-| Your Work | Open issues assigned to you, issues you watch and issues you opened lately |
-| Work Projects | Projects you may browse; project leads and administrators manage them here |
-| Issues | Every issue you may browse, with search and filters; an issue opens over it at `#work/<KEY>` |
-| Work Boards | A project's issues in columns: kanban boards, and scrum boards' active sprints |
+| Create Issue | Creates an issue in the project that is open, or the one you opened last |
+| Your Work | The projects you opened last, open issues assigned to you, issues you watch and issues you viewed |
+| Projects | Projects you may browse, and **Create Project** |
+| Starred Projects | The projects you starred, one click away |
+| Filters | Search with WQL or the basic builder; the built-in **All Issues** filter; saved, shared and subscribed filters; export and bulk changes |
+| Dashboards | Dashboards of gadgets: statistics, filter results, tables, created vs resolved, burndown and more |
+| Plans | Projects and teams planned together, with scenarios, capacity and risks (see [Planning](#planning)) |
+| Goals | Outcomes with a target date and the progress of the issues that deliver them |
+| Teams | The people who plan together, their hours a week, and absences |
+| Work Settings | What every project shares: issue types, statuses, link types, custom fields, screens, workflows, automation rules, SLA calendars, customers, canned responses, imports and the area's limits |
+
+### A Project
+
+A project opens with its name and key over these tabs. Star it with the star beside its name; stars are your own.
+
+| Tab | What it shows |
+|---|---|
+| Summary | What is open, created, done, due soon, overdue and unassigned; issues by status, priority, type and person; what is due next and what changed lately (see [Project Summary](#project-summary)) |
+| Timeline | Planned work over days: issues with start and due dates, progress, blockers and releases |
 | Backlog | A scrum board's ranked backlog, its sprints, epics and retrospectives |
-| Work Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
-| Work Filters | Search with WQL or the basic builder; saved, shared and subscribed filters; export and bulk changes |
-| Work Dashboards | Dashboards of gadgets: statistics, filter results, tables, created vs resolved, burndown and more |
-| Work Queues | A service desk's queues of customer requests, with counts and SLAs (see [Service Desk](#service-desk)) |
-| Work Timeline | Planned work over days: issues with start and due dates, progress, blockers and releases (see [Planning](#planning)) |
-| Work Plans | Projects and teams planned together, with scenarios, capacity and risks |
-| Work Calendar | Due dates, sprints and releases by month, and a subscription for calendar apps |
-| Work Goals | Outcomes with a target date and the progress of the issues that deliver them |
-| Work Automation | The Flows that automate Work, each opening in the Flow editor, with its recent audit entries |
-| Work Settings | Issue types, statuses, link types, custom fields, screens, workflows, SLA calendars, customers, canned responses, teams, absences, imports and the area's limits |
+| Board | The project's issues in columns: kanban boards, and scrum boards' active sprints |
+| List | The project's issues, with search and filters; an issue opens at `#work/<KEY>` |
+| Calendar | Due dates, sprints and releases by month, and a subscription for calendar apps |
+| Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
+| Queues | Service projects only: the desk's queues of customer requests, with counts and SLAs (see [Service Desk](#service-desk)) |
+| Project Settings | Details, People and Access, Components, Versions, Workflows, Boards, Notifications, Service Desk, Automation and Integrations. People who do not administer the project see only what they may read |
+
+On a narrow window the tabs scroll sideways, with a button at each end, and the sections of a settings page become a list to choose from.
+
+**Links.** A tab's address is `#work-project/<KEY>/<tab>`, such as `#work-project/OPS/board`, with its board or filters after it, so a view can be shared or pinned. Addresses from before projects had tabs still work: `#Work boards`, `#Backlog` and the like open the project they name, else the one you opened last, else **Projects**; `#Issues` with filters but no project opens **All Issues**.
+
+### Project Summary
+
+**Summary** counts the project's issues, without the trash. **Created**, **Done** and **Due Soon** cover 7 days. Each bar names its part and says its count and share in words; choose one to list those issues. **Recent Activity** shows who created, moved, assigned, dated or resolved what.
 
 ## Getting Started
 
-1. On **Work Projects**, choose **Create Project**. Give it a name and a key: 2 to 10 capital letters and digits, starting with a letter. The key starts every issue key and never changes.
+1. On **Projects**, choose **Create Project**. Give it a name and a key: 2 to 10 capital letters and digits, starting with a letter. The key starts every issue key and never changes.
 2. Pick a template. It decides the issue types the project starts with:
 
    | Template | Issue types |
@@ -37,9 +60,9 @@ Work is part of the full WeManageIt only. The standalone apps (Status, Observe, 
    | Incidents | Incident, Task, Sub-task |
    | Service Desk | Task, Incident, Sub-task, with the [service desk](#service-desk) turned on |
 
-   You can enable other types later under **Manage**, **Details**.
-3. Under **Manage**, **Rights**, add rules to share the project (see [Rights](#rights)). Until you do, only you (the lead) and administrators see it.
-4. On **Issues**, choose **Create Issue**.
+   You can enable other types later under **Project Settings**, **Details**.
+3. Under **Project Settings**, **People and Access**, add rules to share the project (see [Rights](#rights)). Until you do, only you (the lead) and administrators see it.
+4. Choose **Create Issue** in the sidebar.
 
 ## Rights
 
@@ -78,13 +101,13 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 **History.** Every change, by whom and when, is kept on the issue's **History** tab. Changes to fields you may not see are left out.
 
-**Trash.** Moving an issue to the trash hides it; nothing is deleted. People with Delete Issues see it under **Issues** with the status filter **In the Trash** and can restore it. An issue with child issues cannot be moved to the trash.
+**Trash.** Moving an issue to the trash hides it; nothing is deleted. People with Delete Issues see it on the project's **List** tab, or under **Filters**, **All Issues**, with the status filter **In the Trash** and can restore it. An issue with child issues cannot be moved to the trash.
 
 **Archived projects** keep their issues, read-only. Restore the project to work on them again.
 
 ## Comments, Watchers and Votes
 
-Comments are **internal** (your team) or **public** (also for customers, once a service desk exists). Their authors and project administrators can edit or remove them; a removed comment is hidden, not erased. Reactions are a fixed set of six.
+Comments are **internal** (your team) or **public** (also for customers, in a project with a [service desk](#service-desk)). Their authors and project administrators can edit or remove them; a removed comment is hidden, not erased. Reactions are a fixed set of six.
 
 Mention someone with `@username` in a description or comment. They get a notification only if they may browse the project when it is sent. People also hear when an issue is assigned to them. Who else hears of a change is set per project: see [Notifications](#notifications).
 
@@ -138,7 +161,7 @@ A screen lists the fields a form shows, in order: the **Create**, **Edit**, **Vi
 
 ## Workflows
 
-A workflow is the statuses an issue moves through and the transitions between them. Each project follows a default workflow and may choose another for some issue types: open the project under **Work Projects**, then **Workflows** (project administrators). Changing a project's workflow moves its issues onto it at once; an issue whose status the new workflow lacks goes to the workflow's first status, and its history says so. At most 10,000 issues move in one change. Changing an issue to a type that follows another workflow is for project administrators, and waits until no status change of the issue waits for an approval.
+A workflow is the statuses an issue moves through and the transitions between them. Each project follows a default workflow and may choose another for some issue types: **Project Settings**, **Workflows** (project administrators). Changing a project's workflow moves its issues onto it at once; an issue whose status the new workflow lacks goes to the workflow's first status, and its history says so. At most 10,000 issues move in one change. Changing an issue to a type that follows another workflow is for project administrators, and waits until no status change of the issue waits for an approval.
 
 Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**, **Incident**, **Change** (with an approval before work starts and a change freeze check) and **Service Request**. A new project follows the one its template suggests.
 
@@ -157,7 +180,7 @@ The **Diagram** lays the statuses out in to do, in progress and done columns; ch
 
 ## Boards
 
-**Work Boards** shows a project's issues in columns. Project administrators choose **Create Board** and pick a kind:
+A project's **Board** tab shows its issues in columns, a line between each two. Project administrators choose **Create Board** (here, or in **Project Settings**, **Boards**) and pick a kind:
 
 - **Kanban**: a continuous flow. Cards resolved more than **Days Done Cards Stay** ago (14 by default) leave the board.
 - **Scrum**: the board shows its active sprint; plan sprints in **Backlog**.
@@ -172,15 +195,15 @@ A new board has a column per status of the project's workflows. **Board Settings
 - **Estimation**: story points, time, T-shirt sizes or issue count. It is the unit of sprint totals and reports.
 - **Issue Types**: the types the board shows; none chosen shows every type.
 
-**Moving cards.** Drag a card to another column, or focus it, press Space, move it with the arrow keys and press Space again (Escape cancels). Each card's **Move To** menu does the same. Moving to another column uses the workflow transition that leads there and needs **Change Status**; a transition that needs fields, a comment or an approval answers that the issue must be opened to use it. Moving within a column ranks the card and needs **Edit Issues**. A move someone else beat you to asks you to reload. Other people's moves show within seconds.
+**Moving cards.** Drag a card to another column, or focus it, press Space, move it with the arrow keys and press Space again (Escape cancels). Each card's **Move To** menu does the same with single clicks. Moving to another column changes the issue's status: it uses the workflow transition that leads there and needs **Change Status**. When the workflow has no such transition, or it needs fields, a comment or an approval, the card goes back and a message over the board says why, until you dismiss it or move another card. Moving within a column ranks the card and needs **Edit Issues**. A move someone else beat you to asks you to reload. Other people's moves show within seconds.
 
-Select cards with their check boxes to move them together or take them out of the sprint. **Create Issue** under the first column adds an issue there (and, for people with **Manage Sprints**, to the active sprint).
+Select cards with their check boxes to move them together or take them out of the sprint; those that could not move stay selected. **Create Issue** under the first column adds an issue there (and, for people with **Manage Sprints**, to the active sprint).
 
 A board shows its first 5,000 cards; narrow larger boards with a quick filter or fewer issue types.
 
 ## Backlog and Sprints
 
-**Backlog** belongs to a scrum board. It lists the sprints not yet closed, then the backlog: open issues in no sprint, in rank order. **Up**, **Down** and each issue's **Move To** menu rank issues and move them between sprints and the backlog. Moving issues in and out of future sprints needs **Edit Issues**; adding to or taking out of the active sprint changes its scope and needs **Manage Sprints**. An issue moved to the trash leaves its active sprint (a scope change) and comes back when restored.
+The **Backlog** tab belongs to a scrum board. It lists the sprints not yet closed, then the backlog: open issues in no sprint, in rank order. **Up**, **Down** and each issue's **Move To** menu rank issues and move them between sprints and the backlog. Moving issues in and out of future sprints needs **Edit Issues**; adding to or taking out of the active sprint changes its scope and needs **Manage Sprints**. An issue moved to the trash leaves its active sprint (a scope change) and comes back when restored.
 
 People with **Manage Sprints** choose **Create Sprint** and give it a name, a goal, dates and a capacity. Each sprint shows its issues, its estimate, what is done and, past its capacity, **over capacity**. **Start Sprint** starts one future sprint; a board has one active sprint at a time. **Complete Sprint** closes it and moves the issues not done to the backlog, a new sprint or a future sprint you choose. Completing keeps a sprint report: what was committed at the start, added, removed, completed and not completed.
 
@@ -194,7 +217,7 @@ Every issue has **Story Points** (0 to 10,000), a **Size** (XS, S, M, L, XL or X
 
 ## Reports
 
-**Work Reports** charts a board's work. Each counts only issues you may browse.
+A project's **Reports** tab charts a board's work. Each counts only issues you may browse.
 
 | Report | What it shows |
 |---|---|
@@ -214,7 +237,7 @@ Sprint reports are for scrum boards. Flow reports cover the last 7 to 180 days (
 
 ## Search and WQL
 
-**Work Filters** finds issues across every project you may browse. **Basic** builds a query from a project, status, assignee, priority and words; **WQL** takes a query in the Work query language. Issues you may not browse never show up, by key, by words or in a count.
+**Filters** finds issues across every project you may browse. **All Issues** is built in: a list of them all, narrowed by project, assignee, status and type. **Basic** builds a query from a project, status, assignee, priority and words; **WQL** takes a query in the Work query language. Issues you may not browse never show up, by key, by words or in a count.
 
 ### WQL
 
@@ -249,7 +272,7 @@ Values with spaces go in double quotes. As you type, the editor suggests fields,
 
 ## Dashboards
 
-**Work Dashboards** holds dashboards of gadgets. **Create Dashboard** names one and shares it as filters are shared; only the owner changes it. Each gadget reads a saved filter or its own WQL query, and shows only what the person looking may browse; a gadget whose saved filter is not shared with them says so.
+**Dashboards** holds dashboards of gadgets. **Create Dashboard** names one and shares it as filters are shared; only the owner changes it. Each gadget reads a saved filter or its own WQL query, and shows only what the person looking may browse; a gadget whose saved filter is not shared with them says so.
 
 | Gadget | What it shows |
 |---|---|
@@ -267,7 +290,7 @@ A dashboard holds at most 20 gadgets; each person keeps at most 50 dashboards.
 
 ## Notifications
 
-Each project's **Notifications** tab says who hears of each change: the assignee, the reporter, the watchers or the project lead. By default comments, status changes and resolutions reach the assignee, the reporter and the watchers; other changes reach the watchers; a new issue reaches nobody. Project administrators change the rules; **Use Defaults** puts them back.
+**Project Settings**, **Notifications** says who hears of each change: the assignee, the reporter, the watchers or the project lead. By default comments, status changes and resolutions reach the assignee, the reporter and the watchers; other changes reach the watchers; a new issue reaches nobody. Project administrators change the rules; **Use Defaults** puts them back.
 
 - Nobody hears of their own change.
 - Assignment and mentions always reach the person named, even when other rules do not.
@@ -281,11 +304,11 @@ Work rules are [Flows](FLOWS.md). The **WeManageIt Event** trigger starts a Flow
 
 The **Work Issue** node creates, updates, moves, comments on, links, assigns, reads, searches and bulk-changes issues as the person who saved the Flow, with their rights (see [Work Issue](flow-nodes/work-issue.md)). Flows has five Work templates: assign by component, close stale issues, escalate overdue issues, create sub-tasks, and post status changes to chat.
 
-**Work Automation** lists the Flows that use Work events or the Work Issue node, with what starts them, what they do, and their last five audit entries. Open one to change it in the Flow editor. It is for administrators.
+**Work Settings**, **Automation Rules** lists the Flows that use Work events or the Work Issue node, with the projects they name, what starts them, what they do, and their last five audit entries. Open one to change it in the Flow editor. **Project Settings**, **Automation** shows those that name the project (in the trigger's **Only when** or the node's **Project**) and those that name none, which may act in any project. Both are for administrators.
 
 ## Alert Intake
 
-A project's **Alert Intake** tab opens an issue for each alert, for each recovery run that needs someone, and for each security case:
+**Project Settings**, **Automation**, **Alert Intake** opens an issue for each alert, for each recovery run that needs someone, and for each security case:
 
 - **Alerts**, **Recovery Runs** and **Security Cases** choose the sources; **Lowest Alert Level** narrows alerts and cases (a case's severity counts as critical when high or critical, warning when medium, info when low) and **Alert Types** narrows the alerts. Security detections are alerts, so they can be chosen by type.
 - One alert is one issue: a repeat or an escalation comments on the open issue instead of opening another. The issue holds the alert's title, level and text (as a code block) and links to the alert and, when the alert is about a Server the acting person may read in Inventory, to that Server's inventory asset.
@@ -297,11 +320,11 @@ A project's **Alert Intake** tab opens an issue for each alert, for each recover
 
 ## Chat
 
-An instance administrator can post a project's issue events to a chat channel on the project's **Integrations** tab. Posts go through an Alerter set up under [Alerts](ALERTS.md) (Slack, Teams, Mattermost and the other chat kinds), so there is no separate chat set-up. Choose the Alerter and the events: created, status changed, resolved, commented, updated, past due and major incidents (see [Major Incidents](#major-incidents)). Only chat Alerters are offered. A post names the issue, its summary and status and who acted, with a link; it never carries descriptions or comment text. Text people wrote is posted as plain text: link, emphasis and code characters are replaced by look-alikes, web addresses are removed and mention characters are neutralised. A project posts at most 60 times a minute; posts are sent after the change is saved and a failed post is logged.
+An instance administrator can post a project's issue events to a chat channel in **Project Settings**, **Integrations**. Posts go through an Alerter set up under [Alerts](ALERTS.md) (Slack, Teams, Mattermost and the other chat kinds), so there is no separate chat set-up. Choose the Alerter and the events: created, status changed, resolved, commented, updated, past due and major incidents (see [Major Incidents](#major-incidents)). Only chat Alerters are offered. A post names the issue, its summary and status and who acted, with a link; it never carries descriptions or comment text. Text people wrote is posted as plain text: link, emphasis and code characters are replaced by look-alikes, web addresses are removed and mention characters are neutralised. A project posts at most 60 times a minute; posts are sent after the change is saved and a failed post is logged.
 
 ## Webhooks
 
-The **Integrations** tab (project administrators) holds webhooks. Each has a secret shown once, when it is made or renewed with **New Secret**; it is kept encrypted.
+**Project Settings**, **Integrations** (project administrators) holds webhooks. Each has a secret shown once, when it is made or renewed with **New Secret**; it is kept encrypted.
 
 - **GitLab Events**: point a GitLab project's webhook at the address shown, with the secret as its token. Pushes, merge requests, pipelines and deployments that name an issue key (`OPS-12`) in a branch, title or commit message are linked to that issue's Development panel.
 - **Incoming (Signed)**: other systems create issues or comment, posting JSON with three headers: `X-WMI-Timestamp` (Unix seconds), `X-WMI-Delivery` (a unique ID) and `X-WMI-Signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Deliveries older than 5 minutes are refused, and a delivery ID is taken once (a repeat answers 409).
@@ -311,7 +334,7 @@ Incoming webhooks act as the person in **Act As** (you, unless an instance admin
 
 ## Email In
 
-The **Integrations** tab also takes email. Use an **Email** trigger in a Flow and a **Work Issue** node with the operation **email**: each message creates an issue, or comments on the issue its subject names (`[OPS-12]`) or whose thread it answers.
+**Integrations** also takes email. Use an **Email** trigger in a Flow and a **Work Issue** node with the operation **email**: each message creates an issue, or comments on the issue its subject names (`[OPS-12]`) or whose thread it answers.
 
 - Only **Allowed Senders** (addresses, or domains as `@example.com`) are taken.
 - DKIM or DMARC must pass for the sender's domain. Only `Authentication-Results` headers written by the servers in **Trusted Mail Servers** (their authserv-id, such as `mx.example.com`) count, since anyone can add such a header. **Take Mail Without DKIM or DMARC** turns this off; only instance administrators may, and forged senders are then taken too.
@@ -325,7 +348,7 @@ A project can take requests from customers through the **support portal** at `/s
 
 ### Turning It On
 
-On the project's **Service Desk** tab, **Settings**, a project administrator:
+In **Project Settings**, **Service Desk**, **Settings**, a project administrator:
 
 - turns on **Open the Desk on the Portal**, and may give it a **Portal Name** and an **Introduction**;
 - chooses who may use it: **Every Customer Account May Use It**, or organisations and customers added under **Who May Use It**. People who may browse the project may always use it;
@@ -378,7 +401,7 @@ Once a request is resolved, **Draft Article** saves a draft in the knowledge bas
 
 ### Queues
 
-**Queues** (on the Service Desk tab) are named WQL filters within the project, with the columns to show. **Work Queues** lists a desk's queues with their counts, and the chosen queue's requests with their SLAs.
+**Queues** (in Project Settings, Service Desk) are named WQL filters within the project, with the columns to show. The project's **Queues** tab lists the desk's queues with their counts, and the chosen queue's requests with their SLAs.
 
 ### SLAs
 
@@ -394,11 +417,11 @@ The **Report** tab shows, for requests raised in the last 7, 30 or 90 days, how 
 
 Paging stays with [Alerts](ALERTS.md) and its on-call schedules and escalation policies. A request raised from an alert through [Alert Intake](#alert-intake) is assigned from on-call as described there.
 
-**On-Call Schedule** on the **Service Desk** tab assigns each new portal request to whoever is on call on that schedule when it arrives, as long as they may browse the project; otherwise the request waits unassigned. The schedule must exist, and only staff who may read on-call schedules choose one. The tab shows project administrators who is on call now.
+**On-Call Schedule** in **Project Settings**, **Service Desk** assigns each new portal request to whoever is on call on that schedule when it arrives, as long as they may browse the project; otherwise the request waits unassigned. The schedule must exist, and only staff who may read on-call schedules choose one. The tab shows project administrators who is on call now.
 
 ### Portal Branding
 
-Each desk's portal pages can carry its own look, set on the **Service Desk** tab:
+Each desk's portal pages can carry its own look, set in **Project Settings**, **Service Desk**:
 
 - **Portal Accent**: Default, Calm, Warm or Plain. Each is a tone of the theme, so contrast holds in every theme, including high contrast.
 - **Portal Footer**: plain text under the desk's pages, such as opening hours.
@@ -432,7 +455,7 @@ An issue may have a **Start Date** as well as a **Due Date** (its **Edit** dialo
 
 ### Timeline
 
-**Work Timeline** shows the issues you may browse that have a start or due date, as bars over the days you choose, from initiatives and epics down to every issue (**Level**), for one project or all. Each bar shows:
+A project's **Timeline** tab shows the issues you may browse that have a start or due date, as bars over the days you choose, from initiatives and epics down to every issue (**Level**), for this project or all (**Project**). Each bar shows:
 
 - its progress: the share of its children that are done, or its own status when it has none;
 - **late** (a red edge) when its due date has passed and it is not done;
@@ -443,7 +466,7 @@ To reschedule, drag a bar, or focus it and press the left or right arrow key to 
 
 ### Teams and Absences
 
-Administrators add **Teams** on **Work Settings**: their members and each member's hours a week. A component may name the team that owns it (the project's **Components**). Everyone records their own **Absences** there; administrators may record anyone's. Notes on absences are shown only to the person and to administrators.
+Administrators add teams on **Teams**: their members and each member's hours a week. A component may name the team that owns it (**Project Settings**, **Components**). Everyone records their own **Absences** there; administrators may record anyone's. Notes on absences are shown only to the person and to administrators.
 
 Who sees the dates of an absence is set on **Work Settings**, **General**, **Who Sees Absence Dates**:
 
@@ -454,7 +477,7 @@ Who sees the dates of an absence is set on **Work Settings**, **General**, **Who
 
 ### Plans
 
-A **plan** (**Work Plans**) groups projects and teams. It shows a roll-up of dates, estimates, points, unscheduled and late issues, a timeline, each team's capacity, and **risks** (likelihood and impact from 1 to 5, a status, and an optional tracking issue). A plan never widens anyone's rights: each person sees only the projects of it they may browse, and a plan that is not shared is seen by its owner only, administrators included, as with a private filter. A person owns at most 200 plans and 500 goals; archive old ones and reuse them.
+A **plan** (on **Plans**) groups projects and teams. It shows a roll-up of dates, estimates, points, unscheduled and late issues, a timeline, each team's capacity, and **risks** (likelihood and impact from 1 to 5, a status, and an optional tracking issue). A plan never widens anyone's rights: each person sees only the projects of it they may browse, and a plan that is not shared is seen by its owner only, administrators included, as with a private filter. A person owns at most 200 plans and 500 goals; archive old ones and reuse them.
 
 A **scenario** tries dates without touching the issues: choose it on the plan's timeline, and moving bars changes the scenario only. Each move changes one issue in the scenario and remembers the issue as it was then.
 
@@ -468,11 +491,11 @@ An archived plan cannot be applied. A scenario is archived, not erased. The plan
 
 ### Goals
 
-A **goal** (**Work Goals**) names an outcome, a target date, a status (On Track, At Risk, Off Track or Done) and the issues that deliver it, usually epics. Its progress comes from those issues. Only issues you may browse are named or counted, and you may link only issues you may browse.
+A **goal** (on **Goals**) names an outcome, a target date, a status (On Track, At Risk, Off Track or Done) and the issues that deliver it, usually epics. Its progress comes from those issues. Only issues you may browse are named or counted, and you may link only issues you may browse.
 
 ### Calendar
 
-**Work Calendar** lists, by month, the due dates of issues, the starts and ends of sprints, and the release dates of the projects you may browse. **Subscribe** gives calendar apps an address: it uses your secret calendar address from the [Change Calendar](CHANGE-CALENDAR.md), so one address serves both feeds, and making a new one replaces it for both. You may make one here without access to the Change Calendar. The feed is built with your rights each time it is read, and stops while you may not open the Work Calendar. Its links use the public address set for WeManageIt. Service desk requests are left out of calendar apps unless the desk's settings choose **Include Requests in Calendar App Feeds**.
+A project's **Calendar** tab lists, by month, the due dates of issues, the starts and ends of sprints, and the release dates of this project, or of all you may browse (**Project**). **Subscribe** gives calendar apps an address: it uses your secret calendar address from the [Change Calendar](CHANGE-CALENDAR.md), so one address serves both feeds, and making a new one replaces it for both. You may make one here without access to the Change Calendar. The feed is built with your rights each time it is read, and stops while you may not open the Work Calendar. Its links use the public address set for WeManageIt. Service desk requests are left out of calendar apps unless the desk's settings choose **Include Requests in Calendar App Feeds**.
 
 Every date in Work is between 1970 and 2200, and an issue's start date is never after its due date, however it is changed: the Edit dialog, the API, the command line, bulk changes or Flows. A timeline reads at most two years at a time.
 
@@ -552,7 +575,7 @@ Plugins written for plugin API 13 may add a panel to issues ([Plugins](PLUGINS.m
 Two switches decide where panels show:
 
 - **Plugins With Issue Panels** (**Work Settings**, **General**) lists the plugins allowed a panel. None are allowed until an administrator adds them.
-- **Plugin Panels** (a project's **Integrations** tab, for project administrators): **Default** shows them when everyone signed in may browse the project and hides them in restricted projects; **Always** and **Never** decide it for the project.
+- **Plugin Panels** (**Project Settings**, **Integrations**, for project administrators): **Default** shows them when everyone signed in may browse the project and hides them in restricted projects; **Always** and **Never** decide it for the project.
 
 Each person runs one plugin's panels at most 60 times a minute.
 
@@ -569,7 +592,7 @@ Each kind has its own list in **Work Settings**, **General** (**Plugins With Fie
 
 ## Releases
 
-**Release Notes** on a version (a project's **Versions** tab) gives Markdown of the resolved issues with that fix version that you may browse, grouped by issue type. `wmi work notes <VERSION-ID>` prints the same. Versions with a release date that are not released yet show on the [Change Calendar](CHANGE-CALENDAR.md) as planned releases; only administrators see them there, as they name no Server or Stack.
+**Release Notes** on a version (**Project Settings**, **Versions**) gives Markdown of the resolved issues with that fix version that you may browse, grouped by issue type. `wmi work notes <VERSION-ID>` prints the same. Versions with a release date that are not released yet show on the [Change Calendar](CHANGE-CALENDAR.md) as planned releases; only administrators see them there, as they name no Server or Stack.
 
 ## Settings
 

@@ -26657,7 +26657,7 @@
     "Method": "GET",
     "Path": "/api/flows/work-rules",
     "Title": "List Work automation rules",
-    "Note": "Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.",
+    "Note": "Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, the project keys they name (none: any project), whether all their triggers are off, and their five latest flow.* audit entries.",
     "Access": "admin",
     "Input": "",
     "Output": "FlowWorkRule[]",

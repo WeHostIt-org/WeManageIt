@@ -626,6 +626,9 @@ var pageSections = map[string]string{
 	"Work plans":            "work/work-plans",
 	"Work calendar":         "work/work-calendar",
 	"Work goals":            "work/work-goals",
+	"Work teams":            "work/work-teams",
+	"Work summary":          "work/work-summary",
+	"Work project settings": "work/work-project-settings",
 	"Work automation":       "work/work-automation",
 	"Work settings":         "work/work-settings",
 }

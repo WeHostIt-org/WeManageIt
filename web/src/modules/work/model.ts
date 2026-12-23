@@ -181,6 +181,47 @@ export type Project = {
   can: Permission[];
   open: number;
   total: number;
+  /** desk marks a service project: one whose service desk is on. */
+  desk: boolean;
+  /** The person's own star, and when they last opened the project. */
+  starred: boolean;
+  viewedAt: string | null;
+};
+
+/** One bar of a project summary's breakdown; id is what an issue filter
+ * takes, empty for nobody. */
+export type SummaryPart = {
+  id: string;
+  name: string;
+  category: Status["category"] | "";
+  icon: string;
+  count: number;
+};
+
+export type ProjectOverview = {
+  open: number;
+  total: number;
+  unassigned: number;
+  overdue: number;
+  /** The days created, done, updated and dueSoon count. */
+  days: number;
+  created: number;
+  done: number;
+  updated: number;
+  dueSoon: number;
+  statuses: SummaryPart[];
+  priorities: SummaryPart[];
+  types: SummaryPart[];
+  people: SummaryPart[];
+  due: IssueRow[];
+  activity: {
+    key: string;
+    summary: string;
+    field: string;
+    to: string;
+    actorName: string;
+    at: string;
+  }[];
 };
 
 export type Rule = {
@@ -573,7 +614,7 @@ export const can = (
 /** issueHash is the link of an issue. */
 export const issueHash = (key: string) => "#work/" + encodeURIComponent(key);
 
-/** openIssue shows an issue over Issues. */
+/** openIssue shows an issue over its project. */
 export function openIssue(key: string) {
   location.hash = issueHash(key);
 }
@@ -599,6 +640,10 @@ export const workApi = {
   fields: () => api<Field[]>("/work/fields"),
   projects: (archived = false) =>
     api<Project[]>("/work/projects" + (archived ? "?archived=true" : "")),
+  project: (key: string) =>
+    api<Project>("/work/projects/" + encodeURIComponent(key)),
+  overview: (key: string) =>
+    api<ProjectOverview>(`/work/projects/${encodeURIComponent(key)}/summary`),
   principals: (q = "", project = "") => {
     const p = new URLSearchParams();
     if (q) p.set("q", q);

@@ -18675,7 +18675,7 @@ class Operations:
     def list_work_automation_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Work automation rules.
 
-        Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.
+        Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, the project keys they name (none: any project), whether all their triggers are off, and their five latest flow.* audit entries.
 
         ``GET /api/flows/work-rules`` · requires administrator.
         """

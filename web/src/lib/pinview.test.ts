@@ -80,10 +80,12 @@ test("Work views are pinned by their links", () => {
   const issue = pinCandidate("#work/OPS-12", { detailName: "OPS-12 Fix it" });
   assert.equal(issue?.pageKey, "work/issues");
   assert.equal(issue?.label, "OPS-12 Fix it");
-  assert.equal(
-    pinCandidate("#Work%20boards?board=b1")?.pageKey,
-    "work/work-boards",
-  );
+  const board = pinCandidate("#work-project/OPS/board?board=b1", {
+    heading: "Operations",
+  });
+  assert.equal(board?.pageKey, "work/work-boards");
+  assert.equal(board?.label, "Operations: Board");
+  assert.equal(board?.href, "#work-project/OPS/board?board=b1");
   assert.equal(
     pinCandidate("#Work%20filters?filter=f1")?.pageKey,
     "work/work-filters",

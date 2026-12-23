@@ -77560,6 +77560,19 @@
               }
             ]
           },
+          "projects": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "scheduled": {
             "type": "boolean"
           },
@@ -365690,7 +365703,7 @@
     },
     "/api/flows/work-rules": {
       "get": {
-        "description": "Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, whether all their triggers are off, and their five latest flow.* audit entries.",
+        "description": "Graph Flows that start on Work events (work.issue.*, work.sprint.*) or use the Work Issue node: their Work events, whether a schedule starts them, the Work operations they use, the project keys they name (none: any project), whether all their triggers are off, and their five latest flow.* audit entries.",
         "operationId": "get_api_flows_work_rules",
         "parameters": [],
         "responses": {

@@ -2,18 +2,11 @@ import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import {
-  Empty,
-  ErrorBox,
-  Field,
-  Modal,
-  SectionTitle,
-} from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel } from "../../components/workspace";
 import {
   can,
   categoryLabels,
-  issueFromHash,
   openIssue,
   parseDuration,
   priorities,
@@ -25,41 +18,55 @@ import {
   type Project,
   type Screen,
 } from "./model";
-import IssueView from "./IssueView";
-import { CustomInput, IssueTable, useCatalog, usePeople } from "./ui";
+import { CustomInput, IssueTable, TabHead, useCatalog, usePeople } from "./ui";
+import { allIssuesHash, workHash } from "../../lib/workroute";
 import { ThreadDraft } from "./AIHelpers";
 import "./work.css";
 
 const pageSize = 50;
 
-function hashFilters() {
+// A project's list opens on what is not done; every project's on it all.
+function hashFilters(key: string) {
   const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
+  const category = q.get("category") ?? (key ? "open" : "");
   return {
-    project: q.get("project") ?? "",
+    project: key || (q.get("project") ?? ""),
     q: q.get("q") ?? "",
     assignee: q.get("assignee") ?? "",
-    category: q.get("category") ?? "open",
+    category: category === "any" ? "" : category,
     type: q.get("type") ?? "",
     trash: q.get("trash") === "true",
   };
 }
 
-/** Issues lists and searches issues in the projects the person may
- * browse; #work/<KEY> shows one issue. */
-export default function Issues() {
-  const [key, setKey] = useState(issueFromHash);
-  useEffect(() => {
-    const on = () => setKey(issueFromHash());
-    window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
-  }, []);
-  if (key) return <IssueView issueKey={key} />;
-  return <IssueList />;
+/** Issues is a project's List tab. */
+export default function Issues({ project }: { project: Project }) {
+  return <IssueList key={project.key} project={project.key} />;
 }
 
-function IssueList() {
+/** IssueList lists and searches issues: one project's, or without a project
+ * those of every project the person may browse (the All Issues filter). Its
+ * filters are in the address, so a list can be linked and pinned. */
+export function IssueList({ project: key = "" }: { project?: string }) {
   const catalog = useCatalog();
-  const [filters, setFilters] = useState(hashFilters);
+  const people = usePeople(key);
+  const [filters, setFilters] = useState(() => hashFilters(key));
+  useEffect(() => {
+    const { project, q, assignee, type, trash } = filters;
+    const base = key ? "open" : "";
+    const query = {
+      q,
+      assignee,
+      type,
+      category: filters.category === base ? "" : filters.category || "any",
+      trash: trash ? "true" : "",
+    };
+    history.replaceState(
+      null,
+      "",
+      key ? workHash(key, "list", query) : allIssuesHash({ project, ...query }),
+    );
+  }, [filters, key]);
   const [page, setPage] = useState<IssuePage | null>(null);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState("");
@@ -93,29 +100,24 @@ function IssueList() {
     setFilters({ ...filters, ...change });
   };
   const creatable = (catalog.projects ?? []).filter(
-    (p) => can(p, "create") && !p.archivedAt,
+    (p) => can(p, "create") && !p.archivedAt && (!key || p.key === key),
   );
   const filtered =
     filters.q ||
     filters.assignee ||
     filters.type ||
     filters.trash ||
-    filters.category !== "open";
+    (!key && filters.project) ||
+    filters.category !== (key ? "open" : "");
   return (
     <div className="work-page">
-      <SectionTitle
-        helpDoc="work"
-        eyebrow="WORK"
-        title="Issues"
-        description="Issues in the projects you may browse. Search by key or words, or narrow by project, assignee and status."
-        action={
-          creatable.length > 0 && (
-            <Button className="primary" onClick={() => setCreating(true)}>
-              Create Issue
-            </Button>
-          )
-        }
-      />
+      <TabHead title={key ? "List" : "All Issues"}>
+        {creatable.length > 0 && (
+          <Button className="primary" onClick={() => setCreating(true)}>
+            Create Issue
+          </Button>
+        )}
+      </TabHead>
       <ErrorBox error={error || catalog.error} />
       <div className="work-filters">
         <Field label="Search">
@@ -127,19 +129,21 @@ function IssueList() {
             onChange={(e) => set({ q: e.target.value })}
           />
         </Field>
-        <Field label="Project">
-          <select
-            value={filters.project}
-            onChange={(e) => set({ project: e.target.value })}
-          >
-            <option value="">All Projects</option>
-            {(catalog.projects ?? []).map((p) => (
-              <option key={p.id} value={p.key}>
-                {p.key} · {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {!key && (
+          <Field label="Project">
+            <select
+              value={filters.project}
+              onChange={(e) => set({ project: e.target.value })}
+            >
+              <option value="">All Projects</option>
+              {(catalog.projects ?? []).map((p) => (
+                <option key={p.id} value={p.key}>
+                  {p.key} · {p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="Assignee">
           <select
             value={filters.assignee}
@@ -148,6 +152,15 @@ function IssueList() {
             <option value="">Anyone</option>
             <option value="me">Me</option>
             <option value="none">Unassigned</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+            {filters.assignee.length > 4 &&
+              !people.some((p) => p.id === filters.assignee) && (
+                <option value={filters.assignee}>Chosen Person</option>
+              )}
           </select>
         </Field>
         <Field label="Status">
@@ -207,7 +220,8 @@ function IssueList() {
                           assignee: "",
                           type: "",
                           trash: false,
-                          category: "open",
+                          category: key ? "open" : "",
+                          project: key,
                         })
                       }
                     >

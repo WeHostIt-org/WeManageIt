@@ -2,16 +2,23 @@ import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Empty, ErrorBox, SectionTitle } from "../../components/ui";
-import { Panel } from "../../components/workspace";
+import { Panel, Tabs } from "../../components/workspace";
 import type { MyWork } from "./model";
+import { ProjectCards } from "./Projects";
+import { useWorkProjects } from "./store";
 import { IssueTable } from "./ui";
 import "./work.css";
 
-/** YourWork lists the open issues assigned to the person, the ones they
- * watch and the ones they opened lately, in projects they may browse. */
+/** YourWork is the person's recent projects, then the open issues assigned
+ * to them, the ones they watch and the ones they opened lately. */
 export default function YourWork() {
   const [work, setWork] = useState<MyWork | null>(null);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState("assigned");
+  const recent = (useWorkProjects() ?? [])
+    .filter((p) => p.viewedAt)
+    .sort((a, b) => Date.parse(b.viewedAt!) - Date.parse(a.viewedAt!))
+    .slice(0, 4);
   useEffect(() => {
     api<MyWork>("/work/my-work")
       .then(setWork)
@@ -23,7 +30,7 @@ export default function YourWork() {
         helpDoc="work"
         eyebrow="WORK"
         title="Your Work"
-        description="Open issues assigned to you, issues you watch and issues you opened lately."
+        description="The projects and issues you work on."
       />
       <ErrorBox error={error} />
       {!work ? (
@@ -31,41 +38,70 @@ export default function YourWork() {
       ) : (
         <>
           <Panel
-            title="Assigned to You"
-            meta={String(work.assigned.length)}
-            flush
+            title="Recent Projects"
+            action={
+              <a className="button" href="#Work projects">
+                View Projects
+              </a>
+            }
           >
-            <IssueTable
-              rows={work.assigned}
-              label="Issues assigned to you"
-              empty={
-                <Empty title="Nothing Assigned to You">
-                  Issues assigned to you that are not done show here.
-                </Empty>
-              }
-            />
+            {recent.length === 0 ? (
+              <p className="help-text">The projects you open show here.</p>
+            ) : (
+              <ProjectCards projects={recent} />
+            )}
           </Panel>
-          <Panel title="Watching" meta={String(work.watching.length)} flush>
-            <IssueTable
-              rows={work.watching}
-              label="Issues you watch"
-              empty={
-                <p className="help-text">
-                  Issues you watch and that are not done show here. You watch
-                  the issues you create.
-                </p>
-              }
-            />
-          </Panel>
-          <Panel title="Recent" meta={String(work.recent.length)} flush>
-            <IssueTable
-              rows={work.recent}
-              label="Issues you opened lately"
-              empty={
-                <p className="help-text">The issues you open show here.</p>
-              }
-            />
-          </Panel>
+          <Tabs
+            label="Your Issues"
+            active={tab}
+            onChange={setTab}
+            tabs={[
+              {
+                id: "assigned",
+                label: "Assigned to Me",
+                badge: work.assigned.length,
+              },
+              {
+                id: "watching",
+                label: "Watching",
+                badge: work.watching.length,
+              },
+              { id: "viewed", label: "Viewed", badge: work.recent.length },
+            ]}
+          >
+            {tab === "assigned" && (
+              <IssueTable
+                rows={work.assigned}
+                label="Issues assigned to you"
+                empty={
+                  <Empty title="Nothing Assigned to You">
+                    Issues assigned to you that are not done show here.
+                  </Empty>
+                }
+              />
+            )}
+            {tab === "watching" && (
+              <IssueTable
+                rows={work.watching}
+                label="Issues you watch"
+                empty={
+                  <p className="help-text">
+                    Issues you watch and that are not done show here. You watch
+                    the issues you create.
+                  </p>
+                }
+              />
+            )}
+            {tab === "viewed" && (
+              <IssueTable
+                rows={work.recent}
+                label="Issues you opened lately"
+                empty={
+                  <p className="help-text">The issues you open show here.</p>
+                }
+              />
+            )}
+          </Tabs>
         </>
       )}
     </div>

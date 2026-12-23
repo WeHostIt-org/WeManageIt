@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { message } from "../../lib/api";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import { ErrorBox, Field, Modal, SectionTitle } from "../../components/ui";
+import { ErrorBox, Field, Modal } from "../../components/ui";
 import {
   addDays,
   dayLabel,
@@ -20,6 +20,7 @@ import {
   type TimelineItem,
   type TimelineRelease,
 } from "./model";
+import { TabHead } from "./ui";
 import "./work.css";
 
 const dayWidth = 28;
@@ -315,10 +316,12 @@ export function RescheduleDialog({
   );
 }
 
-export default function WorkTimeline() {
+/** WorkTimeline is a project's Timeline tab; Project widens it to every
+ * project the person may browse. */
+export default function WorkTimeline({ project: own }: { project: Project }) {
   const [from, setFrom] = useState(() => addDays(isoDate(new Date()), -14));
   const [to, setTo] = useState(() => addDays(isoDate(new Date()), 90));
-  const [project, setProject] = useState("");
+  const [project, setProject] = useState(own.key);
   const [level, setLevel] = useState("1");
   const [projects, setProjects] = useState<Project[]>([]);
   const [data, setData] = useState<Timeline | null>(null);
@@ -353,12 +356,7 @@ export default function WorkTimeline() {
   }
   return (
     <div className="work-page">
-      <SectionTitle
-        helpDoc="work"
-        eyebrow="WORK"
-        title="Timeline"
-        description="Planned work over time, with progress, blockers and releases."
-      />
+      <TabHead title="Timeline" />
       <div className="work-filters">
         <Field label="From">
           <input

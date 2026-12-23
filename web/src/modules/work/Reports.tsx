@@ -4,23 +4,20 @@ import { useLive } from "../../lib/live";
 import BarChart from "../../components/BarChart";
 import LineChart from "../../components/LineChart";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import {
-  Empty,
-  ErrorBox,
-  Field,
-  SectionTitle,
-  TableWrap,
-} from "../../components/ui";
+import { Empty, ErrorBox, Field, TableWrap } from "../../components/ui";
 import { Panel } from "../../components/workspace";
 import {
   boardApi,
   reportLabels,
   type Board,
+  type Project,
   type Sprint,
   type Version,
   type WorkReport,
 } from "./model";
 import { api } from "../../lib/api";
+import { workHash } from "../../lib/workroute";
+import { TabHead } from "./ui";
 import "./work.css";
 
 // Reports a kanban board has: sprint charts need sprints.
@@ -53,7 +50,7 @@ function fromHash() {
 
 /** WorkReports charts a board's work: sprint burndown and burnup,
  * velocity, sprint reports, flow, cycle time, age and workload. */
-export default function WorkReports() {
+export default function WorkReports({ project }: { project: Project }) {
   const start = fromHash();
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [id, setId] = useState(start.board);
@@ -68,9 +65,10 @@ export default function WorkReports() {
   useEffect(() => {
     boardApi
       .list()
-      .then((list) => {
+      .then((all) => {
+        const list = all.filter((b) => b.projectKey === project.key);
         setBoards(list);
-        if (!list.some((b) => b.id === id) && list.length) setId(list[0].id);
+        if (!list.some((b) => b.id === id)) setId(list[0]?.id ?? "");
       })
       .catch((e) => setError(message(e)));
   }, []);
@@ -113,8 +111,7 @@ export default function WorkReports() {
       history.replaceState(
         null,
         "",
-        `#Work reports?board=${board.id}&kind=${kind}` +
-          (sprint ? "&sprint=" + sprint : ""),
+        workHash(project.key, "reports", { board: board.id, kind, sprint }),
       );
   }, [board?.id, kind, sprint, version, days]);
   useLive(["api:/work/boards", "api:/work/sprints", "api:/work/issues"], load, {
@@ -131,12 +128,7 @@ export default function WorkReports() {
   ].includes(kind);
   return (
     <div className="work-page">
-      <SectionTitle
-        helpDoc="work"
-        eyebrow="WORK"
-        title="Work Reports"
-        description="Charts of a board's work. They count only issues you may browse."
-      />
+      <TabHead title="Reports" />
       <ErrorBox error={error} />
       {!boards ? (
         !error && <LoadingPlaceholder label="Loading boards" />
@@ -144,12 +136,12 @@ export default function WorkReports() {
         <Empty
           title="No Boards Yet"
           action={
-            <a className="button" href="#Work boards">
-              Open Work Boards
+            <a className="button" href={workHash(project.key, "board")}>
+              Open Board
             </a>
           }
         >
-          Reports belong to a board. Create one in Work Boards.
+          Reports belong to a board. Create one in this project's Board tab.
         </Empty>
       ) : (
         <>
@@ -158,7 +150,7 @@ export default function WorkReports() {
               <select value={id} onChange={(e) => setId(e.target.value)}>
                 {boards.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.projectKey}: {b.name}
+                    {b.name}
                   </option>
                 ))}
               </select>

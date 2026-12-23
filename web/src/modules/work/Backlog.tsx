@@ -10,7 +10,6 @@ import {
   Field,
   LiveNotice,
   Modal,
-  SectionTitle,
 } from "../../components/ui";
 import { Panel } from "../../components/workspace";
 import {
@@ -22,8 +21,11 @@ import {
   type Backlog as BacklogData,
   type Board,
   type IssueRow,
+  type Project,
   type Sprint,
 } from "./model";
+import { workHash } from "../../lib/workroute";
+import { TabHead } from "./ui";
 import "./work.css";
 
 const pageSize = 100;
@@ -50,7 +52,7 @@ const total = (n: number) => Math.round(n * 10) / 10;
 /** WorkBacklog plans a scrum board's sprints: the ranked backlog, the
  * sprints not closed with their totals against capacity, the epics, and
  * closed sprints with their reports and retrospectives. */
-export default function WorkBacklog() {
+export default function WorkBacklog({ project }: { project: Project }) {
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [id, setId] = useState(boardFromHash);
   const [data, setData] = useState<BacklogData | null>(null);
@@ -67,9 +69,11 @@ export default function WorkBacklog() {
     boardApi
       .list()
       .then((list) => {
-        const scrum = list.filter((b) => b.kind === "scrum");
+        const scrum = list.filter(
+          (b) => b.kind === "scrum" && b.projectKey === project.key,
+        );
         setBoards(scrum);
-        if (!scrum.some((b) => b.id === id) && scrum.length) setId(scrum[0].id);
+        if (!scrum.some((b) => b.id === id)) setId(scrum[0]?.id ?? "");
       })
       .catch((e) => setError(message(e)));
   }, []);
@@ -89,7 +93,12 @@ export default function WorkBacklog() {
       : Promise.resolve();
   useEffect(() => {
     void load();
-    if (id) history.replaceState(null, "", "#Backlog?board=" + id);
+    if (id)
+      history.replaceState(
+        null,
+        "",
+        workHash(project.key, "backlog", { board: id }),
+      );
   }, [id, limit, epic, text]);
   const live = useLive(
     ["api:/work/boards", "api:/work/sprints", "api:/work/issues"],
@@ -195,12 +204,13 @@ export default function WorkBacklog() {
 
   return (
     <div className="work-page">
-      <SectionTitle
-        helpDoc="work"
-        eyebrow="WORK"
-        title="Backlog"
-        description="Rank the backlog, plan sprints against their capacity, start and complete them, and look back in retrospectives."
-      />
+      <TabHead title="Backlog">
+        {board?.canPlan && (
+          <Button className="primary" onClick={() => setEditing("new")}>
+            Create Sprint
+          </Button>
+        )}
+      </TabHead>
       <ErrorBox error={error} />
       <LiveNotice stale={live.stale} onReload={live.reload} />
       <p className="sr-only" role="status" aria-live="polite">
@@ -212,12 +222,13 @@ export default function WorkBacklog() {
         <Empty
           title="No Scrum Boards"
           action={
-            <a className="button" href="#Work boards">
-              Open Work Boards
+            <a className="button" href={workHash(project.key, "board")}>
+              Open Board
             </a>
           }
         >
-          A backlog belongs to a scrum board. Create one in Work Boards.
+          A backlog belongs to a scrum board. Create one in this project's Board
+          tab.
         </Empty>
       ) : (
         <>
@@ -226,7 +237,7 @@ export default function WorkBacklog() {
               <select value={id} onChange={(e) => setId(e.target.value)}>
                 {boards.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.projectKey}: {b.name}
+                    {b.name}
                   </option>
                 ))}
               </select>
@@ -240,11 +251,6 @@ export default function WorkBacklog() {
                 onChange={(e) => setText(e.target.value)}
               />
             </Field>
-            {board?.canPlan && (
-              <Button className="primary" onClick={() => setEditing("new")}>
-                Create Sprint
-              </Button>
-            )}
             <span className="work-muted">
               Estimates in {estimationLabels[unit as "points"] ?? unit}
             </span>
@@ -358,7 +364,11 @@ export default function WorkBacklog() {
                             </button>
                             <a
                               className="button"
-                              href={`#Work reports?board=${id}&kind=sprint&sprint=${s.id}`}
+                              href={workHash(project.key, "reports", {
+                                board: id,
+                                kind: "sprint",
+                                sprint: s.id,
+                              })}
                             >
                               Sprint Report
                             </a>

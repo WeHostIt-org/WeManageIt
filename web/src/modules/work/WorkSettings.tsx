@@ -10,7 +10,7 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
-import { Panel, Tabs } from "../../components/workspace";
+import { Panel } from "../../components/workspace";
 import {
   categoryLabels,
   fieldTypeLabels,
@@ -30,18 +30,39 @@ import {
   grantsText,
 } from "./model";
 import { CannedResponses, CustomersPanel, SLACalendars } from "./ServiceDesk";
-import { AbsencesPanel, TeamsPanel } from "./Teams";
+import { WorkRules } from "./Automation";
+import { useWorkHash } from "./store";
+import { SettingsNav } from "./ui";
 import { ImportsPanel } from "./Imports";
 import { Workflows } from "./Workflows";
 import "./work.css";
 
-/** WorkSettings: the tenant's Work settings, issue types, statuses, link
- * types, custom fields and screens. Administrators change them; everyone
- * may read them. */
-export default function WorkSettings() {
+const sections = [
+  { id: "general", label: "General" },
+  { id: "types", label: "Issue Types" },
+  { id: "statuses", label: "Statuses" },
+  { id: "links", label: "Link Types" },
+  { id: "fields", label: "Custom Fields" },
+  { id: "screens", label: "Screens" },
+  { id: "workflows", label: "Workflows" },
+  { id: "automation", label: "Automation Rules" },
+  { id: "calendars", label: "SLA Calendars" },
+  { id: "customers", label: "Customers" },
+  { id: "canned", label: "Canned Responses" },
+  { id: "imports", label: "Imports" },
+];
+
+/** WorkSettings is what every project shares: the tenant's Work settings,
+ * issue types, statuses, link types, custom fields, screens, workflows and
+ * automation rules. Administrators change them; everyone may read them. One
+ * project's own settings are in its Project Settings. */
+export default function WorkSettings({ section }: { section?: string }) {
+  const asked =
+    new URLSearchParams(useWorkHash().split("?")[1] ?? "").get("section") ??
+    section;
+  const tab = sections.find((s) => s.id === asked)?.id ?? "general";
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("general");
   useEffect(() => {
     workApi
       .settings()
@@ -55,31 +76,17 @@ export default function WorkSettings() {
         helpDoc="work"
         eyebrow="WORK"
         title="Work Settings"
-        description="Issue types, statuses, link types, custom fields, screens and workflows every Work project uses."
+        description="Issue types, statuses, custom fields, screens, workflows and rules every project shares. A project's own settings are in its Project Settings."
       />
       <ErrorBox error={error} />
       {!settings ? (
         !error && <LoadingPlaceholder label="Loading settings" />
       ) : (
-        <Tabs
-          label="Work settings"
-          active={tab}
-          onChange={setTab}
-          tabs={[
-            { id: "general", label: "General" },
-            { id: "types", label: "Issue Types" },
-            { id: "statuses", label: "Statuses" },
-            { id: "links", label: "Link Types" },
-            { id: "fields", label: "Custom Fields" },
-            { id: "screens", label: "Screens" },
-            { id: "workflows", label: "Workflows" },
-            { id: "calendars", label: "SLA Calendars" },
-            { id: "customers", label: "Customers" },
-            { id: "canned", label: "Canned Responses" },
-            { id: "teams", label: "Teams" },
-            { id: "absences", label: "Absences" },
-            { id: "imports", label: "Imports" },
-          ]}
+        <SettingsNav
+          label="Work Settings"
+          sections={sections}
+          current={tab}
+          hrefOf={(id) => "#Work settings?section=" + id}
         >
           {!admin && (
             <p className="help-text">
@@ -98,10 +105,9 @@ export default function WorkSettings() {
           {tab === "calendars" && <SLACalendars admin={admin} />}
           {tab === "customers" && <CustomersPanel admin={admin} />}
           {tab === "canned" && <CannedResponses />}
-          {tab === "teams" && <TeamsPanel admin={admin} />}
-          {tab === "absences" && <AbsencesPanel admin={admin} />}
+          {tab === "automation" && <WorkRules />}
           {tab === "imports" && <ImportsPanel admin={admin} />}
-        </Tabs>
+        </SettingsNav>
       )}
     </div>
   );

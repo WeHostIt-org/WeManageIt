@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
-import { Badge, TableWrap } from "../../components/ui";
+import { Badge, Field as FormField, TableWrap } from "../../components/ui";
 import { Ago } from "../../components/workspace";
 import {
   categoryLabels,
@@ -18,6 +18,75 @@ import {
   type Project,
   type Status,
 } from "./model";
+
+/** TabHead is the heading of a project's tab, with its actions. */
+export function TabHead({
+  title,
+  children,
+}: {
+  title: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="work-tab-head">
+      <h2>{title}</h2>
+      {children && <div className="work-actions">{children}</div>}
+    </div>
+  );
+}
+
+export type SettingsSection = { id: string; label: string };
+
+/** SettingsNav is settings by section: links beside the open one, or a
+ * list to choose from where there is no room for them. */
+export function SettingsNav({
+  label,
+  sections,
+  current,
+  hrefOf,
+  children,
+}: {
+  label: string;
+  sections: SettingsSection[];
+  current: string;
+  hrefOf: (id: string) => string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="work-settings">
+      <nav className="work-settings-nav" aria-label={label}>
+        {sections.map((s) => (
+          <a
+            key={s.id}
+            href={hrefOf(s.id)}
+            aria-current={s.id === current ? "page" : undefined}
+          >
+            {s.label}
+          </a>
+        ))}
+      </nav>
+      <div className="work-settings-pick">
+        <FormField label="Section">
+          <select
+            value={current}
+            onChange={(e) => {
+              location.hash = hrefOf(e.target.value);
+            }}
+          >
+            {sections.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </FormField>
+      </div>
+      <div className="work-settings-body" key={current}>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 /** StatusBadge shows an issue's status, with its category for colour-free
  * reading. */
