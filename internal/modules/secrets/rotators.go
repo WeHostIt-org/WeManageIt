@@ -84,7 +84,7 @@ type Rotator interface {
 
 // rotators are the built-in ones. AddRotator extends them.
 func rotators() []Rotator {
-	return []Rotator{generated{}, supplied{}, postgresPassword{}, sshKey{}}
+	return []Rotator{generated{}, supplied{}, postgresPassword{}, mysqlPassword{}, redisPassword{}, sshKey{}}
 }
 
 // AddRotator registers one more way to rotate, before the module runs.

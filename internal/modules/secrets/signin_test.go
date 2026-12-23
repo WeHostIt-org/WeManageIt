@@ -147,7 +147,9 @@ func (f *fakePostgres) serve(conn net.Conn, certificate tls.Certificate) {
 	}
 }
 
-func startFakePostgres(t *testing.T, password string) (f *fakePostgres, port string, roots *x509.CertPool) {
+// localhost is a certificate for localhost and who trusts it.
+func localhost(t *testing.T) (tls.Certificate, *x509.CertPool) {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -159,8 +161,13 @@ func startFakePostgres(t *testing.T, password string) (f *fakePostgres, port str
 		t.Fatal(err)
 	}
 	parsed, _ := x509.ParseCertificate(der)
-	roots = x509.NewCertPool()
+	roots := x509.NewCertPool()
 	roots.AddCert(parsed)
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, roots
+}
+
+func startFakePostgres(t *testing.T, password string) (f *fakePostgres, port string, roots *x509.CertPool) {
+	certificate, roots := localhost(t)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +180,7 @@ func startFakePostgres(t *testing.T, password string) (f *fakePostgres, port str
 			if err != nil {
 				return
 			}
-			go f.serve(conn, tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key})
+			go f.serve(conn, certificate)
 		}
 	}()
 	_, port, _ = net.SplitHostPort(l.Addr().String())

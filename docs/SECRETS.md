@@ -338,6 +338,8 @@ secrets kept in Shared Configuration. Open the secret and choose **Set Up Rotati
 | Generated Value | Makes a random value that only the things using it have to agree on, such as a signing key | No |
 | Supplied Value | You change the value at its source and give the new one here | No |
 | PostgreSQL Password | Changes a role's password through a second account, named as a Credential in the default workspace. The server only receives a verifier, so the password is never in its log. Needs verified TLS and SCRAM, see below | No |
+| MySQL or MariaDB Password | Changes an account's password through a second account, named as a Credential in the default workspace. The server is sent only a hash, and Core checks a password by comparing hashes. Needs TLS and the right to alter the account and read `mysql.user` | No |
+| Redis or Valkey Password | Adds the new password to an access control (ACL) user through a second user, and removes the old one at the end. Only hashes are sent. Needs TLS | Yes |
 | SSH Key | Makes a new Ed25519 key, adds it to the account's `authorized_keys` and removes the old one at the end. Options in front of the old key, such as `from=` or `restrict`, are kept for the new one. Needs the host key's fingerprint | Yes |
 
 To check a PostgreSQL password, Core signs in as the role. So that the password cannot reach another server:
@@ -348,6 +350,14 @@ To check a PostgreSQL password, Core signs in as the role. So that the password 
   its MD5 hash, or that asks for nothing.
 
 Without both, the rotation fails before anything is changed.
+
+For MySQL and MariaDB the account must sign in with `caching_sha2_password` or `mysql_native_password`, and keeps that. Give the
+account's host when it is not `%`: `'app'@'10.0.0.%'` is another account than `'app'@'%'`.
+
+For Redis and Valkey the admin user may run `ACL`. The change is saved to the server's ACL file, or without one to its
+configuration file with `CONFIG REWRITE`. A server that can do neither would forget the new password when it restarts, so
+the rotation then fails before anything is changed. Replicas and Sentinel have passwords of their own: change those
+yourself.
 
 An SSH key can only be rotated when the account's `~/.ssh/authorized_keys` has a line with the current key.
 

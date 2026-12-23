@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 300 | 35 |
+| Security & access | 301 | 34 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1764** | **338** |
+| **Total** | **1765** | **337** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1785,6 +1785,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3146 — Rotators for a generated value and for a value a person supplies, keeping the rest of a connection string.
 - [x] WMI-3147 — SSH key pair rotator that adds the new key with the old one's options, verifies it and removes the old one after the grace period.
 - [x] WMI-3148 — PostgreSQL password rotator that sends only a SCRAM verifier and tests the new sign-in over verified TLS, refusing any sign-in that would show the password.
+- [x] WMI-3149 — MySQL, MariaDB and Redis password rotators.
 - [x] WMI-3152 — Safe sequence: check, create, apply at the source, verify, update Shared Configuration, deploy again, verify again, then revoke after the grace period.
 - [x] WMI-3153 — Stacks and containers that hold a copy are deployed again a few at a time, with a health check after each; stopped ones stay stopped.
 - [x] WMI-3154 — Automatic rollback of the source, Shared Configuration and the consumers already deployed when any step fails.
@@ -2684,7 +2685,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Secrets management: SM2**
 
-- [ ] WMI-3149 — MySQL, MariaDB and Redis password rotators.
 - [ ] WMI-3150 — Provider API token rotation through plugins that can create, then revoke, a token, and a plugin API for more rotators.
 - [ ] WMI-3151 — Rotation of webhook signing secrets and of Credential fields, with the receiver updated.
 
