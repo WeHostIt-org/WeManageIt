@@ -38,6 +38,7 @@ import (
 	"wemanageit/internal/modules/builds"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/changes"
+	"wemanageit/internal/modules/chatops"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/clienterrors"
 	"wemanageit/internal/modules/cloud"
@@ -89,6 +90,7 @@ import (
 	"wemanageit/internal/modules/remote"
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
+	"wemanageit/internal/modules/rightsizing"
 	"wemanageit/internal/modules/routes"
 	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/modules/schedules"
@@ -160,6 +162,8 @@ type App struct {
 	Builds     *builds.Module
 	Backups    *backups.Module
 	Alerts     *alerts.Module
+	// ChatOps answers commands from chat platforms (docs/CHATOPS.md).
+	ChatOps *chatops.Module
 	// Websites edits and publishes connected websites.
 	Websites *websites.Module
 	// WebViews keeps people's boards of embedded web pages.
@@ -478,6 +482,12 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	kubernetesModule.Register(route("kubernetes", private))
 	kubernetesModule.RegisterPublic(route("kubernetes", public))
 	env.KubernetesHealth = kubernetesModule.Health
+	env.Probe = func(ctx context.Context, e environments.Environment, c *environments.TLSCredentials) (string, error) {
+		if e.Kind == "kubernetes" {
+			return kubernetesModule.Version(ctx, e, c)
+		}
+		return containers.EngineVersion(ctx, e, c)
+	}
 	env.Register(route("environments", private))
 	registryModule, err := registries.New(migrationCtx, db, vault)
 	if err != nil {
@@ -2480,6 +2490,18 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Work's Infrastructure panel and references read as the reader too.
 	workModule.API = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded)))))
 	wireDocsSources(docsModule, gitModule, connModule)
+	// Commands from chat run as the linked person the same way
+	// (docs/CHATOPS.md).
+	chatModule, err := chatops.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	chatModule.API = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded)))))
+	chatModule.ActiveUser, chatModule.Recent, chatModule.Base, chatModule.Serves = a.ActiveUser, a.Recent, actionModule.PublicURL, has
+	wireChatOps(db, chatModule, alertModule, incidentModule, has)
+	chatModule.Register(route("chatops", private))
+	chatModule.RegisterPublic(route("chatops", public))
+	lead("chatops", func(ctx context.Context) error { go chatModule.Run(ctx); return nil })
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})
@@ -3308,6 +3330,40 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	costModule.CanRead, costModule.HasRight, costModule.StepUp = a.CanRead, a.HasRight, a.Recent
 	costModule.Register(route("costs", private))
 	lead("costs", func(ctx context.Context) error { go costModule.Run(ctx); return nil })
+	// Right-sizing reads Observe's container and host metrics and the Cost
+	// view's forecasts, and replaces a container only through Core's API as
+	// the person who asked (docs/RIGHT-SIZING.md).
+	sizingModule, err := rightsizing.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	sizingModule.Vector = func(ctx context.Context, expr string, at time.Time) ([]rightsizing.Sample, error) {
+		list, err := obsModule.Vector(ctx, expr, at)
+		out := make([]rightsizing.Sample, 0, len(list))
+		for _, s := range list {
+			out = append(out, rightsizing.Sample{Labels: s.Labels, Value: s.Value})
+		}
+		return out, err
+	}
+	sizingModule.Range = func(ctx context.Context, expr string, start, end time.Time, step time.Duration) ([]rightsizing.Points, error) {
+		list, err := obsModule.Range(ctx, expr, start, end, step)
+		out := make([]rightsizing.Points, 0, len(list))
+		for _, p := range list {
+			out = append(out, rightsizing.Points{Labels: p.Labels, Values: p.Values})
+		}
+		return out, err
+	}
+	if has("costs") {
+		sizingModule.Costs = costModule.Forecasts
+	}
+	if has("containers") && has("approvals") {
+		sizingModule.API = chatModule.API
+	}
+	sizingModule.CanRead, sizingModule.CanExecute, sizingModule.HasRight, sizingModule.StepUp = a.CanRead, a.CanExecute, a.HasRight, a.Recent
+	sizingModule.ActiveUser, sizingModule.OpenApproval = a.ActiveUser, approvalModule.Open
+	approvalModule.RegisterKind(rightsizing.ApprovalKind, approvals.Kind{StepUp: true, Permit: sizingModule.ApprovalPermit, Resolved: sizingModule.ApprovalResolved})
+	sizingModule.Register(route("rightsizing", private))
+	lead("rightsizing", func(ctx context.Context) error { go sizingModule.Run(ctx); return nil })
 	// The Alloy Gateway add-on: Observe renders its configuration and
 	// issues its token at install, and revokes the token when it goes.
 	obsModule.CoreURL, obsModule.CoreCA = actionModule.PublicURL, certificateModule.AgentTrust
@@ -3792,7 +3848,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{Keyring: keys, AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Secrets: secretsModule}
+	app := &App{Keyring: keys, AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, ChatOps: chatModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Secrets: secretsModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

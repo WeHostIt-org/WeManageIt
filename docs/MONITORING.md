@@ -16,6 +16,8 @@ Core asks each agent-managed server for one sample per collection interval. The 
 
 These are aggregate counters, so collection does not need host management or `-host-root`. Direct socket and remote TLS environments are listed as "Agent required": the Docker API does not report host CPU, memory or filesystem usage, and Core usually runs in a container. Older agents report "Upgrade this server's agent to collect metrics".
 
+For disk health, arrays, sensors, services and updates, see [Host health](HOST-HEALTH.md).
+
 ## Collection, history and retention
 
 - Core polls all agent environments, eight at a time, with a 20-second limit per server. Offline or failing servers keep their last sample, and the collection error is shown on their card.

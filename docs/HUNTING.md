@@ -9,7 +9,7 @@ only reads; it never collects anything new and never changes a Server.
 
 ## How it relates to the other pages
 
-| | Hunt | [Detections](DETECTIONS.md) | [Cases](CASES.md) | [Observe](OBSERVE.md) |
+| | Hunt | [Detections](DETECTIONS.md) | [Cases](CASES.md) | [Observe](OBSERVABILITY.md) |
 | --- | --- | --- | --- | --- |
 | Asks | A question, now | The same question, every minute | What happened in one incident | Anything about metrics, logs and traces |
 | Reads | The records Detections keep | The same records | Hits, alerts and records added as evidence | Observe's own stores |

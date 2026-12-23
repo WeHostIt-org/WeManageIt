@@ -32,6 +32,14 @@ checks that every declared route exists in the catalog, and that alerter, monito
 repository and policy, registry, plugin connection and Kuma import secrets never reach
 the stored details.
 
+Routes that deploy or run a workload declare their environment values, commands, arguments,
+Compose and env files, and variables, since any of them may hold a password: containers
+(create, replace, run a command), Stacks, Swarm services and stacks, Kubernetes
+applications, Helm values and manifests piped to kubectl, container groups, builds, fleets,
+templates, add-ons, terminal commands, Actions, checkouts and backup policy hooks. The entry still says who did what to which
+resource. The kubectl shell records its command line on purpose, so a password typed there
+is stored: pass secrets as input. `TestAuditWorkloadEntries` covers new and already stored entries.
+
 Bodies whose keys are names people choose stay in the `unrecorded` list (Kubernetes
 Secrets and manifests), and their handlers record a summary.
 

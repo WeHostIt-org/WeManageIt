@@ -29,6 +29,7 @@ const secureIt = editionFromStatus({
     "auth",
     "backups",
     "certificates",
+    "chatops",
     "clienterrors",
     "containers",
     "encryption",

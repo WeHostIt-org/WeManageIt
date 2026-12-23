@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"wemanageit/internal/modules/kubernetes/kubefake"
+	"wemanageit/internal/platform"
 )
 
 // TestKubernetesCloud covers managed clusters: importing EKS, AKS and GKE
@@ -153,6 +154,19 @@ func TestKubernetesCloud(t *testing.T) {
 	bad["accessKeyId"] = "AKIAWRONGWRONGWRONG"
 	if body := string(f.call(f.admin, "POST", "/api/kubernetes/cloud", map[string]any{"name": "eks-prod", "auth": bad}, 502)); !strings.Contains(body, "security token") {
 		t.Fatalf("bad key: %s", body)
+	}
+
+	// The review signs in and reads the cluster, and keeps nothing.
+	f.call(viewer, "POST", "/api/kubernetes/cloud/review", map[string]any{"name": "eks-prod", "auth": eksAuth}, 403)
+	f.call(f.admin, "POST", "/api/kubernetes/cloud/review", map[string]any{"name": "eks-prod", "auth": bad}, 502)
+	reviewed := f.call(f.admin, "POST", "/api/kubernetes/cloud/review", map[string]any{"name": "eks-prod", "auth": eksAuth}, 200)
+	var review platform.Review
+	f.decode(reviewed, &review)
+	if review.Blocked || len(review.Changes) == 0 || review.Changes[0].Name != "eks-prod" || strings.Contains(string(reviewed), "wJalrXUtnFEMI") {
+		t.Fatalf("cloud review %s", reviewed)
+	}
+	if listed := string(f.call(f.admin, "GET", "/api/environments", nil, 200)); strings.Contains(listed, "eks-prod") {
+		t.Fatalf("the review saved the cluster: %s", listed)
 	}
 
 	// EKS: the cluster token is a presigned STS request for the cluster.

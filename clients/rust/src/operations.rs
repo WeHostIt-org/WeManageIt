@@ -1036,6 +1036,17 @@ impl Client {
         self.call("POST", "/api/environments", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Review adding an environment.
+    ///
+    /// What adding it would connect: its address, whether the name is free, whether the endpoint answers and the credentials it keeps. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/environments/review` · requires administrator.
+    ///
+    /// Body schema: `EnvironmentInput` in the OpenAPI contract.
+    pub async fn review_adding_environment<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/environments/review", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Update an environment.
     ///
     /// Omit tls to retain credentials.
@@ -1136,6 +1147,17 @@ impl Client {
         self.call("POST", &crate::path("/api/environments/{id}/containers", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Review a new container.
+    ///
+    /// What creating the container would do on the Server: its name, image, registry, ports, volumes, network, shared values and restrictions. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/environments/{id}/containers/review` · requires administrator.
+    ///
+    /// Body schema: `ContainerInput` in the OpenAPI contract.
+    pub async fn review_new_container<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/containers/review", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read editable container definition.
     ///
     /// May contain secrets. Use returned revision for replacement.
@@ -1155,6 +1177,17 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn queue_container_replacement<B: Serialize + ?Sized>(&self, id: &str, container: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/environments/{id}/containers/{container}/replace", &[("id", id), ("container", container)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review a container replacement.
+    ///
+    /// What replacing the container would change and whether it stops meanwhile; confirm is not needed. 409 when the revision is no longer current. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/environments/{id}/containers/{container}/replace/review` · requires administrator.
+    ///
+    /// Body schema: `ContainerReplacement` in the OpenAPI contract.
+    pub async fn review_container_replacement<B: Serialize + ?Sized>(&self, id: &str, container: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/containers/{container}/replace/review", &[("id", id), ("container", container)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Run a container lifecycle action.
@@ -2530,6 +2563,17 @@ impl Client {
         self.call("POST", "/api/kubernetes/cloud", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Review a managed cluster connection.
+    ///
+    /// Signs in to the provider, reads the cluster's address and asks it for its version. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/kubernetes/cloud/review` · requires administrator.
+    ///
+    /// Body schema: `KubernetesCloudImport` in the OpenAPI contract.
+    pub async fn review_managed_cluster_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/kubernetes/cloud/review", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the Sidero Omni connection.
     ///
     /// Whether Omni is connected, its address, its machine classes, and the Talos clusters WeManageIt provisioned with their state (provisioning, ready, error) and the environment each became.
@@ -3075,6 +3119,17 @@ impl Client {
     /// Body schema: `KubeconfigImport` in the OpenAPI contract.
     pub async fn import_kubeconfig_context<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/kubeconfig/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review a kubeconfig import.
+    ///
+    /// The cluster the context reaches and whether it answers with its credentials. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/kubeconfig/review` · requires administrator.
+    ///
+    /// Body schema: `KubeconfigImport` in the OpenAPI contract.
+    pub async fn review_kubeconfig_import<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/kubeconfig/review", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read engine host details.
@@ -9307,6 +9362,54 @@ impl Client {
         self.call("POST", &crate::path("/api/cloud/pools/{id}/resume", &[("id", id)]), &[], None).await
     }
 
+    /// Read the right-sizing recommendations.
+    ///
+    /// docs/RIGHT-SIZING.md. Recommended CPU and memory limits per container, added up per Stack, and sizes for Servers, for the Servers you can read, with the use they rest on (50th, 95th and 99th percentile and peak over the window), its coverage and confidence. Recommendations only: nothing changes by itself. limit is 0 for no limit and null when the Server's agent does not report limits. Costs and savings need View Costs. A Server to combine with shows only when you can read it too.
+    ///
+    /// `GET /api/right-sizing` · requires any role.
+    pub async fn read_right_sizing_recommendations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/right-sizing", query, None).await
+    }
+
+    /// Work the recommendations out now.
+    ///
+    /// Runs in the background; GET /api/right-sizing says working until it is done. Audited.
+    ///
+    /// `POST /api/right-sizing/refresh` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn work_recommendations_out_now(&self) -> Result<Value> {
+        self.call("POST", "/api/right-sizing/refresh", &[], None).await
+    }
+
+    /// Read the right-sizing settings.
+    ///
+    /// The window, headroom, least sizes, Server targets, readings needed and the Approval policy.
+    ///
+    /// `GET /api/right-sizing/settings` · requires administrator.
+    pub async fn read_right_sizing_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/right-sizing/settings", query, None).await
+    }
+
+    /// List applied recommendations.
+    ///
+    /// The last 1,000 requests to apply a recommendation on the Servers you can read, newest first, with the limits before and after, and what the applied ones took back or added.
+    ///
+    /// `GET /api/right-sizing/requests` · requires any role.
+    pub async fn list_applied_recommendations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/right-sizing/requests", query, None).await
+    }
+
+    /// Review applying a recommendation.
+    ///
+    /// The container that is replaced, its limits before and after, whether it is still what the recommendation was made for and whether an Approval comes first. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/right-sizing/requests/review` · requires administrator.
+    ///
+    /// Body schema: `RightSizingRequestInput` in the OpenAPI contract.
+    pub async fn review_applying_recommendation<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/right-sizing/requests/review", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the Cost overview.
     ///
     /// A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
@@ -10534,6 +10637,17 @@ impl Client {
     /// Body schema: `AgentInstallInput` in the OpenAPI contract.
     pub async fn create_agent_install_command<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/agents/install", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review an agent install command.
+    ///
+    /// The capabilities the agent would have, when the command expires and whether the Server waits for approval. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet. No onboarding key is made.
+    ///
+    /// `POST /api/agents/install/review` · requires administrator.
+    ///
+    /// Body schema: `AgentInstallInput` in the OpenAPI contract.
+    pub async fn review_agent_install_command<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/agents/install/review", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List saved Compose stacks.
@@ -12749,6 +12863,64 @@ impl Client {
         self.call("PUT", &crate::path("/api/observe/agent-logs/{environmentId}", &[("environmentId", environment_id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List host collectors.
+    ///
+    /// What each host collector reads and needs, and per server the caller may see: which are on, how often they read (0 follows the default), their CPU limit and the certificate folders.
+    ///
+    /// `GET /api/observe/host-collectors` · requires any role.
+    pub async fn list_host_collectors(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/host-collectors", query, None).await
+    }
+
+    /// Set a server's host collectors.
+    ///
+    /// Needs write access to the server and the current version (409 otherwise). Only administrators add certificate folders, and folders that hold secrets are refused. Audited.
+    ///
+    /// `PUT /api/observe/host-collectors/{environmentId}` · requires any role.
+    ///
+    /// Body schema: `ObserveHostCollectorsInput` in the OpenAPI contract.
+    pub async fn set_server_s_host_collectors<B: Serialize + ?Sized>(&self, environment_id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/host-collectors/{environmentId}", &[("environmentId", environment_id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List host health.
+    ///
+    /// Per server the caller may see: the problems its host metrics show, worst first, and its kernel against the newest one of the servers with the same operating system.
+    ///
+    /// `GET /api/observe/host-health` · requires any role.
+    pub async fn list_host_health(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/host-health", query, None).await
+    }
+
+    /// Read a server's host health.
+    ///
+    /// The latest host metrics of the last ten minutes: disks, arrays, filesystems, CPUs, memory, network links, sensors, services, clock, updates, processes, certificates and GPUs, with the problems they show and how each collector does.
+    ///
+    /// `GET /api/observe/host-health/{environmentId}` · requires any role.
+    pub async fn read_server_s_host_health(&self, environment_id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/host-health/{environmentId}", &[("environmentId", environment_id)]), query, None).await
+    }
+
+    /// List host health starter rules.
+    ///
+    /// Ready-made alert rules for host metrics, with the rule made from each (ruleUid).
+    ///
+    /// `GET /api/observe/rules/host-starters` · requires any role.
+    pub async fn list_host_health_starter_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/rules/host-starters", query, None).await
+    }
+
+    /// Add host health starter rules.
+    ///
+    /// Creates the chosen rules that do not exist yet, in the Host Health group. They are ordinary alert rules after that and cover the servers their creator may read.
+    ///
+    /// `POST /api/observe/rules/host-starters` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveHostStartersInput` in the OpenAPI contract.
+    pub async fn add_host_health_starter_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/rules/host-starters", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List scrape jobs.
     ///
     /// Prometheus scrape jobs run by Core or by an agent, with their last result, effective interval (an interval of 0 follows the instance default) and active series.
@@ -13255,6 +13427,17 @@ impl Client {
     /// Body schema: `UptimeMonitorInput` in the OpenAPI contract.
     pub async fn create_uptime_monitor<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/uptime/monitors", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review a new monitor.
+    ///
+    /// What the monitor would check, from which vantage points, which Alerters hear about it (reach is public when anyone can read the destination) and where its credentials go, by name. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/uptime/monitors/review` · requires administrator.
+    ///
+    /// Body schema: `UptimeMonitorInput` in the OpenAPI contract.
+    pub async fn review_new_monitor<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/uptime/monitors/review", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Change several monitors.
@@ -22485,6 +22668,17 @@ impl Client {
         self.call("PUT", "/api/recovery/objectives", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Review a change of recovery objectives.
+    ///
+    /// Each service's objectives before and after, the policies that back it up and whether its newest copy meets the new RPO. Also the Recovery manage right. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/recovery/objectives/review` · requires administrator.
+    ///
+    /// Body schema: `RecoveryObjectivesInput` in the OpenAPI contract.
+    pub async fn review_change_of_recovery_objectives<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/recovery/objectives/review", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Evaluate recovery coverage now.
     ///
     /// Collects the facts again now instead of at the next interval, then raises and resolves recovery_rpo_breach and recovery_untested alerts. 409 while an evaluation runs. Administrators and holders of recovery.manage. Audited as recovery.evaluate.
@@ -23214,6 +23408,17 @@ impl Client {
     /// Body schema: `BackupPreviewInput` in the OpenAPI contract.
     pub async fn preview_backup_policy_s_sources<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/backup-policies/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review a backup policy.
+    ///
+    /// What the policy would back up and where to, with the Server asked which sources it can read and the repositories opened from it; id names the saved policy being changed. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/backup-policies/review` · requires administrator.
+    ///
+    /// Body schema: `BackupPolicyReviewInput` in the OpenAPI contract.
+    pub async fn review_backup_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/backup-policies/review", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read a backup policy.
@@ -23974,6 +24179,17 @@ impl Client {
         self.call("POST", "/api/compliance/assignments", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Review a benchmark assignment.
+    ///
+    /// The resources the benchmark would scan on its schedule. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/compliance/assignments/review` · requires administrator.
+    ///
+    /// Body schema: `ComplianceAssignmentInput` in the OpenAPI contract.
+    pub async fn review_benchmark_assignment<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/assignments/review", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Change an assignment.
     ///
     /// Version-checked.
@@ -24004,6 +24220,17 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn scan_now<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/compliance/scans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review a scan.
+    ///
+    /// The resources and benchmarks a scan would run. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/compliance/scans/review` · requires operator or administrator.
+    ///
+    /// Body schema: `ComplianceScanRequest` in the OpenAPI contract.
+    pub async fn review_scan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/scans/review", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List scans.
@@ -24160,6 +24387,26 @@ impl Client {
         self.call("POST", "/api/compliance/waivers", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Review a waiver request.
+    ///
+    /// The open findings the waiver would cover, its highest severity and whether it waits for an approval; hidden counts findings on resources the caller may not see. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/compliance/waivers/review` · requires operator or administrator.
+    ///
+    /// Body schema: `ComplianceWaiverInput` in the OpenAPI contract.
+    pub async fn review_waiver_request<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/waivers/review", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review a waiver decision.
+    ///
+    /// action=approve, reject or revoke: the findings the decision would waive or open again. Approving and rejecting are for administrators, or the Compliance approval right. Only reads.
+    ///
+    /// `GET /api/compliance/waivers/{id}/review` · requires operator or administrator.
+    pub async fn review_waiver_decision(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/compliance/waivers/{id}/review", &[("id", id)]), query, None).await
+    }
+
     /// Renew a waiver.
     ///
     /// A new waiver linked to the old one, which ends when the new one is active.
@@ -24297,6 +24544,26 @@ impl Client {
     /// Body schema: `CompliancePlanInput` in the OpenAPI contract.
     pub async fn build_remediation_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/compliance/plans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review a new remediation plan.
+    ///
+    /// The steps the plan would have and the resources they fix. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/compliance/plans/review` · requires operator or administrator.
+    ///
+    /// Body schema: `CompliancePlanInput` in the OpenAPI contract.
+    pub async fn review_new_remediation_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/compliance/plans/review", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Review a plan's approval or run.
+    ///
+    /// action=approval or run: the resources the plan changes, whether its findings changed since, the last dry run and the approval state. run is for administrators, or the Compliance remediation right. Only reads.
+    ///
+    /// `GET /api/compliance/plans/{id}/review` · requires operator or administrator.
+    pub async fn review_plan_s_approval_or_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/compliance/plans/{id}/review", &[("id", id)]), query, None).await
     }
 
     /// List remediation plans.
@@ -24454,6 +24721,24 @@ impl Client {
     /// Body schema: `InboxSnooze` in the OpenAPI contract.
     pub async fn snooze_notification<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/notifications/{id}/snooze", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read ChatOps.
+    ///
+    /// docs/CHATOPS.md. The chat connections, your linked chat accounts and your commands waiting for a confirmation. manage says whether you manage connections (administrators; inside a tenant, its Owners and Admins): others get only the ID, name and provider of connections that are on, and their own links. Secrets are never returned; configured names the stored ones.
+    ///
+    /// `GET /api/chatops` · requires any role.
+    pub async fn read_chat_ops(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/chatops", query, None).await
+    }
+
+    /// List commands from chat.
+    ///
+    /// Those who manage connections. The last 200, newest first, kept 90 days; the audit trail keeps every one. Values given to Actions are not recorded.
+    ///
+    /// `GET /api/chatops/activity` · requires any role.
+    pub async fn list_commands_from_chat(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/chatops/activity", query, None).await
     }
 
     /// Mark a notification read.

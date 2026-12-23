@@ -257,6 +257,9 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 		return
 	}
 	config, err := BuildConfig(resolved)
+	if err == nil && !replace {
+		err = unsupported(resolved)
+	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return

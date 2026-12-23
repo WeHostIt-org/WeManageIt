@@ -127,6 +127,8 @@ A waiver needs a reason, a kind (accept, compensating, false positive, admission
 - Waivers whose owner left are flagged.
 - Vulnerability exceptions are listed read-only beside waivers.
 
+**Review Waiver** lists the findings the waiver covers, counts those on resources you may not see, and says whether it needs an approval, before you request it. Approving, rejecting and revoking a waiver show the same review.
+
 ## Remediation
 
 **Fix Selected** builds a plan with one step per asset and fix. A step can be:
@@ -136,6 +138,8 @@ A waiver needs a reason, a kind (accept, compensating, false positive, admission
 - a reconcile action (stack redeploy, Kubernetes sync);
 - adopting a change into a baseline;
 - a fix by hand.
+
+Creating a plan, requesting its approval and running it each start with a review of the resources it changes, the approval state and the last dry run. **Scan Now** and **Assign to All** list the resources they scan first.
 
 The plan then goes through these stages:
 

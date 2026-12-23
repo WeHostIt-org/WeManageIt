@@ -29,6 +29,8 @@ import {
 } from "../../lib/edition";
 import { wikiHash } from "../../lib/wiki";
 import { HelpTip } from "../../components/HelpTip";
+import { ReviewStep, useReview } from "../../components/ReviewStep";
+import type { Review } from "../../lib/review";
 
 type AlerterRow = {
   id: string;
@@ -111,6 +113,8 @@ export default function MonitorEditor({
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // A new monitor ends with a review; a saved one keeps its Save button.
+  const review = useReview<Record<string, unknown>>();
   const stored = new Set(monitor?.secrets ?? []);
   const web = webTypes.includes(type);
   // A standalone app leaves out the types that check what it does not
@@ -189,10 +193,27 @@ export default function MonitorEditor({
         clearSecrets: clear,
         version: monitor?.version ?? 0,
       };
-      const saved = monitor
-        ? await api<Monitor>("/uptime/monitors/" + monitor.id, "PUT", body)
-        : await api<Monitor>("/uptime/monitors", "POST", body);
-      onSaved(saved);
+      if (monitor)
+        onSaved(
+          await api<Monitor>("/uptime/monitors/" + monitor.id, "PUT", body),
+        );
+      else {
+        await review.open(body, (b) =>
+          api<Review>("/uptime/monitors/review", "POST", b),
+        );
+        setBusy(false);
+      }
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  async function create() {
+    if (!review.step) return;
+    setBusy(true);
+    setError("");
+    try {
+      onSaved(await api<Monitor>("/uptime/monitors", "POST", review.step.body));
     } catch (err) {
       setError(message(err));
       setBusy(false);
@@ -200,534 +221,572 @@ export default function MonitorEditor({
   }
 
   return (
-    <div className="sectioned">
-      <nav className="section-index" aria-label="Monitor sections">
-        <ol>
-          {sections.map(([id, label]) => (
-            <li key={id}>
-              <a
-                href={"#" + id}
-                onClick={(e) => {
-                  e.preventDefault();
-                  const el = document.getElementById(id);
-                  el?.scrollIntoView({ block: "start" });
-                  (
-                    el?.querySelector(
-                      "input, select, textarea",
-                    ) as HTMLElement | null
-                  )?.focus({ preventScroll: true });
-                }}
-              >
-                {label}
-              </a>
-            </li>
-          ))}
-        </ol>
-      </nav>
-      <form
-        className="sectioned-form st-editor"
-        onSubmit={save}
-        aria-label="Monitor"
-      >
-        <ErrorBox error={error} />
-        <fieldset disabled={readOnly} className="st-fieldset">
-          <Section id="mon-what" title="What to Check">
-            <div className="form-grid">
-              <Field label="Name">
-                <input
-                  value={name}
-                  maxLength={150}
-                  required
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Shop checkout"
-                />
-              </Field>
-              <Field
-                helpDoc="status"
-                label="Type"
-                hint={
-                  typeGroups
-                    .flatMap((g) => g.types)
-                    .find((t) => t.type === type)?.hint
-                }
-              >
-                <select
-                  value={type}
-                  onChange={(e) => {
-                    setType(e.target.value);
-                    setResource(null);
-                  }}
-                >
-                  {typeGroups.map((g) => (
-                    <optgroup
-                      key={g.group}
-                      label={
-                        isStandalone(edition) && g.group === "In WeManageIt"
-                          ? "In " + edition.product
-                          : g.group
-                      }
-                    >
-                      {g.types
-                        .filter((t) => typeShown(t.type))
-                        .map((t) => (
-                          <option key={t.type} value={t.type}>
-                            {t.label}
-                          </option>
-                        ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </Field>
-            </div>
-            {missing.length > 0 && resourceTypes.includes(type) && (
-              <NotIncluded
-                edition={edition}
-                action={
-                  <button
-                    type="button"
-                    onClick={() => {
-                      location.hash = wikiHash("status", "monitor-types");
+    <>
+      {review.step && (
+        <div className="rpanel">
+          <div className="rpanel-body">
+            <ReviewStep
+              title="Review the Monitor"
+              review={review.step.review}
+              confirmLabel="Create Monitor"
+              busyLabel="Creating…"
+              busy={busy}
+              error={error}
+              onBack={() => {
+                setError("");
+                review.close();
+              }}
+              onConfirm={() => void create()}
+            />
+          </div>
+        </div>
+      )}
+      <div hidden={!!review.step}>
+        <div className="sectioned">
+          <nav className="section-index" aria-label="Monitor sections">
+            <ol>
+              {sections.map(([id, label]) => (
+                <li key={id}>
+                  <a
+                    href={"#" + id}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      const el = document.getElementById(id);
+                      el?.scrollIntoView({ block: "start" });
+                      (
+                        el?.querySelector(
+                          "input, select, textarea",
+                        ) as HTMLElement | null
+                      )?.focus({ preventScroll: true });
                     }}
                   >
-                    See Monitor Types
-                  </button>
-                }
-              >
-                {leftOut(missing)} monitors need the full {edition.family},
-                which manages those resources.
-                {!serves(edition, "containers") &&
-                  " Container monitors work here through a Docker connection."}
-              </NotIncluded>
-            )}
-            {/* A type the app leaves out (a monitor saved in the full
-                WeManageIt) cannot be changed here: Core refuses it. */}
-            {resourceTypes.includes(type) && !missing.includes(type) && (
-              <ResourcePicker
-                type={type}
-                environments={environments}
-                value={resource}
-                onChange={setResource}
-              />
-            )}
-            {type === "push" && (
-              <HelpTip doc="status" className="st-quiet">
-                The service reports in by requesting a push URL, which appears
-                once you save. Without a push within the interval, the monitor
-                is down.
-              </HelpTip>
-            )}
-            {type === "group" && (
-              <HelpTip doc="status" className="st-quiet">
-                A group is down when any monitor in it is down. Put monitors in
-                it from their own Organize section.
-              </HelpTip>
-            )}
-            {type === "manual" && (
-              <HelpTip doc="status" className="st-quiet">
-                Nothing is checked: operators set the state by hand, with a
-                note.
-              </HelpTip>
-            )}
-            {["system-service", "pm2", "tailscale-ping"].includes(type) && (
-              <p className="st-quiet">
-                This check needs an agent started with <code>-uptime</code>.
-              </p>
-            )}
-          </Section>
-          {(typeFields[type]?.length ?? 0) > 0 && (
-            <Section id="mon-settings" title={typeLabel(type) + " settings"}>
-              <div className="form-grid">
-                {typeFields[type].map((f) => (
-                  <SpecField
-                    key={f.path}
-                    def={f}
-                    value={getPath(spec, f.path)}
-                    stored={stored.has(f.path)}
-                    cleared={clear.includes(f.path)}
-                    onClear={(on) =>
-                      setClear((c) =>
-                        on ? [...c, f.path] : c.filter((x) => x !== f.path),
-                      )
-                    }
-                    onChange={(v) => set(f.path, v)}
-                  />
-                ))}
-              </div>
-            </Section>
-          )}
-          <Section id="mon-timing" title="Timing">
-            <div className="form-grid">
-              <Field
-                label="Check every (seconds)"
-                keepHint
-                hint={
-                  type === "push"
-                    ? "How often the service must report in; up to 30 days."
-                    : "20 seconds to 24 hours."
-                }
-              >
-                <input
-                  type="number"
-                  min={20}
-                  max={type === "push" ? 2592000 : 86400}
-                  value={interval}
-                  onChange={(e) => setInterval_(Number(e.target.value))}
-                />
-              </Field>
-              <Field
-                helpDoc="status"
-                label="Retries before down"
-                hint="Failures in a row that stay pending before the monitor is down."
-              >
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={retries}
-                  onChange={(e) => setRetries(Number(e.target.value))}
-                />
-              </Field>
-              <Field label="Retry every (seconds)" hint="While pending.">
-                <input
-                  type="number"
-                  min={20}
-                  max={86400}
-                  value={retryInterval}
-                  onChange={(e) => setRetryInterval(Number(e.target.value))}
-                />
-              </Field>
-              <Field
-                label="Timeout (seconds)"
-                keepHint
-                hint="At most 80% of the interval. Empty uses 80%, capped at 48 seconds."
-              >
-                <input
-                  type="number"
-                  min={1}
-                  step="any"
-                  value={spec.timeoutMs ? spec.timeoutMs / 1000 : ""}
-                  onChange={(e) =>
-                    set(
-                      "timeoutMs",
-                      e.target.value
-                        ? Math.round(Number(e.target.value) * 1000)
-                        : "",
-                    )
-                  }
-                />
-              </Field>
-              <Field
-                label="Remind while down, every (checks)"
-                hint="0 notifies once."
-              >
-                <input
-                  type="number"
-                  min={0}
-                  max={10000}
-                  value={resend}
-                  onChange={(e) => setResend(Number(e.target.value))}
-                />
-              </Field>
-            </div>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={!!spec.upsideDown}
-                onChange={(e) => set("upsideDown", e.target.checked)}
-              />
-              Upside down: up when the check fails
-            </label>
-          </Section>
-          <VantageFields
-            type={type}
-            value={vantage}
-            agents={uptimeAgents}
-            onChange={setVantage}
-            section={(children) => (
-              <Section id="mon-vantage" title="Vantage Points">
-                {children}
-              </Section>
-            )}
-          />
-          {web && (
-            <Section id="mon-http" title="Request">
-              <div className="form-grid">
-                <Field
-                  label="Accepted status codes"
-                  hint="Codes and ranges, comma separated."
-                >
-                  <input
-                    value={(spec.acceptedStatusCodes ?? ["200-299"]).join(", ")}
-                    onChange={(e) =>
-                      set(
-                        "acceptedStatusCodes",
-                        e.target.value
-                          .split(",")
-                          .map((x) => x.trim())
-                          .filter(Boolean),
-                      )
-                    }
-                  />
-                </Field>
-                <Field
-                  label="Follow redirects"
-                  hint="0 judges the redirect itself."
-                >
-                  <input
-                    type="number"
-                    min={0}
-                    max={20}
-                    value={spec.maxRedirects ?? 10}
-                    onChange={(e) =>
-                      set("maxRedirects", Number(e.target.value))
-                    }
-                  />
-                </Field>
-                <Field label="IP version">
-                  <select
-                    value={spec.ipFamily ?? ""}
-                    onChange={(e) => set("ipFamily", e.target.value)}
-                  >
-                    <option value="">Either</option>
-                    <option value="4">IPv4 only</option>
-                    <option value="6">IPv6 only</option>
-                  </select>
-                </Field>
-                <Field label="Proxy">
-                  <select
-                    value={proxyId}
-                    onChange={(e) => setProxyId(e.target.value)}
-                  >
-                    <option value="">None, connect directly</option>
-                    {proxies.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.protocol}://{p.host}:{p.port})
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Authentication">
-                  <select
-                    value={spec.auth?.method ?? ""}
-                    onChange={(e) => set("auth.method", e.target.value)}
-                  >
-                    <option value="">None</option>
-                    <option value="basic">Basic</option>
-                    <option value="bearer">Bearer token</option>
-                    <option value="ntlm">NTLM</option>
-                    <option value="oauth2-cc">
-                      OAuth 2 client credentials
-                    </option>
-                    <option value="mtls">Client certificate (mTLS)</option>
-                  </select>
-                </Field>
-              </div>
-              {spec.auth?.method && (
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+          <form
+            className="sectioned-form st-editor"
+            onSubmit={save}
+            aria-label="Monitor"
+          >
+            <ErrorBox error={review.step ? "" : error} />
+            <fieldset disabled={readOnly} className="st-fieldset">
+              <Section id="mon-what" title="What to Check">
                 <div className="form-grid">
-                  {authFields(spec.auth.method).map((f) => (
-                    <SpecField
-                      key={f.path}
-                      def={f}
-                      value={getPath(spec, f.path)}
-                      stored={stored.has(f.path)}
-                      cleared={clear.includes(f.path)}
-                      onClear={(on) =>
-                        setClear((c) =>
-                          on ? [...c, f.path] : c.filter((x) => x !== f.path),
-                        )
-                      }
-                      onChange={(v) => set(f.path, v)}
-                    />
-                  ))}
-                </div>
-              )}
-              <div className="st-checks">
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={!!spec.ignoreTls}
-                    onChange={(e) => set("ignoreTls", e.target.checked)}
-                  />
-                  Ignore certificate errors
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={certExpiry}
-                    onChange={(e) => setCertExpiry(e.target.checked)}
-                  />
-                  Warn before the certificate expires
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={!!spec.cacheBust}
-                    onChange={(e) => set("cacheBust", e.target.checked)}
-                  />
-                  Add a random query parameter so caches are skipped
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={!!spec.saveErrorResponse}
-                    onChange={(e) => set("saveErrorResponse", e.target.checked)}
-                  />
-                  Keep the response body when the check fails
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={!!spec.retryOnlyOnStatusCodeFailure}
-                    onChange={(e) =>
-                      set("retryOnlyOnStatusCodeFailure", e.target.checked)
-                    }
-                  />
-                  Go straight to down when the keyword or query fails
-                </label>
-              </div>
-            </Section>
-          )}
-          <Section id="mon-notify" title="Notifications">
-            <HelpTip doc="status" className="st-quiet">
-              Tick the Alerters this monitor tells when it goes down or comes
-              back up. With none ticked, Alerters whose rules select uptime
-              alerts still receive them.
-            </HelpTip>
-            {alerterList === null ? (
-              <LoadingPlaceholder label="Loading Alerters…" />
-            ) : alerterList.length === 0 ? (
-              <p className="st-quiet">
-                No Alerters yet. Add them under Overview → Alerts.
-              </p>
-            ) : (
-              <fieldset className="st-tag-pick">
-                <legend className="sr-only">Alerters</legend>
-                {alerterList.map((a) => (
-                  <label key={a.id} className="check st-alerter">
+                  <Field label="Name">
                     <input
-                      type="checkbox"
-                      checked={(alerters ?? []).includes(a.id)}
+                      value={name}
+                      maxLength={150}
+                      required
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Shop checkout"
+                    />
+                  </Field>
+                  <Field
+                    helpDoc="status"
+                    label="Type"
+                    hint={
+                      typeGroups
+                        .flatMap((g) => g.types)
+                        .find((t) => t.type === type)?.hint
+                    }
+                  >
+                    <select
+                      value={type}
+                      onChange={(e) => {
+                        setType(e.target.value);
+                        setResource(null);
+                      }}
+                    >
+                      {typeGroups.map((g) => (
+                        <optgroup
+                          key={g.group}
+                          label={
+                            isStandalone(edition) && g.group === "In WeManageIt"
+                              ? "In " + edition.product
+                              : g.group
+                          }
+                        >
+                          {g.types
+                            .filter((t) => typeShown(t.type))
+                            .map((t) => (
+                              <option key={t.type} value={t.type}>
+                                {t.label}
+                              </option>
+                            ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                {missing.length > 0 && resourceTypes.includes(type) && (
+                  <NotIncluded
+                    edition={edition}
+                    action={
+                      <button
+                        type="button"
+                        onClick={() => {
+                          location.hash = wikiHash("status", "monitor-types");
+                        }}
+                      >
+                        See Monitor Types
+                      </button>
+                    }
+                  >
+                    {leftOut(missing)} monitors need the full {edition.family},
+                    which manages those resources.
+                    {!serves(edition, "containers") &&
+                      " Container monitors work here through a Docker connection."}
+                  </NotIncluded>
+                )}
+                {/* A type the app leaves out (a monitor saved in the full
+                WeManageIt) cannot be changed here: Core refuses it. */}
+                {resourceTypes.includes(type) && !missing.includes(type) && (
+                  <ResourcePicker
+                    type={type}
+                    environments={environments}
+                    value={resource}
+                    onChange={setResource}
+                  />
+                )}
+                {type === "push" && (
+                  <HelpTip doc="status" className="st-quiet">
+                    The service reports in by requesting a push URL, which
+                    appears once you save. Without a push within the interval,
+                    the monitor is down.
+                  </HelpTip>
+                )}
+                {type === "group" && (
+                  <HelpTip doc="status" className="st-quiet">
+                    A group is down when any monitor in it is down. Put monitors
+                    in it from their own Organize section.
+                  </HelpTip>
+                )}
+                {type === "manual" && (
+                  <HelpTip doc="status" className="st-quiet">
+                    Nothing is checked: operators set the state by hand, with a
+                    note.
+                  </HelpTip>
+                )}
+                {["system-service", "pm2", "tailscale-ping"].includes(type) && (
+                  <p className="st-quiet">
+                    This check needs an agent started with <code>-uptime</code>.
+                  </p>
+                )}
+              </Section>
+              {(typeFields[type]?.length ?? 0) > 0 && (
+                <Section
+                  id="mon-settings"
+                  title={typeLabel(type) + " settings"}
+                >
+                  <div className="form-grid">
+                    {typeFields[type].map((f) => (
+                      <SpecField
+                        key={f.path}
+                        def={f}
+                        value={getPath(spec, f.path)}
+                        stored={stored.has(f.path)}
+                        cleared={clear.includes(f.path)}
+                        onClear={(on) =>
+                          setClear((c) =>
+                            on ? [...c, f.path] : c.filter((x) => x !== f.path),
+                          )
+                        }
+                        onChange={(v) => set(f.path, v)}
+                      />
+                    ))}
+                  </div>
+                </Section>
+              )}
+              <Section id="mon-timing" title="Timing">
+                <div className="form-grid">
+                  <Field
+                    label="Check every (seconds)"
+                    keepHint
+                    hint={
+                      type === "push"
+                        ? "How often the service must report in; up to 30 days."
+                        : "20 seconds to 24 hours."
+                    }
+                  >
+                    <input
+                      type="number"
+                      min={20}
+                      max={type === "push" ? 2592000 : 86400}
+                      value={interval}
+                      onChange={(e) => setInterval_(Number(e.target.value))}
+                    />
+                  </Field>
+                  <Field
+                    helpDoc="status"
+                    label="Retries before down"
+                    hint="Failures in a row that stay pending before the monitor is down."
+                  >
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={retries}
+                      onChange={(e) => setRetries(Number(e.target.value))}
+                    />
+                  </Field>
+                  <Field label="Retry every (seconds)" hint="While pending.">
+                    <input
+                      type="number"
+                      min={20}
+                      max={86400}
+                      value={retryInterval}
+                      onChange={(e) => setRetryInterval(Number(e.target.value))}
+                    />
+                  </Field>
+                  <Field
+                    label="Timeout (seconds)"
+                    keepHint
+                    hint="At most 80% of the interval. Empty uses 80%, capped at 48 seconds."
+                  >
+                    <input
+                      type="number"
+                      min={1}
+                      step="any"
+                      value={spec.timeoutMs ? spec.timeoutMs / 1000 : ""}
                       onChange={(e) =>
-                        setAlerters(
-                          e.target.checked
-                            ? [...(alerters ?? []), a.id]
-                            : (alerters ?? []).filter((x) => x !== a.id),
+                        set(
+                          "timeoutMs",
+                          e.target.value
+                            ? Math.round(Number(e.target.value) * 1000)
+                            : "",
                         )
                       }
                     />
-                    <span>
-                      {a.name}
-                      <small>
-                        {a.kind}
-                        {a.enabled ? "" : " · paused"}
-                        {a.uptimeDefault ? " · ticked on new monitors" : ""}
-                      </small>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-            )}
-            <div className="form-grid">
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={domainExpiry}
-                  onChange={(e) => setDomainExpiry(e.target.checked)}
-                />
-                Warn before the domain registration expires (checked daily
-                through RDAP)
-              </label>
-            </div>
-          </Section>
-          <Section id="mon-organize" title="Organize">
-            <div className="form-grid">
-              <Field label="Group">
-                <select
-                  value={parent}
-                  onChange={(e) => setParent(e.target.value)}
-                >
-                  <option value="">No group</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Description">
-                <input
-                  value={description}
-                  maxLength={2000}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </Field>
-            </div>
-            {tags.length > 0 ? (
-              <fieldset className="st-tag-pick">
-                <legend>Tags</legend>
-                {tags.map((t) => {
-                  const on = picked.find((p) => p.id === t.id);
-                  return (
-                    <div key={t.id} className="st-tag-row">
-                      <label className="check">
+                  </Field>
+                  <Field
+                    label="Remind while down, every (checks)"
+                    hint="0 notifies once."
+                  >
+                    <input
+                      type="number"
+                      min={0}
+                      max={10000}
+                      value={resend}
+                      onChange={(e) => setResend(Number(e.target.value))}
+                    />
+                  </Field>
+                </div>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!spec.upsideDown}
+                    onChange={(e) => set("upsideDown", e.target.checked)}
+                  />
+                  Upside down: up when the check fails
+                </label>
+              </Section>
+              <VantageFields
+                type={type}
+                value={vantage}
+                agents={uptimeAgents}
+                onChange={setVantage}
+                section={(children) => (
+                  <Section id="mon-vantage" title="Vantage Points">
+                    {children}
+                  </Section>
+                )}
+              />
+              {web && (
+                <Section id="mon-http" title="Request">
+                  <div className="form-grid">
+                    <Field
+                      label="Accepted status codes"
+                      hint="Codes and ranges, comma separated."
+                    >
+                      <input
+                        value={(spec.acceptedStatusCodes ?? ["200-299"]).join(
+                          ", ",
+                        )}
+                        onChange={(e) =>
+                          set(
+                            "acceptedStatusCodes",
+                            e.target.value
+                              .split(",")
+                              .map((x) => x.trim())
+                              .filter(Boolean),
+                          )
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label="Follow redirects"
+                      hint="0 judges the redirect itself."
+                    >
+                      <input
+                        type="number"
+                        min={0}
+                        max={20}
+                        value={spec.maxRedirects ?? 10}
+                        onChange={(e) =>
+                          set("maxRedirects", Number(e.target.value))
+                        }
+                      />
+                    </Field>
+                    <Field label="IP version">
+                      <select
+                        value={spec.ipFamily ?? ""}
+                        onChange={(e) => set("ipFamily", e.target.value)}
+                      >
+                        <option value="">Either</option>
+                        <option value="4">IPv4 only</option>
+                        <option value="6">IPv6 only</option>
+                      </select>
+                    </Field>
+                    <Field label="Proxy">
+                      <select
+                        value={proxyId}
+                        onChange={(e) => setProxyId(e.target.value)}
+                      >
+                        <option value="">None, connect directly</option>
+                        {proxies.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.protocol}://{p.host}:{p.port})
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Authentication">
+                      <select
+                        value={spec.auth?.method ?? ""}
+                        onChange={(e) => set("auth.method", e.target.value)}
+                      >
+                        <option value="">None</option>
+                        <option value="basic">Basic</option>
+                        <option value="bearer">Bearer token</option>
+                        <option value="ntlm">NTLM</option>
+                        <option value="oauth2-cc">
+                          OAuth 2 client credentials
+                        </option>
+                        <option value="mtls">Client certificate (mTLS)</option>
+                      </select>
+                    </Field>
+                  </div>
+                  {spec.auth?.method && (
+                    <div className="form-grid">
+                      {authFields(spec.auth.method).map((f) => (
+                        <SpecField
+                          key={f.path}
+                          def={f}
+                          value={getPath(spec, f.path)}
+                          stored={stored.has(f.path)}
+                          cleared={clear.includes(f.path)}
+                          onClear={(on) =>
+                            setClear((c) =>
+                              on
+                                ? [...c, f.path]
+                                : c.filter((x) => x !== f.path),
+                            )
+                          }
+                          onChange={(v) => set(f.path, v)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                  <div className="st-checks">
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={!!spec.ignoreTls}
+                        onChange={(e) => set("ignoreTls", e.target.checked)}
+                      />
+                      Ignore certificate errors
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={certExpiry}
+                        onChange={(e) => setCertExpiry(e.target.checked)}
+                      />
+                      Warn before the certificate expires
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={!!spec.cacheBust}
+                        onChange={(e) => set("cacheBust", e.target.checked)}
+                      />
+                      Add a random query parameter so caches are skipped
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={!!spec.saveErrorResponse}
+                        onChange={(e) =>
+                          set("saveErrorResponse", e.target.checked)
+                        }
+                      />
+                      Keep the response body when the check fails
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={!!spec.retryOnlyOnStatusCodeFailure}
+                        onChange={(e) =>
+                          set("retryOnlyOnStatusCodeFailure", e.target.checked)
+                        }
+                      />
+                      Go straight to down when the keyword or query fails
+                    </label>
+                  </div>
+                </Section>
+              )}
+              <Section id="mon-notify" title="Notifications">
+                <HelpTip doc="status" className="st-quiet">
+                  Tick the Alerters this monitor tells when it goes down or
+                  comes back up. With none ticked, Alerters whose rules select
+                  uptime alerts still receive them.
+                </HelpTip>
+                {alerterList === null ? (
+                  <LoadingPlaceholder label="Loading Alerters…" />
+                ) : alerterList.length === 0 ? (
+                  <p className="st-quiet">
+                    No Alerters yet. Add them under Overview → Alerts.
+                  </p>
+                ) : (
+                  <fieldset className="st-tag-pick">
+                    <legend className="sr-only">Alerters</legend>
+                    {alerterList.map((a) => (
+                      <label key={a.id} className="check st-alerter">
                         <input
                           type="checkbox"
-                          checked={!!on}
+                          checked={(alerters ?? []).includes(a.id)}
                           onChange={(e) =>
-                            setPicked(
+                            setAlerters(
                               e.target.checked
-                                ? [...picked, { id: t.id, value: "" }]
-                                : picked.filter((p) => p.id !== t.id),
+                                ? [...(alerters ?? []), a.id]
+                                : (alerters ?? []).filter((x) => x !== a.id),
                             )
                           }
                         />
-                        <span
-                          className="st-tag"
-                          style={{ ["--tag" as string]: t.color }}
-                        >
-                          {t.name}
+                        <span>
+                          {a.name}
+                          <small>
+                            {a.kind}
+                            {a.enabled ? "" : " · paused"}
+                            {a.uptimeDefault ? " · ticked on new monitors" : ""}
+                          </small>
                         </span>
                       </label>
-                      {on && (
-                        <input
-                          aria-label={`Value for ${t.name}`}
-                          placeholder="Value (optional)"
-                          maxLength={100}
-                          value={on.value}
-                          onChange={(e) =>
-                            setPicked(
-                              picked.map((p) =>
-                                p.id === t.id
-                                  ? { ...p, value: e.target.value }
-                                  : p,
-                              ),
-                            )
-                          }
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </fieldset>
-            ) : (
-              <p className="st-quiet">
-                Tags are created under Status settings.
-              </p>
-            )}
-          </Section>
-        </fieldset>
-        <div className="sticky-actions form-actions">
-          <button type="button" onClick={onCancel}>
-            {readOnly ? "Back" : "Cancel"}
-          </button>
-          {!readOnly && (
-            <button type="submit" className="primary" disabled={busy}>
-              {busy ? "Saving…" : monitor ? "Save Monitor" : "Create Monitor"}
-            </button>
-          )}
+                    ))}
+                  </fieldset>
+                )}
+                <div className="form-grid">
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={domainExpiry}
+                      onChange={(e) => setDomainExpiry(e.target.checked)}
+                    />
+                    Warn before the domain registration expires (checked daily
+                    through RDAP)
+                  </label>
+                </div>
+              </Section>
+              <Section id="mon-organize" title="Organize">
+                <div className="form-grid">
+                  <Field label="Group">
+                    <select
+                      value={parent}
+                      onChange={(e) => setParent(e.target.value)}
+                    >
+                      <option value="">No group</option>
+                      {groups.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Description">
+                    <input
+                      value={description}
+                      maxLength={2000}
+                      onChange={(e) => setDescription(e.target.value)}
+                    />
+                  </Field>
+                </div>
+                {tags.length > 0 ? (
+                  <fieldset className="st-tag-pick">
+                    <legend>Tags</legend>
+                    {tags.map((t) => {
+                      const on = picked.find((p) => p.id === t.id);
+                      return (
+                        <div key={t.id} className="st-tag-row">
+                          <label className="check">
+                            <input
+                              type="checkbox"
+                              checked={!!on}
+                              onChange={(e) =>
+                                setPicked(
+                                  e.target.checked
+                                    ? [...picked, { id: t.id, value: "" }]
+                                    : picked.filter((p) => p.id !== t.id),
+                                )
+                              }
+                            />
+                            <span
+                              className="st-tag"
+                              style={{ ["--tag" as string]: t.color }}
+                            >
+                              {t.name}
+                            </span>
+                          </label>
+                          {on && (
+                            <input
+                              aria-label={`Value for ${t.name}`}
+                              placeholder="Value (optional)"
+                              maxLength={100}
+                              value={on.value}
+                              onChange={(e) =>
+                                setPicked(
+                                  picked.map((p) =>
+                                    p.id === t.id
+                                      ? { ...p, value: e.target.value }
+                                      : p,
+                                  ),
+                                )
+                              }
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </fieldset>
+                ) : (
+                  <p className="st-quiet">
+                    Tags are created under Status settings.
+                  </p>
+                )}
+              </Section>
+            </fieldset>
+            <div className="sticky-actions form-actions">
+              <button type="button" onClick={onCancel}>
+                {readOnly ? "Back" : "Cancel"}
+              </button>
+              {!readOnly && (
+                <button type="submit" className="primary" disabled={busy}>
+                  {monitor
+                    ? busy
+                      ? "Saving…"
+                      : "Save Monitor"
+                    : busy
+                      ? "Checking…"
+                      : "Review Monitor"}
+                </button>
+              )}
+            </div>
+          </form>
         </div>
-      </form>
-    </div>
+      </div>
+    </>
   );
 }
 

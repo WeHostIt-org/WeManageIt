@@ -109,7 +109,7 @@ On each other Server, create an onboarding key the same way, then either:
 
 Where the data comes from, all of it changeable under **Vulnerabilities**:
 
-- **Trivy's advisory database** from Trivy's public default, `ghcr.io/aquasecurity/trivy-db:2`. **Settings → Database mirror** points it at your own mirror; without internet access, turn off automatic downloads and upload the database under **Advisory Data** ([Advisory data](VULNERABILITIES.md#advisory-data)).
+- **Trivy's advisory database** from Trivy's public default, `ghcr.io/aquasecurity/trivy-db:2`. **Database mirror**, in the page's settings, points it at your own mirror; without internet access, turn off automatic downloads and upload the database under **Advisory Data** ([Advisory data](VULNERABILITIES.md#advisory-data)).
 - **Known exploitation (KEV) and EPSS** from CISA's catalog and the public EPSS feed, under **Policy → Exploitation Data**, where offline installations upload them.
 - **OSV**, only with *Ask OSV* on, for where a package's fix is released.
 
@@ -175,7 +175,7 @@ what uses them and what needs attention.
 
 Detections' [Retention](DETECTIONS.md#retention) tab and the read-only [`wmi security`](CLI.md) commands work in
 WeSecureIt as in the full WeManageIt. WeSecureIt serves no MCP endpoint, so the
-[MCP tools](MCP.md#security-analytics) for Security analytics need the full WeManageIt. See
+[MCP tools](MCP.md#read-tools) for Security analytics need the full WeManageIt. See
 [Security analytics](SECURITY-ANALYTICS.md) for how the parts fit together and what is off by default.
 
 ## CrowdSec

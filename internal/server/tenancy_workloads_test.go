@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -164,9 +165,24 @@ func reply(status int, v any) agentprotocol.Result {
 
 // platformRead is a task without a tenant that only reads Docker: Core's
 // own check of the ports in use, made before it refuses a taken port, and
-// the platform's background snapshot of the server.
+// the platform's background snapshot of the server. The platform's
+// compliance scans and drift checks of its own server read too: a "facts"
+// task, which names fact families and nothing else.
 func platformRead(task agentprotocol.Task) bool {
-	return task.Tenant == "" && task.Kind == "docker" && task.Method == "GET"
+	if task.Tenant != "" {
+		return false
+	}
+	return task.Kind == "docker" && task.Method == "GET" || factsRead(task)
+}
+
+func factsRead(task agentprotocol.Task) bool {
+	if task.Kind != "facts" || task.Method != "" || task.Path != "" || task.Action != "" || task.Project != "" || task.Definition != "" || task.Artifact {
+		return false
+	}
+	var in agentprotocol.FactsRequest
+	d := json.NewDecoder(bytes.NewReader(task.Body))
+	d.DisallowUnknownFields()
+	return d.Decode(&in) == nil && len(in.Families) > 0
 }
 
 // onlyPortChecks fails unless every task is a platform read, or a read of
@@ -204,6 +220,8 @@ func (a *fakeAgent) handle(task agentprotocol.Task) agentprotocol.Result {
 		}
 	} else if !platformRead(task) {
 		return a.violate("a platform write during the tenant harness: %s %s %s", task.Kind, task.Method, task.Path)
+	} else if task.Kind == "facts" {
+		return reply(200, agentprotocol.Facts{Facts: map[string]any{}, Errors: map[string]string{}, Families: []string{}})
 	} else if !strings.HasPrefix(task.Path, "/containers/json") {
 		// The platform's own background reads (the server snapshot).
 		switch strings.SplitN(task.Path, "?", 2)[0] {
@@ -693,9 +711,17 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 		f.expect(ben, "DELETE", base+"/"+c, map[string]any{"confirm": "web"}, nil, 404, "Container not found")
 	}
 	f.expect(ann, "POST", base+"/"+bravoMade.ID+"/stop", nil, nil, 404, "Container not found")
+	// The platform's own scan of its server during those tries is not one of
+	// them: it carries no tenant and only reads.
+	f.expect(f.admin, "POST", "/api/compliance/scans", map[string]any{"asset": "server:" + server}, nil, 202, "")
+	for deadline := time.Now().Add(2 * time.Minute); !slices.ContainsFunc(agent.since(before), factsRead); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the platform's compliance scan never read the server")
+		}
+	}
 	for _, task := range agent.since(before) {
 		if !platformRead(task) && (task.Method != "GET" || !strings.HasPrefix(task.Path, "/containers/json")) {
-			t.Fatalf("a cross-tenant try sent %s %s", task.Method, task.Path)
+			t.Fatalf("a cross-tenant try sent kind %q method %q path %q action %q project %q tenant %q", task.Kind, task.Method, task.Path, task.Action, task.Project, task.Tenant)
 		}
 	}
 	f.expect(ann, "POST", "/api/tenant/servers/"+closed+"/containers/"+made.ID+"/stop", nil, nil, 404, "Server not found")
