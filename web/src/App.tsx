@@ -63,6 +63,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   PackageSearch,
+  Signature,
   ShieldBan,
   BrickWall,
   Radar,
@@ -579,6 +580,7 @@ const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
 );
 const Software = lazy(() => import("./modules/software/Software"));
+const SupplyChain = lazy(() => import("./modules/supplychain/SupplyChain"));
 const Compliance = lazy(() => import("./modules/compliance/Compliance"));
 const Fail2banPage = lazy(() => import("./modules/fail2ban/Fail2ban"));
 const FirewallPage = lazy(() => import("./modules/firewall/Firewall"));
@@ -2154,6 +2156,7 @@ export default function App() {
     ["Azure containers", Cloud],
     ["Vulnerabilities", ShieldAlert],
     ["Software", PackageSearch],
+    ["Supply chain", Signature],
     ["Compliance", ShieldCheck],
     ["Fail2ban", ShieldBan],
     ["Firewall", BrickWall],
@@ -3555,6 +3558,12 @@ export default function App() {
                   <Compliance role={user.role} userId={user.id} />
                 )}
                 {page === "Software" && <Software onOpen={openDetail} />}
+                {page === "Supply chain" && (
+                  <SupplyChain
+                    admin={admin}
+                    operator={user.role !== "viewer"}
+                  />
+                )}
                 {page === "Tenants" && <Tenants />}
                 {page === "Firewall" && <FirewallPage user={user} />}
                 {page === "Detections" && <DetectionsPage user={user} />}

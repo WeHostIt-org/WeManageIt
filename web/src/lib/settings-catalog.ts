@@ -565,6 +565,12 @@ export const settingsCategories: SettingsCategory[] = [
         ["auto-check", "interval"],
       ),
       away(
+        "Supply Chain",
+        "Supply chain",
+        "Trusted signers, deployment rules, licences and base images.",
+        ["signature", "licence", "vex"],
+      ),
+      away(
         "Update Proposals",
         "Update proposals",
         "Public registries, notifications, sources and update rules.",

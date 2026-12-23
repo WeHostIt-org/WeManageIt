@@ -145,6 +145,7 @@ export const pageAreas = {
   Security: "Security & access",
   Vulnerabilities: "Security & access",
   Software: "Security & access",
+  "Supply chain": "Security & access",
   Compliance: "Security & access",
   Fail2ban: "Security & access",
   Tenants: "Security & access",
@@ -645,6 +646,15 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
   Vulnerabilities: ["cve", "scan", "findings"],
   Software: ["sbom", "packages", "inventory", "cyclonedx", "spdx"],
+  "Supply chain": [
+    "signature",
+    "provenance",
+    "licence",
+    "license",
+    "vex",
+    "purl",
+    "base image",
+  ],
   Fail2ban: ["bans", "jails", "banned", "ip", "intrusion"],
   // Tenants' tabs: Tenants, Plans, Usage, Servers; a tenant's Overview, Members,
   // Invitations, Activity, Sections, Quota.

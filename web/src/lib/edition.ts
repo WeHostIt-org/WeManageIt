@@ -167,6 +167,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Security: "auth",
   Vulnerabilities: "vulnerabilities",
   Software: "software",
+  "Supply chain": "supplychain",
   Compliance: "compliance",
   Fail2ban: "fail2ban",
   Tenants: "tenancy",

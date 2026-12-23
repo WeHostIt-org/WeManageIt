@@ -128,6 +128,7 @@ export const helpTopics = {
   triggers: { file: "TRIGGERS.md" },
   updates: { file: "IMAGE-UPDATES.md" },
   updatebot: { file: "UPDATE-PROPOSALS.md" },
+  supplychain: { file: "SUPPLY-CHAIN.md" },
   vulnerabilities: { file: "VULNERABILITIES.md" },
   webhooks: { file: "WEBHOOKS.md" },
   websites: { file: "WEBSITES.md" },
