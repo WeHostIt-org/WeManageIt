@@ -117,6 +117,10 @@ Applying is an execution. A Stack or container is saved, pulled and restarted th
 
 The twelve object tables are tenant-owned and open in tenants. Discovery (`discover.go`), DNS (`dns.go`) and their six tables are the platform's. The loop `ipam` asks agents with the `network-facts` task, reads cloud servers and the leases of plugins, and compares them with the plan in one function without a database (`judge`). `internal/server/ipam.go` connects the modules, so none imports another.
 
+## Devices
+
+`internal/modules/devices` manages the computers behind agents ([Devices](DEVICES.md)). It runs nothing itself: updates go through `internal/modules/hosts`, scripts through `actions` and their approvals, screens through `remote`. `internal/agentprotocol/device.go` is the command schema between Core and agents: typed commands with a version, no command lines. The agent's profile decides what a workstation refuses, by a list of what is allowed. `judge` (policies) and `next` (patch runs) hold the rules and take everything they need as arguments, so the tests cover them without a database.
+
 ## Supply chain
 
 `internal/modules/supplychain` answers who signed the images that run, what they are built on and which licences they bring ([Supply Chain](SUPPLY-CHAIN.md)). `internal/signing` checks signatures, certificates, transparency log entries and attestations with the standard library, against the keys and authorities an administrator trusts; it makes no requests. What it checks comes through `registries.Module.Content`, which asks only saved hosts and the public list, limits sizes and compares content with its digest.

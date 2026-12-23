@@ -97,6 +97,21 @@ wmi network import plan.csv --format csv --kind prefixes --preview
 wmi network export > network.json
 ```
 
+### Devices
+
+Servers and workstations with an agent (see [Devices](DEVICES.md)).
+
+```bash
+wmi devices list
+wmi devices show 3f6c…                              # inventory, policies and what the agent can do
+wmi devices refresh 3f6c…                           # read it now, or when it connects
+wmi devices policies
+wmi devices assets --expiring                       # warranties that end soon or have ended
+wmi devices code laptop-07 --updates --assist       # prints an install command that works once
+wmi devices patch-runs
+wmi devices stop-patch-run 3f6c…
+```
+
 ### Supply chain
 
 Components, image signatures and VEX statements (see [Supply Chain](SUPPLY-CHAIN.md)). `sbom` is made for build pipelines and needs an operator's API key; `-` reads standard input.

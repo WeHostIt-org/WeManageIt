@@ -60,6 +60,10 @@ How a desktop opens:
 - Sessions end like terminals: when access goes, outside the policy hours, at the longest session or idle limits, when the connection changes, or when an administrator ends it. A policy change that takes away a right the session opened with (the clipboard, files, a smaller limit, the drive, sound or resizing) ends the session.
 - The mapped drive lives in guacd's memory (`/tmp`, emptied when guacd restarts). Each session has its own folder there, named for the session and the latest time it can end (its longest session limit, or 12 hours). The add-on removes folders whose time has passed, and any folder over its **Drive Limit** (256 MB by default), every 30 seconds. A folder stays until then after its session ends early.
 Recording a desktop keeps what the screen showed: the drawing only. Clipboard text, files, sound and typed keys are never recorded, whatever **Record Typed Input** says. Recordings are sealed, hash chained and kept like terminal recordings, and replay in the browser on the same display, with the same controls. Graphical recordings are larger than terminal ones: the size limit stops a long one, and a session that must be recorded then ends.
+### Helping somebody at their computer
+
+[Remote assistance](DEVICES.md#remote-assistance) of Devices uses the same gateway and [recording](#recording), with other rules: the person at the computer agrees first, only the person who asked opens the screen, and nobody watches the session. It is no connection in the catalogue and needs no Credential.
+
 ## Files
 
 An **SFTP** connection reaches a host through a Server with an SSH Credential, like an SSH connection, and opens a **file browser** in the split view instead of a terminal. It goes through the same Connect access, access policies, approval, hours, recording, limits and live checks as a terminal, and ends the same way.

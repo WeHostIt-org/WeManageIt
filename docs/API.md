@@ -160,6 +160,10 @@ Actions, Procedures and Schedules accept `?workspace=` on their lists, and Actio
 
 The [Network Inventory](NETWORK-INVENTORY.md) is under `/api/ipam`. `GET /api/ipam/kinds` lists its kinds of objects and their fields; `/api/ipam/objects/{kind}` lists, adds, changes and deletes them, with `limit` (1,000 at most), `offset`, `q`, `tag`, `status` and `within`. A change sends the `version` it read and gets 409 if someone else changed the object. A delete that others depend on answers 409 with `uses`; repeat it with `?confirm=<name>`. `POST /api/ipam/reservations` takes the next free addresses under a `key`, and the same key and request always answer the same addresses.
 
+### Devices
+
+[Devices](DEVICES.md) are under `/api/devices`. `GET /api/devices` lists those you may read, `GET /api/devices/{id}` adds the inventory, what the agent can do and the policy results, and `POST /api/devices/{id}/refresh` reads the device again, or as soon as it connects (`wanted`). `POST /api/devices/codes` answers an install command that works once. A patch run takes the `digest` of its preview (`POST /api/devices/patch-runs/preview`) and gets 409 if the devices changed since. `POST /api/devices/{id}/assist` asks the person at the device and answers 202: read `GET /api/devices/assist/{session}` until its `status` is `active`, then open a terminal with its `connection` as `connectionId` and the device as `environmentId`.
+
 `GET /api/supply-chain` (everyone signed in) returns the supply chain's settings and numbers; `/components`, `/images`, `/sboms`, `/roots`, `/rules`, `/decisions`, `/licences`, `/licence-exceptions` and `/vex` below it list the rest. Operators hand in component lists (`POST /api/supply-chain/sboms`, made for build pipelines with an API key) and check an image's signatures (`POST /api/supply-chain/images/check`). Administrators save signers, rules, exceptions, statements and settings. See [SUPPLY-CHAIN.md](SUPPLY-CHAIN.md).
 
 `GET` and `PUT /api/registries/settings` (administrators) hold the hosts, besides a registry's own, that may receive its credentials. See [REGISTRIES.md](REGISTRIES.md#secrets).

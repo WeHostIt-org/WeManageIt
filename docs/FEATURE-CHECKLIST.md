@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 445 | 49 |
+| Infrastructure | 456 | 38 |
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1755** | **350** |
+| **Total** | **1766** | **339** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2426,29 +2426,29 @@ Later phases of each plan follow its own order. The Work management customer por
 
 **Devices: EM1**
 
-- [ ] WMI-3570 — Agent profiles for servers and workstations, chosen at enrolment, with time-limited codes and an approval queue.
-- [ ] WMI-3571 — Device inventory: hardware, system, packages, services, sessions, disk encryption, secure boot and restart needed, in a schema that is not tied to Linux.
-- [ ] WMI-3572 — Devices that are often offline catch up when they return.
+- [x] WMI-3570 — Agent profiles for servers and workstations, chosen at enrolment, with time-limited codes and an approval queue.
+- [x] WMI-3571 — Device inventory: hardware, system, packages, services, sessions, disk encryption, secure boot and restart needed, in a schema that is not tied to Linux.
+- [x] WMI-3572 — Devices that are often offline catch up when they return.
 
 **Devices: EM2**
 
-- [ ] WMI-3573 — Device groups with policies for scripts, baselines and software that must or must not be present.
-- [ ] WMI-3574 — Patch state per device, and ordered patch runs in maintenance windows with restart handling.
+- [x] WMI-3573 — Device groups with policies for scripts, baselines and software that must or must not be present.
+- [x] WMI-3574 — Patch state per device, and ordered patch runs in maintenance windows with restart handling.
 
 **Devices: EM3**
 
-- [ ] WMI-3575 — Approved scripts on devices and groups, through Actions, Procedures and Approvals.
-- [ ] WMI-3576 — Remote assistance for Linux desktops with a consent question, a visible session indicator, optional recording and audit.
-- [ ] WMI-3577 — Privacy defaults for personal devices, and a guide to what the agent can see.
+- [x] WMI-3575 — Approved scripts on devices and groups, through Actions, Procedures and Approvals.
+- [x] WMI-3576 — Remote assistance for Linux desktops with a consent question, a visible session indicator, optional recording and audit.
+- [x] WMI-3577 — Privacy defaults for personal devices, and a guide to what the agent can see.
 
 **Devices: EM4**
 
-- [ ] WMI-3578 — Asset lifecycle: owner, purchase, warranty, status, cost centre, notes and documents, with expiring warranty reports.
+- [x] WMI-3578 — Asset lifecycle: owner, purchase, warranty, status, cost centre, notes and documents, with expiring warranty reports.
 
 **Devices: EM5**
 
-- [ ] WMI-3579 — Agent capability negotiation, a command schema independent of the shell, and a written plan for other operating systems.
-- [ ] WMI-3580 — Devices pages under Infrastructure and Sections, with API, CLI and MCP.
+- [x] WMI-3579 — Agent capability negotiation, a command schema independent of the shell, and a written plan for other operating systems.
+- [x] WMI-3580 — Devices pages under Infrastructure and Sections, with API, CLI and MCP.
 
 ### Automation
 
