@@ -2,6 +2,29 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.44.1 — 2026-12-23
+
+### Fixes and improvements
+
+- tools mask errors and logs, share a sliding limit across Cores and refuse method overrides ([`dd126a0c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dd126a0cae8ac78859dfa4d4379456208cdb4fc0))
+- the only administrator rule is off by default, waits after a removal, needs a tested Alerter and records first ([`9d9e2c66`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9d9e2c66748bb1ee488ebda7e6df63025e3b01fe))
+- mask a refused plugin tool's error ([`d6f0ca7e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d6f0ca7e2ba380ff0a6912c8e2db3ebcdddcce37))
+- notices that nobody's settings may silence ([`878d8495`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/878d8495074acd4ab58a054bcf0213f94dbf0893))
+- the folder grant's fields in the web app's manifest type ([`3a4e560d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3a4e560d9e087317202c2d1b6bc1c7a2225b832d))
+- settings and the reason in the web app, with the regenerated contract and clients ([`1190389d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1190389d1ca984516cd7d35e1d6bdea885bced95))
+- the only administrator may approve their own request, with a reason and a recent sign-in ([`c87d4c50`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c87d4c50b0149ccf61702446c73afd77eadb4eed))
+- consent covers what a folder grant means and guarded defaults ([`5f0d2ea7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5f0d2ea7e3f7271fb85bb1b88845934c7022b206))
+- tools send only GET and HEAD, reach no files, and have a rate and size limit ([`fd00792b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fd00792b414514418c47c0d508675a849cb4e0bf))
+- folder tasks check where a path really leads and never follow a swapped link ([`49cefa6e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/49cefa6e44f98fd4a5058ff333a38123869f5b5f))
+- Number folders and tools plugin API 20; guard jobs, and let a new connection keep guarded defaults ([`276e1c71`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/276e1c71a3531cfc3e7b7dbd2caafaa5804e1ed6))
+- Document the Traefik plugin and list it in the feature checklist ([`4f28ebdc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4f28ebdcd231e07c0e5c367f3b026486d03e4e62))
+- Plugin API 18: folders a connection names on a server, and read-only tools ([`e73b1c4f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e73b1c4f324318a3642a2f3444eafe573650af24))
+
+### Documentation, tests and tooling
+
+- the Traefik page says the only administrator rule is off until turned on ([`a532becb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a532becb5f15ce3d18ed0cf1cd9bdc3843c89f54))
+- folder consent, tool limits, the Traefik guide and the checklist ([`27f2dd8c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/27f2dd8c4ada946c519f2e7c2a7498766ec83cfb))
+
 ## 1.44.0 — 2026-12-23
 
 ### Features
