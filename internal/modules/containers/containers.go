@@ -42,6 +42,10 @@ type Module struct {
 	// Gate, when set, checks an image against the vulnerability policy
 	// before a container is created from it.
 	Gate func(ctx context.Context, env environments.Environment, container, image string, out io.Writer) error
+	// Admit, when set, checks an image by the supply chain rules after Gate.
+	// It answers the ID of the content it checked: what is created must have
+	// it. An empty ID holds to nothing.
+	Admit func(ctx context.Context, env environments.Environment, container, image string, out io.Writer) (string, error)
 	// State is the cache of Servers' last known state (RegisterState); nil
 	// reads every Server live.
 	State *statecache.Cache

@@ -46,6 +46,8 @@ type containerExecution struct {
 	Config      map[string]any
 	// Suffix names the staged replacement and backup; random when empty.
 	Suffix string `json:",omitempty"`
+	// content is the image ID the rules checked; see verify.
+	content string
 }
 
 func containerResource(endpoint string) string {
@@ -480,10 +482,8 @@ func (m *Module) executeContainer(ctx context.Context, raw json.RawMessage, out 
 			return err
 		}
 	}
-	if m.Gate != nil {
-		if err = m.Gate(ctx, in.Environment, in.Input.Name, in.Input.Image, out); err != nil {
-			return err
-		}
+	if in.content, err = m.check(ctx, in.Environment, in.Input.Name, in.Input.Image, out); err != nil {
+		return err
 	}
 	if in.Original != nil && in.Input.Pull {
 		current, err := inspectContainer(ctx, e, in.Original.ID)
@@ -513,7 +513,7 @@ func runContainer(ctx context.Context, e *Engine, in containerExecution, out io.
 	name := in.Input.Name
 	if in.Original == nil {
 		fmt.Fprintf(out, "Creating %s.\n", name)
-		id, err := createOnEngine(ctx, e, name, in.Config)
+		id, err := createVerified(ctx, e, name, in.Config, in.content)
 		if err != nil {
 			return err
 		}
@@ -534,7 +534,7 @@ func runContainer(ctx context.Context, e *Engine, in containerExecution, out io.
 	staged := "wmi-new-" + suffix
 	backup := "wmi-backup-" + suffix
 	fmt.Fprintf(out, "Original: %s (%s). Replacement staging name: %s. Backup name: %s.\n", name, old.ID, staged, backup)
-	candidate, err := createOnEngine(ctx, e, staged, in.Config)
+	candidate, err := createVerified(ctx, e, staged, in.Config, in.content)
 	if err != nil {
 		return fmt.Errorf("Replacement creation did not complete; original is unchanged. Check staging name %s before retrying: %w", staged, err)
 	}
@@ -665,12 +665,11 @@ func (m *Module) CreateNow(ctx context.Context, environmentID string, in CreateI
 			return "", err
 		}
 	}
-	if m.Gate != nil {
-		if err = m.Gate(ctx, env, in.Name, in.Image, out); err != nil {
-			return "", err
-		}
+	content, err := m.check(ctx, env, in.Name, in.Image, out)
+	if err != nil {
+		return "", err
 	}
-	id, err := createOnEngine(ctx, e, in.Name, config)
+	id, err := createVerified(ctx, e, in.Name, config, content)
 	if err != nil {
 		return "", err
 	}
@@ -722,10 +721,9 @@ func (m *Module) ReplaceNow(ctx context.Context, environmentID string, in Create
 			return "", err
 		}
 	}
-	if m.Gate != nil {
-		if err = m.Gate(ctx, env, in.Name, in.Image, out); err != nil {
-			return "", err
-		}
+	content, err := m.check(ctx, env, in.Name, in.Image, out)
+	if err != nil {
+		return "", err
 	}
 	current, err := inspectContainer(ctx, e, url.PathEscape(in.Name))
 	var engineErr *EngineError
@@ -736,7 +734,7 @@ func (m *Module) ReplaceNow(ctx context.Context, environmentID string, in Create
 		return "", err
 	}
 	suffix := strings.ReplaceAll(platform.ID(), "-", "")[:12]
-	if err = runContainer(ctx, e, containerExecution{Input: in, Original: current, Config: config, Suffix: suffix}, out); err != nil {
+	if err = runContainer(ctx, e, containerExecution{Input: in, Original: current, Config: config, Suffix: suffix, content: content}, out); err != nil {
 		return "", err
 	}
 	if current != nil {
