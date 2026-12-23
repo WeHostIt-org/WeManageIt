@@ -180,8 +180,8 @@
           "pages": ["Inventory", "Service map", "Hardware"]
         },
         {
-          "id": "readiness",
           "file": "READINESS.md",
+          "label": "Readiness",
           "pages": ["Readiness"]
         },
         {
@@ -665,8 +665,8 @@
           "pages": ["Compliance"]
         },
         {
-          "id": "deploy-policies",
           "file": "DEPLOY-POLICIES.md",
+          "label": "Deploy policies",
           "pages": ["Deploy Policies"]
         }
       ]
