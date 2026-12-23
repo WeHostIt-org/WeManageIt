@@ -16,7 +16,7 @@ var scopeGroups = map[string]string{
 	"flow-runs": "flows", "stack-values": "stacks", "agent-keys": "agents", "kubeconfig": "kubernetes",
 	"backup-policies": "backups", "backup-snapshots": "backups", "backup-repositories": "backups", "backup-restores": "backups",
 	"backup-servers": "backups",
-	"image-updates":  "updates", "update-bot": "updates", "supply-chain": "vulnerabilities", "host-updates": "hosts", "host-update-runs": "hosts", "worker-groups": "workers",
+	"image-updates":  "updates", "update-bot": "updates", "supply-chain": "vulnerabilities", "ipam": "inventory", "host-updates": "hosts", "host-update-runs": "hosts", "worker-groups": "workers",
 	"proxmox-update-plans": "proxmox", "proxmox-updates": "proxmox", "shared-values": "configuration",
 }
 

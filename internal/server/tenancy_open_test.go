@@ -384,6 +384,7 @@ func TestTenancyOpenModules(t *testing.T) {
 		f.expect(ann, "GET", path, nil, nil, 404, "")
 	}
 
+	f.tenantNetwork(cover, clean, ann, otto, vera, ben)
 	f.tenantServersAndTelemetry(cover, clean, &markers, alpha.Tenant.ID, bravo.Tenant.ID, ann, vera, ben, annKey)
 	f.tenantWorkloads(cover, clean, alpha.Tenant.ID, bravo.Tenant.ID, ann, otto, vera, ben, annKey)
 

@@ -87,6 +87,7 @@ func (a *App) LeaderLoops(tlsOn bool, stop func()) []Loop {
 	run("updates", "image-updates", func(ctx context.Context) { a.Updates.Run(ctx, time.Minute) })
 	run("updatebot", "update-proposals", func(ctx context.Context) { a.UpdateBot.Run(ctx, time.Minute) })
 	run("supplychain", "supply-chain", func(ctx context.Context) { a.Supply.Run(ctx, 15*time.Minute) })
+	run("ipam", "network-inventory", func(ctx context.Context) { a.Network.Run(ctx) })
 	run("versions", "versions", func(ctx context.Context) { a.Versions.Run(ctx) })
 	add("versions", "upgrades", Detached, func(ctx context.Context) { a.Versions.RunUpgrades(ctx) })
 	run("hosts", "host-updates", func(ctx context.Context) { a.Hosts.Run(ctx, time.Minute) })
