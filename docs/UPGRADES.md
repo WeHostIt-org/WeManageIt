@@ -124,7 +124,7 @@ Counts are ranges (0, 1, 2–5, 6–20, 21–100, 100+), never exact numbers. Th
 
 An upgrade changes the database when the new Core first starts. The changes only go forward, which is why going back means restoring a backup.
 
-The installer does the whole path in one command: it checks, backs up the database and `master.key`, tries the new version on a copy of the database, and only then upgrades. If the new version does not start, it puts the old one and the backup back. See [Upgrade and go back](INSTALL.md#upgrade-and-go-back).
+The installer does the whole path in one command: it checks, tries the new version on a copy of the database, backs up the database, and only then upgrades. If the new version does not start, it says so, and its `rollback` command puts back the old version and its data. It does not copy `master.key`: keep a copy of that yourself. See [Upgrade and go back](INSTALL.md#upgrade-and-go-back).
 
 ## Try an upgrade first
 

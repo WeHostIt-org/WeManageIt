@@ -425,8 +425,11 @@ in_db() { compose exec -T db sh -c 'export PGUSER=wmi PGPASSWORD="$(cat /run/sec
 
 trial() {
 	step "Trying the upgrade on a copy of the database"
-	in_db 'dropdb --if-exists wemanageit_trial && createdb wemanageit_trial && pg_dump -Fc --exclude-table-data="*_telemetry.*" wemanageit | pg_restore --no-owner -d wemanageit_trial' ||
+	in_db 'dropdb --if-exists wemanageit_trial && createdb wemanageit_trial && pg_dump -Fc --exclude-table-data="*_telemetry.*" wemanageit | pg_restore --no-owner -d wemanageit_trial' || {
+		# A part of the copy holds private data too.
+		in_db 'dropdb --if-exists wemanageit_trial' || true
 		fail "the database could not be copied; nothing was changed"
+	}
 	ok=1
 	WMI_SERVER_IMAGE=$SERVER_IMAGE compose run --rm --no-deps -T -e DATABASE_NAME=wemanageit_trial app check-upgrade || ok=''
 	in_db 'dropdb --if-exists wemanageit_trial' || say "  the copy, wemanageit_trial, could not be removed; drop it by hand"
