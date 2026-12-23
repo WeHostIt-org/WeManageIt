@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"time"
 
 	"wemanageit/internal/agentprotocol"
@@ -82,6 +83,12 @@ func (c *Client) osReboot(ctx context.Context, out io.Writer) error {
 		return errors.New("Restarts are not enabled on this server. Restart the agent with -host-root and -os-updates")
 	}
 	args := []string{"systemctl", "--no-block", "reboot"}
+	if c.workstation() {
+		// Somebody may be working on it: they are told, and get the time to
+		// save (agentprotocol.WorkstationRestartNotice).
+		minutes := int(agentprotocol.WorkstationRestartNotice / time.Minute)
+		args = []string{"shutdown", "-r", "+" + strconv.Itoa(minutes), "This computer restarts to finish its updates. Save your work now."}
+	}
 	if c.config.HostRoot != "/" {
 		args = append([]string{"chroot", c.config.HostRoot}, args...)
 	}
@@ -101,7 +108,7 @@ func (c *Client) osReboot(ctx context.Context, out io.Writer) error {
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
-			return fmt.Errorf("systemctl reboot exited with status %d", exit.ExitCode())
+			return fmt.Errorf("%s exited with status %d", args[0], exit.ExitCode())
 		}
 		return err
 	}

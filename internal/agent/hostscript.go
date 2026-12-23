@@ -379,7 +379,7 @@ func hostScriptUnit(taskID string) string {
 func (c *Client) cleanHostScripts() {
 	if entries, err := os.ReadDir(c.hostScriptDir()); err == nil {
 		for _, e := range entries {
-			if strings.HasPrefix(e.Name(), "script-") || strings.HasPrefix(e.Name(), "env-") {
+			if strings.HasPrefix(e.Name(), "script-") || strings.HasPrefix(e.Name(), "env-") || strings.HasPrefix(e.Name(), "assist-") {
 				_ = os.Remove(filepath.Join(c.hostScriptDir(), e.Name()))
 			}
 		}
@@ -387,6 +387,9 @@ func (c *Client) cleanHostScripts() {
 	if hostScriptSystemd() != "" {
 		if err := systemctlStop("wemanageit-host-script-*.service"); err != nil {
 			slog.Error("Could not stop leftover Host Scripts", "error", err)
+		}
+		if err := systemctlStop(assistUnits + "*.service"); err != nil {
+			slog.Error("Could not stop leftover remote assistance", "error", err)
 		}
 	}
 }

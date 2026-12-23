@@ -58,6 +58,8 @@ var agentOptions = []agentOption{
 	// Jumps (Remote Access) take their ports and networks from the
 	// request's jumpPorts and jumpNetworks (jumpArgs).
 	{ID: "jump", Arg: "--jump", Docker: "-jump"},
+	// The person at the computer is asked every time (docs/DEVICES.md).
+	{ID: "remote-assistance", Arg: "--remote-assistance"},
 	{ID: "system-roots", Arg: "--system-roots", Docker: "-system-roots"},
 	{ID: "docker-restricted", Arg: "--docker-restricted", Off: "--no-docker-restricted", Docker: "-docker-restricted"},
 }

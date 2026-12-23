@@ -151,6 +151,16 @@ type Config struct {
 	// passive IDS, with the agent's automatic rollback (idsmanage.go). Core
 	// cannot turn it on.
 	IDSManage bool
+	// Profile is server (the default) or workstation: a computer somebody
+	// works on, whose agent refuses the work that would show Core their
+	// files, screen or habits (device.go). Shares is what a workstation
+	// tells Core beyond its hardware, system and security state. Core
+	// cannot change either.
+	Profile string
+	Shares  []string
+	// RemoteAssistance lets Core ask the person at this computer to share
+	// their screen (assist.go). They are asked every time.
+	RemoteAssistance bool
 }
 
 // Options names the opt-in options this agent runs with, by flag name
@@ -189,6 +199,8 @@ func (c Config) Options() []string {
 	add(c.IDSManage, "ids-manage")
 	add(c.SystemRoots, "system-roots")
 	add(c.RequireSignedTasks, "require-signed-tasks")
+	add(c.Profile == agentprotocol.ProfileWorkstation, "workstation")
+	add(c.RemoteAssistance, "remote-assistance")
 	return out
 }
 
@@ -231,6 +243,8 @@ type Client struct {
 	// inContainer is set when the agent finds it runs in a container, even
 	// when the engine cannot say which; Host Scripts are then refused.
 	inContainer bool
+	// assist is the remote assistance session, if there is one.
+	assist assistState
 	// fileChannels bounds open file channels (filechannel.MaxChannels).
 	fileChannels chan struct{}
 	// conns are the running LAN connectors (-file-connector).
@@ -339,6 +353,13 @@ func New(config Config) (*Client, error) {
 		return nil, errors.New("Socket, identity file, host root, checkouts and projects directories must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
+	switch config.Profile {
+	case "":
+		config.Profile = agentprotocol.ProfileServer
+	case agentprotocol.ProfileServer, agentprotocol.ProfileWorkstation:
+	default:
+		return nil, errors.New("The profile is server or workstation")
+	}
 	if config.HostScriptUsers, err = ParseHostScriptUsers(strings.Join(config.HostScriptUsers, ",")); err != nil {
 		return nil, err
 	}
@@ -948,6 +969,7 @@ func (c *Client) Run(ctx context.Context) error {
 		defer func() { stop(); <-done }()
 	}
 	defer c.stopObserving()
+	defer c.assistStop()
 	if c.tenancyReady() == "" {
 		fctx, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
@@ -1282,6 +1304,10 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		return
 	}
 	task = checked
+	if err := c.workstationRefuses(task); err != nil {
+		c.refuse(life, task, err)
+		return
+	}
 	if task.Tenant != "" {
 		// A network the task created is fenced before the next task can
 		// start anything on it (tenantnet.go).
@@ -1585,6 +1611,13 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		// (internal/agent/drillsandbox.go).
 		var body []byte
 		if body, err = json.Marshal(c.drillSandbox(ctx, task)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
+	case agentprotocol.DeviceTask:
+		// Typed device commands (internal/agent/device.go).
+		var body []byte
+		if body, err = json.Marshal(c.deviceTask(ctx, task)); err == nil {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
