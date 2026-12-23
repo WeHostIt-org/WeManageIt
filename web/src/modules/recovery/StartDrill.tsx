@@ -3,12 +3,13 @@
 // checked, which backups are restored onto the target, which messages are
 // not sent and anything that stops the drill from starting.
 import { useEffect, useState } from "react";
-import { FlaskConical } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import type { Run } from "./runModel";
 import { runsLink } from "./runModel";
+import { ReviewStep, useReview } from "../../components/ReviewStep";
+import { drillReview } from "./startReview";
 import {
   drillsLink,
   type DrillPreview,
@@ -31,6 +32,7 @@ export default function StartDrill({
     [reason, setReason] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const review = useReview<null>();
   useEffect(() => {
     api<DrillTargetList>("/recovery/drill-targets")
       .then((t) => {
@@ -57,6 +59,7 @@ export default function StartDrill({
   async function start() {
     if (!preview) return;
     setBusy(true);
+    setError("");
     try {
       const run = await api<Run>(
         `/recovery/plans/${encodeURIComponent(planID)}/drills`,
@@ -86,13 +89,36 @@ export default function StartDrill({
     reason.trim() !== "";
   return (
     <Modal title={`Start Drill of ${planName}`} onClose={onClose} medium>
+      {review.step && (
+        <ReviewStep
+          review={review.step.review}
+          busyLabel="Starting…"
+          busy={busy}
+          error={error}
+          onBack={() => {
+            setError("");
+            review.close();
+          }}
+          onConfirm={() => void start()}
+        />
+      )}
       <form
+        hidden={!!review.step}
         onSubmit={(e) => {
           e.preventDefault();
-          if (ready) void start();
+          const on = usable.find((t) => t.id === target);
+          if (ready)
+            void review.open(null, async () =>
+              drillReview(preview, {
+                plan: planName,
+                target: on?.name ?? "",
+                server: on?.serverName ?? "",
+                environment: env,
+              }),
+            );
         }}
       >
-        <ErrorBox error={error} stay />
+        <ErrorBox error={review.step ? "" : error} stay />
         {!targets && !error && <LoadingPlaceholder label="Loading…" />}
         {targets && usable.length === 0 && (
           <p className="notice warning" role="status">
@@ -155,54 +181,6 @@ export default function StartDrill({
                 ))}
               </ul>
             )}
-            {preview.isolation.length > 0 && (
-              <section aria-label="Isolation checks">
-                <p>Checked now, and again before every step:</p>
-                <ul className="plain-list">
-                  {preview.isolation.map((c) => (
-                    <li key={c}>{c}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {preview.restores.some((r) => r.label) && (
-              <section aria-label="Backups to restore">
-                <p>
-                  Restores run as restore tests on the drill target, from these
-                  backups:
-                </p>
-                <ul className="plain-list">
-                  {preview.restores
-                    .filter((r) => r.label)
-                    .map((r) => (
-                      <li key={r.stepId}>
-                        <strong>{r.title}</strong>: {r.label}
-                      </li>
-                    ))}
-                </ul>
-              </section>
-            )}
-            {(preview.notes ?? []).length > 0 && (
-              <section aria-label="What the drill target receives">
-                <ul className="plain-list">
-                  {(preview.notes ?? []).map((n) => (
-                    <li key={n}>{n}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {preview.needsSignIn && (
-              <p className="muted">
-                Starting a drill that restores needs a recent sign-in and the
-                right to use each backup policy.
-              </p>
-            )}
-            {preview.notSent.length > 0 && (
-              <p className="muted">
-                Not sent in a drill:{" "}
-                {preview.notSent.map((n) => n.title).join(", ")}.
-              </p>
-            )}
             <Field
               label="Reason"
               required
@@ -222,7 +200,7 @@ export default function StartDrill({
             Close
           </button>
           <button type="submit" className="primary" disabled={busy || !ready}>
-            <FlaskConical size={16} aria-hidden="true" /> Start Drill
+            Review Drill
           </button>
         </div>
       </form>

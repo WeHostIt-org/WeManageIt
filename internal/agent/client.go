@@ -244,6 +244,9 @@ type Client struct {
 	// conns are the running LAN connectors (-file-connector).
 	conns connectors
 	kube  *http.Client
+	// containers keeps the running containers' limits and out-of-memory
+	// events (observe_limits.go).
+	containers containerWatch
 	// buildCommand starts docker for image builds; tests replace it.
 	buildCommand imagebuild.Command
 	// osCommand starts package managers; tests replace it.

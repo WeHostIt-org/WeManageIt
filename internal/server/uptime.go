@@ -20,6 +20,7 @@ import (
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/uptime"
+	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
 )
 
@@ -48,6 +49,9 @@ func (s uptimeSources) wire(m *uptime.Module) {
 		Raise:   func(ctx context.Context, a uptime.Alert) error { return s.alerts.Raise(ctx, event(a)) },
 		Resolve: s.alerts.Resolve,
 		Notify:  func(ctx context.Context, a uptime.Alert) error { return s.alerts.Notify(ctx, event(a)) },
+	}
+	m.Recipients = func(ctx context.Context, a uptime.Alert) ([]platform.ReviewRecipient, error) {
+		return s.alerts.Recipients(ctx, event(a))
 	}
 	if s.certs != nil {
 		m.SetTLSNames = func(names []uptime.TLSName) {

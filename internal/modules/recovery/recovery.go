@@ -192,6 +192,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/recovery/overview", m.overview)
 	mux.HandleFunc("GET /api/recovery/services", m.services)
 	mux.HandleFunc("PUT /api/recovery/objectives", m.saveObjectives)
+	mux.HandleFunc("POST /api/recovery/objectives/review", m.reviewObjectives)
 	mux.HandleFunc("POST /api/recovery/evaluate", m.evaluate)
 	mux.HandleFunc("GET /api/recovery/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/recovery/settings", noAI(m.putSettings))
@@ -636,31 +637,25 @@ type ObjectivesInput struct {
 // errConflict is an edit made against a version that changed.
 var errConflict = errors.New("conflict")
 
-func (m *Module) saveObjectives(w http.ResponseWriter, r *http.Request) {
-	if !m.may(r, RightManage) {
-		platform.Error(w, 403, "Changing recovery objectives needs the Recovery manage right")
-		return
-	}
-	var in ObjectivesInput
-	if !platform.Decode(w, r, &in) {
-		return
-	}
+// checkObjectives checks a change of objectives and answers a refused one. It
+// returns the facts and the objectives as they are now.
+func (m *Module) checkObjectives(w http.ResponseWriter, r *http.Request, in ObjectivesInput) (Facts, map[string]Objective, bool) {
 	if len(in.Items) == 0 || len(in.Items) > 500 {
 		platform.Error(w, 400, "Send 1 to 500 objectives")
-		return
+		return Facts{}, nil, false
 	}
 	ctx := r.Context()
 	t := int64(tenant.Of(ctx))
-	f, _, err := m.loadFacts(ctx, t)
+	facts, _, err := m.loadFacts(ctx, t)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the objectives")
-		return
+		return facts, nil, false
 	}
 	// Only services the person can see: any other key reads as not found,
 	// whether or not it exists.
 	see := m.seer(r)
 	visible := map[string]bool{}
-	for _, s := range f.Services {
+	for _, s := range facts.Services {
 		if see.Service(s) {
 			visible[s.Key] = true
 		}
@@ -670,37 +665,54 @@ func (m *Module) saveObjectives(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case !visible[it.ServiceKey]:
 			platform.Error(w, 404, "Service not found")
-			return
+			return facts, nil, false
 		case seen[it.ServiceKey]:
 			platform.Error(w, 400, "A service is listed twice")
-			return
+			return facts, nil, false
 		case it.RTOMinutes < 0 || it.RTOMinutes > 525600 || it.RPOMinutes < 0 || it.RPOMinutes > 525600:
 			platform.Error(w, 400, "RTO and RPO are 0 (not set) to 525600 minutes")
-			return
+			return facts, nil, false
 		case len(it.Site) > 100 || len(it.Notes) > 2000:
 			platform.Error(w, 400, "Site is up to 100 characters and notes up to 2000")
-			return
+			return facts, nil, false
 		case it.Version < 0:
 			platform.Error(w, 400, "Version is 0 or more")
-			return
+			return facts, nil, false
 		}
 		seen[it.ServiceKey] = true
 	}
 	// Excluding a service and naming its site change how every service is
 	// judged, so only administrators set them; others keep what is there.
+	current, err := m.objectives(ctx, t)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the objectives")
+		return facts, nil, false
+	}
 	if !isAdmin(r) {
-		current, err := m.objectives(ctx, t)
-		if err != nil {
-			platform.Error(w, 500, "Could not save the objectives")
-			return
-		}
 		for _, it := range in.Items {
 			cur := current[it.ServiceKey]
 			if it.Excluded != cur.Excluded || strings.TrimSpace(it.Site) != cur.Site {
 				platform.Error(w, 403, "Only administrators exclude services or set their site")
-				return
+				return facts, nil, false
 			}
 		}
+	}
+	return facts, current, true
+}
+
+func (m *Module) saveObjectives(w http.ResponseWriter, r *http.Request) {
+	if !m.may(r, RightManage) {
+		platform.Error(w, 403, "Changing recovery objectives needs the Recovery manage right")
+		return
+	}
+	var in ObjectivesInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	t := int64(tenant.Of(ctx))
+	if _, _, ok := m.checkObjectives(w, r, in); !ok {
+		return
 	}
 	u := platform.CurrentUser(r)
 	tx, err := m.DB.Begin(ctx)

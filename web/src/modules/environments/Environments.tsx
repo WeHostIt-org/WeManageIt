@@ -40,6 +40,13 @@ import { useKnownList } from "../../lib/liststate";
 import { ListState } from "../../components/ListState";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { HelpTip } from "../../components/HelpTip";
+import {
+  ReviewStep,
+  StepHeading,
+  StepList,
+  useReview,
+} from "../../components/ReviewStep";
+import type { Review } from "../../lib/review";
 // every formats a check-in interval in seconds.
 export const every = (s: number) =>
   s % 3600 === 0 ? `${s / 3600}h` : s % 60 === 0 ? `${s / 60}m` : `${s}s`;
@@ -54,6 +61,45 @@ type ContextInfo = {
   problem?: string;
 };
 
+type ConnectType =
+  "agent" | "docker" | "kubernetes" | "kubeconfig" | "cloud" | "socket";
+
+// connections are what can be connected, and how each communicates.
+const connections: { type: ConnectType; name: string; about: string }[] = [
+  {
+    type: "agent",
+    name: "Linux Server (Install Script)",
+    about: "An agent on the Server connects out over HTTPS. Suggested.",
+  },
+  {
+    type: "docker",
+    name: "Docker Engine",
+    about:
+      "Core connects to a local socket, or to an HTTPS address with client certificates.",
+  },
+  {
+    type: "kubernetes",
+    name: "Kubernetes API",
+    about: "Core connects to the API server with a token or certificate.",
+  },
+  {
+    type: "kubeconfig",
+    name: "Import Kubeconfig",
+    about: "Core connects with one of the file's contexts.",
+  },
+  {
+    type: "cloud",
+    name: "Managed Cluster (EKS, AKS, GKE)",
+    about: "Core signs in to the provider and connects to the cluster.",
+  },
+  {
+    type: "socket",
+    name: "Read-Only Docker Socket Proxy",
+    about: "Watched in Status only; nothing on the host can be changed.",
+  },
+];
+const clusterTypes: ConnectType[] = ["kubernetes", "kubeconfig", "cloud"];
+
 export function EnvironmentForm({
   existing,
   kind,
@@ -67,9 +113,7 @@ export function EnvironmentForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [type, setType] = useState<
-      "agent" | "docker" | "kubernetes" | "kubeconfig" | "cloud" | "socket"
-    >(
+  const [type, setType] = useState<ConnectType>(
       existing?.kind === "kubernetes" || (!existing && kind === "kubernetes")
         ? "kubernetes"
         : existing
@@ -86,7 +130,15 @@ export function EnvironmentForm({
     [contexts, setContexts] = useState<ContextInfo[] | null>(null),
     [context, setContext] = useState(""),
     [cloud, setCloud] = useState<CloudAuth>({ provider: "eks" }),
-    [generated, setGenerated] = useState(false);
+    [generated, setGenerated] = useState(false),
+    // Connecting is a wizard: 0 what to connect, then the connection, an
+    // agent's capabilities, and the review. Editing is one form.
+    [step, setStep] = useState(existing || kind ? 1 : 0);
+  const review = useReview<{
+    path: string;
+    method: string;
+    body: Record<string, unknown>;
+  }>();
   // Errors from Core show under the field they name.
   const errs = useFormErrors({
       name: ["name", "server name", "environment name"],
@@ -131,19 +183,16 @@ export function EnvironmentForm({
     setBusy(true);
     setError("");
     try {
+      let path: string,
+        body: Record<string, unknown>,
+        ask = "";
       if (type === "cloud") {
-        await api("/kubernetes/cloud", "POST", {
-          name: f.get("name"),
-          tags,
-          auth: cloud,
-        });
+        path = "/kubernetes/cloud";
+        body = { name: f.get("name"), tags, auth: cloud };
       } else if (type === "kubeconfig") {
-        await api("/kubeconfig/import", "POST", {
-          name: f.get("name"),
-          kubeconfig,
-          context,
-          tags,
-        });
+        path = "/kubeconfig/import";
+        ask = "/kubeconfig/review";
+        body = { name: f.get("name"), kubeconfig, context, tags };
       } else {
         let tls: Record<string, FormDataEntryValue | null> | undefined;
         if (remote && credentials)
@@ -161,373 +210,393 @@ export function EnvironmentForm({
                   certificate: f.get("certificate"),
                   key: f.get("key"),
                 };
-        await api(
-          existing
-            ? (agent ? "/agents/" : "/environments/") + existing.id
-            : "/environments",
-          existing ? "PUT" : "POST",
-          {
-            name: f.get("name"),
-            ...(agent ? {} : { endpoint }),
-            ...(existing ? {} : { kind: type }),
-            tags,
-            ...(tls ? { tls } : {}),
-          },
-        );
+        path = existing
+          ? (agent ? "/agents/" : "/environments/") + existing.id
+          : "/environments";
+        body = {
+          name: f.get("name"),
+          ...(agent ? {} : { endpoint }),
+          ...(existing ? {} : { kind: type }),
+          tags,
+          ...(tls ? { tls } : {}),
+        };
       }
-      onSaved();
-      onClose();
+      if (existing) {
+        await api(path, "PUT", body);
+        onSaved();
+        onClose();
+        return;
+      }
+      await review.open({ path, method: "POST", body }, () =>
+        api<Review>(ask || path + "/review", "POST", body),
+      );
+      setStep(2);
     } catch (e) {
       errs.fail(e);
     } finally {
       setBusy(false);
     }
   }
-  const choice = !existing && (
-    <fieldset className="terminal-choice">
-      <legend>Connection</legend>
-      <label>
-        <input
-          type="radio"
-          checked={type === "agent"}
-          onChange={() => setType("agent")}
-        />
-        Linux server (install script)
-      </label>
-      <label>
-        <input
-          type="radio"
-          checked={type === "docker"}
-          onChange={() => {
-            setType("docker");
-            setEndpoint("unix:///var/run/docker.sock");
-          }}
-        />
-        Docker engine
-      </label>
-      {kubernetes && (
-        <>
-          <label>
-            <input
-              type="radio"
-              checked={type === "kubernetes"}
-              onChange={() => {
-                setType("kubernetes");
-                setEndpoint("");
-              }}
-            />
-            Kubernetes API
-          </label>
-          <label>
-            <input
-              type="radio"
-              checked={type === "kubeconfig"}
-              onChange={() => setType("kubeconfig")}
-            />
-            Import kubeconfig
-          </label>
-          <label>
-            <input
-              type="radio"
-              checked={type === "cloud"}
-              onChange={() => setType("cloud")}
-            />
-            Managed cluster (EKS, AKS, GKE)
-          </label>
-        </>
-      )}
-      <label>
-        <input
-          type="radio"
-          checked={type === "socket"}
-          onChange={() => setType("socket")}
-        />
-        Docker host through a read-only socket proxy
-      </label>
-    </fieldset>
+  async function connect() {
+    if (!review.step) return;
+    const { path, method, body } = review.step.body;
+    setBusy(true);
+    setError("");
+    try {
+      await api(path, method, body);
+      onSaved();
+      onClose();
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  function choose(next: ConnectType) {
+    if (next === type) return;
+    setType(next);
+    errs.clear();
+    if (next === "docker") setEndpoint("unix:///var/run/docker.sock");
+    if (next === "kubernetes") setEndpoint("");
+  }
+  const steps =
+    type === "agent"
+      ? ["What to Connect", "Connection", "Capabilities", "Review"]
+      : type === "socket"
+        ? ["What to Connect"]
+        : ["What to Connect", "Connection", "Review"];
+  const choice = step === 0 && (
+    <>
+      <StepHeading>What to Connect</StepHeading>
+      <fieldset className="choice-list">
+        <legend className="sr-only">What to connect</legend>
+        {connections
+          .filter((c) => kubernetes || !clusterTypes.includes(c.type))
+          .map((c) => (
+            <label key={c.type}>
+              <input
+                type="radio"
+                name="connect"
+                checked={type === c.type}
+                onChange={() => choose(c.type)}
+              />
+              <span>
+                <strong>{c.name}</strong>
+                <small>{c.about}</small>
+              </span>
+            </label>
+          ))}
+      </fieldset>
+      <div className="form-actions">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        {type === "socket" ? (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              onClose();
+              location.hash = "#" + encodeURIComponent("Docker sockets");
+            }}
+          >
+            Open Status → Docker Sockets
+          </button>
+        ) : (
+          <button type="button" className="primary" onClick={() => setStep(1)}>
+            Next
+          </button>
+        )}
+      </div>
+    </>
   );
-  if (type === "socket")
+  const title = existing ? "Edit Environment" : "Connect an Environment";
+  if (type === "agent")
     return (
-      <Modal title="Connect an Environment" onClose={onClose}>
+      <Modal title={title} onClose={onClose} medium>
+        {!generated && <StepList steps={steps} current={step} />}
+        <div className="modal-scroll">
+          {choice}
+          <AgentInstall
+            step={step}
+            onStep={setStep}
+            onClose={onClose}
+            onSaved={onSaved}
+            onGenerated={() => setGenerated(true)}
+          />
+        </div>
+      </Modal>
+    );
+  return (
+    <Modal title={title} onClose={onClose} medium>
+      {!existing && <StepList steps={steps} current={step} />}
+      <div className="modal-scroll">
         {choice}
-        <div>
-          <HelpTip doc="environments">
-            A host you cannot install an agent on, such as a NAS, can be watched
-            through a read-only Docker socket proxy. It is not managed and does
-            not appear in Infrastructure.
-          </HelpTip>
+        {step === 2 && review.step && (
+          <ReviewStep
+            review={review.step.review}
+            confirmLabel={
+              type === "kubeconfig" ? "Import Cluster" : "Connect Environment"
+            }
+            busyLabel="Connecting…"
+            busy={busy}
+            error={error}
+            onBack={() => {
+              setError("");
+              review.close();
+              setStep(1);
+            }}
+            onConfirm={() => void connect()}
+          />
+        )}
+        <form ref={errs.formRef} onSubmit={submit} hidden={step !== 1}>
+          <ErrorBox error={step === 2 ? "" : error} stay />
+          {step === 1 && !existing && <StepHeading>Connection</StepHeading>}
+          <Field
+            helpDoc="environments"
+            label="Environment name"
+            {...errs.field("name")}
+            hint={
+              type === "kubeconfig"
+                ? "Optional; defaults to the context name."
+                : undefined
+            }
+          >
+            <input
+              name="name"
+              placeholder="Production · Toronto"
+              defaultValue={existing?.name}
+              required={type !== "kubeconfig"}
+              maxLength={80}
+            />
+          </Field>
+          {type === "cloud" ? (
+            <CloudFields auth={cloud} onChange={setCloud} />
+          ) : type === "kubeconfig" ? (
+            <>
+              <Field
+                label="Kubeconfig"
+                keepHint
+                {...errs.field("kubeconfig")}
+                hint="Paste it or choose a file. It must embed certificates and tokens: kubectl config view --minify --flatten --raw."
+              >
+                <textarea
+                  rows={6}
+                  spellCheck={false}
+                  className="actions-arguments"
+                  value={kubeconfig}
+                  onChange={(e) => {
+                    setKubeconfig(e.target.value);
+                    setContexts(null);
+                  }}
+                />
+              </Field>
+              <div className="form-actions">
+                <input
+                  type="file"
+                  aria-label="Kubeconfig file"
+                  accept=".yaml,.yml,.conf,.config,text/*"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setKubeconfig(await file.text());
+                      setContexts(null);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={!kubeconfig}
+                  onClick={() => void readContexts()}
+                >
+                  Read Contexts
+                </button>
+              </div>
+              {contexts && (
+                <fieldset className="registry-scope">
+                  <legend>Context</legend>
+                  {contexts.map((c) => (
+                    <label key={c.name} className="check">
+                      <input
+                        type="radio"
+                        name="context"
+                        disabled={!!c.problem}
+                        checked={context === c.name}
+                        onChange={() => setContext(c.name)}
+                      />
+                      <span>
+                        <strong>{c.name}</strong> · {c.server || c.cluster}
+                        {c.auth && ` · ${c.auth}`}
+                        {c.problem && (
+                          <small className="context-problem">{c.problem}</small>
+                        )}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+            </>
+          ) : (
+            <Field
+              keepHint
+              {...errs.field("endpoint")}
+              label={
+                type === "kubernetes"
+                  ? "Kubernetes API server"
+                  : "Docker endpoint"
+              }
+              hint={
+                agent
+                  ? "Managed by an outbound agent. Connection identity cannot be changed."
+                  : type === "kubernetes"
+                    ? "HTTPS address of the API server, such as https://k8s.example.com:6443."
+                    : "A local socket (unix:///var/run/docker.sock, or unix:///run/podman/podman.sock for Podman) or an HTTPS Docker API with client certificates."
+              }
+            >
+              <input
+                disabled={agent}
+                value={endpoint}
+                placeholder={
+                  type === "kubernetes"
+                    ? "https://k8s.example.com:6443"
+                    : undefined
+                }
+                onChange={(e) => setEndpoint(e.target.value)}
+                required
+              />
+            </Field>
+          )}
+          {(remote || type === "kubernetes") && existing?.hasTLS && !agent && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={replaceTLS}
+                onChange={(e) => setReplaceTLS(e.target.checked)}
+              />
+              Replace saved credentials
+            </label>
+          )}
+          {remote && credentials && (
+            <>
+              <Field label="CA certificate (PEM)" {...errs.field("ca")}>
+                <textarea name="ca" rows={3} required spellCheck={false} />
+              </Field>
+              <Field
+                label="Client certificate (PEM)"
+                {...errs.field("certificate")}
+              >
+                <textarea
+                  name="certificate"
+                  rows={3}
+                  required
+                  spellCheck={false}
+                />
+              </Field>
+              <Field
+                helpDoc="environments"
+                label="Client private key (PEM)"
+                hint="Encrypted at rest and never returned through the API."
+                {...errs.field("key")}
+              >
+                <textarea name="key" rows={3} required spellCheck={false} />
+              </Field>
+            </>
+          )}
+          {type === "kubernetes" && credentials && !agent && (
+            <>
+              <fieldset className="terminal-choice">
+                <legend>Authenticate with</legend>
+                <label>
+                  <input
+                    type="radio"
+                    checked={auth === "token"}
+                    onChange={() => setAuth("token")}
+                  />
+                  Bearer token
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    checked={auth === "certificate"}
+                    onChange={() => setAuth("certificate")}
+                  />
+                  Client certificate
+                </label>
+              </fieldset>
+              {auth === "token" ? (
+                <Field
+                  helpDoc="environments"
+                  label="Bearer token"
+                  {...errs.field("token")}
+                  hint="A service account token with read access. Encrypted at rest and never returned."
+                >
+                  <textarea name="token" rows={3} required spellCheck={false} />
+                </Field>
+              ) : (
+                <>
+                  <Field
+                    label="Client certificate (PEM)"
+                    {...errs.field("certificate")}
+                  >
+                    <textarea
+                      name="certificate"
+                      rows={3}
+                      required
+                      spellCheck={false}
+                    />
+                  </Field>
+                  <Field
+                    label="Client private key (PEM)"
+                    {...errs.field("key")}
+                  >
+                    <textarea name="key" rows={3} required spellCheck={false} />
+                  </Field>
+                </>
+              )}
+              <Field
+                helpDoc="environments"
+                label="Cluster CA certificate (PEM)"
+                {...errs.field("ca")}
+                hint="Optional when the API server uses a publicly trusted certificate."
+              >
+                <textarea name="ca" rows={3} spellCheck={false} />
+              </Field>
+            </>
+          )}
+          <Field
+            label="Tags"
+            hint="Separate tags with commas."
+            {...errs.field("tags")}
+          >
+            <input
+              name="tags"
+              placeholder="production, toronto"
+              defaultValue={existing?.tags.join(", ")}
+            />
+          </Field>
           <div className="form-actions">
             <button type="button" onClick={onClose}>
               Cancel
             </button>
+            {!existing && (
+              <button type="button" onClick={() => setStep(0)}>
+                Back
+              </button>
+            )}
             <button
-              type="button"
               className="primary"
-              onClick={() => {
-                onClose();
-                location.hash = "#" + encodeURIComponent("Docker sockets");
-              }}
+              disabled={busy || (type === "kubeconfig" && !context)}
             >
-              Open Status → Docker Sockets
+              {existing
+                ? busy
+                  ? "Saving…"
+                  : "Save Environment"
+                : busy
+                  ? "Checking…"
+                  : "Review Connection"}
             </button>
           </div>
-        </div>
-      </Modal>
-    );
-  if (type === "agent")
-    return (
-      <Modal title="Connect an Environment" onClose={onClose}>
-        {!generated && choice}
-        <AgentInstall
-          onClose={onClose}
-          onSaved={onSaved}
-          onGenerated={() => setGenerated(true)}
-        />
-      </Modal>
-    );
-  return (
-    <Modal
-      title={existing ? "Edit Environment" : "Connect an Environment"}
-      onClose={onClose}
-    >
-      <form ref={errs.formRef} onSubmit={submit}>
-        <ErrorBox error={error} stay />
-        {choice}
-        <Field
-          helpDoc="environments"
-          label="Environment name"
-          {...errs.field("name")}
-          hint={
-            type === "kubeconfig"
-              ? "Optional; defaults to the context name."
-              : undefined
-          }
-        >
-          <input
-            name="name"
-            placeholder="Production · Toronto"
-            defaultValue={existing?.name}
-            required={type !== "kubeconfig"}
-            maxLength={80}
-          />
-        </Field>
-        {type === "cloud" ? (
-          <CloudFields auth={cloud} onChange={setCloud} />
-        ) : type === "kubeconfig" ? (
-          <>
-            <Field
-              label="Kubeconfig"
-              keepHint
-              {...errs.field("kubeconfig")}
-              hint="Paste it or choose a file. It must embed certificates and tokens: kubectl config view --minify --flatten --raw."
-            >
-              <textarea
-                rows={6}
-                spellCheck={false}
-                className="actions-arguments"
-                value={kubeconfig}
-                onChange={(e) => {
-                  setKubeconfig(e.target.value);
-                  setContexts(null);
-                }}
-              />
-            </Field>
-            <div className="form-actions">
-              <input
-                type="file"
-                aria-label="Kubeconfig file"
-                accept=".yaml,.yml,.conf,.config,text/*"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (file) {
-                    setKubeconfig(await file.text());
-                    setContexts(null);
-                  }
-                }}
-              />
-              <button
-                type="button"
-                disabled={!kubeconfig}
-                onClick={() => void readContexts()}
-              >
-                Read Contexts
-              </button>
-            </div>
-            {contexts && (
-              <fieldset className="registry-scope">
-                <legend>Context</legend>
-                {contexts.map((c) => (
-                  <label key={c.name} className="check">
-                    <input
-                      type="radio"
-                      name="context"
-                      disabled={!!c.problem}
-                      checked={context === c.name}
-                      onChange={() => setContext(c.name)}
-                    />
-                    <span>
-                      <strong>{c.name}</strong> · {c.server || c.cluster}
-                      {c.auth && ` · ${c.auth}`}
-                      {c.problem && (
-                        <small className="context-problem">{c.problem}</small>
-                      )}
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-            )}
-          </>
-        ) : (
-          <Field
-            keepHint
-            {...errs.field("endpoint")}
-            label={
-              type === "kubernetes"
-                ? "Kubernetes API server"
-                : "Docker endpoint"
-            }
-            hint={
-              agent
-                ? "Managed by an outbound agent. Connection identity cannot be changed."
-                : type === "kubernetes"
-                  ? "HTTPS address of the API server, such as https://k8s.example.com:6443."
-                  : "A local socket (unix:///var/run/docker.sock, or unix:///run/podman/podman.sock for Podman) or an HTTPS Docker API with client certificates."
-            }
-          >
-            <input
-              disabled={agent}
-              value={endpoint}
-              placeholder={
-                type === "kubernetes"
-                  ? "https://k8s.example.com:6443"
-                  : undefined
-              }
-              onChange={(e) => setEndpoint(e.target.value)}
-              required
-            />
-          </Field>
-        )}
-        <Field
-          label="Tags"
-          hint="Separate tags with commas."
-          {...errs.field("tags")}
-        >
-          <input
-            name="tags"
-            placeholder="production, toronto"
-            defaultValue={existing?.tags.join(", ")}
-          />
-        </Field>
-        {(remote || type === "kubernetes") && existing?.hasTLS && !agent && (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={replaceTLS}
-              onChange={(e) => setReplaceTLS(e.target.checked)}
-            />
-            Replace saved credentials
-          </label>
-        )}
-        {remote && credentials && (
-          <>
-            <Field label="CA certificate (PEM)" {...errs.field("ca")}>
-              <textarea name="ca" rows={3} required spellCheck={false} />
-            </Field>
-            <Field
-              label="Client certificate (PEM)"
-              {...errs.field("certificate")}
-            >
-              <textarea
-                name="certificate"
-                rows={3}
-                required
-                spellCheck={false}
-              />
-            </Field>
-            <Field
-              helpDoc="environments"
-              label="Client private key (PEM)"
-              hint="Encrypted at rest and never returned through the API."
-              {...errs.field("key")}
-            >
-              <textarea name="key" rows={3} required spellCheck={false} />
-            </Field>
-          </>
-        )}
-        {type === "kubernetes" && credentials && !agent && (
-          <>
-            <Field
-              helpDoc="environments"
-              label="Cluster CA certificate (PEM)"
-              {...errs.field("ca")}
-              hint="Optional when the API server uses a publicly trusted certificate."
-            >
-              <textarea name="ca" rows={3} spellCheck={false} />
-            </Field>
-            <fieldset className="terminal-choice">
-              <legend>Authenticate with</legend>
-              <label>
-                <input
-                  type="radio"
-                  checked={auth === "token"}
-                  onChange={() => setAuth("token")}
-                />
-                Bearer token
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  checked={auth === "certificate"}
-                  onChange={() => setAuth("certificate")}
-                />
-                Client certificate
-              </label>
-            </fieldset>
-            {auth === "token" ? (
-              <Field
-                helpDoc="environments"
-                label="Bearer token"
-                {...errs.field("token")}
-                hint="A service account token with read access. Encrypted at rest and never returned."
-              >
-                <textarea name="token" rows={3} required spellCheck={false} />
-              </Field>
-            ) : (
-              <>
-                <Field
-                  label="Client certificate (PEM)"
-                  {...errs.field("certificate")}
-                >
-                  <textarea
-                    name="certificate"
-                    rows={3}
-                    required
-                    spellCheck={false}
-                  />
-                </Field>
-                <Field label="Client private key (PEM)" {...errs.field("key")}>
-                  <textarea name="key" rows={3} required spellCheck={false} />
-                </Field>
-              </>
-            )}
-          </>
-        )}
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            className="primary"
-            disabled={busy || (type === "kubeconfig" && !context)}
-          >
-            {busy
-              ? "Saving…"
-              : type === "kubeconfig"
-                ? "Import Cluster"
-                : "Save Environment"}
-          </button>
-        </div>
-      </form>
+        </form>
+      </div>
     </Modal>
   );
 }

@@ -10,6 +10,8 @@ import { Brand, ErrorBox, Field, StateIcon } from "../../components/ui";
 import { Facts, Status, Tabs } from "../../components/workspace";
 import Security from "../auth/Security";
 import { ActivityPanel, InvitationsPanel, MembersPanel } from "./panels";
+import { ChatOpsPanels } from "../chatops/ChatOps";
+import { requestIn } from "../chatops/model";
 import { APIKeysPanel, NotificationsPanel, SectionsPanel } from "./open";
 import { OwnUsagePanel } from "./quotas";
 import { OwnBillingPanel } from "./billing";
@@ -177,6 +179,7 @@ const tenantTabs: { id: string; label: string; badge?: number }[] = [
   { id: "billing", label: "Billing" },
   { id: "branding", label: "Branding" },
   { id: "domains", label: "Domains" },
+  { id: "chatops", label: "ChatOps" },
   { id: "api-keys", label: "API Keys" },
   { id: "account", label: "Your Account" },
 ];
@@ -194,7 +197,10 @@ export function TenantShell({
   const current = me.current!;
   const [view, setView] = useState<TenantView | null>(null),
     [error, setError] = useState(""),
-    [tab, setTab] = useState("overview");
+    // A confirmation link from chat opens the ChatOps tab.
+    [tab, setTab] = useState(() =>
+      requestIn(location.hash) ? "chatops" : "overview",
+    );
   // Support access sees what a viewer sees and changes nothing (TN3).
   const manage =
     !current.support && (current.role === "owner" || current.role === "admin");
@@ -377,6 +383,7 @@ export function TenantShell({
             />
           )}
           {active === "domains" && <DomainsPanel readOnly={readOnly} />}
+          {active === "chatops" && <ChatOpsPanels tenant readOnly={readOnly} />}
           {active === "api-keys" && (
             <APIKeysPanel
               readOnly={readOnly}

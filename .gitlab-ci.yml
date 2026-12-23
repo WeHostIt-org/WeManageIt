@@ -370,7 +370,9 @@ go-test-server:
 
 # The web app's checks that its build does not run: formatting (Prettier,
 # with web/.prettierignore), the unit tests (src/**/*.test.ts, run by
-# scripts/test-unit.mjs) and the search and docs bundle tests. web-build's
+# scripts/test-unit.mjs), the search and docs bundle tests, and docs health
+# (scripts/docs-health.mjs, docs/RELEASES.md): the merge request shows what
+# it finds. web-build's
 # npm run build already checks the theme's colours and contrast
 # (scripts/themes.mjs --check) and the types (tsc -b). The web app has no
 # linter of its own; tsc and Prettier stand in for one.
@@ -389,6 +391,13 @@ web-checks:
     - npm run test:unit
     - npm run test:search
     - npm run test:docs-bundle
+    - npm run docs:health -- --report ../gl-docs-health.json
+    - npm run test:docs-health
+  artifacts:
+    when: always
+    reports:
+      codequality: gl-docs-health.json
+    expire_in: 1 week
 
 # Client libraries and integrations (clients/, integrations/).
 typescript-client:

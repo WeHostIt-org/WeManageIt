@@ -103,6 +103,26 @@ func (m *Module) month(ctx context.Context, month time.Time, s Settings) (*ledge
 	return lg, nil
 }
 
+// Forecasts returns what each Server is expected to cost this month, in the
+// reporting currency (docs/RIGHT-SIZING.md).
+func (m *Module) Forecasts(ctx context.Context) (map[string]float64, string, error) {
+	s, err := m.settings(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	lg, err := m.month(ctx, monthStart(m.now()), s)
+	if err != nil {
+		return nil, "", err
+	}
+	out := map[string]float64{}
+	for _, e := range lg.Entries {
+		if e.ServerID != "" {
+			out[e.ServerID] += float64(e.Forecast) / 1e6
+		}
+	}
+	return out, s.Currency, nil
+}
+
 // servers are Server names and tags; stacks saved Stacks' IDs by
 // <server>/<name>.
 type names struct {

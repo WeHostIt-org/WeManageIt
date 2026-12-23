@@ -615,6 +615,9 @@ INSERT INTO user_notifications(user_id,event_id,event,title) VALUES('`+userID("a
 	// TN7: the tenant's own billing status.
 	f.tenantBilling(cover, clean, alpha.Tenant.ID, bravo.Tenant.ID, ann, otto, vera, ben, annKey, bravoKey)
 
+	// ChatOps: the tenant's own chat connections and links.
+	f.tenantChatOps(cover, clean, ann, otto, vera, ben)
+
 	// The gate's and the database guard's cost: the same confined read
 	// inside a tenant and unconfined on the platform.
 	median := func(c *http.Client) time.Duration {

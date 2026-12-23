@@ -52,13 +52,13 @@ type Edition struct {
 // Core wires as modules).
 var Modules = []string{
 	"aci", "actions", "addons", "agents", "ai", "alerts", "api", "approvals", "apps", "audit", "auth", "automation",
-	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "checkouts", "clienterrors", "cloud",
+	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "chatops", "checkouts", "clienterrors", "cloud",
 	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery", "deliverymetrics", "docs",
 	"encryption", "environments", "errortracking", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
 	"hosts", "iac",
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "netquality", "notify", "observability", "opentelemetry", "performance", "pipelines", "plugins", "procedures",
-	"proxmox", "recovery", "registries", "remote", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
+	"proxmox", "recovery", "registries", "remote", "replicas", "resources", "rightsizing", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
 	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
 	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webanalytics", "webhooks", "websites", "webviews",
 	"work", "workers", "workspaces",
@@ -68,11 +68,12 @@ var Modules = []string{
 // security (with the report of how each network path is encrypted), the
 // audit trail, settings, executions and their schedules,
 // live updates, Core's own metrics, logs, traces, certificates, health,
-// replicas and upgrades, the performance layer on Valkey, alerts and notification channels, the API and
+// replicas and upgrades, the performance layer on Valkey, alerts and notification channels, ChatOps (whose
+// commands need the modules they act on), the API and
 // its catalog, tenants (docs/TENANCY.md), and Core's own database snapshots (backups, with the
 // Procedures and Schedules that run them).
 var Platform = []string{
-	"alerts", "api", "audit", "auth", "backups", "certificates", "clienterrors", "encryption", "health", "jobs", "live",
+	"alerts", "api", "audit", "auth", "backups", "certificates", "chatops", "clienterrors", "encryption", "health", "jobs", "live",
 	"metrics", "notify", "opentelemetry", "performance", "procedures", "replicas", "resources", "schedules", "servicelogs",
 	"settings", "tenancy", "versions",
 }
@@ -88,7 +89,7 @@ var standalone = map[string]struct {
 	// telemetry; storage engines, collectors and profiles come with Core
 	// add-ons, which only the full edition runs (docs/WEOBSERVEIT.md).
 	// Databases' live view of PostgreSQL and Valkey belongs here too.
-	Observe: {"WeObserveIt", "weobserveit", []string{"observability", "dashboards", "databases", "netquality", "webanalytics", "errortracking", "agents", "environments"}},
+	Observe: {"WeObserveIt", "weobserveit", []string{"observability", "dashboards", "databases", "netquality", "webanalytics", "errortracking", "rightsizing", "agents", "environments"}},
 	// Scans of Servers, containers and registries, the software inventory,
 	// remediation behind approvals, CrowdSec (read on agent Servers and
 	// through Local APIs), Firewall Management (read-only) and Security

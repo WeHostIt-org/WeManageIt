@@ -494,7 +494,7 @@ An import goes in three steps:
 
 1. **New Import** reads the source in the background: a file of at most 64 MB (read for at most five minutes), or a GitLab address, project path and a token with read_api. Only two sources are read at once; when both slots are busy, try again shortly. The token is kept sealed while the import needs it and dropped when it is done, fails, is closed, or sits idle for 24 hours; it is never shown again. GitLab on a private network needs **Allow A Private Address** (audited); loopback, link-local, cloud metadata and Core's own addresses are always refused.
 2. **Check Import** is a dry run. Choose what the source's people, statuses, issue types and extra fields become, and whether milestones become versions, sprints (on a scrum board) or labels. A source person whose email matches a person's email here is shown as a suggestion; **Use Suggestions** fills them in, and only people you choose are mapped. The check lists counts, a sample of the keys issues get and the problems found, and creates nothing.
-3. **Run Import** creates the issues in the background as you, one at a time. Only one run of an import goes at once. Running a stopped import again skips the issues already made. **Stop Import** stops a running import after the issue it is making.
+3. **Review Import** shows what the last check found: what is created, people nobody was chosen for, and problems. It asks for another check if you changed a choice since. **Run Import** creates the issues in the background as you, one at a time. Only one run of an import goes at once. Running a stopped import again skips the issues already made. **Stop Import** stops a running import after the issue it is making.
 
 What an imported issue keeps:
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/telemetry/ingest"
@@ -315,6 +316,10 @@ type AgentConfig struct {
 	AllowPaths       []string         `json:"allowPaths"`
 	Redact           bool             `json:"redact"`
 	Scrapes          []AgentScrapeJob `json:"scrapes"`
+	// The host collectors (hostcollect.go); absent when none are on.
+	Host           []agentprotocol.HostCollect `json:"host,omitempty"`
+	HostCPUPercent int                         `json:"hostCpuPercent,omitempty"`
+	CertPaths      []string                    `json:"certPaths,omitempty"`
 }
 
 // AgentLogSource is a log source on a server.
@@ -414,6 +419,7 @@ func (m *Module) AgentConfigFor(ctx context.Context, environmentID string) Agent
 		cfg.AllowPaths = defaultAllowPaths
 	}
 	cfg.Scrapes = m.agentScrapes(ctx, environmentID)
+	m.addHostCollectors(ctx, environmentID, &cfg)
 	return cfg
 }
 

@@ -131,6 +131,15 @@ type childResult struct {
 	Limited bool `json:"limited"`
 }
 
+// childLimit is the time limit a child works with. Core, which asks for
+// policyTimeout, also stops a child that goes on after it.
+func childLimit(millis int64) time.Duration {
+	if millis <= 0 {
+		return policyTimeout
+	}
+	return time.Duration(min(millis, maxPolicyTimeout.Milliseconds())) * time.Millisecond
+}
+
 // policyChild is the evaluation process's whole life.
 func policyChild(in io.Reader, out io.Writer) int {
 	write := func(r childResult) int {
@@ -149,10 +158,7 @@ func policyChild(in io.Reader, out io.Writer) int {
 	if err := closeProcess(); err != nil {
 		return write(childResult{Error: errPolicyLimits.Error()})
 	}
-	limit := time.Duration(req.Millis) * time.Millisecond
-	if limit <= 0 || limit > policyTimeout {
-		limit = policyTimeout
-	}
+	limit := childLimit(req.Millis)
 	policyTimeout = limit
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()

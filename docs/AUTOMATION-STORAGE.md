@@ -60,7 +60,7 @@ A step that returns a reference hands it to the next step of a [Flow](FLOWS.md) 
 
 A volume is a named folder that persists between runs of TypeScript (Deno) Actions on Core: caches, state files, models.
 
-- Under **Settings → Where and when it runs → Volumes**, give `name:folder` pairs, such as `cache:cache, state:state` (up to four).
+- Under **Settings → Where It Runs → Volumes**, give `name:folder` pairs, such as `cache:cache, state:state` (up to four).
 - Before each run, the volume's files (`volumes/<name>/` in the workspace's storage) are copied into the folder of the run's directory.
 - After a **successful** run, new and changed files are written back, and files the run deleted are removed. A failed run saves nothing, so a crash cannot leave a half-written state.
 - Each volume holds at most 1 GiB and 10,000 files. Only regular files are kept, not links.

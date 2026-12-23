@@ -452,6 +452,9 @@ type Module struct {
 	// RunbookLink is the best Runbook for an alert sent through an Alerter
 	// (package runbooks): its name and absolute address, or "".
 	RunbookLink func(ctx context.Context, alerter, alertType string) (name, url string)
+	// ChatPost sends a notification to a channel of a ChatOps connection
+	// (package chatops).
+	ChatPost func(ctx context.Context, channel string, n Notification) error
 }
 
 const schema = `CREATE TABLE alerters(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,kind text NOT NULL,enabled boolean NOT NULL DEFAULT true,

@@ -1,0 +1,627 @@
+{
+  "name": "Host Health",
+  "description": "Disks, arrays, temperatures, CPU speed, memory pressure, network links, services and updates of the servers, from the wmi_host_* metrics",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "variables": [
+    {
+      "type": "query",
+      "name": "server",
+      "label": "Server",
+      "datasource": {
+        "uid": "wmi-metrics",
+        "type": "prometheus"
+      },
+      "query": "label_values(wmi_host_collector_state, host)",
+      "definition": "label_values(wmi_host_collector_state, host)",
+      "multi": true,
+      "includeAll": true,
+      "allValue": ".*",
+      "current": {
+        "text": [
+          "All"
+        ],
+        "value": [
+          "$__all"
+        ]
+      },
+      "refresh": 2,
+      "sort": 1
+    }
+  ],
+  "widgets": [
+    {
+      "id": "failing-disks",
+      "type": "obs.stat",
+      "title": "Failing Disks",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "Disks that report they may stop working soon.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "count(wmi_host_disk_healthy{host=~\"$server\"} == 0) or vector(0)",
+            "instant": true
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "red",
+                  "value": 1
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": "",
+            "values": false
+          },
+          "colorMode": "value",
+          "graphMode": "none",
+          "textMode": "value"
+        }
+      }
+    },
+    {
+      "id": "degraded-arrays",
+      "type": "obs.stat",
+      "title": "Arrays With Problems",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "RAID arrays, pools and Unraid arrays that are not healthy.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "count(wmi_host_array_healthy{host=~\"$server\"} == 0) or vector(0)",
+            "instant": true
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "red",
+                  "value": 1
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": "",
+            "values": false
+          },
+          "colorMode": "value",
+          "graphMode": "none",
+          "textMode": "value"
+        }
+      }
+    },
+    {
+      "id": "failed-services",
+      "type": "obs.stat",
+      "title": "Failed Services",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "systemd units in the failed state.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "sum(wmi_host_unit_failed{host=~\"$server\"}) or vector(0)",
+            "instant": true
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "orange",
+                  "value": 1
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": "",
+            "values": false
+          },
+          "colorMode": "value",
+          "graphMode": "none",
+          "textMode": "value"
+        }
+      }
+    },
+    {
+      "id": "restarts-needed",
+      "type": "obs.stat",
+      "title": "Restarts Needed",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "Servers that need a restart.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "sum(wmi_host_reboot_required{host=~\"$server\"}) or vector(0)",
+            "instant": true
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "orange",
+                  "value": 1
+                }
+              ]
+            }
+          },
+          "overrides": []
+        },
+        "options": {
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "fields": "",
+            "values": false
+          },
+          "colorMode": "value",
+          "graphMode": "none",
+          "textMode": "value"
+        }
+      }
+    },
+    {
+      "id": "disk-latency",
+      "type": "obs.timeseries",
+      "title": "Disk Latency",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "The average time a read or write waits.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "(rate(node_disk_read_time_seconds_total[5m]) / (rate(node_disk_reads_completed_total[5m]) > 0)) * on (wmi_environment) group_left (nodename) node_uname_info{nodename=~\"$server\"}",
+            "legendFormat": "{{nodename}} {{device}} read"
+          },
+          {
+            "refId": "B",
+            "expr": "(rate(node_disk_write_time_seconds_total[5m]) / (rate(node_disk_writes_completed_total[5m]) > 0)) * on (wmi_environment) group_left (nodename) node_uname_info{nodename=~\"$server\"}",
+            "legendFormat": "{{nodename}} {{device}} write"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s"
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom"
+          },
+          "tooltip": {
+            "mode": "multi"
+          }
+        }
+      }
+    },
+    {
+      "id": "disk-temperature",
+      "type": "obs.timeseries",
+      "title": "Disk Temperature",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "wmi_host_disk_temperature_celsius{host=~\"$server\"}",
+            "legendFormat": "{{host}} {{device}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "celsius"
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom"
+          },
+          "tooltip": {
+            "mode": "multi"
+          }
+        }
+      }
+    },
+    {
+      "id": "disk-wear",
+      "type": "obs.timeseries",
+      "title": "Disk Wear",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "description": "How much of an SSD's rated life is used.",
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "wmi_host_disk_wear_percent{host=~\"$server\"}",
+            "legendFormat": "{{host}} {{device}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percent"
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom"
+          },
+          "tooltip": {
+            "mode": "multi"
+          }
+        }
+      }
+    },
+    {
+      "id": "temperatures",
+      "type": "obs.timeseries",
+      "title": "Temperatures",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "max by (host, chip) (wmi_host_temperature_celsius{host=~\"$server\"})",
+            "legendFormat": "{{host}} {{chip}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "celsius"
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom"
+          },
+          "tooltip": {
+            "mode": "multi"
+          }
+        }
+      }
+    },
+    {
+      "id": "cpu-frequency",
+      "type": "obs.timeseries",
+      "title": "CPU Speed",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "avg by (host) (wmi_host_cpu_frequency_hertz{host=~\"$server\"})",
+            "legendFormat": "{{host}} average"
+          },
+          {
+            "refId": "B",
+            "expr": "max by (host) (wmi_host_cpu_frequency_hertz{host=~\"$server\"})",
+            "legendFormat": "{{host}} highest"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "hertz"
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom"
+          },
+          "tooltip": {
+            "mode": "multi"
+          }
+        }
+      }
+    },
+    {
+      "id": "swap",
+      "type": "obs.timeseries",
+      "title": "Swapping",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "rate(wmi_host_swap_in_bytes_total{host=~\"$server\"}[5m])",
+            "legendFormat": "{{host}} in"
+          },
+          {
+            "refId": "B",
+            "expr": "rate(wmi_host_swap_out_bytes_total{host=~\"$server\"}[5m])",
+            "legendFormat": "{{host}} out"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "Bps"
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom"
+          },
+          "tooltip": {
+            "mode": "multi"
+          }
+        }
+      }
+    },
+    {
+      "id": "network-errors",
+      "type": "obs.timeseries",
+      "title": "Network Errors And Drops",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "(rate(node_network_receive_errs_total[5m]) + rate(node_network_transmit_errs_total[5m])) * on (wmi_environment) group_left (nodename) node_uname_info{nodename=~\"$server\"}",
+            "legendFormat": "{{nodename}} {{device}} errors"
+          },
+          {
+            "refId": "B",
+            "expr": "(rate(node_network_receive_drop_total[5m]) + rate(node_network_transmit_drop_total[5m])) * on (wmi_environment) group_left (nodename) node_uname_info{nodename=~\"$server\"}",
+            "legendFormat": "{{nodename}} {{device}} drops"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short"
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom"
+          },
+          "tooltip": {
+            "mode": "multi"
+          }
+        }
+      }
+    },
+    {
+      "id": "updates",
+      "type": "obs.timeseries",
+      "title": "Pending Updates",
+      "config": {
+        "datasource": {
+          "uid": "wmi-metrics",
+          "type": "prometheus"
+        },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "wmi_host_updates_pending{host=~\"$server\"}",
+            "legendFormat": "{{host}} updates"
+          },
+          {
+            "refId": "B",
+            "expr": "wmi_host_security_updates_pending{host=~\"$server\"}",
+            "legendFormat": "{{host}} security updates"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short"
+          },
+          "overrides": []
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom"
+          },
+          "tooltip": {
+            "mode": "multi"
+          }
+        }
+      }
+    }
+  ],
+  "layouts": {
+    "lg": [
+      {
+        "i": "failing-disks",
+        "x": 0,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      {
+        "i": "degraded-arrays",
+        "x": 3,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      {
+        "i": "failed-services",
+        "x": 6,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      {
+        "i": "restarts-needed",
+        "x": 9,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      {
+        "i": "disk-latency",
+        "x": 0,
+        "y": 4,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "disk-temperature",
+        "x": 6,
+        "y": 4,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "disk-wear",
+        "x": 0,
+        "y": 12,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "temperatures",
+        "x": 6,
+        "y": 12,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "cpu-frequency",
+        "x": 0,
+        "y": 20,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "swap",
+        "x": 6,
+        "y": 20,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "network-errors",
+        "x": 0,
+        "y": 28,
+        "w": 6,
+        "h": 8
+      },
+      {
+        "i": "updates",
+        "x": 6,
+        "y": 28,
+        "w": 6,
+        "h": 8
+      }
+    ]
+  }
+}

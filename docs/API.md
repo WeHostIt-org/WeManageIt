@@ -21,6 +21,7 @@ This table covers the core routes. Every route, with its role, parameters and re
 | POST /environments/{id}/containers | Admin | Queue creation with optional pull/start; 202 Job + Location |
 | GET /environments/{id}/containers/{container}/definition | Admin | Editable configuration and revision; may expose secrets |
 | POST /environments/{id}/containers/{container}/replace | Admin | Queue reviewed replacement with revision and confirm; 202 Job + Location |
+| POST /environments/{id}/containers/review, /environments/{id}/containers/{container}/replace/review | Admin | What creating or replacing would do; only reads ([Reviews](#reviews)) |
 | POST /environments/{id}/containers/{container}/{action} | Operator/admin | start, stop, restart, pause, unpause; remove requires admin + setting |
 | GET /environments/{id}/containers/{container}/logs | Operator/admin | Last 500 log lines |
 | GET /environments/{id}/containers/{container}/inspect | Admin | Raw inspection; may expose secrets |
@@ -187,6 +188,22 @@ Findings also filter by `priority`, `workflow`, `owner` (an ID, `me` or `none`) 
 
 The [software inventory](VULNERABILITIES.md#software-inventory) is under `/api/vulnerabilities/software`: `GET /api/vulnerabilities/software` lists packages across the fleet, grouped by name and version (`limit` up to 5,000, `offset`); `GET …/servers/{id}` and `GET …/stacks/{id}` list one Server's or Stack's packages; `GET …/servers/{id}/export` and `…/stacks/{id}/export` download them as `format=cyclonedx` (the default) or `spdx`, audited as `software.export`.
 
+## Reviews
+
+A review says what an action would do before it is done. It takes the same body as the action and runs the same checks, so what the action would refuse is refused here too. It only reads: nothing is created, started or sent.
+
+| Review | Of |
+| --- | --- |
+| `POST /api/environments/{id}/containers/review`, `…/containers/{container}/replace/review` | Creating or replacing a container |
+| `POST /api/environments/review`, `/api/kubeconfig/review`, `/api/kubernetes/cloud/review`, `/api/agents/install/review` | Connecting an environment, or making an install command |
+| `POST /api/uptime/monitors/review` | Creating a monitor |
+| `POST /api/backup-policies/review` | Saving a backup policy (`id` names the one being changed) |
+| `POST /api/recovery/objectives/review` | Changing recovery objectives |
+| `POST /api/compliance/assignments/review`, `…/scans/review`, `…/waivers/review`, `…/plans/review` | Assigning a benchmark, scanning, requesting a waiver, building a plan |
+| `GET /api/compliance/waivers/{id}/review?action=approve` (or `reject`, `revoke`), `GET /api/compliance/plans/{id}/review?action=approval` (or `run`) | Deciding on a waiver; requesting approval of a plan or running it |
+
+Each needs the same role or right as its action and answers with `action`, `target`, `changes` (at most 200; `total` counts them all and `hidden` those on resources you may not see), `prerequisites` (`state` is `met`, `unmet`, `warning` or `unknown`), `access` (credentials by name and scope, never their value), `notifies` (`reach` is `private`, `public` or `unknown`), `effects`, `runs`, `approval`, `evidence` (the last dry run) and `blocked`, which is true when a prerequisite is unmet.
+
 ## Backup policies
 
 Administrator routes. `/api/backup-repositories` lists, creates, updates (current version; empty password and variable values keep the saved ones) and deletes restic repositories; secrets are never returned. `/api/backup-policies` lists, creates, reads (with the last 50 runs), updates and deletes policies. `POST /api/backup-policies/preview` asks the server which sources it can back up now, and `POST …/{id}/run` queues a `backup.run` execution (202 Job). `/api/backup-servers` rolls each Server's policies up into its backup status, last and next backups and recovery points, `GET /api/backup-servers/{id}` adds its newest recovery points, and `POST /api/backup-servers/{id}/run` queues a run of each of its enabled policies (202, the jobs queued and the policies already running). Procedures use the `backup.run` step with backup-policy targets, and `backup.verify` with backup-repository targets, and `backup.restoretest` with backup-policy targets. See [BACKUP-POLICIES.md](BACKUP-POLICIES.md).
@@ -273,6 +290,7 @@ These modules have their own documentation; their routes, roles and fields are i
 | `/api/cloud` | [Cloud](CLOUD.md): provider connections, catalogs, cloud servers and settings |
 | `/api/changes` | [Change Calendar](CHANGE-CALENDAR.md): freeze windows, overrides, change requests and the ledger |
 | `/api/runbooks` | [Runbooks](RUNBOOKS.md) |
+| `/api/chatops` | [ChatOps](CHATOPS.md): connections, linked chat accounts, waiting requests and activity |
 | `/api/notify` | [Notifications](NOTIFICATIONS.md): event types and events |
 | `/api/teleport` | [Teleport](TELEPORT.md) |
 | `/api/secret-backends` | [External secret backends](AUTOMATION-RESOURCES.md), including OpenBao for `bao://` references |

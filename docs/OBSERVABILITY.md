@@ -21,7 +21,7 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Web Analytics** | `#observe/web-analytics` | Visits of your websites, without cookies or anything that says who came ([Web Analytics](WEB-ANALYTICS.md)) |
 | **Network Quality** | `#observe/network-quality` | Latency, loss and jitter between Servers, measured by their agents, and the network paths between them ([Network Quality](NETWORK-QUALITY.md)) |
 | **Data Sources** | `#observe/datasources` | The sources Explore, dashboards and rules read, with their health ([Data sources](#data-sources)) |
-| **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs**, **Profiles** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors), [Profiles](#profiles)) |
+| **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Host Health**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs**, **Profiles** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors), [Profiles](#profiles)) |
 | **Telemetry Storage** | `#observe/storage` | Administrators: thresholds, the engine per signal, installed storage add-ons and retention ([What WeManageIt stores](#what-wemanageit-stores)) |
 | **Correlations** | `#observe/correlations` | Administrators: links from a field in one source's results to a query on another ([Correlations](#correlations)) |
 | **Grafana Migration** | `#observe/migration` | Administrators: read a Grafana instance and bring its dashboards, contact points, notification policies and mute timings over ([Coming from Grafana](#coming-from-grafana)) |
@@ -169,6 +169,8 @@ Create ingest tokens under **Observe → Ingestion → Tokens** (shown once). A 
 - **Target relabelling** runs Prometheus `relabel_configs` on each target before it is scraped, by Core or by an agent. Rules see `__address__`, `__scheme__`, `__metrics_path__`, `__param_<name>` and the discovery labels: `__meta_docker_container_id`, `__meta_docker_container_name`, `__meta_docker_container_label_<label>` (unsafe characters as `_`), `__meta_docker_network_name`, `__meta_docker_network_ip`, `__meta_docker_port_private` and `__meta_docker_port_public`. Labels starting with `__` are dropped afterwards; `instance` defaults to the address. A target left without an address is skipped. **Metric relabelling** then runs on the scraped series.
 - Agents scrape at most 100 targets per job. Agents older than this release scrape only plain `host:port` targets; a target whose scheme, path or parameters were changed by discovery or relabelling needs an updated agent.
 
+**Host Health** lists the problems of every server, such as failing disks, degraded arrays and failed services, and sets what each agent reads. See [Host health](HOST-HEALTH.md).
+
 **Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. Lines that reach Core another way, such as OTLP, syslog or an ingestion token, can be masked as they arrive with **Mask Secrets as Logs Arrive** in [Secret Scanning](SECRET-SCANNING.md#masking-at-ingest), which is off by default. **Stats** shows active series by source and, since Core started, the requests, accepted, rejected and dropped counts for each push protocol.
 
 ### Push sources
@@ -251,7 +253,7 @@ Without a policy tree, a firing alert goes to every Alerter that matches it. **N
 
 **Time Intervals** name times in Alertmanager's format: times of day (`09:00-17:00`), weekdays (`monday:friday`), days of the month (`1:7`, `-1` for the last day), months, years and a time zone; every field given must match. A time interval used by a policy cannot be deleted or renamed until the policies stop using it. Policies and time intervals that came from provisioning files are read-only here.
 
-Operators and administrators, and people with the **Alerting and SLOs** right, change policies and time intervals; everyone who reads alert rules sees them. API: `GET` and `PUT /api/observe/policies` (the whole tree, with its `version`), `POST /api/observe/policies/test`, and `GET`, `POST`, `PUT` and `DELETE /api/observe/time-intervals`.
+Operators and administrators, and people with the **Alerting and SLOs** right, change policies and time intervals; everyone who reads alert rules sees them. API: `GET` and `PUT /api/observe/policies` (the whole tree, with its `version`), `POST /api/observe/policies/test`, `GET` and `POST /api/observe/time-intervals`, and `PUT` and `DELETE /api/observe/time-intervals/{id}`.
 
 ### Provisioning as code
 

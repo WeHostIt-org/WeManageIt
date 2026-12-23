@@ -119,11 +119,15 @@ type Module struct {
 	CloudToken func(ctx context.Context, environmentID string, a CloudAuth) (string, error)
 	// KubernetesHealth summarises a cluster in the engine health shape.
 	KubernetesHealth func(ctx context.Context, e Environment, c *TLSCredentials) (map[string]any, error)
+	// Probe asks an environment that is not saved for its version, for the
+	// review before it is added.
+	Probe func(ctx context.Context, e Environment, c *TLSCredentials) (string, error)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/environments", m.list)
 	mux.HandleFunc("POST /api/environments", m.save)
+	mux.HandleFunc("POST /api/environments/review", m.review)
 	mux.HandleFunc("PUT /api/environments/{id}", m.save)
 	mux.HandleFunc("DELETE /api/environments/{id}", m.remove)
 	mux.HandleFunc("PUT /api/environments/{id}/security", m.security)

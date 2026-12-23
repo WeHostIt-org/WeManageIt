@@ -95,7 +95,7 @@ steps:
 
 ## Templates
 
-**Templates** builds a virtual machine template from a cloud image: the node downloads the image (an https address and its SHA-256 or SHA-512 checksum, both required), creates a virtual machine that imports it as its disk, adds a cloud-init drive and converts it to a template. Each template shows its age, and **Rebuild Due** after 30 days; **Rebuild** builds it again from the same image address and checksum. Building needs a recent sign-in and passes the [Change Calendar](CHANGES.md).
+**Templates** builds a virtual machine template from a cloud image: the node downloads the image (an https address and its SHA-256 or SHA-512 checksum, both required), creates a virtual machine that imports it as its disk, adds a cloud-init drive and converts it to a template. Each template shows its age, and **Rebuild Due** after 30 days; **Rebuild** builds it again from the same image address and checksum. Building needs a recent sign-in and passes the [Change Calendar](CHANGE-CALENDAR.md).
 
 The two storages need the right content types, set in Proxmox under **Datacenter**, **Storage**, the storage, **Edit**, **Content**:
 

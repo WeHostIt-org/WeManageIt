@@ -4,7 +4,14 @@ The **Servers** screen manages Linux hosts that connect outbound to Core over HT
 
 ## Install command
 
-The quickest way to add a Linux server: **Infrastructure → Environments → Connect Environment → Linux server (install script)**. Choose an optional server name (the host's name by default), tags, how to install the agent and, under **What Should This Server Allow?**, what to allow. Each option has a plain explanation and the same name as in [Change Agent Options](#change-agent-options-in-wemanageit); risky ones are tagged **Runs Commands**, **Root Access** or **Reads Every File**, and **Backups** and **Restrict Docker** are tagged **Suggested**. Only **Restrict Docker** is ticked: untick it for a build server or for containers that mount the Docker socket, and the command gets `--no-docker-restricted`. Options that need the system service are greyed out for a Docker container. Then **Generate Install Command** and run the command on the server:
+The quickest way to add a Linux server: **Infrastructure → Environments → Connect Environment**. It goes in steps, and **Back** keeps what you entered:
+
+1. **What to Connect**: choose **Linux Server (Install Script)**. Each choice says how it communicates.
+2. **Connection**: what the server needs, an optional server name (the host's name by default), tags, how to install the agent and how long the command works.
+3. **Capabilities**: under **What Should This Server Allow?**, choose **Containers Only**, **Containers and Backups** or **Server Management**, or open **Advanced** to choose each option.
+4. **Review**: the capabilities the server will have, when the command expires and whether the server waits for approval.
+
+Each option under **Advanced** has a plain explanation and the same name as in [Change Agent Options](#change-agent-options-in-wemanageit); risky ones are tagged **Runs Commands**, **Root Access** or **Reads Every File**, and **Backups** and **Restrict Docker** are tagged **Suggested**. **Containers Only** ticks just **Restrict Docker**: untick it for a build server or for containers that mount the Docker socket, and the command gets `--no-docker-restricted`. Options that need the system service are greyed out for a Docker container. Then **Generate Install Command** on the review, which makes the key, and run the command on the server:
 
 ```sh
  export WMI_ONBOARDING_KEY='<key>'; curl -fsSL 'https://manage.example.org/agent/v1/install.sh' | sudo --preserve-env=WMI_ONBOARDING_KEY sh -s -- --core 'https://manage.example.org' --method systemd --name 'web-01'
@@ -205,7 +212,7 @@ Before production, verify Linux amd64/arm64 installation, Docker create/redeploy
 
 ## Metrics and logs for Observe
 
-Every agent can send host and container metrics (node_exporter and cAdvisor names), journal and container logs, files you allow, and local Prometheus scrapes to the [Observe](OBSERVABILITY.md) area. The agent collects only what a signed configuration from Core asks for. By default that is metrics, and warnings and errors from logs (**Observe → Telemetry Storage** sets the default); administrators change it per server under **Observe → Ingestion → Agents**. Secrets in log lines are masked before they leave the server, and data waits in bounded memory while Core is unreachable (asynchronous agents send it with their check-in). Read positions are kept next to the identity (`observe-positions.json`). Agents from before Observe collect nothing.
+Every agent can send host and container metrics (node_exporter and cAdvisor names), journal and container logs, files you allow, and local Prometheus scrapes to the [Observe](OBSERVABILITY.md) area. The agent collects only what a signed configuration from Core asks for. By default that is metrics, and warnings and errors from logs (**Observe → Telemetry Storage** sets the default); administrators change it per server under **Observe → Ingestion → Agents**. Secrets in log lines are masked before they leave the server, and data waits in bounded memory while Core is unreachable (asynchronous agents send it with their check-in). Read positions are kept next to the identity (`observe-positions.json`). Agents from before Observe collect nothing. Container metrics include each container's limits, restarts, stops for want of memory and time held back by its CPU limit, which [right-sizing](RIGHT-SIZING.md) reads.
 
 ## Changing an agent's options
 
@@ -357,6 +364,8 @@ With `-uptime`, and once an administrator approves the server under **Status →
 ## Vulnerabilities
 
 With `-host-root`, Core also reads the server's package databases (dpkg, apk and rpm, and the OS release files) for its vulnerability inventory; nothing else is read. Image scans need no agent option. See [VULNERABILITIES.md](VULNERABILITIES.md).
+
+With `-host-root`, the agent can also read disk health, ZFS pools, services and pending updates for [Host health](HOST-HEALTH.md#collectors). What it reads is chosen per server.
 
 Remediation runs upgrade a server's packages only when the agent also runs with `-os-updates`, because it then runs apt-get, apk, dnf or zypper as root. With `-host-root /host` in a container, the package manager runs through `chroot /host`, so mount the host root read-write for it. With systemd, tick **OS updates** in the install command (`--os-updates`) or run the installer with `--update-options --os-updates` and the server's other options; it adds `-host-root / -os-updates` and lifts the unit's read-only system directories (`ProtectSystem=false`). By hand, merge [deploy/wemanageit-agent-os-updates.conf](../deploy/wemanageit-agent-os-updates.conf) into the agent's one `ExecStart`: installed as a drop-in of its own, it replaces `install.conf`'s `ExecStart` and drops its options ([Changing an agent's options](#changing-an-agents-options)). Only packages named in the reviewed plan are upgraded, at the exact versions it checked. See [VULNERABILITIES.md](VULNERABILITIES.md#remediation-runs).
 

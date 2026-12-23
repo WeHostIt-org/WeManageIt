@@ -2,11 +2,13 @@ package agents
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -164,83 +166,71 @@ func (m *Module) serveReleaseManifest(w http.ResponseWriter, r *http.Request, na
 	_, _ = w.Write(manifest)
 }
 
-// createInstall creates a single-use onboarding key and the command that
-// installs and enrols an agent with it on a Linux host. The recovery
-// method runs the agent in a live system booted on a machine to restore,
-// tagged recovery; it also answers an iPXE script for netbooting a live
-// system that starts it (see docs/design/backup-sources-and-restore.md).
-func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
-	}
-	var in struct {
-		Name, Core, Method                                        string
-		Tags                                                      []string
-		Hours                                                     int
-		HostManagement, Backups, MachineBackups, Builds, Terminal bool
-		// OSUpdates allows package upgrades and restarts from remediation
-		// runs (-os-updates, with host management; systemd only).
-		OSUpdates bool
-		// HostScripts allows Host Scripts, run as root (-host-scripts;
-		// systemd only). Other users are set on the server with
-		// --host-script-users.
-		HostScripts bool
-		// Uptime runs uptime checks for Status (-uptime).
-		Uptime bool
-		// NetworkProbes measures the network for Network Quality
-		// (-network-probes); NetworkEchoPort also answers UDP echoes.
-		NetworkProbes   bool
-		NetworkEchoPort int
-		// SSHCertificates lets sshd trust the SSH Login certificates Core
-		// issues through step-ca (--ssh-certificates; systemd only).
-		SSHCertificates bool
-		// BackupCommands (hooks and command sources), PluginRelay, and,
-		// with the systemd service only, Projects (Git Stack files),
-		// ComplianceTools (Lynis, OpenSCAP and kube-bench as root) and
-		// FileConnector (an NFS LAN connector), as Change Agent Options
-		// names them.
-		BackupCommands, PluginRelay, Projects, ComplianceTools, FileConnector bool
-		// Kernel, Initrd and Squashfs are a live system's for the recovery
-		// method's iPXE script, all HTTPS (the squashfs defaults to
-		// filesystem.squashfs next to the kernel).
-		Kernel, Initrd, Squashfs string
-		// RestoreJob binds a recovery key to the restore it is for.
-		RestoreJob string
-		// AutoApprove lets the server receive work without an
-		// administrator's approval (never for recovery servers).
-		AutoApprove bool
-		// DockerRestricted keeps the agent from giving Core the host
-		// through Docker (-docker-restricted, Security 18). New installs
-		// get it unless it is false, which adds --no-docker-restricted.
-		DockerRestricted *bool
-	}
-	if !platform.Decode(w, r, &in) {
-		return
-	}
+// installInput is what an install command is made for: the Server's name and
+// tags, the method, how long the command works and the agent's options.
+type installInput struct {
+	Name, Core, Method                                        string
+	Tags                                                      []string
+	Hours                                                     int
+	HostManagement, Backups, MachineBackups, Builds, Terminal bool
+	// OSUpdates allows package upgrades and restarts from remediation
+	// runs (-os-updates, with host management; systemd only).
+	OSUpdates bool
+	// HostScripts allows Host Scripts, run as root (-host-scripts;
+	// systemd only). Other users are set on the server with
+	// --host-script-users.
+	HostScripts bool
+	// Uptime runs uptime checks for Status (-uptime).
+	Uptime bool
+	// NetworkProbes measures the network for Network Quality
+	// (-network-probes); NetworkEchoPort also answers UDP echoes.
+	NetworkProbes   bool
+	NetworkEchoPort int
+	// SSHCertificates lets sshd trust the SSH Login certificates Core
+	// issues through step-ca (--ssh-certificates; systemd only).
+	SSHCertificates bool
+	// BackupCommands (hooks and command sources), PluginRelay, and,
+	// with the systemd service only, Projects (Git Stack files),
+	// ComplianceTools (Lynis, OpenSCAP and kube-bench as root) and
+	// FileConnector (an NFS LAN connector), as Change Agent Options
+	// names them.
+	BackupCommands, PluginRelay, Projects, ComplianceTools, FileConnector bool
+	// Kernel, Initrd and Squashfs are a live system's for the recovery
+	// method's iPXE script, all HTTPS (the squashfs defaults to
+	// filesystem.squashfs next to the kernel).
+	Kernel, Initrd, Squashfs string
+	// RestoreJob binds a recovery key to the restore it is for.
+	RestoreJob string
+	// AutoApprove lets the server receive work without an
+	// administrator's approval (never for recovery servers).
+	AutoApprove bool
+	// DockerRestricted keeps the agent from giving Core the host
+	// through Docker (-docker-restricted, Security 18). New installs
+	// get it unless it is false, which adds --no-docker-restricted.
+	DockerRestricted *bool
+}
+
+// checkInstall checks an install request, fills in its defaults and returns
+// the address agents use for Core.
+func (m *Module) checkInstall(ctx context.Context, in *installInput) (string, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if len(in.Name) > 80 || !printable(in.Name) || !validTags(in.Tags) {
-		platform.Error(w, 400, "Use a name of up to 80 characters and up to 20 tags of 40 characters")
-		return
+		return "", errors.New("Use a name of up to 80 characters and up to 20 tags of 40 characters")
 	}
 	if in.Method != "systemd" && in.Method != "docker" && in.Method != "recovery" {
-		platform.Error(w, 400, "Choose the systemd, docker or recovery install method")
-		return
+		return "", errors.New("Choose the systemd, docker or recovery install method")
 	}
 	if in.NetworkEchoPort < 0 || in.NetworkEchoPort > 65535 || (in.NetworkEchoPort > 0 && !in.NetworkProbes) {
-		platform.Error(w, 400, "The network echo port is a port from 1 to 65535, with network probes on")
-		return
+		return "", errors.New("The network echo port is a port from 1 to 65535, with network probes on")
 	}
 	if in.Method == "docker" && in.OSUpdates {
-		platform.Error(w, 400, "OS updates need the systemd service")
-		return
+		return "", errors.New("OS updates need the systemd service")
 	}
 	if in.Method == "docker" && in.HostScripts {
-		platform.Error(w, 400, "Host Scripts need the systemd service; in a container they would run inside the agent container")
-		return
+		return "", errors.New("Host Scripts need the systemd service; in a container they would run inside the agent container")
 	}
 	if in.Method == "docker" && in.Terminal {
-		platform.Error(w, 400, "Host shells need the systemd service; in a container they open inside the agent container")
-		return
+		return "", errors.New("Host shells need the systemd service; in a container they open inside the agent container")
 	}
 	if in.Method == "recovery" {
 		// iPXE checks HTTPS certificates but has no way to check a digest of
@@ -248,13 +238,11 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		// that receives restore secrets: only HTTPS is accepted.
 		for _, u := range []string{in.Kernel, in.Initrd, in.Squashfs} {
 			if p, err := url.Parse(u); u != "" && (err != nil || p.Scheme != "https" || p.Host == "" || p.User != nil || strings.ContainsAny(u, " \r\n\"'`$\\;")) {
-				platform.Error(w, 400, "Give the live system's kernel, initrd and squashfs as https addresses")
-				return
+				return "", errors.New("Give the live system's kernel, initrd and squashfs as https addresses")
 			}
 		}
 		if len(in.RestoreJob) > 64 || strings.ContainsFunc(in.RestoreJob, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' }) {
-			platform.Error(w, 400, "Invalid restore job")
-			return
+			return "", errors.New("Invalid restore job")
 		}
 		in.AutoApprove = false
 		if in.Name == "" {
@@ -272,21 +260,40 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		in.Hours = 24
 	}
 	if in.Hours < 1 || in.Hours > 168 {
-		platform.Error(w, 400, "The install command can stay valid for 1–168 hours")
-		return
+		return "", errors.New("The install command can stay valid for 1–168 hours")
 	}
 	if in.Tags == nil {
 		in.Tags = []string{}
 	}
 	// The public URL set in Settings wins over the address the browser used.
 	var public string
-	_ = m.DB.QueryRow(r.Context(), `SELECT public_url FROM auth_settings`).Scan(&public)
+	_ = m.DB.QueryRow(ctx, `SELECT public_url FROM auth_settings`).Scan(&public)
 	core := strings.TrimRight(public, "/")
 	if core == "" {
 		core = strings.TrimRight(strings.TrimSpace(in.Core), "/")
 	}
 	if !httpsOrigin(core) {
-		platform.Error(w, 400, "Agents connect to Core over HTTPS: set Core's public HTTPS address in Settings or open Core over HTTPS")
+		return "", errors.New("Agents connect to Core over HTTPS: set Core's public HTTPS address in Settings or open Core over HTTPS")
+	}
+	return core, nil
+}
+
+// createInstall creates a single-use onboarding key and the command that
+// installs and enrols an agent with it on a Linux host. The recovery
+// method runs the agent in a live system booted on a machine to restore,
+// tagged recovery; it also answers an iPXE script for netbooting a live
+// system that starts it (see docs/design/backup-sources-and-restore.md).
+func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in installInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	core, err := m.checkInstall(r.Context(), &in)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
 	key := make([]byte, 32)

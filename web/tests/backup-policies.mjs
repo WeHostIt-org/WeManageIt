@@ -116,6 +116,20 @@ try {
   await page.route(/\/api\/backup-policies(\/.*)?$/, (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
+    if (path.endsWith("/review"))
+      return json(route, {
+        action: "",
+        target: [],
+        changes: [],
+        total: 0,
+        hidden: 0,
+        prerequisites: [],
+        access: [],
+        notifies: [],
+        effects: [],
+        runs: "",
+        blocked: false,
+      });
     if (path.endsWith("/preview")) {
       previewed = JSON.parse(req.postData());
       return json(route, [
@@ -889,7 +903,9 @@ try {
   await dialog.getByRole("button", { name: "Add variable" }).first().click();
   await dialog.getByLabel("Variable 1 name").fill("PGPASSWORD");
   await dialog.getByLabel("Variable PGPASSWORD value").fill("db-secret");
-  await dialog.getByRole("button", { name: "Save policy" }).click();
+  await dialog.getByRole("button", { name: "Review policy" }).click();
+  // The review replaces the form, which keeps its values behind it.
+  await page.getByRole("button", { name: "Save policy" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("status")).toContainText(
     "The repository primary is empty",

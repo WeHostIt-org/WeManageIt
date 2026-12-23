@@ -82,7 +82,8 @@ func TestSearchFiltersDashboards(t *testing.T) {
 		t.Fatalf("export: %s", csv)
 	}
 	limited := 0
-	for i := 0; i < exportsPerMinute+1; i++ {
+	// The limit counts per clock minute; a run may cross into the next one.
+	for i := 0; i < 2*exportsPerMinute+1; i++ {
 		if h.resp(pat, "GET", "/api/work/search/export?format=json&wql=", nil).Code == http.StatusTooManyRequests {
 			limited++
 		}
