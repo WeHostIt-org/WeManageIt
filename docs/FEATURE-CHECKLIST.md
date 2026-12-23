@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 452 | 36 |
+| Infrastructure | 459 | 36 |
 | Automation | 291 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
@@ -19,12 +19,12 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
-| Dashboard | 17 | 2 |
+| Dashboard | 18 | 2 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 274 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1790** | **336** |
+| **Total** | **1798** | **336** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -453,6 +453,13 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-3777 — Apps for tenants: none, the official ones or a list, per tenant or for all, installed as the tenant's own Stacks inside its limits, never an app that needs a risk accepted.
 - [x] WMI-3778 — `wmi catalog` checks, indexes and signs a catalog and converts other formats without an instance, for a catalog's CI.
 - [x] WMI-3779 — App installs, updates, repairs and uninstalls follow the change calendar.
+- [x] WMI-3799 — An install or update runs only what was reviewed: the review's digests of the manifest and the plan go back with it, and a changed app is refused.
+- [x] WMI-3800 — Risks accepted with their content: every label, proxy host name and mount mode is listed, and a version that changes one asks again.
+- [x] WMI-3801 — Signed or not signed shown for every app, with a warning on the review, and unsigned apps kept from tenants unless the platform allows them.
+- [x] WMI-3802 — A serial and date inside a catalog's signed index, with older serials refused.
+- [x] WMI-3803 — Git catalogs over https only, with a limit on their files and size.
+- [x] WMI-3804 — Updates, repairs and uninstalls refuse a Stack or containers that do not carry the app's own label.
+- [x] WMI-3805 — A host name for an app is refused when anything WeManageIt knows of already answers to it.
 
 #### Kubernetes
 
@@ -2011,6 +2018,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3794 — Tiles in the global search.
 - [x] WMI-3795 — Links and announcements for a tenant's members, kept by its Owners and Admins.
 - [x] WMI-3796 — `wmi start` lists, shows, exports, imports and checks Start pages and makes wall links.
+- [x] WMI-3806 — Limits on wall link requests and wrong links per address, link tokens kept out of the request log, and site icons fetched only for people who may change the page.
 
 ### Incidents
 
