@@ -1,0 +1,101 @@
+#!/bin/sh
+# Connects this server to Core after the wemanageit-agent package is
+# installed. The onboarding key is read from standard input or from
+# WMI_ONBOARDING_KEY, never from the command line, where ps shows it.
+#
+#   sudo wemanageit-agent-setup --core https://core.example.com < key-file
+#
+#   --core URL               Core's HTTPS address (required)
+#   --name NAME              the server's name in Core (default: its host name)
+#   --ca-fingerprint SHA256  the fingerprint of Core's certificate authority,
+#                            when public authorities do not trust Core
+#   --no-docker-restricted   let Core run privileged containers and image
+#                            builds here; refused by default
+#   --forget                 stop the agent and delete its identity and key
+#                            from this server
+#
+# To change the agent's options later, see "Changing an agent's options" in
+# docs/AGENT-SETUP.md.
+set -eu
+umask 077
+
+# WMI_INSTALL_ROOT puts every file under another directory, for tests.
+root=${WMI_INSTALL_ROOT:-}
+etc=$root/etc/wemanageit
+state=$root/var/lib/wemanageit-agent
+key=${WMI_ONBOARDING_KEY:-}
+unset WMI_ONBOARDING_KEY
+core='' name='' fingerprint='' restricted=true forget=''
+
+fail() { printf 'wemanageit-agent-setup: %s\n' "$*" >&2; exit 1; }
+need() { [ $# -ge 2 ] && [ -n "$2" ] || fail "$1 needs a value"; }
+while [ $# -gt 0 ]; do
+	case $1 in
+	--core) need "$@"; core=${2%/}; shift ;;
+	--name) need "$@"; name=$2; shift ;;
+	--ca-fingerprint) need "$@"; fingerprint=$(printf '%s' "$2" | tr -d ':' | tr 'A-F' 'a-f'); shift ;;
+	--no-docker-restricted) restricted=false ;;
+	--forget) forget=1 ;;
+	--help | -h) sed -n '2,/^set -eu/p' "$0" | sed -e '/^set -eu/d' -e 's/^# \{0,1\}//'; exit 0 ;;
+	*) fail "unknown option $1 (see --help)" ;;
+	esac
+	shift
+done
+[ "$(id -u)" = 0 ] || [ -n "$root" ] || fail "run this as root"
+
+if [ -n "$forget" ]; then
+	systemctl disable --now wemanageit-agent >/dev/null 2>&1 || true
+	rm -f "$state/identity.json" "$state"/identity.json.*.bak "$etc/enrollment.key"
+	echo "Removed this server's identity. Revoke it in Core too, under Servers."
+	exit 0
+fi
+
+case $core in
+https://?*) ;;
+*) fail "--core must be Core's HTTPS address" ;;
+esac
+case $core in *[!A-Za-z0-9.:/_-]*) fail "--core has a character that is not allowed" ;; esac
+case $fingerprint in
+'') ;;
+*[!0-9a-f]*) fail "--ca-fingerprint must be a SHA-256 fingerprint" ;;
+*) [ "${#fingerprint}" = 64 ] || fail "--ca-fingerprint must be a SHA-256 fingerprint" ;;
+esac
+[ ! -s "$state/identity.json" ] || fail "this server is already connected. To connect it again as a new server, run wemanageit-agent-setup --forget first"
+name=${name:-$(uname -n)}
+[ "$(printf '%s' "$name" | wc -l)" -eq 0 ] || fail "--name must be one line"
+if [ -z "$key" ]; then
+	if [ -t 0 ]; then
+		printf 'Onboarding key: ' >&2
+		stty -echo 2>/dev/null || true
+		trap 'stty echo 2>/dev/null || true' EXIT INT TERM
+	fi
+	read -r key || true
+	if [ -t 0 ]; then echo >&2; fi
+fi
+[ -n "$key" ] || fail "the onboarding key is missing. Make one in Core, under Servers"
+
+mkdir -p "$etc"
+chmod 0700 "$etc"
+printf '%s\n' "$key" >"$etc/enrollment.key"
+{
+	printf 'WMI_CORE=%s\n' "$core"
+	printf 'WMI_NAME="%s"\n' "$(printf '%s' "$name" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+	[ -z "$fingerprint" ] || printf 'WMI_CA_FINGERPRINT=%s\n' "$fingerprint"
+	[ "$restricted" = false ] || printf 'WMI_DOCKER_RESTRICTED=true\n'
+} >"$etc/agent.env"
+chmod 0600 "$etc/enrollment.key" "$etc/agent.env"
+
+systemctl daemon-reload
+systemctl enable wemanageit-agent >/dev/null 2>&1
+systemctl restart wemanageit-agent
+i=0
+while [ "$i" -lt "${WMI_SETUP_WAIT:-60}" ]; do
+	if [ -s "$state/identity.json" ]; then
+		rm -f "$etc/enrollment.key"
+		echo "$name is connected to $core. Approve it in Core, under Servers, if it waits for approval."
+		exit 0
+	fi
+	i=$((i + 1))
+	sleep 2
+done
+fail "the agent has not connected yet. Read its log: journalctl -u wemanageit-agent -n 50"

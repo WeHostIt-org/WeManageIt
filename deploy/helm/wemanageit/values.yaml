@@ -1,3 +1,5 @@
+# To pin an image, add its digest from the release notes:
+# .../server:1.4.2@sha256:...
 image:
   server: registry.wehostit.org/wehostit_staff/wemanageit/server:1
   agent: registry.wehostit.org/wehostit_staff/wemanageit/agent:1
@@ -25,6 +27,14 @@ core:
   # mounted; set false if a feature needs to write elsewhere.
   readOnlyRootFilesystem: true
   resources: {}
+  # A standalone app instead of everything: status, observe, vulnerabilities
+  # or backup (docs/EDITIONS.md). Empty is everything, or what the image is.
+  edition: ""
+  # More of Core's variables, such as TLS_HOSTNAMES. Nothing secret: they
+  # are stored in the Deployment.
+  extraEnv: {}
+  nodeSelector: {}
+  tolerations: []
 
 service:
   type: ClusterIP
@@ -72,7 +82,7 @@ valkey:
   # Run a memory-only Valkey beside Core with a generated password. Set
   # false and fill address and passwordSecret to use your own.
   bundled: true
-  image: valkey/valkey:9.1.3-alpine
+  image: valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
   maxMemory: 256mb
   resources:
     requests: {cpu: 50m, memory: 64Mi}

@@ -19,6 +19,8 @@ spec:
         {{- include "wemanageit.labels" . | nindent 8 }}
         app.kubernetes.io/component: core
     spec:
+      # Core uses kubeconfigs people add, never this pod's own account.
+      automountServiceAccountToken: false
       # Core runs as the image's wmi user; fsGroup gives it the data volume.
       securityContext:
         runAsNonRoot: true
@@ -59,6 +61,14 @@ spec:
             - name: VALKEY_TLS
               value: "on"
             {{- end }}
+            {{- with .Values.core.edition }}
+            - name: WMI_EDITION
+              value: {{ . | quote }}
+            {{- end }}
+            {{- range $name, $value := .Values.core.extraEnv }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
           ports:
             - name: http
               containerPort: 8080
@@ -91,6 +101,12 @@ spec:
             readOnlyRootFilesystem: {{ .Values.core.readOnlyRootFilesystem }}
             capabilities:
               drop: [ALL]
+      {{- with .Values.core.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.core.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
       volumes:
         - name: data
           persistentVolumeClaim:

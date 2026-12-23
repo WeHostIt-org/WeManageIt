@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!-- WeManageIt Core. Add it after wemanageit-postgres and wemanageit-valkey.
+     Put the registry of your release in Repository. See docs/INSTALL.md#unraid. -->
+<Container version="2">
+  <Name>wemanageit</Name>
+  <Repository>registry.example.com/wemanageit/server:1</Repository>
+  <Network>wemanageit</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Overview>Manage servers, containers, monitoring, backups and automation from one place. The first start prints a setup token in the log.</Overview>
+  <Category>Tools: Network:Management</Category>
+  <WebUI>https://[IP]:[PORT:8080]/</WebUI>
+  <ExtraParams>--restart unless-stopped --security-opt no-new-privileges:true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETGID --cap-add SETUID</ExtraParams>
+  <Config Name="HTTPS Port" Target="8080" Default="9387" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">9387</Config>
+  <Config Name="Database Address" Target="DATABASE_URL" Default="" Mode="" Description="postgres://wmi:PASSWORD@/wemanageit?host=/var/run/postgresql&amp;sslmode=disable with the password you gave wemanageit-postgres. It goes through a socket on this server, so there is nothing to encrypt." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Valkey Password" Target="VALKEY_PASSWORD" Default="" Mode="" Description="The one you gave wemanageit-valkey." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Valkey Address" Target="VALKEY_ADDR" Default="wemanageit-valkey:6379" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">wemanageit-valkey:6379</Config>
+  <Config Name="Names For HTTPS" Target="TLS_HOSTNAMES" Default="" Mode="" Description="The names and addresses you open WeManageIt with, separated by commas, for its certificate." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="HTTPS" Target="TLS" Default="on" Mode="" Description="Set off only behind a reverse proxy that serves HTTPS." Type="Variable" Display="advanced" Required="false" Mask="false">on</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/wemanageit/core" Mode="rw" Description="Holds master.key. Without it, stored passwords cannot be read: back it up with the database." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/wemanageit/core</Config>
+  <Config Name="Database Socket" Target="/var/run/postgresql" Default="wemanageit-db-socket" Mode="rw" Description="The same Docker volume as in wemanageit-postgres." Type="Path" Display="advanced" Required="true" Mask="false">wemanageit-db-socket</Config>
+  <Config Name="Docker Socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="rw" Description="Lets WeManageIt manage this server's own containers, which is as much as root on it. Remove it if you do not want that." Type="Path" Display="always" Required="false" Mask="false">/var/run/docker.sock</Config>
+</Container>

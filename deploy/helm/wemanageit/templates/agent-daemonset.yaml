@@ -16,6 +16,7 @@ spec:
         {{- include "wemanageit.labels" . | nindent 8 }}
         app.kubernetes.io/component: backup-agent
     spec:
+      automountServiceAccountToken: false
       {{- with .Values.image.pullSecrets }}
       imagePullSecrets:
         {{- range . }}
