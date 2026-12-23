@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/supporter"
 )
 
@@ -88,6 +89,18 @@ func TestSupporterEndpoints(t *testing.T) {
 	}
 	t.Setenv(supporter.Env, string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})))
 
+	// Neither do administrators of a tenant, with or without its context.
+	for _, ctx := range []context.Context{tenant.With(ctx, 7), tenant.WithStaff(ctx, false)} {
+		for _, h := range []http.HandlerFunc{m.saveSupporter, m.removeSupporter} {
+			r := httptest.NewRequest("PUT", "/api/supporter", strings.NewReader(body(good)))
+			r.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			h(w, r.WithContext(platform.WithUser(ctx, platform.User{ID: "u2", Role: "admin"})))
+			if w.Code != 403 {
+				t.Errorf("a tenant's administrator: %d", w.Code)
+			}
+		}
+	}
 	call(m.saveSupporter, "viewer", body(good), 403)
 	call(m.saveSupporter, "operator", body(good), 403)
 	call(m.saveSupporter, "admin", body(forged), 400)

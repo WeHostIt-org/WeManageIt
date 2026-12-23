@@ -13,12 +13,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/modules/api"
+	"wemanageit/internal/modules/auth"
+	"wemanageit/internal/modules/sampledata"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/server"
 )
@@ -66,11 +69,27 @@ func testWeb(t *testing.T) string {
 	return dir
 }
 
+// startDemo runs with the database role the sample data view gets, which
+// may use nothing but its own schemas (internal/modules/sampledata).
 func startDemo(t *testing.T) (*Demo, *pgxpool.Pool) {
 	t.Helper()
-	address := testDatabase(t)
+	core, err := pgxpool.New(context.Background(), testDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	t.Cleanup(cancel)
+	place := sampledata.New(core, true, "", "")
+	address, err := place.Isolate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := place.Clean(context.Background()); err != nil {
+			t.Error(err)
+		}
+		core.Close()
+	})
 	if err := Prepare(ctx, address); err != nil {
 		t.Fatal(err)
 	}
@@ -146,10 +165,9 @@ func checkDemo(t *testing.T, d *Demo, db *pgxpool.Pool) {
 	t.Run("reads", func(t *testing.T) {
 		tried := Attempts()
 		ids := map[string]string{}
-		lists, items, known := []string{}, []string{}, map[string]bool{}
+		lists, items := []string{}, []string{}
 		for _, op := range api.AuthOperations() {
-			known[op.Path] = true
-			if op.Method != http.MethodGet || refused[op.Path] {
+			if op.Method != http.MethodGet || !allowed[op.Path] {
 				continue
 			}
 			if strings.Contains(op.Path, "{") {
@@ -158,12 +176,13 @@ func checkDemo(t *testing.T, d *Demo, db *pgxpool.Pool) {
 				lists = append(lists, op.Path)
 			}
 		}
-		for p := range refused {
-			if !known[p] {
-				t.Errorf("the demo refuses %s, which the API contract does not have", p)
-			}
-		}
 		read := func(path string) {
+			before := Attempts()
+			defer func() {
+				if Attempts() != before {
+					t.Errorf("GET %s tried to reach another system: refuse it in reads.txt", path)
+				}
+			}()
 			w := visit(d, "GET", path, nil)
 			for w.Code == http.StatusTooManyRequests {
 				time.Sleep(200 * time.Millisecond)
@@ -225,7 +244,11 @@ func checkDemo(t *testing.T, d *Demo, db *pgxpool.Pool) {
 				t.Errorf("%s: %d", name, w.Code)
 			}
 		}
-		for p := range refused {
+		for _, op := range api.AuthOperations() {
+			p := op.Path
+			if op.Method != http.MethodGet || allowed[p] {
+				continue
+			}
 			if w := visit(d, "GET", parameter.ReplaceAllString(p, "x"), nil); w.Code != 403 {
 				t.Errorf("GET %s: %d", p, w.Code)
 			}
@@ -291,6 +314,77 @@ func checkDemo(t *testing.T, d *Demo, db *pgxpool.Pool) {
 			t.Fatal(found, err)
 		}
 	})
+}
+
+// Every read of the API contract is classed: a new route fails here until
+// someone decides whether a public demo answers it.
+func TestReadsAreClassed(t *testing.T) {
+	classed := map[string]int{}
+	for _, l := range classes() {
+		classed[l.path]++
+	}
+	contract := map[string]bool{}
+	for _, op := range api.AuthOperations() {
+		if op.Method != http.MethodGet {
+			continue
+		}
+		contract[op.Path] = true
+		if classed[op.Path] != 1 {
+			t.Errorf("GET %s is in internal/demo/reads.txt %d times: class it once, as allow or refuse", op.Path, classed[op.Path])
+		}
+	}
+	for p := range classed {
+		if !contract[p] {
+			t.Errorf("internal/demo/reads.txt has %s, which the API contract does not", p)
+		}
+	}
+	// A route nobody classed is refused.
+	g := &Gate{Next: http.NotFoundHandler(), Operations: append(api.AuthOperations(), auth.Operation{Method: "GET", Path: "/api/new-route"}), Rate: 60}
+	if w := visit(&Demo{Handler: g}, "GET", "/api/new-route", nil); w.Code != 403 {
+		t.Errorf("a new route: %d", w.Code)
+	}
+}
+
+// A flood of new addresses never locks another visitor out, and the
+// limiter's memory stays bounded.
+func TestGateForgetsTheOldest(t *testing.T) {
+	g := &Gate{Next: http.NotFoundHandler(), Rate: 60}
+	if !g.enter("busy") {
+		t.Fatal("refused")
+	}
+	for i := range maxClients + 500 {
+		key := strconv.Itoa(i)
+		if !g.enter(key) {
+			t.Fatalf("visitor %d was refused", i)
+		}
+		g.leave(key)
+	}
+	if n := len(g.clients); n > maxClients || n != g.recent.Len() {
+		t.Errorf("%d clients remembered, %d in order", n, g.recent.Len())
+	}
+	if g.clients["0"] != nil || g.clients["busy"] == nil {
+		t.Error("the oldest quiet visitor goes first, and one with a request running stays")
+	}
+	for range perClient - 1 {
+		if !g.enter("busy") {
+			t.Fatal("refused under the limit")
+		}
+	}
+	if g.enter("busy") {
+		t.Error("one visitor may hold more than", perClient, "requests")
+	}
+}
+
+func TestGateTimesOut(t *testing.T) {
+	var left time.Duration
+	g := &Gate{Operations: api.AuthOperations(), Rate: 60, Next: http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		until, _ := r.Context().Deadline()
+		left = time.Until(until)
+	})}
+	visit(&Demo{Handler: g}, "GET", "/api/me", nil)
+	if left <= 0 || left > answerWithin {
+		t.Errorf("a read may take %s", left)
+	}
 }
 
 func TestGateRate(t *testing.T) {

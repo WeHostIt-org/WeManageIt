@@ -43,7 +43,7 @@ func (m *Module) getSupporter(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) saveSupporter(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !platform.RequirePlatformAdmin(w, r, "Only platform administrators can change the supporter key") {
 		return
 	}
 	var in struct {
@@ -70,7 +70,7 @@ func (m *Module) saveSupporter(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) removeSupporter(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !platform.RequirePlatformAdmin(w, r, "Only platform administrators can change the supporter key") {
 		return
 	}
 	if _, err := m.DB.Exec(r.Context(), `DELETE FROM supporter_key`); err != nil {

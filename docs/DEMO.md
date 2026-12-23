@@ -48,11 +48,12 @@ Buttons that change something are still shown, because the demo shows what WeMan
 
 ## What keeps it safe
 
-- **Only reads are answered.** A gate in front of Core refuses every method but `GET` and `HEAD`, request bodies, sockets, and every address that is not in the API contract. It also refuses reads that would return a credential, download in bulk or ask another system. Cookies and keys are dropped before Core sees the request.
+- **Only reads are answered.** A gate in front of Core refuses every method but `GET` and `HEAD`, request bodies and sockets. It answers a read only when that read is on a reviewed list (`internal/demo/reads.txt`), so a new part of WeManageIt stays closed until somebody has looked at it. Reads that would return a credential, download in bulk or ask another system are not on the list. Cookies and keys are dropped before Core sees the request.
 - **The database refuses writes.** After the sample data is made, every database session is read-only, so PostgreSQL itself refuses a change whichever part of Core tries it.
 - **Nothing runs.** No schedules, executions, monitors, notifications, plugins or AI calls. The servers are simulated inside the process.
-- **Nothing is reached.** Name lookups and outgoing connections are refused inside the process, and no other program can be started. `compose.demo.yaml` adds the outer wall: the demo is on an internal network with no route out, and its database has no network at all.
+- **Nothing is reached.** Every connection Core can open goes through one guard, which refuses all of them in a demo: by name or by address, to databases, brokers, directories and servers alike. Name lookups are refused too, and no other program can be started. `compose.demo.yaml` adds the outer wall: the demo is on an internal network with no route out, and its database has no network at all.
 - **There is nothing to steal.** The vault's key is random, lives in memory and is gone after a restart. No account has a usable password.
+- **One visitor cannot shut out the others.** Each visitor may make a limited number of requests a minute and 12 at once, an IPv6 visitor counted by their /64 network. An answer that takes longer than 20 seconds is given up, and a visitor who reads it too slowly is cut off. When very many visitors come, the demo forgets the ones seen longest ago and still lets new ones in.
 - **The reset is on a timer only.** The demo ends itself when the time comes and Docker starts it again. No request can cause it.
 - **It cannot harm a real installation.** A demo erases its database when it starts, so it only accepts an empty one or one that an earlier demo marked as its own. An ordinary Core refuses a demo's database.
 

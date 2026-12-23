@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
 )
 
@@ -26,7 +27,12 @@ var ErrDemoData = errors.New("this database holds a demo's sample data. Point Co
 func Prepare(ctx context.Context, databaseURL string) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	conn, err := pgx.Connect(ctx, databaseURL)
+	// As a pool's address, which may carry the pool's own settings.
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return errors.New("the database's address could not be read")
+	}
+	conn, err := pgx.ConnectConfig(ctx, cfg.ConnConfig)
 	if err != nil {
 		return err
 	}

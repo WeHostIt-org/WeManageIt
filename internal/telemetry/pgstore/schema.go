@@ -133,7 +133,14 @@ func Migrate(ctx context.Context, db *pgxpool.Pool) error {
 		return err
 	}
 	if !applied || !present {
-		sql := `CREATE SCHEMA IF NOT EXISTS ` + pgx.Identifier{c.Schema}.Sanitize() + `;` + c.SQL(schema) + `INSERT INTO module_migrations VALUES('observability-telemetry',1) ON CONFLICT DO NOTHING;`
+		sql := ""
+		if !present {
+			// Not CREATE SCHEMA IF NOT EXISTS: it needs the right to make
+			// schemas even when there is nothing to make (sample data's role
+			// has its schema made for it).
+			sql = `CREATE SCHEMA ` + pgx.Identifier{c.Schema}.Sanitize() + `;`
+		}
+		sql += c.SQL(schema) + `INSERT INTO module_migrations VALUES('observability-telemetry',1) ON CONFLICT DO NOTHING;`
 		if _, err := tx.Exec(ctx, sql); err != nil {
 			return fmt.Errorf("telemetry schema: %w", err)
 		}
@@ -234,7 +241,7 @@ type TrigramState struct {
 func EnsureTrigram(ctx context.Context, db *Conn) TrigramState {
 	where := func() string {
 		var s string
-		_ = db.Pool.QueryRow(ctx, `SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='pg_trgm'`).Scan(&s)
+		_ = db.Pool.QueryRow(ctx, `SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='pg_trgm' AND has_schema_privilege(n.oid,'USAGE')`).Scan(&s)
 		return s
 	}
 	if s := where(); s != "" {

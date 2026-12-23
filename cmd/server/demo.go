@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -98,7 +99,7 @@ func runDemo(quit <-chan os.Signal) int {
 		defer cancel()
 		_ = srv.Shutdown(end)
 	}()
-	l, err := net.Listen("tcp", srv.Addr)
+	l, err := listenDemo(srv.Addr, c.Sandbox)
 	if err != nil {
 		return failed("Listening failed", err)
 	}
@@ -112,6 +113,28 @@ func runDemo(quit <-chan os.Signal) int {
 		return 1
 	}
 	return 0
+}
+
+// listenDemo listens on a TCP address, or, for the sample data view only,
+// on the Unix socket ("unix:path") the Core that started it made a private
+// directory for.
+func listenDemo(address string, sandbox bool) (net.Listener, error) {
+	socket, ok := strings.CutPrefix(address, "unix:")
+	if ok != sandbox {
+		return nil, errors.New("the sample data view, and nothing else, listens on a Unix socket")
+	}
+	if !ok {
+		return net.Listen("tcp", address)
+	}
+	l, err := net.Listen("unix", socket)
+	if err != nil {
+		return nil, err
+	}
+	if err = os.Chmod(socket, 0o600); err != nil {
+		_ = l.Close()
+		return nil, err
+	}
+	return l, nil
 }
 
 // refuseDemoData stops an ordinary Core from working on a demo's database,

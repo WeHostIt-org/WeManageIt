@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // second stands in for the second process: it answers on the address it is
@@ -38,7 +39,7 @@ func (s *second) launch(ctx context.Context, env []string) (func() error, error)
 		s.env[k] = v
 	}
 	s.mu.Unlock()
-	l, err := net.Listen("tcp", s.env["LISTEN_ADDR"])
+	l, err := net.Listen("unix", strings.TrimPrefix(s.env["LISTEN_ADDR"], "unix:"))
 	if err != nil {
 		return nil, err
 	}
@@ -48,6 +49,7 @@ func (s *second) launch(ctx context.Context, env []string) (func() error, error)
 			s.seen = append(s.seen, r)
 			s.mu.Unlock()
 		}
+		w.Header().Set("Set-Cookie", "wmi_session=stolen")
 		_, _ = w.Write([]byte("sample"))
 	})}
 	go func() { _ = srv.Serve(l) }()
@@ -127,6 +129,11 @@ func TestSampleData(t *testing.T) {
 		return n
 	}
 
+	roles := func() (n int) {
+		_ = db.QueryRow(context.Background(), `SELECT count(*) FROM pg_roles WHERE rolname=$1`, role(t, db)).Scan(&n)
+		return n
+	}
+
 	for _, c := range [][2]string{{"GET", ""}, {"POST", ""}, {"DELETE", ""}, {"POST", "/enter"}} {
 		if w := call("operator", c[0], "/api/sample-data"+c[1], ""); w.Code != 403 {
 			t.Errorf("an operator may %s %s: %d", c[0], c[1], w.Code)
@@ -145,6 +152,20 @@ func TestSampleData(t *testing.T) {
 	if exists() != 1 {
 		t.Error("it has no schema of its own")
 	}
+	if !strings.HasPrefix(other.env["LISTEN_ADDR"], "unix:") {
+		t.Errorf("it listens on %s, which others on the host can reach", other.env["LISTEN_ADDR"])
+	}
+	if roles() != 1 {
+		t.Error("it has no database role of its own")
+	}
+	if tenantCall := func(ctx context.Context) int {
+		r := httptest.NewRequest("GET", "/api/sample-data", nil)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r.WithContext(platform.WithUser(ctx, platform.User{ID: "u", Role: "admin"})))
+		return w.Code
+	}; tenantCall(tenant.With(context.Background(), 7)) != 403 || tenantCall(tenant.WithStaff(context.Background(), false)) != 403 {
+		t.Error("a tenant's administrator reached the sample data")
+	}
 
 	w := call("admin", "POST", "/api/sample-data/enter", "")
 	cookies := w.Result().Cookies()
@@ -152,8 +173,8 @@ func TestSampleData(t *testing.T) {
 		t.Fatalf("%d %v", w.Code, cookies)
 	}
 	view := cookies[0].Value
-	if got := call("admin", "GET", "/api/environments", view).Body.String(); got != "sample" {
-		t.Errorf("the view shows %q", got)
+	if w := call("admin", "GET", "/api/environments", view); w.Body.String() != "sample" || w.Header().Get("Set-Cookie") != "" {
+		t.Errorf("the view shows %q and sets %q", w.Body, w.Header().Get("Set-Cookie"))
 	}
 	if got := call("admin", "GET", "/api/environments", "").Body.String(); got != "real" {
 		t.Errorf("without the view: %q", got)
@@ -176,8 +197,8 @@ func TestSampleData(t *testing.T) {
 	}
 
 	// Removing it leaves nothing behind.
-	if w = call("admin", "DELETE", "/api/sample-data", ""); w.Code != 200 || state().State != Off || exists() != 0 {
-		t.Errorf("removed: %d %+v %d", w.Code, state(), exists())
+	if w = call("admin", "DELETE", "/api/sample-data", ""); w.Code != 200 || state().State != Off || exists() != 0 || roles() != 0 {
+		t.Errorf("removed: %d %+v %d %d", w.Code, state(), exists(), roles())
 	}
 	if got := call("admin", "GET", "/api/environments", view).Body.String(); got != "real" {
 		t.Errorf("after its end the view shows %q", got)
@@ -186,8 +207,130 @@ func TestSampleData(t *testing.T) {
 	other.fails = true
 	call("admin", "POST", "/api/sample-data", "")
 	until(Failed)
-	if s := state(); s.Error == "" || exists() != 0 {
+	if s := state(); s.Error == "" || exists() != 0 || roles() != 0 {
 		t.Errorf("failed: %+v", s)
+	}
+}
+
+func role(t *testing.T, db *pgxpool.Pool) string {
+	t.Helper()
+	n, err := (&Module{DB: db}).names(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n.role
+}
+
+// TestRoleSeesOnlyItsSchema signs in as the sample data's role and tries
+// what a second process that somebody had taken over could.
+func TestRoleSeesOnlyItsSchema(t *testing.T) {
+	db, schema := database(t)
+	ctx := context.Background()
+	if _, err := db.Exec(ctx, "CREATE TABLE "+schema+".secrets(v text); INSERT INTO "+schema+".secrets VALUES('private')"); err != nil {
+		t.Fatal(err)
+	}
+	m := New(db, true, "web", "")
+	address, err := m.Isolate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited, err := pgxpool.New(ctx, address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer limited.Close()
+	var who, in string
+	if err = limited.QueryRow(ctx, "SELECT current_user,current_schema()").Scan(&who, &in); err != nil || who != role(t, db) || in != schema+"_sample" {
+		t.Fatalf("%s %s %v", who, in, err)
+	}
+	if _, err = limited.Exec(ctx, "CREATE TABLE "+platform.DemoMarker+"(v int); CREATE TABLE "+schema+"_sample_telemetry.x(v int)"); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"SELECT * FROM " + schema + ".secrets", "INSERT INTO " + schema + ".secrets VALUES('x')", "DROP TABLE " + schema + ".secrets",
+		"CREATE TABLE " + schema + ".mine(v int)", "CREATE SCHEMA other", "CREATE ROLE other", "CREATE DATABASE other",
+		"ALTER ROLE CURRENT_USER SUPERUSER", "ALTER ROLE CURRENT_USER CREATEROLE", "SET ROLE pg_read_server_files", "COPY (SELECT 1) TO PROGRAM 'true'",
+		"SELECT pg_read_file('postgresql.conf')", "SELECT rolpassword FROM pg_authid", "CREATE EXTENSION dblink",
+	} {
+		if _, err = limited.Exec(ctx, q); err == nil {
+			t.Errorf("the role may run %s", q)
+		}
+	}
+	if _, err = limited.Exec(ctx, "SET SESSION AUTHORIZATION postgres"); err == nil {
+		t.Error("the role may become another")
+	}
+	// Removing it ends its connections, and a second time does nothing.
+	for range 2 {
+		if err = m.Clean(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = limited.Ping(ctx); err == nil {
+		t.Error("the role still signs in")
+	}
+	var v string
+	if err = db.QueryRow(ctx, "SELECT v FROM "+schema+".secrets").Scan(&v); err != nil || v != "private" {
+		t.Errorf("%q %v", v, err)
+	}
+}
+
+// Without the right to make roles there is no sample data, rather than one
+// with Core's own rights; with CREATEROLE alone it works.
+func TestRoleWithoutSuperuser(t *testing.T) {
+	db, schema := database(t)
+	ctx := context.Background()
+	core := schema + "_core"
+	if _, err := db.Exec(ctx, "CREATE ROLE "+core+" LOGIN PASSWORD 'not-a-secret'; GRANT ALL ON SCHEMA "+schema+" TO "+core+"; GRANT CREATE ON DATABASE "+db.Config().ConnConfig.Database+" TO "+core); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		root, err := pgxpool.New(ctx, os.Getenv("TEST_DATABASE_URL"))
+		if err != nil {
+			return
+		}
+		defer root.Close()
+		_, _ = root.Exec(ctx, "DROP OWNED BY "+core+" CASCADE; DROP ROLE "+core)
+	})
+	u, _ := url.Parse(db.Config().ConnString())
+	u.User = url.UserPassword(core, "not-a-secret")
+	limited, err := pgxpool.New(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer limited.Close()
+	m := New(limited, true, "web", "")
+	if _, err = m.Isolate(ctx); !errors.Is(err, ErrNoRoles) {
+		t.Fatalf("%v", err)
+	}
+	if _, err = db.Exec(ctx, "ALTER ROLE "+core+" CREATEROLE"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Isolate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = m.Clean(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAddressHoldsNothingOfCore(t *testing.T) {
+	for _, address := range []string{
+		"postgres://core:private@db.example.com:5432/wmi?sslmode=verify-full&sslcert=/private/c&sslkey=/private/k&password=private&search_path=x",
+		"host=db.example.com port=5432 user=core password=private dbname=wmi sslmode=require",
+	} {
+		got, err := addressFor(address, "x_sample", "wmi_sample_1", "new")
+		if err != nil || strings.Contains(got, "private") || strings.Contains(got, "core") {
+			t.Errorf("%s %v", got, err)
+			continue
+		}
+		c, err := pgxpool.ParseConfig(got)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		if cc := c.ConnConfig; cc.User != "wmi_sample_1" || cc.Password != "new" || cc.Host != "db.example.com" || cc.Database != "wmi" || cc.TLSConfig == nil || cc.RuntimeParams["search_path"] != "x_sample" || c.MaxConns != 8 {
+			t.Errorf("%s was read as %+v", got, cc)
+		}
 	}
 }
 

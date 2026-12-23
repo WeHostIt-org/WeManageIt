@@ -643,7 +643,7 @@ func (s *seeder) vulnerabilities() error {
 // first time somebody looks.
 func (s *seeder) warm() error {
 	for _, op := range api.AuthOperations() {
-		if op.Method == http.MethodGet && !refused[op.Path] && !strings.Contains(op.Path, "{") {
+		if op.Method == http.MethodGet && allowed[op.Path] && !strings.Contains(op.Path, "{") {
 			// Some answer an error without a parameter; only the side effect counts.
 			_, _ = call(s.ctx, s.app.Handler, op.Method, op.Path, nil)
 		}

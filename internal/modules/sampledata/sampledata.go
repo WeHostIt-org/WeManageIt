@@ -3,13 +3,16 @@
 // (docs/SAMPLE-DATA.md).
 //
 // The sample data never mixes with the installation's: it lives in a
-// database schema of its own (<schema>_sample) and is served by a second
-// process of this same program running as the read-only, sealed demo
-// (internal/demo). Core passes a browser's API reads to it only while that
+// database schema of its own (<schema>_sample), owned by a database role that
+// may use nothing else (isolate.go), and is served by a second process of
+// this same program running as the read-only, sealed demo (internal/demo).
+// The process gets that role's address and never Core's, listens on a Unix
+// socket in a directory only Core's user may open, and dials nothing but
+// the database. Core passes a browser's API reads to it only while that
 // browser holds the view's cookie, whose value is a secret made for each
-// start and given only to administrators. Removing the sample data ends the
-// process and drops the schema; so do two hours without use and a restart
-// of Core.
+// start and given only to platform administrators. Removing the sample data
+// ends the process and drops the schema and the role; so do two hours
+// without use and a restart of Core.
 package sampledata
 
 import (
@@ -19,7 +22,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -28,12 +30,13 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 )
 
@@ -102,22 +105,14 @@ func (m *Module) status() status {
 	return status{State: m.state, Error: m.problem, Unavailable: m.Unavailable}
 }
 
-func admin(w http.ResponseWriter, r *http.Request) bool {
-	if platform.CurrentUser(r).Role != "admin" {
-		platform.Error(w, 403, "Only administrators can use sample data")
-		return false
-	}
-	return true
-}
-
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
-	if admin(w, r) {
+	if platform.RequirePlatformAdmin(w, r, "Only platform administrators can use sample data") {
 		platform.JSON(w, 200, m.status())
 	}
 }
 
 func (m *Module) start(w http.ResponseWriter, r *http.Request) {
-	if !admin(w, r) {
+	if !platform.RequirePlatformAdmin(w, r, "Only platform administrators can use sample data") {
 		return
 	}
 	if m.Unavailable != "" {
@@ -155,7 +150,7 @@ func (m *Module) start(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
-	if !admin(w, r) {
+	if !platform.RequirePlatformAdmin(w, r, "Only platform administrators can use sample data") {
 		return
 	}
 	m.Stop()
@@ -177,7 +172,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) enter(w http.ResponseWriter, r *http.Request) {
-	if !admin(w, r) {
+	if !platform.RequirePlatformAdmin(w, r, "Only platform administrators can use sample data") {
 		return
 	}
 	m.mu.Lock()
@@ -209,18 +204,6 @@ func (m *Module) set(state, problem string, proxy http.Handler) {
 	m.state, m.problem, m.proxy = state, problem, proxy
 }
 
-// schemas are the sample data's schema and its telemetry's.
-func (m *Module) schemas(ctx context.Context) (string, error) {
-	var own string
-	if err := m.DB.QueryRow(ctx, `SELECT current_schema()`).Scan(&own); err != nil {
-		return "", err
-	}
-	if len(own) > 40 {
-		return "", errors.New("the database schema's name is too long for a sample data schema beside it")
-	}
-	return own + "_sample", nil
-}
-
 // Shut ends the sample data and waits a little for it to be gone.
 func (m *Module) Shut(ctx context.Context) {
 	m.Stop()
@@ -233,30 +216,6 @@ func (m *Module) Shut(ctx context.Context) {
 		case <-ctx.Done():
 		}
 	}
-}
-
-// Clean drops the sample data's schemas, only when they carry the demo's
-// marker (or are empty).
-func (m *Module) Clean(ctx context.Context) error {
-	schema, err := m.schemas(ctx)
-	if err != nil {
-		return err
-	}
-	var exists, marked, used bool
-	if err = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname=$1),
- EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relname=$2),
- EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1)`, schema, platform.DemoMarker).Scan(&exists, &marked, &used); err != nil {
-		return err
-	}
-	if !exists {
-		return nil
-	}
-	if used && !marked {
-		return fmt.Errorf("the schema %s was not made by sample data, so it was left alone", schema)
-	}
-	_, err = m.DB.Exec(ctx, fmt.Sprintf(`DROP SCHEMA IF EXISTS %s CASCADE; DROP SCHEMA IF EXISTS %s CASCADE`,
-		pgx.Identifier{schema + "_telemetry"}.Sanitize(), pgx.Identifier{schema}.Sanitize()))
-	return err
 }
 
 // run is one life of the sample data: make the schema, start the second
@@ -290,39 +249,37 @@ func (m *Module) serve(ctx context.Context) string {
 	if err := m.Clean(ctx); err != nil {
 		return fail("An earlier copy could not be removed", err)
 	}
-	schema, err := m.schemas(ctx)
+	address, err := m.Isolate(ctx)
+	if errors.Is(err, ErrNoRoles) {
+		return fail(err.Error(), err)
+	}
 	if err != nil {
-		return fail("The database could not be read", err)
+		return fail("The database refused a place for it", err)
 	}
-	if _, err = m.DB.Exec(ctx, `CREATE SCHEMA `+pgx.Identifier{schema}.Sanitize()); err != nil {
-		return fail("The database refused a schema for it", err)
-	}
-	address, err := withSchema(m.DB.Config().ConnString(), schema)
+	// Only Core's own user can open the directory, so no other user of the
+	// host, and no page in a browser, can talk to the second process.
+	dir, err := os.MkdirTemp("", "wmi-sample-")
 	if err != nil {
-		return fail("The database's address could not be used", err)
+		return fail("A directory for it could not be made", err)
 	}
-	// A port nobody uses now; the process fails to start if that changes.
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return fail("No local port was free", err)
-	}
-	listen := l.Addr().String()
-	_ = l.Close()
+	defer os.RemoveAll(dir)
+	socket := filepath.Join(dir, "s")
 	process, end := context.WithCancel(ctx)
 	defer end()
-	wait, err := m.launch(process, environment(address, listen, m.WebDir))
+	wait, err := m.launch(process, environment(address, "unix:"+socket, m.WebDir))
 	if err != nil {
 		return fail("It could not be started", err)
 	}
 	gone := make(chan error, 1)
 	go func() { gone <- wait() }()
-	target := &url.URL{Scheme: "http", Host: listen}
+	transport := socketTransport(socket)
+	defer transport.CloseIdleConnections()
 	limit := time.NewTimer(startLimit)
 	defer limit.Stop()
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	ready := false
-	client := &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	client := &http.Client{Timeout: 3 * time.Second, Transport: transport}
 	for {
 		select {
 		case <-ctx.Done():
@@ -339,14 +296,14 @@ func (m *Module) serve(ctx context.Context) string {
 			}
 		case <-tick.C:
 			if !ready {
-				res, err := client.Get(target.String() + "/healthz")
+				res, err := client.Get("http://sample-data/healthz")
 				if err != nil {
 					continue
 				}
 				_ = res.Body.Close()
 				if res.StatusCode == 200 {
 					ready = true
-					m.set(Ready, "", newProxy(target))
+					m.set(Ready, "", newProxy(transport))
 				}
 				continue
 			}
@@ -363,16 +320,24 @@ func (m *Module) serve(ctx context.Context) string {
 	}
 }
 
-func newProxy(target *url.URL) http.Handler {
+// socketTransport reaches the second process, whatever a request's address says.
+func socketTransport(socket string) *http.Transport {
+	d := netguard.Guard(&net.Dialer{Timeout: 3 * time.Second})
+	return &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 16, IdleConnTimeout: time.Minute, ResponseHeaderTimeout: time.Minute,
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return d.DialContext(ctx, "unix", socket) }}
+}
+
+func newProxy(transport http.RoundTripper) http.Handler {
 	return &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
-			r.SetURL(target)
+			r.SetURL(&url.URL{Scheme: "http", Host: "sample-data"})
 			// Nothing that identifies the person or their session leaves Core.
 			for _, h := range []string{"Cookie", "Authorization", "X-Api-Key", "X-Forwarded-For", "X-Real-Ip", "Forwarded"} {
 				r.Out.Header.Del(h)
 			}
 		},
-		Transport: &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 16, IdleConnTimeout: time.Minute, ResponseHeaderTimeout: time.Minute},
+		Transport:      transport,
+		ModifyResponse: func(res *http.Response) error { res.Header.Del("Set-Cookie"); return nil },
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			platform.Error(w, 502, "The sample data does not answer. Leave it and open it again.")
 		},
@@ -416,22 +381,6 @@ func (m *Module) Wrap(next http.Handler) http.Handler {
 		}
 		proxy.ServeHTTP(w, r)
 	})
-}
-
-// withSchema is a database address that works in schema only.
-func withSchema(address, schema string) (string, error) {
-	if !strings.HasPrefix(address, "postgres://") && !strings.HasPrefix(address, "postgresql://") {
-		return address + " search_path=" + schema, nil
-	}
-	u, err := url.Parse(address)
-	if err != nil {
-		return "", errors.New("DATABASE_URL is not a valid address")
-	}
-	q := u.Query()
-	q.Set("search_path", schema)
-	q.Set("pool_max_conns", "8")
-	u.RawQuery = q.Encode()
-	return u.String(), nil
 }
 
 // environment is everything the second process is told. Nothing of Core's
