@@ -1448,6 +1448,8 @@ Only Core runs them: the plugin's page, nodes, Flows and the call route cannot (
 
 `contributes.secretRotators` adds ways to rotate a secret that a provider issues, such as an API token, to
 [Secrets](SECRETS.md#rotate-a-secret). An administrator picks one under **Rotation** on a secret, next to Core's own.
+The plugin can be neither updated nor uninstalled while one of its rotations is under way, so a rotation ends with
+the version it began with.
 
 ```json
 {

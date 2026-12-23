@@ -346,6 +346,9 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err = m.busy(ctx, tx, p.ID); err != nil {
+		return fmt.Errorf("%w; nothing was installed", err)
+	}
 	var previous, source string
 	_ = tx.QueryRow(ctx, `SELECT version,source FROM plugins WHERE id=$1 FOR UPDATE`, p.ID).Scan(&previous, &source)
 	replaced := previous != "" && !sameSource(source, p.Source)

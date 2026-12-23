@@ -360,7 +360,7 @@ before Core does, so a webhook that arrives in between is refused; most senders 
 
 A plugin can add more, for tokens its provider issues: it makes a new token, and the old one is ended after the grace
 period. The plugin and the provider get the value, so such a rotation needs a second administrator wherever a reveal
-does. For plugin authors: [Rotating provider tokens](PLUGINS.md#rotating-provider-tokens-api-19).
+does. The plugin cannot be updated or uninstalled while such a rotation is under way. For plugin authors: [Rotating provider tokens](PLUGINS.md#rotating-provider-tokens-api-19).
 
 To check a PostgreSQL password, Core signs in as the role. So that the password cannot reach another server:
 

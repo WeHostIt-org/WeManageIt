@@ -39,6 +39,10 @@ func TestSecretsPluginRotation(t *testing.T) {
 		switch handler {
 		case "create":
 			made++
+			// While it is under way the plugin stays what it is.
+			if b := f.call(f.admin, "DELETE", "/api/plugins/dev.example.tokens", nil, 409); !strings.Contains(string(b), "APP_DB_PASSWORD") {
+				t.Errorf("%s", b)
+			}
 			next := fmt.Sprintf("tok-Next%dKq7vTz4mRk9wXc2p", made)
 			f.planted = append(f.planted, next)
 			valid[next], f.source.valid[next] = true, true
@@ -48,6 +52,7 @@ func TestSecretsPluginRotation(t *testing.T) {
 		}
 		return json.RawMessage(`{}`), nil
 	}
+	f.exec(`INSERT INTO plugins(id,version,tier,source,source_name,manifest,digest,bundle,sha256,installed_by) VALUES('dev.example.tokens','1.0.0','community','test','Test','{}','one',''::bytea,'s','admin')`)
 	path := "/api/secrets/" + x.ID
 	policy := map[string]any{"rotator": "plugin:dev.example.tokens:api-token", "everyDays": 30, "approval": true, "batch": 1, "config": map[string]string{"url": "http://panel.example.com"}, "version": 0}
 	f.call(f.admin, "PUT", path+"/rotation", policy, 400) // No TLS.
@@ -101,5 +106,6 @@ func TestSecretsPluginRotation(t *testing.T) {
 	if r = f.settle(waiting.ID); r.State != "failed" || len(calls) != before+1 || !valid[second] {
 		t.Fatalf("another plugin than was approved: %+v", r)
 	}
+	f.call(f.admin, "DELETE", "/api/plugins/dev.example.tokens", nil, 200)
 	f.sweep()
 }

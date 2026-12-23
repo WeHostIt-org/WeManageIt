@@ -3136,6 +3136,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out, err
 	}
+	pluginModule.Busy = secretsModule.PluginBusy
 	secretsModule.RunRotator = func(ctx context.Context, p secrets.PluginRotator, handler string, args map[string]any, hosts, values []string) (json.RawMessage, error) {
 		return pluginModule.RunSecretRotator(ctx, p.Plugin, p.Digest, handler, args, hosts, values)
 	}

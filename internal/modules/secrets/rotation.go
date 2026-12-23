@@ -18,6 +18,7 @@ import (
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/pluginkit"
 )
 
 // rotationSchema is phase SM2. A run keeps the old and the new value, sealed
@@ -344,8 +345,29 @@ func (m *Module) enqueue(ctx context.Context, tx pgx.Tx, r Run, action string, u
 			return err
 		}
 	}
+	if plugin, _, ok := pluginkit.ParseNotifyKind(r.Rotator); ok {
+		// An update of the plugin that has begun ends first; a later one
+		// sees this run (PluginBusy).
+		if _, err = tx.Exec(ctx, `SELECT 1 FROM plugins WHERE id=$1 FOR SHARE`, plugin); err != nil {
+			return err
+		}
+	}
 	_, err = tx.Exec(ctx, `UPDATE secret_rotation_runs SET job_id=$2,state='running' WHERE id::text=$1`, r.ID, j.ID)
 	return err
+}
+
+// PluginBusy refuses to replace or remove a plugin while a rotation with it
+// is under way: its steps belong to one version.
+func (m *Module) PluginBusy(ctx context.Context, tx pgx.Tx, plugin string) error {
+	var name string
+	err := tx.QueryRow(tenant.AsPlatform(ctx), `SELECT i.name FROM secret_rotation_runs r JOIN secret_inventory i ON i.id=r.secret_id WHERE r.state IN ('running','grace','stuck') AND starts_with(r.rotator,$1) ORDER BY r.created_at LIMIT 1`, pluginkit.NotifyKind(plugin, "")).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return errors.New("Could not check the rotations with this plugin")
+	}
+	return errors.New("The plugin is rotating the secret " + name + ". Wait until that rotation has ended, or settle it under Secrets, Rotations")
 }
 
 // rotationAnswered continues a run whose approval was answered.
