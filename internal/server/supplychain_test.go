@@ -1,0 +1,398 @@
+package server
+
+import (
+	"context"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"wemanageit/internal/modules/software"
+	"wemanageit/internal/modules/supplychain"
+	"wemanageit/internal/signing/signtest"
+	"wemanageit/internal/supplytest"
+	"wemanageit/internal/tenancy"
+	"wemanageit/internal/vulnscan"
+)
+
+// supplyEngine is a simulated engine that also labels its images and
+// creates containers.
+type supplyEngine struct {
+	fakeImages
+	labels  map[string]string
+	created []string
+}
+
+func (e *supplyEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case strings.HasSuffix(r.URL.Path, "/containers/create"):
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		e.created = append(e.created, r.URL.Query().Get("name"))
+		w.WriteHeader(201)
+		_ = json.NewEncoder(w).Encode(map[string]string{"Id": strings.Repeat("9", 64)})
+	case strings.HasSuffix(r.URL.Path, "/start"):
+		w.WriteHeader(204)
+	case strings.Contains(r.URL.Path, "/images/") && strings.HasSuffix(r.URL.Path, "/json") && r.URL.Path[len(r.URL.Path)-len("/images/json"):] != "/images/json":
+		inner := httptest.NewRecorder()
+		e.fakeImages.ServeHTTP(inner, r)
+		var v map[string]any
+		_ = json.Unmarshal(inner.Body.Bytes(), &v)
+		v["Config"] = map[string]any{"Labels": e.labels}
+		w.WriteHeader(inner.Code)
+		_ = json.NewEncoder(w).Encode(v)
+	default:
+		e.fakeImages.ServeHTTP(w, r)
+	}
+}
+
+func (e *supplyEngine) made(name string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return slices.Contains(e.created, name)
+}
+
+// TestSupplyChainClosedToTenants: the supply chain shows what runs on the
+// platform's Servers, so none of its routes opens inside a tenant.
+func TestSupplyChainClosedToTenants(t *testing.T) {
+	for _, r := range tenancy.OpenRoutes() {
+		if strings.Contains(r, "/api/supply-chain") {
+			t.Errorf("%s is open inside tenants", r)
+		}
+	}
+}
+
+// TestSupplyChain covers component lists from scans and pipelines, search,
+// signatures and rules at deployment with a simulated registry, base
+// images, licences, VEX statements, roles and Server scope.
+func TestSupplyChain(t *testing.T) {
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 14*time.Minute)
+	defer cancel()
+	registry := supplytest.NewRegistry(t)
+	web, digest := registry.Host+"/team/web", supplytest.Digest("d")
+	registry.Push("team/web", "1", digest)
+	registry.Push("team/base", "12", supplytest.Digest("2"))
+	image := "sha256:" + strings.Repeat("a", 64)
+	engine := &supplyEngine{fakeImages: fakeImages{exports: map[string]int{}, images: map[string][]string{image: {"openssl@3.0.9", "bash@5.2"}}, names: map[string]string{image: web + ":1"}},
+		labels: map[string]string{"org.opencontainers.image.base.name": registry.Host + "/team/base:12", "org.opencontainers.image.base.digest": supplytest.Digest("1")}}
+	engine.containers = []map[string]any{{"Id": strings.Repeat("1", 64), "Names": []string{"/shop-web-1"}, "Image": web + ":1", "ImageID": image, "Labels": map[string]string{"com.docker.compose.project": "shop"}}}
+	host := httptest.NewTLSServer(engine)
+	defer host.Close()
+	cert := host.TLS.Certificates[0]
+	der, _ := x509.MarshalPKCS8PrivateKey(cert.PrivateKey)
+	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Certificate[0]}))
+	key := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+
+	core := newInstance(t, ctx, raw, "", "supplychain", 46)
+	call, db, supply := core.call, core.db, core.app.Supply
+	core.app.Vulns.Scanner = &fakeScanner{updated: time.Now(), advisories: map[string][]vulnscan.Finding{
+		"openssl": {{Advisory: "CVE-2026-1000", Status: "affected", Severity: "HIGH", Title: "A flaw", Source: "Test", Ecosystem: "debian"}},
+	}}
+	jar, _ := cookiejar.New(nil)
+	admin := &http.Client{Jar: jar}
+	call(admin, "POST", "/api/auth/setup", map[string]string{"username": "owner", "password": "owner-password", "setupToken": "setup"}, 200)
+	for _, role := range []string{"operator", "viewer"} {
+		call(admin, "POST", "/api/users", map[string]string{"username": role, "password": role + "-password", "role": role}, 201)
+	}
+	operator, viewer := core.login(t, "operator"), core.login(t, "viewer")
+	readAs := func(c *http.Client, path string, v any) {
+		t.Helper()
+		if err := json.Unmarshal(call(c, "GET", path, nil, 200), v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(path string, v any) { t.Helper(); readAs(admin, path, v) }
+	wait := func(b []byte) (string, string) {
+		t.Helper()
+		job := idOf(b)
+		var j struct{ State, Output string }
+		for deadline := time.Now().Add(4 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+			read("/api/jobs/"+job, &j)
+			if j.State == "succeeded" || j.State == "failed" || j.State == "cancelled" {
+				return j.State, j.Output
+			}
+		}
+		t.Fatalf("the execution did not finish: %s\n%s", j.State, j.Output)
+		return "", ""
+	}
+	env := idOf(call(admin, "POST", "/api/environments", map[string]any{"name": "production", "endpoint": host.URL, "tags": []string{}, "tls": map[string]string{"ca": ca, "certificate": ca, "key": key}}, 200))
+	call(admin, "POST", "/api/registries", map[string]any{"name": "Fixture", "provider": "custom", "address": registry.Host, "username": supplytest.RegistryUser, "secret": supplytest.RegistrySecret, "ca": registry.CA}, 200)
+
+	// Roles: everyone signed in reads, operators check and hand in lists,
+	// administrators decide.
+	for _, p := range []string{"", "/components", "/images", "/sboms", "/roots", "/rules", "/decisions", "/licences", "/licences/export", "/licence-exceptions", "/vex", "/vex/export"} {
+		call(viewer, "GET", "/api/supply-chain"+p, nil, 200)
+		call(&http.Client{}, "GET", "/api/supply-chain"+p, nil, 401)
+	}
+	for _, x := range [][2]string{{"PUT", "/settings"}, {"POST", "/roots"}, {"PUT", "/roots/x"}, {"DELETE", "/roots/x"}, {"PUT", "/rules"}, {"POST", "/licence-exceptions"}, {"DELETE", "/licence-exceptions/x"}, {"POST", "/vex"}, {"POST", "/vex/import"}, {"DELETE", "/vex/x"}} {
+		call(operator, x[0], "/api/supply-chain"+x[1], map[string]any{}, 403)
+		call(&http.Client{}, x[0], "/api/supply-chain"+x[1], map[string]any{}, 401)
+	}
+	call(viewer, "POST", "/api/supply-chain/sboms", map[string]any{}, 403)
+	call(viewer, "POST", "/api/supply-chain/images/check", map[string]any{}, 403)
+
+	// --- Component lists ----------------------------------------------------
+	if state, out := wait(call(admin, "POST", "/api/vulnerabilities/scan", map[string]any{"environmentId": env}, 202)); state != "succeeded" {
+		t.Fatalf("scan:\n%s", out)
+	}
+	built := registry.Host + "/team/worker@" + supplytest.Digest("5")
+	sbom := `{"bomFormat":"CycloneDX","specVersion":"1.6","components":[{"type":"library","bom-ref":"a","name":"web","group":"@scope","version":"4.17.21","purl":"pkg:npm/%40scope/web@4.17.21?x=y","licenses":[{"license":{"id":"AGPL-3.0-only"}}]}]}`
+	call(operator, "POST", "/api/supply-chain/sboms", map[string]any{"image": built, "content": sbom}, 201)
+	call(operator, "POST", "/api/supply-chain/sboms", map[string]any{"image": built, "content": sbom}, 201)
+	for _, bad := range []map[string]any{{"image": web + ":1", "content": sbom}, {"image": built, "content": "{}"}, {"image": "$(id)", "content": sbom}, {"image": built, "content": sbom, "stackId": "00000000-0000-0000-0000-000000000001"}} {
+		call(operator, "POST", "/api/supply-chain/sboms", bad, 400)
+	}
+	// Real lists are larger than other requests may be.
+	large := strings.Replace(sbom, `"components":[`, `"metadata":{"properties":[{"name":"padding","value":"`+strings.Repeat("x", 3<<20)+`"}]},"components":[`, 1)
+	call(operator, "POST", "/api/supply-chain/sboms", map[string]any{"image": built, "content": large}, 201)
+	call(admin, "POST", "/api/vulnerabilities/sboms", map[string]any{"name": "large", "content": large}, 202)
+	var documents []supplychain.Document
+	if read("/api/supply-chain/sboms", &documents); len(documents) != 1 || documents[0].Repository != registry.Host+"/team/worker" || documents[0].Components != 1 {
+		t.Fatalf("documents %+v", documents)
+	}
+	search := func(c *http.Client, query string) software.FleetPage {
+		t.Helper()
+		var p software.FleetPage
+		readAs(c, "/api/supply-chain/components?"+query, &p)
+		return p
+	}
+	for _, q := range []string{"purl=pkg:npm/%2540scope/web@4.17.21", "purl=pkg:npm/@scope/web", "purl=pkg:NPM/@scope/web@4.17.21%3Fother=1", "q=web", "licence=agpl"} {
+		if p := search(admin, q); p.Total != 1 || len(p.Items) != 1 || p.Items[0].Uses[0].Kind != "document" || p.Items[0].Uses[0].Resource != built {
+			t.Fatalf("%s: %+v", q, p)
+		}
+	}
+	if p := search(admin, "purl=pkg:npm/@scope/web@4.17.2"); p.Total != 0 {
+		t.Fatalf("another version: %+v", p)
+	}
+	if p := search(admin, "name=openssl"); p.Total != 1 || p.Items[0].Uses[0].ServerName != "production" || p.Items[0].Uses[0].Resource != "shop-web-1" {
+		t.Fatalf("what runs: %+v", p)
+	}
+	call(admin, "GET", "/api/supply-chain/components?purl=openssl", nil, 400)
+	// A large list is found by package and paged.
+	if _, err := db.Exec(ctx, `INSERT INTO software_components(artifact_id,ref,name,version,version_key,ecosystem,purl) SELECT (SELECT artifact_id FROM supply_documents LIMIT 1),'bulk'||n,'bulk'||n,'1.0','1.0','npm','pkg:npm/bulk'||n||'@1.0' FROM generate_series(1,50000) n`); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	if p := search(admin, "purl=pkg:npm/bulk49999"); p.Total != 1 {
+		t.Fatalf("large: %+v", p)
+	}
+	if p := search(admin, "q=bulk&limit=500&offset=49900"); p.Total != 50000 || len(p.Items) != 100 {
+		t.Fatalf("page: %d %d", p.Total, len(p.Items))
+	}
+	t.Logf("two searches of 50000 components took %s", time.Since(began))
+
+	// --- Signatures, base images and rules --------------------------------------
+	release, stranger := signtest.NewKey(t), signtest.NewKey(t)
+	call(admin, "POST", "/api/supply-chain/roots", map[string]any{"kind": "key", "name": "Release", "content": "nonsense"}, 400)
+	var root supplychain.Root
+	if err := json.Unmarshal(call(admin, "POST", "/api/supply-chain/roots", map[string]any{"kind": "key", "name": "Release", "content": release.PEM}, 200), &root); err != nil {
+		t.Fatal(err)
+	}
+	var overview supplychain.Overview
+	read("/api/supply-chain", &overview)
+	overview.Settings.Releases = []supplychain.Release{{System: "debian 12", Ends: "2020-01-01"}}
+	overview.Settings.DenyLicences = []string{"AGPL-*"}
+	call(admin, "PUT", "/api/supply-chain/settings", overview.Settings, 200)
+	call(admin, "PUT", "/api/supply-chain/settings", overview.Settings, 409)
+	supply.Tick(ctx)
+	running := func() supplychain.ImageRow {
+		t.Helper()
+		var list []supplychain.ImageRow
+		read("/api/supply-chain/images", &list)
+		if len(list) != 1 {
+			t.Fatalf("images %+v", list)
+		}
+		return list[0]
+	}
+	row := running()
+	if row.Digest != digest || row.Servers[0] != "production" || row.SBOMID == "" || row.Check == nil || row.Check.State != supplychain.Unsigned {
+		t.Fatalf("image %+v %+v", row, row.Check)
+	}
+	if !row.Base.Outdated || !row.Base.Retired || row.Base.Ends != "2020-01-01" || row.Base.Error != "" {
+		t.Fatalf("base %+v", row.Base)
+	}
+	rule := func(mode string) {
+		t.Helper()
+		call(admin, "PUT", "/api/supply-chain/rules", map[string]any{"rules": []map[string]any{{"name": "Signed by us", "enabled": true, "mode": mode, "images": []string{registry.Host + "/team/*"}, "signers": []map[string]string{{"root": root.ID}}}}}, 200)
+	}
+	rule("block")
+	call(admin, "DELETE", "/api/supply-chain/roots/"+root.ID, nil, 409)
+	deploy := func(name string) (string, string) {
+		t.Helper()
+		return wait(call(admin, "POST", "/api/environments/"+env+"/containers", map[string]any{"name": name, "image": web + ":1", "restart": "no"}, 202))
+	}
+	refused := func(name, why string) {
+		t.Helper()
+		if state, out := deploy(name); state != "failed" || !strings.Contains(out, "Blocked by the supply chain rules") || !strings.Contains(out, why) || engine.made(name) {
+			t.Fatalf("%s: %s\n%s", name, state, out)
+		}
+	}
+	// check asks the registry again, whatever was kept.
+	check := func(want string) {
+		t.Helper()
+		var c supplychain.Check
+		if err := json.Unmarshal(call(operator, "POST", "/api/supply-chain/images/check", map[string]string{"reference": web + ":1", "digest": digest}, 200), &c); err != nil || c.State != want {
+			t.Fatalf("check: %v %+v", err, c)
+		}
+	}
+	refused("unsigned", "it is not signed")
+	b, a := stranger.Sign(digest)
+	registry.Attach("team/web", digest, "sig", b, a)
+	check(supplychain.Unverified)
+	refused("strange", "none of its signatures is trusted")
+	call(operator, "POST", "/api/supply-chain/images/check", map[string]string{"reference": "registry.example.com/other:1", "digest": digest}, 404)
+	// A registry that cannot be read holds a deployment: it says nothing.
+	if _, err := db.Exec(ctx, `DELETE FROM supply_checks`); err != nil {
+		t.Fatal(err)
+	}
+	registry.Break(true)
+	call(operator, "POST", "/api/supply-chain/images/check", map[string]string{"reference": web + ":1", "digest": digest}, 502)
+	refused("dark", "it could not be checked")
+	registry.Break(false)
+	// A warning goes on, and says why.
+	rule("warn")
+	if state, out := deploy("warned"); !engine.made("warned") || !strings.Contains(out, "warnings only") {
+		t.Fatalf("warned %s\n%s", state, out)
+	}
+	// Signed since the last check: the deployment finds out by itself.
+	rule("block")
+	b, a = release.Sign(digest)
+	registry.Attach("team/web", digest, "sig", b, a)
+	if _, err := db.Exec(ctx, `UPDATE supply_checks SET result=jsonb_set(result,'{checkedAt}','"2026-01-01T00:00:00Z"')`); err != nil {
+		t.Fatal(err)
+	}
+	if state, out := deploy("signed"); !engine.made("signed") || !strings.Contains(out, "Supply chain rules: passed") {
+		t.Fatalf("signed %s\n%s", state, out)
+	}
+	if row = running(); row.Check.State != supplychain.Verified || row.Check.Signers[0].Root != root.ID {
+		t.Fatalf("verified %+v", row.Check)
+	}
+	var decisions []supplychain.Decision
+	read("/api/supply-chain/decisions", &decisions)
+	outcomes := map[string]int{}
+	for _, d := range decisions {
+		outcomes[d.Outcome]++
+	}
+	if outcomes["blocked"] != 3 || outcomes["warned"] != 1 || outcomes["passed"] != 1 {
+		t.Fatalf("decisions %+v", decisions)
+	}
+
+	// --- Licences ------------------------------------------------------------
+	var licences supplychain.LicenceReport
+	if read("/api/supply-chain/licences", &licences); licences.Counts[supplychain.NoData] != 2 || len(licences.Rows) != 2 {
+		t.Fatalf("licences %+v", licences)
+	}
+	call(admin, "POST", "/api/supply-chain/licence-exceptions", map[string]any{"component": "openssl", "licence": "*", "reason": "", "expiresAt": time.Now().AddDate(0, 1, 0)}, 400)
+	call(admin, "POST", "/api/supply-chain/licence-exceptions", map[string]any{"component": "openssl", "licence": "*", "reason": "Reviewed", "expiresAt": time.Now().AddDate(5, 0, 0)}, 400)
+	exception := idOf(call(admin, "POST", "/api/supply-chain/licence-exceptions", map[string]any{"component": "openssl", "licence": "*", "reason": "Reviewed", "expiresAt": time.Now().AddDate(0, 1, 0)}, 201))
+	if read("/api/supply-chain/licences?verdict=excepted", &licences); licences.Counts[supplychain.Excepted] != 1 || len(licences.Rows) != 1 || licences.Rows[0].Name != "openssl" || licences.Rows[0].Until == nil {
+		t.Fatalf("excepted %+v", licences)
+	}
+	if csv := string(call(viewer, "GET", "/api/supply-chain/licences/export", nil, 200)); !strings.HasPrefix(csv, "component,version") || !strings.Contains(csv, "openssl") {
+		t.Fatal(csv)
+	}
+	call(admin, "DELETE", "/api/supply-chain/licence-exceptions/"+exception, nil, 200)
+	call(admin, "DELETE", "/api/supply-chain/licence-exceptions/"+exception, nil, 409)
+
+	// --- VEX -------------------------------------------------------------------
+	suppressed := func() (n int) {
+		t.Helper()
+		if err := db.QueryRow(ctx, `SELECT count(*) FROM vuln_exceptions x WHERE x.status='approved' AND x.kind='suppress' AND x.advisory='CVE-2026-1000'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	state := func(status string, more map[string]any) supplychain.VEX {
+		t.Helper()
+		in := map[string]any{"vulnerability": "CVE-2026-1000", "product": web, "status": status}
+		for k, v := range more {
+			in[k] = v
+		}
+		var v supplychain.VEX
+		if err := json.Unmarshal(call(admin, "POST", "/api/supply-chain/vex", in, 201), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	call(admin, "POST", "/api/supply-chain/vex", map[string]any{"vulnerability": "CVE-2026-1000", "product": web, "status": "not_affected"}, 400)
+	// Another package, or another image, is not touched.
+	state("not_affected", map[string]any{"justification": "component_not_present", "package": "pkg:deb/debian/curl"})
+	state("not_affected", map[string]any{"justification": "component_not_present", "product": web + "2"})
+	if suppressed() != 0 {
+		t.Fatal("a statement about something else suppressed the finding")
+	}
+	first := state("not_affected", map[string]any{"justification": "vulnerable_code_not_present"})
+	if first.Applied != 1 || first.Pending != 0 || suppressed() != 1 {
+		t.Fatalf("statement %+v, %d suppressed", first, suppressed())
+	}
+	// A newer statement replaces it, and removing that one brings it back.
+	newer := state("affected", nil)
+	if suppressed() != 0 {
+		t.Fatal("still suppressed after a newer statement")
+	}
+	call(admin, "DELETE", "/api/supply-chain/vex/"+newer.ID, nil, 200)
+	if suppressed() != 1 {
+		t.Fatal("the older statement does not count again")
+	}
+	call(admin, "DELETE", "/api/supply-chain/vex/"+first.ID, nil, 200)
+	if suppressed() != 0 {
+		t.Fatal("suppressed without a statement")
+	}
+	// Exceptions that need a second person wait for one, from here too.
+	var governance map[string]any
+	read("/api/vulnerabilities/policy", &governance)
+	governance["secondApprover"] = true
+	call(admin, "PUT", "/api/vulnerabilities/policy", governance, 200)
+	document := `{"@context":"https://openvex.dev/ns/v0.2.0","author":"Example","timestamp":"2026-01-01T00:00:00Z","statements":[{"vulnerability":{"name":"CVE-2026-1000"},"products":[{"@id":"` + web + `@` + digest + `"}],"status":"not_affected","justification":"component_not_present"}]}`
+	var taken supplychain.VEXImport
+	if err := json.Unmarshal(call(admin, "POST", "/api/supply-chain/vex/import", map[string]string{"content": document}, 200), &taken); err != nil || taken.Added != 1 {
+		t.Fatalf("%v %+v", err, taken)
+	}
+	if err := json.Unmarshal(call(admin, "POST", "/api/supply-chain/vex/import", map[string]string{"content": document}, 200), &taken); err != nil || taken.Added != 0 || taken.Known != 1 {
+		t.Fatalf("%v %+v", err, taken)
+	}
+	call(admin, "POST", "/api/supply-chain/vex/import", map[string]string{"content": `{"a":1}`}, 400)
+	var statements []supplychain.VEX
+	read("/api/supply-chain/vex", &statements)
+	at := slices.IndexFunc(statements, func(v supplychain.VEX) bool { return v.Author == "Example" })
+	if at < 0 || statements[at].Pending != 1 || statements[at].Applied != 0 || suppressed() != 0 {
+		t.Fatalf("an import skipped the second approver: %+v", statements)
+	}
+
+	// --- Server scope ------------------------------------------------------------
+	var users []struct{ ID, Username string }
+	read("/api/users", &users)
+	who := users[slices.IndexFunc(users, func(u struct{ ID, Username string }) bool { return u.Username == "viewer" })].ID
+	read("/api/vulnerabilities/policy", &governance)
+	governance["access"] = map[string][]string{who: {}}
+	call(admin, "PUT", "/api/vulnerabilities/policy", governance, 200)
+	if p := search(viewer, "q=openssl"); p.Total != 0 {
+		t.Fatalf("out of scope: %+v", p)
+	}
+	if p := search(viewer, "purl=pkg:npm/@scope/web"); p.Total != 0 {
+		t.Fatalf("a pipeline's document out of scope: %+v", p)
+	}
+	for _, p := range []string{"/images", "/sboms", "/decisions"} {
+		if got := strings.TrimSpace(string(call(viewer, "GET", "/api/supply-chain"+p, nil, 200))); got != "[]" {
+			t.Fatalf("%s out of scope: %s", p, got)
+		}
+	}
+	if readAs(viewer, "/api/supply-chain", &overview); overview.Images != 0 || overview.WithSBOM != 0 {
+		t.Fatalf("overview out of scope: %+v", overview)
+	}
+	var leaked int
+	if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM audit a WHERE a::text LIKE $1)+(SELECT count(*) FROM jobs j WHERE j::text LIKE $1)+(SELECT count(*) FROM supply_checks c WHERE c::text LIKE $1)+(SELECT count(*) FROM supply_decisions d WHERE d::text LIKE $1)`, "%"+supplytest.RegistrySecret+"%").Scan(&leaked); err != nil || leaked != 0 {
+		t.Fatalf("%v: %d places hold the registry's secret", err, leaked)
+	}
+}

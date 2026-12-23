@@ -1424,6 +1424,209 @@ class Operations:
         """
         return self.call("POST", self._path("/api/image-updates/decisions/{id}", {"id": id}), None, body)
 
+    def read_supply_chain_s_numbers_and_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the supply chain's numbers and settings.
+
+        For the Servers in the caller's vulnerability scope: images by what their signatures showed, with a component list, on an outdated or retired base; components with denied or unlisted licences; and how many keys, rules and VEX statements there are.
+
+        ``GET /api/supply-chain`` · requires any role.
+        """
+        return self.call("GET", "/api/supply-chain", query, None)
+
+    def save_supply_chain_s_settings(self, body: Any) -> Any:
+        """Save the supply chain's settings.
+
+        Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. allowLicences and denyLicences are patterns with * for anything; deny wins, and an empty allow list allows what is not denied. releases are operating systems with the day their updates end.
+
+        ``PUT /api/supply-chain/settings`` · requires administrator.
+        Body schema: ``SupplyChainSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/supply-chain/settings", None, body)
+
+    def find_what_uses_component(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find what uses a component.
+
+        Query: purl (a package URL; without a version, every version), or q, name, version and licence as for the software inventory; limit (1-500, default 100) and offset. A use of kind document is an image a pipeline built that runs nowhere: only people who see every Server get those.
+
+        ``GET /api/supply-chain/components`` · requires any role.
+        """
+        return self.call("GET", "/api/supply-chain/components", query, None)
+
+    def list_images_that_run(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the images that run.
+
+        Each with where it runs, its signatures and build provenance (check is null until they were checked), its component lists, its base image and an open update proposal that would change it.
+
+        ``GET /api/supply-chain/images`` · requires any role.
+        """
+        return self.call("GET", "/api/supply-chain/images", query, None)
+
+    def check_image_s_signatures_now(self, body: Any) -> Any:
+        """Check an image's signatures now.
+
+        Only an image that runs. 502 when its registry could not be read, which is not the same as unsigned.
+
+        ``POST /api/supply-chain/images/check`` · requires operator or administrator.
+        Body schema: ``SupplyChainCheckInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/supply-chain/images/check", None, body)
+
+    def list_component_lists_from_pipelines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List component lists from pipelines.
+
+        Newest first, at most 2000. Export one with GET /api/vulnerabilities/artifacts/{sbomId}/sbom.
+
+        ``GET /api/supply-chain/sboms`` · requires any role.
+        """
+        return self.call("GET", "/api/supply-chain/sboms", query, None)
+
+    def hand_in_component_list(self, body: Any) -> Any:
+        """Hand in a component list.
+
+        For build pipelines, with an API key: a CycloneDX or SPDX JSON document of at most 32 MiB for an image named with its digest, and the Stack it is for. The same image and format again replaces it.
+
+        ``POST /api/supply-chain/sboms`` · requires operator or administrator.
+        Body schema: ``SupplyChainDocumentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/supply-chain/sboms", None, body)
+
+    def list_trusted_keys_and_authorities(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List trusted keys and authorities.
+
+        What signatures are checked against. Public keys and certificates only.
+
+        ``GET /api/supply-chain/roots`` · requires any role.
+        """
+        return self.call("GET", "/api/supply-chain/roots", query, None)
+
+    def trust_key_or_authority(self, body: Any) -> Any:
+        """Trust a key or authority.
+
+        kind key (content is a PEM public key) or authority (content is its PEM certificates, logs the PEM public keys of its transparency logs).
+
+        ``POST /api/supply-chain/roots`` · requires administrator.
+        Body schema: ``SupplyChainRootInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/supply-chain/roots", None, body)
+
+    def change_trusted_key_or_authority(self, id: str, body: Any) -> Any:
+        """Change a trusted key or authority.
+
+        Current version required. The kind stays.
+
+        ``PUT /api/supply-chain/roots/{id}`` · requires administrator.
+        Body schema: ``SupplyChainRootInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/supply-chain/roots/{id}", {"id": id}), None, body)
+
+    def stop_trusting_key_or_authority(self, id: str) -> Any:
+        """Stop trusting a key or authority.
+
+        409 while a rule names it.
+
+        ``DELETE /api/supply-chain/roots/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/supply-chain/roots/{id}", {"id": id}), None, None)
+
+    def list_deployment_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deployment rules.
+
+        Who must have signed an image, and which source repositories it must be built from, before it is deployed.
+
+        ``GET /api/supply-chain/rules`` · requires any role.
+        """
+        return self.call("GET", "/api/supply-chain/rules", query, None)
+
+    def save_deployment_rules(self, body: Any) -> Any:
+        """Save the deployment rules.
+
+        Replaces every rule. mode warn or block; images are patterns with * for anything; without environmentIds a rule is for every Server; without signers it takes any trusted one. What cannot be checked does not meet a rule.
+
+        ``PUT /api/supply-chain/rules`` · requires administrator.
+        Body schema: ``SupplyChainRulesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/supply-chain/rules", None, body)
+
+    def list_what_rules_decided(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what the rules decided.
+
+        The last 200 deployments a rule applied to: passed, warned or blocked, and why.
+
+        ``GET /api/supply-chain/decisions`` · requires any role.
+        """
+        return self.call("GET", "/api/supply-chain/decisions", query, None)
+
+    def report_on_licences(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Report on licences.
+
+        Components that run, by verdict; rows (at most 500) are those that are not allowed, or those of one verdict (allowed, excepted, unlisted, unknown or denied). It shows what component lists say and is not legal advice.
+
+        ``GET /api/supply-chain/licences`` · requires any role.
+        """
+        return self.call("GET", "/api/supply-chain/licences", query, None)
+
+    def list_licence_exceptions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List licence exceptions.
+
+        ``GET /api/supply-chain/licence-exceptions`` · requires any role.
+        """
+        return self.call("GET", "/api/supply-chain/licence-exceptions", query, None)
+
+    def allow_licence_for_component(self, body: Any) -> Any:
+        """Allow a licence for a component.
+
+        component and licence are patterns. A reason and an end within two years are required.
+
+        ``POST /api/supply-chain/licence-exceptions`` · requires administrator.
+        Body schema: ``SupplyChainLicenceExceptionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/supply-chain/licence-exceptions", None, body)
+
+    def end_licence_exception(self, id: str) -> Any:
+        """End a licence exception.
+
+        ``DELETE /api/supply-chain/licence-exceptions/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/supply-chain/licence-exceptions/{id}", {"id": id}), None, None)
+
+    def list_v_e_x_statements(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List VEX statements.
+
+        Newest first. current is false once a newer statement about the same vulnerability, image and package replaced it. applied and pending count the images it covers and those that wait for an approval.
+
+        ``GET /api/supply-chain/vex`` · requires any role.
+        """
+        return self.call("GET", "/api/supply-chain/vex", query, None)
+
+    def state_whether_vulnerability_matters(self, body: Any) -> Any:
+        """State whether a vulnerability matters.
+
+        status not_affected (with a justification or detail), affected, fixed or under_investigation, for an image by name or by name and digest, and one package if given. not_affected and fixed suppress the findings through a vulnerability exception, which follows its approval rules and ends within a year.
+
+        ``POST /api/supply-chain/vex`` · requires administrator.
+        Body schema: ``SupplyChainVEXInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/supply-chain/vex", None, body)
+
+    def import_v_e_x_document(self, body: Any) -> Any:
+        """Import a VEX document.
+
+        An OpenVEX or CycloneDX JSON document of at most 5000 statements. All of it is taken in, or nothing.
+
+        ``POST /api/supply-chain/vex/import`` · requires administrator.
+        Body schema: ``SupplyChainVEXDocument`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/supply-chain/vex/import", None, body)
+
+    def remove_v_e_x_statement(self, id: str) -> Any:
+        """Remove a VEX statement.
+
+        The exceptions made of it end; an older statement about the same counts again.
+
+        ``DELETE /api/supply-chain/vex/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/supply-chain/vex/{id}", {"id": id}), None, None)
+
     def read_update_proposals_settings_and_numbers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read update proposals' settings and numbers.
 

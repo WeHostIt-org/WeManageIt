@@ -122,6 +122,8 @@ Resources:
   repositories keys <repository> --server S
   updates list [--past] | show <id>          Image update proposals
   updates apply <id> | close <id> | rollback <id>
+  supply-chain search <name|package URL> | images
+  supply-chain sbom <image@digest> <file> [--stack <id>] | vex <file>
   recovery overview | plans    Recovery readiness and plans (read only)
   recovery runs [--plan ID] [--kind live|drill] [--active] | run <id>
   recovery drills [--plan ID]  Measured RTO and RPO of drills
@@ -386,6 +388,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.backups(ctx, args[1:])
 	case "recovery":
 		err = c.recovery(ctx, args[1:])
+	case "supply-chain":
+		err = c.supplyChain(ctx, args[1:])
 	case "updates":
 		err = c.updates(ctx, args[1:])
 	case "backup-policies", "backup-policy":

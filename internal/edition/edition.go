@@ -59,7 +59,7 @@ var Modules = []string{
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "notify", "observability", "opentelemetry", "performance", "pipelines", "plugins", "procedures",
 	"proxmox", "recovery", "registries", "remote", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
-	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
+	"settings", "software", "stacks", "stepca", "storage", "supplychain", "swarm", "teleport", "templates", "tenancy", "terminals",
 	"triggers", "updatebot", "updates", "uptime", "versions", "vulnerabilities", "webhooks", "websites", "webviews",
 	"work", "workers", "workspaces",
 }
@@ -94,7 +94,7 @@ var standalone = map[string]struct {
 	// through Local APIs), Firewall Management (read-only) and Security
 	// analytics (detection rules over the firewall's events and the audit
 	// trail; logs need Observe, which this edition does not run).
-	Vulnerabilities: {"WeSecureIt", "wesecureit", []string{"vulnerabilities", "software", "environments", "containers", "registries", "updatebot", "approvals", "agents", "crowdsec", "firewall", "secanalytics"}},
+	Vulnerabilities: {"WeSecureIt", "wesecureit", []string{"vulnerabilities", "software", "supplychain", "environments", "containers", "registries", "updatebot", "approvals", "agents", "crowdsec", "firewall", "secanalytics"}},
 	// Backup policies, repositories and restores of Servers' data, run by
 	// their agents through Procedures and Schedules.
 	Backup: {"WeRecoverIt", "werecoverit", []string{"backuppolicies", "agents", "environments", "recovery"}},

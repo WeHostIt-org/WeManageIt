@@ -85714,6 +85714,626 @@ pub struct SuperAdminInput {
     pub super_admin: ::std::option::Option<bool>,
 }
 
+/// `SupplyChain` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChain {
+    #[serde(rename = "bases")]
+    pub bases: i64,
+    #[serde(rename = "denied")]
+    pub denied: i64,
+    #[serde(rename = "images")]
+    pub images: i64,
+    #[serde(rename = "roots")]
+    pub roots: i64,
+    #[serde(rename = "rules")]
+    pub rules: i64,
+    #[serde(rename = "settings")]
+    pub settings: SupplyChainSettings2,
+    #[serde(rename = "statements")]
+    pub statements: i64,
+    #[serde(rename = "unlisted")]
+    pub unlisted: i64,
+    #[serde(rename = "unsigned")]
+    pub unsigned: i64,
+    #[serde(rename = "unverified")]
+    pub unverified: i64,
+    #[serde(rename = "verified")]
+    pub verified: i64,
+    #[serde(rename = "withSbom")]
+    pub with_sbom: i64,
+}
+
+/// `SupplyChainCheck` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainCheck {
+    #[serde(rename = "attestations", skip_serializing_if = "::std::option::Option::is_none")]
+    pub attestations: ::std::option::Option<::std::vec::Vec<SupplyChainCheckAttestationsItem>>,
+    #[serde(rename = "checkedAt")]
+    pub checked_at: ::std::string::String,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
+    pub problems: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "signers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signers: ::std::option::Option<::std::vec::Vec<SupplyChainCheckSignersItem>>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainCheckAttestationsItem {
+    #[serde(rename = "builder")]
+    pub builder: ::std::string::String,
+    #[serde(rename = "commit")]
+    pub commit: ::std::string::String,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "signer")]
+    pub signer: SupplyChainCheckAttestationsItemSigner,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainCheckAttestationsItemSigner {
+    #[serde(rename = "issuer")]
+    pub issuer: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "root")]
+    pub root: ::std::string::String,
+    #[serde(rename = "signedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "subject")]
+    pub subject: ::std::string::String,
+}
+
+/// `SupplyChainCheckInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainCheckInput {
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "reference")]
+    pub reference: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainCheckSignersItem {
+    #[serde(rename = "issuer")]
+    pub issuer: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "root")]
+    pub root: ::std::string::String,
+    #[serde(rename = "signedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "subject")]
+    pub subject: ::std::string::String,
+}
+
+/// `SupplyChainDecision` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainDecision {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "outcome")]
+    pub outcome: ::std::string::String,
+    #[serde(rename = "reasons", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reasons: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "subject")]
+    pub subject: ::std::string::String,
+}
+
+/// `SupplyChainDocument` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainDocument {
+    #[serde(rename = "components")]
+    pub components: i64,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "format")]
+    pub format: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "sbomId")]
+    pub sbom_id: ::std::string::String,
+    #[serde(rename = "stack")]
+    pub stack: ::std::string::String,
+    #[serde(rename = "stackId")]
+    pub stack_id: ::std::string::String,
+}
+
+/// `SupplyChainDocumentInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainDocumentInput {
+    #[serde(rename = "content")]
+    pub content: ::std::string::String,
+    #[serde(rename = "image")]
+    pub image: ::std::string::String,
+    #[serde(rename = "stackId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stack_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `SupplyChainImage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainImage {
+    #[serde(rename = "base")]
+    pub base: SupplyChainImageBase,
+    #[serde(rename = "check", skip_serializing_if = "::std::option::Option::is_none")]
+    pub check: ::std::option::Option<SupplyChainImageCheck>,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "documents", skip_serializing_if = "::std::option::Option::is_none")]
+    pub documents: ::std::option::Option<::std::vec::Vec<SupplyChainImageDocumentsItem>>,
+    #[serde(rename = "reference")]
+    pub reference: ::std::string::String,
+    #[serde(rename = "sbomId")]
+    pub sbom_id: ::std::string::String,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "uses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub uses: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainImageBase {
+    #[serde(rename = "ends")]
+    pub ends: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "outdated")]
+    pub outdated: bool,
+    #[serde(rename = "proposal")]
+    pub proposal: ::std::string::String,
+    #[serde(rename = "proposalId")]
+    pub proposal_id: ::std::string::String,
+    #[serde(rename = "retired")]
+    pub retired: bool,
+    #[serde(rename = "system")]
+    pub system: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainImageCheck {
+    #[serde(rename = "attestations", skip_serializing_if = "::std::option::Option::is_none")]
+    pub attestations: ::std::option::Option<::std::vec::Vec<SupplyChainImageCheckAttestationsItem>>,
+    #[serde(rename = "checkedAt")]
+    pub checked_at: ::std::string::String,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
+    pub problems: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "signers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signers: ::std::option::Option<::std::vec::Vec<SupplyChainImageCheckSignersItem>>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainImageCheckAttestationsItem {
+    #[serde(rename = "builder")]
+    pub builder: ::std::string::String,
+    #[serde(rename = "commit")]
+    pub commit: ::std::string::String,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "signer")]
+    pub signer: SupplyChainImageCheckAttestationsItemSigner,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainImageCheckAttestationsItemSigner {
+    #[serde(rename = "issuer")]
+    pub issuer: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "root")]
+    pub root: ::std::string::String,
+    #[serde(rename = "signedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "subject")]
+    pub subject: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainImageCheckSignersItem {
+    #[serde(rename = "issuer")]
+    pub issuer: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "root")]
+    pub root: ::std::string::String,
+    #[serde(rename = "signedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "subject")]
+    pub subject: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainImageDocumentsItem {
+    #[serde(rename = "components")]
+    pub components: i64,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "format")]
+    pub format: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "repository")]
+    pub repository: ::std::string::String,
+    #[serde(rename = "sbomId")]
+    pub sbom_id: ::std::string::String,
+    #[serde(rename = "stack")]
+    pub stack: ::std::string::String,
+    #[serde(rename = "stackId")]
+    pub stack_id: ::std::string::String,
+}
+
+/// `SupplyChainLicenceException` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainLicenceException {
+    #[serde(rename = "component")]
+    pub component: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "expired")]
+    pub expired: bool,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "licence")]
+    pub licence: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+/// `SupplyChainLicenceExceptionInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainLicenceExceptionInput {
+    #[serde(rename = "component")]
+    pub component: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "licence")]
+    pub licence: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+/// `SupplyChainLicences` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainLicences {
+    #[serde(rename = "counts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub counts: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
+    #[serde(rename = "more")]
+    pub more: i64,
+    #[serde(rename = "rows", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rows: ::std::option::Option<::std::vec::Vec<SupplyChainLicencesRowsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainLicencesRowsItem {
+    #[serde(rename = "licences", skip_serializing_if = "::std::option::Option::is_none")]
+    pub licences: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "purl")]
+    pub purl: ::std::string::String,
+    #[serde(rename = "servers")]
+    pub servers: i64,
+    #[serde(rename = "until", skip_serializing_if = "::std::option::Option::is_none")]
+    pub until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "uses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub uses: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "verdict")]
+    pub verdict: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: ::std::string::String,
+}
+
+/// `SupplyChainRoot` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainRoot {
+    #[serde(rename = "content")]
+    pub content: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "fingerprint")]
+    pub fingerprint: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "logs")]
+    pub logs: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `SupplyChainRootInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainRootInput {
+    #[serde(rename = "content")]
+    pub content: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "logs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub logs: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+/// `SupplyChainRule` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainRule {
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "environmentIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "images", skip_serializing_if = "::std::option::Option::is_none")]
+    pub images: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "repositories", skip_serializing_if = "::std::option::Option::is_none")]
+    pub repositories: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "signers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signers: ::std::option::Option<::std::vec::Vec<SupplyChainRuleSignersItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainRuleSignersItem {
+    #[serde(rename = "issuer")]
+    pub issuer: ::std::string::String,
+    #[serde(rename = "root")]
+    pub root: ::std::string::String,
+    #[serde(rename = "subject")]
+    pub subject: ::std::string::String,
+}
+
+/// `SupplyChainRulesInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainRulesInput {
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::vec::Vec<SupplyChainRulesInputRulesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainRulesInputRulesItem {
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "environmentIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "images", skip_serializing_if = "::std::option::Option::is_none")]
+    pub images: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "mode", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mode: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "repositories", skip_serializing_if = "::std::option::Option::is_none")]
+    pub repositories: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "signers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signers: ::std::option::Option<::std::vec::Vec<SupplyChainRulesInputRulesItemSignersItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainRulesInputRulesItemSignersItem {
+    #[serde(rename = "issuer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub issuer: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "root", skip_serializing_if = "::std::option::Option::is_none")]
+    pub root: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "subject", skip_serializing_if = "::std::option::Option::is_none")]
+    pub subject: ::std::option::Option<::std::string::String>,
+}
+
+/// `SupplyChainSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainSettings {
+    #[serde(rename = "allowLicences", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_licences: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "denyLicences", skip_serializing_if = "::std::option::Option::is_none")]
+    pub deny_licences: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "publicHosts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub public_hosts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "recheckHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub recheck_hours: ::std::option::Option<i64>,
+    #[serde(rename = "releases", skip_serializing_if = "::std::option::Option::is_none")]
+    pub releases: ::std::option::Option<::std::vec::Vec<SupplyChainSettingsReleasesItem>>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainSettings2 {
+    #[serde(rename = "allowLicences", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_licences: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "denyLicences", skip_serializing_if = "::std::option::Option::is_none")]
+    pub deny_licences: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "publicHosts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub public_hosts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "recheckHours")]
+    pub recheck_hours: i64,
+    #[serde(rename = "releases", skip_serializing_if = "::std::option::Option::is_none")]
+    pub releases: ::std::option::Option<::std::vec::Vec<SupplyChainSettings2ReleasesItem>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainSettings2ReleasesItem {
+    #[serde(rename = "ends")]
+    pub ends: ::std::string::String,
+    #[serde(rename = "system")]
+    pub system: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainSettingsReleasesItem {
+    #[serde(rename = "ends", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ends: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "system", skip_serializing_if = "::std::option::Option::is_none")]
+    pub system: ::std::option::Option<::std::string::String>,
+}
+
+/// `SupplyChainVEX` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainVEX {
+    #[serde(rename = "applied")]
+    pub applied: i64,
+    #[serde(rename = "author")]
+    pub author: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "current")]
+    pub current: bool,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "justification")]
+    pub justification: ::std::string::String,
+    #[serde(rename = "package")]
+    pub package: ::std::string::String,
+    #[serde(rename = "pending")]
+    pub pending: i64,
+    #[serde(rename = "product")]
+    pub product: ::std::string::String,
+    #[serde(rename = "statedAt")]
+    pub stated_at: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "vulnerability")]
+    pub vulnerability: ::std::string::String,
+}
+
+/// `SupplyChainVEXDocument` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainVEXDocument {
+    #[serde(rename = "content")]
+    pub content: ::std::string::String,
+}
+
+/// `SupplyChainVEXImport` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainVEXImport {
+    #[serde(rename = "added")]
+    pub added: i64,
+    #[serde(rename = "known")]
+    pub known: i64,
+    #[serde(rename = "skipped")]
+    pub skipped: i64,
+}
+
+/// `SupplyChainVEXInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SupplyChainVEXInput {
+    #[serde(rename = "detail", skip_serializing_if = "::std::option::Option::is_none")]
+    pub detail: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "justification", skip_serializing_if = "::std::option::Option::is_none")]
+    pub justification: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "package", skip_serializing_if = "::std::option::Option::is_none")]
+    pub package: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "product")]
+    pub product: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "vulnerability")]
+    pub vulnerability: ::std::string::String,
+}
+
 /// `Swarm` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

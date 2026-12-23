@@ -113,6 +113,7 @@ var pages = []Node{
 	{"security-access/security", "Security"},
 	{"security-access/vulnerabilities", "Vulnerabilities"},
 	{"security-access/software", "Software"},
+	{"security-access/supply-chain", "Supply chain"},
 	{"security-access/compliance", "Compliance"},
 	{"security-access/fail2ban", "Fail2ban"},
 	{"security-access/tenants", "Tenants"},

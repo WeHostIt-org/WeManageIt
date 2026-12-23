@@ -2034,6 +2034,278 @@
     "Status": 200
   },
   {
+    "Name": "readSupplyChainSNumbersAndSettings",
+    "Method": "GET",
+    "Path": "/api/supply-chain",
+    "Title": "Read the supply chain's numbers and settings",
+    "Note": "For the Servers in the caller's vulnerability scope: images by what their signatures showed, with a component list, on an outdated or retired base; components with denied or unlisted licences; and how many keys, rules and VEX statements there are.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChain",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveSupplyChainSSettings",
+    "Method": "PUT",
+    "Path": "/api/supply-chain/settings",
+    "Title": "Save the supply chain's settings",
+    "Note": "Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. allowLicences and denyLicences are patterns with * for anything; deny wins, and an empty allow list allows what is not denied. releases are operating systems with the day their updates end.",
+    "Access": "admin",
+    "Input": "SupplyChainSettings",
+    "Output": "SupplyChainSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "findWhatUsesComponent",
+    "Method": "GET",
+    "Path": "/api/supply-chain/components",
+    "Title": "Find what uses a component",
+    "Note": "Query: purl (a package URL; without a version, every version), or q, name, version and licence as for the software inventory; limit (1-500, default 100) and offset. A use of kind document is an image a pipeline built that runs nowhere: only people who see every Server get those.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SoftwareFleetPage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listImagesThatRun",
+    "Method": "GET",
+    "Path": "/api/supply-chain/images",
+    "Title": "List the images that run",
+    "Note": "Each with where it runs, its signatures and build provenance (check is null until they were checked), its component lists, its base image and an open update proposal that would change it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainImage[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkImageSSignaturesNow",
+    "Method": "POST",
+    "Path": "/api/supply-chain/images/check",
+    "Title": "Check an image's signatures now",
+    "Note": "Only an image that runs. 502 when its registry could not be read, which is not the same as unsigned.",
+    "Access": "operator",
+    "Input": "SupplyChainCheckInput",
+    "Output": "SupplyChainCheck",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listComponentListsFromPipelines",
+    "Method": "GET",
+    "Path": "/api/supply-chain/sboms",
+    "Title": "List component lists from pipelines",
+    "Note": "Newest first, at most 2000. Export one with GET /api/vulnerabilities/artifacts/{sbomId}/sbom.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainDocument[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "handInComponentList",
+    "Method": "POST",
+    "Path": "/api/supply-chain/sboms",
+    "Title": "Hand in a component list",
+    "Note": "For build pipelines, with an API key: a CycloneDX or SPDX JSON document of at most 32 MiB for an image named with its digest, and the Stack it is for. The same image and format again replaces it.",
+    "Access": "operator",
+    "Input": "SupplyChainDocumentInput",
+    "Output": "SupplyChainDocument",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listTrustedKeysAndAuthorities",
+    "Method": "GET",
+    "Path": "/api/supply-chain/roots",
+    "Title": "List trusted keys and authorities",
+    "Note": "What signatures are checked against. Public keys and certificates only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainRoot[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "trustKeyOrAuthority",
+    "Method": "POST",
+    "Path": "/api/supply-chain/roots",
+    "Title": "Trust a key or authority",
+    "Note": "kind key (content is a PEM public key) or authority (content is its PEM certificates, logs the PEM public keys of its transparency logs).",
+    "Access": "admin",
+    "Input": "SupplyChainRootInput",
+    "Output": "SupplyChainRoot",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeTrustedKeyOrAuthority",
+    "Method": "PUT",
+    "Path": "/api/supply-chain/roots/{id}",
+    "Title": "Change a trusted key or authority",
+    "Note": "Current version required. The kind stays.",
+    "Access": "admin",
+    "Input": "SupplyChainRootInput",
+    "Output": "SupplyChainRoot",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopTrustingKeyOrAuthority",
+    "Method": "DELETE",
+    "Path": "/api/supply-chain/roots/{id}",
+    "Title": "Stop trusting a key or authority",
+    "Note": "409 while a rule names it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDeploymentRules",
+    "Method": "GET",
+    "Path": "/api/supply-chain/rules",
+    "Title": "List deployment rules",
+    "Note": "Who must have signed an image, and which source repositories it must be built from, before it is deployed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveDeploymentRules",
+    "Method": "PUT",
+    "Path": "/api/supply-chain/rules",
+    "Title": "Save the deployment rules",
+    "Note": "Replaces every rule. mode warn or block; images are patterns with * for anything; without environmentIds a rule is for every Server; without signers it takes any trusted one. What cannot be checked does not meet a rule.",
+    "Access": "admin",
+    "Input": "SupplyChainRulesInput",
+    "Output": "SupplyChainRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatRulesDecided",
+    "Method": "GET",
+    "Path": "/api/supply-chain/decisions",
+    "Title": "List what the rules decided",
+    "Note": "The last 200 deployments a rule applied to: passed, warned or blocked, and why.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainDecision[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reportOnLicences",
+    "Method": "GET",
+    "Path": "/api/supply-chain/licences",
+    "Title": "Report on licences",
+    "Note": "Components that run, by verdict; rows (at most 500) are those that are not allowed, or those of one verdict (allowed, excepted, unlisted, unknown or denied). It shows what component lists say and is not legal advice.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainLicences",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listLicenceExceptions",
+    "Method": "GET",
+    "Path": "/api/supply-chain/licence-exceptions",
+    "Title": "List licence exceptions",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainLicenceException[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "allowLicenceForComponent",
+    "Method": "POST",
+    "Path": "/api/supply-chain/licence-exceptions",
+    "Title": "Allow a licence for a component",
+    "Note": "component and licence are patterns. A reason and an end within two years are required.",
+    "Access": "admin",
+    "Input": "SupplyChainLicenceExceptionInput",
+    "Output": "SupplyChainLicenceException",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "endLicenceException",
+    "Method": "DELETE",
+    "Path": "/api/supply-chain/licence-exceptions/{id}",
+    "Title": "End a licence exception",
+    "Note": "",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listVEXStatements",
+    "Method": "GET",
+    "Path": "/api/supply-chain/vex",
+    "Title": "List VEX statements",
+    "Note": "Newest first. current is false once a newer statement about the same vulnerability, image and package replaced it. applied and pending count the images it covers and those that wait for an approval.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SupplyChainVEX[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "stateWhetherVulnerabilityMatters",
+    "Method": "POST",
+    "Path": "/api/supply-chain/vex",
+    "Title": "State whether a vulnerability matters",
+    "Note": "status not_affected (with a justification or detail), affected, fixed or under_investigation, for an image by name or by name and digest, and one package if given. not_affected and fixed suppress the findings through a vulnerability exception, which follows its approval rules and ends within a year.",
+    "Access": "admin",
+    "Input": "SupplyChainVEXInput",
+    "Output": "SupplyChainVEX",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "importVEXDocument",
+    "Method": "POST",
+    "Path": "/api/supply-chain/vex/import",
+    "Title": "Import a VEX document",
+    "Note": "An OpenVEX or CycloneDX JSON document of at most 5000 statements. All of it is taken in, or nothing.",
+    "Access": "admin",
+    "Input": "SupplyChainVEXDocument",
+    "Output": "SupplyChainVEXImport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "removeVEXStatement",
+    "Method": "DELETE",
+    "Path": "/api/supply-chain/vex/{id}",
+    "Title": "Remove a VEX statement",
+    "Note": "The exceptions made of it end; an older statement about the same counts again.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readUpdateProposalsSettingsAndNumbers",
     "Method": "GET",
     "Path": "/api/update-bot",

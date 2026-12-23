@@ -27,7 +27,7 @@ var fullLeaderLoops = []string{
 	"workers", "health", "worker-samples", "job-retention", "bundled-runner", "triggers", "delivery", "certificates",
 	"directory-sync", "schedules", "workflows", "flow-resumes", "flow-polls", "flow-listeners", "flow-listeners",
 	"flow-insights", "monitoring", "uptime", "automation", "terminals", "remote-recordings", "alerts", "incidents", "backups",
-	"backup-policies", "image-updates", "update-proposals", "versions", "upgrades", "host-updates", "vulnerabilities", "software", "swarm",
+	"backup-policies", "image-updates", "update-proposals", "supply-chain", "versions", "upgrades", "host-updates", "vulnerabilities", "software", "swarm",
 	"plugins", "builders", "workspace-trash", "workspace-error-handlers", "audit", "tenant-usage", "dispatcher",
 }
 

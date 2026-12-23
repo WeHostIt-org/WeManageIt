@@ -135,6 +135,7 @@ var moduleRules = map[string]string{
 	"/api/http-routes":                            "routes",
 	"/api/iam":                                    "auth",
 	"/api/image-updates":                          "updates",
+	"/api/supply-chain":                           "supplychain",
 	"/api/update-bot":                             "updatebot",
 	"/api/imports":                                "imports",
 	"/api/incident-assets":                        "incidents",

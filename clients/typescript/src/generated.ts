@@ -1783,6 +1783,25 @@ export type StorageFile = { contentType: string; s3: string; size: number; };
 export type StorageListing = { next: string; objects: ({ contentType: string; key: string; modified: string; readAt: string | null; readJob: string | null; reads: number; size: number; writtenAt: string | null; writtenBy: string; writtenJob: string | null; })[] | null; };
 export type Summary = { alerts: { critical: number; open: number; }; automation: { failing: number; total: number; waiting: number; } | null; backups: { attention: number; failing: number; policies: number; } | null; certificates: { expiring: number; } | null; environments: { docker: number; kubernetes: number; total: number; }; executions: { failed: number; queued: number; running: number; succeeded: number; } | null; generatedAt: string; imageUpdates: { containers: number; images: number; }; schedules: { enabled: number; failed: number; } | null; servers: { asleep: number; offline: number; online: number; revoked: number; total: number; }; };
 export type SuperAdminInput = { superAdmin?: boolean; };
+export type SupplyChain = { bases: number; denied: number; images: number; roots: number; rules: number; settings: { allowLicences: string[] | null; denyLicences: string[] | null; publicHosts: string[] | null; recheckHours: number; releases: ({ ends: string; system: string; })[] | null; version: number; }; statements: number; unlisted: number; unsigned: number; unverified: number; verified: number; withSbom: number; };
+export type SupplyChainCheck = { attestations: ({ builder: string; commit: string; repository: string; signer: { issuer: string; kind: string; name: string; repository: string; root: string; signedAt: string | null; subject: string; }; type: string; })[] | null; checkedAt: string; digest: string; problems: string[] | null; repository: string; signers: ({ issuer: string; kind: string; name: string; repository: string; root: string; signedAt: string | null; subject: string; })[] | null; state: string; };
+export type SupplyChainCheckInput = { digest: string; reference: string; };
+export type SupplyChainDecision = { at: string; environment: string; id: string; outcome: string; reasons: string[] | null; subject: string; };
+export type SupplyChainDocument = { components: number; createdAt: string; createdBy: string; digest: string; format: string; id: string; repository: string; sbomId: string; stack: string; stackId: string; };
+export type SupplyChainDocumentInput = { content: string; image: string; stackId?: string; };
+export type SupplyChainImage = { base: { ends: string; error: string; name: string; outdated: boolean; proposal: string; proposalId: string; retired: boolean; system: string; }; check: { attestations: ({ builder: string; commit: string; repository: string; signer: { issuer: string; kind: string; name: string; repository: string; root: string; signedAt: string | null; subject: string; }; type: string; })[] | null; checkedAt: string; digest: string; problems: string[] | null; repository: string; signers: ({ issuer: string; kind: string; name: string; repository: string; root: string; signedAt: string | null; subject: string; })[] | null; state: string; } | null; digest: string; documents: ({ components: number; createdAt: string; createdBy: string; digest: string; format: string; id: string; repository: string; sbomId: string; stack: string; stackId: string; })[] | null; reference: string; sbomId: string; servers: string[] | null; uses: string[] | null; };
+export type SupplyChainLicenceException = { component: string; createdAt: string; createdBy: string; expired: boolean; expiresAt: string; id: string; licence: string; reason: string; };
+export type SupplyChainLicenceExceptionInput = { component: string; expiresAt: string; licence: string; reason: string; };
+export type SupplyChainLicences = { counts: Record<string, number> | null; more: number; rows: ({ licences: string[] | null; name: string; purl: string; servers: number; until: string | null; uses: string[] | null; verdict: string; version: string; })[] | null; };
+export type SupplyChainRoot = { content: string; createdAt: string; createdBy: string; fingerprint: string; id: string; kind: string; logs: string; name: string; version: number; };
+export type SupplyChainRootInput = { content: string; kind: string; logs?: string; name: string; version?: number; };
+export type SupplyChainRule = { enabled: boolean; environmentIds: string[] | null; id: string; images: string[] | null; mode: string; name: string; repositories: string[] | null; signers: ({ issuer: string; root: string; subject: string; })[] | null; };
+export type SupplyChainRulesInput = { rules: ({ enabled?: boolean; environmentIds?: string[] | null; id?: string; images?: string[] | null; mode?: string; name?: string; repositories?: string[] | null; signers?: ({ issuer?: string; root?: string; subject?: string; })[] | null; })[] | null; };
+export type SupplyChainSettings = { allowLicences?: string[] | null; denyLicences?: string[] | null; publicHosts?: string[] | null; recheckHours?: number; releases?: ({ ends?: string; system?: string; })[] | null; version?: number; };
+export type SupplyChainVEX = { applied: number; author: string; createdAt: string; createdBy: string; current: boolean; detail: string; expiresAt: string; id: string; justification: string; package: string; pending: number; product: string; statedAt: string; status: string; vulnerability: string; };
+export type SupplyChainVEXDocument = { content: string; };
+export type SupplyChainVEXImport = { added: number; known: number; skipped: number; };
+export type SupplyChainVEXInput = { detail?: string; expiresAt?: string; justification?: string; package?: string; product: string; status: string; vulnerability: string; };
 export type Swarm = { checkedAt: string | null; clusterId: string; createdAt: string; createdBy: string; description: string; health: string; healthSummary: string; id: string; managers: ({ environmentId: string; name: string; })[] | null; name: string; version: number; };
 export type SwarmConfig = { base: string; binary: boolean; createdAt: string; data: string | null; driver: string; id: string; labels: Record<string, string> | null; name: string; stack: string; templating: string; updatedAt: string; usedBy: string[] | null; version: number; };
 export type SwarmConfigInput = { data?: string; driver?: string; driverOptions?: Record<string, string> | null; labels?: Record<string, string> | null; name: string; templating?: string; };
@@ -3141,6 +3160,136 @@ export interface Operations {
    * `POST /api/image-updates/decisions/{id}` · requires administrator.
    */
   decideAboutDataAfterRollback(id: string, body: ImageUpdateDecisionInput): Promise<ImageUpdateDecision>;
+  /**
+   * Read the supply chain's numbers and settings.
+   * For the Servers in the caller's vulnerability scope: images by what their signatures showed, with a component list, on an outdated or retired base; components with denied or unlisted licences; and how many keys, rules and VEX statements there are.
+   * `GET /api/supply-chain` · requires any role.
+   */
+  readSupplyChainSNumbersAndSettings(query?: Query): Promise<SupplyChain>;
+  /**
+   * Save the supply chain's settings.
+   * Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. allowLicences and denyLicences are patterns with * for anything; deny wins, and an empty allow list allows what is not denied. releases are operating systems with the day their updates end.
+   * `PUT /api/supply-chain/settings` · requires administrator.
+   */
+  saveSupplyChainSSettings(body: SupplyChainSettings): Promise<SupplyChainSettings>;
+  /**
+   * Find what uses a component.
+   * Query: purl (a package URL; without a version, every version), or q, name, version and licence as for the software inventory; limit (1-500, default 100) and offset. A use of kind document is an image a pipeline built that runs nowhere: only people who see every Server get those.
+   * `GET /api/supply-chain/components` · requires any role.
+   */
+  findWhatUsesComponent(query?: Query): Promise<SoftwareFleetPage>;
+  /**
+   * List the images that run.
+   * Each with where it runs, its signatures and build provenance (check is null until they were checked), its component lists, its base image and an open update proposal that would change it.
+   * `GET /api/supply-chain/images` · requires any role.
+   */
+  listImagesThatRun(query?: Query): Promise<SupplyChainImage[]>;
+  /**
+   * Check an image's signatures now.
+   * Only an image that runs. 502 when its registry could not be read, which is not the same as unsigned.
+   * `POST /api/supply-chain/images/check` · requires operator or administrator.
+   */
+  checkImageSSignaturesNow(body: SupplyChainCheckInput): Promise<SupplyChainCheck>;
+  /**
+   * List component lists from pipelines.
+   * Newest first, at most 2000. Export one with GET /api/vulnerabilities/artifacts/{sbomId}/sbom.
+   * `GET /api/supply-chain/sboms` · requires any role.
+   */
+  listComponentListsFromPipelines(query?: Query): Promise<SupplyChainDocument[]>;
+  /**
+   * Hand in a component list.
+   * For build pipelines, with an API key: a CycloneDX or SPDX JSON document of at most 32 MiB for an image named with its digest, and the Stack it is for. The same image and format again replaces it.
+   * `POST /api/supply-chain/sboms` · requires operator or administrator.
+   */
+  handInComponentList(body: SupplyChainDocumentInput): Promise<SupplyChainDocument>;
+  /**
+   * List trusted keys and authorities.
+   * What signatures are checked against. Public keys and certificates only.
+   * `GET /api/supply-chain/roots` · requires any role.
+   */
+  listTrustedKeysAndAuthorities(query?: Query): Promise<SupplyChainRoot[]>;
+  /**
+   * Trust a key or authority.
+   * kind key (content is a PEM public key) or authority (content is its PEM certificates, logs the PEM public keys of its transparency logs).
+   * `POST /api/supply-chain/roots` · requires administrator.
+   */
+  trustKeyOrAuthority(body: SupplyChainRootInput): Promise<SupplyChainRoot>;
+  /**
+   * Change a trusted key or authority.
+   * Current version required. The kind stays.
+   * `PUT /api/supply-chain/roots/{id}` · requires administrator.
+   */
+  changeTrustedKeyOrAuthority(id: string, body: SupplyChainRootInput): Promise<SupplyChainRoot>;
+  /**
+   * Stop trusting a key or authority.
+   * 409 while a rule names it.
+   * `DELETE /api/supply-chain/roots/{id}` · requires administrator.
+   */
+  stopTrustingKeyOrAuthority(id: string): Promise<OK>;
+  /**
+   * List deployment rules.
+   * Who must have signed an image, and which source repositories it must be built from, before it is deployed.
+   * `GET /api/supply-chain/rules` · requires any role.
+   */
+  listDeploymentRules(query?: Query): Promise<SupplyChainRule[]>;
+  /**
+   * Save the deployment rules.
+   * Replaces every rule. mode warn or block; images are patterns with * for anything; without environmentIds a rule is for every Server; without signers it takes any trusted one. What cannot be checked does not meet a rule.
+   * `PUT /api/supply-chain/rules` · requires administrator.
+   */
+  saveDeploymentRules(body: SupplyChainRulesInput): Promise<SupplyChainRule[]>;
+  /**
+   * List what the rules decided.
+   * The last 200 deployments a rule applied to: passed, warned or blocked, and why.
+   * `GET /api/supply-chain/decisions` · requires any role.
+   */
+  listWhatRulesDecided(query?: Query): Promise<SupplyChainDecision[]>;
+  /**
+   * Report on licences.
+   * Components that run, by verdict; rows (at most 500) are those that are not allowed, or those of one verdict (allowed, excepted, unlisted, unknown or denied). It shows what component lists say and is not legal advice.
+   * `GET /api/supply-chain/licences` · requires any role.
+   */
+  reportOnLicences(query?: Query): Promise<SupplyChainLicences>;
+  /**
+   * List licence exceptions.
+   * `GET /api/supply-chain/licence-exceptions` · requires any role.
+   */
+  listLicenceExceptions(query?: Query): Promise<SupplyChainLicenceException[]>;
+  /**
+   * Allow a licence for a component.
+   * component and licence are patterns. A reason and an end within two years are required.
+   * `POST /api/supply-chain/licence-exceptions` · requires administrator.
+   */
+  allowLicenceForComponent(body: SupplyChainLicenceExceptionInput): Promise<SupplyChainLicenceException>;
+  /**
+   * End a licence exception.
+   * `DELETE /api/supply-chain/licence-exceptions/{id}` · requires administrator.
+   */
+  endLicenceException(id: string): Promise<OK>;
+  /**
+   * List VEX statements.
+   * Newest first. current is false once a newer statement about the same vulnerability, image and package replaced it. applied and pending count the images it covers and those that wait for an approval.
+   * `GET /api/supply-chain/vex` · requires any role.
+   */
+  listVEXStatements(query?: Query): Promise<SupplyChainVEX[]>;
+  /**
+   * State whether a vulnerability matters.
+   * status not_affected (with a justification or detail), affected, fixed or under_investigation, for an image by name or by name and digest, and one package if given. not_affected and fixed suppress the findings through a vulnerability exception, which follows its approval rules and ends within a year.
+   * `POST /api/supply-chain/vex` · requires administrator.
+   */
+  stateWhetherVulnerabilityMatters(body: SupplyChainVEXInput): Promise<SupplyChainVEX>;
+  /**
+   * Import a VEX document.
+   * An OpenVEX or CycloneDX JSON document of at most 5000 statements. All of it is taken in, or nothing.
+   * `POST /api/supply-chain/vex/import` · requires administrator.
+   */
+  importVEXDocument(body: SupplyChainVEXDocument): Promise<SupplyChainVEXImport>;
+  /**
+   * Remove a VEX statement.
+   * The exceptions made of it end; an older statement about the same counts again.
+   * `DELETE /api/supply-chain/vex/{id}` · requires administrator.
+   */
+  removeVEXStatement(id: string): Promise<OK>;
   /**
    * Read update proposals' settings and numbers.
    * The source kinds this edition offers, images with a newer version by the size of the change, by age and by severity of what runs now, the backlog (open, and waiting for a window or limit), failures of the last 30 days and the mean hours from first seeing a version to running it over 90 days.
@@ -18911,6 +19060,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   adoptGitStacksRunningDirectories: ["POST","/api/stacks/working-directories",[],true],
   adoptProxmoxGuest: ["POST","/api/proxmox/{id}/guests/{vmid}/adopt",["id","vmid"],true],
   adoptServerSManagedFirewallRules: ["POST","/api/environments/{id}/firewall/adopt",["id"],false],
+  allowLicenceForComponent: ["POST","/api/supply-chain/licence-exceptions",[],true],
   allowNetworkForPlans: ["POST","/api/iac/networks",[],true],
   allowOrStopChangesOnCloudflareConnection: ["PUT","/api/firewall/cloudflare/connections/{id}/writes",["id"],true],
   allowOrStopFileChanges: ["PUT","/api/environments/{id}/host/files/settings",["id"],true],
@@ -19157,6 +19307,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeTeleportConnection: ["PUT","/api/teleport/connections/{id}",["id"],true],
   changeThreatIntelFeed: ["PUT","/api/firewall/threat-intel/feeds/{id}",["id"],true],
   changeTransferJob: ["PUT","/api/transfer-jobs/{id}",["id"],true],
+  changeTrustedKeyOrAuthority: ["PUT","/api/supply-chain/roots/{id}",["id"],true],
   changeUpdateSource: ["PUT","/api/update-bot/sources/{id}",["id"],true],
   changeVersion: ["PUT","/api/work/versions/{id}",["id"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
@@ -19178,6 +19329,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkForNewRelease: ["POST","/api/versions/check",[],false],
   checkGovernancePolicy: ["POST","/api/fleets/policies/{id}/check",["id"],false],
   checkHelmReleaseAgainstItsSource: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/drift",["id","ns","name"],false],
+  checkImageSSignaturesNow: ["POST","/api/supply-chain/images/check",[],true],
   checkImagesForUpdates: ["POST","/api/environments/{id}/images/updates",["id"],false],
   checkImportDryRun: ["POST","/api/work/imports/{id}/check",["id"],true],
   checkLocalModelServerNow: ["POST","/api/ai/model-servers/{id}/check",["id"],false],
@@ -19555,6 +19707,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enableDisableOrDraftRule: ["POST","/api/detections/rules/{id}/status",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
+  endLicenceException: ["DELETE","/api/supply-chain/licence-exceptions/{id}",["id"],false],
   endMajorIncident: ["POST","/api/work/issues/{issue}/major/end",["issue"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
   endRemoteSession: ["POST","/api/remote/sessions/{id}/terminate",["id"],true],
@@ -19595,6 +19748,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   findIssuesForCtrlK: ["GET","/api/work/quick",[],false],
   findPageByItsPath: ["GET","/api/docs/spaces/{space}/resolve",["space"],false],
   findServerSWebInterfaces: ["GET","/api/environments/{id}/web-apps",["id"],false],
+  findWhatUsesComponent: ["GET","/api/supply-chain/components",[],false],
   findWhereImportedIssueWent: ["GET","/api/work/imports/resolve",[],false],
   finishHostUpload: ["POST","/api/environments/{id}/host/files/uploads/{upload}/commit",["id","upload"],true],
   finishRunbookRun: ["POST","/api/runbook-runs/{id}/finish",["id"],true],
@@ -19622,6 +19776,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   groupExecutionsByJobAndTarget: ["GET","/api/jobs/groups",[],false],
   groupNotificationEvents: ["GET","/api/notify/event-groups",[],false],
   growProxmoxGuestDisk: ["POST","/api/proxmox/{id}/guests/{vmid}/disks/resize",["id","vmid"],true],
+  handInComponentList: ["POST","/api/supply-chain/sboms",[],true],
   holdCrowdSecHubItem: ["PUT","/api/environments/{id}/crowdsec/hub/holds",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
   huntSecurityEvents: ["GET","/api/firewall/hunt",[],false],
@@ -19644,6 +19799,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
   importState: ["POST","/api/iac/environments/{id}/state",["id"],true],
   importUploadedArchive: ["POST","/api/docs/imports/upload",[],false],
+  importVEXDocument: ["POST","/api/supply-chain/vex/import",[],true],
   importWorkflowExportedFromN8n: ["POST","/api/flows/import/n8n",[],true],
   importWorkflowFromYAML: ["POST","/api/work/workflows/import",[],true],
   incidentMetrics: ["GET","/api/incidents/reports",[],false],
@@ -19760,6 +19916,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCloudflareConnections: ["GET","/api/firewall/cloudflare/connections",[],false],
   listCollectors: ["GET","/api/observe/collectors",[],false],
   listCommands: ["GET","/api/search/commands",[],false],
+  listComponentListsFromPipelines: ["GET","/api/supply-chain/sboms",[],false],
   listConnectAccess: ["GET","/api/remote/access",[],false],
   listConnectionResources: ["GET","/api/connection-resources",[],false],
   listConnectionSScopes: ["GET","/api/plugins/{id}/connections/{conn}/scopes",["id","conn"],false],
@@ -19799,6 +19956,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
+  listDeploymentRules: ["GET","/api/supply-chain/rules",[],false],
   listDeskSQueues: ["GET","/api/work/projects/{project}/queues",["project"],false],
   listDeskSRequestTypes: ["GET","/api/work/projects/{project}/request-types",["project"],false],
   listDeskSSLAs: ["GET","/api/work/projects/{project}/slas",["project"],false],
@@ -19896,6 +20054,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listIgnoredImages: ["GET","/api/update-bot/ignores",[],false],
   listImageBuilds: ["GET","/api/builds",[],false],
   listImagesAndTheirNewerVersions: ["GET","/api/update-bot/images",[],false],
+  listImagesThatRun: ["GET","/api/supply-chain/images",[],false],
   listImports: ["GET","/api/work/imports",[],false],
   listImports2: ["GET","/api/imports",[],false],
   listInboundIntegrations: ["GET","/api/incident-integrations",[],false],
@@ -19938,6 +20097,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listKubernetesWorkloads: ["GET","/api/environments/{id}/kubernetes/workloads",["id"],false],
   listLANConnectors: ["GET","/api/file-connectors",[],false],
   listLibraryPanels: ["GET","/api/dashboard-library-panels",[],false],
+  listLicenceExceptions: ["GET","/api/supply-chain/licence-exceptions",[],false],
   listLinkTypes: ["GET","/api/work/link-types",[],false],
   listLocalImages: ["GET","/api/environments/{id}/images",["id"],false],
   listLocalModelServers: ["GET","/api/ai/model-servers",[],false],
@@ -20144,6 +20304,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTrafficFlowRecords: ["GET","/api/firewall/traffic/flows",[],false],
   listTransferJobs: ["GET","/api/transfer-jobs",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
+  listTrustedKeysAndAuthorities: ["GET","/api/supply-chain/roots",[],false],
   listUnmanagedProxmoxGuests: ["GET","/api/proxmox/{id}/unmanaged",["id"],false],
   listUpdateProposals: ["GET","/api/update-bot/proposals",[],false],
   listUpdateRules: ["GET","/api/update-bot/rules",[],false],
@@ -20152,6 +20313,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listUptimeMonitors: ["GET","/api/uptime/monitors",[],false],
   listUptimeProxies: ["GET","/api/uptime/proxies",[],false],
   listUptimeTags: ["GET","/api/uptime/tags",[],false],
+  listVEXStatements: ["GET","/api/supply-chain/vex",[],false],
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWaivers: ["GET","/api/compliance/waivers",[],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
@@ -20165,6 +20327,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWhatPlanStepsMayReferTo: ["GET","/api/recovery/catalog",[],false],
   listWhatPluginsAddOutsideTheirPages: ["GET","/api/plugins/contributions",[],false],
   listWhatRefersToProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}/decommission",["id","vmid"],false],
+  listWhatRulesDecided: ["GET","/api/supply-chain/decisions",[],false],
   listWhatUsesGitAccount: ["GET","/api/git/accounts/{id}/usages",["id"],false],
   listWhatUsesGitRepository: ["GET","/api/git/repositories/{id}/usages",["id"],false],
   listWhoMayUseDesk: ["GET","/api/work/projects/{project}/desk-access",["project"],false],
@@ -20778,6 +20941,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readStatusSettings: ["GET","/api/uptime/settings",[],false],
   readStepCaAddOn: ["GET","/api/addons/step-ca/status",[],false],
   readSubscriberSPreferences: ["GET","/api/notify/subscribers/{id}/preferences",["id"],false],
+  readSupplyChainSNumbersAndSettings: ["GET","/api/supply-chain",[],false],
   readSupportedLanguageMatrix: ["GET","/api/actions/languages",[],false],
   readSwarmConfig: ["GET","/api/swarms/{id}/configs/{object}",["id","object"],false],
   readSwarmJoinCommands: ["GET","/api/swarms/{id}/join",["id"],false],
@@ -20986,6 +21150,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeUpdateSource: ["DELETE","/api/update-bot/sources/{id}",["id"],false],
+  removeVEXStatement: ["DELETE","/api/supply-chain/vex/{id}",["id"],false],
   removeVariable: ["DELETE","/api/iac/variables/{id}",["id"],false],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
   removeWebhook: ["DELETE","/api/work/projects/{project}/hooks/{id}",["project","id"],false],
@@ -21013,6 +21178,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   replayServerSFlows: ["GET","/api/hunt/flow-replay",[],false],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
   reportDeskSSLAs: ["GET","/api/work/projects/{project}/sla-report",["project"],false],
+  reportOnLicences: ["GET","/api/supply-chain/licences",[],false],
   reportSpaceSPageHealth: ["GET","/api/docs/spaces/{space}/health",["space"],false],
   requestApprovalForPlan: ["POST","/api/compliance/plans/{id}/approval",["id"],false],
   requestApprovalOfRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/approval",["id"],false],
@@ -21167,6 +21333,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveCostSettings: ["PUT","/api/costs/settings",[],true],
   saveCrowdSecSettings: ["PUT","/api/crowdsec/settings",[],true],
   saveDateAndTimeDefaults: ["PUT","/api/settings/datetime",[],true],
+  saveDeploymentRules: ["PUT","/api/supply-chain/rules",[],true],
   saveDetectionSettings: ["PUT","/api/detections/settings",[],true],
   saveDocsPage: ["PUT","/api/docs/pages/{id}",["id"],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
@@ -21213,6 +21380,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],
   saveStatusPageSDesignDraft: ["PUT","/api/uptime/pages/{id}/design/draft",["id"],true],
+  saveSupplyChainSSettings: ["PUT","/api/supply-chain/settings",[],true],
   saveTerminalSettings: ["PUT","/api/terminals/settings",[],true],
   saveUpdateProposalsSettings: ["PUT","/api/update-bot/settings",[],true],
   saveUpdateRules: ["PUT","/api/update-bot/rules",[],true],
@@ -21342,12 +21510,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   startStopOrRestartProxmoxNodeService: ["POST","/api/proxmox/{id}/nodes/{node}/services/{service}/{action}",["id","node","service","action"],true],
   startSupportAccessToTenant: ["POST","/api/tenants/{id}/support",["id"],true],
+  stateWhetherVulnerabilityMatters: ["POST","/api/supply-chain/vex",[],true],
   stopAllowingNetworkForPlans: ["DELETE","/api/iac/networks/{id}",["id"],false],
   stopAssistantReply: ["POST","/api/ai/assistant/conversations/{id}/stop",["id"],false],
   stopExternalScan: ["POST","/api/firewall/exposure/scans/{id}/stop",["id"],false],
   stopIgnoringImage: ["DELETE","/api/update-bot/ignores/{id}",["id"],false],
   stopPlanRun: ["POST","/api/iac/runs/{id}/cancel",["id"],false],
   stopSharingSessionRecording: ["DELETE","/api/remote/recordings/{id}/shares/{share}",["id","share"],false],
+  stopTrustingKeyOrAuthority: ["DELETE","/api/supply-chain/roots/{id}",["id"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
   stopWatchingIssue: ["DELETE","/api/work/issues/{issue}/watchers",["issue"],false],
@@ -21410,6 +21580,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testWhereAlertWouldGo: ["POST","/api/observe/policies/test",[],true],
   toggleReaction: ["POST","/api/work/comments/{id}/reactions",["id"],true],
   triageAlerts: ["GET","/api/alerts/triage",[],false],
+  trustKeyOrAuthority: ["POST","/api/supply-chain/roots",[],true],
   trustStepCaSNewIntermediate: ["POST","/api/addons/step-ca/intermediate",[],false],
   tryPolicyOnPlan: ["POST","/api/iac/policies/test",[],true],
   turnAIKillSwitchOnOrOff: ["POST","/api/ai/kill-switch",[],true],

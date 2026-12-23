@@ -1486,6 +1486,218 @@ impl Client {
         self.call("POST", &crate::path("/api/image-updates/decisions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the supply chain's numbers and settings.
+    ///
+    /// For the Servers in the caller's vulnerability scope: images by what their signatures showed, with a component list, on an outdated or retired base; components with denied or unlisted licences; and how many keys, rules and VEX statements there are.
+    ///
+    /// `GET /api/supply-chain` · requires any role.
+    pub async fn read_supply_chain_s_numbers_and_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supply-chain", query, None).await
+    }
+
+    /// Save the supply chain's settings.
+    ///
+    /// Current version required. publicHosts are registries asked without an account; every other registry must be saved under Registries. allowLicences and denyLicences are patterns with * for anything; deny wins, and an empty allow list allows what is not denied. releases are operating systems with the day their updates end.
+    ///
+    /// `PUT /api/supply-chain/settings` · requires administrator.
+    ///
+    /// Body schema: `SupplyChainSettings` in the OpenAPI contract.
+    pub async fn save_supply_chain_s_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/supply-chain/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Find what uses a component.
+    ///
+    /// Query: purl (a package URL; without a version, every version), or q, name, version and licence as for the software inventory; limit (1-500, default 100) and offset. A use of kind document is an image a pipeline built that runs nowhere: only people who see every Server get those.
+    ///
+    /// `GET /api/supply-chain/components` · requires any role.
+    pub async fn find_what_uses_component(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supply-chain/components", query, None).await
+    }
+
+    /// List the images that run.
+    ///
+    /// Each with where it runs, its signatures and build provenance (check is null until they were checked), its component lists, its base image and an open update proposal that would change it.
+    ///
+    /// `GET /api/supply-chain/images` · requires any role.
+    pub async fn list_images_that_run(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supply-chain/images", query, None).await
+    }
+
+    /// Check an image's signatures now.
+    ///
+    /// Only an image that runs. 502 when its registry could not be read, which is not the same as unsigned.
+    ///
+    /// `POST /api/supply-chain/images/check` · requires operator or administrator.
+    ///
+    /// Body schema: `SupplyChainCheckInput` in the OpenAPI contract.
+    pub async fn check_image_s_signatures_now<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/supply-chain/images/check", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List component lists from pipelines.
+    ///
+    /// Newest first, at most 2000. Export one with GET /api/vulnerabilities/artifacts/{sbomId}/sbom.
+    ///
+    /// `GET /api/supply-chain/sboms` · requires any role.
+    pub async fn list_component_lists_from_pipelines(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supply-chain/sboms", query, None).await
+    }
+
+    /// Hand in a component list.
+    ///
+    /// For build pipelines, with an API key: a CycloneDX or SPDX JSON document of at most 32 MiB for an image named with its digest, and the Stack it is for. The same image and format again replaces it.
+    ///
+    /// `POST /api/supply-chain/sboms` · requires operator or administrator.
+    ///
+    /// Body schema: `SupplyChainDocumentInput` in the OpenAPI contract.
+    pub async fn hand_in_component_list<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/supply-chain/sboms", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List trusted keys and authorities.
+    ///
+    /// What signatures are checked against. Public keys and certificates only.
+    ///
+    /// `GET /api/supply-chain/roots` · requires any role.
+    pub async fn list_trusted_keys_and_authorities(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supply-chain/roots", query, None).await
+    }
+
+    /// Trust a key or authority.
+    ///
+    /// kind key (content is a PEM public key) or authority (content is its PEM certificates, logs the PEM public keys of its transparency logs).
+    ///
+    /// `POST /api/supply-chain/roots` · requires administrator.
+    ///
+    /// Body schema: `SupplyChainRootInput` in the OpenAPI contract.
+    pub async fn trust_key_or_authority<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/supply-chain/roots", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a trusted key or authority.
+    ///
+    /// Current version required. The kind stays.
+    ///
+    /// `PUT /api/supply-chain/roots/{id}` · requires administrator.
+    ///
+    /// Body schema: `SupplyChainRootInput` in the OpenAPI contract.
+    pub async fn change_trusted_key_or_authority<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/supply-chain/roots/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop trusting a key or authority.
+    ///
+    /// 409 while a rule names it.
+    ///
+    /// `DELETE /api/supply-chain/roots/{id}` · requires administrator.
+    pub async fn stop_trusting_key_or_authority(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/supply-chain/roots/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List deployment rules.
+    ///
+    /// Who must have signed an image, and which source repositories it must be built from, before it is deployed.
+    ///
+    /// `GET /api/supply-chain/rules` · requires any role.
+    pub async fn list_deployment_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supply-chain/rules", query, None).await
+    }
+
+    /// Save the deployment rules.
+    ///
+    /// Replaces every rule. mode warn or block; images are patterns with * for anything; without environmentIds a rule is for every Server; without signers it takes any trusted one. What cannot be checked does not meet a rule.
+    ///
+    /// `PUT /api/supply-chain/rules` · requires administrator.
+    ///
+    /// Body schema: `SupplyChainRulesInput` in the OpenAPI contract.
+    pub async fn save_deployment_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/supply-chain/rules", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List what the rules decided.
+    ///
+    /// The last 200 deployments a rule applied to: passed, warned or blocked, and why.
+    ///
+    /// `GET /api/supply-chain/decisions` · requires any role.
+    pub async fn list_what_rules_decided(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supply-chain/decisions", query, None).await
+    }
+
+    /// Report on licences.
+    ///
+    /// Components that run, by verdict; rows (at most 500) are those that are not allowed, or those of one verdict (allowed, excepted, unlisted, unknown or denied). It shows what component lists say and is not legal advice.
+    ///
+    /// `GET /api/supply-chain/licences` · requires any role.
+    pub async fn report_on_licences(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supply-chain/licences", query, None).await
+    }
+
+    /// List licence exceptions.
+    ///
+    /// `GET /api/supply-chain/licence-exceptions` · requires any role.
+    pub async fn list_licence_exceptions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supply-chain/licence-exceptions", query, None).await
+    }
+
+    /// Allow a licence for a component.
+    ///
+    /// component and licence are patterns. A reason and an end within two years are required.
+    ///
+    /// `POST /api/supply-chain/licence-exceptions` · requires administrator.
+    ///
+    /// Body schema: `SupplyChainLicenceExceptionInput` in the OpenAPI contract.
+    pub async fn allow_licence_for_component<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/supply-chain/licence-exceptions", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End a licence exception.
+    ///
+    /// `DELETE /api/supply-chain/licence-exceptions/{id}` · requires administrator.
+    pub async fn end_licence_exception(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/supply-chain/licence-exceptions/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List VEX statements.
+    ///
+    /// Newest first. current is false once a newer statement about the same vulnerability, image and package replaced it. applied and pending count the images it covers and those that wait for an approval.
+    ///
+    /// `GET /api/supply-chain/vex` · requires any role.
+    pub async fn list_v_e_x_statements(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/supply-chain/vex", query, None).await
+    }
+
+    /// State whether a vulnerability matters.
+    ///
+    /// status not_affected (with a justification or detail), affected, fixed or under_investigation, for an image by name or by name and digest, and one package if given. not_affected and fixed suppress the findings through a vulnerability exception, which follows its approval rules and ends within a year.
+    ///
+    /// `POST /api/supply-chain/vex` · requires administrator.
+    ///
+    /// Body schema: `SupplyChainVEXInput` in the OpenAPI contract.
+    pub async fn state_whether_vulnerability_matters<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/supply-chain/vex", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import a VEX document.
+    ///
+    /// An OpenVEX or CycloneDX JSON document of at most 5000 statements. All of it is taken in, or nothing.
+    ///
+    /// `POST /api/supply-chain/vex/import` · requires administrator.
+    ///
+    /// Body schema: `SupplyChainVEXDocument` in the OpenAPI contract.
+    pub async fn import_v_e_x_document<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/supply-chain/vex/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a VEX statement.
+    ///
+    /// The exceptions made of it end; an older statement about the same counts again.
+    ///
+    /// `DELETE /api/supply-chain/vex/{id}` · requires administrator.
+    pub async fn remove_v_e_x_statement(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/supply-chain/vex/{id}", &[("id", id)]), &[], None).await
+    }
+
     /// Read update proposals' settings and numbers.
     ///
     /// The source kinds this edition offers, images with a newer version by the size of the change, by age and by severity of what runs now, the backlog (open, and waiting for a window or limit), failures of the last 30 days and the mean hours from first seeing a version to running it over 90 days.
