@@ -27,6 +27,10 @@ type Module struct {
 	// Gate, when set, checks a deployment's images against the vulnerability
 	// policy before deploying; compose runs pull or images for the project.
 	Gate func(ctx context.Context, env environments.Environment, project string, compose func(action string, out io.Writer) error, out io.Writer) error
+	// Admit, when set, checks the images of a deploy, create or start by the
+	// supply chain rules, after Gate. after, when not nil, compares what came
+	// up with what was checked.
+	Admit func(ctx context.Context, env environments.Environment, project, action string, compose func(action string, out io.Writer) error, out io.Writer) (after func(ctx context.Context, out io.Writer) error, err error)
 	// Owner reports the Resource Sync or Git repository managing a stack.
 	Owner OwnerLookup
 	// ProjectsDir holds the files of projects deployed with their

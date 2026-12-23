@@ -257,6 +257,11 @@ func (m *Module) ApplyObjects(ctx context.Context, envID string, objects []map[s
 			}
 		}
 	}
+	if !opt.DryRun {
+		if err := m.admit(ctx, envID, ordered); err != nil {
+			return nil, err
+		}
+	}
 	cache := map[string]map[string]resourceInfo{}
 	changes := []Change{}
 	for _, o := range ordered {

@@ -513,6 +513,9 @@ func (m *Module) executeStack(ctx context.Context, raw json.RawMessage, out io.W
 	for _, k := range keys {
 		vars = append(vars, k+"="+in.Variables[k])
 	}
+	if file, err = m.admitStack(ctx, c, in.Name, file, dir, vars, out); err != nil {
+		return err
+	}
 	args := []string{"stack", "deploy", "--compose-file", file, "--with-registry-auth", "--resolve-image", in.ResolveImage}
 	if in.Prune {
 		args = append(args, "--prune")

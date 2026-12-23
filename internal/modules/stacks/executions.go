@@ -303,18 +303,43 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	}
 	// The vulnerability gate checks a deployment's images first, running
 	// Compose pull and images actions of this same deployment.
-	if in.Action == "deploy" && m.Gate != nil {
-		compose := func(action string, out io.Writer) error {
-			step := in
-			step.Action = action
-			raw, err := json.Marshal(step)
-			if err != nil {
-				return err
-			}
-			return m.execute(ctx, raw, out)
+	compose := func(action string, out io.Writer) error {
+		step := in
+		step.Action = action
+		raw, err := json.Marshal(step)
+		if err != nil {
+			return err
 		}
+		return m.execute(ctx, raw, out)
+	}
+	if in.Action == "deploy" && m.Gate != nil {
 		if err := m.Gate(ctx, in.Environment, in.Name, compose, output); err != nil {
 			return err
+		}
+	}
+	// The supply chain rules also hold for a Stack that is created stopped
+	// and started later (moves, relocations, Start).
+	if (in.Action == "deploy" || in.Action == "create" || in.Action == "start") && m.Admit != nil {
+		after, err := m.Admit(ctx, in.Environment, in.Name, in.Action, compose, output)
+		if err != nil {
+			return err
+		}
+		if after != nil {
+			if in.Options != nil && in.Options.Pull && !isScript {
+				// Pulled just now, for the check: pulling again could bring
+				// something else.
+				opts := *in.Options
+				opts.Pull = false
+				in.Options = &opts
+			}
+			defer func() {
+				if checked := after(context.WithoutCancel(ctx), output); checked != nil {
+					if result != nil {
+						checked = fmt.Errorf("%w. %w", checked, result)
+					}
+					result = checked
+				}
+			}()
 		}
 	}
 	dockerConfig, err := m.dockerConfig(ctx, in)

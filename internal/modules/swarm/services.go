@@ -571,6 +571,8 @@ func (in ServiceInput) apply(spec map[string]any, resolve resolver) error {
 
 // rawService is Docker's service object.
 type rawService struct {
+	// image is what the service ran when it was read; Spec may be changed.
+	image   string
 	ID      string
 	Version struct{ Index int }
 	Spec    map[string]any
@@ -769,6 +771,7 @@ func servicePath(w http.ResponseWriter, r *http.Request) (string, bool) {
 func (m *Module) readService(ctx context.Context, c *Conn, p string) (rawService, error) {
 	var s rawService
 	err := call(ctx, c.Engine, "GET", p+"?insertDefaults=false", nil, &s)
+	s.image = specImage(s.Spec)
 	return s, err
 }
 
@@ -1066,6 +1069,9 @@ func (m *Module) create(ctx context.Context, c *Conn, in ServiceInput, base map[
 	if err := in.apply(spec, m.resolver(ctx, c)); err != nil {
 		return "", nil, err
 	}
+	if err := m.admit(ctx, c, spec, ""); err != nil {
+		return "", nil, err
+	}
 	header, err := m.registryHeader(ctx, c, in.Image)
 	if err != nil {
 		return "", nil, err
@@ -1087,12 +1093,13 @@ func (m *Module) create(ctx context.Context, c *Conn, in ServiceInput, base map[
 
 // update sends a changed spec at the version it was read at.
 func (m *Module) update(ctx context.Context, c *Conn, s rawService, spec map[string]any, query string) ([]string, error) {
-	image := ""
-	if tt, ok := spec["TaskTemplate"].(map[string]any); ok {
-		cs, _ := tt["ContainerSpec"].(map[string]any)
-		image = str(cs["Image"])
+	// Putting back the previous definition is always possible.
+	if query == "" {
+		if err := m.admit(ctx, c, spec, s.image); err != nil {
+			return nil, err
+		}
 	}
-	header, err := m.registryHeader(ctx, c, image)
+	header, err := m.registryHeader(ctx, c, specImage(spec))
 	if err != nil {
 		return nil, err
 	}

@@ -436,6 +436,9 @@ func (m *Module) deploy(ctx context.Context, e environments.Environment, c *envi
 	if err := m.checkObjects(ctx, e.ID, a, objects); err != nil {
 		return ReleaseResult{}, 409, err
 	}
+	if err := m.admit(ctx, e.ID, objects); err != nil {
+		return ReleaseResult{}, 409, err
+	}
 	installed, hooks := installedManifest(manifest)
 	checked, err := w.write("checked.yaml", []byte(installed))
 	if err != nil {
