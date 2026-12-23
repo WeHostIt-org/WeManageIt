@@ -9,11 +9,13 @@ WeManageIt reaches environments in several ways. Source product names identify r
 | Standard agent | Linux servers; the agent connects out to Core and stays connected | **Connect Environment → Linux server (install script)**, or [AGENT-SETUP.md](AGENT-SETUP.md) |
 | **Async agent** (Edge Async) | Servers on intermittent, metered or outbound-only links | Agent with `-async -checkin 5m` |
 | **Kubernetes API** | A cluster reachable from Core | **Connect Environment → Kubernetes API** (address, CA, token or client certificate) |
-| **Kubeconfig import** | The same, from an existing kubeconfig | **Connect Environment → Import kubeconfig** |
-| **Managed cluster** | EKS, AKS or GKE, signed in to with the provider's credentials | **Connect Environment → Managed cluster (EKS, AKS, GKE)** |
+| **Kubeconfig import** | The same, from an existing kubeconfig | **Connect Environment → Import Kubeconfig** |
+| **Managed cluster** | EKS, AKS or GKE, signed in to with the provider's credentials | **Connect Environment → Managed Cluster (EKS, AKS, GKE)** |
 | **Talos from Sidero Omni** | Talos clusters WeManageIt provisions through Omni | **Environments → Talos Clusters From Sidero Omni** |
 | **Kubernetes agent** | A cluster Core cannot reach directly | `deploy/kubernetes-agent.yaml` |
-| **Read-only socket proxy** (not an environment) | Watching containers on a Docker host you cannot install an agent on, such as a NAS or a customer's server | **Connect Environment → Docker host through a read-only socket proxy** opens **Status → Docker Sockets**; see [STATUS.md](STATUS.md#docker-socket-proxy) |
+| **Read-only socket proxy** (not an environment) | Watching containers on a Docker host you cannot install an agent on, such as a NAS or a customer's server | **Connect Environment → Read-Only Docker Socket Proxy** opens **Status → Docker Sockets**; see [STATUS.md](STATUS.md#docker-socket-proxy) |
+
+**Connect Environment** goes in steps: what to connect, the connection and what it needs, and a review. An agent has a step for its [capabilities](AGENT-SETUP.md#install-command). The review names the address, whether it answers, and which credentials are stored and where they are sent, never their values. Nothing is saved until **Connect Environment**.
 
 Hosts behind a read-only socket proxy can be watched but not managed, so they are not environments and appear in no Infrastructure page: only Status container monitors read them.
 
