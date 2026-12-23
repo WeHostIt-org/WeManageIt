@@ -677,7 +677,7 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	if h.StepUp && m.Host.StepUp != nil && !m.Host.StepUp(w, r) {
 		return
 	}
-	inv := invocation{Connection: in.Connection, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope, Guarded: true}
+	inv := invocation{Connection: in.Connection, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope, Guarded: true, Tool: isTool(r.Context())}
 	if !g.Admin {
 		inv.WorkspaceRole = g.Role
 	}
@@ -697,6 +697,9 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return
+	}
+	if inv.Tool && len(res.Result) > toolAnswer {
+		res = Result{Error: "The tool answered more than 1 MiB; ask for less"}
 	}
 	if !g.Admin {
 		// The handler's logs are for administrators.

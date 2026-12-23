@@ -1,6 +1,12 @@
 package mcp
 
-import "testing"
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 // TestPluginToolsReadOnly: a read-tier client may run a plugin's tools,
 // which are read handlers, and no other plugin route.
@@ -26,5 +32,27 @@ func TestPluginToolsReadOnly(t *testing.T) {
 	}
 	if found != 2 || !ValidDomain("plugins") {
 		t.Fatalf("%d plugin tools", found)
+	}
+}
+
+// TestPluginToolMasks: secrets are masked in a tool's answer and in the
+// error it gives instead.
+func TestPluginToolMasks(t *testing.T) {
+	key := "ghp_" + strings.Repeat("a1B2", 9)
+	body := ""
+	m := &Module{API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(body))
+	})}
+	r := httptest.NewRequest("POST", "/mcp", nil)
+	args := map[string]any{"plugin": "dev.example.proxy", "tool": "explain"}
+	body = `{"result":{"rule":"` + key + `","router":"shop"}}`
+	v, err := masked(runPluginTool)(m, r, args)
+	if out, _ := json.Marshal(v); err != nil || strings.Contains(string(out), key) || !strings.Contains(string(out), "shop") {
+		t.Errorf("answer: %s %v", out, err)
+	}
+	body = `{"error":"refused ` + key + `"}`
+	if _, err := masked(runPluginTool)(m, r, args); err == nil || strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "refused") {
+		t.Errorf("error: %v", err)
 	}
 }

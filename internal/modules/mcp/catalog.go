@@ -15,6 +15,7 @@ import (
 
 	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretscan"
 )
 
 // The product's MCP tools beyond Automation (AI2, docs/MCP.md): read,
@@ -318,8 +319,9 @@ var readOnlyPosts = map[string]bool{"/api/observe/query": true}
 // reads (wmi_proxmox_plan_guest).
 var proxmoxPlanPath = regexp.MustCompile(`^/api/proxmox/[A-Za-z0-9-]{1,64}/provision/plan$`)
 
-// pluginToolPath runs a plugin's tool (plugin API 20), which is always a
-// read handler (wmi_plugins_run_tool).
+// pluginToolPath runs a plugin's tool (plugin API 20, wmi_plugins_run_tool):
+// always a read handler, which the plugins module holds to reading. Its
+// requests are GET and HEAD only, and it reaches no server's files.
 var pluginToolPath = regexp.MustCompile(`^/api/plugins/[a-z0-9][a-z0-9.-]{1,99}/tools/[a-z0-9][a-z0-9-]{0,63}$`)
 
 // readOnlyPost says whether a POST route only reads.
@@ -347,7 +349,8 @@ func runPluginTool(m *Module, r *http.Request, a map[string]any) (any, error) {
 		return nil, err
 	}
 	if out.Error != "" {
-		return nil, errors.New(out.Error)
+		// masked covers answers only, and an error may repeat what a service said.
+		return nil, errors.New(secretscan.Mask(out.Error, true))
 	}
 	return out.Result, nil
 }
@@ -399,7 +402,7 @@ func (m *Module) catalog() []spec {
 		{Tool: Tool{Name: "wmi_plugins_list_tools", Title: "List Plugin Tools", Description: "The read-only tools installed plugins offer, such as asking a reverse proxy plugin which route answers an address: each with its plugin, inputs and the connections it can answer for.",
 			InputSchema: obj(map[string]any{}), Annotations: readOnly()},
 			Domain: "plugins", Tier: "read", Node: "integrations/marketplace", Cap: "read.state", Probe: "GET /api/plugins/tools", read: reader("/api/plugins/tools")},
-		{Tool: Tool{Name: "wmi_plugins_run_tool", Title: "Run a Plugin Tool", Description: "Run one of the tools wmi_plugins_list_tools names. Tools only read; secrets in the answer are masked.",
+		{Tool: Tool{Name: "wmi_plugins_run_tool", Title: "Run a Plugin Tool", Description: "Run one of the tools wmi_plugins_list_tools names. Tools only read: WeManageIt lets them send GET and HEAD requests to the connection's own addresses and nothing else, and they reach no server's files. Secrets in the answer are masked.",
 			InputSchema: obj(map[string]any{"plugin": str("Plugin ID"), "tool": str("Tool ID"), "connection": str("Connection ID, for a plugin with several"),
 				"args": map[string]any{"type": "object", "description": "The tool's inputs by ID"}}, "plugin", "tool"), Annotations: readOnly()},
 			Domain: "plugins", Tier: "read", Node: "integrations/marketplace", Cap: "read.state", Probe: "GET /api/plugins/tools", read: masked(runPluginTool)},

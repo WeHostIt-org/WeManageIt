@@ -4,11 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"wemanageit/internal/hostinfo"
+	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
 )
 
@@ -153,6 +158,8 @@ func TestFolderFilesHost(t *testing.T) {
 		"nobody":            {invocation{Nobody: true, ForCore: true}, "files.read", []any{"dynamic", "people.yml"}},
 		"plain background":  {invocation{}, "files.read", []any{"dynamic", "people.yml"}},
 		"login":             {invocation{Login: true, ForCore: true}, "files.read", []any{"dynamic", "people.yml"}},
+		"tool":              {with(func(i *invocation) { i.Tool, i.Mode = true, "read" }), "files.read", []any{"dynamic", "people.yml"}},
+		"tool list":         {with(func(i *invocation) { i.Tool, i.Mode = true, "read" }), "files.list", []any{"dynamic"}},
 		"traversal":         {boss, "files.read", []any{"dynamic", "../../../etc/shadow.yml"}},
 		"not ours":          {boss, "files.write", []any{"dynamic", "people.yml", "x"}},
 		"unguarded":         {with(func(i *invocation) { i.Holds = false }), "files.write", []any{"dynamic", "wemanageit-b.yml", "x"}},
@@ -199,5 +206,79 @@ func TestPluginTools(t *testing.T) {
 	}
 	if code, _ := run("apply", nil); code != 404 {
 		t.Errorf("a handler that is not a tool: %d", code)
+	}
+}
+
+// TestToolsOnlyRead: a tool's requests go through Core, which sends GET and
+// HEAD only, also when the plugin asks the relay itself; the same handler on
+// the plugin's page is not held to that.
+func TestToolsOnlyRead(t *testing.T) {
+	m, db := testModule(t)
+	path := deno(t)
+	m.Deno = func() string { return path }
+	if _, err := db.Exec(context.Background(), `INSERT INTO users(id,username,role,password_hash) VALUES($1,'admin','admin','')`, admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	got := []string{}
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		got = append(got, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		w.Write([]byte("pong"))
+	}))
+	defer service.Close()
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, status, message := m.VerifyToken(r, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		if status != 0 {
+			platform.Error(w, status, message)
+			return
+		}
+		m.relayCall(w, r.WithContext(platform.WithUser(r.Context(), u)))
+	}))
+	defer core.Close()
+	m.APIBase = func() string { return core.URL }
+	b, err := pluginkit.Load(fstest.MapFS{"main.ts": {Data: []byte(`export async function ask(a: any, ctx: any) {
+  if (a.method === "big") return { said: "x".repeat(2 << 20) };
+  const headers: Record<string, string> = a.override ? { "X-HTTP-Method-Override": "DELETE" } : {};
+  try { const r = await fetch(ctx.connection.url + "/" + a.method, { method: a.method, headers }); return { said: r.status + " " + await r.text() } }
+  catch (e) { return { refused: String((e as Error).message) } }
+}`)}, "plugin.json": {Data: []byte(`{"id":"dev.example.ask","name":"Ask","version":"1.0.0","publisher":"Example","summary":"Asks","category":"other","license":"MIT","api":20,
+ "connection":{"fields":[{"id":"url","label":"Address","type":"url","required":true}]},"egress":["{url}"],
+ "handlers":{"ask":{"file":"main.ts","export":"ask","mode":"read"}},
+ "page":{"title":"Ask","tabs":[{"id":"main","label":"Main","sections":[{"type":"facts","source":"ask","items":[{"key":"said","label":"Said"}]}]}]},
+ "contributes":{"tools":[{"id":"ask","label":"Ask","description":"Asks the service.","handler":"ask","inputs":[{"id":"method","label":"Method","type":"text"},{"id":"override","label":"Override","type":"boolean"}]}]}}`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := installBundle(t, m, b)
+	if w := serve(t, m.saveConnection, "PUT", "/", ConnectionInput{Values: map[string]string{"url": service.URL}, Revision: p.Revision}, map[string]string{"id": p.ID}); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	tool := func(args map[string]any) string {
+		return serve(t, m.runTool, "POST", "/api/plugins/"+p.ID+"/tools/ask", ToolInput{Args: args}, map[string]string{"id": p.ID, "tool": "ask"}).Body.String()
+	}
+	if out := tool(map[string]any{"method": "GET"}); !strings.Contains(out, "200 pong") {
+		t.Fatalf("a read: %s", out)
+	}
+	for _, args := range []map[string]any{{"method": "POST"}, {"method": "PUT"}, {"method": "DELETE"}, {"method": "GET", "override": true}} {
+		if out := tool(args); !strings.Contains(out, "only reads") {
+			t.Errorf("%v: %s", args, out)
+		}
+	}
+	if out := tool(map[string]any{"method": "big"}); !strings.Contains(out, "more than 1 MiB") {
+		t.Errorf("a large answer: %.200s", out)
+	}
+	limit := toolLimit
+	defer func() { toolLimit = limit }()
+	toolLimit = newRateLimit(0, time.Minute, 10)
+	if out := tool(map[string]any{"method": "GET"}); !strings.Contains(out, "60 tool runs") {
+		t.Errorf("past the limit: %s", out)
+	}
+	if len(got) != 1 || got[0] != "GET /GET" {
+		t.Fatalf("the service got %v", got)
+	}
+	if w := serve(t, m.call, "POST", "/", CallInput{Args: map[string]any{"method": "POST"}}, map[string]string{"id": p.ID, "handler": "ask"}); !strings.Contains(w.Body.String(), "200 pong") {
+		t.Fatalf("the page's own call: %s", w.Body)
 	}
 }

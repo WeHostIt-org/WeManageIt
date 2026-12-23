@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"wemanageit/internal/hostinfo"
@@ -240,11 +241,27 @@ func (m *Module) listTools(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-// runTool runs a tool's read handler exactly as the plugin's page would:
-// call checks who asks, the connection and the handler's guards. Only the
-// tool's declared inputs reach it.
+// toolLimit is how many tools one person may run in a minute, by whatever
+// client (AI clients have their own limit as well), and toolAnswer how much
+// one may answer: each run starts a plugin and asks its service.
+var toolLimit = newRateLimit(60, time.Minute, 10000)
+
+const toolAnswer = 1 << 20
+
+// toolKey marks a request call serves for runTool.
+type toolKey struct{}
+
+func isTool(ctx context.Context) bool { on, _ := ctx.Value(toolKey{}).(bool); return on }
+
+// runTool runs a tool's read handler as the plugin's page would: call checks
+// who asks, the connection and the handler's guards. Only the tool's declared
+// inputs reach it, and the run is held to reading (invocation.Tool).
 func (m *Module) runTool(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	if !toolLimit.allow(platform.CurrentUser(r).ID) {
+		platform.Error(w, http.StatusTooManyRequests, "That is more than 60 tool runs in a minute; try again shortly")
 		return
 	}
 	var in ToolInput
@@ -271,7 +288,7 @@ func (m *Module) runTool(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "The inputs are not valid")
 		return
 	}
-	call := r.Clone(r.Context())
+	call := r.Clone(context.WithValue(r.Context(), toolKey{}, true))
 	call.Body, call.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
 	call.SetPathValue("id", p.ID)
 	call.SetPathValue("handler", t.Handler)
