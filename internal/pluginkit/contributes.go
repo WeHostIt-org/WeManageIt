@@ -284,6 +284,7 @@ func (m *Manifest) Grants() []string {
 	out = append(out, m.grants17()...)
 	out = append(out, m.folderGrants()...)
 	out = append(out, m.toolGrants()...)
+	out = append(out, m.defaultGrants()...)
 	sort.Strings(out)
 	return out
 }

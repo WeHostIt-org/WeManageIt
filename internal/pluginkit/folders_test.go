@@ -39,7 +39,7 @@ func TestFoldersManifest(t *testing.T) {
 	if p := m.Problems(files); len(p) != 0 {
 		t.Fatalf("valid: %v", p)
 	}
-	for _, g := range []string{"host:files", "folder:dynamic", "folder:dynamic:write", "tool:explain"} {
+	for _, g := range []string{"host:files", "folder:dynamic:folder at=server/folder names=.yaml+.yml", "folder:dynamic:write right=write prefix=wemanageit", "tool:explain"} {
 		if !slices.Contains(m.Grants(), g) {
 			t.Errorf("no grant %s in %v", g, m.Grants())
 		}
@@ -191,5 +191,44 @@ func TestToolInput(t *testing.T) {
 	m.API = 17
 	if _, ok := m.ToolOf("explain"); ok {
 		t.Error("an older API has tools")
+	}
+}
+
+// TestFolderAndDefaultConsent: an update that changes what a folder grant
+// covers, or a guarded field's default, asks for consent again.
+func TestFolderAndDefaultConsent(t *testing.T) {
+	load := func() *Manifest {
+		var m Manifest
+		if err := json.Unmarshal([]byte(foldersManifest), &m); err != nil {
+			t.Fatal(err)
+		}
+		m.Connection.Fields[1].Default = "/etc/proxy"
+		return &m
+	}
+	before := load().Grants()
+	for name, edit := range map[string]func(*Manifest){
+		"extensions":      func(m *Manifest) { m.Connection.Folders[0].Extensions = []string{".yml", ".yaml", ".key"} },
+		"prefix":          func(m *Manifest) { m.Connection.Folders[0].Prefix = "other" },
+		"one file":        func(m *Manifest) { m.Connection.Folders[0].File = true },
+		"right":           func(m *Manifest) { m.Connection.Folders[0].Write = "read" },
+		"path field":      func(m *Manifest) { m.Connection.Folders[0].Path = "elsewhere" },
+		"server field":    func(m *Manifest) { m.Connection.Folders[0].Server = "elsewhere" },
+		"guarded default": func(m *Manifest) { m.Connection.Fields[1].Default = "/etc/other" },
+	} {
+		m := load()
+		edit(m)
+		asks := false
+		for _, g := range m.Grants() {
+			asks = asks || !slices.Contains(before, g)
+		}
+		if !asks {
+			t.Errorf("%s: changed without asking", name)
+		}
+	}
+	// The order extensions are listed in changes nothing.
+	m := load()
+	slices.Reverse(m.Connection.Folders[0].Extensions)
+	if !slices.Equal(m.Grants(), before) {
+		t.Errorf("%v vs %v", m.Grants(), before)
 	}
 }

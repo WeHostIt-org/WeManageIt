@@ -364,7 +364,7 @@ export function contributionLabels(m: Manifest) {
   const out: string[] = [];
   for (const f of m.connection.folders ?? [])
     out.push(
-      `Servers › ${f.label}: reads ${f.file ? "this file" : "this folder"}${
+      `Servers › ${f.label}: reads ${f.file ? "this file" : `the ${f.extensions.join(", ")} files in this folder`}${
         f.write
           ? f.file
             ? " and replaces it in actions that need its right"

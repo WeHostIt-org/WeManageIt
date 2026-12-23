@@ -95,8 +95,22 @@ export function grants(m: Manifest) {
   // writing it, and each tool the assistant and other clients may run.
   if (m.api >= 20) {
     for (const f of m.connection.folders ?? []) {
-      out.push(`folder:${f.id}`);
-      if (f.write) out.push(`folder:${f.id}:write`);
+      const names = [...new Set(f.extensions)].sort().join("+");
+      out.push(
+        `folder:${f.id}:${f.file ? "file" : "folder"} at=${f.server}/${f.path} names=${names}`,
+      );
+      if (f.write)
+        out.push(
+          `folder:${f.id}:write right=${f.write} prefix=${f.prefix ?? ""}`,
+        );
+    }
+    // The defaults a new connection may keep without a guarded field's
+    // guards (pluginkit defaultGrants).
+    for (const f of m.connection.fields) {
+      if (!f.guards?.length || f.default === undefined || f.default === null)
+        continue;
+      const v = String(f.default).trim();
+      if (v) out.push(`guarded-default:${f.id}=${v}`);
     }
     for (const t of lc?.tools ?? []) out.push(`tool:${t.id}`);
   }

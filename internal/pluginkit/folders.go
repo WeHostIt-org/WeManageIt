@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"wemanageit/internal/hostinfo"
 )
 
 // Plugin API 20 adds folders a connection names on a server, and tools:
@@ -60,9 +62,10 @@ func (m *Manifest) FolderOf(id string) (Folder, bool) {
 	return Folder{}, false
 }
 
-// systemFolders are paths no plugin folder may be, or be inside of: the
-// kernel's, WeManageIt's own and where accounts and boot files live.
-var systemFolders = []string{"/proc", "/sys", "/dev", "/boot", "/root/.ssh", "/etc/ssh", "/etc/sudoers.d", "/etc/pam.d", "/etc/cron.d", "/etc/systemd", "/lib", "/usr", "/bin", "/sbin", "/run", "/var/run", "/var/lib/docker", "/var/lib/wemanageit-agent"}
+// systemFolders are paths no plugin folder may be, or be inside of, besides
+// those the agent refuses anyway (hostinfo.CheckFolder, which it applies
+// again to where the path really leads).
+var systemFolders = []string{"/root/.config", "/lib32", "/lib64"}
 
 // CleanFolderPath checks a path an administrator typed for a folder.
 func CleanFolderPath(f Folder, raw string) (string, error) {
@@ -83,8 +86,11 @@ func CleanFolderPath(f Folder, raw string) (string, error) {
 			return "", fmt.Errorf("%s must name a file ending in %s", f.Label, strings.Join(f.Extensions, " or "))
 		}
 	}
-	if folder == "/" || folder == "/etc" || folder == "/root" || folder == "/home" || folder == "/var" {
-		return "", fmt.Errorf("%s needs a folder of its own, not %s", f.Label, folder)
+	if err := hostinfo.CheckFolder(folder); err != nil {
+		return "", fmt.Errorf("%s: %w", f.Label, err)
+	}
+	if s := hostinfo.PrivatePath(p); s != "" {
+		return "", fmt.Errorf("%s may not be in %s", f.Label, s)
 	}
 	for _, s := range systemFolders {
 		if folder == s || strings.HasPrefix(folder, s+"/") {
@@ -202,16 +208,25 @@ func (m *Manifest) folderProblems(conn map[string]Field, bad func(string, ...any
 }
 
 // folderGrants names what connection.folders asks consent for: reading
-// each folder, and writing it.
+// each folder, and writing it. Everything that decides which files those are
+// is in the name (the fields that say where, one file or a folder, the
+// extensions, the right and the prefix), so an update that changes any of it
+// asks again.
 func (m *Manifest) folderGrants() []string {
 	out := []string{}
 	if m.API < 20 {
 		return out
 	}
 	for _, f := range m.Connection.Folders {
-		out = append(out, "folder:"+f.ID)
+		kind := "folder"
+		if f.File {
+			kind = "file"
+		}
+		ext := slices.Clone(f.Extensions)
+		slices.Sort(ext)
+		out = append(out, "folder:"+f.ID+":"+kind+" at="+f.Server+"/"+f.Path+" names="+strings.Join(slices.Compact(ext), "+"))
 		if f.Write != "" {
-			out = append(out, "folder:"+f.ID+":write")
+			out = append(out, "folder:"+f.ID+":write right="+f.Write+" prefix="+f.Prefix)
 		}
 	}
 	return out

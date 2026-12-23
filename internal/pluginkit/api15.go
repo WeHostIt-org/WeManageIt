@@ -104,7 +104,7 @@ func (m *Manifest) ChangedFieldGuard(old, new map[string]string) *FieldGuard {
 	var g *FieldGuard
 	for _, f := range m.Connection.Fields {
 		if len(old) == 0 && m.API >= 20 {
-			if v := strings.TrimSpace(new[f.ID]); v == "" || (f.Default != nil && v == strings.TrimSpace(fmt.Sprint(f.Default))) {
+			if v := strings.TrimSpace(new[f.ID]); v == "" || (f.Default != nil && v == strings.TrimSpace(defaultText(f.Default))) {
 				continue
 			}
 		}
@@ -128,6 +128,33 @@ func (m *Manifest) ChangedFieldGuard(old, new map[string]string) *FieldGuard {
 		sort.Strings(g.Approvals)
 	}
 	return g
+}
+
+// defaultText is a field's declared default as a connection saves it.
+func defaultText(v any) string {
+	if n, ok := v.(float64); ok {
+		return strconv.FormatFloat(n, 'f', -1, 64)
+	}
+	return fmt.Sprint(v)
+}
+
+// defaultGrants names the default of each guarded field: a new connection
+// may keep it without the field's guards (ChangedFieldGuard), so an update
+// that changes one asks for consent.
+func (m *Manifest) defaultGrants() []string {
+	out := []string{}
+	if m.API < 20 {
+		return out
+	}
+	for _, f := range m.Connection.Fields {
+		if len(f.Guards) == 0 || f.Default == nil {
+			continue
+		}
+		if v := strings.TrimSpace(defaultText(f.Default)); v != "" {
+			out = append(out, "guarded-default:"+f.ID+"="+v)
+		}
+	}
+	return out
 }
 
 // api15Problems checks what API 15 adds.
