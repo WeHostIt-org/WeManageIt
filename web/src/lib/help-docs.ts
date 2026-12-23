@@ -85,6 +85,7 @@ export const helpTopics = {
   observe: { file: "OBSERVABILITY.md" },
   "observe.slos": { file: "OBSERVABILITY.md", heading: "SLOs" },
   procedures: { file: "PROCEDURES.md" },
+  readiness: { file: "READINESS.md" },
   proxmox: { file: "PROXMOX.md" },
   "proxmox.admin": { file: "PROXMOX.md", heading: "Administration" },
   "proxmox.monitoring": { file: "PROXMOX.md", heading: "Monitoring" },

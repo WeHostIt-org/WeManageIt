@@ -518,6 +518,40 @@ function form(
           />
         </>
       );
+    case "readiness":
+      return (
+        <>
+          <Field label="Tier">
+            <select
+              value={typeof c.tier === "string" ? c.tier : ""}
+              onChange={(e) => set("tier", e.target.value)}
+            >
+              <option value="">All Tiers</option>
+              {["1", "2", "3", "4"].map((t) => (
+                <option key={t} value={t}>
+                  Tier {t}
+                </option>
+              ))}
+              <option value="0">No Tier</option>
+            </select>
+          </Field>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={c.below === true}
+              onChange={(e) => set("below", e.target.checked)}
+            />
+            Below a rule only
+          </label>
+          <NumberField
+            label="Rows"
+            value={c.limit}
+            min={1}
+            max={100}
+            onChange={(v) => set("limit", v)}
+          />
+        </>
+      );
     case "clock":
       return (
         <>

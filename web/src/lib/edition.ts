@@ -70,6 +70,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Inventory: "inventory",
   "Service map": "inventory",
   Hardware: "inventory",
+  Readiness: "readiness",
   Environments: "environments",
   Fleets: "fleets",
   "App templates": "templates",

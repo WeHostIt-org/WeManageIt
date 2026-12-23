@@ -41,6 +41,7 @@ export const pageWidths: Record<Page, PageWidth> = {
   Inventory: "wide",
   "Service map": "full",
   Hardware: "wide",
+  Readiness: "wide",
   Environments: "wide",
   Fleets: "wide",
   "App templates": "bounded",

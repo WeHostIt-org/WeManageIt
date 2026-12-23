@@ -171,6 +171,11 @@
           "pages": ["Inventory", "Service map", "Hardware"]
         },
         {
+          "id": "readiness",
+          "file": "READINESS.md",
+          "pages": ["Readiness"]
+        },
+        {
           "file": "CLOUD.md",
           "label": "Cloud",
           "pages": ["Cloud"]

@@ -69,6 +69,7 @@ test("dashboards in WeObserveIt leave out widgets of absent modules", () => {
   assert.deepEqual(left.sort(), [
     "approvals",
     "monitors",
+    "readiness",
     "servers",
     "verdict",
   ]);

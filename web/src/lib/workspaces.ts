@@ -84,6 +84,7 @@ export const pageAreas = {
   Inventory: "Infrastructure",
   "Service map": "Infrastructure",
   Hardware: "Infrastructure",
+  Readiness: "Infrastructure",
   Environments: "Infrastructure",
   Fleets: "Infrastructure",
   "App templates": "Infrastructure",
@@ -635,6 +636,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "vzdump",
     "garbage collection",
   ],
+  Readiness: ["scorecard", "production readiness", "maturity", "exemptions"],
   Recovery: ["disaster recovery", "readiness", "dr"],
   "Recovery objectives": ["rto", "rpo", "coverage", "restore tests"],
   "Recovery plans": ["dr plan", "runbook", "failover", "stages"],
@@ -1058,6 +1060,8 @@ function routeFromLocation(): Page | null {
   if (location.hash.startsWith("#inventory/map")) return "Service map";
   if (location.hash.startsWith("#inventory/hardware")) return "Hardware";
   if (location.hash.startsWith("#inventory")) return "Inventory";
+  // Readiness: #readiness/<id> is a service's scorecard.
+  if (/^#readiness([/?]|$)/i.test(location.hash)) return "Readiness";
   // Settings: #settings, #settings/<category>, and the older #Settings.
   if (/^#settings(\/|\?|$)/i.test(location.hash)) return "Settings";
   if (location.hash.startsWith("#observe/")) {
