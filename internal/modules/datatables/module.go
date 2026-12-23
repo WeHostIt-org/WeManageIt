@@ -26,6 +26,7 @@ import (
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 )
 
@@ -178,6 +179,9 @@ func (m *Module) connect(ctx context.Context, workspace, job string) (*pgx.Conn,
 	}
 	if m.Jobs != nil && job != "" {
 		m.Jobs.Mask(ctx, job, opened.DSN)
+	}
+	if err := netguard.Refused(); err != nil {
+		return nil, c, err
 	}
 	cfg, err := pgx.ParseConfig(opened.DSN)
 	if err != nil {

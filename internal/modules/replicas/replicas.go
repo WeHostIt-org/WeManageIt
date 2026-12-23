@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/version"
@@ -146,7 +147,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, strict bo
 		FlushInterval: -1,
 		Transport: &http.Transport{
 			Proxy:               nil,
-			DialContext:         (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			DialContext:         netguard.Guard(&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 			TLSHandshakeTimeout: 5 * time.Second,
 			MaxIdleConnsPerHost: 32,
 			IdleConnTimeout:     90 * time.Second,

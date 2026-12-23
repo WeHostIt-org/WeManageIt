@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/probe"
 	"wemanageit/internal/secretref"
@@ -102,7 +103,7 @@ var errLocal = errors.New("this machine and link-local addresses are blocked")
 // link-local addresses never, unless the address typed is itself
 // loopback (loopback); private ones only when allowPrivate.
 func egressDialer(allowPrivate, loopback bool) *net.Dialer {
-	return &net.Dialer{Timeout: 15 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+	return netguard.Guard(&net.Dialer{Timeout: 15 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
 			return err
@@ -120,7 +121,7 @@ func egressDialer(allowPrivate, loopback bool) *net.Dialer {
 			return errors.New("private network address blocked")
 		}
 		return nil
-	}}
+	}})
 }
 
 // typedLoopback says whether a request's host is written as this machine:

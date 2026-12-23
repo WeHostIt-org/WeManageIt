@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/timing"
 )
@@ -313,7 +314,7 @@ func (m *Module) get(ctx context.Context, e environments.Environment, c *environ
 		if cerr != nil {
 			return nil, cerr
 		}
-		client := &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		client := &http.Client{Timeout: 20 * time.Second, Transport: netguard.Transport(&http.Transport{TLSClientConfig: cfg}), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		req, rerr := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(e.Endpoint, "/")+path, nil)
 		if rerr != nil {
 			return nil, rerr

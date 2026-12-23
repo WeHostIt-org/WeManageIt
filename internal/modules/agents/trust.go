@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 )
 
@@ -227,7 +228,7 @@ type trustProbe struct {
 // probePublic verifies a TLS connection to address (host:port) for host
 // against the system's authorities; tests replace it.
 var probePublic = func(ctx context.Context, host, address string) (issuer string, err error) {
-	dialer := &tls.Dialer{NetDialer: &net.Dialer{Timeout: 10 * time.Second}, Config: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}}
+	dialer := &tls.Dialer{NetDialer: netguard.Guard(&net.Dialer{Timeout: 10 * time.Second}), Config: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}}
 	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
 		return "", err

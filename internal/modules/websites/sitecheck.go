@@ -10,6 +10,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"wemanageit/internal/netguard"
 )
 
 // The site check fetches an address an administrator set, so its
@@ -93,7 +95,7 @@ func (g *siteGuard) control(network, address string, _ syscall.RawConn) error {
 // no proxy, at most 5 redirects, each re-checked as it connects.
 func guardedSiteClient() (*http.Client, *siteGuard) {
 	g := &siteGuard{}
-	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: g.control}
+	dialer := netguard.Guard(&net.Dialer{Timeout: 10 * time.Second, Control: g.control})
 	transport := &http.Transport{
 		Proxy: nil,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {

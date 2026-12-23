@@ -17,6 +17,7 @@ import (
 
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 )
 
@@ -127,7 +128,7 @@ func (m *Module) request(ctx context.Context, e environments.Environment, c *env
 		}
 		reader = strings.NewReader(string(b))
 	}
-	client := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Timeout: 30 * time.Second, Transport: netguard.Transport(&http.Transport{TLSClientConfig: cfg}), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(e.Endpoint, "/")+path, reader)
 	if err != nil {
 		return err

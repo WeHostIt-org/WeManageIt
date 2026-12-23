@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"wemanageit/internal/netguard"
 )
 
 // Default is Core's tracer. Its exports use the transport Go started with,
@@ -29,7 +31,7 @@ func base() *http.Transport {
 			baseRT, _ = w.next.(*http.Transport)
 		}
 		if baseRT == nil {
-			baseRT = &http.Transport{Proxy: http.ProxyFromEnvironment}
+			baseRT = netguard.Transport(&http.Transport{Proxy: http.ProxyFromEnvironment})
 		}
 	})
 	return baseRT

@@ -5,6 +5,8 @@ import (
 	"net"
 	"strconv"
 	"time"
+
+	"wemanageit/internal/netguard"
 )
 
 // tunnel is a "tcp" session: bytes to and from a loopback port.
@@ -21,7 +23,7 @@ func Tunnel(port int) (Session, error) {
 	}
 	var last error
 	for _, host := range []string{"127.0.0.1", "::1"} {
-		c, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), 10*time.Second)
+		c, err := netguard.Guard(&net.Dialer{Timeout: 10 * time.Second}).Dial("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 		if err == nil {
 			return tunnel{c}, nil
 		}

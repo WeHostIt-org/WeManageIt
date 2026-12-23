@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"wemanageit/internal/modules/flows/llm"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/probe"
 )
 
@@ -34,7 +35,7 @@ var (
 
 // guardedDialer is the dialer of a provider call.
 func guardedDialer(local bool) *net.Dialer {
-	return &net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
+	return netguard.Guard(&net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
 			return err
@@ -44,7 +45,7 @@ func guardedDialer(local bool) *net.Dialer {
 			return err
 		}
 		return checkAddr(ip, local)
-	}}
+	}})
 }
 
 // checkAddr says whether a provider call may connect to ip.

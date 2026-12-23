@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"wemanageit/internal/netguard"
 )
 
 // sshTarget is a host from an SSH runtime's shared secret:
@@ -111,7 +113,7 @@ func (m *Module) runSSH(ctx context.Context, p payload, out io.Writer) ([]byte, 
 			return fmt.Errorf("the SSH secret has no fingerprint: line; the host showed %s: check it on the host (ssh-keygen -lf) and add fingerprint: %s to the secret", ssh.FingerprintSHA256(key), ssh.FingerprintSHA256(key))
 		}
 	}
-	dialer := net.Dialer{Timeout: 20 * time.Second}
+	dialer := netguard.Guard(&net.Dialer{Timeout: 20 * time.Second})
 	conn, err := dialer.DialContext(ctx, "tcp", t.host)
 	if err != nil {
 		return nil, fmt.Errorf("could not reach %s: %w", t.host, err)

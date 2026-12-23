@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/probe"
@@ -63,7 +64,7 @@ func scannerIP(ip netip.Addr) bool {
 
 // scannerDialer checks the address actually dialled, after name lookup.
 func scannerDialer(timeout time.Duration) *net.Dialer {
-	return &net.Dialer{Timeout: timeout, Control: func(_, address string, _ syscall.RawConn) error {
+	return netguard.Guard(&net.Dialer{Timeout: timeout, Control: func(_, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
 			return err
@@ -76,7 +77,7 @@ func scannerDialer(timeout time.Duration) *net.Dialer {
 			return errors.New("the scanner address is blocked")
 		}
 		return nil
-	}}
+	}})
 }
 
 // installAdmin reports whether the caller administers the whole

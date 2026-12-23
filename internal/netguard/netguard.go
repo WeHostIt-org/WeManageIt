@@ -9,7 +9,6 @@ import (
 	"errors"
 	"net"
 	"net/netip"
-	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -128,37 +127,13 @@ func IsLoopback(ip netip.Addr) bool {
 	return ip.IsLoopback()
 }
 
-// sealed, when set, refuses every connection of the dialers here (a demo;
-// internal/demo).
-var sealed atomic.Pointer[seal]
-
-type seal struct {
-	err error
-	hit func()
-}
-
-// Seal makes every guarded dialer refuse all connections with err, calling
-// hit for each. It cannot be undone.
-func Seal(err error, hit func()) { sealed.Store(&seal{err, hit}) }
-
-func refusedBySeal() error {
-	if s := sealed.Load(); s != nil {
-		s.hit()
-		return s.err
-	}
-	return nil
-}
-
 // GuardedDialer is a dialer for requests Core makes on someone's behalf,
 // such as a plugin's: every connection is checked against the address it
 // actually connects to, after name resolution. Cloud metadata addresses
 // are always refused; private, loopback, link-local and carrier-grade NAT
 // addresses only unless allowPrivate (an address an administrator typed).
 func GuardedDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
-	return &net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
-		if err := refusedBySeal(); err != nil {
-			return err
-		}
+	return Guard(&net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
 			return err
@@ -174,7 +149,7 @@ func GuardedDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
 			return ErrPrivate
 		}
 		return nil
-	}}
+	}})
 }
 
 // PrivateOnlyDialer dials private and loopback addresses only, never
@@ -182,10 +157,7 @@ func GuardedDialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
 // they stay on the private network, checked against the address actually
 // dialled.
 func PrivateOnlyDialer(timeout time.Duration) *net.Dialer {
-	return &net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
-		if err := refusedBySeal(); err != nil {
-			return err
-		}
+	return Guard(&net.Dialer{Timeout: timeout, Control: func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
 			return err
@@ -199,5 +171,5 @@ func PrivateOnlyDialer(timeout time.Duration) *net.Dialer {
 			return ErrNotPrivate
 		}
 		return nil
-	}}
+	}})
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
 )
@@ -199,7 +200,7 @@ func (m *Module) pageClient(ctx context.Context) *http.Client {
 			allowed[strings.ToLower(h)] = true
 		}
 	}
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	dialer := netguard.Guard(&net.Dialer{Timeout: 10 * time.Second})
 	transport := &http.Transport{Proxy: nil, TLSHandshakeTimeout: 10 * time.Second, MaxIdleConns: 4,
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			host, _, _ := net.SplitHostPort(address)

@@ -14,6 +14,8 @@ import (
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
 	"golang.org/x/net/ipv6"
+
+	"wemanageit/internal/netguard"
 )
 
 // ICMP cannot go through Env.Dial (it is not a stream or datagram socket a
@@ -160,6 +162,9 @@ func pingResolve(ctx context.Context, s *Spec, env *Env) (net.IP, error) {
 
 // pingListen opens an unprivileged ICMP datagram socket, or a raw one.
 func pingListen(v6 bool) (*icmp.PacketConn, bool, error) {
+	if err := netguard.Refused(); err != nil {
+		return nil, false, err
+	}
 	dgram, raw, addr := "udp4", "ip4:icmp", "0.0.0.0"
 	if v6 {
 		dgram, raw, addr = "udp6", "ip6:ipv6-icmp", "::"

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"wemanageit/internal/netguard"
 )
 
 var errPrivateEndpoint = errors.New("private address blocked: mark the endpoint internal to check it")
@@ -18,7 +20,7 @@ var errPrivateEndpoint = errors.New("private address blocked: mark the endpoint 
 // such as an ingress names). The check runs on the address actually
 // dialed, after name resolution.
 func GuardedDial(ctx context.Context, network, address string, allowPrivate bool) (net.Conn, error) {
-	d := net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
+	d := netguard.Guard(&net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
 		if strings.HasPrefix(network, "unix") {
 			return errors.New("unix sockets are not endpoints")
 		}
@@ -38,6 +40,6 @@ func GuardedDial(ctx context.Context, network, address string, allowPrivate bool
 			return errPrivateEndpoint
 		}
 		return nil
-	}}
+	}})
 	return d.DialContext(ctx, network, address)
 }
