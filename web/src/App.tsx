@@ -3253,7 +3253,10 @@ export default function App() {
                   />
                 )}
                 {page === "Approvals" && (admin || automation.length > 0) && (
-                  <Approvals workspace={workspaceId || undefined} />
+                  <Approvals
+                    workspace={workspaceId || undefined}
+                    admin={admin}
+                  />
                 )}
                 {page === "Git webhooks" && admin && <Webhooks />}
                 {page === "Security" && <Security user={user} />}

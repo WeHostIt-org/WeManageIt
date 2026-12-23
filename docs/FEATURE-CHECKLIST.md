@@ -11,20 +11,20 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 432 | 33 |
-| Automation | 291 | 70 |
+| Infrastructure | 450 | 33 |
+| Automation | 294 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 248 | 29 |
+| Security & access | 252 | 29 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 305 | 88 |
+| Platform | 310 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1787** | **331** |
+| **Total** | **1817** | **331** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -671,6 +671,29 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-2972 — MTU and VLAN-aware fields on the Proxmox node network form, with both shown in the interface list.
 - [x] WMI-2973 — Proxmox notifications on the cluster's Overview for administrators: errors and warnings of the last 24 hours, the five latest, and a way to the full list or to install the webhook.
 
+#### Traefik
+
+[Traefik](TRAEFIK.md)
+
+- [x] WMI-3600 — Traefik connections, one per instance: version 2 or 3 found from its API, reached directly or through a server's agent, a private address refused until allowed, sign-in kept and added by Core, and a connection test that tries each part.
+- [x] WMI-3601 — Traefik explorer: HTTP, TCP and UDP routers, services, middlewares, entry points and providers, searched and filtered, with errors, server health and who keeps each object.
+- [x] WMI-3602 — A router's path: each middleware in order with chains opened, the service, and the servers behind weighted, mirroring and failover services.
+- [x] WMI-3603 — Traefik routes matched to containers by label, address, name and published port, on the container's page and in the exposure map; routers in the service map and in search.
+- [x] WMI-3604 — Overview of what needs attention: errors, services with every server down, open routers, routers with the same rule, overrides out of date and certificates to renew.
+- [x] WMI-3605 — Middleware templates shipped as YAML, from rate limits and allow lists to security headers, authentication, redirects, chains and error pages, with every setting checked before it is written.
+- [x] WMI-3606 — Change plans for Traefik: several changes staged together, shown as a difference with secrets hidden, bound to a digest so a plan changed after review or approval is refused.
+- [x] WMI-3607 — Applying a Traefik plan writes one file of WeManageIt's own, proves Traefik loaded that revision, and puts the earlier file back when an object has errors or a working router stops.
+- [x] WMI-3608 — Outside edits of WeManageIt's Traefik file found before a plan is applied, one plan applied at a time, a backup beside the file, and undo with a new plan.
+- [x] WMI-3609 — Traefik plans exported as YAML with a marker for each secret, and an export-only connection that marks a plan applied once Traefik runs it.
+- [x] WMI-3610 — Opt-in import of a middleware from a hand-written Traefik file as a copy; files people wrote are never edited, and middlewares that may hold secrets are not imported.
+- [x] WMI-3611 — Traefik routers and services: load balancer, weighted, mirroring and failover, health checks, sticky sessions, host name passing, and server transports with a warning when any certificate is taken.
+- [x] WMI-3612 — Middlewares attached to a route kept elsewhere through an override that keeps every middleware it had, leaves the original alone, and is marked out of date when the original changes.
+- [x] WMI-3613 — Rule tester for Traefik 2 and 3 rules: which router answers a request and why the others do not, ties and answers that depend on the client's address said, a new rule tried before it exists, and patterns matched in time that grows only with their size.
+- [x] WMI-3614 — Traefik traffic from its metrics: request rate, server errors and answer times by router and service, with alerts on error rate and slow answers.
+- [x] WMI-3615 — Traefik alerts for an instance that does not answer, router errors, services with every server down, certificates, overrides, and a file changed outside or not put back, kept while Traefik is away and resolved after.
+- [x] WMI-3616 — Traefik plugins added, changed and removed in the static configuration at exact versions, from built-in entries or an operator's own list; only the changed lines move, and a file that cannot be changed safely is left alone.
+- [x] WMI-3617 — Static Traefik changes run only in a set maintenance window, with their own right, switch and approval; Traefik is restarted and checked, and the earlier file is put back when a route is lost.
+
 ### Automation
 
 #### Jobs & Executions
@@ -878,6 +901,8 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0762 — Restrict approvals to specified groups.
 - [x] WMI-3040 — Rejecting an approval needs a person in the app with their own role, as approving does, for every kind (API keys, run and plugin tokens and AI clients refused wherever they could not approve); no recent sign-in, and the requester may still withdraw.
 - [x] WMI-3041 — Require Recent Sign-In on Flow approval nodes, off by default; Run Action, Run Procedure, Stack, Run Command on Server and Create Proxmox Guest force it on and show it locked.
+- [x] WMI-3626 — An installation's only administrator may approve their own plugin action or guarded change with a recent sign-in, a written reason, an audit entry and a notice, once that is turned on under Approvals (off by default, and changing it is held the same way); a second administrator's approval stays required as soon as there is one.
+- [x] WMI-3628 — The only administrator's own approval is refused for a set number of days (7 by default) after another administrator was suspended, demoted, deleted or otherwise removed by any means, needs an Alerter whose test notice arrived, and does not happen unless its audit entry and notice are kept first.
 
 #### Change Calendar
 
@@ -1078,6 +1103,12 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0965 — Restrict public sharing of run links.
 - [x] WMI-0966 — Allow designated users or groups to bypass protection rules.
 - [x] WMI-1200 — Promotion review that separates request, approval and application, reports partial applies and the lack of automatic rollback, and gates Flows with steps mocked in tests.
+
+#### Traefik
+
+[Traefik](TRAEFIK.md)
+
+- [x] WMI-3618 — Traefik in Flows: test a request, read a plan, and apply exactly that plan after an administrator's approval.
 
 ### Git, GitOps and integrations
 
@@ -1888,6 +1919,15 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2383 — AI act tool to ask for Remote Access, approved by the person and then answered by the connection's approvers; never break-glass.
 - [x] WMI-2384 — Remote Access edition mapping and the licences of what it runs, in the editions guide.
 
+#### Traefik
+
+[Traefik](TRAEFIK.md)
+
+- [x] WMI-3619 — Client certificates for Traefik routes: TLS options with an own authority or the step-ca root, its expiry tracked, and a template for a certificate allow list plugin.
+- [x] WMI-3620 — Security presets for many Traefik routers in one plan (public app, admin only, internal only, API with a rate limit), a list of open routers, and CrowdSec's bouncer and decisions.
+- [x] WMI-3621 — Workspace views of a shared Traefik: only routes confined to the host names an administrator listed, with no addresses, middlewares or errors; every other handler refuses a view, and tenants do not see the plugin.
+- [x] WMI-3622 — Traefik secrets kept in sealed storage and hidden in plans, differences, exports, lists and wherever Traefik's own API repeats them.
+
 ### Websites
 
 #### Websites
@@ -2267,6 +2307,16 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2811 — API key, incoming webhook and tenant domain rate limits counted for every Core in Valkey, each Core counting alone without it, set on the Performance card.
 - [x] WMI-2812 — Repeated alert events and webhook deliveries within a set window answered without being queued again, keeping only the latest delivery per key so a trigger after a resolve is always processed.
 - [x] WMI-2813 — Service log tails on every Core woken when any Core writes log lines, instead of reading every second.
+
+#### Plugin folders and tools
+
+[Plugins](PLUGINS.md)
+
+- [x] WMI-3623 — Plugin API 20 folders: a connection names a folder or file on a server for a plugin to read and, in a guarded action by a person with the folder's right, write atomically with the expected digest, a backup and Core's own audit entry.
+- [x] WMI-3624 — Plugin API 20 tools: read-only handlers a plugin offers to the assistant, MCP clients and `wmi plugin tool`, with checked inputs, held by Core to GET and HEAD requests and kept from servers' files, with a limit on runs a minute and on an answer's size.
+- [x] WMI-3625 — Guarded connection fields may name job handlers (plugin API 20), so a long action's settings need what the action needs.
+- [x] WMI-3627 — Consent for a plugin's folder names its extensions, prefix, right and settings, and that of a guarded setting its default, so an update that changes any asks again; the agent checks where a folder's path really leads, refuses key and credential stores, and follows no link swapped in later.
+- [x] WMI-3629 — Plugin tools: secrets masked in answers, errors and logs for every client, a limit of runs in any minute shared by every Core, and method overrides in headers or queries refused.
 
 #### Read-only demo
 

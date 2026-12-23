@@ -559,7 +559,7 @@ func (h *handlers) extended(name string, body []byte) Reply {
 		case ExtChange:
 			// Writes come as part files; every other change is the host
 			// task's own.
-			if !hostinfo.IsChange(req.Action) || req.Action == "write" {
+			if !hostinfo.IsChange(req.Action) || req.Action == "write" || req.Action == hostinfo.FolderWrite {
 				err = &hostinfo.Error{Status: 400, Message: "Action must be mkdir, rename, delete or chmod"}
 				break
 			}

@@ -73,6 +73,7 @@ allow  /api/alerters/kinds
 allow  /api/alerts
 allow  /api/alerts/triage
 allow  /api/approvals
+allow  /api/approvals/settings
 allow  /api/approvals/{id}
 allow  /api/apps
 allow  /api/apps/settings
@@ -743,6 +744,7 @@ allow  /api/plugins/contributions
 allow  /api/plugins/legacy
 allow  /api/plugins/provisioners
 allow  /api/plugins/shared-connections
+allow  /api/plugins/tools
 allow  /api/plugins/{id}
 allow  /api/plugins/{id}/approvals
 refuse /api/plugins/{id}/connections

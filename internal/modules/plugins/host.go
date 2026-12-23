@@ -116,6 +116,11 @@ type invocation struct {
 	// Holds says the run is a guarded action's, whose person may be asked
 	// about with rights.holds (API 12), set by Run.
 	Holds bool
+	// Tool says the run is a tool's (API 20, runTool), which the assistant,
+	// MCP clients and the CLI may start as something that only reads: its
+	// requests all go through Core, which lets only GET and HEAD through,
+	// and it calls only the host functions in toolReads.
+	Tool bool
 }
 
 type invocationKey struct{}
@@ -217,6 +222,9 @@ type Host struct {
 	// BackupState reads backup coverage for the given servers (all when
 	// none), for host backups.read (API 17).
 	BackupState func(ctx context.Context, servers []string) (any, error)
+	// Files reads and writes the folders a connection names on a server,
+	// for host files (API 20, folders.go).
+	Files ServerFiles
 	// API 17 (api17.go). FlowTemplates brings a plugin's shipped Flow
 	// templates into the template library, archived, and returns what was
 	// skipped; DropFlowTemplates archives them when it is uninstalled.
@@ -254,10 +262,15 @@ func (c hostCall) str(i int) string {
 var (
 	mutating = map[string]bool{"store.put": true, "store.delete": true, "secrets.put": true, "secrets.delete": true, "identity.grant": true, "identity.revoke": true,
 		"containers.deploy": true, "containers.remove": true, "backups.plan": true, "backups.restore": true, "legacy.connection": true,
-		"search.upsert": true, "search.remove": true}
+		"search.upsert": true, "search.remove": true, "files.write": true}
 	changesCore = map[string]bool{"identity.grant": true, "identity.revoke": true, "containers.deploy": true, "containers.remove": true,
-		"backups.plan": true, "backups.restore": true, "legacy.connection": true}
+		"backups.plan": true, "backups.restore": true, "legacy.connection": true, "files.write": true}
 )
+
+// toolReads are the host functions a tool's run may call (API 20): reads of
+// the plugin's own data and of what it may know. A server's files are not
+// among them, since a tool's answer may go to an AI client.
+var toolReads = map[string]bool{"log": true, "store.get": true, "store.list": true, "secrets.get": true, "session.baseUrl": true, "backupState.read": true}
 
 // hookGroup is the pluginkit.HookHost group a hook must ask for to call
 // fn, or "".
@@ -272,6 +285,9 @@ func hookGroup(fn string) string {
 // allowed says whether this run may call fn at all, before the manifest's
 // own host list is checked.
 func (inv invocation) allowed(fn string) error {
+	if inv.Tool && !toolReads[fn] {
+		return fmt.Errorf("%s is not for tools, which only read what the plugin's service answers", fn)
+	}
 	if inv.Hook != nil {
 		if g := hookGroup(fn); g != "" && !slices.Contains(inv.Hook.Host, g) {
 			return fmt.Errorf("%s is not available to hook %q: it acts for nobody, and its manifest does not ask for %s", fn, inv.Hook.ID, g)
@@ -530,6 +546,8 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 		return nil, fmt.Errorf("%s is unavailable", c.Fn)
 	case "backupState.read":
 		return m.backupState(ctx, inv, c, need)
+	case "files.list", "files.read", "files.write":
+		return m.folderFiles(ctx, inv, c, need)
 	case "legacy.tables", "legacy.rows", "legacy.unseal", "legacy.connection":
 		if err := need("legacy"); err != nil {
 			return nil, err
