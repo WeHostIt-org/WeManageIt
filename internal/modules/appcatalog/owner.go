@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"wemanageit/internal/appmanifest"
+	"wemanageit/internal/tenancy/workload"
 )
 
 // ownLabel is on every service of an installed app, with its install's ID.
@@ -51,6 +52,11 @@ func (m *Module) owns(ctx context.Context, i *install) error {
 			continue
 		}
 		there = true
+		// A tenant's container inherits labels nobody checked, so what it
+		// says is no proof; it is never an app of the platform's.
+		if workload.LabelsUntrusted(c.Labels, c.name()) {
+			return errNotOurs{i.name, i.server}
+		}
 		switch c.Labels[ownLabel] {
 		case i.id:
 			ours = true

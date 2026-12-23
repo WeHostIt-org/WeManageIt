@@ -23,6 +23,7 @@ import (
 	"wemanageit/internal/modules/appcatalog"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
+	"wemanageit/internal/tenancy/workload"
 )
 
 const catalogApp = `schemaVersion: 1
@@ -105,7 +106,7 @@ func TestAppCatalog(t *testing.T) {
 	var mu sync.Mutex
 	running := map[string]string{} // project: definition
 	actions, volumes, routes := []string{}, []string{}, map[string]string{}
-	failing, unhealthy := "", ""
+	failing, unhealthy, tenants := "", "", false
 	c := app.AppCatalog
 	core := c.API
 	c.API = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -146,7 +147,11 @@ func TestAppCatalog(t *testing.T) {
 			if ids, _ := appmanifest.LabelValues(def, "wemanageit.app"); len(ids) > 0 {
 				label = ids[0]
 			}
-			out = append(out, map[string]any{"Names": []any{"/" + name + "-web-1"}, "State": "running", "Status": status, "Labels": map[string]any{"com.docker.compose.project": name, "wemanageit.app": label}, "Ports": []any{}})
+			labels := map[string]any{"com.docker.compose.project": name, "wemanageit.app": label}
+			if tenants {
+				labels[workload.Label] = "2"
+			}
+			out = append(out, map[string]any{"Names": []any{"/" + name + "-web-1"}, "State": "running", "Status": status, "Labels": labels, "Ports": []any{}})
 		}
 		return out, nil
 	}
@@ -470,8 +475,13 @@ func TestAppCatalog(t *testing.T) {
 	running["notes"] = "services: {other: {image: example.com/other}}"
 	mu.Unlock()
 	alone("other containers")
+	// A tenant's container may carry any label its image has.
 	mu.Lock()
-	running["notes"] = definition
+	running["notes"], tenants = definition, true
+	mu.Unlock()
+	alone("a tenant's container")
+	mu.Lock()
+	tenants = false
 	mu.Unlock()
 	stack(definition + "# changed\n")
 	drifted := []string{}
