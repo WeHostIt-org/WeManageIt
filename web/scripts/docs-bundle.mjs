@@ -1,12 +1,17 @@
 // Writes dist/docs-bundle/, the in-app Wiki's pages for the public website
-// (wehostit_staff/wemanageit-website, which serves them under /docs from its
-// wiki/ folder; see docs/RELEASES.md). The bundle is
+// (its own repository, which serves them under /docs from its wiki/ folder;
+// see docs/RELEASES.md). The bundle is
 //
 //   manifest.json      version, commit, generatedAt and the Wiki's sections
 //                      and docs, in the Wiki's order
-//   pages/<slug>.md    each doc's Markdown, byte for byte
+//   pages/<slug>.md    each doc's Markdown
 //
 // and nothing else: the website builds its own search index from pages/.
+//
+// An entry with "published": false in catalog-spec.json is in the Wiki only:
+// the bundle has neither the page nor its title or summary, and a link to it
+// from a published page is written as plain text. This is the one way a
+// page here differs from the document.
 //
 // The choice and order of documents is src/modules/wiki/catalog-spec.json;
 // build, plain, summaryOf and slugOf repeat catalog.ts's, so every field is
@@ -127,6 +132,7 @@ export function build(byFile) {
       label: titleCase(e.label),
       title,
       summary: e.summary ?? summaryOf(markdown),
+      published: e.published !== false,
       markdown,
     };
   };
@@ -157,6 +163,32 @@ export function build(byFile) {
   return sections.filter((s) => s.docs.length);
 }
 
+// withoutLinksTo writes links to unpublished documents as their text. Links
+// are relative to the page's own folder; code is left as it is.
+export function withoutLinksTo(markdown, from, unpublished) {
+  const link = /(?<!!)\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^()\s]+)\)/g;
+  let fence = "";
+  return markdown
+    .split("\n")
+    .map((line) => {
+      const f = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+      if (f) {
+        if (!fence) fence = f[0];
+        else if (f[0] === fence) fence = "";
+        return line;
+      }
+      if (fence) return line;
+      return line.replace(link, (whole, text, to) => {
+        if (/^[a-z][a-z0-9+.-]*:/i.test(to)) return whole;
+        const target = path.posix.normalize(
+          path.posix.join(path.posix.dirname(from), to.replace(/#.*$/, "")),
+        );
+        return unpublished.has(target) ? text : whole;
+      });
+    })
+    .join("\n");
+}
+
 function commit() {
   if (process.env.CI_COMMIT_SHA) return process.env.CI_COMMIT_SHA;
   return execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo })
@@ -166,7 +198,13 @@ function commit() {
 
 // write replaces out with the bundle of the docs under root.
 export function write(out, { root = repo, version, sha } = {}) {
-  const sections = build(sources(root));
+  const all = build(sources(root));
+  const unpublished = new Set(
+    all.flatMap((s) => s.docs.filter((d) => !d.published).map((d) => d.path)),
+  );
+  const sections = all
+    .map((s) => ({ ...s, docs: s.docs.filter((d) => d.published) }))
+    .filter((s) => s.docs.length);
   const manifest = {
     version: (version ?? process.env.VERSION ?? "dev").replace(/^v/, ""),
     commit: sha ?? commit(),
@@ -187,9 +225,9 @@ export function write(out, { root = repo, version, sha } = {}) {
   fs.mkdirSync(path.join(out, "pages"), { recursive: true });
   for (const s of sections)
     for (const d of s.docs)
-      fs.copyFileSync(
-        path.join(root, d.path),
+      fs.writeFileSync(
         path.join(out, "pages", d.slug + ".md"),
+        withoutLinksTo(d.markdown, d.path, unpublished),
       );
   fs.writeFileSync(
     path.join(out, "manifest.json"),

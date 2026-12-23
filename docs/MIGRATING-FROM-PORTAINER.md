@@ -23,18 +23,18 @@ WeManageIt reads a Portainer installation through its API, shows a plan, and cre
 2. Install the WeManageIt [agent](AGENT-SETUP.md) on each Docker host. It runs beside the Portainer agent.
 3. Open **Integrations → Import**, read the source and map each Portainer environment to its Server here.
 4. Review the plan and import.
-5. Enter what Portainer never gives out: registry and Git passwords.
+5. Enter the registry and Git passwords again. The import does not bring them.
 6. Manage the Stacks here from now on, and stop Portainer once you no longer need it. The containers it started keep running.
 
 ## What you gain
 
-Everything is included: single sign-on, roles and rights, an audit trail and registry management have no paid tier. Beyond containers there are backups, monitoring, status pages, automation, vulnerability scans and a work tracker.
+WeManageIt has no paid edition: single sign-on, roles and rights, an audit trail and registry management are all included. Beyond containers there are backups, monitoring, status pages, automation, vulnerability scans and a work tracker.
 
 ## What is different
 
-- **Rights** are given per action and resource, not by an ownership setting on each container.
+- **Rights** are given per action and resource.
 - **Edge agents** become ordinary agents, which always connect outbound, or [asynchronous agents](AGENT-SETUP.md#asynchronous-agents-and-kubernetes) for links that come and go.
-- **PostgreSQL and Valkey** run beside Core, so WeManageIt is more than one container and needs more memory than Portainer.
+- **PostgreSQL and Valkey** run beside Core, so WeManageIt is three containers or more and needs 2 GB of memory at the least.
 
 ## What does not come over
 

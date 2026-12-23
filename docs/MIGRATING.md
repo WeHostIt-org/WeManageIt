@@ -18,7 +18,7 @@ Moving from another tool goes the same way each time: run both side by side, bri
 | Pterodactyl | Nothing moves: a plugin works with your panel | [Using Pterodactyl with WeManageIt](MIGRATING-FROM-PTERODACTYL.md) |
 | Vaultwarden | Nothing moves: WeManageIt is not a password manager | [Keeping Vaultwarden beside WeManageIt](MIGRATING-FROM-VAULTWARDEN.md) |
 
-[Comparison](COMPARISON.md) sets the tools side by side, with what WeManageIt does not do.
+[Comparison](COMPARISON.md) lists what WeManageIt covers and what it does not.
 
 ## The general plan
 

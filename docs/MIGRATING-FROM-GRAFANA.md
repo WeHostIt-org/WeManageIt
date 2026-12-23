@@ -7,7 +7,7 @@
 | Grafana | WeManageIt | How |
 |---|---|---|
 | Dashboard and its folder | [Dashboard](DASHBOARDS.md) and folder | Grafana Migration, or one at a time with **Manage Dashboards → Import** |
-| Data source | [Observe](OBSERVABILITY.md#data-sources) data source of the same kind | By hand, before the dashboards: Grafana never gives out their secrets |
+| Data source | [Observe](OBSERVABILITY.md#data-sources) data source of the same kind | By hand, before the dashboards: the migration does not bring their secrets |
 | Alert rule | [Alert rule](OBSERVABILITY.md#alerting) | **Alert Rules → Import**, with the Grafana format |
 | Contact point | [Alerter](ALERTS.md) | Grafana Migration |
 | Notification policies and mute timings | [Notification policies](OBSERVABILITY.md#notification-policies) and time intervals | Grafana Migration; the policy tree only when there is none here yet |
@@ -25,7 +25,7 @@
 
 ## What you gain
 
-Metrics and logs of your servers arrive through the agents you already have, without running an exporter and a scraper. An existing Grafana can also keep reading from WeManageIt through its Prometheus and Loki query APIs. An alert can open an incident, page someone and start a Procedure.
+Metrics and logs of your servers arrive through the agents you already have. An existing Grafana can also keep reading from WeManageIt through its Prometheus and Loki query APIs. An alert can open an incident, page someone and start a Procedure.
 
 ## What is different
 

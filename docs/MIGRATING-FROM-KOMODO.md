@@ -36,7 +36,7 @@ Backups with restore tests, uptime monitors and status pages, metrics and logs, 
 
 - **One agent, outbound.** WeManageIt's agent connects to Core, so no port is open on the servers. Core does not connect to Periphery.
 - **Actions.** Komodo's client library does not exist here. An Action calls WeManageIt's own [API](API-INTEGRATION.md), so review each script.
-- **PostgreSQL**, not MongoDB. Nothing of Komodo's database is copied.
+- **The database.** WeManageIt keeps its data in PostgreSQL. Nothing of Komodo's database is copied.
 
 ## What does not come over
 

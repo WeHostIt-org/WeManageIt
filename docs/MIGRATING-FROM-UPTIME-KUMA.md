@@ -16,7 +16,7 @@
 
 ## Steps
 
-1. Choose the source. The **live connection** brings the most, and is the way for Kuma 2.x on SQLite. A 1.x **backup file** has no status pages or history.
+1. Choose the source. The **live connection** brings the most, and is the way for Kuma 2.x on SQLite. The import of a 1.x **backup file** brings no status pages or history.
 2. Open **Status → Uptime Import** and read the plan. Map Docker hosts, and the address of an Apprise server if you used Apprise.
 3. Tick **Create monitors paused**, and **Also read heartbeat history** if you want uptime over 30 days and a year to start with Kuma's numbers.
 4. Apply. Send a test from each Alerter.
@@ -32,7 +32,7 @@ Checks from several places at once with [vantage points](STATUS.md#vantage-point
 ## What is different
 
 - Checks run every 20 seconds at most. Shorter intervals become 20.
-- WeManageIt needs PostgreSQL and Valkey. When uptime is all you need, [WeMonitorIt](WEMONITORIT.md) is the same Status workspace as an app of its own, but it is still more to run than Kuma's one container.
+- WeManageIt needs PostgreSQL and Valkey. When uptime is all you need, [WeMonitorIt](WEMONITORIT.md) is the same Status workspace as an app of its own; it needs both too.
 
 ## What does not come over
 

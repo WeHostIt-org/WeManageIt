@@ -30,8 +30,8 @@ The same routes carry your applications' events and WeManageIt's own: alerts, ba
 
 ## What is different
 
-- **No inbox for your own app.** Novu's inbox component can be put into your product. WeManageIt's inbox is part of WeManageIt.
-- **No SDK compatibility.** Applications send events to a source over HTTP; Novu's client libraries do not work against it.
+- **No inbox for your own app.** WeManageIt's inbox is part of WeManageIt and cannot be put into your product.
+- **No SDK compatibility.** Applications send events to a source over HTTP. WeManageIt does not answer Novu's client libraries.
 - **External subscribers are managed by hand** or through the [API](API-INTEGRATION.md), and never sign in.
 
 If your product's customers read notifications inside your product, keep Novu for that.
