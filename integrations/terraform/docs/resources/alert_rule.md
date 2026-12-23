@@ -19,8 +19,8 @@ A rule that evaluates metric or log queries and raises alerts, or records a metr
 | `queries` | JSON string | required | The queries and expressions, each with a refId. |
 | `condition` | String | optional | The refId that decides; the last query if left out. |
 | `condition_mode` | String | optional | presence raises whenever a series exists. |
-| `for_seconds` | Number | optional, default `0` | How long it must hold before it raises. |
-| `keep_firing_seconds` | Number | optional, default `0` | How long it keeps firing after it stops holding. |
+| `for` | String | optional, default `"0s"` | How long it must hold before it raises, such as 5m. |
+| `keep_firing_for` | String | optional, default `"0s"` | How long it keeps firing after it stops holding, such as 10m. |
 | `no_data_state` | String | optional, default `"NoData"` | NoData, Alerting, OK or KeepLast. |
 | `exec_error_state` | String | optional, default `"Error"` | Error, Alerting, OK or KeepLast. |
 | `labels` | JSON string | optional | Labels of its alerts, which Alerters can match. |

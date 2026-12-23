@@ -139,9 +139,9 @@ class Core(object):
 EXAMPLES = dict(
     agent_key=(dict(name="k", days=7, tags=["edge"]), None),
     flow=(dict(name="f", graph={"nodes": [], "edges": []}), dict(description="New")),
-    alert_rule=(dict(title="r", group={"name": "g", "intervalSeconds": 60}, queries=[{"refId": "A"}]), dict(for_seconds=300)),
+    alert_rule=(dict(title="r", group={"name": "g", "intervalSeconds": 60}, queries=[{"refId": "A"}]), dict([("for", "5m")])),
     alerter=(dict(name="a", kind="webhook", destination={"url": "https://hooks.example.com/" + SECRET}), dict(min_level="critical")),
-    monitor=(dict(name="m", type="http", spec={"url": "https://shop.example.com"}, secret_spec={"headers": "X-Key: " + SECRET}), dict(interval_seconds=120)),
+    monitor=(dict(name="m", type="http", spec={"url": "https://shop.example.com"}, secret_spec={"headers": {"X-Key": SECRET}}), dict(interval_seconds=120)),
     status_page=(dict(slug="p", title="Example"), dict(published=True)),
     tenant=(dict(slug="acme", name="Acme"), dict(name="Acme Ltd")),
     tenant_quota=(dict(tenant_id="7", overrides={"servers": 3}), dict(overrides={"servers": 5})),

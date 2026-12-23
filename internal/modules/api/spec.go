@@ -163,6 +163,9 @@ func typeSchema(t reflect.Type) schema {
 	if t == reflect.TypeOf(json.RawMessage{}) {
 		return schema{}
 	}
+	if t == reflect.TypeOf(observability.Duration(0)) {
+		return schema{"type": "string", "description": "A duration such as 5m or 1h30m."}
+	}
 	// An Action's inputs are themselves a JSON Schema, which nests.
 	// Flow steps nest too.
 	if t == reflect.TypeOf(flows.Step{}) {

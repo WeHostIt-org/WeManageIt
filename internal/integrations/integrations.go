@@ -68,7 +68,7 @@ type Field struct {
 	// API is the contract's name when it differs.
 	API string `json:"api"`
 	// Kind is string, int, bool, strings or json; Shape tells a json
-	// field's dict from its list.
+	// field's dict from its list, and a string that is a duration (5m).
 	Kind     string   `json:"kind"`
 	Shape    string   `json:"shape"`
 	Doc      string   `json:"doc"`

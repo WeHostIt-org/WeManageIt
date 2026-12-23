@@ -161,7 +161,7 @@ func (f *fakeCore) save(at string, o, in dict) {
 	}
 	if s, ok := o["spec"].(map[string]any); ok {
 		if h, ok := s["headers"]; ok {
-			f.secrets[at] = h.(string)
+			f.secrets[at] = encoded(h)
 			delete(s, "headers")
 			o["secrets"] = []any{"headers"}
 		}
@@ -169,6 +169,10 @@ func (f *fakeCore) save(at string, o, in dict) {
 	}
 	if g, ok := o["group"].(map[string]any); ok {
 		g["folderId"] = "general"
+		// Core writes durations its own way.
+		if o["for"] == "300s" {
+			o["for"] = "5m"
+		}
 	}
 	if strings.HasPrefix(at, "/api/shared-values/") && o["secret"] == true {
 		f.secrets[at] = o["value"].(string)

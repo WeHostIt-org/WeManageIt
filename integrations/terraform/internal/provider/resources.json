@@ -59,8 +59,8 @@
       {"name": "queries", "kind": "json", "shape": "list", "required": true, "doc": "The queries and expressions, each with a refId."},
       {"name": "condition", "kind": "string", "computed": true, "doc": "The refId that decides; the last query if left out."},
       {"name": "condition_mode", "api": "conditionMode", "kind": "string", "doc": "presence raises whenever a series exists."},
-      {"name": "for_seconds", "api": "for", "kind": "int", "default": 0, "doc": "How long it must hold before it raises."},
-      {"name": "keep_firing_seconds", "api": "keepFiringFor", "kind": "int", "default": 0, "doc": "How long it keeps firing after it stops holding."},
+      {"name": "for", "kind": "string", "shape": "duration", "default": "0s", "doc": "How long it must hold before it raises, such as 5m."},
+      {"name": "keep_firing_for", "api": "keepFiringFor", "kind": "string", "shape": "duration", "default": "0s", "doc": "How long it keeps firing after it stops holding, such as 10m."},
       {"name": "no_data_state", "api": "noDataState", "kind": "string", "default": "NoData", "doc": "NoData, Alerting, OK or KeepLast."},
       {"name": "exec_error_state", "api": "execErrState", "kind": "string", "default": "Error", "doc": "Error, Alerting, OK or KeepLast."},
       {"name": "labels", "kind": "json", "shape": "dict", "doc": "Labels of its alerts, which Alerters can match."},
@@ -142,7 +142,7 @@
       {"name": "footer", "kind": "string", "doc": "A text at the bottom."},
       {"name": "theme", "kind": "string", "computed": true, "doc": "auto, light or dark."},
       {"name": "published", "kind": "bool", "default": false, "doc": "Show it to visitors."},
-      {"name": "options", "kind": "json", "shape": "dict", "doc": "What it shows, as the API names it."},
+      {"name": "options", "kind": "json", "shape": "dict", "computed": true, "doc": "What it shows, as the API names it."},
       {"name": "css", "kind": "string", "doc": "Extra CSS."},
       {"name": "groups", "kind": "json", "shape": "list", "doc": "Groups with name and monitors, each with a monitorId."}
     ]

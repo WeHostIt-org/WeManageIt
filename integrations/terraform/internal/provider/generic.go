@@ -487,11 +487,36 @@ func settled(f field, before, got any, answer map[string]any) any {
 		if before == "" && empty(got) {
 			return before
 		}
+		if f.Shape == "duration" && before != nil {
+			// 300s and 5m are the same.
+			a, ok := seconds(text(before))
+			b, ok2 := seconds(text(got))
+			if ok && ok2 && a == b {
+				return before
+			}
+		}
 		if _, number := got.(float64); number {
 			return text(got)
 		}
 	}
 	return got
+}
+
+// seconds reads a duration such as 1h30m or 2d.
+func seconds(s string) (total int, ok bool) {
+	units := map[byte]int{'s': 1, 'm': 60, 'h': 3600, 'd': 86400, 'w': 604800}
+	for s != "" {
+		i := strings.IndexAny(s, "smhdw")
+		if i < 1 {
+			return 0, false
+		}
+		n, err := strconv.Atoi(s[:i])
+		if err != nil {
+			return 0, false
+		}
+		total, s, ok = total+n*units[s[i]], s[i+1:], true
+	}
+	return total, ok
 }
 
 // attribute turns a value into the framework's.

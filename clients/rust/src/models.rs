@@ -61658,13 +61658,13 @@ pub struct ObserveRule {
     #[serde(rename = "execErrState")]
     pub exec_err_state: ::std::string::String,
     #[serde(rename = "for")]
-    pub r#for: i64,
+    pub r#for: ::std::string::String,
     #[serde(rename = "group")]
     pub group: ObserveRuleGroup,
     #[serde(rename = "health")]
     pub health: ::std::string::String,
     #[serde(rename = "keepFiringFor")]
-    pub keep_firing_for: i64,
+    pub keep_firing_for: ::std::string::String,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
     #[serde(rename = "labels", skip_serializing_if = "::std::option::Option::is_none")]
@@ -61762,11 +61762,11 @@ pub struct ObserveRuleInput {
     #[serde(rename = "execErrState", skip_serializing_if = "::std::option::Option::is_none")]
     pub exec_err_state: ::std::option::Option<::std::string::String>,
     #[serde(rename = "for", skip_serializing_if = "::std::option::Option::is_none")]
-    pub r#for: ::std::option::Option<i64>,
+    pub r#for: ::std::option::Option<::std::string::String>,
     #[serde(rename = "group", skip_serializing_if = "::std::option::Option::is_none")]
     pub group: ::std::option::Option<ObserveRuleInputGroup>,
     #[serde(rename = "keepFiringFor", skip_serializing_if = "::std::option::Option::is_none")]
-    pub keep_firing_for: ::std::option::Option<i64>,
+    pub keep_firing_for: ::std::option::Option<::std::string::String>,
     #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
     pub kind: ::std::option::Option<::std::string::String>,
     #[serde(rename = "labels", skip_serializing_if = "::std::option::Option::is_none")]
@@ -62992,7 +62992,7 @@ pub struct ObserveThresholdRule {
     #[serde(rename = "folderId", skip_serializing_if = "::std::option::Option::is_none")]
     pub folder_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "for", skip_serializing_if = "::std::option::Option::is_none")]
-    pub r#for: ::std::option::Option<i64>,
+    pub r#for: ::std::option::Option<::std::string::String>,
     #[serde(rename = "group", skip_serializing_if = "::std::option::Option::is_none")]
     pub group: ::std::option::Option<::std::string::String>,
     #[serde(rename = "intervalSeconds", skip_serializing_if = "::std::option::Option::is_none")]

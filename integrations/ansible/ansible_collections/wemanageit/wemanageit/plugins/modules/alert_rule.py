@@ -39,14 +39,14 @@ options:
   condition_mode:
     description: "presence raises whenever a series exists."
     type: str
-  for_seconds:
-    description: "How long it must hold before it raises."
-    type: int
-    default: 0
-  keep_firing_seconds:
-    description: "How long it keeps firing after it stops holding."
-    type: int
-    default: 0
+  for:
+    description: "How long it must hold before it raises, such as 5m."
+    type: str
+    default: "0s"
+  keep_firing_for:
+    description: "How long it keeps firing after it stops holding, such as 10m."
+    type: str
+    default: "0s"
   no_data_state:
     description: "NoData, Alerting, OK or KeepLast."
     type: str

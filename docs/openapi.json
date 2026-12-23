@@ -122938,7 +122938,8 @@
             "type": "string"
           },
           "for": {
-            "type": "integer"
+            "description": "A duration such as 5m or 1h30m.",
+            "type": "string"
           },
           "group": {
             "additionalProperties": false,
@@ -122962,7 +122963,8 @@
             "type": "string"
           },
           "keepFiringFor": {
-            "type": "integer"
+            "description": "A duration such as 5m or 1h30m.",
+            "type": "string"
           },
           "kind": {
             "type": "string"
@@ -123147,7 +123149,8 @@
             "type": "string"
           },
           "for": {
-            "type": "integer"
+            "description": "A duration such as 5m or 1h30m.",
+            "type": "string"
           },
           "group": {
             "additionalProperties": false,
@@ -123168,7 +123171,8 @@
             "type": "object"
           },
           "keepFiringFor": {
-            "type": "integer"
+            "description": "A duration such as 5m or 1h30m.",
+            "type": "string"
           },
           "kind": {
             "type": "string"
@@ -125521,7 +125525,8 @@
             "type": "string"
           },
           "for": {
-            "type": "integer"
+            "description": "A duration such as 5m or 1h30m.",
+            "type": "string"
           },
           "group": {
             "type": "string"

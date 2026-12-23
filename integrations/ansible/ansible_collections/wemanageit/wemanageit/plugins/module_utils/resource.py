@@ -8,6 +8,8 @@ from __future__ import absolute_import, division, print_function
 
 __metaclass__ = type
 
+import re
+
 from ansible.module_utils.basic import AnsibleModule
 
 from ansible_collections.wemanageit.wemanageit.plugins.module_utils.api import (
@@ -97,6 +99,14 @@ def covers(wanted, got):
     return wanted == got
 
 
+def seconds(value):
+    """The seconds of a duration such as 1h30m; None if it is not one."""
+    parts = re.findall(r"(\d+)([smhdw])", value or "")
+    if not parts or "".join(a + b for a, b in parts) != value:
+        return None
+    return sum(int(n) * dict(s=1, m=60, h=3600, d=86400, w=604800)[unit] for n, unit in parts)
+
+
 def without(value, names):
     """value without the parts the server keeps but does not show."""
     for name in names or []:
@@ -128,6 +138,8 @@ def changes(spec, params, current):
             wanted = without(wanted, current.get(f["hidden"]))
         if f["kind"] == "strings":
             same = sorted(wanted) == sorted(got or [])
+        elif f.get("shape") == "duration" and seconds(wanted) is not None:
+            same = seconds(wanted) == seconds(got)
         else:
             same = covers(wanted, got)
         if not same:
