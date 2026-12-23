@@ -109,6 +109,9 @@ CREATE INDEX obs_public_dashboards_dashboard ON obs_public_dashboards(dashboard_
  updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE obs_notification_policies(id integer PRIMARY KEY CHECK(id = 1), tree jsonb NOT NULL DEFAULT '{}', version integer NOT NULL DEFAULT 1,
  updated_by text NOT NULL DEFAULT '', provisioned_from text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now());`,
+	// Host collectors: which ones a server's agent runs (hostcollect.go).
+	`CREATE TABLE obs_host_collectors(environment_id uuid PRIMARY KEY, collectors jsonb NOT NULL DEFAULT '[]', cpu_percent integer NOT NULL DEFAULT 5,
+ certificate_paths text[] NOT NULL DEFAULT '{}', version integer NOT NULL DEFAULT 1, updated_by text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now());`,
 }
 
 // migrate applies the module's migrations.

@@ -1,11 +1,22 @@
 import { useState } from "react";
+import { useCached } from "../../lib/pagecache";
+import type { ChatOverview } from "../chatops/model";
 import { Field } from "../../components/ui";
 import { Facts } from "../../components/workspace";
 
 export type KindField = {
   key: string;
   label: string;
-  type: "text" | "url" | "secret" | "textarea" | "select" | "number" | "bool";
+  type:
+    | "text"
+    | "url"
+    | "secret"
+    | "textarea"
+    | "select"
+    | "number"
+    | "bool"
+    // A channel of a ChatOps connection (docs/CHATOPS.md).
+    | "chat-channel";
   required?: boolean;
   options?: string[];
   hint?: string;
@@ -110,6 +121,45 @@ export function KindSelect({
   );
 }
 
+/** ChatChannelSelect picks a channel listed in a ChatOps connection. The
+ * props Field adds (id, aria-*) go to the select. */
+function ChatChannelSelect({
+  value,
+  onChange,
+  ...rest
+}: {
+  value: string;
+  required?: boolean;
+  onChange: (channel: string) => void;
+}) {
+  const read = useCached<ChatOverview>("/chatops");
+  const list = read.data?.connections ?? [];
+  const known = list.some((c) => c.channels.some((x) => x.id === value));
+  return (
+    <select {...rest} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">
+        {read.data && !list.some((c) => c.channels.length)
+          ? "Add a ChatOps connection first"
+          : "Choose…"}
+      </option>
+      {value && read.data && !known && (
+        <option value={value}>Removed channel</option>
+      )}
+      {list
+        .filter((c) => c.channels.length > 0)
+        .map((c) => (
+          <optgroup key={c.id} label={c.name}>
+            {c.channels.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+    </select>
+  );
+}
+
 // KindFields renders a registered kind's settings into destination.fields.
 // Secret settings are write-only: a saved one is listed in configured as
 // fields.<key>, and leaving it empty keeps it.
@@ -162,6 +212,15 @@ export function KindFields({
               </option>
             ))}
           </select>
+        );
+        break;
+      case "chat-channel":
+        input = (
+          <ChatChannelSelect
+            value={v}
+            required={f.required}
+            onChange={(x) => set(f.key, x)}
+          />
         );
         break;
       case "bool":
