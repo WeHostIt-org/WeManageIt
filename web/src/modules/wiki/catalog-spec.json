@@ -746,6 +746,10 @@
           ]
         },
         {
+          "file": "JOURNEYS.md",
+          "label": "Journeys"
+        },
+        {
           "file": "STATUS-PAGES.md",
           "label": "Status pages",
           "pages": ["Status pages", "Status page incidents"]
