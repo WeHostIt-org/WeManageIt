@@ -110,7 +110,8 @@ func TestDecide(t *testing.T) {
 		"postgres":                 {"16.1-alpine", "16.4-alpine", "16.9", "17.0-alpine"},
 		"redis":                    {"7.2.0"},
 	}, map[string]string{
-		"registry.example.com/web:1.4.0": two, "registry.example.com/web:1.2.0": two, "redis:latest": one, "redis:7.2.0": two,
+		"registry.example.com/web:1.4.0": two, "registry.example.com/web:1.2.0": two, "registry.example.com/web:1.2.9": one, "registry.example.com/web:2.0.0": one,
+		"postgres:16.4-alpine": one, "redis:latest": one, "redis:7.2.0": two,
 	})
 	source := Source{ID: "s", Kind: Repository, Policy: DefaultPolicy()}
 	for _, c := range []struct {
@@ -142,6 +143,24 @@ func TestDecide(t *testing.T) {
 		if got.State != c.state || got.Change != c.change || got.Target != c.want {
 			t.Errorf("%s: %s %s %s %s", c.name, got.State, got.Change, got.Target, got.Message)
 		}
+		// Every version proposed names the content that is reviewed.
+		if (got.State == Outdated) != imageref.ValidDigest(got.digest) {
+			t.Errorf("%s: %s with the digest %q", c.name, got.State, got.digest)
+		}
+	}
+}
+
+// TestMoved: other content behind the same tag is another proposal to
+// review, but not a version nobody said no to.
+func TestMoved(t *testing.T) {
+	one, two := supplytest.Digest("1"), supplytest.Digest("2")
+	was := []Update{{Path: "a", Where: "web", From: "web:1.0.0", To: "web:1.1.0", Digest: one}}
+	now := []Update{{Path: "a", Where: "web", From: "web:1.0.0", To: "web:1.1.0", Digest: two}}
+	if moved(was, was) || !moved(was, now) {
+		t.Error("content that changed behind a tag went unseen")
+	}
+	if (wanted{updates: was}).signature() != (wanted{updates: now}).signature() {
+		t.Error("a rebuild counts as another version")
 	}
 }
 
@@ -203,9 +222,9 @@ func TestSourceLink(t *testing.T) {
 func TestDescribe(t *testing.T) {
 	one, two := supplytest.Digest("1"), supplytest.Digest("2")
 	w := wanted{key: "image:registry.example.com/web", change: "minor", updates: []Update{
-		{Path: "shop/compose.yaml", Where: "web", From: "registry.example.com/web:1.2.0@" + one, To: "registry.example.com/web:1.4.0@" + two, Change: "minor"}}}
+		{Path: "shop/compose.yaml", Where: "web", From: "registry.example.com/web:1.2.0@" + one, To: "registry.example.com/web:1.4.0@" + two, Change: "minor", Digest: two}}}
 	e := Evidence{
-		Findings: []Finding{{From: w.updates[0].From, To: w.updates[0].To, Before: &Counts{Critical: 1, High: 3}, Source: "https://git.example.com/team/web"}},
+		Findings: []Finding{{From: w.updates[0].From, To: w.updates[0].To, Digest: two, Before: &Counts{Critical: 1, High: 3}, Source: "https://git.example.com/team/web"}},
 		Affected: []Affected{{Kind: Stack, Name: "shop @everyone [x](y)", Alerts: 1}}, Monitors: []Link{{Name: "Shop"}}, DowntimeSeconds: 42,
 		Rollback: "Revert the merge commit in the Git provider, or use Propose Revert in WeManageIt.",
 	}

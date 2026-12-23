@@ -48,6 +48,7 @@ func (s updateBotSources) wire(m *updatebot.Module) {
 	m.Configured, m.Annotations = s.registries.Configured, s.registries.Annotations
 	m.Containers = s.containers.ListLive
 	m.ReplaceImage, m.RemoveContainer, m.TagImage = s.containers.ReplaceImage, s.containers.RemoveNow, s.containers.TagImage
+	m.Pull = s.containers.Pull
 	m.ContainerResource = func(ctx context.Context, environmentID, name string) (string, error) {
 		p, err := s.containers.PrepareRedeploy(ctx, environmentID, name, false)
 		return p.Resource, err
@@ -57,7 +58,7 @@ func (s updateBotSources) wire(m *updatebot.Module) {
 	if s.has("stacks") {
 		m.Kinds = append([]string{updatebot.Stack}, m.Kinds...)
 		m.Stack, m.SaveStack = s.stack, s.stacks.RefreshDefinition
-		m.UpdateStack, m.RedeployStack = s.stacks.PrepareUpdate, s.stacks.PrepareRedeploy
+		m.RedeployStack = s.stacks.PrepareRedeploy
 	}
 	if s.has("git") {
 		m.Kinds = append([]string{updatebot.Repository}, m.Kinds...)

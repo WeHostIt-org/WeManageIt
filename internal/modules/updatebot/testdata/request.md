@@ -6,6 +6,7 @@
 
 - `registry.example.com/web:1.4.0`
   - Known vulnerabilities now: 1 critical, 3 high, 0 medium, 0 low. After: Not scanned.
+  - Content looked up for this proposal: `sha256:2222222222222222222222222222222222222222222222222222222222222222`
   - Source and release notes: <https://git.example.com/team/web>
 
 ## Effect

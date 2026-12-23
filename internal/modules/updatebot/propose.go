@@ -24,14 +24,15 @@ func (m *Module) evidence(ctx context.Context, s Source, c contents, list []Upda
 			continue
 		}
 		seen[u.From+" "+u.To] = true
-		f := Finding{From: u.From, To: u.To}
+		f := Finding{From: u.From, To: u.To, Digest: u.Digest}
 		name, _, was := imageref.Split(u.From)
-		_, _, next := imageref.Split(u.To)
+		next := u.Digest
 		if m.Vulnerabilities != nil {
 			if n, ok := m.Vulnerabilities(ctx, name, orReference(was, u.From)); ok {
 				f.Before = &n
 			}
-			if n, ok := m.Vulnerabilities(ctx, name, orReference(next, u.To)); ok {
+			n, ok := m.Vulnerabilities(ctx, name, orReference(next, u.To))
+			if ok {
 				f.After = &n
 			}
 		}
@@ -142,6 +143,9 @@ func describe(s Source, w wanted, e Evidence, revert bool) string {
 		}
 		name, to, _ := imageref.Split(f.To)
 		fmt.Fprintf(b, "- %s\n  - Known vulnerabilities now: %s. After: %s.\n", code(imageref.Join(name, to, "")), f.Before.text(), f.After.text())
+		if f.Digest != "" {
+			fmt.Fprintf(b, "  - Content looked up for this proposal: %s\n", code(f.Digest))
+		}
 		if f.Source != "" {
 			fmt.Fprintf(b, "  - Source and release notes: <%s>\n", f.Source)
 		}
@@ -284,6 +288,7 @@ func (m *Module) rewrite(ctx context.Context, s Source, c contents, w wanted, p 
 	if p.Edited || p.Tampered != "" {
 		return nil // Someone else works on its branch or request.
 	}
+	changed := p.signature == w.signature() && moved(p.Updates, w.updates)
 	title := oneLine(fill(s.Policy.Title, s, w, ""))
 	if r := []rune(title); len(r) > 200 {
 		title = string(r[:200])
@@ -302,6 +307,9 @@ func (m *Module) rewrite(ctx context.Context, s Source, c contents, w wanted, p 
 		if err = m.push(ctx, s, c, w, p, false); err != nil {
 			return err
 		}
+	}
+	if changed {
+		m.event(ctx, s.ID, p.ID, "changed", p.Title+": the registry serves other content for the same version, so it needs a new review")
 	}
 	m.event(ctx, s.ID, p.ID, "updated", "Updated "+p.Title)
 	return nil

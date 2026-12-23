@@ -241,11 +241,15 @@ func (m *Module) applyStack(ctx context.Context, s Source, p Proposal, actor str
 	if err = m.remember(ctx, p, before); err != nil {
 		return "Nothing was changed.", false, err
 	}
+	if err = m.fetch(ctx, f.EnvironmentID, p, out); err != nil {
+		return "Nothing was changed.", false, err
+	}
 	if _, err = m.stackEdit(ctx, s, p, actor, false); err != nil {
 		return "Nothing was changed.", false, err
 	}
 	fmt.Fprintln(out, "Saved the new versions in the Compose file.")
-	deploy, err := m.UpdateStack(ctx, f.ID, services(p))
+	// The reviewed images are on the Server, so nothing is pulled again.
+	deploy, err := m.RedeployStack(ctx, f.ID, services(p))
 	if err == nil {
 		err = m.Jobs.RunNow(ctx, deploy, out)
 	}
@@ -258,6 +262,56 @@ func (m *Module) applyStack(ctx context.Context, s Source, p Proposal, actor str
 	fmt.Fprintf(out, "%s Rolling back.\n", sentence(err))
 	rolled, back := m.restoreStack(context.WithoutCancel(ctx), s, p, actor, before, out)
 	return rolled + m.data(ctx, s, p, before), back, err
+}
+
+// fetch puts exactly the content that was reviewed on a Server: each image is
+// pulled by its digest, then given its tag when the file names only that.
+func (m *Module) fetch(ctx context.Context, env string, p Proposal, out io.Writer) error {
+	done := map[string]bool{}
+	for _, u := range p.Updates {
+		if done[u.To] {
+			continue
+		}
+		done[u.To] = true
+		if !imageref.ValidDigest(u.Digest) {
+			return errors.New("The proposal does not say which content was reviewed; look for updates again")
+		}
+		name, _, digest := imageref.Split(u.To)
+		exact := imageref.Join(name, "", u.Digest)
+		if err := m.Pull(ctx, env, exact, out); err != nil {
+			return err
+		}
+		if digest == "" {
+			if err := m.TagImage(ctx, env, exact, u.To); err != nil {
+				return fmt.Errorf("could not name %s: %w", u.To, err)
+			}
+		}
+	}
+	return nil
+}
+
+// served checks that the registries still serve the content that was
+// reviewed, for what is deployed by its tag later.
+func (m *Module) served(ctx context.Context, s Source, p Proposal) error {
+	for _, u := range p.Updates {
+		if _, _, digest := imageref.Split(u.To); digest != "" || p.Revert {
+			continue
+		}
+		now, err := m.Digest(ctx, s.EnvironmentID, u.To)
+		if err != nil {
+			return err
+		}
+		if now != u.Digest {
+			m.soon(ctx, s.ID)
+			return errors.New("The registry serves other content for " + u.To + " than when it was proposed. It is proposed again with that content")
+		}
+	}
+	return nil
+}
+
+// soon looks at a source, or at every one, again on the next round.
+func (m *Module) soon(ctx context.Context, source string) {
+	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE updatebot_sources SET next_scan=LEAST(next_scan,$2::timestamptz) WHERE $1='' OR id::text=$1`, source, m.now())
 }
 
 func (m *Module) healthy(ctx context.Context, env string, before []updates.ContainerState, out io.Writer) error {
@@ -358,7 +412,10 @@ func (m *Module) applyContainer(ctx context.Context, s Source, p Proposal, out i
 	if err = m.remember(ctx, p, before); err != nil {
 		return "Nothing was changed.", false, err
 	}
-	kept, _, err := m.ReplaceImage(ctx, env, u.Path, u.To, true, out)
+	if err = m.fetch(ctx, env, p, out); err != nil {
+		return "Nothing was changed.", false, err
+	}
+	kept, _, err := m.ReplaceImage(ctx, env, u.Path, u.To, false, out)
 	if err == nil {
 		err = m.healthy(ctx, env, before, out)
 	}

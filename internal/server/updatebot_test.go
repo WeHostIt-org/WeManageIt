@@ -32,6 +32,7 @@ type botEngine struct {
 	// sick are images that turn their container unhealthy.
 	sick    []string
 	tagged  []string
+	pulled  []string
 	removed []string
 	ca, key string
 }
@@ -86,6 +87,10 @@ func newBotEngine(t *testing.T) *botEngine {
 				list = append(list, map[string]any{"Id": strings.TrimPrefix(e.id(name+"!"), "sha256:"), "Names": []string{"/" + name}, "Image": c.image, "ImageID": e.id(c.image), "State": "running", "Labels": labels(c)})
 			}
 			write(list)
+			return
+		case path == "/images/create":
+			e.pulled = append(e.pulled, r.URL.Query().Get("fromImage"))
+			write(map[string]string{"status": "Pulled"})
 			return
 		case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/tag"):
 			e.tagged = append(e.tagged, r.URL.Query().Get("repo")+":"+r.URL.Query().Get("tag"))

@@ -595,6 +595,10 @@ func (m *Module) applyNow(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The request's checks have not passed")
 		return
 	}
+	if err := m.served(ctx, s, p); err != nil {
+		platform.Error(w, 409, sentence(err))
+		return
+	}
 	if m.Frozen != nil {
 		servers, stacks := touched(s, p)
 		if why, err := m.Frozen(ctx, servers, stacks, u); err != nil || why != "" {

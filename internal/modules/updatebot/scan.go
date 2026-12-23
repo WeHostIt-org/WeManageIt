@@ -321,6 +321,14 @@ func (a *asker) decide(ctx context.Context, s Source, rules []Rule, ignores []Ig
 	if change == "" {
 		return img
 	}
+	// The digest is what is reviewed and applied, also where the file keeps
+	// naming only the tag: a registry can put other content behind one.
+	if img.digest = to; to == "" {
+		var err error
+		if img.digest, err = a.digest(ctx, name, next); err != nil {
+			return set(Failed, sentence(err))
+		}
+	}
 	img.State, img.Change, img.Target = Outdated, change, imageref.Join(name, next, to)
 	if !imageref.Valid(img.Target) {
 		return set(Failed, "The registry's answer is not an image reference.")
@@ -483,6 +491,8 @@ type wanted struct {
 	urgent int
 }
 
+// signature names the versions a proposal is about. The content behind a
+// tag is not part of it: saying no to a version is not undone by a rebuild.
 func (w wanted) signature() string {
 	b := strings.Builder{}
 	for _, u := range w.updates {
@@ -521,7 +531,7 @@ func group(s Source, images []Image) []wanted {
 			w = &wanted{key: key}
 			by[key] = w
 		}
-		u := Update{Path: i.Path, Where: i.Where, Kind: i.Kind, From: i.Reference, To: i.Target, Change: i.Change, Line: i.Line}
+		u := Update{Path: i.Path, Where: i.Where, Kind: i.Kind, From: i.Reference, To: i.Target, Change: i.Change, Line: i.Line, Digest: i.digest}
 		if !slices.ContainsFunc(w.updates, func(o Update) bool { return o.Path == u.Path && o.Where == u.Where && o.From == u.From }) {
 			w.updates = append(w.updates, u)
 		}
@@ -660,7 +670,7 @@ func (m *Module) reconcile(ctx context.Context, s Source, c contents, images []I
 				continue
 			}
 			stale := s.Kind == Repository && m.stale(s, p, c)
-			if p.signature != w.signature() || stale || p.Commit == "" && s.Kind == Repository {
+			if p.signature != w.signature() || moved(p.Updates, w.updates) || stale || p.Commit == "" && s.Kind == Repository {
 				err = m.rewrite(ctx, s, c, w, p)
 				fmt.Fprintf(out, "Updated %q.\n", p.Title)
 			}
@@ -689,6 +699,19 @@ func (m *Module) reconcile(ctx context.Context, s Source, c contents, images []I
 		fmt.Fprintf(out, "%d proposal(s) wait for the window or the limits.\n", waiting)
 	}
 	return waiting, failed
+}
+
+// moved reports whether a registry serves other content for the versions of
+// a proposal than when it was written.
+func moved(was, now []Update) bool {
+	for _, u := range now {
+		if !slices.ContainsFunc(was, func(o Update) bool {
+			return o.Path == u.Path && o.Where == u.Where && o.To == u.To && o.Digest == u.Digest
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // stale reports a request whose files changed on the base branch since, or

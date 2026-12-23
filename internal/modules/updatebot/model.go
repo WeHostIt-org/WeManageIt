@@ -61,10 +61,9 @@ type Module struct {
 	Git *git.Module
 
 	// Stack reads a saved Stack; SaveStack changes its Compose file;
-	// UpdateStack and RedeployStack deploy it with and without pulling.
+	// RedeployStack deploys it from the images on its Server.
 	Stack         func(ctx context.Context, id string) (StackFile, error)
 	SaveStack     func(ctx context.Context, id string, version int, definition string, actor platform.User) error
-	UpdateStack   func(ctx context.Context, id string, services []string) (jobs.Prepared, error)
 	RedeployStack func(ctx context.Context, id string, services []string) (jobs.Prepared, error)
 
 	// Containers lists a Server's containers as its engine does.
@@ -76,6 +75,8 @@ type Module struct {
 	// ContainerResource is the resource work on a container waits for.
 	ContainerResource func(ctx context.Context, environmentID, name string) (string, error)
 	TagImage          func(ctx context.Context, environmentID, imageID, reference string) error
+	// Pull puts an image on a Server.
+	Pull func(ctx context.Context, environmentID, image string, out io.Writer) error
 
 	// Updates watches health and keeps data decisions; Decisions says the
 	// edition has the page that answers them.
@@ -314,6 +315,8 @@ type Image struct {
 	CheckedAt time.Time  `json:"checkedAt"`
 
 	group string
+	// digest is the content the target had when it was looked up.
+	digest string
 }
 
 // Update is one pin a proposal changes.
@@ -325,12 +328,17 @@ type Update struct {
 	To     string `json:"to"`
 	Change string `json:"change"`
 	Line   int    `json:"line"`
+	// Digest is the content To had at the registry when it was proposed:
+	// what was reviewed, and what is applied, whether To names it or not.
+	Digest string `json:"digest"`
 }
 
 // Finding is what is known of an image before and after.
 type Finding struct {
 	From string `json:"from"`
 	To   string `json:"to"`
+	// Digest is the content To had when it was looked up.
+	Digest string `json:"digest"`
 	// Before and After are nil when the image was not scanned.
 	Before *Counts `json:"before"`
 	After  *Counts `json:"after"`
