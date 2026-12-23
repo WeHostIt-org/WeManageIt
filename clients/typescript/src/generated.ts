@@ -4230,7 +4230,7 @@ export interface Operations {
   listWhatPluginsAddOutsideTheirPages(query?: Query): Promise<PluginContribution[]>;
   /**
    * List plugin tools.
-   * The read-only tools installed API 18 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.
+   * The read-only tools installed API 20 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.
    * `GET /api/plugins/tools` · requires administrator.
    */
   listPluginTools(query?: Query): Promise<PluginTool[]>;

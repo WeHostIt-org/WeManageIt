@@ -218,7 +218,7 @@ type Host struct {
 	// none), for host backups.read (API 17).
 	BackupState func(ctx context.Context, servers []string) (any, error)
 	// Files reads and writes the folders a connection names on a server,
-	// for host files (API 18, folders.go).
+	// for host files (API 20, folders.go).
 	Files ServerFiles
 	// API 17 (api17.go). FlowTemplates brings a plugin's shipped Flow
 	// templates into the template library, archived, and returns what was

@@ -12,7 +12,7 @@ import (
 	"wemanageit/internal/hostinfo"
 )
 
-// A plugin's folders (plugin API 18, docs/PLUGINS.md) read and write a
+// A plugin's folders (plugin API 20, docs/PLUGINS.md) read and write a
 // server's files the way the Files tab does: through the server's agent,
 // only while Host Management is on, and changes only while Allow File
 // Changes is on too. The plugins module checks what a plugin may reach;

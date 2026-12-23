@@ -50,7 +50,7 @@ func foldersBundle(t *testing.T) *pluginkit.Bundle {
 	t.Helper()
 	b, err := pluginkit.Load(fstest.MapFS{"main.ts": {Data: []byte(`export async function list(a: any) { return { url: a.url ?? "" } }
 export async function apply() { return {} }`)},
-		"plugin.json": {Data: []byte(`{"id":"dev.example.proxy","name":"Proxy","version":"1.0.0","publisher":"Example","summary":"Folders","category":"other","license":"MIT","api":18,
+		"plugin.json": {Data: []byte(`{"id":"dev.example.proxy","name":"Proxy","version":"1.0.0","publisher":"Example","summary":"Folders","category":"other","license":"MIT","api":20,
  "host":["files"],"rights":[{"id":"write","label":"Change","description":"Change the proxy."}],
  "connection":{"fields":[{"id":"server","label":"Server","type":"agent","guards":["apply"]},{"id":"folder","label":"Folder","type":"text","guards":["apply"]},{"id":"allow","label":"Allow Changes","type":"boolean"}],
   "folders":[{"id":"dynamic","label":"Folder","server":"server","path":"folder","extensions":[".yml"],"write":"write","prefix":"wemanageit"}]},

@@ -318,7 +318,7 @@ var readOnlyPosts = map[string]bool{"/api/observe/query": true}
 // reads (wmi_proxmox_plan_guest).
 var proxmoxPlanPath = regexp.MustCompile(`^/api/proxmox/[A-Za-z0-9-]{1,64}/provision/plan$`)
 
-// pluginToolPath runs a plugin's tool (plugin API 18), which is always a
+// pluginToolPath runs a plugin's tool (plugin API 20), which is always a
 // read handler (wmi_plugins_run_tool).
 var pluginToolPath = regexp.MustCompile(`^/api/plugins/[a-z0-9][a-z0-9.-]{1,99}/tools/[a-z0-9][a-z0-9-]{0,63}$`)
 
@@ -394,7 +394,7 @@ func (m *Module) catalog() []spec {
 				"ipMode": str("dhcp, pool or static"), "network": str("Address registry network ID"), "address": str("Static address")}, "cluster", "kind", "node", "storage", "bridge"),
 			Annotations: readOnly()},
 			Domain: "proxmox", Tier: "read", Node: "infrastructure/proxmox", Cap: "read.state", Probe: "GET /api/proxmox", read: proxmoxPlan},
-		// Plugins: the tools installed plugins declare (plugin API 18), which
+		// Plugins: the tools installed plugins declare (plugin API 20), which
 		// only read.
 		{Tool: Tool{Name: "wmi_plugins_list_tools", Title: "List Plugin Tools", Description: "The read-only tools installed plugins offer, such as asking a reverse proxy plugin which route answers an address: each with its plugin, inputs and the connections it can answer for.",
 			InputSchema: obj(map[string]any{}), Annotations: readOnly()},

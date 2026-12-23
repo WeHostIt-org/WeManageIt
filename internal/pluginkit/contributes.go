@@ -98,7 +98,7 @@ type Contributes struct {
 	// through the plugin (API 17, siteroute.go).
 	SiteRoute *SiteRoute `json:"siteRoute,omitempty"`
 	// Tools are read handlers the assistant, MCP clients and the CLI may
-	// run by name (API 18, tools.go).
+	// run by name (API 20, tools.go).
 	Tools []Tool `json:"tools,omitempty"`
 	// Apps are applications the plugin manages and knows the releases of,
 	// such as Mailcow, so a release that fixes vulnerability findings can

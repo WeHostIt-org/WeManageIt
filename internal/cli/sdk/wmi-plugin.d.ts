@@ -98,7 +98,7 @@ export interface Context<Connection = Record<string, unknown>> {
   // API 17
   /** Host backups.read: backup coverage of the servers named (every server when none, at most 200). */
   backups: { state(servers?: string[]): Promise<BackupCoverage> };
-  // API 18
+  // API 20
   /** Host files: the folders connection.folders declares, on the server the connection chose. */
   files: {
     /** The files with the folder's extensions; links are left out. */

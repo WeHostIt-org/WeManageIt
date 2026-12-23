@@ -3287,7 +3287,7 @@ impl Client {
 
     /// List plugin tools.
     ///
-    /// The read-only tools installed API 18 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.
+    /// The read-only tools installed API 20 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.
     ///
     /// `GET /api/plugins/tools` · requires administrator.
     pub async fn list_plugin_tools(&self, query: &[(&str, &str)]) -> Result<Value> {

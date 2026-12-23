@@ -39,7 +39,7 @@
     "summary": "Every kind of grant Core and the web both list.",
     "category": "cloud",
     "license": "MIT",
-    "api": 18,
+    "api": 20,
     "permissions": {
       "operations": ["servers.read"]
     },

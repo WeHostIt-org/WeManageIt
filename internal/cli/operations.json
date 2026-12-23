@@ -4688,7 +4688,7 @@
     "Method": "GET",
     "Path": "/api/plugins/tools",
     "Title": "List plugin tools",
-    "Note": "The read-only tools installed API 18 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.",
+    "Note": "The read-only tools installed API 20 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.",
     "Access": "admin",
     "Input": "",
     "Output": "PluginTool[]",

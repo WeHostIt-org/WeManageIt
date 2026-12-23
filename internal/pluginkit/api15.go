@@ -94,13 +94,20 @@ type FieldGuard struct {
 }
 
 // ChangedFieldGuard is the guard a change from old to new values needs,
-// or nil when no guarded field changes.
+// or nil when no guarded field changes. From API 20 a new connection's
+// field left at the default its manifest declares is not a change, so a
+// read-only connection does not wait for an approval.
 func (m *Manifest) ChangedFieldGuard(old, new map[string]string) *FieldGuard {
 	if m.API < 15 {
 		return nil
 	}
 	var g *FieldGuard
 	for _, f := range m.Connection.Fields {
+		if len(old) == 0 && m.API >= 20 {
+			if v := strings.TrimSpace(new[f.ID]); v == "" || (f.Default != nil && v == strings.TrimSpace(fmt.Sprint(f.Default))) {
+				continue
+			}
+		}
 		if len(f.Guards) == 0 || strings.TrimSpace(old[f.ID]) == strings.TrimSpace(new[f.ID]) {
 			continue
 		}
@@ -202,7 +209,9 @@ func (m *Manifest) api15Problems(conn map[string]Field, bad func(string, ...any)
 			bad("%s: guards names up to 8 handlers", w)
 		}
 		for _, h := range f.Guards {
-			if x, ok := m.Handlers[h]; !ok || x.Mode != "write" {
+			// From API 20 a guarded job counts too: a change that takes
+			// minutes runs as one.
+			if x, ok := m.Handlers[h]; !ok || (x.Mode != "write" && (x.Mode != "job" || m.API < 20)) {
 				bad("%s: guards names write handlers; %q is not one", w, h)
 			}
 		}

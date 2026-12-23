@@ -247,6 +247,10 @@ The connection takes an Application API key and, for live usage, an optional Cli
 
 Its actions are power (one server, or up to 10 with a dry run), console commands, suspend and unsuspend, reinstall, limits, ports, startup values and the image, schedules, creating, restoring, downloading and deleting backups, the presets Save And Stop and Announce And Restart, and deleting a server. Each kind is off until an administrator turns it on in the connection, and each needs one of the plugin's fourteen rights, which role templates offer as **Pterodactyl: Game Server Power** and so on. WeManageIt enforces these as [guarded actions](#guarded-actions-api-11): it asks the Change Calendar, records who did what to which server, asks for the name typed and a recent sign-in before reinstalling, restoring, changing startup values or the image, or deleting, a recent sign-in before showing a backup's download link (which the panel issues; the file never passes through WeManageIt), and for another administrator's approval before deleting a server. The plugin also refuses a server that is not the connection's own, and changes nothing when the panel's answer is about another server. Moving a server to another node is not offered: the panel's API has no call for it. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
 
+### Traefik
+
+Shows where every request goes in [Traefik](https://doc.traefik.io/traefik/) 2 or 3, one connection per instance, and changes it through plans (version 1.0.0, plugin API 20). A plan shows its difference, needs a right, a switch and by default another administrator's approval, and is written to one file of WeManageIt's own on the server; when Traefik does not run it, the earlier file is put back. It has middleware templates and presets, routers and services, client certificates, a rule tester, traffic and alerts, and Traefik plugins with a maintenance window. See [Traefik](TRAEFIK.md).
+
 ### Cloudflare
 
 Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cannot reach api.cloudflare.com itself, choose a server under **Reach Cloudflare through**; requests then leave from that server, whose agent must run with `-plugin-relay`. Its tabs:
@@ -446,7 +450,7 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | Field | |
 | --- | --- |
 | `connection.multiple` | Several named connections, such as one per organization. The page gets a connection picker; handlers get the chosen one as `ctx.connection` and `ctx.connectionId`; schedules, start-up handlers and hooks run per connection. |
-| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only); API 6 adds `search`, `logs` and `metrics`; API 17 adds `backups.read`; API 18 adds `files`. |
+| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only); API 6 adds `search`, `logs` and `metrics`; API 17 adds `backups.read`; API 20 adds `files`. |
 | `schedules` | `[{ "handler", "every" }]`: run a read or job handler every 1 minute to 24 hours, per connection. One instance claims each run. |
 | `startup` | A handler run when Core starts, per connection, such as one marking interrupted work. |
 | `install` | A handler run after each install or update, before there is a connection, as part of the install's Execution. Its `{ "message" }` is logged; a failure is reported and the plugin stays installed. |
@@ -1332,7 +1336,7 @@ A panel shows only after an administrator adds the plugin to **Plugins With Issu
                  "ports": [443, 8080, 8443], "portsField": "consolePorts" }]
   ```
 
-- **Guarded settings.** A connection field's `guards` names write handlers whose behaviour the field decides, such as a field mapping that names the request a platform's terminate sends. Whoever may change the connection could otherwise point a mild action (suspend, without approval) at a destructive request. A change to such a field therefore needs what those actions need:
+- **Guarded settings.** A connection field's `guards` names write handlers (from API 20 job handlers too) whose behaviour the field decides, such as a field mapping that names the request a platform's terminate sends. Whoever may change the connection could otherwise point a mild action (suspend, without approval) at a destructive request. A change to such a field therefore needs what those actions need (from API 20, a new connection that leaves the field at its declared default changes nothing, so a connection that only reads does not wait):
   - the connection's name typed (**Type the Connection Name to Confirm**: an existing connection's saved name, not a new one) and a recent sign-in, always;
   - another administrator's approval when one of the handlers it names needs an approval, given in the app with a recent sign-in like every plugin approval. Core keeps the change, sealed, opens an Approval that shows the field before and after, and saves exactly that change when someone else approves it. If the connection or the plugin changed meanwhile, or a check a save runs no longer passes for the person who asked, nothing is saved and the request says so. The approval is the strictest of the handlers' own: Core administrators when one of them asks for administrators, the groups they name, and the shortest wait; a workspace's administrators approve only when every one of those handlers allows them.
 
@@ -1444,9 +1448,9 @@ For a plugin with several connections (`connection.multiple`):
 
 Only Core runs them: the plugin's page, nodes, Flows and the call route cannot (`only WeManageIt runs it`), so they may not need step-up or approval. Core calls them only on instance connections, never a workspace's own, only for a site whose space is Public and online and whose host name is verified, and only when an instance administrator who administers the space chose the connection. Core removes the old route before it makes a new one, records the host name and connection before each `apply`, gives each call 30 seconds, asks the Change Calendar first (kind `docs.site.route`) and audits each call. The plugin is listed for consent with `site-route`.
 
-## Folders on a server and tools (API 18)
+## Folders on a server and tools (API 20)
 
-`"api": 18` adds two things, both needed by plugins for software that reads its configuration from files, such as a reverse proxy.
+`"api": 20` adds two things, both needed by plugins for software that reads its configuration from files, such as a reverse proxy.
 
 ### Folders a connection names
 
@@ -1511,7 +1515,7 @@ Core runs it as the page would run the handler: for administrators, on the conne
 | `GET /api/plugins/{id}/schedules` | Each schedule's last run per connection |
 | `GET /api/plugins/legacy` | Settings from formerly built-in integrations (Pangolin, Proxmox Backup Server) waiting for their plugin |
 | `GET /api/plugins/contributions` | What installed plugins add outside their pages |
-| `GET /api/plugins/tools`, `POST /api/plugins/{id}/tools/{tool}` | Read-only tools plugins offer, and running one (API 18; `{ args, connection }`) |
+| `GET /api/plugins/tools`, `POST /api/plugins/{id}/tools/{tool}` | Read-only tools plugins offer, and running one (API 20; `{ args, connection }`) |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
 | `POST /api/work/issues/{issue}/plugin-panels/{plugin}` | A Work issue panel's blocks (API 13; browse permission on the issue) |
 | `POST /api/work/projects/{project}/card-badges`, `POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin` | Work card badges and a plugin gadget's blocks (API 16) |

@@ -21,7 +21,7 @@ import (
 	"wemanageit/internal/pluginkit"
 )
 
-// ServerFiles reads and writes a server's files for the folders an API 18
+// ServerFiles reads and writes a server's files for the folders an API 20
 // plugin's connection names (pluginkit/folders.go). The files module
 // answers it, checking the server's own switches.
 type ServerFiles interface {
@@ -67,10 +67,10 @@ func folderAllowed(inv invocation) error {
 	return errors.New("files need an administrator calling, or a schedule, poll or job")
 }
 
-// folderFiles answers files.list, files.read and files.write (API 18).
+// folderFiles answers files.list, files.read and files.write (API 20).
 func (m *Module) folderFiles(ctx context.Context, inv invocation, c hostCall, need func(string) error) (any, error) {
-	if inv.Plugin.API < 18 {
-		return nil, fmt.Errorf("%s needs plugin API 18", c.Fn)
+	if inv.Plugin.API < 20 {
+		return nil, fmt.Errorf("%s needs plugin API 20", c.Fn)
 	}
 	if err := need("files"); err != nil {
 		return nil, err

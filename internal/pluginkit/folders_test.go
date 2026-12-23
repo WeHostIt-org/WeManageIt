@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const foldersManifest = `{"id":"dev.example.proxy","name":"Proxy","version":"1.0.0","publisher":"Example","summary":"API 18 fixture","category":"other","license":"MIT","api":18,
+const foldersManifest = `{"id":"dev.example.proxy","name":"Proxy","version":"1.0.0","publisher":"Example","summary":"API 20 fixture","category":"other","license":"MIT","api":20,
  "host":["files"],
  "rights":[{"id":"write","label":"Change","description":"Change the proxy."}],
  "connection":{"multiple":true,"fields":[
@@ -21,7 +21,7 @@ const foldersManifest = `{"id":"dev.example.proxy","name":"Proxy","version":"1.0
  "page":{"title":"Proxy","tabs":[{"id":"main","label":"Main","sections":[{"type":"facts","source":"list","items":[{"key":"a","label":"A"}]}]}]},
  "contributes":{"tools":[{"id":"explain","label":"Explain","description":"Says which route answers.","handler":"list","inputs":[{"id":"url","label":"Address","type":"text","required":true},{"id":"n","label":"N","type":"number"},{"id":"deep","label":"Deep","type":"boolean"}]}]}}`
 
-// TestFoldersManifest: folders and tools need API 18; a written folder
+// TestFoldersManifest: folders and tools need API 20; a written folder
 // needs a right, a prefix and guarded fields; tools are read handlers.
 func TestFoldersManifest(t *testing.T) {
 	files := map[string]bool{"main.ts": true}
@@ -48,8 +48,9 @@ func TestFoldersManifest(t *testing.T) {
 		edit func(m *Manifest)
 		want string
 	}{
-		"older api":        {func(m *Manifest) { m.API = 17 }, "connection.folders needs api 18"},
-		"older api tools":  {func(m *Manifest) { m.API = 17 }, "contributes.tools needs api 18"},
+		"older api":        {func(m *Manifest) { m.API = 17 }, "connection.folders needs api 20"},
+		"older api tools":  {func(m *Manifest) { m.API = 17 }, "contributes.tools needs api 20"},
+		"guarded read":     {func(m *Manifest) { m.Connection.Fields[1].Guards = []string{"apply", "list"} }, "is not one"},
 		"no host":          {func(m *Manifest) { m.Host = nil }, "needs host files"},
 		"host alone":       {func(m *Manifest) { m.Connection.Folders = nil }, "needs connection.folders"},
 		"no prefix":        {func(m *Manifest) { m.Connection.Folders[0].Prefix = "" }, "needs a prefix"},
@@ -66,6 +67,51 @@ func TestFoldersManifest(t *testing.T) {
 	} {
 		if p := load(c.edit).Problems(files); !slices.ContainsFunc(p, func(s string) bool { return strings.Contains(s, c.want) }) {
 			t.Errorf("%s: %v, want %q", name, p, c.want)
+		}
+	}
+}
+
+// TestGuardedJobs: from API 20 a guarded field may name a job.
+func TestGuardedJobs(t *testing.T) {
+	for api, ok := range map[int]bool{17: false, 19: false, 20: true} {
+		var m Manifest
+		if err := json.Unmarshal([]byte(foldersManifest), &m); err != nil {
+			t.Fatal(err)
+		}
+		h := m.Handlers["apply"]
+		h.Mode = "job"
+		m.Handlers["apply"], m.API = h, api
+		refused := slices.ContainsFunc(m.Problems(map[string]bool{"main.ts": true}), func(s string) bool { return strings.Contains(s, "guards names write handlers") })
+		if refused == ok {
+			t.Errorf("api %d: refused %v", api, refused)
+		}
+	}
+}
+
+// TestGuardedDefaults: from API 20 a new connection that keeps a guarded
+// field's default needs no guard; any other value, and any change to a saved
+// connection, still does.
+func TestGuardedDefaults(t *testing.T) {
+	var m Manifest
+	if err := json.Unmarshal([]byte(foldersManifest), &m); err != nil {
+		t.Fatal(err)
+	}
+	m.Connection.Fields[1].Default = "/etc/proxy"
+	for name, c := range map[string]struct {
+		api      int
+		old, new map[string]string
+		guarded  bool
+	}{
+		"new, default":      {20, nil, map[string]string{"folder": "/etc/proxy"}, false},
+		"new, other value":  {20, nil, map[string]string{"folder": "/srv"}, true},
+		"new, both":         {20, nil, map[string]string{"folder": "/etc/proxy", "server": "a"}, true},
+		"saved, to default": {20, map[string]string{"folder": "/srv"}, map[string]string{"folder": "/etc/proxy"}, true},
+		"saved, emptied":    {20, map[string]string{"folder": "/etc/proxy"}, map[string]string{"folder": ""}, true},
+		"older api":         {17, nil, map[string]string{"folder": "/etc/proxy"}, true},
+	} {
+		m.API = c.api
+		if got := m.ChangedFieldGuard(c.old, c.new) != nil; got != c.guarded {
+			t.Errorf("%s: guarded %v, want %v", name, got, c.guarded)
 		}
 	}
 }

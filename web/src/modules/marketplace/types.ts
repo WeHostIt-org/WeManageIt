@@ -216,8 +216,11 @@ export type Manifest = {
     | null;
   // Credential types (API 7) and the hosts each is sent to.
   credentials?: { id: string; hosts?: string[] | null }[] | null;
-  connection: { fields: Field[] | null; test?: string; multiple?: boolean;
-    // API 18: folders or files on a server handlers read and write.
+  connection: {
+    fields: Field[] | null;
+    test?: string;
+    multiple?: boolean;
+    // API 20: folders or files on a server handlers read and write.
     folders?:
       | {
           id: string;
@@ -316,7 +319,7 @@ export type Contributes = {
   cutover?: { label: string } | null;
   /** API 17: routes for Docs public sites' own host names. */
   siteRoute?: { label: string; apply: string; remove: string } | null;
-  /** API 18: read-only tools the assistant, MCP clients and the CLI run. */
+  /** API 20: read-only tools the assistant, MCP clients and the CLI run. */
   tools?: { id: string; label: string; description: string }[] | null;
   containment?: {
     label: string;

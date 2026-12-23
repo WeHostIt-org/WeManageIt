@@ -45,9 +45,10 @@ import (
 // API 17 adds Flow templates a plugin ships, backup state a plugin reads,
 // a form-login credential type and wider tables searched per connection
 // (see api17.go).
-// API 18 adds folders a connection names on a server (folders.go) and
-// tools the assistant, MCP clients and the CLI may run (tools.go).
-const API = 18
+// API 20 adds folders a connection names on a server (folders.go) and
+// tools the assistant, MCP clients and the CLI may run (tools.go). 18 and
+// 19 are kept for features that land beside it; it needs neither.
+const API = 20
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -146,7 +147,7 @@ type Connection struct {
 	// Share offers fields to Core data sources of one kind (API 6).
 	Share *Share `json:"share,omitempty"`
 	// Folders are folders or files on a server that handlers may use
-	// through ctx.files (API 18, folders.go).
+	// through ctx.files (API 20, folders.go).
 	Folders []Folder `json:"folders,omitempty"`
 }
 

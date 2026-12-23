@@ -8,7 +8,7 @@ import (
 )
 
 // Tool is a read handler people reach by name outside the plugin's page
-// (API 18): the assistant and MCP clients list and run it, and so does
+// (API 20): the assistant and MCP clients list and run it, and so does
 // `wmi plugin tool`. It runs as the page's own reads do, for the person
 // asking, with only the declared inputs.
 type Tool struct {
@@ -24,7 +24,7 @@ var toolInputs = map[string]bool{"text": true, "number": true, "boolean": true, 
 
 // Tools are the plugin's tools, none for an older API.
 func (m *Manifest) Tools() []Tool {
-	if m.API < 18 || m.Contributes == nil {
+	if m.API < 20 || m.Contributes == nil {
 		return nil
 	}
 	return m.Contributes.Tools
@@ -110,8 +110,8 @@ func (m *Manifest) toolProblems(handler func(where, name, mode string), fields f
 	if m.Contributes == nil || len(m.Contributes.Tools) == 0 {
 		return
 	}
-	if m.API < 18 {
-		bad("contributes.tools needs api 18")
+	if m.API < 20 {
+		bad("contributes.tools needs api 20")
 	}
 	if len(m.Contributes.Tools) > 20 {
 		bad("contributes.tools: up to 20")

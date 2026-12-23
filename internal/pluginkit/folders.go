@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Plugin API 18 adds folders a connection names on a server, and tools:
+// Plugin API 20 adds folders a connection names on a server, and tools:
 //
 //   - connection.folders with host `files`: ctx.files.list, read and write
 //     work on one folder, or one file, that an administrator typed into the
@@ -49,7 +49,7 @@ var (
 
 // FolderOf finds a declared folder.
 func (m *Manifest) FolderOf(id string) (Folder, bool) {
-	if m.API < 18 {
+	if m.API < 20 {
 		return Folder{}, false
 	}
 	for _, f := range m.Connection.Folders {
@@ -119,7 +119,7 @@ func (f Folder) FileIn(p, name string, write bool) (string, error) {
 // CheckFolders refuses connection values that name a folder no plugin may
 // use.
 func (m *Manifest) CheckFolders(values map[string]string) error {
-	if m.API < 18 {
+	if m.API < 20 {
 		return nil
 	}
 	for _, f := range m.Connection.Folders {
@@ -144,8 +144,8 @@ func (m *Manifest) folderProblems(conn map[string]Field, bad func(string, ...any
 		}
 		return
 	}
-	if m.API < 18 {
-		bad("connection.folders needs api 18")
+	if m.API < 20 {
+		bad("connection.folders needs api 20")
 	}
 	if !m.HostAllowed("files") {
 		bad("connection.folders needs host files")
@@ -205,7 +205,7 @@ func (m *Manifest) folderProblems(conn map[string]Field, bad func(string, ...any
 // each folder, and writing it.
 func (m *Manifest) folderGrants() []string {
 	out := []string{}
-	if m.API < 18 {
+	if m.API < 20 {
 		return out
 	}
 	for _, f := range m.Connection.Folders {

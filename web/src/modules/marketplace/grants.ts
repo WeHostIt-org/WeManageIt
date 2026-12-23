@@ -91,9 +91,9 @@ export function grants(m: Manifest) {
     for (const t of lc?.flowTemplates ?? []) out.push(`flow-template:${t.id}`);
     if (lc?.siteRoute) out.push("site-route");
   }
-  // API 18 (pluginkit folderGrants, toolGrants): each folder on a server,
+  // API 20 (pluginkit folderGrants, toolGrants): each folder on a server,
   // writing it, and each tool the assistant and other clients may run.
-  if (m.api >= 18) {
+  if (m.api >= 20) {
     for (const f of m.connection.folders ?? []) {
       out.push(`folder:${f.id}`);
       if (f.write) out.push(`folder:${f.id}:write`);

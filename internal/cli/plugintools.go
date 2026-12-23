@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -10,7 +9,7 @@ import (
 	"text/tabwriter"
 )
 
-// pluginToolInfo is a tool an installed plugin offers (plugin API 18).
+// pluginToolInfo is a tool an installed plugin offers (plugin API 20).
 type pluginToolInfo struct {
 	Plugin, PluginName, ID, Label, Description string
 	Inputs                                     []struct {

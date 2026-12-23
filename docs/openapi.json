@@ -452928,7 +452928,7 @@
     },
     "/api/plugins/tools": {
       "get": {
-        "description": "The read-only tools installed API 18 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.",
+        "description": "The read-only tools installed API 20 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.",
         "operationId": "get_api_plugins_tools",
         "parameters": [],
         "responses": {
