@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -124,6 +125,10 @@ type Module struct {
 	scanning sync.Mutex
 	// searching: a search for exposed values runs.
 	searching sync.Mutex
+	// known are the values a text is checked against; knowing: they are
+	// being read.
+	known   atomic.Pointer[knownSet]
+	knowing sync.Mutex
 	// filesWake starts a round of deliveries; delivering holds them to one.
 	filesWake  chan struct{}
 	delivering sync.Mutex

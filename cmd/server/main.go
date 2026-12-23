@@ -299,6 +299,9 @@ func main() {
 	replicasDone := make(chan struct{})
 	go func() { defer close(replicasDone); app.Replicas.Run(workerCtx) }()
 	go app.Keyring.Run(workerCtx)
+	if app.Has("secrets") {
+		go app.Secrets.KeepKnown(workerCtx)
+	}
 	// Every Core, active or standby, connects to the Valkey in its
 	// configuration. Jobs, live updates and sign-in limits share state
 	// through it, so it runs in every edition, with or without the add-on

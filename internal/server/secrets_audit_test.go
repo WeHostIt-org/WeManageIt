@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -105,6 +106,16 @@ func TestSecretsCheckText(t *testing.T) {
 		f.clean("the check", body)
 		f.decode(body, &out)
 		return out
+	}
+	// Somebody who may not see a secret does not make Core open them all.
+	if got := check("The login is " + value); slices.ContainsFunc(got, func(x secrets.TextFinding) bool { return x.What == "A secret from the inventory" }) {
+		t.Fatal("a viewer's check opened every secret")
+	}
+	f.call(f.admin, "POST", "/api/secret-check", map[string]any{"text": "x"}, 200)
+	const later = "Zb5kWs8tGn3vQy6mHd2r"
+	f.secret("LATER", later)
+	if got := check("The login is " + later); slices.ContainsFunc(got, func(x secrets.TextFinding) bool { return x.What == "A secret from the inventory" }) {
+		t.Fatal("a viewer's check read the secrets again")
 	}
 	if got := check("# How to\n\nThe login is " + value + ".\n"); len(got) == 0 || got[len(got)-1].Line != 3 || got[len(got)-1].What != "A secret from the inventory" {
 		t.Fatalf("%+v", got)

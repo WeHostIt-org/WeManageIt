@@ -420,6 +420,13 @@ a rotation it asks for waits for an administrator unless the policy says otherwi
 
 They are for administrators and never have a value.
 
+### Texts checked before they are saved
+
+An issue or a page is checked for secrets before it is saved: by pattern, and against the strong values of the inventory. The
+answer says which line, never the value. Every Core reads those values as often as it scans the inventory and keeps them
+in memory only. An administrator's check reads them again when they are more than a minute old; nobody else can make Core
+open secrets that way.
+
 ## Export and import
 
 **Reports → Export** writes the secrets of Shared Configuration to one file, encrypted with a passphrase of at least 14

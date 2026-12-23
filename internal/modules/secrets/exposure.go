@@ -233,9 +233,66 @@ type TextFinding struct {
 
 const knownSecret = "A secret from the inventory"
 
+// knownFor is how old the values a text is checked against may be before
+// an administrator's check reads them again.
+const knownFor = time.Minute
+
+// knownSet holds the inventory's strong values, in memory only.
+type knownSet struct {
+	at   time.Time
+	list []needle
+}
+
+// RefreshKnown opens the inventory's secrets once, for every text checked
+// until the next time. One that runs already is enough.
+func (m *Module) RefreshKnown(ctx context.Context) error {
+	if !m.knowing.TryLock() {
+		return nil
+	}
+	defer m.knowing.Unlock()
+	all, err := m.needles(tenant.AsPlatform(ctx))
+	if err != nil {
+		return err
+	}
+	list := []needle{}
+	for _, n := range all {
+		if len(n.value) >= 16 && weakness(n.value) == "" {
+			list = append(list, n)
+		}
+	}
+	m.known.Store(&knownSet{m.now(), list})
+	return nil
+}
+
+// KeepKnown reads them again as often as the inventory is scanned. Every
+// Core does, as each answers people.
+func (m *Module) KeepKnown(ctx context.Context) {
+	t := time.NewTimer(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		s, err := m.settings(ctx, m.DB)
+		if err == nil {
+			err = m.RefreshKnown(ctx)
+		}
+		if err != nil {
+			s = defaultSettings()
+			if ctx.Err() == nil {
+				slog.Warn("Secrets: the values texts are checked against were not read", "error", err)
+			}
+		}
+		t.Reset(time.Duration(s.ScanMinutes) * time.Minute)
+	}
+}
+
 // checkText looks for secrets in a text before it is saved, by pattern and
 // by the inventory's strong values. Weak ones are never confirmed, so
-// nobody can use this to guess one.
+// nobody can use this to guess one. Only an administrator's check may open
+// secrets; the others use what was read last.
 func (m *Module) checkText(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	if u.ID == "" {
@@ -259,14 +316,19 @@ func (m *Module) checkText(w http.ResponseWriter, r *http.Request) {
 	// The inventory is the platform's; a tenant's people learn nothing
 	// about it.
 	if tenant.Of(r.Context()) == tenant.Platform && (m.Limited == nil || !m.Limited("secret-check:"+u.ID)) {
-		needles, err := m.needles(r.Context())
-		if err != nil {
-			platform.Error(w, 500, "Could not check the text")
-			return
+		known := m.known.Load()
+		if u.Role == "admin" && notOwn(r.Context()) == "" && (known == nil || m.now().Sub(known.at) > knownFor) {
+			if err := m.RefreshKnown(r.Context()); err != nil {
+				platform.Error(w, 500, "Could not check the text")
+				return
+			}
+			known = m.known.Load()
 		}
-		for _, n := range needles {
-			if i := strings.Index(in.Text, n.value); i >= 0 && weakness(n.value) == "" && len(n.value) >= 16 {
-				add(i, knownSecret)
+		if known != nil {
+			for _, n := range known.list {
+				if i := strings.Index(in.Text, n.value); i >= 0 {
+					add(i, knownSecret)
+				}
 			}
 		}
 	}
