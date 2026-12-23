@@ -174,6 +174,21 @@ func TestStartPage(t *testing.T) {
 		}
 	}
 	f.call(f.viewer, "POST", "/api/start/look", map[string]any{"url": "file:///etc/passwd"}, 400)
+	// Only for a page the person may edit, and only so many a minute.
+	look := map[string]any{"url": "https://ok.example.com"}
+	look["pageId"] = everyone.ID
+	f.call(f.viewer, "POST", "/api/start/look", look, 403)
+	f.call(f.admin, "POST", "/api/start/look", look, 200)
+	look["pageId"] = own.ID
+	f.call(f.operator, "POST", "/api/start/look", look, 404)
+	f.call(f.viewer, "POST", "/api/start/look", look, 200)
+	if f.app.StartPage.Allow == nil {
+		t.Fatal("looks are not counted")
+	}
+	for range 40 {
+		f.app.StartPage.Allow(f.ids["inc-viewer"])
+	}
+	f.call(f.viewer, "POST", "/api/start/look", look, 429)
 	f.call(f.viewer, "POST", "/api/start/pages/"+everyone.ID+"/check", nil, 403)
 	links := create(f.admin, page("Links", true, func(b map[string]any) {
 		tiles := []any{map[string]any{"title": "own", "url": "#Monitors"}}
@@ -266,6 +281,26 @@ func TestStartPage(t *testing.T) {
 		}
 	}
 
+	// The wall is never framed by another site, and guesses are limited.
+	guess := func() *http.Response {
+		req, _ := http.NewRequestWithContext(f.ctx, "GET", f.srv.URL+"/start-links/wms_guess", nil)
+		res, err := nobody.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res
+	}
+	res := guess()
+	if res.Header.Get("X-Frame-Options") != "DENY" || !strings.Contains(res.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+		t.Errorf("a wall may be framed: %v", res.Header)
+	}
+	for range 25 {
+		res = guess()
+	}
+	if res.StatusCode != 429 || res.Header.Get("Retry-After") == "" {
+		t.Errorf("guessing a wall link goes on: %d", res.StatusCode)
+	}
 	// Export and import: a shared import starts with nobody seeing it.
 	text := string(f.call(f.admin, "GET", "/api/start/pages/"+everyone.ID+"/export", nil, 200))
 	f.call(f.viewer, "POST", "/api/start/import", map[string]any{"text": text, "shared": true}, 403)
@@ -296,6 +331,7 @@ func TestStartPage(t *testing.T) {
 		t.Errorf("landing %s and %s", a, b)
 	}
 	f.call(f.viewer, "POST", "/api/start/pages", page("Another", false, nil), 403)
+	f.call(f.operator, "POST", "/api/start/look", map[string]any{"url": "https://ok.example.com"}, 403)
 	f.call(f.viewer, "DELETE", "/api/start/pages/"+own.ID, nil, 200)
 
 	var audited int

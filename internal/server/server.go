@@ -2588,6 +2588,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	if has("webviews") {
 		startModule.Look = func(r *http.Request, address string) (startpage.Look, error) {
+		startModule.Allow = webViewModule.Allow
 			p, err := webViewModule.Look(r, address)
 			return startpage.Look{Reachable: p.Reachable, Status: p.Status, Title: p.Title, Icon: p.Icon, Error: p.Error}, err
 		}

@@ -755,6 +755,10 @@ func (m *Module) allow(user string) bool {
 	return true
 }
 
+// Allow counts a page check another module makes for a person, against the
+// same limit.
+func (m *Module) Allow(user string) bool { return m.allow(user) }
+
 // Look opens an address the way the page check does, for the person making
 // r: their embed policy and the address guard apply. The error says why
 // the policy refuses it. Callers limit how often they ask.

@@ -25,12 +25,15 @@ export default function Editor({
   definition,
   onChange,
   tenant = false,
+  pageId,
 }: {
   definition: Definition;
   onChange: (d: Definition) => void;
   /** tenant leaves out what only the platform has: monitors, and finding
    * apps on its servers. */
   tenant?: boolean;
+  /** pageId is the page being changed, whose editors may look at sites. */
+  pageId?: string;
 }) {
   const [dialog, setDialog] = useState<Dialog>(null),
     [said, setSaid] = useState("");
@@ -210,6 +213,7 @@ export default function Editor({
         <TileDialog
           tile={dialog.tile}
           tenant={tenant}
+          pageId={pageId}
           onClose={() => setDialog(null)}
           onDone={(t) => {
             const old = dialog.tile;

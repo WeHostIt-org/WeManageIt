@@ -39,6 +39,8 @@ type Module struct {
 	// Look opens a page from Core through the web view guard and says
 	// whether it answers and what its icon is.
 	Look func(r *http.Request, address string) (Look, error)
+	// Allow counts a look against what a person may ask for in a minute.
+	Allow func(user string) bool
 	// Base is the instance's public address.
 	Base func(ctx context.Context) string
 
@@ -47,6 +49,8 @@ type Module struct {
 
 	checkMu  sync.Mutex
 	checking map[string]bool
+	// reads and misses count the public routes' requests by address.
+	reads, misses window
 }
 
 // Look is what Core saw at an address.

@@ -412,7 +412,7 @@ function OnePage({
               )}
             </div>
             {draft ? (
-              <Editor definition={draft} onChange={setDraft} />
+              <Editor definition={draft} onChange={setDraft} pageId={page.id} />
             ) : (
               <>
                 <PageView

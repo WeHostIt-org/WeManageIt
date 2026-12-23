@@ -521,9 +521,51 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-// LookInput asks for an address's title and icon.
+// LookInput asks for an address's title and icon. PageID is the page the
+// tile is for, empty for one that is not saved yet.
 type LookInput struct {
-	URL string `json:"url"`
+	URL    string `json:"url"`
+	PageID string `json:"pageId"`
+}
+
+// mayEdit answers itself unless the person may change the page, or make
+// one of their own when there is no page yet.
+func (m *Module) mayEdit(w http.ResponseWriter, r *http.Request, id string) bool {
+	u := platform.CurrentUser(r)
+	if id != "" {
+		p, err := m.find(r.Context(), u, id)
+		if err != nil {
+			platform.Error(w, 404, "Start page not found")
+			return false
+		}
+		if !p.CanEdit {
+			platform.Error(w, 403, "Only administrators change shared Start pages")
+			return false
+		}
+		return true
+	}
+	if u.Role == "admin" {
+		return true
+	}
+	s, err := m.settings(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not load the Start page settings")
+		return false
+	}
+	if !s.OwnPages {
+		platform.Error(w, 403, "Administrators turned own Start pages off")
+	}
+	return s.OwnPages
+}
+
+// allowed counts against the page checks a person may ask for in a minute,
+// the same ones web views count.
+func (m *Module) allowed(w http.ResponseWriter, r *http.Request) bool {
+	if m.Allow != nil && !m.Allow(platform.CurrentUser(r).ID) {
+		platform.Error(w, 429, "Too many page checks; wait a minute")
+		return false
+	}
+	return true
 }
 
 // LookResult fills in a tile.
@@ -536,10 +578,15 @@ type LookResult struct {
 
 // look opens an address through the web views' page check, which refuses
 // addresses of this server and of cloud metadata, and private ones unless
-// the embed policy allows them. It is limited to one at a time per person.
+// the embed policy allows them. Only people who edit pages may ask, one at
+// a time and within the web views' limit a minute: it makes Core connect
+// to an address someone typed.
 func (m *Module) look(w http.ResponseWriter, r *http.Request) {
 	var in LookInput
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if !m.mayEdit(w, r, in.PageID) {
 		return
 	}
 	if err := CheckLink(in.URL); err != nil || strings.HasPrefix(in.URL, "#") {
@@ -548,6 +595,9 @@ func (m *Module) look(w http.ResponseWriter, r *http.Request) {
 	}
 	if m.Look == nil {
 		platform.Error(w, 404, "This edition does not look at addresses; choose an icon yourself")
+		return
+	}
+	if !m.allowed(w, r) {
 		return
 	}
 	done, ok := m.one(platform.CurrentUser(r).ID)
@@ -603,6 +653,9 @@ func (m *Module) checkLinks(w http.ResponseWriter, r *http.Request) {
 	}
 	if m.Look == nil {
 		platform.Error(w, 404, "This edition does not check links")
+		return
+	}
+	if !m.allowed(w, r) {
 		return
 	}
 	done, ok := m.one(platform.CurrentUser(r).ID)
@@ -802,12 +855,48 @@ type wallLink struct {
 	page      Page
 }
 
+// Limits of the public routes, per address and minute. A screen reads its
+// page every five seconds, and several may share an address.
+const (
+	wallReads  = 600
+	wallMisses = 20
+)
+
+// window counts by key within the minute that runs.
+type window struct {
+	mu     sync.Mutex
+	start  time.Time
+	counts map[string]int
+}
+
+// add counts n for a key and returns its count.
+func (w *window) add(key string, n int) int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.counts == nil || time.Since(w.start) >= time.Minute {
+		w.counts, w.start = map[string]int{}, time.Now()
+	}
+	// Past so many addresses the rest count together, so the map stays
+	// small whoever asks.
+	if _, ok := w.counts[key]; !ok && len(w.counts) >= 20000 {
+		key = ""
+	}
+	w.counts[key] += n
+	return w.counts[key]
+}
+
 // token finds a wall link. The page is read as the administrator who made
 // the link, while they are still one; every failure answers alike.
 func (m *Module) token(w http.ResponseWriter, r *http.Request) (wallLink, bool) {
 	var l wallLink
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex")
+	from := platform.AddressBucket(platform.ClientIP(r))
+	if m.reads.add(from, 1) > wallReads || m.misses.add(from, 0) >= wallMisses {
+		w.Header().Set("Retry-After", "60")
+		platform.Error(w, 429, "Too many requests; try again in a minute")
+		return l, false
+	}
 	var page string
 	err := m.DB.QueryRow(r.Context(), `SELECT l.id::text,l.addresses,l.expires_at,l.page_id::text,u.id::text,u.username,u.role FROM start_links l JOIN users u ON u.id=l.created_by
  WHERE l.digest=$1 AND l.expires_at>now() AND u.status='active' AND u.role='admin'`, digest(r.PathValue("token"))).Scan(&l.id, &l.addresses, &l.expires, &page, &l.user.ID, &l.user.Username, &l.user.Role)
@@ -815,6 +904,7 @@ func (m *Module) token(w http.ResponseWriter, r *http.Request) (wallLink, bool) 
 		l.page, err = m.find(r.Context(), l.user, page)
 	}
 	if err != nil || !l.page.Shared {
+		m.misses.add(from, 1)
 		platform.Error(w, 404, "This link expired or was removed")
 		return l, false
 	}

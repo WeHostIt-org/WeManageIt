@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -23,6 +24,17 @@ func TestCrossOriginProtection(t *testing.T) {
 		}
 		if w.Header().Get("X-Frame-Options") != "DENY" {
 			t.Fatal("missing framing protection")
+		}
+	}
+}
+
+// TestLogPathHidesTokens: a public link's token is its key, so the access
+// log never has one.
+func TestLogPathHidesTokens(t *testing.T) {
+	for _, path := range []string{"/start-links/wms_secret", "/start-links/wms_secret/live", "/start-links/wms_secret/other"} {
+		r := httptest.NewRequest("GET", path, nil)
+		if got := logPath(r.URL.Path); strings.Contains(got, "wms_secret") || !strings.HasPrefix(got, "/start-links/") {
+			t.Errorf("%s is logged as %s", path, got)
 		}
 	}
 }

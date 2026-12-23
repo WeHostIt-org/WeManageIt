@@ -28,7 +28,7 @@ A web address opens in a new tab and carries a mark that says so. The page it op
 
 ### Icons
 
-A tile shows a built-in icon, an image, or the first letter of its title. **Get From Site** has Core fetch the site's own icon. That uses the same guard as [web views](WEB-VIEWS.md): addresses of this server and of cloud metadata are refused, and what the embed policy does not allow. You can also upload an image.
+A tile shows a built-in icon, an image, or the first letter of its title. **Get From Site** has Core fetch the site's own icon. That uses the same guard as [web views](WEB-VIEWS.md): addresses of this server and of cloud metadata are refused, and what the embed policy does not allow. It is for people who can change the page, up to 30 times a minute together with the checks of web views. You can also upload an image.
 
 Icons are PNG, JPEG, GIF, WebP or ICO images of at most 32 KiB, and are kept with the page. SVG is refused because it can carry scripts. A browser never fetches an icon from the site itself.
 
@@ -65,7 +65,7 @@ A wall link shows a shared page on a screen where nobody signs in. Administrator
 - Tiles show their name and state but not their address, unless you select **Include the tiles' addresses**.
 - **Remove Link** stops every screen that uses the link at its next reading.
 
-Anyone who has the link can open the page. Treat it like a key, and make one for each screen.
+Anyone who has the link can open the page. Treat it like a key, and make one for each screen. The link never appears in WeManageIt's own request log, other sites cannot put the page in a frame, and an address that tries wrong links is stopped for a minute.
 
 ## Checking links
 

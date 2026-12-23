@@ -40,11 +40,13 @@ function readIcon(file: File): Promise<string> {
 export function TileDialog({
   tile,
   tenant,
+  pageId = "",
   onClose,
   onDone,
 }: {
   tile?: Tile;
   tenant: boolean;
+  pageId?: string;
   onClose: () => void;
   onDone: (t: Tile) => void;
 }) {
@@ -74,7 +76,7 @@ export function TileDialog({
         title: string;
         icon: string;
         error: string;
-      }>("/start/look", "POST", { url: t.url.trim() });
+      }>("/start/look", "POST", { url: t.url.trim(), pageId });
       if (!r.reachable)
         setError("Core could not open that address: " + r.error);
       else if (!r.icon) setError("That page has no icon a tile can use.");
