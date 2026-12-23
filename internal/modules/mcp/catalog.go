@@ -346,10 +346,16 @@ func runPluginTool(m *Module, r *http.Request, a map[string]any) (any, error) {
 		Error  string `json:"error"`
 	}
 	if err = m.api(r, "POST", "/api/plugins/"+plugin+"/tools/"+tool, map[string]any{"connection": arg(a, "connection"), "args": args}, &out); err != nil {
-		return nil, err
+		// masked covers answers only, and an error may repeat what a service
+		// or the plugin said.
+		msg := secretscan.Mask(err.Error(), true)
+		var refused apiError
+		if errors.As(err, &refused) {
+			return nil, apiError{refused.code, msg}
+		}
+		return nil, errors.New(msg)
 	}
 	if out.Error != "" {
-		// masked covers answers only, and an error may repeat what a service said.
 		return nil, errors.New(secretscan.Mask(out.Error, true))
 	}
 	return out.Result, nil

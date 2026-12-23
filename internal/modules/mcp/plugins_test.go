@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -51,6 +52,19 @@ func TestPluginToolMasks(t *testing.T) {
 	if out, _ := json.Marshal(v); err != nil || strings.Contains(string(out), key) || !strings.Contains(string(out), "shop") {
 		t.Errorf("answer: %s %v", out, err)
 	}
+	refused := 0
+	m.API = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if refused > 0 {
+			w.WriteHeader(refused)
+		}
+		w.Write([]byte(body))
+	})
+	body, refused = `{"error":"no answer with `+key+`"}`, 409
+	var no apiError
+	if _, err := masked(runPluginTool)(m, r, args); !errors.As(err, &no) || no.code != 409 || strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "no answer") {
+		t.Errorf("refusal: %v", err)
+	}
+	refused = 0
 	body = `{"error":"refused ` + key + `"}`
 	if _, err := masked(runPluginTool)(m, r, args); err == nil || strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "refused") {
 		t.Errorf("error: %v", err)
