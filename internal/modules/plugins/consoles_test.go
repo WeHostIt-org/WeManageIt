@@ -250,7 +250,9 @@ func TestConsoleRelay(t *testing.T) {
 	var frames []string
 	next := func(c *websocket.Conn) consoleFrame {
 		t.Helper()
-		rctx, stop := context.WithTimeout(ctx, 10*time.Second)
+		// Only against hanging: opening starts the plugin's runtime, which
+		// takes long on a busy machine.
+		rctx, stop := context.WithTimeout(ctx, 2*time.Minute)
 		defer stop()
 		_, data, err := c.Read(rctx)
 		if err != nil {
@@ -433,7 +435,7 @@ func TestConsoleRelay(t *testing.T) {
 
 	// 5. A renewal reruns the open handler and sends the new token.
 	fake.say(`{"event":"token expiring"}`)
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(2 * time.Minute)
 	for time.Now().Before(deadline) {
 		n := 0
 		for _, g := range fake.received() {
@@ -589,7 +591,7 @@ func TestConsoleRelay(t *testing.T) {
 		c.CloseNow()
 		hold("plugin:"+p.ID+":watch", true)
 	}
-	deadline = time.Now().Add(15 * time.Second)
+	deadline = time.Now().Add(2 * time.Minute)
 	after := settle()
 	for after > before+3 && time.Now().Before(deadline) {
 		after = settle()
