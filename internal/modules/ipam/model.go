@@ -170,18 +170,18 @@ func scopeSQL(k Kind, sites, vrfs, nets string) string {
 
 // kinds in the order an import creates them: what others name comes first.
 var kinds = []Kind{
-	{Key: kindSites, Label: "Sites", Singular: "Site", table: "ipam_sites", order: "lower(t.name)", Fields: []Field{
+	{Key: kindSites, Label: "Sites", Singular: "Site", table: "ipam_sites", order: "lower(t.name),t.id", Fields: []Field{
 		nameField, ref("parent", "Part of", "parent_id", kindSites).help("The site this one is in, such as a building for a room."), text("location", "Location", "location")}},
-	{Key: kindRacks, Label: "Racks", Singular: "Rack", table: "ipam_racks", order: "lower(t.name)", Fields: []Field{
+	{Key: kindRacks, Label: "Racks", Singular: "Rack", table: "ipam_racks", order: "lower(t.name),COALESCE((SELECT lower(o.name) FROM ipam_sites o WHERE o.id=t.site_id),''),t.id", Fields: []Field{
 		nameField, ref("site", "Site", "site_id", kindSites).must(), number("units", "Height (units)", "units", 1, 60).start("42"), text("location", "Location", "location")}},
-	{Key: kindVLANGroups, Label: "VLAN Groups", Singular: "VLAN Group", table: "ipam_vlan_groups", order: "lower(t.name)", Fields: []Field{
+	{Key: kindVLANGroups, Label: "VLAN Groups", Singular: "VLAN Group", table: "ipam_vlan_groups", order: "lower(t.name),t.id", Fields: []Field{
 		nameField.help("VLAN numbers are unique within a group."), ref("site", "Site", "site_id", kindSites)}},
-	{Key: kindVLANs, Label: "VLANs", Singular: "VLAN", table: "ipam_vlans", order: "t.vid,lower(t.name)", Fields: []Field{
+	{Key: kindVLANs, Label: "VLANs", Singular: "VLAN", table: "ipam_vlans", order: "t.vid,lower(t.name),COALESCE((SELECT lower(o.name) FROM ipam_vlan_groups o WHERE o.id=t.group_id),''),t.id", Fields: []Field{
 		number("vid", "Number", "vid", 1, 4094).must(), nameField, ref("group", "Group", "group_id", kindVLANGroups), ref("site", "Site", "site_id", kindSites),
 		choice("status", "Status", "status", "active", "reserved", "deprecated")}},
-	{Key: kindVRFs, Label: "Routing Domains", Singular: "Routing Domain", table: "ipam_vrfs", order: "lower(t.name)", Fields: []Field{
+	{Key: kindVRFs, Label: "Routing Domains", Singular: "Routing Domain", table: "ipam_vrfs", order: "lower(t.name),t.id", Fields: []Field{
 		nameField.help("The same addresses may be used in two routing domains (VRFs)."), text("rd", "Route distinguisher", "rd").help("Such as 65000:10. Optional.")}},
-	{Key: kindDevices, Label: "Devices", Singular: "Device", table: "ipam_devices", order: "lower(t.name)", Fields: []Field{
+	{Key: kindDevices, Label: "Devices", Singular: "Device", table: "ipam_devices", order: "lower(t.name),t.id", Fields: []Field{
 		nameField, choice("role", "Role", "role", "server", "switch", "router", "firewall", "access point", "storage", "power", "patch panel", "console", "phone", "camera", "printer", "other"),
 		choice("status", "Status", "status", "active", "planned", "in stock", "failed", "retired"),
 		text("manufacturer", "Manufacturer", "manufacturer"), text("model", "Model", "model"), text("serial", "Serial", "serial"), text("assetTag", "Asset tag", "asset_tag"),
@@ -190,27 +190,27 @@ var kinds = []Kind{
 		choice("face", "Side", "face", "front", "rear", "both"),
 		ref("routingDomain", "Routing domain", "vrf_id", kindVRFs).help("Where the addresses its agent reports belong."),
 		text("asset", "Inventory asset", "asset_key").help("Its key in the inventory, such as server:… or hardware:….")}},
-	{Key: kindInterfaces, Label: "Interfaces", Singular: "Interface", table: "ipam_interfaces", order: "lower((SELECT d.name FROM ipam_devices d WHERE d.id=t.device_id)),lower(t.name)", Fields: []Field{
+	{Key: kindInterfaces, Label: "Interfaces", Singular: "Interface", table: "ipam_interfaces", order: "lower((SELECT d.name FROM ipam_devices d WHERE d.id=t.device_id)),lower(t.name),t.id", Fields: []Field{
 		nameField, ref("device", "Device", "device_id", kindDevices).must(), {Key: "mac", Label: "MAC address", Type: "mac", col: "mac"},
 		choice("type", "Type", "type", "copper", "fibre", "wireless", "bond", "bridge", "virtual", "power", "console", "other"),
 		number("speed", "Speed (Mbit/s)", "speed", 0, 1000000), number("mtu", "MTU", "mtu", 0, 65536), ref("vlan", "VLAN", "vlan_id", kindVLANs)}},
-	{Key: kindCables, Label: "Cables", Singular: "Cable", table: "ipam_cables", order: "lower(t.name)", Fields: []Field{
+	{Key: kindCables, Label: "Cables", Singular: "Cable", table: "ipam_cables", order: "lower(t.name),t.id", Fields: []Field{
 		text("name", "Label", "name"), ref("a", "From", "a_id", kindInterfaces).must(), ref("b", "To", "b_id", kindInterfaces).must(),
 		choice("type", "Type", "type", "copper", "fibre", "direct attach", "power", "console", "other"), choice("status", "Status", "status", "connected", "planned"),
 		text("colour", "Colour", "colour"), number("length", "Length (cm)", "length_cm", 0, 1000000)}},
-	{Key: kindPower, Label: "Power Feeds", Singular: "Power Feed", table: "ipam_power_feeds", order: "lower(t.name)", Fields: []Field{
+	{Key: kindPower, Label: "Power Feeds", Singular: "Power Feed", table: "ipam_power_feeds", order: "lower(t.name),t.id", Fields: []Field{
 		nameField, ref("rack", "Rack", "rack_id", kindRacks).must(), text("supply", "Source", "supply").help("The panel or supply it comes from."),
 		number("volts", "Volts", "volts", 0, 100000), number("amps", "Amps", "amps", 0, 10000), number("phases", "Phases", "phases", 1, 3).start("1"),
 		choice("status", "Status", "status", "active", "planned", "failed")}},
-	{Key: kindPrefixes, Label: "Prefixes", Singular: "Prefix", table: "ipam_prefixes", order: "family(t.prefix),t.prefix,t.id", Fields: []Field{
+	{Key: kindPrefixes, Label: "Prefixes", Singular: "Prefix", table: "ipam_prefixes", order: "family(t.prefix),t.prefix,COALESCE((SELECT lower(o.name) FROM ipam_vrfs o WHERE o.id=t.vrf_id),''),t.id", Fields: []Field{
 		{Key: "prefix", Label: "Prefix", Type: "cidr", Required: true, Help: "A network, such as 192.0.2.0/24 or 2001:db8::/64.", col: "prefix"},
 		ref("routingDomain", "Routing domain", "vrf_id", kindVRFs), choice("status", "Status", "status", "active", "container", "reserved", "deprecated").help("A container only holds smaller prefixes: no address is handed out from it."),
 		text("role", "Role", "role").help("What it is for, such as Production or Management."), ref("site", "Site", "site_id", kindSites), ref("vlan", "VLAN", "vlan_id", kindVLANs),
 		{Key: "pool", Label: "Hand out every address", Type: "bool", Help: "Also the first and last one, as in a NAT pool.", col: "pool"}}},
-	{Key: kindRanges, Label: "Ranges", Singular: "Range", table: "ipam_ranges", order: "family(t.start_ip),t.start_ip,t.id", Fields: []Field{
+	{Key: kindRanges, Label: "Ranges", Singular: "Range", table: "ipam_ranges", order: "family(t.start_ip),t.start_ip,COALESCE((SELECT lower(o.name) FROM ipam_vrfs o WHERE o.id=t.vrf_id),''),t.id", Fields: []Field{
 		{Key: "start", Label: "First address", Type: "ip", Required: true, col: "start_ip"}, {Key: "end", Label: "Last address", Type: "ip", Required: true, col: "end_ip"},
 		ref("routingDomain", "Routing domain", "vrf_id", kindVRFs), choice("use", "Use", "use", "dhcp", "reserved").help("Addresses in a range are never handed out.")}},
-	{Key: kindAddresses, Label: "Addresses", Singular: "Address", table: "ipam_addresses", order: "family(t.address),t.address,t.id", Fields: []Field{
+	{Key: kindAddresses, Label: "Addresses", Singular: "Address", table: "ipam_addresses", order: "family(t.address),t.address,COALESCE((SELECT lower(o.name) FROM ipam_vrfs o WHERE o.id=t.vrf_id),''),t.id", Fields: []Field{
 		{Key: "address", Label: "Address", Type: "ip", Required: true, col: "address"}, ref("routingDomain", "Routing domain", "vrf_id", kindVRFs),
 		choice("status", "Status", "status", "assigned", "reserved", "dhcp", "deprecated"), choice("role", "Role", "role", "host", "gateway", "shared", "loopback").help("A shared address may be on several devices, as with failover."),
 		ref("interface", "Interface", "interface_id", kindInterfaces), {Key: "dnsName", Label: "DNS name", Type: "dns", col: "dns_name"},
