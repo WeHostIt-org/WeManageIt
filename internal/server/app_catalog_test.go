@@ -83,6 +83,7 @@ func TestAppCatalog(t *testing.T) {
 	if _, err = rootDB.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
 		t.Fatal(err)
 	}
+	defer rootDB.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+schema+"_telemetry CASCADE")
 	defer rootDB.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
 	u, _ := url.Parse(raw)
 	q := u.Query()
