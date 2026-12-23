@@ -713,7 +713,7 @@ func (m *Module) restart(ctx context.Context, agent string, before time.Time, ou
 	case err != nil:
 		return time.Time{}, errors.New("The restart failed: " + err.Error())
 	}
-	return m.waitForBoot(ctx, agent, before, time.Duration(s.RebootMinutes)*time.Minute, out)
+	return m.waitForBoot(ctx, agent, before, agentprotocol.WorkstationRestartNotice+time.Duration(s.RebootMinutes)*time.Minute, out)
 }
 
 // Restart restarts a server through its agent and returns its boot times

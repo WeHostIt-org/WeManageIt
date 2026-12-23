@@ -33,6 +33,7 @@ type Attributes struct {
 	AssetTag     string   `json:"assetTag"`
 	Supplier     string   `json:"supplier"`
 	OrderRef     string   `json:"orderRef"`
+	CostCentre   string   `json:"costCentre"`
 	PurchaseDate string   `json:"purchaseDate"`
 	Cost         *float64 `json:"cost"`
 	Currency     string   `json:"currency"`
@@ -72,7 +73,7 @@ func dateOrNil(s string) any {
 }
 
 func (a *Attributes) validate() error {
-	trimAll := []*string{&a.OwnerGroup, &a.OwnerUser, &a.ProjectID, &a.Stage, &a.Lifecycle, &a.Manufacturer, &a.Model, &a.Serial, &a.AssetTag, &a.Supplier, &a.OrderRef,
+	trimAll := []*string{&a.OwnerGroup, &a.OwnerUser, &a.ProjectID, &a.Stage, &a.Lifecycle, &a.Manufacturer, &a.Model, &a.Serial, &a.AssetTag, &a.Supplier, &a.OrderRef, &a.CostCentre,
 		&a.PurchaseDate, &a.Currency, &a.WarrantyEnd, &a.SupportEnd, &a.EndOfLife, &a.Site, &a.Location, &a.Rack}
 	for _, p := range trimAll {
 		*p = strings.TrimSpace(*p)
@@ -144,9 +145,9 @@ func (m *Module) readAttributes(ctx context.Context, id string, n *node) Attribu
 	var cost *float64
 	var at time.Time
 	err := m.DB.QueryRow(ctx, `SELECT owner_group::text,owner_user::text,project_id::text,criticality,stage,lifecycle,manufacturer,model,serial,asset_tag,supplier,order_ref,
- purchase_date::text,cost::float8,currency,warranty_end::text,support_end::text,end_of_life::text,site,location,rack,rack_unit,notes,overrides,version,updated_by,updated_at
+ purchase_date::text,cost::float8,currency,warranty_end::text,support_end::text,end_of_life::text,site,location,rack,rack_unit,notes,overrides,version,updated_by,updated_at,cost_centre
  FROM inventory_attributes WHERE asset_id=$1`, id).Scan(&owner, &user, &project, &crit, &stage, &lifecycle, &a.Manufacturer, &a.Model, &a.Serial, &a.AssetTag, &a.Supplier, &a.OrderRef,
-		&purchase, &cost, &a.Currency, &warranty, &support, &eol, &a.Site, &a.Location, &a.Rack, &unit, &a.Notes, &a.Overrides, &a.Version, &a.UpdatedBy, &at)
+		&purchase, &cost, &a.Currency, &warranty, &support, &eol, &a.Site, &a.Location, &a.Rack, &unit, &a.Notes, &a.Overrides, &a.Version, &a.UpdatedBy, &at, &a.CostCentre)
 	str := func(p *string) string {
 		if p == nil {
 			return ""
@@ -363,14 +364,14 @@ func (m *Module) writeAttributes(ctx context.Context, tx pgx.Tx, n *node, a Attr
 		cost = *a.Cost
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO inventory_attributes(asset_id,owner_group,owner_user,project_id,criticality,stage,lifecycle,manufacturer,model,serial,asset_tag,supplier,order_ref,
- purchase_date,cost,currency,warranty_end,support_end,end_of_life,site,location,rack,rack_unit,notes,overrides,updated_by,warned)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,0)
+ purchase_date,cost,currency,warranty_end,support_end,end_of_life,site,location,rack,rack_unit,notes,overrides,updated_by,warned,cost_centre)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,0,$27)
  ON CONFLICT(asset_id) DO UPDATE SET owner_group=$2,owner_user=$3,project_id=$4,criticality=$5,stage=$6,lifecycle=$7,manufacturer=$8,model=$9,serial=$10,asset_tag=$11,supplier=$12,order_ref=$13,
- purchase_date=$14,cost=$15,currency=$16,warranty_end=$17,support_end=$18,end_of_life=$19,site=$20,location=$21,rack=$22,rack_unit=$23,notes=$24,overrides=$25,updated_by=$26,updated_at=now(),
+ purchase_date=$14,cost=$15,currency=$16,warranty_end=$17,support_end=$18,end_of_life=$19,site=$20,location=$21,rack=$22,rack_unit=$23,notes=$24,overrides=$25,updated_by=$26,updated_at=now(),cost_centre=$27,
  version=inventory_attributes.version+1,warned=CASE WHEN inventory_attributes.warranty_end IS DISTINCT FROM $17::date THEN 0 ELSE inventory_attributes.warned END`,
 		n.id, nilIf(a.OwnerGroup, ""), nilIf(a.OwnerUser, ""), nilIf(a.ProjectID, ""), nilIf(a.Criticality, 0), nilIf(a.Stage, ""), nilIf(a.Lifecycle, ""),
 		a.Manufacturer, a.Model, a.Serial, a.AssetTag, a.Supplier, a.OrderRef, dateOrNil(a.PurchaseDate), cost, a.Currency,
-		dateOrNil(a.WarrantyEnd), dateOrNil(a.SupportEnd), dateOrNil(a.EndOfLife), a.Site, a.Location, a.Rack, nilIf(a.RackUnit, 0), a.Notes, a.Overrides, by); err != nil {
+		dateOrNil(a.WarrantyEnd), dateOrNil(a.SupportEnd), dateOrNil(a.EndOfLife), a.Site, a.Location, a.Rack, nilIf(a.RackUnit, 0), a.Notes, a.Overrides, by, a.CostCentre); err != nil {
 		return err
 	}
 	k, ref := metaRef(n.kind, n.key)
@@ -401,7 +402,7 @@ func attributeDiff(old, new Attributes) map[string]any {
 	add("stage", old.Stage, new.Stage)
 	add("lifecycle", old.Lifecycle, new.Lifecycle)
 	for k, pair := range map[string][2]string{"manufacturer": {old.Manufacturer, new.Manufacturer}, "model": {old.Model, new.Model}, "serial": {old.Serial, new.Serial},
-		"assetTag": {old.AssetTag, new.AssetTag}, "supplier": {old.Supplier, new.Supplier}, "orderRef": {old.OrderRef, new.OrderRef}, "purchaseDate": {old.PurchaseDate, new.PurchaseDate},
+		"assetTag": {old.AssetTag, new.AssetTag}, "supplier": {old.Supplier, new.Supplier}, "orderRef": {old.OrderRef, new.OrderRef}, "costCentre": {old.CostCentre, new.CostCentre}, "purchaseDate": {old.PurchaseDate, new.PurchaseDate},
 		"currency": {old.Currency, new.Currency}, "warrantyEnd": {old.WarrantyEnd, new.WarrantyEnd}, "supportEnd": {old.SupportEnd, new.SupportEnd}, "endOfLife": {old.EndOfLife, new.EndOfLife},
 		"site": {old.Site, new.Site}, "location": {old.Location, new.Location}, "rack": {old.Rack, new.Rack}, "notes": {old.Notes, new.Notes}, "description": {old.Description, new.Description}} {
 		if pair[1] == "" && (k == "manufacturer" || k == "model" || k == "serial") {
@@ -1182,7 +1183,7 @@ type ImportError struct {
 	Message string `json:"message"`
 }
 
-var importFields = []string{"name", "kind", "manufacturer", "model", "serial", "assetTag", "supplier", "orderRef", "purchaseDate", "cost", "currency",
+var importFields = []string{"name", "kind", "manufacturer", "model", "serial", "assetTag", "supplier", "orderRef", "costCentre", "purchaseDate", "cost", "currency",
 	"warrantyEnd", "supportEnd", "endOfLife", "site", "location", "rack", "rackUnit", "lifecycle", "stage", "criticality", "notes", "tags", "description"}
 
 func (m *Module) importCSV(w http.ResponseWriter, r *http.Request) {
@@ -1237,7 +1238,7 @@ func (m *Module) importCSV(w http.ResponseWriter, r *http.Request) {
 	for i, rec := range records[1:] {
 		rowNo := i + 2
 		a := Attributes{Manufacturer: get(rec, "manufacturer"), Model: get(rec, "model"), Serial: get(rec, "serial"), AssetTag: get(rec, "assetTag"),
-			Supplier: get(rec, "supplier"), OrderRef: get(rec, "orderRef"), PurchaseDate: get(rec, "purchaseDate"), Currency: get(rec, "currency"),
+			Supplier: get(rec, "supplier"), OrderRef: get(rec, "orderRef"), CostCentre: get(rec, "costCentre"), PurchaseDate: get(rec, "purchaseDate"), Currency: get(rec, "currency"),
 			WarrantyEnd: get(rec, "warrantyEnd"), SupportEnd: get(rec, "supportEnd"), EndOfLife: get(rec, "endOfLife"), Site: get(rec, "site"),
 			Location: get(rec, "location"), Rack: get(rec, "rack"), Lifecycle: get(rec, "lifecycle"), Stage: get(rec, "stage"), Notes: get(rec, "notes"),
 			Description: get(rec, "description"), Tags: []string{}, Links: []resources.Link{}}
