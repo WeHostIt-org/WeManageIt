@@ -60,7 +60,7 @@ Rules are evaluated in order, and the first that matches decides. A rule can ope
 
 - **Schedules.** A schedule has layers (daily, weekly or custom rotations) with time-of-day restrictions, plus overrides. Daily and weekly handoffs follow the wall clock across daylight saving changes. Participants can cover shifts themselves, and a private ICS feed is available.
 - **From Notifications.** A Notifications route's [Escalate step](NOTIFICATIONS.md#escalate) opens an incident with a policy, or joins the one it opened for the same group. The incident's page names the route and links each event; acknowledging it marks the route's runs acknowledged, and with Resolve The Incident When The Event Resolves it resolves once every event has.
-- **Escalation policies.** Each step pages someone, then waits for an acknowledgement. Steps nobody can be paged on are skipped. The steps can repeat up to 9 times. When nobody acknowledges, administrators get an **incident_unrouted** alert, which closes once someone takes the incident.
+- **Escalation policies.** Each step pages someone, then waits for an acknowledgement. Steps nobody can be paged on are skipped. The steps can repeat up to 9 times. When nobody acknowledges, administrators get an **incident_unrouted** alert, which closes once someone takes the incident. That alert never opens an incident itself, whatever your rules say.
   - A step's targets are who is **On Call Now** on a schedule, who is **Next On Call** after them, a **Person**, **Everyone in a Group** or **A Group's Managers**, up to 10.
   - A step can choose its methods: push, SMS, email or chat. Someone who has none of them is paged through their own rules. With none ticked, everyone's own rules decide.
   - A step can also post to up to 5 Alerters, such as a service that makes voice calls. Administrators choose them.
@@ -97,7 +97,7 @@ A push page that its device does not confirm in time (Incident Settings, 60 seco
 ### Unavailable, swaps and handoff notes
 
 - **I Am Unavailable** on My On-Call takes you off call for up to 93 days. The next person of each rotation covers you, and policy steps pass over you. Colleagues see when, and only you see the reason. You are warned about schedules that nobody else covers.
-- **Swap a Shift** on the On-Call page asks another participant to take one of your coming shifts, optionally for one of theirs. The shift stays yours until they accept; accepting makes the overrides.
+- **Swap a Shift** on the On-Call page asks another participant to take one of your coming shifts, optionally for one of theirs. The shift stays yours until they accept; accepting makes the overrides. You can ask at most 20 times in an hour.
 - **Handoff notes** belong to a schedule. Its participants and managers read and write them, and whoever comes on call next gets the latest one with the notice that their shift has started.
 
 Asking for a swap, its answer and the start of a shift reach people through their own [preferences](NOTIFICATIONS.md#preferences), as `oncall.swap` and `oncall.shift.started`.

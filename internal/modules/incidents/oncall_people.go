@@ -271,6 +271,13 @@ func (m *Module) requestSwap(w http.ResponseWriter, r *http.Request) {
 		if n >= 20 {
 			return httpError{400, "You have 20 swaps waiting; cancel one first"}
 		}
+		// Each request and each cancellation is a message to a colleague.
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM oncall_swaps WHERE from_user::text=$1 AND created_at>now()-interval '1 hour'`, u.ID).Scan(&n); err != nil {
+			return err
+		}
+		if n >= 20 {
+			return httpError{429, "At most 20 swap requests in an hour"}
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO oncall_swaps(id,schedule_id,from_user,to_user,starts,ends,return_starts,return_ends,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 			x.ID, s.ID, u.ID, x.ToUserID, x.Starts, x.Ends, x.ReturnStarts, x.ReturnEnds, x.Note); err != nil {
 			return err

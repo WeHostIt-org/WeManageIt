@@ -163,6 +163,12 @@ func TestOnCallAndPaging(t *testing.T) {
 	if !unrouted {
 		t.Fatalf("no unrouted alert: %+v", open)
 	}
+	// That alert is critical too, but opens no incident of its own, which
+	// nobody could be paged for either.
+	f.process()
+	if n := len(f.incidents(f.admin, "")); n != 1 {
+		t.Fatalf("%d incidents after the unrouted alert", n)
+	}
 	f.app.Incidents.Now = nil
 
 	// The link: GET only shows a page; POST acknowledges as the viewer.

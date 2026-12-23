@@ -651,6 +651,13 @@ func TestOnCallPeople(t *testing.T) {
 	if inbox := string(f.call(f.operator, "GET", "/api/notifications", nil, 200)); !strings.Contains(inbox, "Shift Swap Requested: Shop") {
 		t.Fatalf("the operator was not asked: %s", inbox)
 	}
+	// Asking and cancelling over and over does not flood a colleague.
+	for range 18 {
+		var z incidents.Swap
+		f.decode(f.call(f.viewer, "POST", "/api/oncall/schedules/"+s.ID+"/swaps", swap, 201), &z)
+		f.call(f.viewer, "POST", "/api/oncall/swaps/"+z.ID+"/cancel", nil, 200)
+	}
+	f.call(f.viewer, "POST", "/api/oncall/schedules/"+s.ID+"/swaps", swap, 429)
 	f.call(outsider, "POST", "/api/oncall/swaps/"+x.ID+"/accept", nil, 404)
 	f.call(f.viewer, "POST", "/api/oncall/swaps/"+x.ID+"/accept", nil, 403)
 	f.call(f.operator, "POST", "/api/oncall/swaps/"+x.ID+"/cancel", nil, 403)
