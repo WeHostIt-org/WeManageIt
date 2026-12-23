@@ -25,7 +25,7 @@ spec:
       {{- end }}
       containers:
         - name: agent
-          image: {{ .Values.image.agent }}
+          image: {{ include "wemanageit.image" (dict "values" .Values.image "name" "agent") | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: NODE_NAME

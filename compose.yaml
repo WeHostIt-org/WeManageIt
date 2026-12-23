@@ -1,21 +1,29 @@
 # WeManageIt Core (server) and its PostgreSQL database. The agent for other
 # Docker hosts is in compose.agent.yaml.
 #
-# The image comes from the project's private GitLab registry, so log in first
-# with a token that has read_registry:
-#   docker login registry.wehostit.org
-# To run another tag, or an image built from this directory with
+# Settings go in a .env file beside this one:
+#   WMI_REGISTRY=registry.example.com/wemanageit
+#       the registry that publishes WeManageIt's images (required; this one
+#       is a placeholder). Log in first if it is private.
+#   WMI_TAG=1.4.2        the version (latest by default)
+#   WMI_BIND=192.0.2.10  this host's address other machines reach Core at, or
+#                        0.0.0.0 for all of them. Without it only this host
+#                        can open WeManageIt.
+#   COMPOSE_FILE=compose.yaml:compose.docker.yaml
+#       lets Core use this host's Docker engine. Read compose.docker.yaml
+#       first: it is as much as root on this host.
+# To run an image built from this directory with
 # `docker build -t wemanageit-server:local .`, change the image: line below.
 name: wemanageit
 services:
   app:
-    image: registry.wehostit.org/wehostit_staff/wemanageit/server:latest
+    image: ${WMI_REGISTRY:?set WMI_REGISTRY in .env}/server:${WMI_TAG:-latest}
     restart: unless-stopped
     ports:
-      - "9387:8080"
+      - "${WMI_BIND:-127.0.0.1}:${WMI_PORT:-9387}:8080"
       # File sharing: SFTP and SCP, when an administrator turns them on
       # (File sharing → Protocols). Nothing listens there until then.
-      - "2222:2222"
+      - "${WMI_BIND:-127.0.0.1}:${WMI_SFTP_PORT:-2222}:2222"
     environment:
       # PostgreSQL's Unix socket, shared through the db-socket volume: the
       # database is never on a network, so there is nothing to encrypt.
@@ -52,7 +60,6 @@ services:
       - valkey_password
     volumes:
       - app-data:/data
-      - /var/run/docker.sock:/var/run/docker.sock
       - db-socket:/var/run/postgresql
       - runner-trust:/run/wmi-runner-trust
     networks:
@@ -133,7 +140,7 @@ services:
     # In-app upgrades replace Core only; update the runner with
     #   docker compose pull runner && docker compose up -d runner
     # See docs/WORKERS.md#the-bundled-runner.
-    image: registry.wehostit.org/wehostit_staff/wemanageit/runner:latest
+    image: ${WMI_REGISTRY:?set WMI_REGISTRY in .env}/runner:${WMI_TAG:-latest}
     restart: unless-stopped
     environment:
       WMI_URL: ${RUNNER_CORE_URL:-https://core.wmi.internal:8080}

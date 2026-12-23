@@ -60,7 +60,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: core
-          image: registry.wehostit.org/wehostit_staff/wemanageit/server:1
+          image: registry.example.com/wemanageit/server:1
           env:
             # HTTPS in the pod too, so the hop from the ingress is encrypted.
             # TLS=off only if the ingress must reach Core over plain HTTP.

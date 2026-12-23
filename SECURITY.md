@@ -48,4 +48,4 @@ Test only installations that are yours.
 
 ## How Releases Are Protected
 
-Images and the installer are signed, and each image has a software bill of materials and build provenance. [Releases](docs/RELEASES.md#check-a-release) shows how to check them. Past reviews are in [docs/security](docs/security/README.md).
+Images are signed, and the signatures are in the registry beside them. Each image has a software bill of materials and build provenance. The release job also signs the installer and the checksums of the packages, but keeps those files and their signatures as artifacts of its pipeline: they are not attached to releases yet. [Releases](docs/RELEASES.md#check-a-release) shows how to check each of them. Past reviews are in [docs/security](docs/security/README.md).

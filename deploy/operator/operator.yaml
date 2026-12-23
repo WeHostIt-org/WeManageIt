@@ -56,7 +56,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: operator
-          image: registry.wehostit.org/wehostit_staff/wemanageit/server:1
+          image: registry.example.com/wemanageit/server:1
           command: ["/usr/local/bin/wmi", "operator"]
           args: ["--interval", "30s", "--resync", "10m"]
           resources:

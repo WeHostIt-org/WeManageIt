@@ -208,7 +208,7 @@ File programs such as `sftp`, `scp`, WinSCP, FileZilla, Cyberduck and rclone rea
   `:port`.
   Changes apply within 5 seconds, without a restart. The heading shows whether it is listening, its sessions, or why it
   could not listen (a port in use, for example).
-- With Docker, publish the port: `compose.yaml` maps `2222:2222` from this version on; add the line to an older
+- With Docker, publish the port: `compose.yaml` maps port 2222 on the address in `WMI_BIND`, this host only without it; add the line to an older
   `compose.yaml`, and to the Swarm stack or Kubernetes service if you use them.
 - **Max Connections** (256) and **Per Address** (16) cap connections; **Idle Timeout** (10 minutes) closes connections
   nothing crossed for that long. A client has 30 seconds and 6 tries to sign in.

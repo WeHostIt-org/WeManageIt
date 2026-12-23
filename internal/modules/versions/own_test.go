@@ -23,11 +23,11 @@ import (
 
 func TestTagFeed(t *testing.T) {
 	for feed, want := range map[string]string{
-		DefaultFeed: "https://git.wehostit.org/api/v4/projects/wehostit_staff%2FWeManageIt/releases/v1.22.0",
-		"https://api.github.com/repos/o/r/releases/latest":      "https://api.github.com/repos/o/r/releases/tags/v1.22.0",
-		"https://git.example.org/releases/permalink/latest?x=1": "https://git.example.org/releases/v1.22.0?x=1",
-		"https://example.org/feed.json":                         "",
-		"":                                                      "",
+		"https://git.example.org/api/v4/projects/group%2Fproject/releases/permalink/latest": "https://git.example.org/api/v4/projects/group%2Fproject/releases/v1.22.0",
+		"https://api.github.com/repos/o/r/releases/latest":                                  "https://api.github.com/repos/o/r/releases/tags/v1.22.0",
+		"https://git.example.org/releases/permalink/latest?x=1":                             "https://git.example.org/releases/v1.22.0?x=1",
+		"https://example.org/feed.json":                                                     "",
+		"":                                                                                  "",
 	} {
 		if got := tagFeed(feed, "v1.22.0"); got != want {
 			t.Errorf("tagFeed(%q) = %q, want %q", feed, got, want)

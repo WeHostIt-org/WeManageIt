@@ -116,7 +116,7 @@ func TestSampleData(t *testing.T) {
 	}
 	until := func(want string) {
 		t.Helper()
-		for range 300 {
+		for deadline := time.Now().Add(3 * time.Minute); time.Now().Before(deadline); {
 			if state().State == want {
 				return
 			}

@@ -57,18 +57,27 @@ func TestUnraidTemplates(t *testing.T) {
 			t.Errorf("%s: name %q, privileged %q, params %q", f, c.Name, c.Privileged, c.ExtraParams)
 		}
 		// Other makers' images are the ones Compose runs, by digest.
-		if strings.Contains(c.Repository, "@sha256:") {
+		if !strings.HasPrefix(c.Repository, "registry.example.com/") {
 			if !strings.Contains(compose, "image: "+c.Repository+"\n") {
 				t.Errorf("%s runs %s, compose.yaml another", f, c.Repository)
 			}
-		} else if !strings.HasPrefix(c.Repository, "registry.example.com/wemanageit/") {
-			t.Errorf("%s: %s is not pinned", f, c.Repository)
+			if !strings.Contains(c.Repository, "@sha256:") {
+				t.Errorf("%s: %s has no digest", f, c.Repository)
+			}
+		} else if !strings.HasPrefix(c.Repository, "registry.example.com/wemanageit/") || !strings.HasSuffix(c.Repository, ":VERSION@sha256:DIGEST") {
+			t.Errorf("%s: %s does not ask for a version and digest", f, c.Repository)
 		}
 		for _, v := range c.Config {
-			if strings.Contains(v.Target, "PASSWORD") || v.Target == "DATABASE_URL" {
-				if v.Mask != "true" || v.Required != "true" || v.Default != "" || v.Value != "" {
-					t.Errorf("%s: %s must be asked for, hidden and without a default", f, v.Name)
-				}
+			// Unraid shows a container's variables: passwords are in files.
+			if (strings.Contains(v.Target, "PASSWORD") && !strings.HasSuffix(v.Target, "_FILE")) || v.Target == "DATABASE_URL" {
+				t.Errorf("%s: %s is a password in the environment", f, v.Name)
+			}
+			if v.Type == "Port" && (v.Required != "true" || v.Default != "" || v.Value != "") {
+				t.Errorf("%s: the port %s is not asked for", f, v.Name)
+			}
+			// Only the agent, whose work it is, asks for the Docker engine.
+			if strings.Contains(v.Target, "docker.sock") && (c.Name != "wemanageit-agent" || !strings.HasPrefix(v.Description, "WARNING")) {
+				t.Errorf("%s gives away the Docker socket", f)
 			}
 		}
 	}
@@ -77,6 +86,15 @@ func TestUnraidTemplates(t *testing.T) {
 // chart renders the Helm chart without helm: the few functions its
 // templates use, over the default values with some replaced.
 func chart(t *testing.T, set map[string]any) map[string]string {
+	t.Helper()
+	out, err := render(t, set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func render(t *testing.T, set map[string]any) (map[string]string, error) {
 	t.Helper()
 	var values map[string]any
 	if err := yaml.Unmarshal([]byte(read(t, "helm/wemanageit/values.yaml")), &values); err != nil {
@@ -140,6 +158,7 @@ func chart(t *testing.T, set map[string]any) map[string]string {
 			return dst
 		},
 		"fail":         func(s string) (string, error) { return "", fmt.Errorf("%s", s) },
+		"contains":     func(part, s string) bool { return strings.Contains(s, part) },
 		"lookup":       func(...string) map[string]any { return map[string]any{} },
 		"randAlphaNum": func(n int) string { return strings.Repeat("r", n) },
 		"b64enc":       func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) },
@@ -160,15 +179,25 @@ func chart(t *testing.T, set map[string]any) map[string]string {
 		}
 		var b bytes.Buffer
 		if err := root.ExecuteTemplate(&b, name, data); err != nil {
-			t.Fatalf("%s: %v", name, err)
+			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		out[name] = b.String()
 	}
-	return out
+	return out, nil
 }
 
 func TestHelmChart(t *testing.T) {
-	database := map[string]any{"core.databaseSecret": "wemanageit-database"}
+	pinned := "@sha256:" + strings.Repeat("a", 64)
+	database := map[string]any{"core.databaseSecret": "wemanageit-database", "image.server": "registry.example.com/wemanageit/server:1.4.2" + pinned, "image.agent": "registry.example.com/wemanageit/agent:1.4.2" + pinned}
+	// No image is assumed, and a tag alone is refused unless allowed.
+	for want, server := range map[string]any{"Set image.server": "", "has no @sha256: digest": "registry.example.com/wemanageit/server:1"} {
+		if _, err := render(t, map[string]any{"core.databaseSecret": "x", "image.server": server}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("image.server %q: %v", server, err)
+		}
+	}
+	if _, err := render(t, map[string]any{"core.databaseSecret": "x", "image.server": "registry.example.com/wemanageit/server:1", "image.allowTags": true}); err != nil {
+		t.Error(err)
+	}
 	with := func(more map[string]any) map[string]any {
 		all := map[string]any{}
 		for _, m := range []map[string]any{database, more} {
@@ -261,7 +290,7 @@ func TestReleaseJob(t *testing.T) {
 	}
 	script := fmt.Sprint(job["script"])
 	at := -1
-	for _, step := range []string{"--provenance=mode=max --sbom=\"generator=$SBOM_IMAGE\"", "index=$(sh scripts/release-check-index.sh", "scripts/release-files.sh release", "scripts/release-sign.sh release", "release publish"} {
+	for _, step := range []string{"--provenance=mode=min --sbom=\"generator=$SBOM_IMAGE\"", "index=$(sh scripts/release-check-index.sh", "scripts/release-files.sh release", "scripts/release-sign.sh release", "release publish"} {
 		next := strings.Index(script, step)
 		if next <= at {
 			t.Errorf("%q is missing or out of order", step)
@@ -270,5 +299,73 @@ func TestReleaseJob(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprint(job["artifacts"]), "release/files/") {
 		t.Error("the installer and packages are not kept")
+	}
+}
+
+// TestComposeFiles keeps every Compose file closed unless somebody opens it:
+// ports on this host only, no Docker socket for Core, images by digest or
+// from the registry the person names.
+func TestComposeFiles(t *testing.T) {
+	files, _ := filepath.Glob("../compose*.yaml")
+	if len(files) < 8 {
+		t.Fatalf("Compose files %v", files)
+	}
+	for _, f := range files {
+		name := filepath.Base(f)
+		var c struct {
+			Services map[string]struct {
+				Image    string
+				Ports    []string
+				Volumes  []string
+				Profiles []string
+			}
+		}
+		if err := yaml.Unmarshal([]byte(read(t, f)), &c); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for service, s := range c.Services {
+			if s.Image != "" && !strings.HasPrefix(s.Image, "${WMI_REGISTRY:") && !strings.Contains(s.Image, "@sha256:") && !strings.HasPrefix(s.Image, "${CADDY_IMAGE:?") {
+				t.Errorf("%s: %s runs %s", name, service, s.Image)
+			}
+			for _, p := range s.Ports {
+				// The demo is meant for everyone, behind its own proxy.
+				if name != "compose.demo.yaml" && !strings.HasPrefix(p, "${WMI_BIND:-127.0.0.1}:") {
+					t.Errorf("%s: %s publishes %s everywhere", name, service, p)
+				}
+			}
+			for _, v := range s.Volumes {
+				if strings.Contains(v, "docker.sock") && name != "compose.docker.yaml" && service != "agent" {
+					t.Errorf("%s gives %s the Docker socket", name, service)
+				}
+			}
+			if service == "agent" && name != "compose.agent.yaml" && len(s.Profiles) == 0 {
+				t.Errorf("%s starts the agent, which has the Docker socket, by itself", name)
+			}
+		}
+	}
+	if !strings.Contains(read(t, "../compose.docker.yaml"), "WARNING") {
+		t.Error("compose.docker.yaml does not warn")
+	}
+	if regexp.MustCompile(`(?m)^\s*- /var/run/docker\.sock`).MatchString(read(t, "swarm/stack.yaml")) {
+		t.Error("the Swarm stack gives Core the Docker socket")
+	}
+}
+
+// TestRootScripts keeps test hooks out of scripts people run as root: under
+// sudo -E, or from a shell with odd variables, the environment must not choose
+// paths, skip checks or change waits.
+func TestRootScripts(t *testing.T) {
+	// The onboarding key is an input: it must not be on a command line.
+	inputs := map[string]bool{"WMI_ONBOARDING_KEY": true}
+	hook := regexp.MustCompile(`\$\{?(WMI_[A-Z_]+)`)
+	compose := regexp.MustCompile(`(?s)cat <<'WMI_COMPOSE_END'.*?\nWMI_COMPOSE_END\n`)
+	for _, f := range []string{"install/install.sh", "packages/agent/agent-files.sh", "packages/agent/wemanageit-agent-setup", "proxmox/wemanageit-lxc.sh"} {
+		for i, line := range strings.Split(compose.ReplaceAllString(read(t, f), ""), "\n") {
+			for _, m := range hook.FindAllStringSubmatch(line, -1) {
+				if !inputs[m[1]] {
+					t.Errorf("%s:%d reads %s from the environment", f, i+1, m[1])
+				}
+			}
+		}
 	}
 }

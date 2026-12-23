@@ -24,7 +24,9 @@ This page records how WeManageIt is given out and why. Decided on 2026-12-17.
 | Agent packages (`.deb` and `.rpm`) | Listed in the signed `SHA256SUMS` |
 | Desktop installers | Named in the signed manifest |
 
-[Releases and images](RELEASES.md#check-a-release) shows how to check each of them.
+The installer, the agent packages and their signatures are made with each release and kept as artifacts of its pipeline (`release/files`). They are not attached to the release or uploaded anywhere: that is part of going public, below.
+
+[Releases and images](RELEASES.md#check-a-release) shows how to check each part.
 
 ## Install profiles
 
@@ -43,7 +45,7 @@ Moving from a standalone app to everything keeps the database: run the installer
 | Package | Where | Updates |
 |---|---|---|
 | Installer | `deploy/install/install.sh` | `upgrade` with a newer copy of the script |
-| Unraid templates | `deploy/unraid` | Unraid's own update check |
+| Unraid templates | `deploy/unraid` | A new version and digest in the template, by hand |
 | Proxmox container | `deploy/proxmox/wemanageit-lxc.sh` | The installer inside the container |
 | Helm chart | `deploy/helm/wemanageit` | `helm upgrade` |
 | Agent `.deb` and `.rpm` | `deploy/packages/agent` | Your own package repository, or Core's agent upgrades |
@@ -52,11 +54,11 @@ Moving from a standalone app to everything keeps the database: run the installer
 
 ## Telemetry
 
-WeManageIt has no telemetry that reaches its makers, and none is planned. No release contains an address of ours that an installation reports to by itself.
+WeManageIt has no telemetry that reaches its makers, and none is planned. The source names no address of its makers, and an installation never reports to one by itself.
 
 Two things can look like it, so they are named here:
 
-- **The release check** asks the release feed once a day for the newest version. It is a plain read without anything about your installation, and can be turned off or pointed at your own mirror ([Upgrades](UPGRADES.md)).
+- **The release check** asks the release feed once a day for the newest version. The feed is the one whoever built WeManageIt chose ([Releases](RELEASES.md#where-a-build-comes-from)); without one there is no check. It is a plain read without anything about your installation, and can be turned off or pointed at your own mirror ([Upgrades](UPGRADES.md)).
 - **The usage report** under **Settings → Observability** is off and has no address. An administrator can enter a collector of their own, to count many installations they run.
 
 The supporter key is checked offline and sends nothing.
@@ -67,4 +69,5 @@ The supporter key is checked offline and sends nothing.
 2. Choose the addresses of the demo, the docs and the registry, and set them.
 3. Decide who answers security reports, and enter the address in `SECURITY.md`.
 4. Make the registry readable without an account, or mirror it.
-5. Publish the release's files.
+5. Publish the release's files with their signatures (`wemanageit-install.sh`, `.sha256`, `.sig`, the packages, `SHA256SUMS`, `SHA256SUMS.sig`), and change `SECURITY.md` and this page to say so.
+6. Remove `"published": false` from the pages that may be on the website ([Docs on the website](RELEASES.md#docs-on-the-website)). Check every statement on them about other products first.

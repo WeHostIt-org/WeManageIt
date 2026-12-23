@@ -1,0 +1,16 @@
+# Gives Core this host's Docker engine. Off unless you add this file, with
+# this line in .env beside compose.yaml (or an edition's file in its place):
+#
+#   COMPOSE_FILE=compose.yaml:compose.docker.yaml
+#
+# WARNING: whoever controls the Docker socket controls the host. Core can
+# then start any container, with any of the host's files, as root. Everyone
+# who may administer WeManageIt, and any flaw in it, gets that too.
+#
+# With it, Core manages this host's own containers (Add Environment, Local
+# socket) and can replace its own container for in-app upgrades. Without it,
+# manage this host with an agent, and upgrade with docker compose pull.
+services:
+  app:
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

@@ -50,11 +50,22 @@ WeRecoverIt opens on Backups. Settings → About says which app this is and what
 
 | Service | What it is |
 |---|---|
-| `app` | WeRecoverIt: the `werecoverit` image, on port 9387. It mounts the host's Docker socket only for in-app upgrades, which replace Core's container; remove that line to upgrade by hand. Backups never use it. |
+| `app` | WeRecoverIt: the `werecoverit` image, on port 9387. It has no access to the host's Docker engine unless you add `compose.docker.yaml` ([below](#other-machines-and-the-docker-engine)), which only in-app upgrades need. Backups never use it. |
 | `db` | PostgreSQL 18 with pgvector, the same image as the full WeManageIt's, reached only through a Unix socket. It holds the settings, users, policies, the repositories' encrypted passwords and the snapshot catalog; the backups themselves stay in the repositories. |
 | `agent` | Only with `--profile agent`: the agent for this host, from the same `agent` image as every edition, with backups turned on. See [Enrol Agents](#enrol-agents). |
 
 Unlike the full WeManageIt's `compose.yaml`, there is no bundled runner and no file-sharing port: WeRecoverIt runs neither. The `werecoverit` image does not carry restic: agents do.
+
+### Other machines and the Docker engine
+
+Only this host can open port 9387 until `.env` says otherwise:
+
+```sh
+WMI_BIND=192.0.2.10                                # this host's address, or 0.0.0.0 for all of them
+COMPOSE_FILE=compose.backup.yaml:compose.docker.yaml   # only to give it this host's Docker engine
+```
+
+The second line is as much as root on this host, for everyone who administers it. `compose.docker.yaml` says what it does. With `COMPOSE_FILE` set, leave `-f compose.backup.yaml` out of the commands here.
 
 ## Enrol Agents
 

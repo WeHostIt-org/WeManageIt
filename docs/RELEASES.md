@@ -78,7 +78,9 @@ docker buildx imagetools inspect registry.example.com/wemanageit/server@sha256:.
 docker buildx imagetools inspect registry.example.com/wemanageit/server@sha256:... --format "{{ json .Provenance }}"
 ```
 
-The installer and packages are made by `scripts/release-files.sh` and kept as artifacts of the release job under `release/files`. The job uploads them nowhere. Releases made before these files existed have signed images only.
+The installer and packages are made by `scripts/release-files.sh` and kept as artifacts of the release job under `release/files`. The job uploads them nowhere and does not attach them to the release, so whoever hands them out must give the `.sig` files along. Releases made before these files existed have signed images only.
+
+**What the attestations say.** The bill of materials lists the packages in the image. The provenance is the shortest form (`mode=min`): the builder, the time, the base images by digest and the platform. It leaves out the build arguments and the build steps. The labels on an image name its commit and the project it was built in.
 
 ## Pipeline
 
@@ -116,16 +118,18 @@ A route or setting of another product that looks like WeManageIt's own is listed
 
 ## Docs on the website
 
-The website (`wehostit_staff/wemanageit-website`, <https://www.wemanageit.dev/docs>) shows the same pages as the in-app Wiki, for the released version. It reads them from its own `wiki/` folder, which each release updates:
+The website, a project of its own (`WEBSITE_PROJECT`), shows the same pages as the in-app Wiki, for the released version. It reads them from its own `wiki/` folder, which each release updates:
 
 1. After the release job, the **publish-docs** job builds the docs bundle for the new version (`npm run docs:bundle` in `web/`): `manifest.json`, with the version, commit and the Wiki's sections and pages in the Wiki's order, and `pages/<slug>.md`, each document's Markdown unchanged.
-2. It commits the bundle to the website's `main` branch as one commit, `Update docs to WeManageIt v<version>`, so `wiki/` matches the bundle exactly: new pages are added, changed ones updated and ones the Wiki no longer has deleted.
+2. It commits the bundle to the `main` branch of the website's project (`WEBSITE_PROJECT`) as one commit, `Update docs to WeManageIt v<version>`, so `wiki/` matches the bundle exactly: new pages are added, changed ones updated and ones the Wiki no longer has deleted.
 
 When nothing was released, the job does nothing, so a documentation-only change reaches the website with the next release, as it reaches the in-app Wiki.
 
 Which documents are shown, in which sections and order, is `web/src/modules/wiki/catalog-spec.json`. The Wiki, the command palette's index and the website's bundle all read it, so a document left out of the Wiki is never published either.
 
-The job needs a CI/CD variable `WEBSITE_DOCS_TOKEN`: a project access token created on the website repository, with the `api` scope and a role that can push to `main` (Developer, or Maintainer if `main` is protected against Developers). Make the variable masked and protected. Without it the job prints that the docs were not published and succeeds.
+**Pages that stay off the website.** An entry with `"published": false` is in the in-app Wiki but not in the bundle: neither its text, title and summary nor a link to it. On the pages that are published, a link to it becomes plain text. Remove the marker to publish the page with the next release. The installation, demo, support and migration pages have it until their owner decides otherwise.
+
+The job needs two CI/CD variables: `WEBSITE_PROJECT`, the website's project such as `group/website`, and `WEBSITE_DOCS_TOKEN`: a project access token created on the website repository, with the `api` scope and a role that can push to `main` (Developer, or Maintainer if `main` is protected against Developers). Make the variable masked and protected. Without it the job prints that the docs were not published and succeeds.
 
 To see what a publish would change, build the bundle and run the publish script with `DOCS_PUBLISH_DRY_RUN=1`; it lists each file it would create, update or delete and commits nothing (with `WEBSITE_DOCS_TOKEN` set it compares against the website's current `wiki/`, without it every file is planned as new):
 
@@ -134,6 +138,23 @@ cd web
 VERSION=1.22.1 npm run docs:bundle
 DOCS_PUBLISH_DRY_RUN=1 VERSION=1.22.1 npm run docs:publish
 ```
+
+## Where a build comes from
+
+The source names no registry, release feed or plugin catalog. One build-time setting does, and it is empty unless whoever builds gives it:
+
+```sh
+docker build --build-arg VERSION=1.4.2 \
+  --build-arg ORIGIN=images=registry.example.com/wemanageit,feed=https://git.example.com/api/v4/projects/1/releases/permalink/latest,plugins=https://git.example.com/catalog/v3/index.json .
+```
+
+| Name | What it is | Without it |
+|---|---|---|
+| `images` | The registry path of the images | The install command for an agent in Docker needs `WMI_AGENT_IMAGE` on Core |
+| `feed` | The address of the latest release | A new installation checks for no updates until an address is saved under **Settings → Updates & Platform → Versions** |
+| `plugins` | The official plugin catalog's index | A new installation lists no official plugins until `WMI_OFFICIAL_CATALOG_URL` is set |
+
+The release job fills in `images` and `feed` from its own project, and `plugins` from the CI/CD variable `OFFICIAL_CATALOG_URL`. `scripts/package-server.sh` takes the same value as `WMI_ORIGIN`. Installations keep the feed and catalog they already saved.
 
 ## Runner and token requirements
 
@@ -145,16 +166,17 @@ DOCS_PUBLISH_DRY_RUN=1 VERSION=1.22.1 npm run docs:publish
 
 ## Using the images
 
-The registry (`registry.wehostit.org`) is private: log in with a personal access or deploy token that has `read_registry` before pulling.
+The examples use `registry.example.com/wemanageit`. Put your release's registry in its place; its release notes name it. When it is private, log in with a token that has `read_registry` before pulling.
 
-Core with Docker Compose: `compose.yaml` runs the server image (`registry.wehostit.org/wehostit_staff/wemanageit/server:latest`, so it can be [upgraded in the app](UPGRADES.md#in-app-upgrades)) and PostgreSQL:
+Core with Docker Compose: `compose.yaml` runs `$WMI_REGISTRY/server:$WMI_TAG` and PostgreSQL. With no `WMI_TAG` that is `:latest`, which can be [upgraded in the app](UPGRADES.md#in-app-upgrades):
 
 ```sh
-docker login registry.wehostit.org
+echo 'WMI_REGISTRY=registry.example.com/wemanageit' >> .env
+docker login registry.example.com
 docker compose pull app && docker compose up -d
 ```
 
-To pin a version (`:1.4.2`, `:1`) or run an image built from the checkout (`docker build -t wemanageit-server:local .`), edit the `image:` line of the `app` service; `compose.yaml` does not read `WEMANAGEIT_IMAGE`. A pinned image is upgraded by hand. For an agent on a Docker host, see `compose.agent.yaml` (`agent:latest`; edit its `image:` line the same way). The Swarm stack (`deploy/swarm/stack.yaml`) still takes `WEMANAGEIT_IMAGE`, `server:1` by default. For Kubernetes, see `deploy/kubernetes-agent.yaml`.
+To pin a version, set `WMI_TAG=1.4.2`. To run an image built from the checkout (`docker build -t wemanageit-server:local .`), edit the `image:` line of the `app` service. A pinned image is upgraded by hand. An agent on a Docker host uses `compose.agent.yaml` with the same two settings. The Swarm stack (`deploy/swarm/stack.yaml`) needs `WEMANAGEIT_IMAGE`: the server image with its version and digest. For Kubernetes, see `deploy/kubernetes-agent.yaml`.
 
 Upgrading by hand is pulling a newer tag and recreating the container; database changes are applied when the server starts. Back up the database and the `/data` volume before a major upgrade.
 

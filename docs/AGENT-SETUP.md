@@ -64,7 +64,7 @@ So a Core or a connection that serves another agent cannot also serve a signatur
 
 ## Docker container
 
-The release pipeline publishes an agent image (`<registry>/<project>/agent:<version>`, see [Releases](RELEASES.md)) with the docker CLI, Compose, Buildx and a shell, so stacks, builds and checkouts work from the container. Use the same version as Core. Steps 1 and 3 below still apply. Then copy `compose.agent.yaml` to the host, run `docker login registry.wehostit.org` with a token that has `read_registry`, set the Core address and server name (the file uses `registry.wehostit.org/wehostit_staff/wemanageit/agent:latest`, which can be [upgraded in the app](UPGRADES.md#in-app-upgrades); edit its `image:` line to pin a version), put the onboarding key in `./secrets/enrollment.key`, and run `docker compose -f compose.agent.yaml up -d`.
+The release pipeline publishes an agent image (`<registry>/<project>/agent:<version>`, see [Releases](RELEASES.md)) with the docker CLI, Compose, Buildx and a shell, so stacks, builds and checkouts work from the container. Use the same version as Core. Steps 1 and 3 below still apply. Then copy `compose.agent.yaml` to the host, set `WMI_REGISTRY` in a `.env` file beside it to your release's registry, run `docker login` for that registry with a token that has `read_registry`, set the Core address and server name (the file uses `agent:latest` image of that registry, which can be [upgraded in the app](UPGRADES.md#in-app-upgrades); edit its `image:` line to pin a version), put the onboarding key in `./secrets/enrollment.key`, and run `docker compose -f compose.agent.yaml up -d`.
 
 Differences from the systemd service:
 

@@ -3,6 +3,8 @@ package versions
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -17,11 +19,17 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// retiredCollector was the default address until WeManageIt stopped having
-// one: nothing is ever sent to its makers. The report goes only to a
-// collector an administrator enters. A setting that still names this address
-// is turned off and cleared when Core starts, and it is refused when saved.
-const retiredCollector = "https://telemetry.wehostit.org/v1/wemanageit"
+// retiredCollector is the SHA-256 of the address that was the default until
+// WeManageIt stopped having one: nothing is ever sent to its makers. The
+// report goes only to a collector an administrator enters. A setting that
+// still names that address is turned off and cleared when Core starts, and it
+// is refused when saved.
+const retiredCollector = "a8db0f71d44af6d8377df9dd76f8b03b2493c4e26c89ffbcdbe0e9ce675889bf"
+
+func retired(collector string) bool {
+	sum := sha256.Sum256([]byte(collector))
+	return hex.EncodeToString(sum[:]) == retiredCollector
+}
 
 // MaxTelemetryBytes bounds a telemetry report.
 const MaxTelemetryBytes = 4096
@@ -29,7 +37,7 @@ const MaxTelemetryBytes = 4096
 const telemetrySchema = `CREATE TABLE IF NOT EXISTS telemetry_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),enabled boolean NOT NULL DEFAULT false,
  collector text NOT NULL DEFAULT '',installation text NOT NULL DEFAULT '',sent_at timestamptz,last_report jsonb,error text NOT NULL DEFAULT '',version integer NOT NULL DEFAULT 1);
 INSERT INTO telemetry_settings(singleton) VALUES(true) ON CONFLICT DO NOTHING;
-UPDATE telemetry_settings SET enabled=false,collector='',installation='',sent_at=NULL,last_report=NULL,error='',version=version+1 WHERE collector='` + retiredCollector + `';`
+UPDATE telemetry_settings SET enabled=false,collector='',installation='',sent_at=NULL,last_report=NULL,error='',version=version+1 WHERE encode(sha256(convert_to(collector,'UTF8')),'hex')='` + retiredCollector + `';`
 
 // Report is everything telemetry sends: a random installation ID, the
 // build and platform, bucketed counts and which features are used. No
@@ -203,7 +211,7 @@ func (m *Module) saveTelemetry(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if in.Collector == retiredCollector {
+	if retired(in.Collector) {
 		platform.Error(w, 400, "WeManageIt sends nothing to its makers. Enter a collector of your own")
 		return
 	}

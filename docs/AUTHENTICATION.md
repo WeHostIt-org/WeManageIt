@@ -251,7 +251,7 @@ For servers, stacks and the other resource kinds, **Groups & Permissions** has i
 
 ## Roles from plugins
 
-Installed [plugins](PLUGINS.md) that align identities add their own tab under **Identity & Access**, such as the [Pangolin plugin](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pangolin/README.md#identity-and-role-alignment)'s **Pangolin roles**. A plugin may grant only viewer or operator, never administrator; the grant's role source names the plugin and its binding, and the plugin revokes only what it granted.
+Installed [plugins](PLUGINS.md) that align identities add their own tab under **Identity & Access**, such as the [Pangolin plugin](PANGOLIN.md)'s **Pangolin roles**. A plugin may grant only viewer or operator, never administrator; the grant's role source names the plugin and its binding, and the plugin revokes only what it granted.
 
 ## Why someone has access
 

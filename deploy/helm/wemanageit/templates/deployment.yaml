@@ -38,7 +38,7 @@ spec:
       {{- end }}
       containers:
         - name: core
-          image: {{ .Values.image.server }}
+          image: {{ include "wemanageit.image" (dict "values" .Values.image "name" "server") | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: TLS

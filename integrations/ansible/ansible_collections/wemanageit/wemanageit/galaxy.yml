@@ -12,6 +12,6 @@ tags:
   - infrastructure
   - wemanageit
 dependencies: {}
-repository: https://git.wehostit.org/wehostit_staff/WeManageIt
+repository: https://git.example.com/wemanageit/wemanageit
 build_ignore:
   - tests

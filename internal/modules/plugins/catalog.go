@@ -18,26 +18,26 @@ import (
 )
 
 // The official catalog is published by the wemanageit-plugins repository's
-// CI to its public GitLab package registry and signed with WeHostIt's key.
-// Every installation has it and reads it without a token; a token can be
-// set for a private mirror. It has three channels: v3 lists every version,
+// CI and signed with WeHostIt's key. Its address is the build's
+// (internal/origin) or WMI_OFFICIAL_CATALOG_URL; without either, a new
+// installation has no official catalog. It is read without a token; a token
+// can be set for a private mirror. It has three channels: v3 lists every version,
 // and this Core offers the newest one of each plugin it can run; v2 is
 // frozen for WeManageIt 1.15 to 1.35, which refuse an index over their
 // limit (4 MiB up to 1.24), so they keep the catalog as it was and are
 // asked to update to see newer plugins; stable lists only plugin API 1
 // versions, for WeManageIt before plugin API 2.
 const (
-	OfficialID         = "00000000-0000-4000-8000-000000000001"
-	OfficialName       = "WeManageIt"
-	DefaultOfficialURL = "https://git.wehostit.org/api/v4/projects/wehostit_public%2Fwemanageit-plugins/packages/generic/catalog/v3/index.json"
+	OfficialID   = "00000000-0000-4000-8000-000000000001"
+	OfficialName = "WeManageIt"
 	// DefaultOfficialKey lists the official catalog's public keys; the
 	// private key signs it in wemanageit-plugins CI. To rotate, a release
 	// adds the next key here, CI then signs with it, and a later release
 	// drops the old key and lists it in RevokedKeys. WMI_OFFICIAL_CATALOG_KEY
 	// replaces the list (keys separated by commas).
 	DefaultOfficialKey = "ed25519:8anMiKOI6s+RlqRWDL89ZpilqjvYxOaHH7k5jiTXHVI="
-	// OfficialChannel is the channel DefaultOfficialURL serves; an index
-	// read from it that names another channel is refused.
+	// OfficialChannel is the channel this Core reads: an index read from an
+	// address that ends in it and names another channel is refused.
 	OfficialChannel = "v3"
 	// frozenChannel is the official catalog's earlier channel, which this
 	// Core reads only while a v3 address beside it has no index yet.
@@ -168,6 +168,10 @@ type Market struct {
 func (m *Module) ensureOfficial(ctx context.Context) error {
 	// A demo's database is read-only (internal/demo): what is there stays.
 	if platform.DatabaseReadOnly(ctx) {
+		return nil
+	}
+	if m.OfficialURL == "" {
+		// No address is known: one saved by an earlier version stays.
 		return nil
 	}
 	_, err := m.DB.Exec(ctx, `INSERT INTO plugin_catalogs(id,name,url,public_key,tier,official) VALUES($1,$2,$3,$4,'official',true)
@@ -602,9 +606,9 @@ func (m *Module) downgrade(ctx context.Context, id, version string, allow bool) 
 }
 
 // channel is the channel a catalog's index must name before one is pinned:
-// the official one's, when it is read from its usual address.
+// the official one's, when its address ends in the channel.
 func (m *Module) channel(c Catalog) string {
-	if c.Official && c.URL == DefaultOfficialURL {
+	if c.Official && strings.HasSuffix(c.URL, "/"+OfficialChannel+"/index.json") {
 		return OfficialChannel
 	}
 	return ""
@@ -702,7 +706,7 @@ func (m *Module) addCatalog(w http.ResponseWriter, r *http.Request) {
 	case in.Name == "" || len(in.Name) > 60:
 		platform.Error(w, 400, "Use a name up to 60 characters")
 		return
-	case strings.EqualFold(in.Name, OfficialName) || in.URL == m.OfficialURL:
+	case strings.EqualFold(in.Name, OfficialName) || m.OfficialURL != "" && in.URL == m.OfficialURL:
 		platform.Error(w, 400, "That is the official catalog, which every installation already has")
 		return
 	case in.Tier != TierCommunity && in.Tier != TierPrivate:

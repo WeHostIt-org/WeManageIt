@@ -9,6 +9,6 @@
   <Overview>The cache WeManageIt Core requires. It keeps everything in memory and publishes no port.</Overview>
   <Category>Tools:</Category>
   <ExtraParams>--restart unless-stopped --security-opt no-new-privileges:true --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETGID --cap-add SETUID --tmpfs /run/valkey:size=64k,mode=0755</ExtraParams>
-  <PostArgs>sh -c 'umask 077 &amp;&amp; printf "requirepass %s\n" "$VALKEY_PASSWORD" &gt; /run/valkey/valkey.conf &amp;&amp; unset VALKEY_PASSWORD &amp;&amp; chown valkey:valkey /run/valkey/valkey.conf &amp;&amp; exec docker-entrypoint.sh valkey-server /run/valkey/valkey.conf --save "" --appendonly no --maxmemory 256mb --maxmemory-policy noeviction'</PostArgs>
-  <Config Name="Password" Target="VALKEY_PASSWORD" Default="" Mode="" Description="Make a long one, for example with: openssl rand -hex 32. Use only letters and digits." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <PostArgs>sh -c 'umask 077 &amp;&amp; printf "requirepass %s\n" "$(cat /run/secrets/valkey_password)" &gt; /run/valkey/valkey.conf &amp;&amp; chown valkey:valkey /run/valkey/valkey.conf &amp;&amp; exec docker-entrypoint.sh valkey-server /run/valkey/valkey.conf --save "" --appendonly no --maxmemory 256mb --maxmemory-policy noeviction'</PostArgs>
+  <Config Name="Password File" Target="/run/secrets/valkey_password" Default="/mnt/user/appdata/wemanageit/secrets/valkey_password" Mode="ro" Description="A file with a long random password that only root can read. The guide says how to make it." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/wemanageit/secrets/valkey_password</Config>
 </Container>

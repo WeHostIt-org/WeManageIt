@@ -18,19 +18,19 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/origin"
 	"wemanageit/internal/pgmaint"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/releasekey"
 	"wemanageit/internal/version"
 )
 
-// DefaultFeed is the project's latest-release API.
-const DefaultFeed = "https://git.wehostit.org/api/v4/projects/wehostit_staff%2FWeManageIt/releases/permalink/latest"
-
-const schema = `CREATE TABLE IF NOT EXISTS version_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),feed text NOT NULL DEFAULT '',
+// schema starts a new installation with the feed of whoever built it
+// (internal/origin); without one, update checks wait for an address.
+var schema = `CREATE TABLE IF NOT EXISTS version_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),feed text NOT NULL DEFAULT '',
  auto_check boolean NOT NULL DEFAULT false,latest text NOT NULL DEFAULT '',latest_url text NOT NULL DEFAULT '',released_at timestamptz,checked_at timestamptz,
  error text NOT NULL DEFAULT '',version integer NOT NULL DEFAULT 1);
-INSERT INTO version_settings(singleton,feed) VALUES(true,'` + DefaultFeed + `') ON CONFLICT DO NOTHING;
+INSERT INTO version_settings(singleton,feed) VALUES(true,'` + strings.ReplaceAll(origin.Feed(), "'", "''") + `') ON CONFLICT DO NOTHING;
 ALTER TABLE version_settings ADD COLUMN IF NOT EXISTS feed_token text NOT NULL DEFAULT '';`
 
 // feedTokenPurpose binds the sealed release feed token to its column.

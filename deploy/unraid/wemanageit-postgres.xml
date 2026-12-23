@@ -10,7 +10,8 @@
   <Category>Tools:</Category>
   <ExtraParams>--restart unless-stopped --security-opt no-new-privileges:true</ExtraParams>
   <PostArgs>postgres -c listen_addresses= -c max_locks_per_transaction=256 -c max_connections=200</PostArgs>
-  <Config Name="Password" Target="POSTGRES_PASSWORD" Default="" Mode="" Description="Make a long one, for example with: openssl rand -hex 32. Use only letters and digits, because Core's template puts it in an address." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Password File" Target="/run/secrets/db_password" Default="/mnt/user/appdata/wemanageit/secrets/db_password" Mode="ro" Description="A file with a long random password that only root can read. The guide says how to make it." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/wemanageit/secrets/db_password</Config>
+  <Config Name="Where PostgreSQL Reads The Password" Target="POSTGRES_PASSWORD_FILE" Default="/run/secrets/db_password" Mode="" Description="" Type="Variable" Display="advanced-hide" Required="true" Mask="false">/run/secrets/db_password</Config>
   <Config Name="Database User" Target="POSTGRES_USER" Default="wmi" Mode="" Description="Core expects wmi." Type="Variable" Display="advanced-hide" Required="true" Mask="false">wmi</Config>
   <Config Name="Database Name" Target="POSTGRES_DB" Default="wemanageit" Mode="" Description="" Type="Variable" Display="advanced-hide" Required="true" Mask="false">wemanageit</Config>
   <Config Name="Sign-In On The Socket" Target="POSTGRES_INITDB_ARGS" Default="--auth-local=scram-sha-256" Mode="" Description="The socket asks for the password too. Applies when the database is first made." Type="Variable" Display="advanced-hide" Required="true" Mask="false">--auth-local=scram-sha-256</Config>

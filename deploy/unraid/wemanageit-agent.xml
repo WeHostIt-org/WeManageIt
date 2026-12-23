@@ -1,9 +1,10 @@
 <?xml version="1.0"?>
 <!-- The WeManageIt agent, for an Unraid server that a Core elsewhere manages.
-     Put the registry of your release in Repository. See docs/INSTALL.md#unraid. -->
+     Put the registry, version and digest from your release's notes in
+     Repository. See docs/INSTALL.md#unraid. -->
 <Container version="2">
   <Name>wemanageit-agent</Name>
-  <Repository>registry.example.com/wemanageit/agent:1</Repository>
+  <Repository>registry.example.com/wemanageit/agent:VERSION@sha256:DIGEST</Repository>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
@@ -13,5 +14,5 @@
   <PostArgs>-core=https://manage.example.com -name=tower</PostArgs>
   <Config Name="Key Folder" Target="/etc/wemanageit" Default="/mnt/user/appdata/wemanageit-agent/key" Mode="ro" Description="Holds enrollment.key, with mode 0600. Delete the key once the server is connected." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/wemanageit-agent/key</Config>
   <Config Name="Identity" Target="/var/lib/wemanageit-agent" Default="/mnt/user/appdata/wemanageit-agent/identity" Mode="rw" Description="Who this server is to Core. Keep it private." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/wemanageit-agent/identity</Config>
-  <Config Name="Docker Socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="rw" Description="Lets Core manage this server's containers, which is as much as root on it." Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Docker Socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="rw" Description="WARNING: lets Core, and everyone who administers it, manage this server's containers, which is as much as root on it." Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
 </Container>

@@ -48,10 +48,21 @@ WeObserveIt opens on Dashboards. Settings → About says which app this is and w
 
 | Service | What it is |
 |---|---|
-| `app` | WeObserveIt: the `weobserveit` image, on port 9387. Telemetry arrives on the same port. It mounts the host's Docker socket only for in-app upgrades, which replace Core's container; remove that line to upgrade by hand. |
+| `app` | WeObserveIt: the `weobserveit` image, on port 9387. Telemetry arrives on the same port. It has no access to the host's Docker engine unless you add `compose.docker.yaml` ([below](#other-machines-and-the-docker-engine)), which only in-app upgrades need. |
 | `db` | PostgreSQL 18 with pgvector, the same image as the full WeManageIt's, reached only through a Unix socket. It holds the settings, users and every stored metric, log line and span, with 256 MiB of shared memory for queries over long ranges (`DB_SHM_SIZE` changes it). |
 
 Unlike the full WeManageIt's `compose.yaml`, there is no bundled runner and no file-sharing port: WeObserveIt runs neither.
+
+### Other machines and the Docker engine
+
+Only this host can open port 9387 until `.env` says otherwise:
+
+```sh
+WMI_BIND=192.0.2.10                                # this host's address, or 0.0.0.0 for all of them
+COMPOSE_FILE=compose.observe.yaml:compose.docker.yaml   # only to give it this host's Docker engine
+```
+
+The second line is as much as root on this host, for everyone who administers it. `compose.docker.yaml` says what it does. With `COMPOSE_FILE` set, leave `-f compose.observe.yaml` out of the commands here.
 
 ## Sending Telemetry
 

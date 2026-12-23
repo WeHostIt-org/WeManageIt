@@ -86,11 +86,14 @@ Every app includes sign-in, users and security, the audit trail, settings, execu
 
 ## Quick Start
 
-Requires Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers. The images are in the private GitLab registry, so log in first with a token that has `read_registry`:
+Requires Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers. Name the registry your release's images are in, in a `.env` file beside `compose.yaml`, and log in to it when it is private:
 
 ```sh
-docker login registry.wehostit.org
+echo 'WMI_REGISTRY=registry.example.com/wemanageit' >> .env
+docker login registry.example.com
 ```
+
+Only this machine can open WeManageIt then. Add `WMI_BIND=` and this host's address (or `0.0.0.0` for all of them) to let other machines and agents in.
 
 Linux / macOS:
 
@@ -104,7 +107,7 @@ Windows PowerShell:
 .\scripts\start.ps1
 ```
 
-The script generates a random database password locally (`.secrets/db_password`), pulls the images and starts Core, PostgreSQL and the runner (which runs scripts that need no Server; see [Workers](docs/WORKERS.md#the-bundled-runner)) from `compose.yaml`. Open **https://localhost:9387** (`http://` redirects there; Core listens on port 8080 inside the container). Get the first-run setup token from `docker compose logs app`, create your administrator account, then connect `unix:///var/run/docker.sock` with **Add Environment**. The setup token changes on restart until setup is complete.
+The script generates a random database password locally (`.secrets/db_password`), pulls the images and starts Core, PostgreSQL and the runner (which runs scripts that need no Server; see [Workers](docs/WORKERS.md#the-bundled-runner)) from `compose.yaml`. Open **https://localhost:9387** (`http://` redirects there; Core listens on port 8080 inside the container). Get the first-run setup token from `docker compose logs app`, create your administrator account, then connect a server with **Add Environment**. Core does not touch this host's own Docker engine unless you add `COMPOSE_FILE=compose.yaml:compose.docker.yaml` to `.env`, which is as much as root on this host; `unix:///var/run/docker.sock` is its address then. The setup token changes on restart until setup is complete.
 
 Every connection is encrypted by default: Core serves HTTPS with a certificate from its own authority (trust it once per device from **Settings → Security → HTTPS Certificate**, add the names you use with `TLS_HOSTNAMES`, or get one from Let's Encrypt with `TLS_ACME_DOMAINS` or one switch in Settings), agents connect over mutual TLS, and Compose connects Core to PostgreSQL through a Unix socket. **Settings → Security → Encryption** shows each connection and flags anything that is not encrypted. Behind an HTTPS reverse proxy, point the proxy at `https://` on Core's port, or set `TLS=off` and `SECURE_COOKIES=true`. See [TLS and encryption](docs/TLS.md). Publishing ports, mounting storage, and the initial database connection are installation concerns; supported day-to-day settings are in the UI.
 
@@ -114,7 +117,7 @@ To manage other Docker hosts, run an agent on each with `compose.agent.yaml` and
 
 ### Upgrade
 
-`compose.yaml` runs `registry.wehostit.org/wehostit_staff/wemanageit/server:latest`, and `compose.agent.yaml` the matching `…/agent:latest`. On `:latest`, administrators see **Update available** in the header and upgrade Core, then agents, from **Settings → Updates & Platform → Versions**: Core backs up its database first, replaces itself with the signed image and puts the old container back if the new one does not become healthy. To upgrade by hand, back up the database, then run `docker compose pull app && docker compose up -d app`; to pin a version, change the `image:` line to a version tag such as `:1.4.0` or `:1`. Upgrade Core before agents. See [Upgrades](docs/UPGRADES.md).
+`compose.yaml` runs `server:latest` from the registry in `WMI_REGISTRY`, and `compose.agent.yaml` the matching `agent:latest`. On `:latest`, and with `compose.docker.yaml`, administrators see **Update available** in the header and upgrade Core, then agents, from **Settings → Updates & Platform → Versions**: Core backs up its database first, replaces itself with the signed image and puts the old container back if the new one does not become healthy. To upgrade by hand, back up the database, then run `docker compose pull app && docker compose up -d app`; to pin a version, set `WMI_TAG=1.4.0` in `.env`. Upgrade Core before agents. See [Upgrades](docs/UPGRADES.md).
 
 ### Install It As An App
 
@@ -322,7 +325,7 @@ Each job captures an encrypted snapshot of its input and connection credentials.
 
 Pending work resumes on startup. Work that was running when the server stopped becomes failed/interrupted and is never automatically replayed. Cancellation and timeout stop local work but cannot guarantee that an engine-side operation has stopped. Container replacement attempts bounded recovery on handled failures; shared data changes cannot be undone, and a process crash requires manual reconciliation. Inspect the engine before retrying. Only one Core runs executions: a database advisory lock rejects a second dispatcher, and with `WMI_HA=on` further Cores are standbys that forward requests and take over when the active one stops ([High availability](docs/HIGH-AVAILABILITY.md)). This is not an exactly-once execution design. See [Jobs & Executions](docs/JOBS.md).
 
-The default installation mounts the Docker socket, and Core joins its group. This grants host-level Docker control. Only connect engines you intend this workspace to administer. Remote Docker endpoints require HTTPS and client certificates; private keys are encrypted in PostgreSQL and never returned by environment APIs.
+The default installation does not mount the Docker socket. With `compose.docker.yaml` it does, and Core joins its group. This grants host-level Docker control. Only connect engines you intend this workspace to administer. Remote Docker endpoints require HTTPS and client certificates; private keys are encrypted in PostgreSQL and never returned by environment APIs.
 
 </details>
 
