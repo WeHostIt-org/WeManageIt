@@ -220,6 +220,12 @@ func (m *Module) ApprovalPermit(ctx context.Context, a approvals.Approval, u pla
 	if u.Role != "admin" || notOwn(ctx) != "" {
 		return false, "Another administrator approves this"
 	}
+	if a.Key == "admin" {
+		var barred bool
+		if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM secret_admin_requests WHERE id::text=$1 AND $2=ANY(excluded))`, a.RunID, u.ID).Scan(&barred); err != nil || barred {
+			return false, "You gave this person their access, so an administrator who did not has to approve this"
+		}
+	}
 	return true, ""
 }
 

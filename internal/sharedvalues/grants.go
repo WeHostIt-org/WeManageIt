@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 
 	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/platform"
 )
 
 // Place is where a value would be used or bound. Empty fields are unknown,
@@ -13,6 +15,8 @@ type Place struct {
 	Workspace, Server string
 	// Stack is a Stack's name on Server; StackID is set once it is saved.
 	Stack, StackID string
+	// Container is a container's name on Server.
+	Container string
 }
 
 // DB is what reading grants needs: a pool or a transaction.
@@ -43,4 +47,22 @@ func NotGranted(ctx context.Context, db DB, userID, right string, names []string
 		return (*f)(ctx, db, userID, right, names, at)
 	}
 	return names
+}
+
+type disclosedCheck = func(ctx context.Context, u platform.User, names []string, at Place) error
+
+var disclosures atomic.Pointer[disclosedCheck]
+
+// SetDisclosed sets what decides whether secrets need a second
+// administrator before they are put at a place (Secrets Management).
+func SetDisclosed(f disclosedCheck) { disclosures.Store(&f) }
+
+// Disclosed checks secrets that a person newly names at a place, whoever
+// they are: an administrator who may bind any secret still needs the second
+// one where a reveal would.
+func Disclosed(ctx context.Context, u platform.User, names []string, at Place) error {
+	if f := disclosures.Load(); f != nil && len(names) > 0 {
+		return (*f)(ctx, u, names, at)
+	}
+	return nil
 }

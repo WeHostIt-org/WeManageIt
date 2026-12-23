@@ -58,14 +58,12 @@ func MayUseSharedValues(ctx context.Context, db sharedvalues.DB, workspaceID str
 
 // NewBindings checks the values a Stack or container would name: the
 // caller needs a grant for each secret and reference that was not named
-// there before, unless they are an administrator acting as themselves.
+// there before, unless they are an administrator acting as themselves, and
+// a secret that needs a second administrator needs one for everybody.
 // Someone allowed to deploy to a Server is not thereby allowed every
 // secret of the installation.
 func NewBindings(ctx context.Context, db sharedvalues.DB, before, after map[string]string, at sharedvalues.Place) error {
 	u := Caller(ctx)
-	if u.Role == "admin" && !platform.RaisedWithoutGrant(ctx) {
-		return nil
-	}
 	had := map[string]bool{}
 	for _, n := range before {
 		had[n] = true
@@ -86,10 +84,12 @@ func NewBindings(ctx context.Context, db sharedvalues.DB, before, after map[stri
 		return errors.New("Could not check who may bind these values")
 	}
 	names = slices.DeleteFunc(names, func(n string) bool { return slices.Contains(visible, n) })
-	if missing := sharedvalues.NotGranted(ctx, db, u.ID, sharedvalues.Bind, names, at); len(missing) > 0 {
-		return errors.New("You may not bind the secret " + missing[0] + " here. Ask for access under Secrets.")
+	if u.Role != "admin" || platform.RaisedWithoutGrant(ctx) {
+		if missing := sharedvalues.NotGranted(ctx, db, u.ID, sharedvalues.Bind, names, at); len(missing) > 0 {
+			return errors.New("You may not bind the secret " + missing[0] + " here. Ask for access under Secrets.")
+		}
 	}
-	return nil
+	return sharedvalues.Disclosed(ctx, u, names, at)
 }
 
 func (m *Module) sharedValues(w http.ResponseWriter, r *http.Request) {

@@ -424,15 +424,23 @@ type merged struct {
 }
 
 func (m *Module) merge(ctx context.Context, all map[string]Tree, id string, at map[string]int) (merged, error) {
+	return m.mergeWith(ctx, m.DB, all, id, at, "", treeBody{})
+}
+
+// mergeWith is merge as if one tree had another body.
+func (m *Module) mergeWith(ctx context.Context, q querier, all map[string]Tree, id string, at map[string]int, instead string, body treeBody) (merged, error) {
 	out := merged{map[string]TreeFile{}, map[string]string{}, map[string]int{}}
 	for _, t := range chain(all, id) {
 		n := t.Version
 		if v, ok := at[t.ID]; ok {
 			n = v
 		}
-		b, err := m.body(ctx, m.DB, t.ID, n)
-		if err != nil {
-			return out, err
+		b := body
+		if t.ID != instead {
+			var err error
+			if b, err = m.body(ctx, q, t.ID, n); err != nil {
+				return out, err
+			}
 		}
 		out.versions[t.ID] = n
 		for _, f := range b.Files {
@@ -444,6 +452,57 @@ func (m *Module) merge(ctx context.Context, all map[string]Tree, id string, at m
 		}
 		maps.Copy(out.values, b.Values)
 	}
+	return out, nil
+}
+
+// secretsNamed are the secrets and references a body names anywhere, also
+// in values no file uses yet.
+func (b treeBody) secretsNamed() []string {
+	out := []string{}
+	add := func(text string) {
+		for _, r := range fileRefs(text) {
+			if name, ok := strings.CutPrefix(r, "secret:"); ok && !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	for _, f := range b.Files {
+		add(f.Content)
+	}
+	for _, v := range b.Values {
+		add(v)
+	}
+	return out
+}
+
+// newSecrets are the secrets a change of a tree brings in: those it did not
+// name before, and those it makes appear in the files of the tree or of one
+// below it, for example by taking away a value that hid its parent's.
+func (m *Module) newSecrets(ctx context.Context, q querier, all map[string]Tree, id string, before, after treeBody) ([]string, error) {
+	had, out := before.secretsNamed(), []string{}
+	add := func(names, had []string) {
+		for _, n := range names {
+			if !slices.Contains(had, n) && !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	add(after.secretsNamed(), had)
+	for _, t := range all {
+		if t.ArchivedAt != nil || !slices.ContainsFunc(chain(all, t.ID), func(p Tree) bool { return p.ID == id }) {
+			continue
+		}
+		was, err := m.mergeWith(ctx, q, all, t.ID, nil, id, before)
+		if err != nil {
+			return nil, err
+		}
+		is, err := m.mergeWith(ctx, q, all, t.ID, nil, id, after)
+		if err != nil {
+			return nil, err
+		}
+		add(is.secretsIn(), was.secretsIn())
+	}
+	slices.Sort(out)
 	return out, nil
 }
 
@@ -681,6 +740,19 @@ func (m *Module) createTree(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "There are 500 trees already")
 		return
 	}
+	path := in.Name
+	if in.ParentID != "" {
+		path = all[in.ParentID].Path + "/" + in.Name
+	}
+	all[id] = Tree{ID: id, ParentID: in.ParentID, Name: in.Name, Path: path}
+	secrets, err := m.newSecrets(ctx, m.DB, all, id, treeBody{}, treeBody{in.Files, in.Values})
+	if err != nil {
+		platform.Error(w, 500, "Could not load the config files")
+		return
+	}
+	if !m.mayDisclose(w, r, secrets, "the config files "+path, in.Note) {
+		return
+	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO config_trees(id,parent_id,name,description,updated_by) VALUES($1,NULLIF($2,'')::uuid,$3,$4,$5)`, id, in.ParentID, in.Name, in.Description, u.Username); err != nil {
 			return err
@@ -688,7 +760,7 @@ func (m *Module) createTree(w http.ResponseWriter, r *http.Request) {
 		if err := m.storeBody(ctx, tx, id, 1, treeBody{in.Files, in.Values}, in.Note, u.Username); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "secret.files.create", "config-tree/"+in.Name, "success", nil, map[string]any{"files": paths(in.Files), "note": in.Note})
+		return platform.AuditTx(ctx, tx, r, "secret.files.create", "config-tree/"+in.Name, "success", nil, map[string]any{"files": paths(in.Files), "note": in.Note, "references": secrets})
 	})
 	if taken(err) {
 		platform.Error(w, 409, "There is a tree with this name here already")
@@ -712,8 +784,13 @@ func paths(files []TreeFile) []string {
 // change stores a new version of a tree, made by next from the current one.
 func (m *Module) change(w http.ResponseWriter, r *http.Request, action string, version int, next func(ctx context.Context, tx pgx.Tx, name string, now treeBody) (TreeInput, error)) {
 	ctx, u, id := r.Context(), platform.CurrentUser(r), r.PathValue("id")
-	var wrong error
-	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+	all, err := m.trees(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the config files")
+		return
+	}
+	var wrong, waits error
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		var name, description string
 		var current int
 		if err := tx.QueryRow(ctx, `SELECT name,description,version FROM config_trees WHERE id::text=$1 AND archived_at IS NULL FOR UPDATE`, id).Scan(&name, &description, &current); err != nil {
@@ -738,6 +815,14 @@ func (m *Module) change(w http.ResponseWriter, r *http.Request, action string, v
 			wrong = err
 			return err
 		}
+		secrets, err := m.newSecrets(ctx, tx, all, id, now, treeBody{in.Files, in.Values})
+		if err != nil {
+			return err
+		}
+		if err = m.disclosed(ctx, u, secrets, "the config files "+all[id].Path, in.Note); err != nil {
+			waits = err
+			return err
+		}
 		if err = m.storeBody(ctx, tx, id, current+1, treeBody{in.Files, in.Values}, in.Note, u.Username); err != nil {
 			return err
 		}
@@ -748,11 +833,13 @@ func (m *Module) change(w http.ResponseWriter, r *http.Request, action string, v
 		for _, c := range compare(now, treeBody{in.Files, in.Values}) {
 			changed = append(changed, c.What+" "+c.Path)
 		}
-		return platform.AuditTx(ctx, tx, r, action, "config-tree/"+in.Name, "success", nil, map[string]any{"version": current + 1, "changes": changed, "note": in.Note})
+		return platform.AuditTx(ctx, tx, r, action, "config-tree/"+in.Name, "success", nil, map[string]any{"version": current + 1, "changes": changed, "note": in.Note, "references": secrets})
 	})
 	switch {
 	case wrong != nil:
 		platform.Error(w, 400, wrong.Error())
+	case waits != nil:
+		platform.Error(w, 409, waits.Error())
 	case errors.Is(err, pgx.ErrNoRows):
 		platform.Error(w, 404, "Config files not found")
 	case errors.Is(err, errConflict):

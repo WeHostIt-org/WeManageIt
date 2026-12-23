@@ -161,6 +161,14 @@ The rotations of those secrets wait for another administrator too, because a rot
 policy says. The person who starts a rotation, or who saved the policy of a scheduled one, cannot approve it. The
 approval names the host, account or Credential the rotation uses: check it before you approve.
 
+The same goes for every place that would show the value to whoever may open it: binding such a secret to a Stack or a
+container, moving a Stack with its secrets to another Server, and naming it in [config files](CONFIG-FILES.md) or
+assigning those. The save is refused and another administrator is asked. The approval covers these secrets at this place:
+save again within 15 minutes. Saving something that has the secret already needs no new approval.
+
+**Not covered:** an Action, a Flow or an infrastructure run that is given a secret as an input can print it. Who may edit
+those is decided by their [Workspace](WORKSPACES.md), and what they used is in their run's record.
+
 The setting limits administrators, so one alone cannot loosen it. Turning it off, narrowing it to production secrets,
 allowing break-glass next to it, or turning off **Rotations Someone Starts Need a Second Administrator**, needs a recent sign-in, a reason and the approval of another administrator within
 24 hours. It stays on until then; other settings you changed are saved at once. Taking the **Used in Production** mark

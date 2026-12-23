@@ -76,6 +76,11 @@ end date. It needs an administrator in their own right, a recent sign-in and a r
   new Servers into the group. A Server that loses the tag loses the files.
 - **Stack**: the Server the Stack is on, also after it moved.
 
+Whoever may open the target can read the values, so naming a secret here counts as showing it. When a referenced secret
+needs a [second administrator](SECRETS.md#require-a-second-administrator), so do an assignment, production or not, and a
+change to a tree that adds the reference, also through a value or a parent. A `bao://` place that Core does not know yet
+needs one as well. Save again after the approval.
+
 Who may read the files on a Server is decided by their owner and mode there. Everything in the assigned files can be
 read by whoever is root on that Server or may start containers on it.
 
@@ -134,7 +139,8 @@ deleting or rotating it warns about them.
 ## Audit
 
 `secret.files.create`, `.update`, `.archive`, `.restore`, `.checkpoint`, `.assign`, `.unassign`, `.release`, `.deliver` and
-`.remove`. They name files, versions, Servers and people, never content.
+`.remove`. They name files, versions, secrets, Servers and people, never content. `secret.disclose` and
+`secret.disclose.request` record where a second administrator agreed to a secret's use.
 
 ## On the command line
 

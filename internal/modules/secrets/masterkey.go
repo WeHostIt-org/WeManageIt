@@ -44,13 +44,24 @@ type AdminRequest struct {
 // askAdmin asks another administrator to agree to something that is not
 // about one secret. With nobody to ask it refuses.
 func (m *Module) askAdmin(ctx context.Context, r *http.Request, kind, reason, target, title, what, action string) (string, error) {
+	return m.askAs(ctx, platform.CurrentUser(r), nil, kind, reason, target, title, what, action, func(tx pgx.Tx, action, resource string) error {
+		return platform.AuditTx(ctx, tx, r, action, resource, "success", nil, map[string]any{"reason": reason})
+	})
+}
+
+// askAs is askAdmin for a person without their request. The excluded are
+// people whose agreement does not count, by user ID.
+func (m *Module) askAs(ctx context.Context, u platform.User, excluded []string, kind, reason, target, title, what, action string, record func(tx pgx.Tx, action, resource string) error) (string, error) {
 	if m.ApprovalOpen == nil {
 		return "", errors.New("Approvals are unavailable")
 	}
-	u, id := platform.CurrentUser(r), platform.ID()
+	if excluded == nil {
+		excluded = []string{}
+	}
+	id := platform.ID()
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		var others bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE role='admin' AND kind='person' AND status='active' AND id::text<>$1)`, u.ID).Scan(&others); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE role='admin' AND kind='person' AND status='active' AND id::text<>$1 AND NOT id::text=ANY($2))`, u.ID, excluded).Scan(&others); err != nil {
 			return err
 		}
 		if !others {
@@ -59,14 +70,14 @@ func (m *Module) askAdmin(ctx context.Context, r *http.Request, kind, reason, ta
 		if _, err := tx.Exec(ctx, `UPDATE secret_admin_requests SET state='expired' WHERE kind=$1 AND state='waiting' AND created_at<=$2`, kind, m.now().Add(-adminWait)); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO secret_admin_requests(id,kind,user_id,username,reason,target,state,created_at) VALUES($1,$2,$3,$4,$5,$6,'waiting',$7) ON CONFLICT DO NOTHING`, id, kind, u.ID, u.Username, reason, target, m.now())
+		tag, err := tx.Exec(ctx, `INSERT INTO secret_admin_requests(id,kind,user_id,username,reason,target,state,created_at,excluded) VALUES($1,$2,$3,$4,$5,$6,'waiting',$7,$8) ON CONFLICT DO NOTHING`, id, kind, u.ID, u.Username, reason, target, m.now(), excluded)
 		if err == nil && tag.RowsAffected() != 1 {
 			err = errPending
 		}
 		if err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, action+".request", or(target, masterResource), "success", nil, map[string]any{"reason": reason})
+		return record(tx, action+".request", or(target, masterResource))
 	})
 	if err != nil {
 		return "", err
@@ -98,7 +109,7 @@ func (m *Module) adminAnswered(ctx context.Context, a approvals.Approval) {
 	}
 	var kind, userID, username, reason, target string
 	err = m.DB.QueryRow(ctx, `UPDATE secret_admin_requests SET state=$2,approver=$3,answered_at=now(),open_until=CASE WHEN $2='approved' THEN $5::timestamptz END
- WHERE id::text=$1 AND state='waiting' AND ($2<>'approved' OR user_id<>$4) RETURNING kind,user_id,username,reason,target`, a.RunID, state, a.Responder, a.ResponderID, m.now().Add(time.Duration(s.RevealMinutes)*time.Minute)).
+ WHERE id::text=$1 AND state='waiting' AND ($2<>'approved' OR user_id<>$4 AND NOT $4=ANY(excluded)) RETURNING kind,user_id,username,reason,target`, a.RunID, state, a.Responder, a.ResponderID, m.now().Add(time.Duration(s.RevealMinutes)*time.Minute)).
 		Scan(&kind, &userID, &username, &reason, &target)
 	if err == nil && state == "approved" && kind == releaseKind {
 		m.releaseAnswered(ctx, a, userID, reason, target)

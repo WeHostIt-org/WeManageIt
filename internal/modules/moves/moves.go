@@ -29,7 +29,9 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 type Module struct {
@@ -46,6 +48,8 @@ type Module struct {
 	// for a Git deployment, inside the move's execution.
 	StackCompose func(ctx context.Context, id, action string, out io.Writer) error
 	GitCompose   func(ctx context.Context, id, action string, out io.Writer) error
+	// Bound are the shared values and references a container's label binds.
+	Bound func(ctx context.Context, environmentID, container string) (map[string]string, error)
 	// Guard refuses moving workloads managed only from Git automation.
 	Guard platform.Guard
 	// Wait is how long a moved workload has to run and become healthy.
@@ -271,6 +275,7 @@ type source struct {
 	// scripted is a Stack with Stack commands (stacks.StackCommand), which
 	// run programs on the Server they are on.
 	scripted bool
+	bindings map[string]string
 }
 
 func (m *Module) source(ctx context.Context, in Request) (source, error) {
@@ -285,9 +290,12 @@ func (m *Module) source(ctx context.Context, in Request) (source, error) {
 		if sealed != "" {
 			if raw, err := m.Vault.Open(sealed); err == nil {
 				var c stacks.Configuration
-				if json.Unmarshal([]byte(raw), &c) == nil && c.Source == "host" {
-					s.hostFiles = c.HostFiles
-					s.scripted = c.HasScripts()
+				if json.Unmarshal([]byte(raw), &c) == nil {
+					s.bindings = c.Bindings
+					if c.Source == "host" {
+						s.hostFiles = c.HostFiles
+						s.scripted = c.HasScripts()
+					}
 				}
 			}
 		}
@@ -305,6 +313,12 @@ func (m *Module) source(ctx context.Context, in Request) (source, error) {
 			return s, errors.New("Name the container and its environment")
 		}
 		s.env, s.name = in.EnvironmentID, in.Container
+		if m.Bound != nil {
+			var err error
+			if s.bindings, err = m.Bound(ctx, s.env, s.name); err != nil {
+				return s, errors.New("Could not read which secrets the container uses")
+			}
+		}
 	default:
 		return s, errors.New("Move a stack, a Git deployment or a container")
 	}
@@ -621,6 +635,18 @@ func (m *Module) start(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(p.Blockers) > 0 {
 		platform.Error(w, 409, "This move cannot run: "+strings.Join(p.Blockers, "; "))
+		return
+	}
+	// Its secrets go to another Server with it, so whoever moves it needs
+	// the same rights as to bind them there.
+	place := sharedvalues.Place{Server: in.Destination}
+	if s.kind == "stack" {
+		place.Stack, place.StackID = s.name, s.id
+	} else {
+		place.Container = s.name
+	}
+	if err := workspaces.NewBindings(r.Context(), m.DB, nil, s.bindings, place); err != nil {
+		platform.Error(w, 403, err.Error())
 		return
 	}
 	env, _, _ := m.Environments.Get(r.Context(), s.env)

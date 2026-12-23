@@ -2362,6 +2362,15 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// same API as the UI.
 	(&instanceconfig.Module{DB: db, API: private}).Register(route("instanceconfig", private))
 	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Guard: automationModule.Locked}
+	moveModule.Bound = func(ctx context.Context, environmentID, container string) (map[string]string, error) {
+		list, err := containerModule.SharedBindings(ctx, environmentID)
+		for _, b := range list {
+			if b.Name == strings.TrimPrefix(container, "/") {
+				return b.Bindings, nil
+			}
+		}
+		return nil, err
+	}
 	moveModule.StackCompose = func(ctx context.Context, id, action string, out io.Writer) error {
 		p, err := stackModule.PrepareProcedure(ctx, id, action)
 		if err != nil {

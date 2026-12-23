@@ -234,6 +234,21 @@ func (m *Module) assign(w http.ResponseWriter, r *http.Request) {
 	if in.Reload == nil {
 		in.Reload = []FileReload{}
 	}
+	// Assigning puts the values on Servers, where whoever may open one can
+	// read them, whether the assignment is called production or not.
+	all, err := m.trees(ctx)
+	var files merged
+	if err == nil {
+		files, err = m.merge(ctx, all, in.TreeID, nil)
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not load the config files")
+		return
+	}
+	secrets := files.secretsIn()
+	if !m.mayDisclose(w, r, secrets, "the folder "+in.Folder+" on "+strings.ReplaceAll(in.TargetKind, "_", " ")+" "+name+", with the config files "+all[in.TreeID].Path, reason) {
+		return
+	}
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		// The row's lock keeps the tree from being archived meanwhile.
@@ -245,7 +260,7 @@ func (m *Module) assign(w http.ResponseWriter, r *http.Request) {
 			id, in.TreeID, in.Folder, in.TargetKind, in.TargetRef, name, in.UID, in.GID, in.Production, in.Reload, reason, u.Username, in.EndsAt); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "secret.files.assign", "config-assignment/"+in.Folder, "success", nil, map[string]any{"tree": path, "target": in.TargetKind + " " + name, "production": in.Production, "reason": reason})
+		return platform.AuditTx(ctx, tx, r, "secret.files.assign", "config-assignment/"+in.Folder, "success", nil, map[string]any{"tree": path, "target": in.TargetKind + " " + name, "production": in.Production, "reason": reason, "references": secrets})
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -309,6 +324,7 @@ type ReleaseInput struct {
 type releaseTarget struct {
 	Assignment string         `json:"a"`
 	Versions   map[string]int `json:"v"`
+	Secrets    []string       `json:"s"`
 }
 
 // release lets a production assignment have the versions named, once
@@ -358,7 +374,8 @@ func (m *Module) release(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "There is nothing to release")
 		return
 	}
-	if x, err := m.merge(ctx, all, a.TreeID, in.Versions); err != nil {
+	x, err := m.merge(ctx, all, a.TreeID, in.Versions)
+	if err != nil {
 		platform.Error(w, 500, "Could not load the config files")
 		return
 	} else if s := m.problem(ctx, x); s != "" {
@@ -370,7 +387,27 @@ func (m *Module) release(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the secrets settings")
 		return
 	}
-	target := releaseTarget{id, in.Versions}
+	// An older version can name a secret that nobody agreed to for this
+	// assignment: what was assigned is the newest one.
+	fresh := []string{}
+	latest, err := m.merge(ctx, all, a.TreeID, nil)
+	var now merged
+	if err == nil && len(a.released) > 0 {
+		now, err = m.merge(ctx, all, a.TreeID, a.released)
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not load the config files")
+		return
+	}
+	for _, n := range x.secretsIn() {
+		if !slices.Contains(latest.secretsIn(), n) && !slices.Contains(now.secretsIn(), n) {
+			fresh = append(fresh, n)
+		}
+	}
+	if !m.mayDisclose(w, r, fresh, "the folder "+a.Folder+" on "+a.TargetName, reason) {
+		return
+	}
+	target := releaseTarget{id, in.Versions, x.secretsIn()}
 	if s.FilesApprover {
 		raw, _ := json.Marshal(target)
 		_, err = m.askAdmin(ctx, r, releaseKind, reason, string(raw), "Release config files to "+a.TargetName, "The folder "+a.Folder+" then gets "+strings.Join(what, ", ")+".", "secret.files.release")
@@ -420,7 +457,7 @@ func (m *Module) releaseNow(ctx context.Context, t releaseTarget, u platform.Use
 			}
 		}
 		return platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: u.Username, Action: "secret.files.release", Resource: "config-assignment/" + folder, Outcome: "success", Category: "change",
-			Details: map[string]any{"versions": t.Versions, "reason": reason, "approver": approver}})
+			Details: map[string]any{"versions": t.Versions, "reason": reason, "approver": approver, "references": t.Secrets}})
 	})
 	if err == nil {
 		m.wakeFiles()

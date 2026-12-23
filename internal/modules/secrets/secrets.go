@@ -62,7 +62,7 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema}
+var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema}
 
 // Container is a container that names Shared Configuration values in its
 // bindings label, as its Server last reported it.
@@ -196,6 +196,7 @@ func (m *Module) TrackUse(db *pgxpool.Pool, names []string) {
 func (m *Module) Watch() {
 	sharedvalues.OnUse(m.TrackUse)
 	sharedvalues.SetGrants(m.notGranted)
+	sharedvalues.SetDisclosed(m.disclosedAt)
 }
 
 // Settings are Secrets Management's choices, kept in the settings table.

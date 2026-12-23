@@ -1,0 +1,191 @@
+package secrets
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/platform"
+	"wemanageit/internal/secretref"
+	"wemanageit/internal/sharedvalues"
+)
+
+// Naming a secret in a Stack, a container or config files puts its value on
+// a Server, where whoever may open the Server can read it. So a secret that
+// needs a second administrator to be revealed needs one here as well: the
+// person asks, another administrator agrees to these secrets at this place,
+// and the person saves again.
+
+// disclosureSchema is migration 9: approvals of a place, who may not
+// approve, and the Servers a host group's or project's grant or assignment
+// reaches.
+const disclosureSchema = `
+ALTER TABLE secret_admin_requests ADD COLUMN excluded text[] NOT NULL DEFAULT '{}';
+INSERT INTO module_migrations VALUES('secrets',9);`
+
+const discloseKind = "disclose"
+
+// second lists which of the secrets need a second administrator. names are
+// Shared Configuration names or bao:// references; visible variables and
+// names that do not exist need nobody.
+func (m *Module) second(ctx context.Context, q querier, s Settings, names []string) ([]string, error) {
+	if strictness(s) == 0 || len(names) == 0 {
+		return nil, nil
+	}
+	var secret []string
+	if err := q.QueryRow(ctx, `SELECT COALESCE(array_agg(name),'{}') FROM stack_values WHERE name=ANY($1) AND (secret OR reference)`, names).Scan(&secret); err != nil {
+		return nil, err
+	}
+	var production, known []string
+	if err := q.QueryRow(ctx, `SELECT COALESCE(array_agg(ref) FILTER(WHERE production),'{}'),COALESCE(array_agg(ref),'{}') FROM secret_inventory WHERE source IN ('shared','reference') AND gone_at IS NULL AND ref=ANY($1)`, names).Scan(&production, &known); err != nil {
+		return nil, err
+	}
+	// The same place in the backend named directly is the same secret.
+	var behind map[string]bool
+	out := []string{}
+	for _, n := range names {
+		direct := secretref.Is(n)
+		if slices.Contains(out, n) || !direct && !slices.Contains(secret, n) {
+			continue
+		}
+		need := s.SecondApprover || slices.Contains(production, n)
+		if !need && direct {
+			if behind == nil {
+				var err error
+				if behind, err = m.productionReferences(ctx, q); err != nil {
+					return nil, err
+				}
+			}
+			// One the inventory does not know cannot be told from a
+			// production secret.
+			need = !slices.Contains(known, n) || behind[plainRef(n)]
+		}
+		if need {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func plainRef(s string) string {
+	if r, err := secretref.Parse(s); err == nil {
+		return r.String()
+	}
+	return s
+}
+
+// productionReferences are the places in backends that production secrets
+// of Shared Configuration are kept at.
+func (m *Module) productionReferences(ctx context.Context, q querier) (map[string]bool, error) {
+	rows, err := q.Query(ctx, `SELECT v.value FROM stack_values v JOIN secret_inventory s ON s.source='shared' AND s.ref=v.name AND s.gone_at IS NULL AND s.production WHERE v.reference`)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	out := map[string]bool{}
+	for _, sealed := range list {
+		if plain, err := m.Vault.Open(sealed); err == nil {
+			out[plainRef(plain)] = true
+		}
+	}
+	return out, err
+}
+
+// grantors are the people who gave a person their access to a secret: who
+// created or approved the grant, and who put them in the group that has it.
+// They do not count as somebody else when that person needs an approval.
+func grantors(ctx context.Context, q querier, userID string, secrets []string) ([]string, error) {
+	var out []string
+	err := q.QueryRow(ctx, `WITH g AS (SELECT g.* FROM secret_access_grants g JOIN secret_inventory s ON s.id=g.secret_id WHERE s.source IN ('shared','reference') AND s.ref=ANY($1) AND g.state='active' AND g.principal_kind||':'||g.principal_id=ANY($2))
+ SELECT COALESCE(array_agg(DISTINCT id),'{}') FROM (SELECT created_by AS id FROM g UNION ALL SELECT u.id::text FROM g JOIN users u ON u.username=g.approver
+ UNION ALL SELECT u.id::text FROM g JOIN iam_group_members x ON g.principal_kind='group' AND x.group_id::text=g.principal_id AND x.user_id::text=$3 JOIN users u ON u.username=x.added_by) x WHERE id<>'' AND id<>$3`,
+		secrets, principals(ctx, q, userID), userID).Scan(&out)
+	return out, err
+}
+
+// Unapproved says why something cannot be saved yet.
+type Unapproved struct{ Text string }
+
+func (e Unapproved) Error() string { return e.Text }
+
+// disclosed answers sharedvalues.Disclosed: whether a person may put these
+// secrets at a place now. Without the approval it needs it asks for it, and
+// answers an error that says so.
+func (m *Module) disclosed(ctx context.Context, u platform.User, names []string, place, reason string) error {
+	s, err := m.settings(ctx, m.DB)
+	if err != nil {
+		return errors.New("Could not read the secrets settings")
+	}
+	need, err := m.second(ctx, m.DB, s, names)
+	if err != nil {
+		return errors.New("Could not check which secrets need a second administrator")
+	}
+	if len(need) == 0 {
+		return nil
+	}
+	if u.ID == "" {
+		return Unapproved{"A second administrator has to agree to " + strings.Join(need, ", ") + ", so a person has to save this"}
+	}
+	target := place + ": " + strings.Join(need, ", ")
+	var approver string
+	err = m.DB.QueryRow(ctx, `SELECT approver FROM secret_admin_requests WHERE kind=$1 AND target=$2 AND user_id=$3 AND state='approved' AND open_until>$4 ORDER BY created_at DESC LIMIT 1`, discloseKind, target, u.ID, m.now()).Scan(&approver)
+	if err == nil {
+		return platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: u.Username, Action: "secret.disclose", Resource: place, Outcome: "success", Category: "change", Details: map[string]any{"references": need, "approver": approver}})
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return errors.New("Could not check the approvals")
+	}
+	excluded, err := grantors(ctx, m.DB, u.ID, need)
+	if err != nil {
+		return errors.New("Could not check who gave the access")
+	}
+	if reason == "" {
+		reason = "Saving " + place
+	}
+	_, err = m.askAs(ctx, u, excluded, discloseKind, reason, target, "Use secrets in "+place, "The values of "+strings.Join(need, ", ")+" are then put there. Whoever may open that place can read them.", "secret.disclose",
+		func(tx pgx.Tx, action, resource string) error {
+			return platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: u.Username, Action: action, Resource: place, Outcome: "success", Category: "change", Details: map[string]any{"references": need, "reason": reason}})
+		})
+	again := fmt.Sprintf("Save again within %d minutes after the approval.", s.RevealMinutes)
+	switch {
+	case errors.Is(err, errPending):
+		return Unapproved{"Another administrator was asked to agree to " + strings.Join(need, ", ") + " here and has not answered. " + again}
+	case errors.Is(err, errNobody):
+		return Unapproved{"A second administrator has to agree to " + strings.Join(need, ", ") + " here, and nobody else can"}
+	case err != nil:
+		return errors.New("Could not ask for approval")
+	}
+	return Unapproved{"Another administrator has to agree to " + strings.Join(need, ", ") + " here. They were asked under Approvals. " + again}
+}
+
+// placeName words a place for people, and always the same way.
+func (m *Module) placeName(ctx context.Context, at sharedvalues.Place) string {
+	server := at.Server
+	_ = m.DB.QueryRow(ctx, `SELECT name FROM environments WHERE id::text=$1`, at.Server).Scan(&server)
+	switch {
+	case at.Stack != "":
+		return "the Stack " + at.Stack + " on " + server
+	case at.Container != "":
+		return "the container " + at.Container + " on " + server
+	}
+	return server
+}
+
+func (m *Module) disclosedAt(ctx context.Context, u platform.User, names []string, at sharedvalues.Place) error {
+	return m.disclosed(ctx, u, names, m.placeName(ctx, at), "")
+}
+
+// mayDisclose is disclosed for a request, which it answers when not.
+func (m *Module) mayDisclose(w http.ResponseWriter, r *http.Request, names []string, place, reason string) bool {
+	err := m.disclosed(r.Context(), platform.CurrentUser(r), names, place, reason)
+	if err != nil {
+		platform.Error(w, 409, err.Error())
+	}
+	return err == nil
+}

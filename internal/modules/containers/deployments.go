@@ -244,7 +244,7 @@ func (m *Module) queueContainer(w http.ResponseWriter, r *http.Request, replace 
 	}
 	// Someone who may deploy here names only secrets they were granted, or
 	// that the container they replace had already.
-	place := sharedvalues.Place{Server: r.PathValue("id")}
+	place := sharedvalues.Place{Server: r.PathValue("id"), Container: request.Name}
 	if !replace {
 		if err := workspaces.NewBindings(r.Context(), m.DB, nil, request.Bindings, place); err != nil {
 			platform.Error(w, 403, err.Error())
