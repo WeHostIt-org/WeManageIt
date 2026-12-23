@@ -284,6 +284,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			return err
 		}
 	}
+	// Start counts too: containers may have been created before the rule.
+	if m.Ready != nil && (in.Action == "deploy" || in.Action == "create" || in.Action == "start") {
+		if err := m.Ready(ctx, in.Environment, in.Name); err != nil {
+			return err
+		}
+	}
 	// Governance policies check the definition and its inline override
 	// files (a Git Stack's Compose files); host files are read on the
 	// server and cannot be checked here.

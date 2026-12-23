@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/modules/alerts"
@@ -18,6 +19,7 @@ import (
 	"wemanageit/internal/modules/flows"
 	"wemanageit/internal/modules/inventory"
 	"wemanageit/internal/modules/live"
+	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/readiness"
 	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/modules/stacks"
@@ -38,6 +40,7 @@ type readinessSources struct {
 	alerts     *alerts.Module
 	stacks     *stacks.Module
 	containers *containers.Module
+	moves      *moves.Module
 	has        func(string) bool
 }
 
@@ -119,18 +122,22 @@ func (s readinessSources) flowName(ctx context.Context, id string) (string, bool
 	return f.Name, err == nil
 }
 
-// gate refuses to deploy a stack or replace a container of a service that
-// falls short of a rule that blocks (off until an operator turns one on).
+// gate refuses to deploy, create or start a stack, to create or replace a
+// container, and to move either, when it belongs to a service that falls
+// short of a rule that blocks (off until an operator turns one on).
 // It runs with the deployment, whatever started it, before anything
 // changes. The message does not name the service: who may deploy the stack
 // may not be allowed to see it.
 func (s readinessSources) gate(m *readiness.Module) {
-	check := func(ctx context.Context, key func() (kind, id string, ok bool)) error {
+	check := func(ctx context.Context, key func() (kind, id string, err error)) error {
 		if on, err := m.Blocks(ctx); err != nil || !on {
 			return err
 		}
-		kind, id, ok := key()
-		if !ok {
+		kind, id, err := key()
+		if err != nil {
+			return fmt.Errorf("Could not tell whether a readiness rule holds this deployment back: %w", err)
+		}
+		if id == "" {
 			return nil
 		}
 		services, err := s.inventory.ServicesFor(ctx, kind, id)
@@ -150,23 +157,30 @@ func (s readinessSources) gate(m *readiness.Module) {
 		}
 		return nil
 	}
-	stackGate := s.stacks.Gate
-	s.stacks.Gate = func(ctx context.Context, e environments.Environment, project string, compose func(string, io.Writer) error, out io.Writer) error {
-		if err := check(ctx, func() (string, string, bool) {
+	s.stacks.Ready = func(ctx context.Context, e environments.Environment, project string) error {
+		return check(ctx, func() (string, string, error) {
 			var id string
 			err := s.db.QueryRow(ctx, `SELECT id::text FROM stacks WHERE environment_id::text=$1 AND name=$2`, e.ID, project).Scan(&id)
-			return "stack", id, err == nil
-		}); err != nil {
-			return err
+			if errors.Is(err, pgx.ErrNoRows) {
+				// Not a saved stack: the inventory knows no such part.
+				err = nil
+			}
+			return "stack", id, err
+		})
+	}
+	if s.moves != nil {
+		s.moves.Ready = func(ctx context.Context, kind, id string) error {
+			return check(ctx, func() (string, string, error) { return kind, id, nil })
 		}
-		if stackGate != nil {
-			return stackGate(ctx, e, project, compose, out)
-		}
-		return nil
 	}
 	containerGate := s.containers.Gate
 	s.containers.Gate = func(ctx context.Context, e environments.Environment, container, image string, out io.Writer) error {
-		if err := check(ctx, func() (string, string, bool) { return "container", e.ID + "/" + container, container != "" }); err != nil {
+		if err := check(ctx, func() (string, string, error) {
+			if container == "" {
+				return "", "", nil
+			}
+			return "container", e.ID + "/" + container, nil
+		}); err != nil {
 			return err
 		}
 		if containerGate != nil {

@@ -3429,7 +3429,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	readinessSources{db: db, auth: a, inventory: inventoryModule, recovery: recoveryModule, vulns: vulnModule, flows: flowModule, alerts: alertModule,
-		stacks: stackModule, containers: containerModule, has: has}.wire(readinessModule)
+		stacks: stackModule, containers: containerModule, moves: moveModule, has: has}.wire(readinessModule)
 	readinessModule.Register(route("readiness", private))
 	lead("readiness", func(ctx context.Context) error { readinessModule.Start(ctx); return nil })
 	// The AI Knowledge store indexes recovery plans with their last four

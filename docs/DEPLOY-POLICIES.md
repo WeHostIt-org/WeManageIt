@@ -117,7 +117,10 @@ Every change is in the audit log.
 
 - A policy judges what is deployed through WeManageIt. Containers started on the server by hand are only reported.
 - A volume that was created earlier with a bind to a host path is not opened, so **Forbidden Mounts** does not see it in a Compose file that only names it.
-- Swarm services and Kubernetes workloads are not covered. Kubernetes has its own [admission policies](KUBERNETES.md).
+- Starting a stack or container that was created before is not checked again: creating it was.
+- Automatic image updates, vulnerability fixes and work sent to agents pass the same check, as they deploy through WeManageIt. Agents deploy nothing by themselves.
+- Restoring a backup, moving a stack to another directory on the same server and WeManageIt's own upgrade bring back or replace what already ran and are not checked. **Violations** still reports them.
+- Swarm services and Kubernetes workloads are not covered: their schedulers and other clients change them without WeManageIt. Kubernetes has its own [admission policies](KUBERNETES.md).
 
 ## API, CLI and MCP
 

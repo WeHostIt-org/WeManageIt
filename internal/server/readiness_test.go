@@ -12,6 +12,7 @@ import (
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
+	"wemanageit/internal/modules/moves"
 	"wemanageit/internal/modules/readiness"
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"
@@ -273,33 +274,36 @@ func TestReadiness(t *testing.T) {
 	if saved.Alert || saved.Block {
 		t.Fatalf("a rule alerts or blocks by itself: %+v", saved)
 	}
-	sm, cm := &stacks.Module{}, &containers.Module{}
+	sm, cm, mm := &stacks.Module{}, &containers.Module{}, &moves.Module{}
 	m := f.app.Readiness
-	src := readinessSources{db: db, auth: f.app.Auth, inventory: f.app.Inventory, flows: f.app.Flows, alerts: f.app.Alerts, vulns: f.app.Vulns, stacks: sm, containers: cm, has: func(string) bool { return true }}
-	ran := 0
-	sm.Gate = func(context.Context, environments.Environment, string, func(string, io.Writer) error, io.Writer) error {
-		ran++
-		return nil
-	}
+	src := readinessSources{db: db, auth: f.app.Auth, inventory: f.app.Inventory, flows: f.app.Flows, alerts: f.app.Alerts, vulns: f.app.Vulns, stacks: sm, containers: cm, moves: mm, has: func(string) bool { return true }}
 	src.gate(m)
 	deploy := func(project string) error {
-		return sm.Gate(ctx, environments.Environment{ID: f.env}, project, nil, io.Discard)
+		return sm.Ready(ctx, environments.Environment{ID: f.env}, project)
 	}
 	replace := func() error {
 		return cm.Gate(ctx, environments.Environment{ID: f.env}, "shop-web-1", "shop:2", io.Discard)
 	}
-	if err := deploy("shop"); err != nil || ran != 1 {
+	if err := deploy("shop"); err != nil {
 		t.Fatalf("a rule that does not block held a deployment back: %v", err)
 	}
 	rule["alert"], rule["block"], rule["version"] = true, true, saved.Version
 	f.call(f.admin, "PUT", "/api/readiness/rules/"+saved.ID, rule, 200)
-	for name, err := range map[string]error{"stack": deploy("shop"), "container": replace()} {
+	for name, err := range map[string]error{"stack": deploy("shop"), "container": replace(), "move of the container": mm.Ready(ctx, "container", f.env+"/shop-web-1"),
+		"move of the stack": mm.Ready(ctx, "stack", one(`SELECT id::text FROM stacks WHERE name='shop'`))} {
 		if err == nil || !strings.Contains(err.Error(), "Tier 1 is Gold") || strings.Contains(err.Error(), "Checkout") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if err := deploy("another"); err != nil || ran != 2 {
+	if err := deploy("another"); err != nil {
 		t.Errorf("a stack of no service: %v", err)
+	}
+	// Not knowing is not a yes.
+	exec(`ALTER TABLE stacks RENAME TO stacks_away`)
+	err = deploy("shop")
+	exec(`ALTER TABLE stacks_away RENAME TO stacks`)
+	if err == nil || !strings.Contains(err.Error(), "Could not tell") {
+		t.Errorf("without an answer about the stack: %v", err)
 	}
 	evaluate()
 	key := alerts.ReadinessShortfall + ":" + saved.ID + ":" + service

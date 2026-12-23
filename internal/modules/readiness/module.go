@@ -657,7 +657,7 @@ func (m *Module) endExemption(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), r.PathValue("id")
 	var service, check string
 	err := m.DB.QueryRow(ctx, `SELECT service_id::text,check_key FROM readiness_exemptions WHERE id::text=$1`, id).Scan(&service, &check)
-	if err != nil || !m.viewer(r).Service(service) {
+	if v := m.viewer(r); err != nil || !v.Service(service) || !v.Source(check) {
 		platform.Error(w, 404, "Exemption not found")
 		return
 	}

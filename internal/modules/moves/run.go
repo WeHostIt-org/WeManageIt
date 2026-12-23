@@ -142,6 +142,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if len(p.Blockers) > 0 {
 		return errors.New("The move can no longer run: " + strings.Join(p.Blockers, "; "))
 	}
+	// Asked before anything stops: creating it on the destination would be
+	// refused.
+	if err := m.ready(ctx, in, p); err != nil {
+		return err
+	}
 	env, _, _ := m.Environments.Get(ctx, in.Destination)
 	p.destinationURL = env.Endpoint
 	r := &mover{m: m, ctx: ctx, out: out, in: in, plan: p, src: src, dst: dst, source: s}
@@ -537,6 +542,18 @@ func (r *mover) stack() error {
 	r.undo = nil
 	r.retire()
 	r.step("Moved %s to %s.", p.Name, p.Destination.Name)
+	return nil
+}
+
+func (m *Module) ready(ctx context.Context, in Request, p Plan) error {
+	switch {
+	case m.Ready == nil:
+		return nil
+	case in.Kind == "container":
+		return m.Ready(ctx, "container", in.EnvironmentID+"/"+p.Name)
+	case in.Kind == "stack" && p.Deployed:
+		return m.Ready(ctx, "stack", in.ID)
+	}
 	return nil
 }
 

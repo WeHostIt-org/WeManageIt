@@ -3,12 +3,15 @@ package containers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+
+	"wemanageit/internal/modules/environments"
 )
 
 // Declarative deployments create a missing container and replace an existing one by exact name.
@@ -67,6 +70,32 @@ func TestConvergeCreatesOrReplacesByName(t *testing.T) {
 		}
 		if existing && created["User"] != "1000" {
 			t.Fatal("replacement dropped settings the declaration does not manage")
+		}
+	}
+}
+
+// A container a Resource Sync deploys passes the same gates as any other.
+func TestConvergeGates(t *testing.T) {
+	held := errors.New("held back")
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { t.Errorf("asked Docker for %s", r.URL.Path) }))
+	defer srv.Close()
+	env := environments.Environment{ID: "env-1", Endpoint: srv.URL}
+	in := CreateInput{Name: "service", Image: "nginx:declared", Restart: "no"}
+	gate := &Module{Gate: func(_ context.Context, e environments.Environment, name, image string, _ io.Writer) error {
+		if e.ID != "env-1" || name != "service" || image != "nginx:declared" {
+			t.Errorf("asked about %s %s %s", e.ID, name, image)
+		}
+		return held
+	}}
+	rules := &Module{Rules: func(_ context.Context, _ environments.Environment, name string, config map[string]any, _ io.Writer) error {
+		if name != "service" || config["Image"] != "nginx:declared" {
+			t.Errorf("asked about %s %v", name, config)
+		}
+		return held
+	}}
+	for name, m := range map[string]*Module{"gate": gate, "rules": rules} {
+		if err := m.Converge(context.Background(), env, nil, in, io.Discard); !errors.Is(err, held) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

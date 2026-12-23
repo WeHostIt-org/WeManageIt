@@ -27,6 +27,9 @@ type Module struct {
 	// Gate, when set, checks a deployment's images against the vulnerability
 	// policy before deploying; compose runs pull or images for the project.
 	Gate func(ctx context.Context, env environments.Environment, project string, compose func(action string, out io.Writer) error, out io.Writer) error
+	// Ready, when set, refuses to deploy, create or start a project whose
+	// service is held back (docs/READINESS.md), before anything else runs.
+	Ready func(ctx context.Context, env environments.Environment, project string) error
 	// Owner reports the Resource Sync or Git repository managing a stack.
 	Owner OwnerLookup
 	// ProjectsDir holds the files of projects deployed with their
