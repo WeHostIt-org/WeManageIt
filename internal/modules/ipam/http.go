@@ -288,6 +288,9 @@ func (m *Module) serveExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	format := r.URL.Query().Get("format")
+	if format == "" {
+		format = "json"
+	}
 	if format != "json" && format != "csv" || format == "csv" && only == "" {
 		platform.Error(w, 400, "The format is json, or csv for one kind")
 		return

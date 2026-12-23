@@ -137,17 +137,13 @@ func TestDeviceManagement(t *testing.T) {
 		t.Fatalf("laptop %+v", laptop)
 	}
 	f.call("POST", "/api/devices/"+identity.ID+"/refresh", nil, 409)
-	if list := string(f.as(own, "GET", "/api/devices", nil, 200)); strings.Contains(list, f.server) && !f.app.Auth.Permits(f.ctx, userID(f, "sam"), "server:"+f.server+":read") {
-		t.Fatal("sam sees a device they have no access to")
+	// sam sees the devices of the Servers they may see, no others.
+	for _, path := range []string{f.server, identity.ID} {
+		mayRead := strings.Contains(string(f.as(own, "GET", "/api/environments", nil, 200)), path)
+		if sees := strings.Contains(string(f.as(own, "GET", "/api/devices", nil, 200)), path); sees != mayRead {
+			t.Fatalf("sam sees the device: %v, its Server: %v", sees, mayRead)
+		}
 	}
-}
-
-func userID(f *backupFixture, name string) (id string) {
-	f.t.Helper()
-	if err := f.db.QueryRow(f.ctx, `SELECT id::text FROM users WHERE username=$1`, name).Scan(&id); err != nil {
-		f.t.Fatal(err)
-	}
-	return id
 }
 
 // TestDeviceAssistScreen opens an agreed session through the graphical
