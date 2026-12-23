@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/intake"
 )
 
 // Source is another pipeline that reports its deployments.
@@ -58,6 +59,10 @@ const (
 	maxSources    = 100
 	maxHookBody   = 1 << 20
 	hookPerMinute = 120
+	// One address may hold several sources, as a Git server does.
+	hookPerAddress = 300
+	// Bodies held at a time, from everywhere and from one address.
+	hooksAtOnce, hooksPerAddressAtOnce = 32, 8
 	// sealPurpose binds a sealed secret to its source.
 	sealPurpose = "deliverymetrics.source"
 )
@@ -270,6 +275,18 @@ func (m *Module) deleteSource(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// credentialed reports whether a delivery carries the credential its kind of
+// source sends at all.
+func credentialed(kind string, h http.Header) bool {
+	switch kind {
+	case "github":
+		return h.Get("X-Hub-Signature-256") != ""
+	case "gitlab":
+		return h.Get("X-Gitlab-Token") != ""
+	}
+	return h.Get("X-WMI-Token") != "" || h.Get("Authorization") != ""
+}
+
 // signed checks a delivery's credential in constant time: GitLab's secret
 // token, GitHub's signature of the body, or a bearer token.
 func signed(kind, secret string, h http.Header, body []byte) bool {
@@ -298,51 +315,61 @@ func signed(kind, secret string, h http.Header, body []byte) bool {
 	return subtle.ConstantTimeCompare([]byte(token), []byte(secret)) == 1
 }
 
-func (m *Module) allow(id string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	now := m.now()
-	recent := m.posts[id][:0]
-	for _, t := range m.posts[id] {
-		if now.Sub(t) < time.Minute {
-			recent = append(recent, t)
-		}
-	}
-	ok := len(recent) < hookPerMinute
-	if ok {
-		recent = append(recent, now)
-	}
-	m.posts[id] = recent
-	return ok
-}
-
 // HookResult says what became of a delivery.
 type HookResult struct {
 	Result string `json:"result"`
 }
 
 // receive takes a source's webhook. An unknown source, a disabled one and a
-// wrong secret all answer alike.
+// wrong secret all answer alike. What costs least is checked first: the
+// address and the source before the body is read, and the secret opened last.
 func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	ctx := r.Context()
 	refused := func() { platform.Error(w, 401, "Unknown source or wrong secret") }
+	tooMany := func() {
+		w.Header().Set("Retry-After", "60")
+		platform.Error(w, 429, "Too many deliveries; try again in a minute")
+	}
 	id := r.PathValue("id")
 	if !uuidText.MatchString(id) {
 		refused()
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))
-	if err != nil {
-		platform.Error(w, 413, "A delivery is at most 1 MiB")
+	if !m.rate.Address("hook:", platform.ClientIP(r), hookPerAddress, m.now()) {
+		tooMany()
 		return
 	}
 	var kind, sealed string
-	if err = m.DB.QueryRow(ctx, `SELECT kind,secret FROM delivery_metric_sources WHERE id=$1 AND enabled`, id).Scan(&kind, &sealed); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT kind,secret FROM delivery_metric_sources WHERE id=$1 AND enabled`, id).Scan(&kind, &sealed); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			refused()
 		} else {
 			platform.Error(w, 503, "Try again shortly")
+		}
+		return
+	}
+	if !credentialed(kind, r.Header) {
+		refused()
+		return
+	}
+	leave, ok := m.taking.Enter(intake.Seat{Key: "", Most: hooksAtOnce}, intake.Seat{Key: "a:" + intake.Network(platform.ClientIP(r)), Most: hooksPerAddressAtOnce})
+	if !ok {
+		w.Header().Set("Retry-After", "5")
+		platform.Error(w, 429, "Too many deliveries at once; try again shortly")
+		return
+	}
+	defer leave()
+	// One delivery cannot be held open for long. Not every writer has a
+	// deadline (tests), and then the server's own limits hold.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(20 * time.Second))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))
+	if err != nil {
+		var large *http.MaxBytesError
+		if errors.As(err, &large) {
+			platform.Error(w, 413, "A delivery is at most 1 MiB")
+		} else {
+			platform.Error(w, 400, "The delivery did not arrive completely")
 		}
 		return
 	}
@@ -351,9 +378,8 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		refused()
 		return
 	}
-	if !m.allow(id) {
-		w.Header().Set("Retry-After", "60")
-		platform.Error(w, 429, "Too many deliveries; try again in a minute")
+	if !m.rate.Key(id, hookPerMinute, m.now()) {
+		tooMany()
 		return
 	}
 	d, commits, msg := parse(kind, r.Header, body, m.now())

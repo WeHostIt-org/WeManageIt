@@ -412,7 +412,7 @@ func (m *Module) listIncidents(w http.ResponseWriter, r *http.Request) {
 
 // cell keeps a spreadsheet from running a value as a formula.
 func cell(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+	if s != "" && strings.ContainsRune("=+-@\t\r\n", rune(s[0])) {
 		return "'" + s
 	}
 	return s
@@ -438,7 +438,7 @@ func (m *Module) export(w http.ResponseWriter, r *http.Request) {
 			lead = strconv.FormatFloat(*y.LeadSeconds, 'f', 0, 64)
 		}
 		_ = c.Write([]string{y.At.UTC().Format(time.RFC3339), cell(y.Service), cell(y.Team), cell(y.Environment), cell(y.Source), y.Kind, cell(y.Label), y.State, y.Commit, committed, lead,
-			strconv.FormatBool(y.Rollback), strconv.FormatBool(y.Hotfix), strings.Join(y.Failures, " "), y.URL})
+			strconv.FormatBool(y.Rollback), strconv.FormatBool(y.Hotfix), cell(strings.Join(y.Failures, " ")), cell(y.URL)})
 	}
 	c.Flush()
 }

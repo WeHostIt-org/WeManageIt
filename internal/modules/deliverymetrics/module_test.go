@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -21,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/intake"
 )
 
 const (
@@ -348,7 +350,7 @@ func TestWebhooks(t *testing.T) {
 			t.Error(i, w.Code, w.Body)
 		}
 	}
-	if w := b.hook(github, strings.Repeat("x", maxHookBody+1), nil); w.Code != 413 {
+	if w := b.hook(github, strings.Repeat("x", maxHookBody+1), map[string]string{"X-Hub-Signature-256": sig}); w.Code != 413 {
 		t.Error(w.Code)
 	}
 	last := 0
@@ -418,5 +420,67 @@ func TestWeeklyReport(t *testing.T) {
 	}
 	if a, c := b.do("POST", "/api/delivery-metrics/report", nil, "admin", nil).Code, b.do("POST", "/api/delivery-metrics/report", nil, "admin", nil).Code; a != 200 || c != 429 {
 		t.Fatal(a, c)
+	}
+}
+
+// unread fails the test when a delivery's body is read.
+type unread struct{ t *testing.T }
+
+func (u unread) Read([]byte) (int, error) {
+	u.t.Error("the body was read")
+	return 0, io.EOF
+}
+
+// TestWebhookOrder refuses what it can before it reads a delivery, asks the
+// database or opens a secret.
+func TestWebhookOrder(t *testing.T) {
+	b := newBench(t)
+	s := into[SourceSecret](t, b.do("POST", "/api/delivery-metrics/sources", SourceInput{Name: "ci", Kind: "gitlab", Enabled: true}, "admin", nil), 201)
+	post := func(path, from, token string) int {
+		r := httptest.NewRequest("POST", path, unread{t})
+		r.RemoteAddr = from
+		if token != "" {
+			r.Header.Set("X-Gitlab-Token", token)
+		}
+		return b.serve(r).Code
+	}
+	const one, other = "192.0.2.10:4000", "192.0.2.11:4000"
+	if got := post(s.Path, one, ""); got != 401 {
+		t.Error("no credential", got)
+	}
+	for range hookPerAddress - 1 {
+		if got := post(hookPath(platform.ID()), one, "guess"); got != 401 {
+			t.Fatal("unknown source", got)
+		}
+	}
+	// Past the limit not even the database is asked: this source exists.
+	if got := post(s.Path, one, s.Secret); got != 429 {
+		t.Error("no limit for an address", got)
+	}
+	if got := post(hookPath(platform.ID()), other, "guess"); got != 401 {
+		t.Error("another address waits too", got)
+	}
+	leave, _ := b.m.taking.Enter(intake.Seat{Key: "", Most: 1})
+	for range hooksAtOnce - 1 {
+		l, _ := b.m.taking.Enter(intake.Seat{Key: "", Most: hooksAtOnce})
+		defer l()
+	}
+	if got := post(s.Path, other, s.Secret); got != 429 {
+		t.Error("no limit at once", got)
+	}
+	leave()
+	r := httptest.NewRequest("POST", s.Path, strings.NewReader(`{"object_kind":"issue"}`))
+	r.RemoteAddr = other
+	r.Header.Set("X-Gitlab-Token", s.Secret)
+	if w := b.serve(r); w.Code != 200 {
+		t.Error(w.Code, w.Body)
+	}
+}
+
+func TestCell(t *testing.T) {
+	for in, want := range map[string]string{"": "", "https://ci.example.com": "https://ci.example.com", "=1+1": "'=1+1", "@x": "'@x", "+1": "'+1", "-1": "'-1", "\t=1": "'\t=1", "\n=1": "'\n=1"} {
+		if cell(in) != want {
+			t.Errorf("%q %q", in, cell(in))
+		}
 	}
 }

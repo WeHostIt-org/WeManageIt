@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/intake"
 )
 
 // Tables (tenant-owned): delivery_metric_settings, delivery_metric_services,
@@ -72,7 +73,10 @@ type Module struct {
 	now    func() time.Time
 	purged time.Time
 	mu     sync.Mutex
-	posts  map[string][]time.Time
+	// reported is when somebody last sent the report by hand.
+	reported time.Time
+	rate     intake.Rates
+	taking   intake.Gate
 }
 
 // New prepares the tables.
@@ -91,7 +95,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, now: time.Now, posts: map[string][]time.Time{}}, nil
+	return &Module{DB: db, Vault: vault, now: time.Now}, nil
 }
 
 // Register adds the routes.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/intake"
 )
 
 // span writes seconds the way people say them.
@@ -36,16 +37,6 @@ func share(v *float64) string {
 	return fmt.Sprintf("%.0f%%", math.Round(*v*100))
 }
 
-// plain keeps a name from being read as markup by a channel.
-func plain(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r < ' ' || strings.ContainsRune("*_`[]<>|\\~#@", r) {
-			return ' '
-		}
-		return r
-	}, s)
-}
-
 // text is the weekly report: services only, never people.
 func (o Overview) text() (title, message string) {
 	s := o.Summary
@@ -59,7 +50,7 @@ func (o Overview) text() (title, message string) {
 	if len(o.Services) > 0 {
 		b.WriteString("\nMost deployed:\n")
 		for _, x := range o.Services[:min(len(o.Services), 10)] {
-			fmt.Fprintf(&b, "- %s: %d deployments, %d failed\n", plain(x.Name), x.Summary.Deployments, x.Summary.Failed)
+			fmt.Fprintf(&b, "- %s: %d deployments, %d failed\n", intake.Quote(x.Name), x.Summary.Deployments, x.Summary.Failed)
 		}
 	}
 	return title, b.String()
@@ -135,9 +126,9 @@ func (m *Module) allowReport() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
-	if last := m.posts["report"]; len(last) > 0 && now.Sub(last[0]) < time.Minute {
+	if now.Sub(m.reported) < time.Minute {
 		return false
 	}
-	m.posts["report"] = []time.Time{now}
+	m.reported = now
 	return true
 }

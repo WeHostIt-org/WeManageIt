@@ -76,7 +76,7 @@ curl https://wemanageit.example.com/hooks/delivery-metrics/SOURCE-ID \
 | `commit`, `committedAt` | Give both for a lead time |
 | `rollback`, `hotfix` | `true` marks the deployment as one |
 
-A delivery is at most 1 MiB, and a source may send 120 a minute. An unknown source, one that is off and a wrong secret get the same answer. Only the fields above are kept from a delivery; names and email addresses in it are not.
+A delivery is at most 1 MiB. A source may send 120 a minute and one address 300, 8 of them at once; more are answered with status 429. An unknown source, one that is off and a wrong secret get the same answer. Only the fields above are kept from a delivery; names and email addresses in it are not.
 
 **Remove Source** says how many deployments came from the source and asks what happens to them. **Keep History**, the default, leaves them in every number under the source's name; nothing can change them any more. **Remove Its Deployments** deletes them for good, so past numbers change. If the same pipeline is connected again as a new source, its services appear anew: count the old ones as part of them under **Services**.
 
