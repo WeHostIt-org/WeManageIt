@@ -663,6 +663,21 @@ try {
         ])
       : r.fallback(),
   );
+  await page.route(/\/api\/backup-policies\/review$/, (r) =>
+    json(r, {
+      action: "",
+      target: [],
+      changes: [],
+      total: 0,
+      hidden: 0,
+      prerequisites: [],
+      access: [],
+      notifies: [],
+      effects: [],
+      runs: "",
+      blocked: false,
+    }),
+  );
   await page.route(/\/api\/backup-policies(\?.*)?$/, (r) => {
     if (r.request().method() === "POST") {
       saved = JSON.parse(r.request().postData());
@@ -681,6 +696,7 @@ try {
     .fill("pg_dumpall\n-f\n/var/lib/postgresql/data/dump.sql");
   await page.getByLabel(/Also save the image/).check();
   await shot("recovery-source-editor");
+  await page.getByRole("button", { name: "Review policy" }).click();
   await page.getByRole("button", { name: "Save policy" }).click();
   await expect.poll(() => saved).not.toBeNull();
   assert.deepEqual(

@@ -22,6 +22,7 @@ import (
 // Generated secrets and entered passwords are request values: the audit
 // trail's copy of an install request never shows them.
 var _ = platform.AuditSecrets("POST /api/addons/{id}/install", "values.*")
+var _ = platform.AuditSecrets("PUT /api/addons/{id}/installations/{installation}", "values.*")
 
 // Module serves the add-on catalog and installs add-ons.
 type Module struct {

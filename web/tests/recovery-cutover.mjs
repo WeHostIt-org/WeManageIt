@@ -469,6 +469,8 @@ try {
   // --- Start Run shows every record now and after ---
   await page.getByRole("button", { name: "Start Run" }).click();
   const start = page.getByRole("dialog");
+  await start.getByLabel(fieldLabel("Reason")).fill("Data centre power loss");
+  await start.getByRole("button", { name: "Review Run" }).click();
   const traffic = start.getByRole("region", {
     name: "Traffic this run switches",
   });
@@ -476,7 +478,6 @@ try {
   await expect(traffic).toContainText("203.0.113.20");
   await expect(traffic).toContainText("up to 12 minutes");
   await expect(traffic).toContainText("shows a maintenance page");
-  await start.getByLabel(fieldLabel("Reason")).fill("Data centre power loss");
   await start.getByLabel(fieldLabel("Type Shop to Confirm")).fill("Shop");
   await shot("start-cutover-desktop");
   await start.getByRole("button", { name: "Start Run" }).click();
@@ -529,6 +530,8 @@ try {
     await p.goto(base + "/#Recovery%20plans?plan=" + ids.plan);
     await p.locator("h1", { hasText: plan.name }).first().waitFor();
     await p.getByRole("button", { name: "Start Run" }).click();
+    await p.getByLabel(fieldLabel("Reason")).fill("Data centre power loss");
+    await p.getByRole("button", { name: "Review Run" }).click();
     await p
       .getByRole("region", { name: "Traffic this run switches" })
       .waitFor();

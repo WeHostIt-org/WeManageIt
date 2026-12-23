@@ -220,6 +220,7 @@ export type BackupOverview = { directory: string; schedules: ({ enabled: boolean
 export type BackupPolicy = { destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; envKeys: string[] | null; environmentId: string; excludes: string[] | null; healthcheck: { configured: boolean; host: string; lastError: string; lastEvent: string; lastPingAt: string | null; } | null; hooks: ({ args: string[] | null; command: string; name: string; onFailure: string; phase: string; timeout: number; })[] | null; id: string; lastRun: { added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; } | null; name: string; nextRun: string | null; procedureId: string; recovery: { attempts: number; waitMinutes: number; } | null; retention: { daily: number; hold: string[] | null; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; schedule: string; scheduleId: string; server: string; sources: ({ args: string[] | null; command: string; consistency: string; container: string; devices: string[] | null; filename: string; includeImage: boolean; kind: string; mode: string; name: string; paths: string[] | null; postExec: string[] | null; preExec: string[] | null; skip: string[] | null; snapshot: string; timeout: number; volume: string; })[] | null; timezone: string; version: number; };
 export type BackupPolicyDetail = { destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; envKeys: string[] | null; environmentId: string; excludes: string[] | null; healthcheck: { configured: boolean; host: string; lastError: string; lastEvent: string; lastPingAt: string | null; } | null; hooks: ({ args: string[] | null; command: string; name: string; onFailure: string; phase: string; timeout: number; })[] | null; id: string; lastRun: { added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; } | null; name: string; nextRun: string | null; procedureId: string; recovery: { attempts: number; waitMinutes: number; } | null; retention: { daily: number; hold: string[] | null; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; runs: ({ added: string[] | null; error: string; finishedAt: string | null; id: string; jobId: string; removed: string[] | null; result: { destinations: ({ error: string; id: string; initialized: boolean; name: string; retention: { error: string; forgotten: string[] | null; kept: number; pruned: boolean; reason: string; status: string; } | null; snapshots: ({ bytes: number; bytesAdded: number; error: string; files: number; filesChanged: number; filesNew: number; id: string; seconds: number; source: string; status: string; target: string; })[] | null; status: string; })[] | null; error: string; hooks: ({ error: string; exitCode: number; name: string; phase: string; seconds: number; status: string; })[] | null; items: ({ kind: string; path: string; protected: boolean; reason: string; source: string; target: string; })[] | null; status: string; } | null; startedAt: string; status: string; trigger: string; })[] | null; schedule: string; scheduleId: string; server: string; sources: ({ args: string[] | null; command: string; consistency: string; container: string; devices: string[] | null; filename: string; includeImage: boolean; kind: string; mode: string; name: string; paths: string[] | null; postExec: string[] | null; preExec: string[] | null; skip: string[] | null; snapshot: string; timeout: number; volume: string; })[] | null; timezone: string; version: number; };
 export type BackupPolicyInput = { destinations: ({ name?: string; repositoryId?: string; })[] | null; enabled?: boolean; env?: Record<string, string> | null; environmentId: string; excludes?: string[] | null; hooks?: ({ args?: string[] | null; command?: string; name?: string; onFailure?: string; phase?: string; timeout?: number; })[] | null; name: string; recovery?: { attempts?: number; waitMinutes?: number; } | null; retention?: { daily?: number; hold?: string[] | null; hourly?: number; last?: number; monthly?: number; prune?: boolean; weekly?: number; yearly?: number; } | null; schedule?: string; sources: ({ args?: string[] | null; command?: string; consistency?: string; container?: string; devices?: string[] | null; filename?: string; includeImage?: boolean; kind?: string; mode?: string; name?: string; paths?: string[] | null; postExec?: string[] | null; preExec?: string[] | null; skip?: string[] | null; snapshot?: string; timeout?: number; volume?: string; })[] | null; timezone?: string; version?: number; };
+export type BackupPolicyReviewInput = { destinations?: ({ name?: string; repositoryId?: string; })[] | null; enabled?: boolean; env?: Record<string, string> | null; environmentId?: string; excludes?: string[] | null; hooks?: ({ args?: string[] | null; command?: string; name?: string; onFailure?: string; phase?: string; timeout?: number; })[] | null; id?: string; name?: string; recovery?: { attempts?: number; waitMinutes?: number; } | null; retention?: { daily?: number; hold?: string[] | null; hourly?: number; last?: number; monthly?: number; prune?: boolean; weekly?: number; yearly?: number; } | null; schedule?: string; sources?: ({ args?: string[] | null; command?: string; consistency?: string; container?: string; devices?: string[] | null; filename?: string; includeImage?: boolean; kind?: string; mode?: string; name?: string; paths?: string[] | null; postExec?: string[] | null; preExec?: string[] | null; skip?: string[] | null; snapshot?: string; timeout?: number; volume?: string; })[] | null; timezone?: string; version?: number; };
 export type BackupPreviewInput = { environmentId: string; excludes?: string[] | null; sources: ({ args?: string[] | null; command?: string; consistency?: string; container?: string; devices?: string[] | null; filename?: string; includeImage?: boolean; kind?: string; mode?: string; name?: string; paths?: string[] | null; postExec?: string[] | null; preExec?: string[] | null; skip?: string[] | null; snapshot?: string; timeout?: number; volume?: string; })[] | null; };
 export type BackupQueueSettings = { deadlineSeconds: number; syncError?: string; syncHours?: number; version: number; };
 export type BackupRecoveryItems = { items: ({ bytes: number; host: string; kind: string; latest: string; latestId: string; mode: string; name: string; points: number; policies: string[] | null; testStatus: string; testedAt: string | null; } | null)[] | null; };
@@ -1621,6 +1622,7 @@ export type ResourceSyncInput = { name: string; path?: string; prune?: boolean; 
 export type ResourceType = { builtin: boolean; credential: boolean; description: string; id: string; kind: string; name: string; plugin: string; schema: Record<string, unknown> | null; testable: boolean; title: string; updatedAt: string | null; updatedBy: string; version: number; workspaceId: string; };
 export type ResourceTypeInput = { description?: string; name: string; schema: Record<string, unknown> | null; title?: string; version?: number; workspaceId?: string; };
 export type ResponderInput = { page?: boolean; role?: string; userId: string; };
+export type Review = { access: ({ label: string; scope: string; value: string; })[] | null; action: string; approval: { detail: string; state: string; } | null; blocked: boolean; changes: ({ detail: string; effect: string; kind: string; name: string; where: string; })[] | null; effects: string[] | null; evidence: { at: string | null; lines: ({ detail: string; name: string; ready: boolean; })[] | null; } | null; hidden: number; notifies: ({ detail: string; kind: string; name: string; reach: string; })[] | null; prerequisites: ({ detail: string; label: string; state: string; })[] | null; runs: string; target: ({ label: string; value: string; })[] | null; total: number; };
 export type ReviewClosed = { next: string; suspended: string[]; };
 export type ReviewDecision = { decision: string; note?: string; };
 export type ReviewInput = { dueDays: number; name: string; providerId?: string; repeatDays?: number; role?: string; workspace?: string; };
@@ -2862,6 +2864,12 @@ export interface Operations {
    */
   createEnvironment(body: EnvironmentInput): Promise<Environment>;
   /**
+   * Review adding an environment.
+   * What adding it would connect: its address, whether the name is free, whether the endpoint answers and the credentials it keeps. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/environments/review` · requires administrator.
+   */
+  reviewAddingEnvironment(body: EnvironmentInput): Promise<Review>;
+  /**
    * Update an environment.
    * Omit tls to retain credentials.
    * `PUT /api/environments/{id}` · requires administrator.
@@ -2922,6 +2930,12 @@ export interface Operations {
    */
   queueContainerCreation(id: string, body: ContainerInput): Promise<Job>;
   /**
+   * Review a new container.
+   * What creating the container would do on the Server: its name, image, registry, ports, volumes, network, shared values and restrictions. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/environments/{id}/containers/review` · requires administrator.
+   */
+  reviewNewContainer(id: string, body: ContainerInput): Promise<Review>;
+  /**
    * Read editable container definition.
    * May contain secrets. Use returned revision for replacement.
    * `GET /api/environments/{id}/containers/{container}/definition` · requires administrator.
@@ -2933,6 +2947,12 @@ export interface Operations {
    * `POST /api/environments/{id}/containers/{container}/replace` · requires administrator.
    */
   queueContainerReplacement(id: string, container: string, body: ContainerReplacement): Promise<Job>;
+  /**
+   * Review a container replacement.
+   * What replacing the container would change and whether it stops meanwhile; confirm is not needed. 409 when the revision is no longer current. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/environments/{id}/containers/{container}/replace/review` · requires administrator.
+   */
+  reviewContainerReplacement(id: string, container: string, body: ContainerReplacement): Promise<Review>;
   /**
    * Run a container lifecycle action.
    * start, stop, restart, pause, unpause, kill or remove. kill sends SIGKILL, or ?signal= a name (SIGHUP, HUP) or number (1–64). remove requires the administrator role and container removal on in Settings (403), and removes only standalone containers: Stack, Compose, Swarm, Kubernetes and Komodo or Coolify containers are refused (409) with the reason. A running container needs force=true, which sends its stop signal, waits up to its stop timeout (at most 180 s) and then kills it; volumes=true also removes its anonymous volumes. Named volumes are always kept. Audited with force and volumes.
@@ -3767,6 +3787,12 @@ export interface Operations {
    */
   connectManagedCluster(body: KubernetesCloudImport): Promise<Environment>;
   /**
+   * Review a managed cluster connection.
+   * Signs in to the provider, reads the cluster's address and asks it for its version. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/kubernetes/cloud/review` · requires administrator.
+   */
+  reviewManagedClusterConnection(body: KubernetesCloudImport): Promise<Review>;
+  /**
    * Read the Sidero Omni connection.
    * Whether Omni is connected, its address, its machine classes, and the Talos clusters WeManageIt provisioned with their state (provisioning, ready, error) and the environment each became.
    * `GET /api/kubernetes/omni` · requires administrator.
@@ -4102,6 +4128,12 @@ export interface Operations {
    * `POST /api/kubeconfig/import` · requires administrator.
    */
   importKubeconfigContext(body: KubeconfigImport): Promise<Environment>;
+  /**
+   * Review a kubeconfig import.
+   * The cluster the context reaches and whether it answers with its credentials. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/kubeconfig/review` · requires administrator.
+   */
+  reviewKubeconfigImport(body: KubeconfigImport): Promise<Review>;
   /**
    * Read engine host details.
    * Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
@@ -8273,6 +8305,12 @@ export interface Operations {
    */
   createAgentInstallCommand(body: AgentInstallInput): Promise<AgentInstall>;
   /**
+   * Review an agent install command.
+   * The capabilities the agent would have, when the command expires and whether the Server waits for approval. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet. No onboarding key is made.
+   * `POST /api/agents/install/review` · requires administrator.
+   */
+  reviewAgentInstallCommand(body: AgentInstallInput): Promise<Review>;
+  /**
    * List saved Compose stacks.
    * Definitions and saved environment may contain secrets.
    * `GET /api/stacks` · requires administrator.
@@ -9939,6 +9977,12 @@ export interface Operations {
    * `POST /api/uptime/monitors` · requires administrator.
    */
   createUptimeMonitor(body: UptimeMonitorInput): Promise<UptimeMonitor>;
+  /**
+   * Review a new monitor.
+   * What the monitor would check, from which vantage points, which Alerters hear about it (reach is public when anyone can read the destination) and where its credentials go, by name. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/uptime/monitors/review` · requires administrator.
+   */
+  reviewNewMonitor(body: UptimeMonitorInput): Promise<Review>;
   /**
    * Change several monitors.
    * action pause or resume (operators) or delete (administrators) for 1–1000 ids, in one transaction.
@@ -15516,6 +15560,12 @@ export interface Operations {
    */
   changeRecoveryObjectives(body: RecoveryObjectivesInput): Promise<RecoveryObjectivesSaved>;
   /**
+   * Review a change of recovery objectives.
+   * Each service's objectives before and after, the policies that back it up and whether its newest copy meets the new RPO. Also the Recovery manage right. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/recovery/objectives/review` · requires administrator.
+   */
+  reviewChangeOfRecoveryObjectives(body: RecoveryObjectivesInput): Promise<Review>;
+  /**
    * Evaluate recovery coverage now.
    * Collects the facts again now instead of at the next interval, then raises and resolves recovery_rpo_breach and recovery_untested alerts. 409 while an evaluation runs. Administrators and holders of recovery.manage. Audited as recovery.evaluate.
    * `POST /api/recovery/evaluate` · requires administrator.
@@ -15947,6 +15997,12 @@ export interface Operations {
    * `POST /api/backup-policies/preview` · requires administrator.
    */
   previewBackupPolicySSources(body: BackupPreviewInput): Promise<BackupItem[]>;
+  /**
+   * Review a backup policy.
+   * What the policy would back up and where to, with the Server asked which sources it can read and the repositories opened from it; id names the saved policy being changed. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/backup-policies/review` · requires administrator.
+   */
+  reviewBackupPolicy(body: BackupPolicyReviewInput): Promise<Review>;
   /**
    * Read a backup policy.
    * The policy and its last 50 runs with their per-destination and per-source results, hooks, and the volumes added or removed since the run before.
@@ -16411,6 +16467,12 @@ export interface Operations {
    */
   assignBenchmark(body: ComplianceAssignmentInput): Promise<ComplianceAssignment>;
   /**
+   * Review a benchmark assignment.
+   * The resources the benchmark would scan on its schedule. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/compliance/assignments/review` · requires administrator.
+   */
+  reviewBenchmarkAssignment(body: ComplianceAssignmentInput): Promise<Review>;
+  /**
    * Change an assignment.
    * Version-checked.
    * `PUT /api/compliance/assignments/{id}` · requires administrator.
@@ -16428,6 +16490,12 @@ export interface Operations {
    * `POST /api/compliance/scans` · requires operator or administrator.
    */
   scanNow(body: ComplianceScanRequest): Promise<Job>;
+  /**
+   * Review a scan.
+   * The resources and benchmarks a scan would run. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/compliance/scans/review` · requires operator or administrator.
+   */
+  reviewScan(body: ComplianceScanRequest): Promise<Review>;
   /**
    * List scans.
    * Newest first; asset, assignment and status filters (limit 1–500).
@@ -16525,6 +16593,18 @@ export interface Operations {
    */
   requestWaiver(body: ComplianceWaiverInput): Promise<ComplianceWaiver>;
   /**
+   * Review a waiver request.
+   * The open findings the waiver would cover, its highest severity and whether it waits for an approval; hidden counts findings on resources the caller may not see. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/compliance/waivers/review` · requires operator or administrator.
+   */
+  reviewWaiverRequest(body: ComplianceWaiverInput): Promise<Review>;
+  /**
+   * Review a waiver decision.
+   * action=approve, reject or revoke: the findings the decision would waive or open again. Approving and rejecting are for administrators, or the Compliance approval right. Only reads.
+   * `GET /api/compliance/waivers/{id}/review` · requires operator or administrator.
+   */
+  reviewWaiverDecision(id: string, query?: Query): Promise<Review>;
+  /**
    * Renew a waiver.
    * A new waiver linked to the old one, which ends when the new one is active.
    * `POST /api/compliance/waivers/{id}/renew` · requires operator or administrator.
@@ -16607,6 +16687,18 @@ export interface Operations {
    * `POST /api/compliance/plans` · requires operator or administrator.
    */
   buildRemediationPlan(body: CompliancePlanInput): Promise<CompliancePlan>;
+  /**
+   * Review a new remediation plan.
+   * The steps the plan would have and the resources they fix. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+   * `POST /api/compliance/plans/review` · requires operator or administrator.
+   */
+  reviewNewRemediationPlan(body: CompliancePlanInput): Promise<Review>;
+  /**
+   * Review a plan's approval or run.
+   * action=approval or run: the resources the plan changes, whether its findings changed since, the last dry run and the approval state. run is for administrators, or the Compliance remediation right. Only reads.
+   * `GET /api/compliance/plans/{id}/review` · requires operator or administrator.
+   */
+  reviewPlanSApprovalOrRun(id: string, query?: Query): Promise<Review>;
   /**
    * List remediation plans.
    * `GET /api/compliance/plans` · requires any role.
@@ -20931,12 +21023,27 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revertCutoverStep: ["POST","/api/recovery/runs/{id}/steps/{step}/revert",["id","step"],true],
   revertProxmoxNodeSPendingNetworkChanges: ["POST","/api/proxmox/{id}/nodes/{node}/network/revert",["id","node"],false],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
+  reviewAddingEnvironment: ["POST","/api/environments/review",[],true],
+  reviewAgentInstallCommand: ["POST","/api/agents/install/review",[],true],
+  reviewBackupPolicy: ["POST","/api/backup-policies/review",[],true],
   reviewBehaviourFinding: ["POST","/api/detections/behaviour/{id}/close",["id"],true],
+  reviewBenchmarkAssignment: ["POST","/api/compliance/assignments/review",[],true],
   reviewBreakGlassUse: ["POST","/api/remote/requests/{id}/review",["id"],true],
+  reviewChangeOfRecoveryObjectives: ["POST","/api/recovery/objectives/review",[],true],
+  reviewContainerReplacement: ["POST","/api/environments/{id}/containers/{container}/replace/review",["id","container"],true],
+  reviewKubeconfigImport: ["POST","/api/kubeconfig/review",[],true],
+  reviewManagedClusterConnection: ["POST","/api/kubernetes/cloud/review",[],true],
   reviewMergeRequestPlanSCommit: ["GET","/api/iac/runs/{id}/review",["id"],false],
+  reviewNewContainer: ["POST","/api/environments/{id}/containers/review",["id"],true],
+  reviewNewMonitor: ["POST","/api/uptime/monitors/review",[],true],
+  reviewNewRemediationPlan: ["POST","/api/compliance/plans/review",[],true],
   reviewPackageUpdatePlan: ["POST","/api/environments/{id}/host/update-plans",["id"],true],
+  reviewPlanSApprovalOrRun: ["GET","/api/compliance/plans/{id}/review",["id"],false],
   reviewPromotion: ["POST","/api/promotions/{id}/review",["id"],true],
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
+  reviewScan: ["POST","/api/compliance/scans/review",[],true],
+  reviewWaiverDecision: ["GET","/api/compliance/waivers/{id}/review",["id"],false],
+  reviewWaiverRequest: ["POST","/api/compliance/waivers/review",[],true],
   reviewWebsiteDraft: ["POST","/api/websites/sites/{id}/draft/review",["id"],true],
   revokeAIKey: ["POST","/api/ai/access/keys/{id}/revoke",["id"],true],
   revokeAccessRequestGave: ["POST","/api/remote/requests/{id}/revoke",["id"],true],

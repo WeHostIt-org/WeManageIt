@@ -64,6 +64,8 @@ import {
 } from "./recovery/SourceKinds";
 import { formatDateTime, shownZone } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { ReviewStep, useReview } from "../../components/ReviewStep";
+import type { Review } from "../../lib/review";
 
 type Source = RecoverySource & {
   name: string;
@@ -296,6 +298,7 @@ function Editor({
     [previewError, setPreviewError] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const review = useReview<Record<string, unknown>>();
   const setSource = (i: number, change: Partial<Draft>) =>
     setSources(sources.map((s, j) => (j === i ? { ...s, ...change } : s)));
   const setHook = (i: number, change: Partial<HookDraft>) =>
@@ -369,13 +372,29 @@ function Editor({
         timezone,
         version: policy?.version ?? 0,
       };
-      const saved = policy
-        ? await api<{ warnings?: string[] }>(
-            `/backup-policies/${policy.id}`,
-            "PUT",
-            body,
-          )
-        : await api<{ warnings?: string[] }>("/backup-policies", "POST", body);
+      setError("");
+      await review.open(body, (b) =>
+        api<Review>("/backup-policies/review", "POST", {
+          ...b,
+          id: policy?.id ?? "",
+        }),
+      );
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function apply() {
+    if (!review.step) return;
+    setBusy(true);
+    setError("");
+    try {
+      const saved = await api<{ warnings?: string[] }>(
+        "/backup-policies" + (policy ? "/" + policy.id : ""),
+        policy ? "PUT" : "POST",
+        review.step.body,
+      );
       onSaved(saved.warnings ?? []);
     } catch (err) {
       setError(message(err));
@@ -390,7 +409,7 @@ function Editor({
     ["policy-destinations", "Destinations"],
     ["policy-schedule", "Schedule & retention"],
     ["policy-hooks", "Hooks & consistency"],
-    ["policy-review", "Review"],
+    ["policy-review", "Summary"],
   ];
   const kept = keeps.filter(([k]) => (retention[k] ?? 0) > 0);
   const lockedDestinations = destinations
@@ -412,782 +431,822 @@ function Editor({
             : "Nothing runs until you save and the schedule or a Procedure starts it"
         }
       />
-      <div className="sectioned">
-        <nav className="section-index" aria-label="Policy sections">
-          <ol>
-            {sections.map(([id, label]) => (
-              <li key={id}>
-                <a
-                  href={"#" + id}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document
-                      .getElementById(id)
-                      ?.scrollIntoView({ block: "start" });
-                    (
+      {review.step && (
+        <div className="rpanel">
+          <div className="rpanel-body">
+            <ReviewStep
+              title="Review the Policy"
+              review={review.step.review}
+              confirmLabel="Save Policy"
+              busyLabel="Saving…"
+              busy={busy}
+              error={error}
+              onBack={() => {
+                setError("");
+                review.close();
+              }}
+              onConfirm={() => void apply()}
+            />
+          </div>
+        </div>
+      )}
+      <div hidden={!!review.step}>
+        <div className="sectioned">
+          <nav className="section-index" aria-label="Policy sections">
+            <ol>
+              {sections.map(([id, label]) => (
+                <li key={id}>
+                  <a
+                    href={"#" + id}
+                    onClick={(e) => {
+                      e.preventDefault();
                       document
                         .getElementById(id)
-                        ?.querySelector(
-                          "input, select, textarea, button",
-                        ) as HTMLElement | null
-                    )?.focus({ preventScroll: true });
-                  }}
-                >
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ol>
-        </nav>
-        <form
-          onSubmit={save}
-          className="policy-editor sectioned-form"
-          aria-label="Backup policy"
-        >
-          <ErrorBox error={error} />
-          <section
-            className="rpanel form-section"
-            id="policy-general"
-            aria-labelledby="policy-general-title"
-          >
-            <header>
-              <h2 id="policy-general-title">General</h2>
-            </header>
-            <div className="rpanel-body">
-              <div className="form-grid">
-                <Field label="Name">
-                  <input
-                    value={name}
-                    maxLength={60}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                  />
-                </Field>
-                <Field
-                  helpDoc="backups"
-                  label="Server"
-                  hint="restic runs here, through its agent started with -backups."
-                >
-                  <select
-                    value={server}
-                    onChange={(e) => setServer(e.target.value)}
+                        ?.scrollIntoView({ block: "start" });
+                      (
+                        document
+                          .getElementById(id)
+                          ?.querySelector(
+                            "input, select, textarea, button",
+                          ) as HTMLElement | null
+                      )?.focus({ preventScroll: true });
+                    }}
                   >
-                    {servers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  onChange={(e) => setEnabled(e.target.checked)}
-                />
-                Enabled: runs on its schedule and from Procedures
-              </label>
-            </div>
-          </section>
-          <section
-            className="rpanel form-section"
-            id="policy-sources"
-            aria-labelledby="policy-sources-title"
-          >
-            <header>
-              <h2 id="policy-sources-title">Sources</h2>
-            </header>
-            <div className="rpanel-body">
-              <HelpTip doc="backups" className="muted">
-                Paths are read as the agent sees them: in a container, mount
-                them (and /var/lib/docker/volumes) at the same paths.
-              </HelpTip>
-              {sources.map((s, i) => (
-                <fieldset className="backup-source" key={i}>
-                  <legend>Source {i + 1}</legend>
-                  <div className="form-grid">
-                    <Field label="Source name">
-                      <input
-                        value={s.name}
-                        onChange={(e) => setSource(i, { name: e.target.value })}
-                        required
-                      />
-                    </Field>
-                    <Field label="Kind">
-                      <select
-                        value={s.kind}
-                        onChange={(e) =>
-                          setSource(i, {
-                            kind: e.target.value as Source["kind"],
-                          })
-                        }
-                      >
-                        {Object.entries(kinds).map(([k, label]) => (
-                          <option key={k} value={k}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </div>
-                  {s.kind === "path" && (
-                    <Field
-                      helpDoc="backups"
-                      label="Paths"
-                      hint="Absolute paths on the Server, one per line."
-                    >
-                      <textarea
-                        className="mono"
-                        rows={3}
-                        value={s.paths}
-                        placeholder={"/srv/app\n/etc/nginx"}
-                        onChange={(e) =>
-                          setSource(i, { paths: e.target.value })
-                        }
-                      />
-                    </Field>
-                  )}
-                  {s.kind === "volume" && (
-                    <Field label="Volume">
-                      <input
-                        className="mono"
-                        value={s.volume}
-                        onChange={(e) =>
-                          setSource(i, { volume: e.target.value })
-                        }
-                      />
-                    </Field>
-                  )}
-                  {s.kind === "volumes" && (
-                    <Field
-                      helpDoc="backups"
-                      label="Leave out"
-                      hint="Volume names to skip, one per line. Volumes added later are included at the next run."
-                    >
-                      <textarea
-                        className="mono"
-                        rows={2}
-                        value={s.skip}
-                        onChange={(e) => setSource(i, { skip: e.target.value })}
-                      />
-                    </Field>
-                  )}
-                  {s.kind === "command" && (
-                    <>
-                      <div className="form-grid">
-                        <Field
-                          helpDoc="backups"
-                          label="Command"
-                          hint="Its standard output is streamed into the snapshot, such as a database dump. Needs -backup-commands."
-                        >
-                          <input
-                            className="mono"
-                            value={s.command}
-                            placeholder="docker"
-                            onChange={(e) =>
-                              setSource(i, { command: e.target.value })
-                            }
-                          />
-                        </Field>
-                        <Field label="Saved as">
-                          <input
-                            className="mono"
-                            value={s.filename}
-                            placeholder="database.sql"
-                            onChange={(e) =>
-                              setSource(i, { filename: e.target.value })
-                            }
-                          />
-                        </Field>
-                      </div>
-                      <div className="form-grid">
-                        <Field label="Arguments" hint="One per line, no shell.">
-                          <textarea
-                            className="mono"
-                            rows={3}
-                            value={s.args}
-                            placeholder={
-                              "exec\npostgres\npg_dumpall\n-U\npostgres"
-                            }
-                            onChange={(e) =>
-                              setSource(i, { args: e.target.value })
-                            }
-                          />
-                        </Field>
-                        <Field label="Timeout (seconds)" hint="0: no limit.">
-                          <input
-                            type="number"
-                            min={0}
-                            max={86400}
-                            value={s.timeout}
-                            onChange={(e) =>
-                              setSource(i, { timeout: Number(e.target.value) })
-                            }
-                          />
-                        </Field>
-                      </div>
-                    </>
-                  )}
-                  {(s.kind === "container" || s.kind === "machine") && (
-                    <RecoverySourceFields
-                      kind={s.kind}
-                      draft={s.recovery}
-                      timeout={s.timeout}
-                      onChange={(p) =>
-                        setSource(i, { recovery: { ...s.recovery, ...p } })
-                      }
-                      onTimeout={(t) => setSource(i, { timeout: t })}
-                    />
-                  )}
-                  {sources.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSources(sources.filter((_, j) => j !== i))
-                      }
-                    >
-                      <X size={16} />
-                      Remove Source
-                    </button>
-                  )}
-                </fieldset>
+                    {label}
+                  </a>
+                </li>
               ))}
-              <div className="button-row">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSources([
-                      ...sources,
-                      draftOf({
-                        name: "source-" + (sources.length + 1),
-                        kind: "path",
-                      }),
-                    ])
-                  }
-                >
-                  <Plus size={16} />
-                  Add Source
-                </button>
-                <Button
-                  busyLabel="Checking…"
-                  type="button"
-                  disabled={busy || !server}
-                  onClick={() => check()}
-                >
-                  <ScanSearch size={16} />
-                  Check Sources
-                </Button>
-              </div>
-              {items && (
-                <ul
-                  className="plain-list source-check"
-                  aria-label="Source check"
-                >
-                  {items.map((item, i) => (
-                    <li key={i}>
-                      <Badge
-                        tone={
-                          item.protected
-                            ? "good"
-                            : item.reason === "Left out by the policy"
-                              ? "neutral"
-                              : "warn"
-                        }
-                      >
-                        {item.protected
-                          ? "Protected"
-                          : item.reason === "Left out by the policy"
-                            ? "Left out"
-                            : "Skipped"}
-                      </Badge>{" "}
-                      <span className="mono">{item.target}</span>{" "}
-                      <small className="muted">
-                        {item.source}
-                        {item.reason &&
-                          !parseBlock(item.reason) &&
-                          " · " + item.reason}
-                      </small>
-                      {parseBlock(item.reason) && (
-                        <AgentOptionHint text={item.reason} server={server} />
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <Field
-                helpDoc="backups"
-                label="Exclude"
-                hint="restic patterns for files not to back up, one per line, such as *.tmp or /srv/app/cache."
-              >
-                <textarea
-                  className="mono"
-                  rows={2}
-                  value={excludes}
-                  onChange={(e) => setExcludes(e.target.value)}
-                />
-              </Field>
-            </div>
-          </section>
-          <section
-            className="rpanel form-section"
-            id="policy-destinations"
-            aria-labelledby="policy-destinations-title"
+            </ol>
+          </nav>
+          <form
+            onSubmit={save}
+            className="policy-editor sectioned-form"
+            aria-label="Backup policy"
           >
-            <header>
-              <h2 id="policy-destinations-title">Destinations</h2>
-            </header>
-            <div className="rpanel-body">
-              <HelpTip doc="backups" className="muted">
-                Each repository is a separate copy; one failing does not stop
-                the others.
-              </HelpTip>
-              <ol className="plain-list destinations" aria-label="Repositories">
-                {destinations.map((id, i) => (
-                  <li key={id}>
-                    <span>
-                      {i + 1}.{" "}
-                      {repositories.find((r) => r.id === id)?.name ?? id}
-                    </span>
-                    <span className="button-row">
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label="Move up"
-                        disabled={i === 0}
-                        onClick={() => move(i, -1)}
-                      >
-                        <ArrowUp size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label="Move down"
-                        disabled={i === destinations.length - 1}
-                        onClick={() => move(i, 1)}
-                      >
-                        <ArrowDown size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label={
-                          "Remove " +
-                          repositories.find((r) => r.id === id)?.name
-                        }
-                        onClick={() =>
-                          setDestinations(destinations.filter((d) => d !== id))
-                        }
-                      >
-                        <X size={16} />
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-              {unused.length > 0 && (
-                <Field label="Add repository">
-                  <select
-                    value=""
-                    onChange={(e) =>
-                      e.target.value &&
-                      setDestinations([...destinations, e.target.value])
-                    }
-                  >
-                    <option value="">Choose…</option>
-                    {unused.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-            </div>
-          </section>
-          <section
-            className="rpanel form-section"
-            id="policy-schedule"
-            aria-labelledby="policy-schedule-title"
-          >
-            <header>
-              <h2 id="policy-schedule-title">Schedule & Retention</h2>
-            </header>
-            <div className="rpanel-body">
-              <h3>Retention</h3>
-              <HelpTip doc="backups" className="muted">
-                After each run, keep this many snapshots of each source in each
-                repository and forget the rest. Leave every field empty to keep
-                everything.
-              </HelpTip>
-              <div className="form-grid">
-                {keeps.map(([k, label]) => (
-                  <Field key={k} label={"Keep " + label.toLowerCase()}>
-                    <input
-                      type="number"
-                      min={0}
-                      max={10000}
-                      value={retention[k] ?? ""}
-                      onChange={(e) =>
-                        setRetention({
-                          ...retention,
-                          [k]:
-                            e.target.value === "" ? 0 : Number(e.target.value),
-                        })
-                      }
-                    />
-                  </Field>
-                ))}
-              </div>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={!!retention.prune}
-                  onChange={(e) =>
-                    setRetention({ ...retention, prune: e.target.checked })
-                  }
-                />
-                Prune: remove the data only forgotten snapshots used (takes
-                longer, and locks the repository meanwhile)
-              </label>
-
-              <h3>Interruptions</h3>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={recover}
-                  onChange={(e) => setRecover(e.target.checked)}
-                />
-                Try again when the connection to the Server is lost during a
-                backup
-              </label>
-              {recover && (
+            <ErrorBox error={review.step ? "" : error} />
+            <section
+              className="rpanel form-section"
+              id="policy-general"
+              aria-labelledby="policy-general-title"
+            >
+              <header>
+                <h2 id="policy-general-title">General</h2>
+              </header>
+              <div className="rpanel-body">
                 <div className="form-grid">
-                  <Field label="More attempts" hint="1–5.">
+                  <Field label="Name">
                     <input
-                      type="number"
-                      min={1}
-                      max={5}
-                      value={attempts}
-                      onChange={(e) => setAttempts(Number(e.target.value))}
+                      value={name}
+                      maxLength={60}
+                      onChange={(e) => setName(e.target.value)}
+                      required
                     />
                   </Field>
                   <Field
                     helpDoc="backups"
-                    label="Minutes to wait for reconnection"
-                    hint="How long each attempt waits for the connection to return."
+                    label="Server"
+                    hint="restic runs here, through its agent started with -backups."
                   >
-                    <input
-                      type="number"
-                      min={1}
-                      max={1440}
-                      value={waitMinutes}
-                      onChange={(e) => setWaitMinutes(Number(e.target.value))}
-                    />
+                    <select
+                      value={server}
+                      onChange={(e) => setServer(e.target.value)}
+                    >
+                      {servers.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
                   </Field>
                 </div>
-              )}
-              <HelpTip doc="backups" className="muted">
-                Without this, an interrupted backup fails. Restores are never
-                tried again, and neither is anything interrupted by restarting{" "}
-                {currentEdition().product}.
-              </HelpTip>
-
-              <h3>Schedule</h3>
-              <div className="form-grid">
-                <Field
-                  helpDoc="backups"
-                  label="Cron schedule"
-                  hint="Five fields: minute hour day month weekday. Empty: run only manually and from Procedures."
-                >
+                <label className="check">
                   <input
-                    className="mono"
-                    value={schedule}
-                    onChange={(e) => setSchedule(e.target.value)}
+                    type="checkbox"
+                    checked={enabled}
+                    onChange={(e) => setEnabled(e.target.checked)}
                   />
-                </Field>
-                <Field label="Timezone">
-                  <input
-                    value={timezone}
-                    onChange={(e) => setTimezone(e.target.value)}
-                  />
-                </Field>
+                  Enabled: runs on its schedule and from Procedures
+                </label>
               </div>
-            </div>
-          </section>
-          <section
-            className="rpanel form-section"
-            id="policy-hooks"
-            aria-labelledby="policy-hooks-title"
-          >
-            <header>
-              <h2 id="policy-hooks-title">Hooks & Consistency</h2>
-            </header>
-            <div className="rpanel-body">
-              <h3>Hooks</h3>
-              <HelpTip doc="backups" className="muted">
-                Commands on the Server before and after the backups, such as
-                pausing an application. Post hooks always run. Recovery checks
-                run only in restore tests; exiting 0 passes. Needs
-                -backup-commands.
-              </HelpTip>
-              {hooks.map((h, i) => (
-                <fieldset className="backup-source" key={i}>
-                  <legend>Hook {i + 1}</legend>
-                  <div className="form-grid">
-                    <Field label="Hook name">
-                      <input
-                        value={h.name}
-                        onChange={(e) => setHook(i, { name: e.target.value })}
+            </section>
+            <section
+              className="rpanel form-section"
+              id="policy-sources"
+              aria-labelledby="policy-sources-title"
+            >
+              <header>
+                <h2 id="policy-sources-title">Sources</h2>
+              </header>
+              <div className="rpanel-body">
+                <HelpTip doc="backups" className="muted">
+                  Paths are read as the agent sees them: in a container, mount
+                  them (and /var/lib/docker/volumes) at the same paths.
+                </HelpTip>
+                {sources.map((s, i) => (
+                  <fieldset className="backup-source" key={i}>
+                    <legend>Source {i + 1}</legend>
+                    <div className="form-grid">
+                      <Field label="Source name">
+                        <input
+                          value={s.name}
+                          onChange={(e) =>
+                            setSource(i, { name: e.target.value })
+                          }
+                          required
+                        />
+                      </Field>
+                      <Field label="Kind">
+                        <select
+                          value={s.kind}
+                          onChange={(e) =>
+                            setSource(i, {
+                              kind: e.target.value as Source["kind"],
+                            })
+                          }
+                        >
+                          {Object.entries(kinds).map(([k, label]) => (
+                            <option key={k} value={k}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    </div>
+                    {s.kind === "path" && (
+                      <Field
+                        helpDoc="backups"
+                        label="Paths"
+                        hint="Absolute paths on the Server, one per line."
+                      >
+                        <textarea
+                          className="mono"
+                          rows={3}
+                          value={s.paths}
+                          placeholder={"/srv/app\n/etc/nginx"}
+                          onChange={(e) =>
+                            setSource(i, { paths: e.target.value })
+                          }
+                        />
+                      </Field>
+                    )}
+                    {s.kind === "volume" && (
+                      <Field label="Volume">
+                        <input
+                          className="mono"
+                          value={s.volume}
+                          onChange={(e) =>
+                            setSource(i, { volume: e.target.value })
+                          }
+                        />
+                      </Field>
+                    )}
+                    {s.kind === "volumes" && (
+                      <Field
+                        helpDoc="backups"
+                        label="Leave out"
+                        hint="Volume names to skip, one per line. Volumes added later are included at the next run."
+                      >
+                        <textarea
+                          className="mono"
+                          rows={2}
+                          value={s.skip}
+                          onChange={(e) =>
+                            setSource(i, { skip: e.target.value })
+                          }
+                        />
+                      </Field>
+                    )}
+                    {s.kind === "command" && (
+                      <>
+                        <div className="form-grid">
+                          <Field
+                            helpDoc="backups"
+                            label="Command"
+                            hint="Its standard output is streamed into the snapshot, such as a database dump. Needs -backup-commands."
+                          >
+                            <input
+                              className="mono"
+                              value={s.command}
+                              placeholder="docker"
+                              onChange={(e) =>
+                                setSource(i, { command: e.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field label="Saved as">
+                            <input
+                              className="mono"
+                              value={s.filename}
+                              placeholder="database.sql"
+                              onChange={(e) =>
+                                setSource(i, { filename: e.target.value })
+                              }
+                            />
+                          </Field>
+                        </div>
+                        <div className="form-grid">
+                          <Field
+                            label="Arguments"
+                            hint="One per line, no shell."
+                          >
+                            <textarea
+                              className="mono"
+                              rows={3}
+                              value={s.args}
+                              placeholder={
+                                "exec\npostgres\npg_dumpall\n-U\npostgres"
+                              }
+                              onChange={(e) =>
+                                setSource(i, { args: e.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field label="Timeout (seconds)" hint="0: no limit.">
+                            <input
+                              type="number"
+                              min={0}
+                              max={86400}
+                              value={s.timeout}
+                              onChange={(e) =>
+                                setSource(i, {
+                                  timeout: Number(e.target.value),
+                                })
+                              }
+                            />
+                          </Field>
+                        </div>
+                      </>
+                    )}
+                    {(s.kind === "container" || s.kind === "machine") && (
+                      <RecoverySourceFields
+                        kind={s.kind}
+                        draft={s.recovery}
+                        timeout={s.timeout}
+                        onChange={(p) =>
+                          setSource(i, { recovery: { ...s.recovery, ...p } })
+                        }
+                        onTimeout={(t) => setSource(i, { timeout: t })}
                       />
-                    </Field>
-                    <Field label="When">
-                      <select
-                        value={h.phase}
-                        onChange={(e) =>
-                          setHook(i, { phase: e.target.value as Hook["phase"] })
+                    )}
+                    {sources.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSources(sources.filter((_, j) => j !== i))
                         }
                       >
-                        <option value="pre">Before the backup</option>
-                        <option value="post">After the backup</option>
-                        <option value="check">
-                          On restored data, in restore tests (recovery check)
-                        </option>
-                      </select>
-                    </Field>
-                  </div>
-                  <div className="form-grid">
-                    <Field label="Hook command">
-                      <input
-                        className="mono"
-                        value={h.command}
-                        onChange={(e) =>
-                          setHook(i, { command: e.target.value })
-                        }
-                      />
-                    </Field>
-                    <Field label="Hook arguments" hint="One per line.">
-                      <textarea
-                        className="mono"
-                        rows={2}
-                        value={h.args}
-                        onChange={(e) => setHook(i, { args: e.target.value })}
-                      />
-                    </Field>
-                  </div>
-                  <div className="form-grid">
-                    <Field label="Deadline (seconds)">
-                      <input
-                        type="number"
-                        min={1}
-                        max={86400}
-                        value={h.timeout}
-                        onChange={(e) =>
-                          setHook(i, { timeout: Number(e.target.value) })
-                        }
-                      />
-                    </Field>
-                    <Field
-                      helpDoc="backups"
-                      label="If it fails"
-                      hint="Before: stop the backup. After: fail the run."
-                    >
-                      <select
-                        value={h.onFailure}
-                        onChange={(e) =>
-                          setHook(i, {
-                            onFailure: e.target.value as Hook["onFailure"],
-                          })
-                        }
-                      >
-                        <option value="fail">Fail</option>
-                        <option value="continue">Report and continue</option>
-                      </select>
-                    </Field>
-                  </div>
+                        <X size={16} />
+                        Remove Source
+                      </button>
+                    )}
+                  </fieldset>
+                ))}
+                <div className="button-row">
                   <button
                     type="button"
-                    onClick={() => setHooks(hooks.filter((_, j) => j !== i))}
+                    onClick={() =>
+                      setSources([
+                        ...sources,
+                        draftOf({
+                          name: "source-" + (sources.length + 1),
+                          kind: "path",
+                        }),
+                      ])
+                    }
                   >
-                    <X size={16} />
-                    Remove Hook
+                    <Plus size={16} />
+                    Add Source
                   </button>
-                </fieldset>
-              ))}
-              <div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setHooks([
-                      ...hooks,
-                      {
-                        name: "hook-" + (hooks.length + 1),
-                        phase: "pre",
-                        command: "",
-                        args: "",
-                        timeout: 300,
-                        onFailure: "fail",
-                      },
-                    ])
-                  }
-                >
-                  <Plus size={16} />
-                  Add Hook
-                </button>
-              </div>
-              <Variables
-                label="Variables for hooks and commands"
-                hint="Such as database passwords. Values are encrypted, never shown again, kept from restic and replaced with [redacted] in output."
-                rows={rows}
-                onChange={setRows}
-              />
-            </div>
-          </section>
-          <section
-            className="rpanel form-section"
-            id="policy-review"
-            aria-labelledby="policy-review-title"
-          >
-            <header>
-              <h2 id="policy-review-title">Review</h2>
-            </header>
-            <div className="rpanel-body">
-              <Facts
-                items={[
-                  [
-                    "Server",
-                    servers.find((x) => x.id === server)?.name ??
-                      "Choose a Server",
-                  ],
-                  [
-                    "Sources",
-                    sources.map((x) => x.name || "unnamed").join(", "),
-                  ],
-                  [
-                    "Destinations",
-                    destinations
-                      .map(
-                        (id, i) =>
-                          `${i + 1}. ${repositories.find((r) => r.id === id)?.name ?? id}`,
-                      )
-                      .join(", ") || "None: add at least one",
-                  ],
-                  [
-                    "Schedule",
-                    schedule
-                      ? `${schedule} (${timezone})`
-                      : "Manual and Procedures only",
-                  ],
-                  [
-                    "Retention",
-                    kept.length
-                      ? kept
-                          .map(
-                            ([k, label]) =>
-                              `${retention[k]} ${label.toLowerCase()}`,
-                          )
-                          .join(", ") + (retention.prune ? ", then prune" : "")
-                      : "Keeps every snapshot",
-                  ],
-                  [
-                    "Hooks",
-                    hooks.length
-                      ? hooks.map((h) => `${h.name} (${h.phase})`).join(", ")
-                      : "None",
-                  ],
-                  [
-                    "Interrupted runs",
-                    recover
-                      ? `${attempts} more attempts, waiting ${waitMinutes} minutes each`
-                      : "Fail",
-                  ],
-                ]}
-              />
-              {lockedDestinations.length > 0 && kept.length > 0 && (
-                <p className="notice" role="note">
-                  Retention does not forget or prune in append-only or
-                  object-locked repositories; those keep every snapshot.
-                </p>
-              )}
-              <HelpTip doc="backups" className="panel-text">
-                Saving changes the policy only; nothing is backed up or
-                forgotten now.
-              </HelpTip>
-              <div className="retention-preview">
-                {policy ? (
-                  <button
+                  <Button
+                    busyLabel="Checking…"
                     type="button"
-                    disabled={previewing}
-                    onClick={() => void previewRetention()}
+                    disabled={busy || !server}
+                    onClick={() => check()}
                   >
-                    {previewing
-                      ? "Asking the Server…"
-                      : "Preview Retention Now"}
-                  </button>
-                ) : (
-                  <p className="muted small">
-                    Retention can be previewed once the policy has been saved
-                    and has snapshots.
-                  </p>
-                )}
-                {previewError && (
-                  <p className="inline-error" role="alert">
-                    {previewError}
-                  </p>
-                )}
-                {preview && (
-                  <ul className="copy-list" aria-label="Retention preview">
-                    {preview.destinations.map((d) => (
-                      <li key={d.id}>
-                        <strong>{d.name}</strong>
-                        {d.error ? (
-                          <Status tone="bad">{d.error}</Status>
-                        ) : d.reason ? (
-                          <Status tone="neutral">{d.reason}</Status>
-                        ) : (
-                          <>
-                            <Status tone={d.remove.length ? "warn" : "good"}>
-                              Keeps {d.keep.length}
-                              {d.keep.some((k) => k.held) &&
-                                ` (${d.keep.filter((k) => k.held).length} held)`}
-                              , would forget {d.remove.length}
-                            </Status>
-                            {d.remove.length > 0 && (
-                              <small>
-                                Forgets snapshots from{" "}
-                                {d.remove
-                                  .map((r) => formatDateTime(r.time))
-                                  .slice(0, 5)
-                                  .join(", ")}
-                                {d.remove.length > 5 &&
-                                  ` and ${d.remove.length - 5} more`}
-                                .{" "}
-                                {preview.prune
-                                  ? "Their data is pruned in the same run."
-                                  : "Their data stays in the repository until a prune."}
-                              </small>
-                            )}
-                          </>
+                    <ScanSearch size={16} />
+                    Check Sources
+                  </Button>
+                </div>
+                {items && (
+                  <ul
+                    className="plain-list source-check"
+                    aria-label="Source check"
+                  >
+                    {items.map((item, i) => (
+                      <li key={i}>
+                        <Badge
+                          tone={
+                            item.protected
+                              ? "good"
+                              : item.reason === "Left out by the policy"
+                                ? "neutral"
+                                : "warn"
+                          }
+                        >
+                          {item.protected
+                            ? "Protected"
+                            : item.reason === "Left out by the policy"
+                              ? "Left out"
+                              : "Skipped"}
+                        </Badge>{" "}
+                        <span className="mono">{item.target}</span>{" "}
+                        <small className="muted">
+                          {item.source}
+                          {item.reason &&
+                            !parseBlock(item.reason) &&
+                            " · " + item.reason}
+                        </small>
+                        {parseBlock(item.reason) && (
+                          <AgentOptionHint text={item.reason} server={server} />
                         )}
                       </li>
                     ))}
                   </ul>
                 )}
+                <Field
+                  helpDoc="backups"
+                  label="Exclude"
+                  hint="restic patterns for files not to back up, one per line, such as *.tmp or /srv/app/cache."
+                >
+                  <textarea
+                    className="mono"
+                    rows={2}
+                    value={excludes}
+                    onChange={(e) => setExcludes(e.target.value)}
+                  />
+                </Field>
               </div>
-            </div>
-          </section>
-          <div className="form-actions sticky-actions">
-            <button type="button" onClick={onClose}>
-              Cancel
-            </button>
-            <button
-              className="primary"
-              disabled={busy || !server || destinations.length === 0}
+            </section>
+            <section
+              className="rpanel form-section"
+              id="policy-destinations"
+              aria-labelledby="policy-destinations-title"
             >
-              {busy ? "Saving…" : "Save Policy"}
-            </button>
-          </div>
-        </form>
+              <header>
+                <h2 id="policy-destinations-title">Destinations</h2>
+              </header>
+              <div className="rpanel-body">
+                <HelpTip doc="backups" className="muted">
+                  Each repository is a separate copy; one failing does not stop
+                  the others.
+                </HelpTip>
+                <ol
+                  className="plain-list destinations"
+                  aria-label="Repositories"
+                >
+                  {destinations.map((id, i) => (
+                    <li key={id}>
+                      <span>
+                        {i + 1}.{" "}
+                        {repositories.find((r) => r.id === id)?.name ?? id}
+                      </span>
+                      <span className="button-row">
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label="Move up"
+                          disabled={i === 0}
+                          onClick={() => move(i, -1)}
+                        >
+                          <ArrowUp size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label="Move down"
+                          disabled={i === destinations.length - 1}
+                          onClick={() => move(i, 1)}
+                        >
+                          <ArrowDown size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label={
+                            "Remove " +
+                            repositories.find((r) => r.id === id)?.name
+                          }
+                          onClick={() =>
+                            setDestinations(
+                              destinations.filter((d) => d !== id),
+                            )
+                          }
+                        >
+                          <X size={16} />
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                {unused.length > 0 && (
+                  <Field label="Add repository">
+                    <select
+                      value=""
+                      onChange={(e) =>
+                        e.target.value &&
+                        setDestinations([...destinations, e.target.value])
+                      }
+                    >
+                      <option value="">Choose…</option>
+                      {unused.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+              </div>
+            </section>
+            <section
+              className="rpanel form-section"
+              id="policy-schedule"
+              aria-labelledby="policy-schedule-title"
+            >
+              <header>
+                <h2 id="policy-schedule-title">Schedule & Retention</h2>
+              </header>
+              <div className="rpanel-body">
+                <h3>Retention</h3>
+                <HelpTip doc="backups" className="muted">
+                  After each run, keep this many snapshots of each source in
+                  each repository and forget the rest. Leave every field empty
+                  to keep everything.
+                </HelpTip>
+                <div className="form-grid">
+                  {keeps.map(([k, label]) => (
+                    <Field key={k} label={"Keep " + label.toLowerCase()}>
+                      <input
+                        type="number"
+                        min={0}
+                        max={10000}
+                        value={retention[k] ?? ""}
+                        onChange={(e) =>
+                          setRetention({
+                            ...retention,
+                            [k]:
+                              e.target.value === ""
+                                ? 0
+                                : Number(e.target.value),
+                          })
+                        }
+                      />
+                    </Field>
+                  ))}
+                </div>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!retention.prune}
+                    onChange={(e) =>
+                      setRetention({ ...retention, prune: e.target.checked })
+                    }
+                  />
+                  Prune: remove the data only forgotten snapshots used (takes
+                  longer, and locks the repository meanwhile)
+                </label>
+
+                <h3>Interruptions</h3>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={recover}
+                    onChange={(e) => setRecover(e.target.checked)}
+                  />
+                  Try again when the connection to the Server is lost during a
+                  backup
+                </label>
+                {recover && (
+                  <div className="form-grid">
+                    <Field label="More attempts" hint="1–5.">
+                      <input
+                        type="number"
+                        min={1}
+                        max={5}
+                        value={attempts}
+                        onChange={(e) => setAttempts(Number(e.target.value))}
+                      />
+                    </Field>
+                    <Field
+                      helpDoc="backups"
+                      label="Minutes to wait for reconnection"
+                      hint="How long each attempt waits for the connection to return."
+                    >
+                      <input
+                        type="number"
+                        min={1}
+                        max={1440}
+                        value={waitMinutes}
+                        onChange={(e) => setWaitMinutes(Number(e.target.value))}
+                      />
+                    </Field>
+                  </div>
+                )}
+                <HelpTip doc="backups" className="muted">
+                  Without this, an interrupted backup fails. Restores are never
+                  tried again, and neither is anything interrupted by restarting{" "}
+                  {currentEdition().product}.
+                </HelpTip>
+
+                <h3>Schedule</h3>
+                <div className="form-grid">
+                  <Field
+                    helpDoc="backups"
+                    label="Cron schedule"
+                    hint="Five fields: minute hour day month weekday. Empty: run only manually and from Procedures."
+                  >
+                    <input
+                      className="mono"
+                      value={schedule}
+                      onChange={(e) => setSchedule(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Timezone">
+                    <input
+                      value={timezone}
+                      onChange={(e) => setTimezone(e.target.value)}
+                    />
+                  </Field>
+                </div>
+              </div>
+            </section>
+            <section
+              className="rpanel form-section"
+              id="policy-hooks"
+              aria-labelledby="policy-hooks-title"
+            >
+              <header>
+                <h2 id="policy-hooks-title">Hooks & Consistency</h2>
+              </header>
+              <div className="rpanel-body">
+                <h3>Hooks</h3>
+                <HelpTip doc="backups" className="muted">
+                  Commands on the Server before and after the backups, such as
+                  pausing an application. Post hooks always run. Recovery checks
+                  run only in restore tests; exiting 0 passes. Needs
+                  -backup-commands.
+                </HelpTip>
+                {hooks.map((h, i) => (
+                  <fieldset className="backup-source" key={i}>
+                    <legend>Hook {i + 1}</legend>
+                    <div className="form-grid">
+                      <Field label="Hook name">
+                        <input
+                          value={h.name}
+                          onChange={(e) => setHook(i, { name: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="When">
+                        <select
+                          value={h.phase}
+                          onChange={(e) =>
+                            setHook(i, {
+                              phase: e.target.value as Hook["phase"],
+                            })
+                          }
+                        >
+                          <option value="pre">Before the backup</option>
+                          <option value="post">After the backup</option>
+                          <option value="check">
+                            On restored data, in restore tests (recovery check)
+                          </option>
+                        </select>
+                      </Field>
+                    </div>
+                    <div className="form-grid">
+                      <Field label="Hook command">
+                        <input
+                          className="mono"
+                          value={h.command}
+                          onChange={(e) =>
+                            setHook(i, { command: e.target.value })
+                          }
+                        />
+                      </Field>
+                      <Field label="Hook arguments" hint="One per line.">
+                        <textarea
+                          className="mono"
+                          rows={2}
+                          value={h.args}
+                          onChange={(e) => setHook(i, { args: e.target.value })}
+                        />
+                      </Field>
+                    </div>
+                    <div className="form-grid">
+                      <Field label="Deadline (seconds)">
+                        <input
+                          type="number"
+                          min={1}
+                          max={86400}
+                          value={h.timeout}
+                          onChange={(e) =>
+                            setHook(i, { timeout: Number(e.target.value) })
+                          }
+                        />
+                      </Field>
+                      <Field
+                        helpDoc="backups"
+                        label="If it fails"
+                        hint="Before: stop the backup. After: fail the run."
+                      >
+                        <select
+                          value={h.onFailure}
+                          onChange={(e) =>
+                            setHook(i, {
+                              onFailure: e.target.value as Hook["onFailure"],
+                            })
+                          }
+                        >
+                          <option value="fail">Fail</option>
+                          <option value="continue">Report and continue</option>
+                        </select>
+                      </Field>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setHooks(hooks.filter((_, j) => j !== i))}
+                    >
+                      <X size={16} />
+                      Remove Hook
+                    </button>
+                  </fieldset>
+                ))}
+                <div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setHooks([
+                        ...hooks,
+                        {
+                          name: "hook-" + (hooks.length + 1),
+                          phase: "pre",
+                          command: "",
+                          args: "",
+                          timeout: 300,
+                          onFailure: "fail",
+                        },
+                      ])
+                    }
+                  >
+                    <Plus size={16} />
+                    Add Hook
+                  </button>
+                </div>
+                <Variables
+                  label="Variables for hooks and commands"
+                  hint="Such as database passwords. Values are encrypted, never shown again, kept from restic and replaced with [redacted] in output."
+                  rows={rows}
+                  onChange={setRows}
+                />
+              </div>
+            </section>
+            <section
+              className="rpanel form-section"
+              id="policy-review"
+              aria-labelledby="policy-review-title"
+            >
+              <header>
+                <h2 id="policy-review-title">Summary</h2>
+              </header>
+              <div className="rpanel-body">
+                <Facts
+                  items={[
+                    [
+                      "Server",
+                      servers.find((x) => x.id === server)?.name ??
+                        "Choose a Server",
+                    ],
+                    [
+                      "Sources",
+                      sources.map((x) => x.name || "unnamed").join(", "),
+                    ],
+                    [
+                      "Destinations",
+                      destinations
+                        .map(
+                          (id, i) =>
+                            `${i + 1}. ${repositories.find((r) => r.id === id)?.name ?? id}`,
+                        )
+                        .join(", ") || "None: add at least one",
+                    ],
+                    [
+                      "Schedule",
+                      schedule
+                        ? `${schedule} (${timezone})`
+                        : "Manual and Procedures only",
+                    ],
+                    [
+                      "Retention",
+                      kept.length
+                        ? kept
+                            .map(
+                              ([k, label]) =>
+                                `${retention[k]} ${label.toLowerCase()}`,
+                            )
+                            .join(", ") +
+                          (retention.prune ? ", then prune" : "")
+                        : "Keeps every snapshot",
+                    ],
+                    [
+                      "Hooks",
+                      hooks.length
+                        ? hooks.map((h) => `${h.name} (${h.phase})`).join(", ")
+                        : "None",
+                    ],
+                    [
+                      "Interrupted runs",
+                      recover
+                        ? `${attempts} more attempts, waiting ${waitMinutes} minutes each`
+                        : "Fail",
+                    ],
+                  ]}
+                />
+                {lockedDestinations.length > 0 && kept.length > 0 && (
+                  <p className="notice" role="note">
+                    Retention does not forget or prune in append-only or
+                    object-locked repositories; those keep every snapshot.
+                  </p>
+                )}
+                <HelpTip doc="backups" className="panel-text">
+                  Saving changes the policy only; nothing is backed up or
+                  forgotten now.
+                </HelpTip>
+                <div className="retention-preview">
+                  {policy ? (
+                    <button
+                      type="button"
+                      disabled={previewing}
+                      onClick={() => void previewRetention()}
+                    >
+                      {previewing
+                        ? "Asking the Server…"
+                        : "Preview Retention Now"}
+                    </button>
+                  ) : (
+                    <p className="muted small">
+                      Retention can be previewed once the policy has been saved
+                      and has snapshots.
+                    </p>
+                  )}
+                  {previewError && (
+                    <p className="inline-error" role="alert">
+                      {previewError}
+                    </p>
+                  )}
+                  {preview && (
+                    <ul className="copy-list" aria-label="Retention preview">
+                      {preview.destinations.map((d) => (
+                        <li key={d.id}>
+                          <strong>{d.name}</strong>
+                          {d.error ? (
+                            <Status tone="bad">{d.error}</Status>
+                          ) : d.reason ? (
+                            <Status tone="neutral">{d.reason}</Status>
+                          ) : (
+                            <>
+                              <Status tone={d.remove.length ? "warn" : "good"}>
+                                Keeps {d.keep.length}
+                                {d.keep.some((k) => k.held) &&
+                                  ` (${d.keep.filter((k) => k.held).length} held)`}
+                                , would forget {d.remove.length}
+                              </Status>
+                              {d.remove.length > 0 && (
+                                <small>
+                                  Forgets snapshots from{" "}
+                                  {d.remove
+                                    .map((r) => formatDateTime(r.time))
+                                    .slice(0, 5)
+                                    .join(", ")}
+                                  {d.remove.length > 5 &&
+                                    ` and ${d.remove.length - 5} more`}
+                                  .{" "}
+                                  {preview.prune
+                                    ? "Their data is pruned in the same run."
+                                    : "Their data stays in the repository until a prune."}
+                                </small>
+                              )}
+                            </>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </section>
+            <div className="form-actions sticky-actions">
+              <button type="button" onClick={onClose}>
+                Cancel
+              </button>
+              <button
+                className="primary"
+                disabled={busy || !server || destinations.length === 0}
+              >
+                {busy ? "Checking…" : "Review Policy"}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   );

@@ -642,9 +642,9 @@ try {
   await page.getByRole("button", { name: "Check Import" }).click();
   await expect(page.getByText(/Nothing was created/)).toBeVisible();
   await shot("work-import-1440");
-  await page.getByRole("button", { name: "Run Import" }).click();
+  await page.getByRole("button", { name: "Review Import" }).click();
   await page
-    .getByRole("alertdialog")
+    .getByRole("dialog")
     .getByRole("button", { name: "Run Import" })
     .click();
   await expect(page.getByText(/Old issue addresses/)).toBeVisible({
