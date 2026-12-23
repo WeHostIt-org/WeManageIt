@@ -29944,6 +29944,246 @@
     "Status": 200
   },
   {
+    "Name": "readReadinessOverview",
+    "Method": "GET",
+    "Path": "/api/readiness/overview",
+    "Title": "Read the readiness overview",
+    "Note": "Over the services the caller may see in the inventory: average score, how many reached each level and fall short of a rule, a heatmap by owner team and tier, the most common gaps, the services whose score or level fell within a week with the checks they lost, and the average score per day for 90 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listReadinessScorecards",
+    "Method": "GET",
+    "Path": "/api/readiness/services",
+    "Title": "List readiness scorecards",
+    "Note": "One card per service: score (0 to 100, the weight of the checks met out of those that apply), level, next level and what it needs, and every check with its state (pass, fail, unknown, not-applicable, exempt, or hidden when the caller may not read what it reads), why, and how to fix it. What is unknown counts as not met. Filters: owner (a group ID, or none), tier (0 to 4), level (its ID, or none), check (services not meeting it), below=1 (short of a rule) and q.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessCard[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServiceSScorecard",
+    "Method": "GET",
+    "Path": "/api/readiness/services/{id}",
+    "Title": "Read a service's scorecard",
+    "Note": "id is the service's inventory asset. With its score per day and its exemptions, past ones included. 404 for a service the caller may not see.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessService",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportReadinessScorecards",
+    "Method": "GET",
+    "Path": "/api/readiness/export",
+    "Title": "Export readiness scorecards",
+    "Note": "format=csv (the default) or json, with the filters of the list. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessCard[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "evaluateReadinessNow",
+    "Method": "POST",
+    "Path": "/api/readiness/evaluate",
+    "Title": "Evaluate readiness now",
+    "Note": "Collects facts, asks the custom checks and stores today's scores now instead of at the next interval, then raises and resolves readiness_shortfall and readiness_slipped alerts. Waits up to 30 seconds for one that runs already, then answers 409. Needs the readiness.manage right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ReadinessEvaluated",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listReadinessChecksAndLevels",
+    "Method": "GET",
+    "Path": "/api/readiness/checks",
+    "Title": "List readiness checks and levels",
+    "Note": "Every check with its weight, and the levels. custom holds the custom checks in full, only for people with the readiness.manage right.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessCatalog",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createCustomReadinessCheck",
+    "Method": "POST",
+    "Path": "/api/readiness/checks",
+    "Title": "Create a custom readiness check",
+    "Note": "kind inventory asks query of the service or of every, any or none of its parts: up to 10 conditions on fields (see fields and comparisons in the list) that all have to hold. kind flow runs flowId every everyHours hours with the rights of the administrator who saved it last; the Flow gets {check, services: [{id, name, owner, tier, …}]} and ends with {results: {\u003cservice id\u003e: true | {pass, detail}}}. Only administrators save Flow checks. Needs the readiness.manage right. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessCheckInput",
+    "Output": "ReadinessCheck",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "tryInventoryCheck",
+    "Method": "POST",
+    "Path": "/api/readiness/checks/preview",
+    "Title": "Try an inventory check",
+    "Note": "What query answers now for each service the caller may see. Saves nothing. Needs the readiness.manage right.",
+    "Access": "admin",
+    "Input": "ReadinessPreviewInput",
+    "Output": "ReadinessPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateCustomReadinessCheck",
+    "Method": "PUT",
+    "Path": "/api/readiness/checks/{id}",
+    "Title": "Update a custom readiness check",
+    "Note": "version is the one read; a newer one answers 409. A changed question forgets the old answers. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessCheckInput",
+    "Output": "ReadinessCheck",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteCustomReadinessCheck",
+    "Method": "DELETE",
+    "Path": "/api/readiness/checks/{id}",
+    "Title": "Delete a custom readiness check",
+    "Note": "409 while a level requires it. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listReadinessExemptions",
+    "Method": "GET",
+    "Path": "/api/readiness/exemptions",
+    "Title": "List readiness exemptions",
+    "Note": "Of the services the caller may see, newest first, with who gave them and why. serviceId and state (active, expired or ended) filter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessExemption[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "exemptServiceFromCheck",
+    "Method": "POST",
+    "Path": "/api/readiness/exemptions",
+    "Title": "Exempt a service from a check",
+    "Note": "reason and expiresAt (within a year) are required. The check is left out of the service's score until then; a new exemption replaces the one that applies. Needs the readiness.manage right. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessExemptionInput",
+    "Output": "ReadinessExemption",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "endReadinessExemption",
+    "Method": "DELETE",
+    "Path": "/api/readiness/exemptions/{id}",
+    "Title": "End a readiness exemption",
+    "Note": "The check counts again at once; the exemption stays in the service's history. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listReadinessRules",
+    "Method": "GET",
+    "Path": "/api/readiness/rules",
+    "Title": "List readiness rules",
+    "Note": "Needs the readiness.manage right.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ReadinessRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createReadinessRule",
+    "Method": "POST",
+    "Path": "/api/readiness/rules",
+    "Title": "Create a readiness rule",
+    "Note": "The services of tiers must reach the level levelId. alert raises a readiness_shortfall alert for each that does not, which a Work project can turn into an issue; block refuses to deploy the stacks and containers of such a service. Neither is on by itself. Needs the readiness.manage right. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessRuleInput",
+    "Output": "ReadinessRule",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateReadinessRule",
+    "Method": "PUT",
+    "Path": "/api/readiness/rules/{id}",
+    "Title": "Update a readiness rule",
+    "Note": "version is the one read; a newer one answers 409. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessRuleInput",
+    "Output": "ReadinessRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteReadinessRule",
+    "Method": "DELETE",
+    "Path": "/api/readiness/rules/{id}",
+    "Title": "Delete a readiness rule",
+    "Note": "Its alerts resolve at the next evaluation. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readReadinessSettings",
+    "Method": "GET",
+    "Path": "/api/readiness/settings",
+    "Title": "Read readiness settings",
+    "Note": "Needs the readiness.manage right.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ReadinessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeReadinessSettings",
+    "Method": "PUT",
+    "Path": "/api/readiness/settings",
+    "Title": "Change readiness settings",
+    "Note": "weights of the built-in checks (0 to 100; 0 turns one off), 1 to 10 levels from the lowest score to the highest with the checks each requires, how recent backups and restore tests must be, how long certificates must last, how often to evaluate, how long daily scores are kept, and whether losing a level raises an alert. 409 when a rule asks for a level this removes. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessSettings",
+    "Output": "ReadinessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readRecoveryReadiness",
     "Method": "GET",
     "Path": "/api/recovery/overview",

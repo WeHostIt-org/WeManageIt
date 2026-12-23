@@ -20992,6 +20992,184 @@ class Operations:
         """
         return self.call("POST", "/api/backup-gate/check", None, body)
 
+    def read_readiness_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the readiness overview.
+
+        Over the services the caller may see in the inventory: average score, how many reached each level and fall short of a rule, a heatmap by owner team and tier, the most common gaps, the services whose score or level fell within a week with the checks they lost, and the average score per day for 90 days.
+
+        ``GET /api/readiness/overview`` · requires any role.
+        """
+        return self.call("GET", "/api/readiness/overview", query, None)
+
+    def list_readiness_scorecards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List readiness scorecards.
+
+        One card per service: score (0 to 100, the weight of the checks met out of those that apply), level, next level and what it needs, and every check with its state (pass, fail, unknown, not-applicable, exempt, or hidden when the caller may not read what it reads), why, and how to fix it. What is unknown counts as not met. Filters: owner (a group ID, or none), tier (0 to 4), level (its ID, or none), check (services not meeting it), below=1 (short of a rule) and q.
+
+        ``GET /api/readiness/services`` · requires any role.
+        """
+        return self.call("GET", "/api/readiness/services", query, None)
+
+    def read_service_s_scorecard(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a service's scorecard.
+
+        id is the service's inventory asset. With its score per day and its exemptions, past ones included. 404 for a service the caller may not see.
+
+        ``GET /api/readiness/services/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/readiness/services/{id}", {"id": id}), query, None)
+
+    def export_readiness_scorecards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export readiness scorecards.
+
+        format=csv (the default) or json, with the filters of the list. Audited.
+
+        ``GET /api/readiness/export`` · requires any role.
+        """
+        return self.call("GET", "/api/readiness/export", query, None)
+
+    def evaluate_readiness_now(self) -> Any:
+        """Evaluate readiness now.
+
+        Collects facts, asks the custom checks and stores today's scores now instead of at the next interval, then raises and resolves readiness_shortfall and readiness_slipped alerts. Waits up to 30 seconds for one that runs already, then answers 409. Needs the readiness.manage right. Audited.
+
+        ``POST /api/readiness/evaluate`` · requires administrator.
+        """
+        return self.call("POST", "/api/readiness/evaluate", None, None)
+
+    def list_readiness_checks_and_levels(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List readiness checks and levels.
+
+        Every check with its weight, and the levels. custom holds the custom checks in full, only for people with the readiness.manage right.
+
+        ``GET /api/readiness/checks`` · requires any role.
+        """
+        return self.call("GET", "/api/readiness/checks", query, None)
+
+    def create_custom_readiness_check(self, body: Any) -> Any:
+        """Create a custom readiness check.
+
+        kind inventory asks query of the service or of every, any or none of its parts: up to 10 conditions on fields (see fields and comparisons in the list) that all have to hold. kind flow runs flowId every everyHours hours with the rights of the administrator who saved it last; the Flow gets {check, services: [{id, name, owner, tier, …}]} and ends with {results: {<service id>: true | {pass, detail}}}. Only administrators save Flow checks. Needs the readiness.manage right. Audited.
+
+        ``POST /api/readiness/checks`` · requires administrator.
+        Body schema: ``ReadinessCheckInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/readiness/checks", None, body)
+
+    def try_inventory_check(self, body: Any) -> Any:
+        """Try an inventory check.
+
+        What query answers now for each service the caller may see. Saves nothing. Needs the readiness.manage right.
+
+        ``POST /api/readiness/checks/preview`` · requires administrator.
+        Body schema: ``ReadinessPreviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/readiness/checks/preview", None, body)
+
+    def update_custom_readiness_check(self, id: str, body: Any) -> Any:
+        """Update a custom readiness check.
+
+        version is the one read; a newer one answers 409. A changed question forgets the old answers. Audited.
+
+        ``PUT /api/readiness/checks/{id}`` · requires administrator.
+        Body schema: ``ReadinessCheckInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/readiness/checks/{id}", {"id": id}), None, body)
+
+    def delete_custom_readiness_check(self, id: str) -> Any:
+        """Delete a custom readiness check.
+
+        409 while a level requires it. Audited.
+
+        ``DELETE /api/readiness/checks/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/readiness/checks/{id}", {"id": id}), None, None)
+
+    def list_readiness_exemptions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List readiness exemptions.
+
+        Of the services the caller may see, newest first, with who gave them and why. serviceId and state (active, expired or ended) filter.
+
+        ``GET /api/readiness/exemptions`` · requires any role.
+        """
+        return self.call("GET", "/api/readiness/exemptions", query, None)
+
+    def exempt_service_from_check(self, body: Any) -> Any:
+        """Exempt a service from a check.
+
+        reason and expiresAt (within a year) are required. The check is left out of the service's score until then; a new exemption replaces the one that applies. Needs the readiness.manage right. Audited.
+
+        ``POST /api/readiness/exemptions`` · requires administrator.
+        Body schema: ``ReadinessExemptionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/readiness/exemptions", None, body)
+
+    def end_readiness_exemption(self, id: str) -> Any:
+        """End a readiness exemption.
+
+        The check counts again at once; the exemption stays in the service's history. Audited.
+
+        ``DELETE /api/readiness/exemptions/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/readiness/exemptions/{id}", {"id": id}), None, None)
+
+    def list_readiness_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List readiness rules.
+
+        Needs the readiness.manage right.
+
+        ``GET /api/readiness/rules`` · requires administrator.
+        """
+        return self.call("GET", "/api/readiness/rules", query, None)
+
+    def create_readiness_rule(self, body: Any) -> Any:
+        """Create a readiness rule.
+
+        The services of tiers must reach the level levelId. alert raises a readiness_shortfall alert for each that does not, which a Work project can turn into an issue; block refuses to deploy the stacks and containers of such a service. Neither is on by itself. Needs the readiness.manage right. Audited.
+
+        ``POST /api/readiness/rules`` · requires administrator.
+        Body schema: ``ReadinessRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/readiness/rules", None, body)
+
+    def update_readiness_rule(self, id: str, body: Any) -> Any:
+        """Update a readiness rule.
+
+        version is the one read; a newer one answers 409. Audited.
+
+        ``PUT /api/readiness/rules/{id}`` · requires administrator.
+        Body schema: ``ReadinessRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/readiness/rules/{id}", {"id": id}), None, body)
+
+    def delete_readiness_rule(self, id: str) -> Any:
+        """Delete a readiness rule.
+
+        Its alerts resolve at the next evaluation. Audited.
+
+        ``DELETE /api/readiness/rules/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/readiness/rules/{id}", {"id": id}), None, None)
+
+    def read_readiness_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read readiness settings.
+
+        Needs the readiness.manage right.
+
+        ``GET /api/readiness/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/readiness/settings", query, None)
+
+    def change_readiness_settings(self, body: Any) -> Any:
+        """Change readiness settings.
+
+        weights of the built-in checks (0 to 100; 0 turns one off), 1 to 10 levels from the lowest score to the highest with the checks each requires, how recent backups and restore tests must be, how long certificates must last, how often to evaluate, how long daily scores are kept, and whether losing a level raises an alert. 409 when a rule asks for a level this removes. Audited.
+
+        ``PUT /api/readiness/settings`` · requires administrator.
+        Body schema: ``ReadinessSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/readiness/settings", None, body)
+
     def read_recovery_readiness(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read recovery readiness.
 

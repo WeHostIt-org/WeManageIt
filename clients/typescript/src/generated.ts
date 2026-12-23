@@ -134,7 +134,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "readiness_shortfall" | "readiness_slipped" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -1529,6 +1529,20 @@ export type QuickAccessMove = { position: number; };
 export type QuickAccessRename = { label: string; };
 export type QuickAccessSave = { items: ({ href?: string; id?: string; kind?: string; label?: string; pageKey?: string; })[] | null; recent?: number | null; };
 export type ReadCount = { read: number; };
+export type ReadinessCard = { change: number | null; checks: ({ detail: string; exemption: { check: string; checkName: string; createdAt: string; createdBy: string; endedAt: string | null; endedBy: string; expiresAt: string; id: string; reason: string; service: string; serviceId: string; state: string; } | null; fix: string; group: string; key: string; link: string; name: string; state: string; weight: number; })[] | null; collectedAt: string | null; exempt: number; id: string; level: { id: string; name: string; } | null; met: number; missing: number; name: string; next: { checks: string[] | null; id: string; name: string; score: number; } | null; ownerId: string; ownerName: string; project: string; rank: number; score: number; shortfalls: ({ blocks: boolean; level: string; rule: string; ruleId: string; })[] | null; stage: string; tier: number; };
+export type ReadinessCatalog = { checks: ({ custom: boolean; defaultWeight: number; description: string; group: string; key: string; name: string; weight: number; })[] | null; comparisons: string[] | null; custom: ({ answeredAt: string | null; description: string; enabled: boolean; error: string; everyHours: number; fix: string; flowId: string; flowName: string; id: string; kind: string; link: string; name: string; query: { conditions: ({ field: string; op: string; value: string; })[] | null; need: string; of: string; partKind: string; } | null; updatedAt: string; updatedBy: string; version: number; weight: number; })[] | null; fields: string[] | null; flows: boolean; levels: ({ id: string; name: string; required: string[] | null; score: number; })[] | null; manage: boolean; };
+export type ReadinessCheck = { answeredAt: string | null; description: string; enabled: boolean; error: string; everyHours: number; fix: string; flowId: string; flowName: string; id: string; kind: string; link: string; name: string; query: { conditions: ({ field: string; op: string; value: string; })[] | null; need: string; of: string; partKind: string; } | null; updatedAt: string; updatedBy: string; version: number; weight: number; };
+export type ReadinessCheckInput = { answeredAt?: string | null; description?: string; enabled?: boolean; error?: string; everyHours?: number; fix?: string; flowId?: string; flowName?: string; id?: string; kind: string; link?: string; name: string; query?: { conditions?: ({ field?: string; op?: string; value?: string; })[] | null; need?: string; of?: string; partKind?: string; } | null; updatedAt?: string; updatedBy?: string; version?: number; weight: number; };
+export type ReadinessEvaluated = { evaluatedAt: string; };
+export type ReadinessExemption = { check: string; checkName: string; createdAt: string; createdBy: string; endedAt: string | null; endedBy: string; expiresAt: string; id: string; reason: string; service: string; serviceId: string; state: string; };
+export type ReadinessExemptionInput = { check: string; expiresAt: string; reason: string; serviceId: string; };
+export type ReadinessOverview = { below: number; collectedAt: string | null; gaps: ({ applies: number; check: string; name: string; services: number; })[] | null; heatmap: ({ below: number; ownerId: string; ownerName: string; score: number; services: number; tier: number; })[] | null; levels: ({ id: string; name: string; services: number; })[] | null; manage: boolean; score: number; services: number; slipped: ({ from: number; fromLevel: string; id: string; lost: string[] | null; name: string; tier: number; to: number; toLevel: string; })[] | null; teams: ({ below: number; ownerId: string; ownerName: string; score: number; services: number; tier: number; })[] | null; tiers: ({ below: number; ownerId: string; ownerName: string; score: number; services: number; tier: number; })[] | null; trend: ({ day: string; level: string; score: number; services: number; })[] | null; };
+export type ReadinessPreview = { services: ({ detail: string; id: string; name: string; state: string; })[] | null; };
+export type ReadinessPreviewInput = { query: { conditions?: ({ field?: string; op?: string; value?: string; })[] | null; need?: string; of?: string; partKind?: string; } | null; };
+export type ReadinessRule = { alert: boolean; block: boolean; enabled: boolean; id: string; levelId: string; name: string; tiers: number[] | null; updatedAt: string; updatedBy: string; version: number; };
+export type ReadinessRuleInput = { alert?: boolean; block?: boolean; enabled?: boolean; id?: string; levelId: string; name: string; tiers: number[] | null; updatedAt?: string; updatedBy?: string; version?: number; };
+export type ReadinessService = { change: number | null; checks: ({ detail: string; exemption: { check: string; checkName: string; createdAt: string; createdBy: string; endedAt: string | null; endedBy: string; expiresAt: string; id: string; reason: string; service: string; serviceId: string; state: string; } | null; fix: string; group: string; key: string; link: string; name: string; state: string; weight: number; })[] | null; collectedAt: string | null; exempt: number; exemptions: ({ check: string; checkName: string; createdAt: string; createdBy: string; endedAt: string | null; endedBy: string; expiresAt: string; id: string; reason: string; service: string; serviceId: string; state: string; })[] | null; id: string; level: { id: string; name: string; } | null; manage: boolean; met: number; missing: number; name: string; next: { checks: string[] | null; id: string; name: string; score: number; } | null; ownerId: string; ownerName: string; project: string; rank: number; score: number; shortfalls: ({ blocks: boolean; level: string; rule: string; ruleId: string; })[] | null; stage: string; tier: number; trend: ({ day: string; level: string; score: number; services: number; })[] | null; };
+export type ReadinessSettings = { alertSlipped?: boolean; backupHours?: number; historyDays?: number; intervalMinutes?: number; levels?: ({ id?: string; name?: string; required?: string[] | null; score?: number; })[] | null; restoreTestDays?: number; tlsDays?: number; updatedAt?: string; updatedBy?: string; version?: number; weights?: Record<string, number> | null; };
 export type RecoveryArchived = { archived: boolean; };
 export type RecoveryCancelReport = { done: ({ note: string; stepId: string; title: string; })[] | null; notStarted: ({ note: string; stepId: string; title: string; })[] | null; rollback: boolean; state: string; stopped: ({ note: string; stepId: string; title: string; })[] | null; };
 export type RecoveryCatalog = { actions: ({ id: string; kind: string; name: string; })[] | null; credentials: ({ id: string; kind: string; name: string; })[] | null; flows: ({ id: string; kind: string; name: string; })[] | null; policies: ({ id: string; kind: string; name: string; })[] | null; probes: string[] | null; procedures: ({ id: string; kind: string; name: string; })[] | null; proxmoxClusters: ({ id: string; kind: string; name: string; })[] | null; runbooks: ({ id: string; kind: string; name: string; })[] | null; servers: ({ id: string; kind: string; name: string; })[] | null; services: ({ id: string; kind: string; name: string; })[] | null; stepTypes: string[] | null; };
@@ -15561,6 +15575,120 @@ export interface Operations {
    */
   checkBackupGate(body: BackupGateInput): Promise<BackupGateResult>;
   /**
+   * Read the readiness overview.
+   * Over the services the caller may see in the inventory: average score, how many reached each level and fall short of a rule, a heatmap by owner team and tier, the most common gaps, the services whose score or level fell within a week with the checks they lost, and the average score per day for 90 days.
+   * `GET /api/readiness/overview` · requires any role.
+   */
+  readReadinessOverview(query?: Query): Promise<ReadinessOverview>;
+  /**
+   * List readiness scorecards.
+   * One card per service: score (0 to 100, the weight of the checks met out of those that apply), level, next level and what it needs, and every check with its state (pass, fail, unknown, not-applicable, exempt, or hidden when the caller may not read what it reads), why, and how to fix it. What is unknown counts as not met. Filters: owner (a group ID, or none), tier (0 to 4), level (its ID, or none), check (services not meeting it), below=1 (short of a rule) and q.
+   * `GET /api/readiness/services` · requires any role.
+   */
+  listReadinessScorecards(query?: Query): Promise<ReadinessCard[]>;
+  /**
+   * Read a service's scorecard.
+   * id is the service's inventory asset. With its score per day and its exemptions, past ones included. 404 for a service the caller may not see.
+   * `GET /api/readiness/services/{id}` · requires any role.
+   */
+  readServiceSScorecard(id: string, query?: Query): Promise<ReadinessService>;
+  /**
+   * Export readiness scorecards.
+   * format=csv (the default) or json, with the filters of the list. Audited.
+   * `GET /api/readiness/export` · requires any role.
+   */
+  exportReadinessScorecards(query?: Query): Promise<ReadinessCard[]>;
+  /**
+   * Evaluate readiness now.
+   * Collects facts, asks the custom checks and stores today's scores now instead of at the next interval, then raises and resolves readiness_shortfall and readiness_slipped alerts. Waits up to 30 seconds for one that runs already, then answers 409. Needs the readiness.manage right. Audited.
+   * `POST /api/readiness/evaluate` · requires administrator.
+   */
+  evaluateReadinessNow(): Promise<ReadinessEvaluated>;
+  /**
+   * List readiness checks and levels.
+   * Every check with its weight, and the levels. custom holds the custom checks in full, only for people with the readiness.manage right.
+   * `GET /api/readiness/checks` · requires any role.
+   */
+  listReadinessChecksAndLevels(query?: Query): Promise<ReadinessCatalog>;
+  /**
+   * Create a custom readiness check.
+   * kind inventory asks query of the service or of every, any or none of its parts: up to 10 conditions on fields (see fields and comparisons in the list) that all have to hold. kind flow runs flowId every everyHours hours with the rights of the administrator who saved it last; the Flow gets {check, services: [{id, name, owner, tier, …}]} and ends with {results: {<service id>: true | {pass, detail}}}. Only administrators save Flow checks. Needs the readiness.manage right. Audited.
+   * `POST /api/readiness/checks` · requires administrator.
+   */
+  createCustomReadinessCheck(body: ReadinessCheckInput): Promise<ReadinessCheck>;
+  /**
+   * Try an inventory check.
+   * What query answers now for each service the caller may see. Saves nothing. Needs the readiness.manage right.
+   * `POST /api/readiness/checks/preview` · requires administrator.
+   */
+  tryInventoryCheck(body: ReadinessPreviewInput): Promise<ReadinessPreview>;
+  /**
+   * Update a custom readiness check.
+   * version is the one read; a newer one answers 409. A changed question forgets the old answers. Audited.
+   * `PUT /api/readiness/checks/{id}` · requires administrator.
+   */
+  updateCustomReadinessCheck(id: string, body: ReadinessCheckInput): Promise<ReadinessCheck>;
+  /**
+   * Delete a custom readiness check.
+   * 409 while a level requires it. Audited.
+   * `DELETE /api/readiness/checks/{id}` · requires administrator.
+   */
+  deleteCustomReadinessCheck(id: string): Promise<OK>;
+  /**
+   * List readiness exemptions.
+   * Of the services the caller may see, newest first, with who gave them and why. serviceId and state (active, expired or ended) filter.
+   * `GET /api/readiness/exemptions` · requires any role.
+   */
+  listReadinessExemptions(query?: Query): Promise<ReadinessExemption[]>;
+  /**
+   * Exempt a service from a check.
+   * reason and expiresAt (within a year) are required. The check is left out of the service's score until then; a new exemption replaces the one that applies. Needs the readiness.manage right. Audited.
+   * `POST /api/readiness/exemptions` · requires administrator.
+   */
+  exemptServiceFromCheck(body: ReadinessExemptionInput): Promise<ReadinessExemption>;
+  /**
+   * End a readiness exemption.
+   * The check counts again at once; the exemption stays in the service's history. Audited.
+   * `DELETE /api/readiness/exemptions/{id}` · requires administrator.
+   */
+  endReadinessExemption(id: string): Promise<OK>;
+  /**
+   * List readiness rules.
+   * Needs the readiness.manage right.
+   * `GET /api/readiness/rules` · requires administrator.
+   */
+  listReadinessRules(query?: Query): Promise<ReadinessRule[]>;
+  /**
+   * Create a readiness rule.
+   * The services of tiers must reach the level levelId. alert raises a readiness_shortfall alert for each that does not, which a Work project can turn into an issue; block refuses to deploy the stacks and containers of such a service. Neither is on by itself. Needs the readiness.manage right. Audited.
+   * `POST /api/readiness/rules` · requires administrator.
+   */
+  createReadinessRule(body: ReadinessRuleInput): Promise<ReadinessRule>;
+  /**
+   * Update a readiness rule.
+   * version is the one read; a newer one answers 409. Audited.
+   * `PUT /api/readiness/rules/{id}` · requires administrator.
+   */
+  updateReadinessRule(id: string, body: ReadinessRuleInput): Promise<ReadinessRule>;
+  /**
+   * Delete a readiness rule.
+   * Its alerts resolve at the next evaluation. Audited.
+   * `DELETE /api/readiness/rules/{id}` · requires administrator.
+   */
+  deleteReadinessRule(id: string): Promise<OK>;
+  /**
+   * Read readiness settings.
+   * Needs the readiness.manage right.
+   * `GET /api/readiness/settings` · requires administrator.
+   */
+  readReadinessSettings(query?: Query): Promise<ReadinessSettings>;
+  /**
+   * Change readiness settings.
+   * weights of the built-in checks (0 to 100; 0 turns one off), 1 to 10 levels from the lowest score to the highest with the checks each requires, how recent backups and restore tests must be, how long certificates must last, how often to evaluate, how long daily scores are kept, and whether losing a level raises an alert. 409 when a rule asks for a level this removes. Audited.
+   * `PUT /api/readiness/settings` · requires administrator.
+   */
+  changeReadinessSettings(body: ReadinessSettings): Promise<ReadinessSettings>;
+  /**
    * Read recovery readiness.
    * The readiness score of the services the caller may see that need their data back, every point lost by finding (the losses add up to what the score lost), counts by state, the ten least ready services and when the facts were collected. score is null with nothing to judge. stale is true when the facts are more than three intervals old: every service then reads as unknown. Administrators and holders of recovery.view or recovery.manage; services follow the caller's read permissions, also for counts.
    * `GET /api/recovery/overview` · requires administrator.
@@ -19158,6 +19286,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeProxmoxNodeSDNSAndTime: ["PUT","/api/proxmox/{id}/nodes/{node}/system",["id","node"],true],
   changeProxmoxUser: ["PUT","/api/proxmox/{id}/access/users/{user}",["id","user"],true],
   changeQueue: ["PUT","/api/work/projects/{project}/queues/{id}",["project","id"],true],
+  changeReadinessSettings: ["PUT","/api/readiness/settings",[],true],
   changeRecoveryObjectives: ["PUT","/api/recovery/objectives",[],true],
   changeRecoveryPlanSDraft: ["PUT","/api/recovery/plans/{id}",["id"],true],
   changeRecoverySettings: ["PUT","/api/recovery/settings",[],true],
@@ -19307,6 +19436,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createContainerGroup: ["POST","/api/aci/connections/{id}/groups",["id"],true],
   createContainerRegistry: ["POST","/api/registries",[],true],
   createCorrelation: ["POST","/api/observe/correlations",[],true],
+  createCustomReadinessCheck: ["POST","/api/readiness/checks",[],true],
   createCustomerAccount: ["POST","/api/work/customers",[],true],
   createDashboard: ["POST","/api/dashboards",[],true],
   createDashboard2: ["POST","/api/work/dashboards",[],true],
@@ -19371,6 +19501,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createProxmoxGuestFromProfile: ["POST","/api/proxmox/{id}/provision",["id"],true],
   createProxmoxGuestFromScratch: ["POST","/api/proxmox/{id}/guests",["id"],true],
   createProxmoxSimpleZoneForInternalGuests: ["POST","/api/proxmox/{id}/sdn/simple",["id"],true],
+  createReadinessRule: ["POST","/api/readiness/rules",[],true],
   createRecoveryPlan: ["POST","/api/recovery/plans",[],true],
   createRemoteConnectionFolder: ["POST","/api/remote/folders",[],true],
   createResourceSync: ["POST","/api/gitops/syncs",[],true],
@@ -19441,6 +19572,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteContainerRegistry: ["DELETE","/api/registries/{id}",["id"],true],
   deleteCorrelation: ["DELETE","/api/observe/correlations/{id}",["id"],false],
   deleteCustomFramework: ["DELETE","/api/compliance/frameworks/{id}",["id"],false],
+  deleteCustomReadinessCheck: ["DELETE","/api/readiness/checks/{id}",["id"],false],
   deleteDashboard: ["DELETE","/api/dashboards/{id}",["id"],false],
   deleteDashboardFolder: ["DELETE","/api/dashboard-folders/{id}",["id"],false],
   deleteDashboardPlaylist: ["DELETE","/api/dashboard-playlists/{id}",["id"],false],
@@ -19485,6 +19617,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteProject: ["DELETE","/api/inventory/projects/{id}",["id"],false],
   deleteProxmoxGuest: ["DELETE","/api/proxmox/{id}/guests/{vmid}",["id","vmid"],true],
   deleteProxmoxSnapshot: ["DELETE","/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}",["id","vmid","snapshot"],true],
+  deleteReadinessRule: ["DELETE","/api/readiness/rules/{id}",["id"],false],
   deleteRemediationPlan: ["DELETE","/api/vulnerabilities/plans/{id}",["id"],false],
   deleteResourceSync: ["DELETE","/api/gitops/syncs/{id}",["id"],false],
   deleteResourceType: ["DELETE","/api/resource-types/{id}",["id"],false],
@@ -19586,13 +19719,16 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
   endMajorIncident: ["POST","/api/work/issues/{issue}/major/end",["issue"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
+  endReadinessExemption: ["DELETE","/api/readiness/exemptions/{id}",["id"],false],
   endRemoteSession: ["POST","/api/remote/sessions/{id}/terminate",["id"],true],
   endSuppression: ["POST","/api/detections/suppressions/{id}/end",["id"],false],
   enforceActiveResponseRule: ["POST","/api/firewall/response/rules/{id}/enforce",["id"],true],
   estimateCloudPool: ["POST","/api/cloud/pools/estimate",[],true],
+  evaluateReadinessNow: ["POST","/api/readiness/evaluate",[],false],
   evaluateRecoveryCoverageNow: ["POST","/api/recovery/evaluate",[],false],
   excludeStepsOfRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/exclusions",["id"],true],
   excludeTimeOrIncidentFromSLO: ["POST","/api/observe/slos/{id}/exclusions",["id"],true],
+  exemptServiceFromCheck: ["POST","/api/readiness/exemptions",[],true],
   expireSilence: ["DELETE","/api/observe/silences/{id}",["id"],false],
   explainUserSAccess: ["GET","/api/authentication/users/{id}/access",["id"],false],
   exportAIPermissionRules: ["GET","/api/ai/permissions/export",[],false],
@@ -19610,6 +19746,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportInventory: ["GET","/api/inventory/export",[],false],
   exportMonitorsInUptimeKumaSFormat: ["GET","/api/uptime/export",[],false],
   exportProjectSConfigurationAsYAML: ["GET","/api/work/projects/{project}/config",["project"],false],
+  exportReadinessScorecards: ["GET","/api/readiness/export",[],false],
   exportSearch: ["GET","/api/work/search/export",[],false],
   exportServerSSoftware: ["GET","/api/vulnerabilities/software/servers/{id}/export",["id"],false],
   exportStackSSoftware: ["GET","/api/vulnerabilities/software/stacks/{id}/export",["id"],false],
@@ -20057,6 +20194,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProxmoxTemplates: ["GET","/api/proxmox/{id}/templates",["id"],false],
   listPublicDashboardLinks: ["GET","/api/observe/public-dashboards",[],false],
   listQueryFunctions: ["GET","/api/observe/editor/functions",[],false],
+  listReadinessChecksAndLevels: ["GET","/api/readiness/checks",[],false],
+  listReadinessExemptions: ["GET","/api/readiness/exemptions",[],false],
+  listReadinessRules: ["GET","/api/readiness/rules",[],false],
+  listReadinessScorecards: ["GET","/api/readiness/services",[],false],
   listRecordsWhoseProxmoxGuestIsGone: ["GET","/api/proxmox/{id}/orphans",["id"],false],
   listRecoveryPlanSVersions: ["GET","/api/recovery/plans/{id}/versions",["id"],false],
   listRecoveryPlans: ["GET","/api/recovery/plans",[],false],
@@ -20715,6 +20856,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPushSettings: ["GET","/api/web-push/settings",[],false],
   readQuarterlyRecoveryReport: ["GET","/api/recovery/reports/quarter",[],false],
   readQueueAndConcurrencyHistory: ["GET","/api/queue/history",[],false],
+  readReadinessOverview: ["GET","/api/readiness/overview",[],false],
+  readReadinessSettings: ["GET","/api/readiness/settings",[],false],
   readRecordingSettings: ["GET","/api/remote/recording-settings",[],false],
   readRecoveryPlan: ["GET","/api/recovery/plans/{id}",["id"],false],
   readRecoveryReadiness: ["GET","/api/recovery/overview",[],false],
@@ -20789,6 +20932,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
   readServiceLogs: ["GET","/api/service-logs",[],false],
   readServiceMap: ["GET","/api/inventory/graph",[],false],
+  readServiceSScorecard: ["GET","/api/readiness/services/{id}",["id"],false],
   readSessionRecordingSDetails: ["GET","/api/remote/recordings/{id}",["id"],false],
   readShareSActivity: ["GET","/api/file-shares/{id}/activity",["id"],false],
   readShareSUsage: ["GET","/api/file-shares/{id}/usage",["id"],false],
@@ -21443,6 +21587,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   toggleReaction: ["POST","/api/work/comments/{id}/reactions",["id"],true],
   triageAlerts: ["GET","/api/alerts/triage",[],false],
   trustStepCaSNewIntermediate: ["POST","/api/addons/step-ca/intermediate",[],false],
+  tryInventoryCheck: ["POST","/api/readiness/checks/preview",[],true],
   tryPolicyOnPlan: ["POST","/api/iac/policies/test",[],true],
   turnAIKillSwitchOnOrOff: ["POST","/api/ai/kill-switch",[],true],
   turnConversationIntoIssueDraft: ["POST","/api/work/ai/thread",[],true],
@@ -21489,6 +21634,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
   updateCoreAddOnInPlace: ["PUT","/api/addons/{id}/installations/{installation}",["id","installation"],true],
   updateCorrelation: ["PUT","/api/observe/correlations/{id}",["id"],true],
+  updateCustomReadinessCheck: ["PUT","/api/readiness/checks/{id}",["id"],true],
   updateDashboard: ["PUT","/api/dashboards/{id}",["id"],true],
   updateDashboardFolder: ["PUT","/api/dashboard-folders/{id}",["id"],true],
   updateDataSource: ["PUT","/api/observe/datasources/{uid}",["uid"],true],
@@ -21537,6 +21683,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateProxmoxBackupServer: ["PUT","/api/proxmox-pbs/{id}",["id"],true],
   updateProxmoxCluster: ["PUT","/api/proxmox/{id}",["id"],true],
   updateProxmoxProvisioningSettings: ["PUT","/api/proxmox-provisioning/settings",[],true],
+  updateReadinessRule: ["PUT","/api/readiness/rules/{id}",["id"],true],
   updateRemoteConnection: ["PUT","/api/remote/connections/{id}",["id"],true],
   updateRemoteConnectionFolder: ["PUT","/api/remote/folders/{id}",["id"],true],
   updateResourceDetails: ["PUT","/api/resources/{kind}/{id}",["kind","id"],true],

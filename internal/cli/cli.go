@@ -258,6 +258,16 @@ Recent Changes (see docs/CHANGE-TIMELINE.md):
   changes related KIND:ID [--at T] [--minutes N] [--limit N]
                               Changes shortly before a problem, to it or near it
 
+Readiness (scorecards of the service catalog, see docs/READINESS.md):
+  readiness list [--team ID|none] [--tier N] [--below] [--json]
+                              Services with their score, level and what is missing
+  readiness show SERVICE [--json]
+                              One service's checks, with how to close its gaps
+  readiness overview [--json] The fleet: average, top gaps and what slipped this week
+  readiness export [--format csv|json] [--out FILE]
+                              Every scorecard you may see
+  readiness evaluate          Evaluate now instead of at the next interval
+
 Service Level Objectives (read-only, see docs/OBSERVABILITY.md):
   slo list [--service ID] [--state healthy|low|exhausted|unknown] [--json]
                               SLOs with their target, result and error budget left
@@ -426,6 +436,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.changes(ctx, args[1:])
 	case "slo", "slos":
 		err = c.slo(ctx, args[1:])
+	case "readiness":
+		err = c.readiness(ctx, args[1:])
 	case "cloud":
 		err = c.cloud(ctx, args[1:])
 	case "instance":

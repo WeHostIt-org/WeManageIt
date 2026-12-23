@@ -155,6 +155,64 @@ func TestSLO(t *testing.T) {
 	}
 }
 
+// TestReadiness lists scorecards, reads one and the overview, exports and
+// evaluates.
+func TestReadiness(t *testing.T) {
+	calls := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.String())
+		one := `{"id":"s1","name":"Shop","ownerName":"Payments","tier":1,"score":55,"change":-12,"level":{"id":"level-1","name":"Started"},"checks":[{"name":"Runbook","state":"fail","detail":"None","fix":"Attach one"},{"name":"Owner","state":"pass"}],"shortfalls":[{"rule":"Tier 1","level":"Ready","blocks":true}]}`
+		switch r.URL.Path {
+		case "/api/readiness/services":
+			w.Write([]byte("[" + one + `,{"id":"s2","name":"Blog","score":0,"level":null,"checks":[],"shortfalls":[]}]`))
+		case "/api/readiness/services/s1":
+			w.Write([]byte(one))
+		case "/api/readiness/export":
+			w.Write([]byte("Service,Score\nShop,55\n"))
+		case "/api/readiness/evaluate":
+			w.Write([]byte(`{"evaluatedAt":"2026-12-20T10:00:00Z"}`))
+		default:
+			w.Write([]byte(`{"services":2,"score":27,"below":1,"gaps":[{"name":"Runbook","services":1,"applies":2}],"slipped":[{"name":"Shop","from":67,"to":55,"lost":["Runbook"]}]}`))
+		}
+	}))
+	defer srv.Close()
+	run := func(args ...string) (int, string, string) {
+		env := map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test", "WMI_CONFIG": filepath.Join(t.TempDir(), "c.json")}
+		var stdout, stderr bytes.Buffer
+		c := &CLI{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return env[k] }}
+		return c.Run(context.Background(), args), stdout.String(), stderr.String()
+	}
+	file := filepath.Join(t.TempDir(), "readiness.csv")
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"readiness", "list", "--tier", "1", "--below"}, "s1\tShop\t55\tStarted\ttier 1\tPayments\t1 not met\tbelow Tier 1"},
+		{[]string{"readiness", "list"}, "s2\tBlog\t0\tno level\tno tier"},
+		{[]string{"readiness", "show", "s1"}, "fail\tRunbook\tNone\tAttach one"},
+		{[]string{"readiness", "show", "s1", "--json"}, `"score"`},
+		{[]string{"readiness", "overview"}, "Slipped this week\tShop\t67 to 55\tRunbook"},
+		{[]string{"readiness", "export"}, "Shop,55"},
+		{[]string{"readiness", "export", "--format", "json", "--out", file}, ""},
+		{[]string{"readiness", "evaluate"}, ""},
+	} {
+		if code, out, errs := run(c.args...); code != 0 || !strings.Contains(out, c.want) {
+			t.Fatalf("%v: %d %q %q", c.args, code, out, errs)
+		}
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Fatal(err)
+	}
+	if calls[0] != "GET /api/readiness/services?below=1&tier=1" || calls[6] != "GET /api/readiness/export?format=json" || calls[7] != "POST /api/readiness/evaluate" {
+		t.Fatalf("calls %q", calls)
+	}
+	for _, bad := range [][]string{{"readiness"}, {"readiness", "delete"}, {"readiness", "show"}, {"readiness", "list", "extra"}, {"readiness", "export", "--format", "pdf"}} {
+		if code, _, _ := run(bad...); code != 2 {
+			t.Fatalf("%v: %d", bad, code)
+		}
+	}
+}
+
 // TestChangesICalToken makes, shows and revokes the feed address.
 func TestChangesICalToken(t *testing.T) {
 	calls := []string{}
