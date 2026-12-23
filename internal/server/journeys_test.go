@@ -266,8 +266,8 @@ func TestJourneys(t *testing.T) {
 	f.decode(f.call(f.admin, "GET", "/api/iam/settings", nil, 200), &settings)
 	settings["mode"] = "resources"
 	f.call(f.admin, "PUT", "/api/iam/settings", settings, 200)
-	f.call(f.viewer, "GET", one+"/journey-runs", nil, 404)
-	f.call(f.viewer, "GET", one+"/journey-runs/"+run.ID, nil, 404)
+	f.call(f.viewer, "GET", one+"/journey-runs", nil, 403)
+	f.call(f.viewer, "GET", one+"/journey-runs/"+run.ID, nil, 403)
 
 	// Clearing the history takes the runs along.
 	f.call(f.admin, "DELETE", one, nil, 200)
