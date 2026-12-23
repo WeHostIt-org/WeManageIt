@@ -232,7 +232,7 @@ steps:
       WMI_URL=https://wmi.example.com WMI_API_KEY=$KEY wmi stacks deploy production
 ```
 
-`POST /api/auth/federation/token` accepts each token once (by its `jti`) and issues a key of the service account its rule names, lasting at most the issuer's exchange time (1–60 minutes, 15 by default), the requested `minutes` and the token's own expiry. Exchanges are rate-limited per address and audited. Revoking a subject or token also removes the keys exchanged from it, and removing the issuer removes all of them.
+`POST /api/auth/federation/token` accepts each token once (by its `jti`) and issues a key of the service account its rule names, lasting at most the issuer's exchange time (1–60 minutes, 15 by default), the requested `minutes` and the token's own expiry. Exchanges are rate-limited per address and audited. In a job with `wmi`, `WMI_API_KEY=$(wmi ci-token)` does the exchange with the token in `WMI_ID_TOKEN`; the [GitLab CI components](MANAGE-FROM-CODE.md#gitlab-ci) use it. Revoking a subject or token also removes the keys exchanged from it, and removing the issuer removes all of them.
 
 ## Who can do what
 

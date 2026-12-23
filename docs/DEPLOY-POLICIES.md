@@ -65,7 +65,7 @@ Values of variables never appear in results, the log or alerts.
 In a pipeline:
 
 ```sh
-wmi policy check compose.yaml --name shop --environment ENVIRONMENT_ID
+wmi policy check compose.yaml --name shop --server web-1
 wmi policy check compose.yaml --policy policy.yaml
 ```
 

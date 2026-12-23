@@ -86,6 +86,7 @@ Connection:
   login [--url URL]           Save the server URL and an API key (read without echo or from stdin)
   logout                      Forget the saved API key
   whoami                      Show the identity and effective role of the API key
+  ci-token [--minutes N]      Trade a CI job's OIDC token (WMI_ID_TOKEN) for a short-lived key and print it
   version                     Print the client version
 
 Resources:
@@ -120,6 +121,8 @@ Resources:
   repositories verify <repository> --server S [--mode metadata|sampled|full]
   repositories restore <repository> --server S --target DIR [--snapshot ID] [--path DIR]
   repositories keys <repository> --server S
+  repositories test-restore <repository> [--snapshot ID] [--server S] [--path P] [--detach]
+                              Restore a snapshot to a temporary folder, check it and remove it
   recovery overview | plans    Recovery readiness and plans (read only)
   recovery runs [--plan ID] [--kind live|drill] [--active] | run <id>
   recovery drills [--plan ID]  Measured RTO and RPO of drills
@@ -257,6 +260,8 @@ Recent Changes (see docs/CHANGE-TIMELINE.md):
                               What changed, newest first (the last 24 hours by default)
   changes related KIND:ID [--at T] [--minutes N] [--limit N]
                               Changes shortly before a problem, to it or near it
+  changes announce TITLE [--minutes N] [--description TEXT] [--stack NAME]... [--server NAME]... [--tag TAG]...
+                              Show a change under way on the Change Calendar; it only warns
 
 Readiness (scorecards of the service catalog, see docs/READINESS.md):
   readiness list [--team ID|none] [--tier N] [--below] [--json]
@@ -377,6 +382,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.login(ctx, args[1:])
 	case "logout":
 		err = c.logout(args[1:])
+	case "ci-token":
+		err = c.ciToken(ctx, args[1:])
 	case "whoami":
 		err = c.whoami(ctx, args[1:])
 	case "ops":

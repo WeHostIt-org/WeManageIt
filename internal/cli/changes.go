@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const changesUsage = "usage: wmi changes list [--from T] [--to T] [--areas A] [--server ID] [--stack NAME] [--actor NAME] [--search WORDS] [--limit N] | wmi changes related KIND:ID [--at T] [--minutes N] [--limit N] | wmi changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS] | wmi changes ical-token show|revoke"
+const changesUsage = "usage: wmi changes list [--from T] [--to T] [--areas A] [--server ID] [--stack NAME] [--actor NAME] [--search WORDS] [--limit N] | wmi changes related KIND:ID [--at T] [--minutes N] [--limit N] | wmi changes announce TITLE [--minutes N] [--stack NAME] [--server NAME] [--tag TAG] | wmi changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS] | wmi changes ical-token show|revoke"
 
 type cliChange struct {
 	At      time.Time `json:"at"`
@@ -118,6 +118,9 @@ func (c *CLI) changes(ctx context.Context, args []string) error {
 	}
 	if len(args) > 0 && args[0] == "related" {
 		return c.relatedChanges(ctx, args[1:])
+	}
+	if len(args) > 0 && args[0] == "announce" {
+		return c.announce(ctx, args[1:])
 	}
 	if len(args) < 2 || args[0] != "ical-token" {
 		return usageError(changesUsage)
