@@ -38,4 +38,4 @@ spec:
     - export WMI_API_KEY
     - unset WMI_ID_TOKEN
   script:
-    - wmi jobs wait "$WMI_IN_EXECUTION"
+    - wmi jobs wait -- "$WMI_IN_EXECUTION"

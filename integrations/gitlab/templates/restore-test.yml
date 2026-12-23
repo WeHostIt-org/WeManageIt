@@ -51,7 +51,7 @@ spec:
     - unset WMI_ID_TOKEN
   script:
     - |
-      set -- "$WMI_IN_REPOSITORY" --snapshot "$WMI_IN_SNAPSHOT"
+      set -- --snapshot "$WMI_IN_SNAPSHOT"
       if [ -n "$WMI_IN_SERVER" ]; then set -- "$@" --server "$WMI_IN_SERVER"; fi
       if [ -n "$WMI_IN_PATH" ]; then set -- "$@" --path "$WMI_IN_PATH"; fi
-      wmi repositories test-restore "$@"
+      wmi repositories test-restore "$@" -- "$WMI_IN_REPOSITORY"

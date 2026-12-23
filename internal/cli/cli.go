@@ -499,21 +499,44 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 	}
 }
 
-// parse accepts flags before, between and after positional arguments.
+// parse accepts flags before, between and after positional arguments; what
+// follows a -- is never a flag.
 func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 	fs.SetOutput(io.Discard)
 	var positional []string
+	args, plain := untilDashes(fs, args)
 	for {
 		if err := fs.Parse(args); err != nil {
 			return nil, usageError(err.Error())
 		}
 		args = fs.Args()
 		if len(args) == 0 {
-			return positional, nil
+			return append(positional, plain...), nil
 		}
 		positional = append(positional, args[0])
 		args = args[1:]
 	}
+}
+
+// untilDashes splits args at the first -- that is not a flag's value.
+func untilDashes(fs *flag.FlagSet, args []string) (before, after []string) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			return args[:i], args[i+1:]
+		}
+		if len(a) < 2 || a[0] != '-' || strings.Contains(a, "=") {
+			continue
+		}
+		f := fs.Lookup(strings.TrimPrefix(a[1:], "-"))
+		if f == nil {
+			continue
+		}
+		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); !ok || !b.IsBoolFlag() {
+			i++
+		}
+	}
+	return args, nil
 }
 
 // multi collects a repeated flag.

@@ -29,6 +29,23 @@ func TestParseAcceptsInterleavedFlags(t *testing.T) {
 	}
 }
 
+func TestParseStopsAtDashes(t *testing.T) {
+	for _, c := range []struct{ args, rest, name string }{
+		{"check --name x -- --detach -f", "check --detach -f", "x"},
+		{"check -- a --name y", "check a --name y", ""},
+		{"--name -- file --detach", "file", "--"},
+		{"--detach -- --", "--", ""},
+	} {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		fs.Bool("detach", false, "")
+		name := fs.String("name", "", "")
+		rest, err := parse(fs, strings.Fields(c.args))
+		if err != nil || strings.Join(rest, " ") != c.rest || *name != c.name {
+			t.Errorf("%s: rest %q, name %q, %v", c.args, rest, *name, err)
+		}
+	}
+}
+
 func TestNewOutputFollowsTruncatedTail(t *testing.T) {
 	if got := newOutput("one\n", "one\ntwo\n"); got != "two\n" {
 		t.Fatalf("append: %q", got)

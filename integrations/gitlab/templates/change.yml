@@ -57,9 +57,9 @@ spec:
   script:
     - |
       set -f
-      set -- "$WMI_IN_TITLE" --minutes "$WMI_IN_DURATION" --description "$WMI_IN_DESCRIPTION"
+      set -- --minutes "$WMI_IN_DURATION" --description "$WMI_IN_DESCRIPTION"
       IFS=,
       for s in $WMI_IN_STACKS; do set -- "$@" --stack "$s"; done
       for s in $WMI_IN_SERVERS; do set -- "$@" --server "$s"; done
       unset IFS
-      wmi changes announce "$@"
+      wmi changes announce "$@" -- "$WMI_IN_TITLE"

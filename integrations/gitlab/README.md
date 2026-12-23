@@ -38,7 +38,7 @@ wemanageit-deploy:
 | `job-name` | `wemanageit-` and the component's name | The job's name |
 | `minutes` | 15 | Minutes the key lasts, at most 60 and at most what the issuer allows |
 
-Inputs reach the scripts as variables, never as part of a command, so a branch name or title cannot run anything. Do not put secrets into inputs: use WeManageIt's own [Credentials](../../docs/CREDENTIALS.md) and Shared Configuration.
+Inputs reach the scripts as variables, never as part of a command, so a branch name or title cannot run anything or add an option. Do not put secrets into inputs: use WeManageIt's own [Credentials](../../docs/CREDENTIALS.md) and Shared Configuration.
 
 ## Components
 
@@ -48,7 +48,7 @@ Checks Compose files against the [deploy policies](../../docs/DEPLOY-POLICIES.md
 
 | Input | Default | |
 |---|---|---|
-| `files` | `compose.yaml` | Compose files, separated by spaces |
+| `files` | `compose.yaml` | Compose files, separated by commas |
 | `name` | | The stack's name, for exceptions that name it |
 | `server` | | The server it would run on |
 | `policy` | | A policy file in the repository, or one policy's ID |

@@ -49,7 +49,7 @@ spec:
   script:
     - |
       case "$WMI_IN_KIND" in
-        procedure) wmi procedures run "$WMI_IN_NAME" ;;
-        action) wmi actions run "$WMI_IN_NAME" --args "$WMI_IN_ARGUMENTS" ;;
-        *) wmi flows run "$WMI_IN_NAME" --args "$WMI_IN_ARGUMENTS" ;;
+        procedure) wmi procedures run -- "$WMI_IN_NAME" ;;
+        action) wmi actions run --args "$WMI_IN_ARGUMENTS" -- "$WMI_IN_NAME" ;;
+        *) wmi flows run --args "$WMI_IN_ARGUMENTS" -- "$WMI_IN_NAME" ;;
       esac

@@ -16,7 +16,7 @@ spec:
       type: number
       default: 15
     files:
-      description: Compose files, separated by spaces.
+      description: Compose files, separated by commas.
       default: compose.yaml
     name:
       description: The stack's name, for exceptions that name it.
@@ -56,9 +56,16 @@ spec:
     - unset WMI_ID_TOKEN
   script:
     - |
-      set -f
-      set -- $WMI_IN_FILES --fail-on "$WMI_IN_FAIL_ON"
+      set -- --fail-on "$WMI_IN_FAIL_ON"
       if [ -n "$WMI_IN_NAME" ]; then set -- "$@" --name "$WMI_IN_NAME"; fi
       if [ -n "$WMI_IN_SERVER" ]; then set -- "$@" --server "$WMI_IN_SERVER"; fi
       if [ -n "$WMI_IN_POLICY" ]; then set -- "$@" --policy "$WMI_IN_POLICY"; fi
+      set -- "$@" --
+      rest="$WMI_IN_FILES,"
+      while [ -n "$rest" ]; do
+        file="${rest%%,*}"
+        rest="${rest#*,}"
+        file="${file# }"
+        if [ -n "$file" ]; then set -- "$@" "$file"; fi
+      done
       wmi policy check "$@"

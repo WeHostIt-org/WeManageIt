@@ -131,5 +131,5 @@ They are not in a public registry yet. Install them from the repository as their
 
 - **Terraform Registry:** a public GitHub repository named `terraform-provider-wemanageit`, a release tagged `v0.2.0` with the files `go run ./release -version 0.2.0` writes, and `SHA256SUMS` signed with a GPG key (RSA or DSA) that is registered under **Signing Keys**.
 - **OpenTofu registry:** the same release, submitted with the registry's **Submit new Provider** and **Submit new Provider Signing Key** issue forms.
-- **Ansible Galaxy:** `ansible-galaxy collection build`, then `ansible-galaxy collection publish`, by an owner of the namespace.
+- **Ansible Galaxy:** set `repository` in `galaxy.yml` to the address of your source (it names an example), run `ansible-galaxy collection build`, then `ansible-galaxy collection publish`, by an owner of the namespace.
 - **GitLab CI/CD Catalog:** a project whose root is `integrations/gitlab`, marked as a **CI/CD Catalog project**, with a release for a semantic version tag.

@@ -43,6 +43,6 @@ spec:
     - unset WMI_ID_TOKEN
   script:
     - |
-      set -- "$WMI_IN_STACK"
-      if [ -n "$WMI_IN_SERVICES" ]; then set -- "$@" --services "$WMI_IN_SERVICES"; fi
-      wmi stacks deploy "$@"
+      set --
+      if [ -n "$WMI_IN_SERVICES" ]; then set -- --services "$WMI_IN_SERVICES"; fi
+      wmi stacks deploy "$@" -- "$WMI_IN_STACK"
