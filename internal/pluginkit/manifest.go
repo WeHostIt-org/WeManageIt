@@ -47,7 +47,10 @@ import (
 // (see api17.go).
 // API 18 lets an event type be a change in WeManageIt's change timeline
 // (events[].change, see api18.go).
-const API = 18
+// API 20 adds folders a connection names on a server (folders.go) and
+// tools the assistant, MCP clients and the CLI may run (tools.go). 19 is
+// kept for a feature that lands beside it; it does not need it.
+const API = 20
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -145,6 +148,9 @@ type Connection struct {
 	Auth   []Auth  `json:"auth,omitempty"`
 	// Share offers fields to Core data sources of one kind (API 6).
 	Share *Share `json:"share,omitempty"`
+	// Folders are folders or files on a server that handlers may use
+	// through ctx.files (API 20, folders.go).
+	Folders []Folder `json:"folders,omitempty"`
 }
 
 // Field is one input: in the setup panel, or asked for by an action.
@@ -654,6 +660,8 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api17Problems(files, bad)
 	m.api18Problems(bad)
 	m.siteRouteProblems(handler, bad)
+	m.folderProblems(conn, bad)
+	m.toolProblems(handler, fields, bad)
 	m.searchProblems17(bad)
 	sort.Strings(out)
 	return out

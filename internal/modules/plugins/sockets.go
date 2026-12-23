@@ -47,7 +47,7 @@ func (m *Module) socket(w http.ResponseWriter, r *http.Request) {
 	var plugin, conn string
 	var login bool
 	var expires time.Time
-	if err := m.DB.QueryRow(r.Context(), `SELECT relay,plugin_id,connection,login,expires_at FROM plugin_tokens WHERE digest=$1 AND expires_at>now()`, tokenDigest(token)).
+	if err := m.DB.QueryRow(r.Context(), `SELECT relay,plugin_id,connection,login,expires_at FROM plugin_tokens WHERE digest=$1 AND expires_at>now() AND NOT tool`, tokenDigest(token)).
 		Scan(&raw, &plugin, &conn, &login, &expires); err != nil {
 		platform.Error(w, 401, "Plugin credentials expired with their call")
 		return
