@@ -41,12 +41,14 @@ type proxySources struct {
 	// lines prefixed with Docker's RFC 3339 timestamp.
 	logs func(ctx context.Context, id string, since time.Time, max int) ([]string, error)
 	now  func() time.Time
+	// pages collects page views instead of counts, when set.
+	pages *proxyPages
 }
 
 // proxyLog answers a ProxyLogTask.
 func (c *Client) proxyLog(ctx context.Context, task agentprotocol.Task) agentprotocol.ProxyLog {
 	var in agentprotocol.ProxyLogRequest
-	if len(task.Body) > 0 && (len(task.Body) > 4096 || json.Unmarshal(task.Body, &in) != nil) {
+	if len(task.Body) > 0 && (len(task.Body) > 64<<10 || json.Unmarshal(task.Body, &in) != nil) {
 		return emptyProxyLog(agentprotocol.ProxyError, "Invalid request")
 	}
 	h := proxySources{root: c.config.HostRoot, now: time.Now}
@@ -122,6 +124,10 @@ func imageIs(image, name string) bool {
 // it and returns the counts.
 func readProxyLog(ctx context.Context, h proxySources, in agentprotocol.ProxyLogRequest) agentprotocol.ProxyLog {
 	start := h.now()
+	if len(in.Hosts) > 500 || len(in.Query) > 500 {
+		return emptyProxyLog(agentprotocol.ProxyError, "Invalid request")
+	}
+	h.pages = newProxyPages(in)
 	max := in.MaxEvents
 	if max <= 0 || max > proxyMaxEvents {
 		max = proxyMaxEvents
@@ -222,6 +228,7 @@ func readProxyFile(h proxySources, rel, cursor string, max int) agentprotocol.Pr
 	}
 	res.Cursor = "file|" + rel + "|" + inode + "|" + strconv.FormatInt(offset+int64(len(buf)), 10)
 	g := newProxyAgg()
+	g.pages = h.pages
 	now := h.now()
 	for _, line := range strings.Split(string(buf), "\n") {
 		if strings.TrimSpace(line) == "" {
@@ -257,6 +264,7 @@ func readProxyContainer(ctx context.Context, h proxySources, ct proxyContainer, 
 		return emptyProxyLog(agentprotocol.ProxyError, "Reading the output of container "+ct.Name+" failed")
 	}
 	g := newProxyAgg()
+	g.pages = h.pages
 	next := last
 	for _, line := range lines {
 		ts, text, ok := strings.Cut(line, " ")

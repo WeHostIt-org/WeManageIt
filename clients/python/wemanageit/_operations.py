@@ -3651,7 +3651,7 @@ class Operations:
     def create_delivery_source(self, body: Any) -> Any:
         """Create a delivery source.
 
-        kind is gitlab, github or generic. secret is shown once. Audited as deliverymetrics.source.create.
+        kind is gitlab, github or generic. Deliveries go to POST /hooks/delivery-metrics/{id} (path) with the secret: GitLab's X-Gitlab-Token, GitHub's X-Hub-Signature-256, or a bearer token. secret is shown once. Audited as deliverymetrics.source.create.
 
         ``POST /api/delivery-metrics/sources`` · requires administrator.
         Body schema: ``DeliverySourceInput`` in the OpenAPI contract.
@@ -3694,6 +3694,145 @@ class Operations:
         ``POST /api/delivery-metrics/report`` · requires administrator.
         """
         return self.call("POST", "/api/delivery-metrics/report", None, None)
+
+    def list_web_analytics_sites(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Web Analytics sites.
+
+        Sites of the caller's tenant with this month's events. Needs webanalytics.read or the right to read everything; inside a tenant every member reads. manage says whether the caller may change sites.
+
+        ``GET /api/web-analytics/sites`` · requires any role.
+        """
+        return self.call("GET", "/api/web-analytics/sites", query, None)
+
+    def add_web_analytics_site(self, body: Any) -> Any:
+        """Add a Web Analytics site.
+
+        Needs webanalytics.manage. key is public and goes into the site's script; secret, for events from the site's server, is shown once. logServer reads page views from a proxy's access log instead (platform only, chosen by an administrator). Audited as webanalytics.site.create.
+
+        ``POST /api/web-analytics/sites`` · requires administrator.
+        Body schema: ``AnalyticsSiteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/web-analytics/sites", None, body)
+
+    def change_web_analytics_site(self, id: str, body: Any) -> Any:
+        """Change a Web Analytics site.
+
+        Needs webanalytics.manage and the current revision. Audited as webanalytics.site.update.
+
+        ``PUT /api/web-analytics/sites/{id}`` · requires administrator.
+        Body schema: ``AnalyticsSiteInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/web-analytics/sites/{id}", {"id": id}), None, body)
+
+    def remove_web_analytics_site(self, id: str) -> Any:
+        """Remove a Web Analytics site.
+
+        Needs webanalytics.manage. Its visits, imported numbers, saved views and share links are removed with it. Audited as webanalytics.site.delete.
+
+        ``DELETE /api/web-analytics/sites/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/web-analytics/sites/{id}", {"id": id}), None, None)
+
+    def rotate_site_s_server_secret(self, id: str) -> Any:
+        """Rotate a site's server secret.
+
+        Needs webanalytics.manage. The old secret stops working at once. Audited as webanalytics.site.rotate.
+
+        ``POST /api/web-analytics/sites/{id}/rotate`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/web-analytics/sites/{id}/rotate", {"id": id}), None, None)
+
+    def read_site_s_analytics(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a site's analytics.
+
+        days (1 to 1830, 30 by default), or from and to as days in the site's time zone; page, event, source, referrer, medium, campaign, country, device, browser, os, entry and exit filter visits. Visitors are counted a day at a time: nothing links a visitor's days.
+
+        ``GET /api/web-analytics/sites/{id}/report`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/web-analytics/sites/{id}/report", {"id": id}), query, None)
+
+    def read_one_breakdown_of_site(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read one breakdown of a site.
+
+        dimension is page, entry, exit, source, referrer, medium, campaign, country, device, browser, os, event, outbound or download; up to 500 values. Time and filters as for the report.
+
+        ``GET /api/web-analytics/sites/{id}/breakdown`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/web-analytics/sites/{id}/breakdown", {"id": id}), query, None)
+
+    def read_site_s_live_visitors(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a site's live visitors.
+
+        Visitors of the last five minutes, their pages, and page views of each of the last 30 minutes.
+
+        ``GET /api/web-analytics/sites/{id}/live`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/web-analytics/sites/{id}/live", {"id": id}), query, None)
+
+    def import_site_s_earlier_numbers(self, id: str) -> Any:
+        """Import a site's earlier numbers.
+
+        Needs webanalytics.manage. The body is a CSV file up to 10 MiB with a date, visitors or page views, and optionally visits and one dimension. Days the site already counts itself are skipped. Audited as webanalytics.import.
+
+        ``POST /api/web-analytics/sites/{id}/import`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/web-analytics/sites/{id}/import", {"id": id}), None, None)
+
+    def list_site_s_share_links(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a site's share links.
+
+        Needs webanalytics.manage. The links themselves are never shown again.
+
+        ``GET /api/web-analytics/sites/{id}/shares`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/web-analytics/sites/{id}/shares", {"id": id}), query, None)
+
+    def make_share_link(self, id: str, body: Any) -> Any:
+        """Make a share link.
+
+        Needs webanalytics.manage. Anyone with path can read the site's report until it expires, in 1 to 365 days. Shown once. Audited as webanalytics.share.create.
+
+        ``POST /api/web-analytics/sites/{id}/shares`` · requires administrator.
+        Body schema: ``AnalyticsShareInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/web-analytics/sites/{id}/shares", {"id": id}), None, body)
+
+    def remove_share_link(self, id: str, share: str) -> Any:
+        """Remove a share link.
+
+        Needs webanalytics.manage. It stops working at once. Audited as webanalytics.share.delete.
+
+        ``DELETE /api/web-analytics/sites/{id}/shares/{share}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/web-analytics/sites/{id}/shares/{share}", {"id": id, "share": share}), None, None)
+
+    def list_site_s_saved_views(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a site's saved views.
+
+        Saved periods and filters.
+
+        ``GET /api/web-analytics/sites/{id}/views`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/web-analytics/sites/{id}/views", {"id": id}), query, None)
+
+    def save_view_of_site(self, id: str, body: Any) -> Any:
+        """Save a view of a site.
+
+        Needs webanalytics.manage. query keeps only the report's parameters. Audited as webanalytics.view.create.
+
+        ``POST /api/web-analytics/sites/{id}/views`` · requires administrator.
+        Body schema: ``AnalyticsViewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/web-analytics/sites/{id}/views", {"id": id}), None, body)
+
+    def remove_saved_view(self, id: str, view: str) -> Any:
+        """Remove a saved view.
+
+        Needs webanalytics.manage. Audited as webanalytics.view.delete.
+
+        ``DELETE /api/web-analytics/sites/{id}/views/{view}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/web-analytics/sites/{id}/views/{view}", {"id": id, "view": view}), None, None)
 
     def read_databases_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Databases settings.

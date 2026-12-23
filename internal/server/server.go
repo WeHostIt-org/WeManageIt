@@ -110,6 +110,7 @@ import (
 	"wemanageit/internal/modules/uptime"
 	"wemanageit/internal/modules/versions"
 	"wemanageit/internal/modules/vulnerabilities"
+	"wemanageit/internal/modules/webanalytics"
 	"wemanageit/internal/modules/webhooks"
 	"wemanageit/internal/modules/websites"
 	"wemanageit/internal/modules/webviews"
@@ -3371,6 +3372,32 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryMetrics.Register(route("deliverymetrics", private))
 	deliveryMetrics.RegisterPublic(route("deliverymetrics", public))
 	lead("deliverymetrics", func(ctx context.Context) error { deliveryMetrics.Start(ctx); return nil })
+	// Web Analytics: visits of websites, without cookies or identities
+	// (docs/WEB-ANALYTICS.md).
+	webAnalytics, err := webanalytics.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	webAnalytics.HoldsRight, webAnalytics.ProxyLog, webAnalytics.Country = a.HoldsRight, agentModule.ProxyLog, firewallModule.Country
+	webAnalytics.ServerVisible = func(r *http.Request, id string) bool { return platform.Reaching(r, "read")("server", id) }
+	webAnalytics.TenantOpen = func(ctx context.Context, id tenant.ID) bool {
+		var active bool
+		err := db.QueryRow(ctx, `SELECT status='active' FROM tenants WHERE id=$1`, int64(id)).Scan(&active)
+		return err == nil && active
+	}
+	webAnalytics.Limit = func(ctx context.Context, id tenant.ID) *int64 {
+		var most *int64
+		if err := db.QueryRow(tenant.AsPlatform(ctx), `SELECT wmi_quota_limit($1,'web_events','hard')`, int64(id)).Scan(&most); err != nil {
+			return nil
+		}
+		return most
+	}
+	webAnalytics.Notify = func(ctx context.Context, key, title, message string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.AnalyticsReport, Level: "info", Title: title, Message: message})
+	}
+	webAnalytics.Register(route("webanalytics", private))
+	webAnalytics.RegisterPublic(route("webanalytics", public))
+	lead("webanalytics", func(ctx context.Context) error { webAnalytics.Start(ctx); return nil })
 	// Recovery: objectives, coverage and readiness (docs/RECOVERY.md).
 	recoveryModule, err := recovery.New(migrationCtx, db)
 	if err != nil {

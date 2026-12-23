@@ -55,6 +55,8 @@ var rightScopes = map[string]Scope{
 	"observability.write":    TenantSafe,
 	"netmesh.manage":         PlatformOnly, // probes between the platform's servers
 	"deliverymetrics.manage": PlatformOnly, // measures the platform's stacks and incidents
+	"webanalytics.read":      TenantSafe,   // the tenant's own sites
+	"webanalytics.manage":    TenantSafe,   // the tenant's own sites, without the platform's access logs and Alerters
 	"settings.read":          PlatformOnly,
 	"servers.create":         PlatformOnly,
 	"builds.create":          TenantSafe,
@@ -106,10 +108,11 @@ var rightScopes = map[string]Scope{
 var TenantRoleRights = map[string][]string{
 	"owner": {"deployment.operate", "security.analyze", "compliance.approve", "compliance.remediate", "backup.operate", "inventory.manage",
 		"observability.write", "builds.create", "incidents.manage", "notifications.read", "notifications.manage", "notifications.retry",
-		"changes.manage", "changes.override", "costs.read", "restore.destructive", "backup.delete", "remediation.approve", "databases.sensitive"},
+		"changes.manage", "changes.override", "costs.read", "restore.destructive", "backup.delete", "remediation.approve", "databases.sensitive",
+		"webanalytics.read", "webanalytics.manage"},
 	"admin": {"deployment.operate", "security.analyze", "compliance.approve", "compliance.remediate", "backup.operate", "inventory.manage",
 		"observability.write", "builds.create", "incidents.manage", "notifications.read", "notifications.manage", "notifications.retry",
-		"changes.manage", "costs.read", "restore.destructive", "backup.delete", "remediation.approve"},
+		"changes.manage", "costs.read", "restore.destructive", "backup.delete", "remediation.approve", "webanalytics.read", "webanalytics.manage"},
 	"operator": {"deployment.operate", "security.analyze", "backup.operate", "inventory.manage", "observability.write", "builds.create",
 		"incidents.manage", "notifications.read", "changes.manage"},
 	"billing": {"costs.read"},

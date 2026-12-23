@@ -6273,6 +6273,451 @@ pub struct AlerterKindFieldsItem {
     pub r#type: ::std::string::String,
 }
 
+/// `AnalyticsImported` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsImported {
+    #[serde(rename = "dimension")]
+    pub dimension: ::std::string::String,
+    #[serde(rename = "rows")]
+    pub rows: i64,
+    #[serde(rename = "skipped")]
+    pub skipped: i64,
+}
+
+/// `AnalyticsLive` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsLive {
+    #[serde(rename = "minutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub minutes: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "pages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pages: ::std::option::Option<::std::vec::Vec<AnalyticsLivePagesItem>>,
+    #[serde(rename = "visitors")]
+    pub visitors: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsLivePagesItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+    #[serde(rename = "visitors")]
+    pub visitors: i64,
+    #[serde(rename = "visits")]
+    pub visits: i64,
+}
+
+/// `AnalyticsNewShare` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsNewShare {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+}
+
+/// `AnalyticsReport` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsReport {
+    #[serde(rename = "breakdowns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub breakdowns: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<AnalyticsReportBreakdownsValueItem>>>,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "goals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goals: ::std::option::Option<::std::vec::Vec<AnalyticsReportGoalsItem>>,
+    #[serde(rename = "imported")]
+    pub imported: bool,
+    #[serde(rename = "previous")]
+    pub previous: AnalyticsReportPrevious,
+    #[serde(rename = "series", skip_serializing_if = "::std::option::Option::is_none")]
+    pub series: ::std::option::Option<::std::vec::Vec<AnalyticsReportSeriesItem>>,
+    #[serde(rename = "site")]
+    pub site: ::std::string::String,
+    #[serde(rename = "timezone")]
+    pub timezone: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+    #[serde(rename = "totals")]
+    pub totals: AnalyticsReportTotals,
+    #[serde(rename = "unit")]
+    pub unit: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsReportBreakdownsValueItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+    #[serde(rename = "visitors")]
+    pub visitors: i64,
+    #[serde(rename = "visits")]
+    pub visits: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsReportGoalsItem {
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "match")]
+    pub r#match: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "rate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rate: ::std::option::Option<f64>,
+    #[serde(rename = "visits")]
+    pub visits: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsReportPrevious {
+    #[serde(rename = "bounce", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bounce: ::std::option::Option<f64>,
+    #[serde(rename = "events")]
+    pub events: i64,
+    #[serde(rename = "seconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub seconds: ::std::option::Option<f64>,
+    #[serde(rename = "views")]
+    pub views: i64,
+    #[serde(rename = "visitors")]
+    pub visitors: i64,
+    #[serde(rename = "visits")]
+    pub visits: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsReportSeriesItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "views")]
+    pub views: i64,
+    #[serde(rename = "visitors")]
+    pub visitors: i64,
+    #[serde(rename = "visits")]
+    pub visits: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsReportTotals {
+    #[serde(rename = "bounce", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bounce: ::std::option::Option<f64>,
+    #[serde(rename = "events")]
+    pub events: i64,
+    #[serde(rename = "seconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub seconds: ::std::option::Option<f64>,
+    #[serde(rename = "views")]
+    pub views: i64,
+    #[serde(rename = "visitors")]
+    pub visitors: i64,
+    #[serde(rename = "visits")]
+    pub visits: i64,
+}
+
+/// `AnalyticsRow` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsRow {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+    #[serde(rename = "visitors")]
+    pub visitors: i64,
+    #[serde(rename = "visits")]
+    pub visits: i64,
+}
+
+/// `AnalyticsShare` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsShare {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `AnalyticsShareInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsShareInput {
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `AnalyticsSite` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsSite {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "domains", skip_serializing_if = "::std::option::Option::is_none")]
+    pub domains: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "events")]
+    pub events: i64,
+    #[serde(rename = "goals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goals: ::std::option::Option<::std::vec::Vec<AnalyticsSiteGoalsItem>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "keepMonths")]
+    pub keep_months: i64,
+    #[serde(rename = "keepQuery", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keep_query: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "lastAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "logMessage")]
+    pub log_message: ::std::string::String,
+    #[serde(rename = "logPath")]
+    pub log_path: ::std::string::String,
+    #[serde(rename = "logServer")]
+    pub log_server: ::std::string::String,
+    #[serde(rename = "logState")]
+    pub log_state: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "refused")]
+    pub refused: i64,
+    #[serde(rename = "report")]
+    pub report: ::std::string::String,
+    #[serde(rename = "respectSignals")]
+    pub respect_signals: bool,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "timezone")]
+    pub timezone: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsSiteGoalsItem {
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "match")]
+    pub r#match: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `AnalyticsSiteInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsSiteInput {
+    #[serde(rename = "domains", skip_serializing_if = "::std::option::Option::is_none")]
+    pub domains: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "goals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goals: ::std::option::Option<::std::vec::Vec<AnalyticsSiteInputGoalsItem>>,
+    #[serde(rename = "keepMonths", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keep_months: ::std::option::Option<i64>,
+    #[serde(rename = "keepQuery", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keep_query: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "logPath", skip_serializing_if = "::std::option::Option::is_none")]
+    pub log_path: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "logServer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub log_server: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "report", skip_serializing_if = "::std::option::Option::is_none")]
+    pub report: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "respectSignals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub respect_signals: ::std::option::Option<bool>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "timezone", skip_serializing_if = "::std::option::Option::is_none")]
+    pub timezone: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsSiteInputGoalsItem {
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "match", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#match: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+}
+
+/// `AnalyticsSiteList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsSiteList {
+    #[serde(rename = "manage")]
+    pub manage: bool,
+    #[serde(rename = "sites", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sites: ::std::option::Option<::std::vec::Vec<AnalyticsSiteListSitesItem>>,
+    #[serde(rename = "tenant")]
+    pub tenant: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsSiteListSitesItem {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "domains", skip_serializing_if = "::std::option::Option::is_none")]
+    pub domains: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "events")]
+    pub events: i64,
+    #[serde(rename = "goals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goals: ::std::option::Option<::std::vec::Vec<AnalyticsSiteListSitesItemGoalsItem>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "keepMonths")]
+    pub keep_months: i64,
+    #[serde(rename = "keepQuery", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keep_query: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "lastAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "logMessage")]
+    pub log_message: ::std::string::String,
+    #[serde(rename = "logPath")]
+    pub log_path: ::std::string::String,
+    #[serde(rename = "logServer")]
+    pub log_server: ::std::string::String,
+    #[serde(rename = "logState")]
+    pub log_state: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "refused")]
+    pub refused: i64,
+    #[serde(rename = "report")]
+    pub report: ::std::string::String,
+    #[serde(rename = "respectSignals")]
+    pub respect_signals: bool,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "timezone")]
+    pub timezone: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsSiteListSitesItemGoalsItem {
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "match")]
+    pub r#match: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `AnalyticsSiteSecret` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsSiteSecret {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "domains", skip_serializing_if = "::std::option::Option::is_none")]
+    pub domains: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "events")]
+    pub events: i64,
+    #[serde(rename = "goals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goals: ::std::option::Option<::std::vec::Vec<AnalyticsSiteSecretGoalsItem>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "keepMonths")]
+    pub keep_months: i64,
+    #[serde(rename = "keepQuery", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keep_query: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "lastAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "logMessage")]
+    pub log_message: ::std::string::String,
+    #[serde(rename = "logPath")]
+    pub log_path: ::std::string::String,
+    #[serde(rename = "logServer")]
+    pub log_server: ::std::string::String,
+    #[serde(rename = "logState")]
+    pub log_state: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "refused")]
+    pub refused: i64,
+    #[serde(rename = "report")]
+    pub report: ::std::string::String,
+    #[serde(rename = "respectSignals")]
+    pub respect_signals: bool,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "secret")]
+    pub secret: ::std::string::String,
+    #[serde(rename = "timezone")]
+    pub timezone: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsSiteSecretGoalsItem {
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "match")]
+    pub r#match: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `AnalyticsView` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsView {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "query")]
+    pub query: ::std::string::String,
+}
+
+/// `AnalyticsViewInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AnalyticsViewInput {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "query")]
+    pub query: ::std::string::String,
+}
+
 /// `ApiScope` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -21185,14 +21630,6 @@ pub struct DeliveryDeploymentsItemsItem {
     pub url: ::std::string::String,
 }
 
-/// `DeliveryHookResult` in the OpenAPI contract.
-#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
-#[serde(default)]
-pub struct DeliveryHookResult {
-    #[serde(rename = "result")]
-    pub result: ::std::string::String,
-}
-
 /// `DeliveryIncidents` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -21566,34 +22003,6 @@ pub struct DeliveryPage {
     pub items: ::std::vec::Vec<Delivery>,
     #[serde(rename = "nextCursor")]
     pub next_cursor: i64,
-}
-
-/// `DeliveryReportInput` in the OpenAPI contract.
-#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
-#[serde(default)]
-pub struct DeliveryReportInput {
-    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
-    pub at: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "commit", skip_serializing_if = "::std::option::Option::is_none")]
-    pub commit: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "committedAt", skip_serializing_if = "::std::option::Option::is_none")]
-    pub committed_at: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "environment", skip_serializing_if = "::std::option::Option::is_none")]
-    pub environment: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "hotfix", skip_serializing_if = "::std::option::Option::is_none")]
-    pub hotfix: ::std::option::Option<bool>,
-    #[serde(rename = "id")]
-    pub id: ::std::string::String,
-    #[serde(rename = "label", skip_serializing_if = "::std::option::Option::is_none")]
-    pub label: ::std::option::Option<::std::string::String>,
-    #[serde(rename = "rollback", skip_serializing_if = "::std::option::Option::is_none")]
-    pub rollback: ::std::option::Option<bool>,
-    #[serde(rename = "service")]
-    pub service: ::std::string::String,
-    #[serde(rename = "state")]
-    pub state: ::std::string::String,
-    #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
-    pub url: ::std::option::Option<::std::string::String>,
 }
 
 /// `DeliveryRules` in the OpenAPI contract.

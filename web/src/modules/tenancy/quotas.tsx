@@ -69,6 +69,13 @@ export const quotaKinds: QuotaKind[] = [
     enforced: false,
   },
   {
+    key: "web_events",
+    label: "Web Analytics Events per Month",
+    unit: "count",
+    period: "month",
+    enforced: false,
+  },
+  {
     key: "sessions",
     label: "Signed-In Sessions",
     unit: "count",

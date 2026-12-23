@@ -807,6 +807,11 @@
           ]
         },
         {
+          "file": "WEB-ANALYTICS.md",
+          "label": "Web Analytics",
+          "pages": ["Web analytics"]
+        },
+        {
           "file": "NETWORK-QUALITY.md",
           "label": "Network Quality",
           "pages": ["Network quality"]

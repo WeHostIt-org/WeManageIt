@@ -21,10 +21,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
-| Observe | 17 | 72 |
+| Observe | 31 | 74 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1735** | **332** |
+| **Total** | **1749** | **334** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1976,6 +1976,27 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3669 — Alerts with default limits, held back until several rounds agree, one for a Server when most of its links are in trouble.
 - [x] WMI-3670 — An SLO from a link in one step.
 - [x] WMI-3671 — Network quality right, links shown only between Servers the caller may read, audited changes, and the API, CLI, client library and read-only MCP operations.
+
+#### Web analytics
+
+[Web Analytics](WEB-ANALYTICS.md)
+
+- [x] WMI-3683 — A small script for a website's pages that counts page views, also in pages that change without loading, outbound links, downloads and named events, and sets no cookie and stores nothing in the browser.
+- [x] WMI-3684 — Visitors told apart for a day by a salted hash whose salt is deleted after the day; no address, full user agent or full referrer is stored, and Do Not Track and Global Privacy Control are respected.
+- [x] WMI-3685 — Query parameters, email addresses, long numbers and tokens removed from page addresses before anything is stored, and crawlers left out.
+- [x] WMI-3686 — Events sent by a site's own server with a sealed secret, shown once and rotated in one step.
+- [x] WMI-3687 — Page views read from a Server's Traefik access log by the agent, for the site's domains only, chosen by administrators.
+- [x] WMI-3688 — Visitors, visits, page views, bounce rate and visit duration against the period before, with a trend in the site's time zone.
+- [x] WMI-3689 — Breakdowns by page, entry and exit page, source, referrer, campaign, country, device, browser, system, event, outbound link and download, each of which filters the report.
+- [x] WMI-3690 — Goals by page or event, and saved views.
+- [x] WMI-3691 — Live visitors, page views by minute and the pages open now.
+- [x] WMI-3692 — Share links that show one site's report without signing in and expire, stored as a digest.
+- [x] WMI-3693 — CSV and JSON export, and CSV import of earlier numbers without counting a day twice.
+- [x] WMI-3694 — Weekly and monthly reports to Alerters, and a dashboard widget.
+- [x] WMI-3695 — Open to tenants for their own sites, with a monthly event quota in plans.
+- [x] WMI-3696 — Rights to read and to manage, limits on the size and rate of events, audited changes, and the API, CLI, client library and read-only MCP operations.
+- [ ] WMI-3697 — Funnels: the share of visits that go through several steps in order.
+- [ ] WMI-3698 — A site's visits shown with the matching website in Websites.
 
 ### Platform
 

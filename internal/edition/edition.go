@@ -60,7 +60,7 @@ var Modules = []string{
 	"monitoring", "moves", "netquality", "notify", "observability", "opentelemetry", "performance", "pipelines", "plugins", "procedures",
 	"proxmox", "recovery", "registries", "remote", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
 	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
-	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webhooks", "websites", "webviews",
+	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webanalytics", "webhooks", "websites", "webviews",
 	"work", "workers", "workspaces",
 }
 
@@ -88,7 +88,7 @@ var standalone = map[string]struct {
 	// telemetry; storage engines, collectors and profiles come with Core
 	// add-ons, which only the full edition runs (docs/WEOBSERVEIT.md).
 	// Databases' live view of PostgreSQL and Valkey belongs here too.
-	Observe: {"WeObserveIt", "weobserveit", []string{"observability", "dashboards", "databases", "netquality", "agents", "environments"}},
+	Observe: {"WeObserveIt", "weobserveit", []string{"observability", "dashboards", "databases", "netquality", "webanalytics", "agents", "environments"}},
 	// Scans of Servers, containers and registries, the software inventory,
 	// remediation behind approvals, CrowdSec (read on agent Servers and
 	// through Local APIs), Firewall Management (read-only) and Security

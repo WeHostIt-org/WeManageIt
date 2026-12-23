@@ -26,6 +26,7 @@ import {
   deliveryItems,
   type Overview as Delivery,
 } from "../deliverymetrics/model";
+import { items as visitItems, type Report as Visits } from "../webanalytics/model";
 import { serves, type Edition } from "../../lib/edition";
 import { formatFields } from "../../lib/datetime";
 import { visible, type SectionView } from "../../lib/sections";
@@ -853,6 +854,25 @@ function DeliveryNumbers(ctx: Context) {
   );
 }
 
+function WebVisits(ctx: Context) {
+  const site = String(ctx.config.site ?? "");
+  const r = read<Visits>(ctx, `/api/web-analytics/sites/${site}/report`);
+  if (!site)
+    return (
+      <p className="muted">Choose a site in this widget&apos;s settings.</p>
+    );
+  return (
+    <State r={r}>
+      {r.data && (
+        <MetricStrip
+          label={`Visits of ${r.data.site}, last ${plural(num(ctx.config.days, 30), "day")}`}
+          items={visitItems(r.data)}
+        />
+      )}
+    </State>
+  );
+}
+
 // views draws each widget type; framed false draws it without a panel.
 export const views: Record<
   string,
@@ -864,6 +884,7 @@ export const views: Record<
   recent: { view: Recent },
   approvals: { view: Approvals },
   delivery: { view: DeliveryNumbers },
+  webanalytics: { view: WebVisits },
   servers: { view: Servers },
   alerts: { view: Alerts },
   monitors: { view: Monitors },
@@ -884,6 +905,7 @@ export const widgetModules: Record<string, string[]> = {
   monitors: ["uptime"],
   approvals: ["approvals"],
   delivery: ["deliverymetrics"],
+  webanalytics: ["webanalytics"],
   servers: ["environments", "monitoring", "agents"],
 };
 
@@ -898,6 +920,7 @@ export const widgetSections: Record<string, string> = {
   monitors: "status/monitors",
   approvals: "automation/approvals",
   delivery: "automation/delivery-metrics",
+  webanalytics: "observe/web-analytics",
   servers: "infrastructure/environments",
 };
 

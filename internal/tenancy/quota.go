@@ -105,6 +105,11 @@ var Kinds = []Kind{
 	{Key: "ai_tokens", Label: "AI Tokens per Month", Noun: "AI tokens this month", Unit: "tokens", Period: "month",
 		Used:  `(SELECT COALESCE(sum(r.input_tokens+r.output_tokens),0) FROM ai_usage r WHERE r.tenant_id=$T AND r.month=` + monthDay + `)`,
 		Group: `SELECT r.tenant_id,sum(r.input_tokens+r.output_tokens) FROM ai_usage r WHERE r.tenant_id<>1 AND r.month=` + monthDay + ` GROUP BY 1`, Needs: []string{"ai_usage"}},
+	// Web Analytics refuses events past the hard limit itself, for each
+	// Core within a minute (internal/modules/webanalytics).
+	{Key: "web_events", Label: "Web Analytics Events per Month", Noun: "Web Analytics events this month", Unit: "count", Period: "month",
+		Used:  `(SELECT COALESCE(sum(r.events),0) FROM web_analytics_usage r WHERE r.tenant_id=$T AND r.month=` + monthDay + `)`,
+		Group: `SELECT r.tenant_id,sum(r.events) FROM web_analytics_usage r WHERE r.tenant_id<>1 AND r.month=` + monthDay + ` GROUP BY 1`, Needs: []string{"web_analytics_usage"}},
 	{Key: "sessions", Label: "Signed-In Sessions", Noun: "signed-in sessions", Unit: "count",
 		Used:  `(SELECT count(*) FROM sessions z JOIN tenant_members r ON r.user_id=z.user_id WHERE r.tenant_id=$T AND r.removed_at IS NULL AND z.expires_at>now())`,
 		Group: `SELECT r.tenant_id,count(*) FROM sessions z JOIN tenant_members r ON r.user_id=z.user_id WHERE r.tenant_id<>1 AND r.removed_at IS NULL AND z.expires_at>now() GROUP BY 1`, Needs: []string{"sessions", "tenant_members"}},

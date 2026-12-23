@@ -43,6 +43,7 @@ A standalone app offers only the widgets whose data it runs: WeObserveIt has no 
 | Continue working | Pages and resources you opened recently in this browser. |
 | My approvals | Approvals waiting for an answer, and whether you may answer them. |
 | Delivery metrics | Deployment frequency, lead time, change failure rate and time to restore over the days you choose ([Delivery Metrics](DELIVERY-METRICS.md)). |
+| Web analytics | Visitors, visits, page views, bounce rate and visit duration of one website over the days you choose ([Web Analytics](WEB-ANALYTICS.md)). |
 | Servers | Servers with their state, CPU, memory, disk and last check-in, optionally by tag or only those with a problem. |
 | Open alerts | Open alerts by level. |
 | Monitor list | Uptime monitors with their state, recent checks, 24-hour uptime and response time. |

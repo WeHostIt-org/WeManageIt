@@ -57,7 +57,7 @@ People can sign in two ways:
 - **At the tenant's own address**, `https://<your instance>/t/<slug>`. Signing in there takes the person straight into that tenant. Someone who is not a member gets the same message as for a wrong password, so the address says nothing about who belongs where. Platform staff can use `/t/platform`.
 - **At the tenant's own domain**, when it has one ([Your Own Domain](#your-own-domain)). The sign-in page shows the tenant's name, logo and sign-in text, and only the tenant's members can sign in, with a password and second factor. Single sign-on, passkey-only sign-in and creating an account stay at the usual address.
 
-Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers**, **Logs**, **Notifications**, **Members** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
+Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers**, **Logs**, **Web Analytics**, **Notifications**, **Members** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
 
 ## Getting Started
 
@@ -187,6 +187,7 @@ A **plan** is a named set of limits you give tenants. For each quantity it has a
 | Members, Servers, Stacks, Flows, API Keys | New ones are refused, from every page, the API, imports and restores from the trash. Restoring a database snapshot of WeManageIt loads everything in it |
 | Flow Runs per Month | New runs are refused until the month ends (UTC) |
 | API Requests per Minute | Requests answer 429 until the minute ends, on each WeManageIt server. Only requests WeManageIt lets through count; your support access is never limited |
+| Web Analytics Events per Month | Further visits and events of the tenant's sites are not counted until the month ends (UTC) |
 | Backup Storage, AI Tokens per Month, Signed-In Sessions | Owners and the platform are told; nothing is refused |
 | Containers per Server, Container Memory per Server, Container CPUs per Server, Container Disk per Server | A new container, or a Stack deployed, that would pass the cap on that server is refused; for disk, once the tenant's containers and volumes there take the limit, new ones are refused. These have a limit only, no warning level, and are counted on each server when the tenant makes a change there, so the Usage tabs do not show them. Memory and disk are in bytes and CPUs in thousandths of a CPU |
 

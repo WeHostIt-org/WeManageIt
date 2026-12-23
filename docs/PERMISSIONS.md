@@ -119,6 +119,7 @@ Rights grant features rather than resources:
 | Worker management | Worker groups, tokens and events, and service log settings |
 | Observability administration | Data sources and their credentials, ingest tokens, scrape jobs, agent log collection, correlations, telemetry storage and retention, and Grafana migrations in [Observe](OBSERVABILITY.md) |
 | Network quality | [Network Quality](NETWORK-QUALITY.md) groups, the address each Server is reached at, capturing network paths, and the page's settings, for every Server whatever the holder's other permissions |
+| Web analytics | [Web Analytics](WEB-ANALYTICS.md): one right reads the reports of every site, the other also changes sites, secrets, share links and imports. Neither lets the holder choose a Server's access log |
 | Delivery metrics | [Delivery Metrics](DELIVERY-METRICS.md) of every service whatever the holder's other permissions, what counts as a deployment or a failure, services, webhook sources with their secrets, and sending the report |
 | Alerting and SLOs | Alert and recording rules, silences, SLOs and organization-wide annotations in Observe |
 | Incident management | Incident rules, inbound integrations, on-call schedules, escalation policies, paging providers, asset incident settings and runbooks across every team ([Incidents](INCIDENTS.md)); it never shows incidents its holder could not otherwise see |

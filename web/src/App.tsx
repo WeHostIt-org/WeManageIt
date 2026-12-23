@@ -52,6 +52,7 @@ import {
   Trash2,
   SlidersHorizontal,
   Cable,
+  ChartNoAxesCombined,
   RadioTower,
   Server,
   Box,
@@ -654,6 +655,9 @@ const ObservePolicies = lazy(
 );
 const DeliveryMetrics = lazy(
   () => import("./modules/deliverymetrics/DeliveryMetrics"),
+);
+const WebAnalytics = lazy(
+  () => import("./modules/webanalytics/WebAnalytics"),
 );
 const NetworkQuality = lazy(
   () => import("./modules/netquality/NetworkQuality"),
@@ -2307,6 +2311,7 @@ export default function App() {
     ["Silences", BellOff],
     ["Notification policies", Route],
     ["SLOs", Target],
+    ["Web analytics", ChartNoAxesCombined],
     ["Network quality", Cable],
     ["Data sources", Database],
     ...(admin
@@ -3686,6 +3691,9 @@ export default function App() {
                       <ObservePolicies user={user} />
                     )}
                     {page === "SLOs" && <ObserveSLOs user={user} />}
+                    {page === "Web analytics" && (
+                      <WebAnalytics user={user} />
+                    )}
                     {page === "Network quality" && (
                       <NetworkQuality user={user} />
                     )}

@@ -204,7 +204,7 @@ func (m *Module) usageExport(ctx context.Context, from, to time.Time, only, afte
 		switch mo.Kind {
 		case "flow_runs":
 			k.Total = add(k.Total, mo.Sum)
-		case "ai_tokens":
+		case "ai_tokens", "web_events":
 			k.Total = add(k.Total, mo.Max)
 		}
 	}

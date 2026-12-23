@@ -5405,7 +5405,7 @@
     "Method": "POST",
     "Path": "/api/delivery-metrics/sources",
     "Title": "Create a delivery source",
-    "Note": "kind is gitlab, github or generic. secret is shown once. Audited as deliverymetrics.source.create.",
+    "Note": "kind is gitlab, github or generic. Deliveries go to POST /hooks/delivery-metrics/{id} (path) with the secret: GitLab's X-Gitlab-Token, GitHub's X-Hub-Signature-256, or a bearer token. secret is shown once. Audited as deliverymetrics.source.create.",
     "Access": "admin",
     "Input": "DeliverySourceInput",
     "Output": "DeliverySourceSecret",
@@ -5464,6 +5464,214 @@
     "Input": "",
     "Output": "OK",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWebAnalyticsSites",
+    "Method": "GET",
+    "Path": "/api/web-analytics/sites",
+    "Title": "List Web Analytics sites",
+    "Note": "Sites of the caller's tenant with this month's events. Needs webanalytics.read or the right to read everything; inside a tenant every member reads. manage says whether the caller may change sites.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AnalyticsSiteList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addWebAnalyticsSite",
+    "Method": "POST",
+    "Path": "/api/web-analytics/sites",
+    "Title": "Add a Web Analytics site",
+    "Note": "Needs webanalytics.manage. key is public and goes into the site's script; secret, for events from the site's server, is shown once. logServer reads page views from a proxy's access log instead (platform only, chosen by an administrator). Audited as webanalytics.site.create.",
+    "Access": "admin",
+    "Input": "AnalyticsSiteInput",
+    "Output": "AnalyticsSiteSecret",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeWebAnalyticsSite",
+    "Method": "PUT",
+    "Path": "/api/web-analytics/sites/{id}",
+    "Title": "Change a Web Analytics site",
+    "Note": "Needs webanalytics.manage and the current revision. Audited as webanalytics.site.update.",
+    "Access": "admin",
+    "Input": "AnalyticsSiteInput",
+    "Output": "AnalyticsSite",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeWebAnalyticsSite",
+    "Method": "DELETE",
+    "Path": "/api/web-analytics/sites/{id}",
+    "Title": "Remove a Web Analytics site",
+    "Note": "Needs webanalytics.manage. Its visits, imported numbers, saved views and share links are removed with it. Audited as webanalytics.site.delete.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateSiteSServerSecret",
+    "Method": "POST",
+    "Path": "/api/web-analytics/sites/{id}/rotate",
+    "Title": "Rotate a site's server secret",
+    "Note": "Needs webanalytics.manage. The old secret stops working at once. Audited as webanalytics.site.rotate.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AnalyticsSiteSecret",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSiteSAnalytics",
+    "Method": "GET",
+    "Path": "/api/web-analytics/sites/{id}/report",
+    "Title": "Read a site's analytics",
+    "Note": "days (1 to 1830, 30 by default), or from and to as days in the site's time zone; page, event, source, referrer, medium, campaign, country, device, browser, os, entry and exit filter visits. Visitors are counted a day at a time: nothing links a visitor's days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AnalyticsReport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readOneBreakdownOfSite",
+    "Method": "GET",
+    "Path": "/api/web-analytics/sites/{id}/breakdown",
+    "Title": "Read one breakdown of a site",
+    "Note": "dimension is page, entry, exit, source, referrer, medium, campaign, country, device, browser, os, event, outbound or download; up to 500 values. Time and filters as for the report.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AnalyticsRow[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSiteSLiveVisitors",
+    "Method": "GET",
+    "Path": "/api/web-analytics/sites/{id}/live",
+    "Title": "Read a site's live visitors",
+    "Note": "Visitors of the last five minutes, their pages, and page views of each of the last 30 minutes.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AnalyticsLive",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importSiteSEarlierNumbers",
+    "Method": "POST",
+    "Path": "/api/web-analytics/sites/{id}/import",
+    "Title": "Import a site's earlier numbers",
+    "Note": "Needs webanalytics.manage. The body is a CSV file up to 10 MiB with a date, visitors or page views, and optionally visits and one dimension. Days the site already counts itself are skipped. Audited as webanalytics.import.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AnalyticsImported",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSiteSShareLinks",
+    "Method": "GET",
+    "Path": "/api/web-analytics/sites/{id}/shares",
+    "Title": "List a site's share links",
+    "Note": "Needs webanalytics.manage. The links themselves are never shown again.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AnalyticsShare[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makeShareLink",
+    "Method": "POST",
+    "Path": "/api/web-analytics/sites/{id}/shares",
+    "Title": "Make a share link",
+    "Note": "Needs webanalytics.manage. Anyone with path can read the site's report until it expires, in 1 to 365 days. Shown once. Audited as webanalytics.share.create.",
+    "Access": "admin",
+    "Input": "AnalyticsShareInput",
+    "Output": "AnalyticsNewShare",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeShareLink",
+    "Method": "DELETE",
+    "Path": "/api/web-analytics/sites/{id}/shares/{share}",
+    "Title": "Remove a share link",
+    "Note": "Needs webanalytics.manage. It stops working at once. Audited as webanalytics.share.delete.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "share"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSiteSSavedViews",
+    "Method": "GET",
+    "Path": "/api/web-analytics/sites/{id}/views",
+    "Title": "List a site's saved views",
+    "Note": "Saved periods and filters.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AnalyticsView[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveViewOfSite",
+    "Method": "POST",
+    "Path": "/api/web-analytics/sites/{id}/views",
+    "Title": "Save a view of a site",
+    "Note": "Needs webanalytics.manage. query keeps only the report's parameters. Audited as webanalytics.view.create.",
+    "Access": "admin",
+    "Input": "AnalyticsViewInput",
+    "Output": "AnalyticsView",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeSavedView",
+    "Method": "DELETE",
+    "Path": "/api/web-analytics/sites/{id}/views/{view}",
+    "Title": "Remove a saved view",
+    "Note": "Needs webanalytics.manage. Audited as webanalytics.view.delete.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "view"
+    ],
     "Status": 200
   },
   {
