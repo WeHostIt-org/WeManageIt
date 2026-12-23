@@ -7,6 +7,8 @@ import { Pencil } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { useLive } from "../../lib/live";
+import { ReviewStep, useReview } from "../../components/ReviewStep";
+import type { Review } from "../../lib/review";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   Empty,
@@ -395,6 +397,7 @@ function DurationField({
       <span className="recovery-duration">
         <input
           inputMode="decimal"
+          aria-label={label}
           value={value}
           onChange={(e) => onValue(e.target.value)}
         />
@@ -434,6 +437,7 @@ function ObjectiveEditor({
     [excluded, setExcluded] = useState(first?.excluded ?? false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const review = useReview<{ items: unknown[] }>();
   const rpoMinutes = joinMinutes(rpo, rpoUnit),
     rtoMinutes = joinMinutes(rto, rtoUnit);
   const problems = [
@@ -447,18 +451,34 @@ function ObjectiveEditor({
   async function save() {
     if (rpoMinutes === null || rtoMinutes === null) return;
     setBusy(true);
+    setError("");
     try {
-      await api("/recovery/objectives", "PUT", {
-        items: services.map((s) => ({
-          serviceKey: s.key,
-          rpoMinutes,
-          rtoMinutes,
-          site: one ? site : (s.objective?.site ?? site),
-          notes: one ? notes : (s.objective?.notes ?? ""),
-          excluded,
-          version: s.objective?.version ?? 0,
-        })),
-      });
+      await review.open(
+        {
+          items: services.map((s) => ({
+            serviceKey: s.key,
+            rpoMinutes,
+            rtoMinutes,
+            site: one ? site : (s.objective?.site ?? site),
+            notes: one ? notes : (s.objective?.notes ?? ""),
+            excluded,
+            version: s.objective?.version ?? 0,
+          })),
+        },
+        (body) => api<Review>("/recovery/objectives/review", "POST", body),
+      );
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function apply() {
+    if (!review.step) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("/recovery/objectives", "PUT", review.step.body);
       onSaved(services.length);
     } catch (e) {
       setError(message(e));
@@ -474,14 +494,16 @@ function ObjectiveEditor({
           : `Objectives for ${services.length} Services`
       }
       onClose={onClose}
+      medium
     >
       <form
+        hidden={!!review.step}
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        <ErrorBox error={error} />
+        <ErrorBox error={review.step ? "" : error} />
         {!one && (
           <p className="help-text">
             The RPO, RTO and scope below replace those of every selected
@@ -553,10 +575,24 @@ function ObjectiveEditor({
             className="primary"
             disabled={busy || problems.length > 0}
           >
-            Save Objectives
+            {busy ? "Checking…" : "Review Objectives"}
           </button>
         </div>
       </form>
+      {review.step && (
+        <ReviewStep
+          review={review.step.review}
+          confirmLabel="Save Objectives"
+          busyLabel="Saving…"
+          busy={busy}
+          error={error}
+          onBack={() => {
+            setError("");
+            review.close();
+          }}
+          onConfirm={() => void apply()}
+        />
+      )}
     </Modal>
   );
 }

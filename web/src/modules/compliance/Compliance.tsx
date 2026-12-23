@@ -16,6 +16,12 @@ import { useLive } from "../../lib/live";
 import { tabKeys } from "../../components/workspace";
 import { formatDate, formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import {
+  ReviewDialog,
+  ReviewStep,
+  useReview,
+} from "../../components/ReviewStep";
+import type { Review } from "../../lib/review";
 
 type Score = {
   effective: number | null;
@@ -469,6 +475,8 @@ function Findings({ operator, userId }: { operator: boolean; userId: string }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [detail, setDetail] = useState<FindingDetail>();
   const [waive, setWaive] = useState(false);
+  const [fix, setFix] = useState(false);
+  const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const load = () =>
     api<{ items: Finding[] }>(
@@ -479,18 +487,10 @@ function Findings({ operator, userId }: { operator: boolean; userId: string }) {
   useEffect(() => {
     void load();
   }, [state, severity]);
-  const plan = async () => {
-    try {
-      await api("/compliance/plans", "POST", { findings: selected });
-      setSelected([]);
-      setError("Plan created: see Remediation.");
-    } catch (e) {
-      setError(message(e));
-    }
-  };
   return (
     <>
       <ErrorBox error={error} />
+      {note && <p role="status">{note}</p>}
       <form
         className="toolbar"
         onSubmit={(e) => {
@@ -528,7 +528,7 @@ function Findings({ operator, userId }: { operator: boolean; userId: string }) {
             <button
               type="button"
               className="primary"
-              onClick={() => void plan()}
+              onClick={() => setFix(true)}
             >
               Fix Selected ({selected.length})
             </button>
@@ -639,6 +639,25 @@ function Findings({ operator, userId }: { operator: boolean; userId: string }) {
           <p className="muted">{DISCLAIMER}</p>
         </Modal>
       )}
+      {fix && (
+        <ReviewDialog
+          title="Build a Remediation Plan"
+          confirmLabel="Create Plan"
+          load={() =>
+            api<Review>("/compliance/plans/review", "POST", {
+              findings: selected,
+            })
+          }
+          onConfirm={async () => {
+            await api("/compliance/plans", "POST", { findings: selected });
+            setFix(false);
+            setSelected([]);
+            setError("");
+            setNote("Plan created: see Remediation.");
+          }}
+          onClose={() => setFix(false)}
+        />
+      )}
       {waive && (
         <WaiverForm
           findings={selected}
@@ -668,25 +687,65 @@ function WaiverForm({
     new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10),
   );
   const [error, setError] = useState("");
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const [busy, setBusy] = useState(false);
+  const review = useReview<Record<string, unknown>>();
+  const attempt = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setError("");
     try {
-      await api("/compliance/waivers", "POST", {
-        findings,
-        reason,
-        kind,
-        ownerId: userId,
-        expiresAt: new Date(expires + "T23:59:00Z").toISOString(),
-      });
-      onClose();
+      await work();
     } catch (err) {
       setError(message(err));
+    } finally {
+      setBusy(false);
     }
   };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void attempt(() =>
+      review.open(
+        {
+          findings,
+          reason,
+          kind,
+          ownerId: userId,
+          expiresAt: new Date(expires + "T23:59:00Z").toISOString(),
+        },
+        (body) => api<Review>("/compliance/waivers/review", "POST", body),
+      ),
+    );
+  };
   return (
-    <Modal title={`Waive ${findings.length} Finding(s)`} onClose={onClose}>
-      <form onSubmit={submit}>
-        <ErrorBox error={error} />
+    <Modal
+      title={
+        findings.length === 1
+          ? "Waive 1 Finding"
+          : `Waive ${findings.length} Findings`
+      }
+      onClose={onClose}
+      medium
+    >
+      {review.step && (
+        <ReviewStep
+          review={review.step.review}
+          confirmLabel="Request Waiver"
+          busyLabel="Requesting…"
+          busy={busy}
+          error={error}
+          onBack={() => {
+            setError("");
+            review.close();
+          }}
+          onConfirm={() =>
+            void attempt(async () => {
+              await api("/compliance/waivers", "POST", review.step!.body);
+              onClose();
+            })
+          }
+        />
+      )}
+      <form onSubmit={submit} hidden={!!review.step}>
+        <ErrorBox error={review.step ? "" : error} />
         <Field label="Kind">
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="accept">Accept the risk</option>
@@ -713,9 +772,12 @@ function WaiverForm({
             onChange={(e) => setExpires(e.target.value)}
           />
         </Field>
-        <div className="button-row">
-          <button className="primary" disabled={!reason.trim()}>
-            Request Waiver
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy || !reason.trim()}>
+            {busy ? "Checking…" : "Review Waiver"}
           </button>
         </div>
       </form>
@@ -818,30 +880,31 @@ function Benchmarks({
     void api<Endpoint[]>("/compliance/endpoints").then(setEndpoints);
   };
   useEffect(load, []);
-  const run = async (assignmentId: string) => {
-    try {
-      const j = await api<{ id: string }>("/compliance/scans", "POST", {
-        assignmentId,
-      });
-      onJob(j.id);
-    } catch (e) {
-      setError(message(e));
-    }
-  };
-  const assign = async (benchmarkId: string) => {
-    try {
-      await api("/compliance/assignments", "POST", {
-        benchmarkId,
-        schedule: "daily",
-      });
-      load();
-    } catch (e) {
-      setError(message(e));
-    }
-  };
+  // asked is the scan or assignment under review.
+  const [asked, setAsked] = useState<{
+    title: string;
+    action: string;
+    path: string;
+    body: Record<string, string>;
+    done: (r: { id: string }) => void;
+  } | null>(null);
+  const benchmarkName = (id: string) =>
+    benchmarks.find((b) => b.id === id)?.name ?? id;
   return (
     <>
-      <ErrorBox error={error} />
+      {asked && (
+        <ReviewDialog
+          title={asked.title}
+          confirmLabel={asked.action}
+          load={() => api<Review>(asked.path + "/review", "POST", asked.body)}
+          onConfirm={async () => {
+            const r = await api<{ id: string }>(asked.path, "POST", asked.body);
+            setAsked(null);
+            asked.done(r);
+          }}
+          onClose={() => setAsked(null)}
+        />
+      )}
       <h3>Assignments</h3>
       <Table
         label="Benchmark assignments"
@@ -849,22 +912,26 @@ function Benchmarks({
       >
         {assignments.map((a) => (
           <tr key={a.id}>
-            <td>
-              {benchmarks.find((b) => b.id === a.benchmarkId)?.name ??
-                a.benchmarkId}
-            </td>
+            <td>{benchmarkName(a.benchmarkId)}</td>
             <td>{a.schedule}</td>
             <td>{a.enabled ? "yes" : "no"}</td>
             <td>{when(a.lastRun)}</td>
             <td>
               {admin && (
-                <Button
-                  busyLabel="Scanning…"
+                <button
                   type="button"
-                  onClick={() => run(a.id)}
+                  onClick={() =>
+                    setAsked({
+                      title: `Scan with ${benchmarkName(a.benchmarkId)}`,
+                      action: "Start Scan",
+                      path: "/compliance/scans",
+                      body: { assignmentId: a.id },
+                      done: (j) => onJob(j.id),
+                    })
+                  }
                 >
                   Scan Now
-                </Button>
+                </button>
               )}
             </td>
           </tr>
@@ -883,7 +950,18 @@ function Benchmarks({
             <td>{b.checks.length || "from the tool"}</td>
             <td>
               {admin && (
-                <button type="button" onClick={() => void assign(b.id)}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAsked({
+                      title: `Assign ${b.name}`,
+                      action: "Assign Benchmark",
+                      path: "/compliance/assignments",
+                      body: { benchmarkId: b.id, schedule: "daily" },
+                      done: load,
+                    })
+                  }
+                >
                   Assign to All
                 </button>
               )}
@@ -1331,6 +1409,12 @@ function DriftTab({
   );
 }
 
+const waiverActions = {
+  approve: "Approve Waiver",
+  reject: "Reject Waiver",
+  revoke: "Revoke Waiver",
+};
+
 function Waivers({ admin, userId }: { admin: boolean; userId: string }) {
   const [list, setList] = useState<Waiver[]>([]);
   const [error, setError] = useState("");
@@ -1339,17 +1423,36 @@ function Waivers({ admin, userId }: { admin: boolean; userId: string }) {
       .then(setList)
       .catch((e) => setError(message(e)));
   useEffect(load, []);
-  const act = async (path: string, method: string, body?: unknown) => {
-    try {
-      await api(path, method, body);
-      load();
-    } catch (e) {
-      setError(message(e));
-    }
-  };
+  const [asked, setAsked] = useState<{
+    id: string;
+    action: "approve" | "reject" | "revoke";
+  } | null>(null);
   return (
     <>
       <ErrorBox error={error} />
+      {asked && (
+        <ReviewDialog
+          title={waiverActions[asked.action]}
+          confirmLabel={waiverActions[asked.action]}
+          danger={asked.action === "revoke"}
+          load={() =>
+            api<Review>(
+              `/compliance/waivers/${asked.id}/review?action=${asked.action}`,
+            )
+          }
+          onConfirm={async () => {
+            const path = "/compliance/waivers/" + asked.id;
+            if (asked.action === "revoke") await api(path, "DELETE");
+            else
+              await api(path + "/decision", "POST", {
+                approve: asked.action === "approve",
+              });
+            setAsked(null);
+            load();
+          }}
+          onClose={() => setAsked(null)}
+        />
+      )}
       {list.length === 0 ? (
         <Empty title="No Waivers">
           <HelpTip as="span" doc="compliance">
@@ -1397,24 +1500,14 @@ function Waivers({ admin, userId }: { admin: boolean; userId: string }) {
                       <button
                         type="button"
                         onClick={() =>
-                          void act(
-                            `/compliance/waivers/${w.id}/decision`,
-                            "POST",
-                            { approve: true },
-                          )
+                          setAsked({ id: w.id, action: "approve" })
                         }
                       >
                         Approve
                       </button>{" "}
                       <button
                         type="button"
-                        onClick={() =>
-                          void act(
-                            `/compliance/waivers/${w.id}/decision`,
-                            "POST",
-                            { approve: false },
-                          )
-                        }
+                        onClick={() => setAsked({ id: w.id, action: "reject" })}
                       >
                         Reject
                       </button>
@@ -1425,9 +1518,7 @@ function Waivers({ admin, userId }: { admin: boolean; userId: string }) {
                   (admin || userId) && (
                     <button
                       type="button"
-                      onClick={() =>
-                        void act(`/compliance/waivers/${w.id}`, "DELETE")
-                      }
+                      onClick={() => setAsked({ id: w.id, action: "revoke" })}
                     >
                       Revoke
                     </button>
@@ -1457,6 +1548,10 @@ function Remediation({
       .then(setList)
       .catch((e) => setError(message(e)));
   useEffect(load, []);
+  const [asked, setAsked] = useState<{
+    plan: Plan;
+    action: "approval" | "run";
+  } | null>(null);
   const act = async (path: string, body?: unknown) => {
     try {
       const r = await api<{ id?: string; state?: string }>(path, "POST", body);
@@ -1469,6 +1564,33 @@ function Remediation({
   return (
     <>
       <ErrorBox error={error} />
+      {asked && (
+        <ReviewDialog
+          title={
+            (asked.action === "run" ? "Run " : "Request Approval of ") +
+            asked.plan.name
+          }
+          confirmLabel={
+            asked.action === "run" ? "Run Plan" : "Request Approval"
+          }
+          load={() =>
+            api<Review>(
+              `/compliance/plans/${asked.plan.id}/review?action=${asked.action}`,
+            )
+          }
+          onConfirm={async () => {
+            const r = await api<{ id?: string; state?: string }>(
+              `/compliance/plans/${asked.plan.id}/${asked.action}`,
+              "POST",
+              asked.action === "run" ? { when: "now" } : undefined,
+            );
+            setAsked(null);
+            if (r?.state && r.id) onJob(r.id);
+            load();
+          }}
+          onClose={() => setAsked(null)}
+        />
+      )}
       {list.length === 0 ? (
         <Empty title="No Plans">
           <HelpTip as="span" doc="compliance">
@@ -1513,9 +1635,7 @@ function Remediation({
                 (p.status === "draft" || p.status === "rejected") && (
                   <button
                     type="button"
-                    onClick={() =>
-                      void act(`/compliance/plans/${p.id}/approval`)
-                    }
+                    onClick={() => setAsked({ plan: p, action: "approval" })}
                   >
                     Request Approval
                   </button>
@@ -1524,9 +1644,7 @@ function Remediation({
                 <button
                   type="button"
                   className="primary"
-                  onClick={() =>
-                    void act(`/compliance/plans/${p.id}/run`, { when: "now" })
-                  }
+                  onClick={() => setAsked({ plan: p, action: "run" })}
                 >
                   Run
                 </button>

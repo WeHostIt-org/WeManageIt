@@ -84,6 +84,9 @@ from the service's; a service whose site is not set can never be off site.
 On **Recovery Objectives**, open a service to see its findings and points, then **Edit Objectives**. To set the same RPO
 and RTO for several services, select them and choose **Set Objectives**: their sites and notes stay as they are.
 
+**Review Objectives** shows each service's objectives before and after, the policies that back it up, and which services
+would miss the new RPO at once. Nothing is saved until **Save Objectives**.
+
 Each edit carries the objective's version; if someone changed it in the meantime, saving answers "Someone else changed
 the objectives of a service; reload and try again" and nothing is saved. Changing several services is all or nothing.
 
@@ -271,7 +274,7 @@ a waiting publish; **Restore** brings an archived plan back.
 
 ### Starting a run
 
-**Start Run** on a published plan opens what the run involves before anything happens: the version it runs, the steps
+**Start Run** on a published plan asks for the reason, then **Review Run** shows what the run involves before anything happens: the version it runs, the steps
 that replace data and what each replaces, whether an Approval or a Change Calendar freeze holds it, and anything that
 stops it from starting (a published version changed in the database, dry-run errors in the chosen environment, references you may not use, step types this edition
 cannot run, a run of the plan that is not over), and the backup each restore step restores. Starting needs:

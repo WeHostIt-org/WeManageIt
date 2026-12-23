@@ -1213,7 +1213,7 @@ form
    phone). */
 .modal .sticky-actions {
   position: sticky;
-  bottom: 0;
+  bottom: -27px;
   margin-bottom: -27px;
   padding-bottom: 27px;
   border: 0;
@@ -1221,6 +1221,30 @@ form
   border-radius: 0;
   background: var(--panel);
   z-index: 1;
+}
+/* Every dialog keeps its title, and the buttons that end it, in view while
+   what is between them scrolls. Focus is never left under either. */
+.modal {
+  scroll-padding-block: 5.5rem 6rem;
+}
+.modal > .modal-head {
+  position: sticky;
+  /* Sticky offsets start inside the dialog's padding. */
+  top: -27px;
+  z-index: 2;
+  margin: -27px -27px 20px;
+  padding: 22px 27px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.modal > .form-actions:last-child,
+.modal > :is(form, .review-step):last-child > .form-actions:last-child {
+  position: sticky;
+  bottom: -27px;
+  z-index: 1;
+  margin-bottom: -27px;
+  padding-bottom: 27px;
+  background: var(--panel);
 }
 /* A medium modal holds a pick-list: the head and intro stay put while the
    list scrolls. */
@@ -5338,11 +5362,24 @@ pre.draft {
    is taller than the window scrolls here: everything down to its buttons
    stays reachable. */
 .modal.medium > .agent-options-dialog,
+.modal.medium > .review-step,
+.modal.medium > .modal-scroll,
 .modal.medium > form {
   flex-shrink: 1;
   min-height: 0;
   overflow-y: auto;
   padding-right: 8px;
+  scroll-padding-block: 1rem 6rem;
+}
+.modal.medium .modal-scroll > * > .form-actions:last-child,
+.modal.medium .modal-scroll > .form-actions:last-child,
+.modal.medium > :is(form, .review-step) > .form-actions:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-bottom: 0;
+  padding-bottom: 2px;
+  background: var(--panel);
 }
 .agent-block {
   display: flex;

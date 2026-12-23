@@ -4,7 +4,14 @@ The **Servers** screen manages Linux hosts that connect outbound to Core over HT
 
 ## Install command
 
-The quickest way to add a Linux server: **Infrastructure → Environments → Connect Environment → Linux server (install script)**. Choose an optional server name (the host's name by default), tags, how to install the agent and, under **What Should This Server Allow?**, what to allow. Each option has a plain explanation and the same name as in [Change Agent Options](#change-agent-options-in-wemanageit); risky ones are tagged **Runs Commands**, **Root Access** or **Reads Every File**, and **Backups** and **Restrict Docker** are tagged **Suggested**. Only **Restrict Docker** is ticked: untick it for a build server or for containers that mount the Docker socket, and the command gets `--no-docker-restricted`. Options that need the system service are greyed out for a Docker container. Then **Generate Install Command** and run the command on the server:
+The quickest way to add a Linux server: **Infrastructure → Environments → Connect Environment**. It goes in steps, and **Back** keeps what you entered:
+
+1. **What to Connect**: choose **Linux Server (Install Script)**. Each choice says how it communicates.
+2. **Connection**: what the server needs, an optional server name (the host's name by default), tags, how to install the agent and how long the command works.
+3. **Capabilities**: under **What Should This Server Allow?**, choose **Containers Only**, **Containers and Backups** or **Server Management**, or open **Advanced** to choose each option.
+4. **Review**: the capabilities the server will have, when the command expires and whether the server waits for approval.
+
+Each option under **Advanced** has a plain explanation and the same name as in [Change Agent Options](#change-agent-options-in-wemanageit); risky ones are tagged **Runs Commands**, **Root Access** or **Reads Every File**, and **Backups** and **Restrict Docker** are tagged **Suggested**. **Containers Only** ticks just **Restrict Docker**: untick it for a build server or for containers that mount the Docker socket, and the command gets `--no-docker-restricted`. Options that need the system service are greyed out for a Docker container. Then **Generate Install Command** on the review, which makes the key, and run the command on the server:
 
 ```sh
  export WMI_ONBOARDING_KEY='<key>'; curl -fsSL 'https://manage.example.org/agent/v1/install.sh' | sudo --preserve-env=WMI_ONBOARDING_KEY sh -s -- --core 'https://manage.example.org' --method systemd --name 'web-01'

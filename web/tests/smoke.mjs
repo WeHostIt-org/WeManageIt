@@ -374,10 +374,23 @@ try {
     .getByRole("button", { name: "Connect Environment", exact: true })
     .first()
     .click();
-  await page.getByRole("radio", { name: "Docker engine", exact: true }).check();
+  await page.getByRole("radio", { name: /^Docker Engine/ }).check();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByLabel("Environment name").fill("Browser test engine");
   await page.getByLabel("Tags").fill("test, local");
-  await page.getByRole("button", { name: "Save environment" }).click();
+  await page.getByRole("button", { name: "Review Connection" }).click();
+  await page.getByRole("heading", { name: "Review", exact: true }).waitFor();
+  // Back keeps what was typed.
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  assert.equal(
+    await page.getByLabel("Environment name").inputValue(),
+    "Browser test engine",
+  );
+  await page.getByRole("button", { name: "Review Connection" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Connect Environment", exact: true })
+    .click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await go(page, "Environments");
   await page.getByRole("heading", { name: "Browser test engine" }).waitFor();
@@ -697,8 +710,11 @@ try {
     });
   await page
     .getByRole("dialog")
+    .getByRole("button", { name: "Review Container", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
     .getByRole("button", { name: "Create Container", exact: true })
-    .first()
     .click();
   await page
     .getByRole("dialog")
@@ -759,6 +775,31 @@ try {
     }),
   );
   let replacementPayload;
+  await page.route("**/containers/" + editId + "/replace/review", (route) =>
+    route.fulfill({
+      json: {
+        action: "Queue Replacement",
+        target: [{ label: "Server", value: "Renamed engine" }],
+        changes: [
+          {
+            name: "fixture",
+            kind: "Container",
+            effect: "replace",
+            detail: "The current container is kept, stopped, as a backup",
+            where: "Renamed engine",
+          },
+        ],
+        total: 1,
+        hidden: 0,
+        prerequisites: [],
+        access: [],
+        notifies: [],
+        effects: [],
+        runs: "",
+        blocked: false,
+      },
+    }),
+  );
   await page.route("**/containers/" + editId + "/replace", (route) => {
     replacementPayload = route.request().postDataJSON();
     return route.fulfill({
@@ -787,6 +828,15 @@ try {
     "",
   );
   await page.getByLabel(fieldLabel("Image")).fill("nginx:new");
+  await page
+    .getByRole("button", { name: "Review Replacement", exact: true })
+    .click();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Queue Replacement", exact: true })
+      .isDisabled(),
+    true,
+  );
   await page.getByLabel("I understand this replaces", { exact: false }).check();
   await page
     .getByRole("button", { name: "Queue Replacement", exact: true })

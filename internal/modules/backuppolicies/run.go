@@ -129,21 +129,14 @@ func (m *Module) preview(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	if m.Agent == nil {
-		platform.Error(w, 503, "Server agents are unavailable")
+	items, err := m.resolve(r.Context(), in.EnvironmentID, server, in.Sources, in.Excludes)
+	if errors.Is(err, errNoAgents) {
+		platform.Error(w, 503, err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-	var out bytes.Buffer
-	if err = m.agent(ctx, in.EnvironmentID, "resolve", agentprotocol.Backup{Name: "preview", Host: server, Sources: toAgent(in.Sources), Excludes: in.Excludes}, &out); err != nil {
+	if err != nil {
 		// The server's own answer; 400 so proxies pass it through.
 		platform.Error(w, 400, err.Error())
-		return
-	}
-	items := []agentprotocol.BackupItem{}
-	if json.Unmarshal(out.Bytes(), &items) != nil {
-		platform.Error(w, 400, "The server's agent sent an invalid answer; upgrade it")
 		return
 	}
 	platform.JSON(w, 200, items)
