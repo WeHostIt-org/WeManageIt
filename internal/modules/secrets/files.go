@@ -112,6 +112,8 @@ type TreeDetail struct {
 	Problem     string        `json:"problem"`
 	Versions    []TreeVersion `json:"versions"`
 	Checkpoints []Checkpoint  `json:"checkpoints"`
+	// Withheld: texts and values were left out, as an AI client asked.
+	Withheld bool `json:"withheld"`
 }
 
 // TreeVersion is one saved state of a tree.
@@ -617,7 +619,7 @@ func (m *Module) render(ctx context.Context, x merged) ([]agentprotocol.SecretFi
 // ---- trees over the API ------------------------------------------------------
 
 func (m *Module) listTrees(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	all, err := m.trees(r.Context())
@@ -693,8 +695,36 @@ func (m *Module) tree(ctx context.Context, id string) (out TreeDetail, err error
 	return out, err
 }
 
+// aiSees says whether whoever asks may read the text and values of config
+// files: everybody but an AI client, unless the settings allow it.
+func (m *Module) aiSees(ctx context.Context) bool {
+	if _, ai := platform.AIPrincipalFrom(ctx); !ai {
+		return true
+	}
+	s, err := m.settings(ctx, m.DB)
+	return err == nil && s.AIFiles
+}
+
+// withhold leaves names and references, and takes texts and values out.
+func (t *TreeDetail) withhold() {
+	t.Withheld = true
+	for _, list := range [][]TreeFile{t.Own, t.Effective} {
+		for i := range list {
+			list[i].Content = ""
+		}
+	}
+	for _, values := range []map[string]string{t.Values, t.Inherited} {
+		for k := range values {
+			values[k] = ""
+		}
+	}
+}
+
 func (m *Module) answerTree(w http.ResponseWriter, r *http.Request, id string, status int) {
 	t, err := m.tree(r.Context(), id)
+	if err == nil && !m.aiSees(r.Context()) {
+		t.withhold()
+	}
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		platform.Error(w, 404, "Config files not found")
@@ -706,7 +736,7 @@ func (m *Module) answerTree(w http.ResponseWriter, r *http.Request, id string, s
 }
 
 func (m *Module) getTree(w http.ResponseWriter, r *http.Request) {
-	if platform.RequireRole(w, r, "admin") {
+	if reader(w, r) {
 		m.answerTree(w, r, r.PathValue("id"), 200)
 	}
 }
@@ -1054,7 +1084,7 @@ func compare(a, b treeBody) []TreeChange {
 }
 
 func (m *Module) compareTree(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	var from, to int
@@ -1074,7 +1104,13 @@ func (m *Module) compareTree(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Version not found")
 		return
 	}
-	platform.JSON(w, 200, compare(a, b))
+	changes := compare(a, b)
+	if !m.aiSees(r.Context()) {
+		for i := range changes {
+			changes[i].Before, changes[i].After, changes[i].Masked = "", "", true
+		}
+	}
+	platform.JSON(w, 200, changes)
 }
 func taken(err error) bool {
 	var e *pgconn.PgError

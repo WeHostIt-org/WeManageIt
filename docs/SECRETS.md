@@ -74,6 +74,7 @@ second administrator, so does this. One that leaves and comes back waits again.
 - A Stack and a container get only the secrets they name. Saving one that already names a secret works without access to
   it; naming another one does not.
 - API keys, AI clients and delegated administrators count as the person they belong to: they need access as well.
+- An administrator of a [tenant](TENANCY.md) has no part in this: secrets, config files and secrets backends are the platform's.
 - Ending access does not take a secret out of what was already deployed.
 - The group Everyone cannot get reveal or manage.
 
@@ -177,7 +178,7 @@ those is decided by their [Workspace](WORKSPACES.md), and what they used is in t
 
 The setting limits administrators, so one alone cannot loosen it. Turning it off, narrowing it to production secrets,
 allowing break-glass next to it, turning off **Rotations Someone Starts Need a Second Administrator**, or turning on
-**People With the Reveal Right May Ask for a Value**, needs a recent sign-in, a reason and the approval of another
+**People With the Reveal Right May Ask for a Value** or **Let AI Clients Read Config Files**, needs a recent sign-in, a reason and the approval of another
 administrator within 24 hours. It stays on until then; other settings you changed are saved at once. Taking the **Used in Production** mark
 off a secret needs the same.
 

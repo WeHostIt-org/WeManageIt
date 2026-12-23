@@ -238,7 +238,7 @@ func (m *Module) registerAccess(mux *http.ServeMux) {
 }
 
 func (m *Module) listAccess(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	out, err := m.accesses(r.Context(), `(g.state IN ('waiting','active') OR g.ended_at>$1-interval '30 days')`)
@@ -250,7 +250,7 @@ func (m *Module) listAccess(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) secretAccess(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	x, ok := m.load(w, r)
@@ -322,7 +322,7 @@ func (m *Module) choice(ctx context.Context, kind, id string) (string, bool) {
 }
 
 func (m *Module) accessChoices(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	c := func(kind string) []Choice { return m.choices(r.Context(), kind) }

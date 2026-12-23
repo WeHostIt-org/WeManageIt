@@ -48,7 +48,7 @@ func (m *Module) registerReports(mux *http.ServeMux) {
 }
 
 func (m *Module) report(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	kind, days := r.PathValue("kind"), 90

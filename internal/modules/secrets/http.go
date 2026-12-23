@@ -239,7 +239,7 @@ func (m *Module) Inventory(ctx context.Context, gone bool) (Inventory, error) {
 }
 
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	out, err := m.Inventory(r.Context(), r.URL.Query().Get("gone") == "true")
@@ -338,7 +338,7 @@ type Edge struct {
 }
 
 func (m *Module) usageMap(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT s.id::text,s.name,s.source,u.kind,u.ref,u.name,u.server_id,COALESCE(e.name,''),u.detail
@@ -691,7 +691,7 @@ func (m *Module) lastImpact(ctx context.Context, id string, fresh bool) (Impact,
 }
 
 func (m *Module) impact(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	x, ok := m.load(w, r)

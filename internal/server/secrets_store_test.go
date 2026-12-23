@@ -14,6 +14,7 @@ import (
 	"wemanageit/internal/modules/secrets"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/secretref"
 	"wemanageit/internal/secretref/baotest"
 )
@@ -208,6 +209,7 @@ func TestSecretsStoreOwnRight(t *testing.T) {
 		"a raised role": platform.WithDelegation(own, platform.Delegation{Grant: "server:x:execute", Role: "operator"}),
 		"an AI client":  platform.WithAIPrincipal(own, platform.AIPrincipal{}),
 		"a viewer":      platform.WithUser(f.ctx, viewer),
+		"a tenant":      tenant.With(own, 2),
 	} {
 		for _, q := range []string{"POST /api/secrets", "POST /api/secrets/" + x.ID + "/store", "POST /api/secrets/" + x.ID + "/value", "POST /api/secret-backends", "PUT /api/secret-backends/" + f.backend.ID,
 			"DELETE /api/secret-backends/" + f.backend.ID, "POST /api/secret-backends/" + f.backend.ID + "/test", "POST /api/secret-backends/check", "POST /api/secret-backends/" + f.backend.ID + "/transit", "POST /api/secret-leases/x/revoke"} {

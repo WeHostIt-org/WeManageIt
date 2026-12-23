@@ -144,6 +144,13 @@ logged.
 Under **Secrets → Settings**: whether production releases need a second administrator, how often Servers are checked (1 to
 1,440 minutes), how long files stay without Core (0 to 8,760 hours) and whether they go when the agent stops.
 
+### AI clients
+
+An AI client of an administrator ([MCP](MCP.md)) sees which trees, files, values and secrets there are by name, and what
+is wrong with a delivery. It gets no text and no value, because passwords end up there however often one says not to put
+them in. **Settings → Let AI Clients Read Config Files** allows both, but for files marked as sensitive. Turning it on needs a reason, a
+recent sign-in and another administrator, when there is one. AI clients never change config files.
+
 ## Secrets that files use
 
 A secret's **Used By** list and the usage map show the trees' assignments with the Servers they go to, so

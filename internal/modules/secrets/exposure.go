@@ -173,7 +173,7 @@ func (m *Module) registerExposure(mux *http.ServeMux) {
 var _ = platform.AuditSecrets("POST /api/secret-check", "text")
 
 func (m *Module) listExposures(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	out, err := m.exposures(r.Context())

@@ -134,6 +134,8 @@ export type Settings = {
   bindNeedsGrant: boolean;
   hostGroupTags: string;
   backendApprover: boolean;
+  aiFiles: boolean;
+  leaseHours: number;
   notifyOwner: boolean;
   accessHours: number;
   revealMinutes: number;
@@ -348,7 +350,8 @@ export const numberFields: {
     | "accessHours"
     | "stuckDays"
     | "healthMinutes"
-    | "tokenDays";
+    | "tokenDays"
+    | "leaseHours";
   label: string;
   min: number;
   max: number;
@@ -452,6 +455,13 @@ export const numberFields: {
     max: 90,
     group: "backends",
   },
+  {
+    key: "leaseHours",
+    label: "Renew a Lent Database Account For (Hours)",
+    min: 1,
+    max: 720,
+    group: "backends",
+  },
 ];
 
 export function settingsProblems(s: Settings) {
@@ -486,6 +496,7 @@ export const turnsOff = (a: Settings, b: Settings) =>
   (a.backendApprover && !b.backendApprover) ||
   (a.filesApprover && !b.filesApprover) ||
   (!a.grantedReveals && b.grantedReveals) ||
+  (!a.aiFiles && b.aiFiles) ||
   (strictness(a) > 0 && b.breakGlass && !a.breakGlass);
 
 /** pendingText words what a waiting request would allow. */
@@ -501,6 +512,7 @@ export function pendingText(p: NonNullable<SettingsView["pending"]>) {
     p.backends && "set values in a backend without a second administrator",
     p.files && "release config files without a second administrator",
     p.granted && "let people who are no administrators ask to see values",
+    p.aiFiles && "let AI clients read the text and values of config files",
   ]
     .filter(Boolean)
     .join(", ");
@@ -568,6 +580,12 @@ export function settingsChanges(a: Settings, b: Settings) {
       b.filesDropOnStop
         ? "Agents remove config files when they stop"
         : "Config files stay when an agent stops",
+    );
+  if (a.aiFiles !== b.aiFiles)
+    out.push(
+      b.aiFiles
+        ? "AI clients may read the text and values of config files"
+        : "AI clients see only the names of config files",
     );
   if (a.notifyOwner !== b.notifyOwner)
     out.push(

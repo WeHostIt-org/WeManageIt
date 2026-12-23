@@ -57,7 +57,7 @@ func (m *Module) plan(p Policy, r Rotator, usages []Usage) []PlanStep {
 }
 
 func (m *Module) getRotation(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	x, ok := m.load(w, r)
@@ -87,7 +87,7 @@ func (m *Module) getRotation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) listRotators(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	out := []RotatorInfo{}
@@ -246,7 +246,7 @@ func (m *Module) requested(ctx context.Context, r *http.Request, x Secret, trigg
 }
 
 func (m *Module) listRuns(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	out, err := m.runs(r.Context(), "", 100)
@@ -274,7 +274,7 @@ func (m *Module) loadRun(w http.ResponseWriter, r *http.Request) (Run, bool) {
 }
 
 func (m *Module) getRun(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	if x, ok := m.loadRun(w, r); ok {

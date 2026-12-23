@@ -84,10 +84,22 @@ const notSecure = "Its address is not https, so Core does not check its sign-in 
 // delegated administrator or a role raised for one request.
 func own(w http.ResponseWriter, r *http.Request) bool {
 	ctx := r.Context()
+	if !platforms(w, r) {
+		return false
+	}
 	_, ai := platform.AIPrincipalFrom(ctx)
 	d, raised := platform.DelegationFrom(ctx)
 	if workspaces.Caller(ctx).Role != "admin" || workspaces.Delegated(ctx) || ai || raised && d.Role != "admin" || platform.RaisedWithoutGrant(ctx) {
 		platform.Error(w, 403, "Administrators manage secret backends")
+		return false
+	}
+	return true
+}
+
+// platforms refuses a tenant's people: secrets backends are the platform's.
+func platforms(w http.ResponseWriter, r *http.Request) bool {
+	if tenant.Of(r.Context()) != tenant.Platform {
+		platform.Error(w, 403, "Secret backends belong to the platform")
 		return false
 	}
 	return true
@@ -317,7 +329,7 @@ func (m *Module) checkNow(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) tokenDays(ctx context.Context) int {
 	if m.HealthSettings != nil {
-		_, days := m.HealthSettings(ctx)
+		_, days, _ := m.HealthSettings(ctx)
 		return days
 	}
 	return 7
@@ -339,7 +351,7 @@ func (m *Module) Run(ctx context.Context) {
 		}
 		every, days := 5, 7
 		if m.HealthSettings != nil {
-			every, days = m.HealthSettings(ctx)
+			every, days, _ = m.HealthSettings(ctx)
 		}
 		if time.Since(last) < time.Duration(every)*time.Minute {
 			continue

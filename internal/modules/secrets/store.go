@@ -53,7 +53,7 @@ type Store struct {
 }
 
 func (m *Module) stores(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	info, err := secretref.Default(r.Context(), m.DB)

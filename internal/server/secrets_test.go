@@ -15,6 +15,7 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/secrets"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // secretsFixture is a Core with one Docker Server, a second administrator
@@ -499,6 +500,8 @@ func TestSecretsOwnRight(t *testing.T) {
 		"a raised role": platform.WithDelegation(own, platform.Delegation{Grant: "server:x:execute", Role: "operator"}),
 		"no grant":      platform.WithDelegation(own, platform.Delegation{Role: "viewer"}),
 		"an AI client":  platform.WithAIPrincipal(own, platform.AIPrincipal{}),
+		// An administrator of a tenant is none of the platform.
+		"a tenant": tenant.With(own, 2),
 	}
 	send := func(ctx context.Context, method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader(body))
@@ -524,6 +527,21 @@ func TestSecretsOwnRight(t *testing.T) {
 			if w := send(ctx, q.method, q.path, q.body); w.Code != 403 {
 				t.Errorf("%s: %s %s answers %d", name, q.method, q.path, w.Code)
 			}
+		}
+		if name == "a tenant" {
+			for _, p := range []string{"/api/secrets", "/api/secrets/settings", "/api/secrets/usages", "/api/secrets/master-key", path, path + "/impact", path + "/access", path + "/rotation", "/api/secret-access", "/api/secret-access/choices?kind=user", "/api/secret-access/mine",
+				"/api/secret-exposures", "/api/config-trees", "/api/config-trees/x", "/api/config-trees/x/compare?from=1&to=2", "/api/config-assignments", "/api/secret-references/API_TOKEN", "/api/secret-reports/reveals", "/api/secret-rotations",
+				"/api/secret-rotations/rotators", "/api/secret-rotations/x", "/api/secret-stores"} {
+				if w := send(ctx, "GET", p, ""); w.Code != 403 {
+					t.Errorf("%s: GET %s answers %d", name, p, w.Code)
+				}
+			}
+			for _, p := range []string{"/api/config-trees", "/api/config-assignments", "/api/config-deliveries/sync", "/api/secret-targets", "/api/secrets", "/api/secrets/export", "/api/secrets/import", "/api/secret-exposures/search", "/api/secrets/master-key/prepare"} {
+				if w := send(ctx, "POST", p, "{}"); w.Code != 403 {
+					t.Errorf("%s: POST %s answers %d", name, p, w.Code)
+				}
+			}
+			continue
 		}
 		var impact secrets.Impact
 		if w := send(ctx, "GET", path+"/impact", ""); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &impact) != nil || impact.Fresh {

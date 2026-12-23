@@ -165,7 +165,7 @@ func administrator(w http.ResponseWriter, r *http.Request) bool {
 		platform.Error(w, 403, "Administrators manage secret backends")
 		return false
 	}
-	return true
+	return platforms(w, r)
 }
 
 func (m *Module) listBackends(w http.ResponseWriter, r *http.Request) {

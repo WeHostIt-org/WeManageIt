@@ -268,6 +268,8 @@ test("settings are checked and their changes named", () => {
     bindNeedsGrant: true,
     hostGroupTags: "",
     backendApprover: false,
+    aiFiles: false,
+    leaseHours: 24,
     filesApprover: true,
     filesMinutes: 5,
     filesKeepHours: 24,

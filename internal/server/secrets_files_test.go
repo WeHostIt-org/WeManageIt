@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -259,6 +260,48 @@ func TestSecretsConfigFiles(t *testing.T) {
 	f.tree("POST", "/"+prod.ID+"/archive", map[string]any{}, 200)
 	if n := f.count(`SELECT count(*) FROM config_versions WHERE tree_id::text=$1`, prod.ID); n != 3 {
 		t.Fatal("archiving lost versions")
+	}
+	// An AI client reads names, not texts and values, unless that was
+	// allowed.
+	mux := http.NewServeMux()
+	f.app.Secrets.Register(mux)
+	var u platform.User
+	if err := f.app.Auth.DB.QueryRow(f.ctx, `SELECT id::text,username,role FROM users WHERE username='infra-admin'`).Scan(&u.ID, &u.Username, &u.Role); err != nil {
+		t.Fatal(err)
+	}
+	quiet := f.tree("POST", "", map[string]any{"name": "quiet", "files": []any{text("a.conf", "listen=canary-text")}, "values": map[string]string{"HOST": "canary-value"}}, 201)
+	f.tree("PUT", "/"+quiet.ID, map[string]any{"name": "quiet", "version": 1, "files": []any{text("a.conf", "listen=canary-more")}, "values": map[string]string{"HOST": "canary-other"}}, 200)
+	reads := func(ai bool) (out string) {
+		t.Helper()
+		ctx := platform.WithUser(f.ctx, u)
+		if ai {
+			ctx = platform.WithAIPrincipal(ctx, platform.AIPrincipal{})
+		}
+		for _, p := range []string{"", "/" + quiet.ID, "/" + quiet.ID + "/compare?from=1&to=2"} {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", "/api/config-trees"+p, nil))
+			if w.Code != 200 {
+				t.Fatalf("%s: %d", p, w.Code)
+			}
+			out += w.Body.String()
+		}
+		return out
+	}
+	if got := reads(true); strings.Contains(got, "canary") || !strings.Contains(got, "a.conf") || !strings.Contains(got, "HOST") {
+		t.Fatal("an AI client reads config files")
+	}
+	if !strings.Contains(reads(false), "canary-text") {
+		t.Fatal("an administrator does not")
+	}
+	f.call(f.admin, "PUT", "/api/secrets/settings", func() any {
+		var s secrets.SettingsView
+		f.decode(f.call(f.admin, "GET", "/api/secrets/settings", nil, 200), &s)
+		s.AIFiles = true
+		return s.Settings
+	}(), 400)
+	f.exec(`UPDATE settings SET value=jsonb_set(value,'{aiFiles}','true') WHERE key='secrets'`)
+	if !strings.Contains(reads(true), "canary-text") {
+		t.Fatal("the setting does nothing")
 	}
 	// Only administrators, in their own right.
 	for _, role := range []string{"viewer", "operator"} {

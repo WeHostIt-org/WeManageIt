@@ -30,6 +30,7 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/sharedvalues"
 )
 
@@ -270,7 +271,12 @@ type Settings struct {
 	// FilesDropOnStop: an agent that is stopped removes them, and gets them
 	// again when it has started.
 	FilesDropOnStop bool `json:"filesDropOnStop"`
-	Version         int  `json:"version"`
+	// AIFiles lets AI clients of administrators read the text and the
+	// values of config files. Without it they see names only.
+	AIFiles bool `json:"aiFiles"`
+	// LeaseHours is the longest a lent database account is renewed for.
+	LeaseHours int `json:"leaseHours"`
+	Version    int `json:"version"`
 }
 
 // needsSecond says whether another administrator has to agree before
@@ -287,7 +293,7 @@ func (s Settings) rotationsWait(x Secret) bool { return s.ApproveRotations || s.
 const settingsKey = "secrets"
 
 func defaultSettings() Settings {
-	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, BindNeedsGrant: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7, SearchHours: 24, FilesApprover: true, FilesMinutes: 5, FilesKeepHours: 24}
+	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, BindNeedsGrant: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7, LeaseHours: 24, SearchHours: 24, FilesApprover: true, FilesMinutes: 5, FilesKeepHours: 24}
 }
 
 func (s Settings) validate() error {
@@ -315,6 +321,8 @@ func (s Settings) validate() error {
 		return errors.New("Servers keep config files without Core for 1 to 8,760 hours, or 0 for always")
 	case !in(s.StuckDays, 1, 90):
 		return errors.New("A stuck rotation keeps its values for 1 to 90 days")
+	case !in(s.LeaseHours, 1, 720):
+		return errors.New("A lent database account lasts at most 1 to 720 hours")
 	case !in(s.HealthMinutes, 1, 1440), !in(s.TokenDays, 1, 90):
 		return errors.New("Backends are checked every 1 to 1,440 minutes, and a token's end is reported 1 to 90 days before")
 	}
@@ -343,12 +351,12 @@ func (m *Module) settings(ctx context.Context, q interface {
 }
 
 // HealthSettings are the settings the backends' checks follow.
-func (m *Module) HealthSettings(ctx context.Context) (minutes, tokenDays int) {
+func (m *Module) HealthSettings(ctx context.Context) (minutes, tokenDays, leaseHours int) {
 	s, err := m.settings(ctx, m.DB)
 	if err != nil {
 		s = defaultSettings()
 	}
-	return s.HealthMinutes, s.TokenDays
+	return s.HealthMinutes, s.TokenDays, s.LeaseHours
 }
 
 var errConflict = errors.New("conflict")
@@ -364,11 +372,25 @@ func ownAdmin(w http.ResponseWriter, r *http.Request) bool {
 	return platform.RequireRole(w, r, "admin")
 }
 
+// reader requires somebody with the administrator's role in the platform's
+// own tenant, for what names secrets and never shows one.
+func reader(w http.ResponseWriter, r *http.Request) bool {
+	if tenant.Of(r.Context()) != tenant.Platform {
+		platform.Error(w, 403, "This belongs to the platform")
+		return false
+	}
+	return platform.RequireRole(w, r, "admin")
+}
+
 // notOwn says why a request is not an administrator's own: an AI client's,
 // or one whose role was raised or lowered to something else.
 func notOwn(ctx context.Context) string {
 	if _, ai := platform.AIPrincipalFrom(ctx); ai {
 		return "AI clients may read secret metadata only"
+	}
+	// A tenant's administrator is one in their tenant only.
+	if tenant.Of(ctx) != tenant.Platform {
+		return "This belongs to the platform"
 	}
 	if d, ok := platform.DelegationFrom(ctx); ok && d.Role != "admin" || platform.RaisedWithoutGrant(ctx) {
 		return "This needs an administrator"

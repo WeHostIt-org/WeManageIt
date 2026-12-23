@@ -969,6 +969,20 @@ function SettingsTab() {
             </small>
           </span>
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.aiFiles}
+            onChange={(e) => setS({ ...s, aiFiles: e.target.checked })}
+          />
+          <span className="secret-option">
+            Let AI Clients Read Config Files
+            <small className="help-text">
+              The text of files that are not sensitive, and the trees' values.
+              Without this they see names only. They never see a secret.
+            </small>
+          </span>
+        </label>
         <div className="form-grid">{numbers("files")}</div>
       </Panel>
       {problems.length > 0 && (

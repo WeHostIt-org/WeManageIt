@@ -60,7 +60,8 @@ type Module struct {
 	Alert func(ctx context.Context, open bool, key, id, name, level, title, message string) error
 	// HealthSettings are how often backends are checked, in minutes, and
 	// how many days before its end Core's token there is reported.
-	HealthSettings func(ctx context.Context) (minutes, tokenDays int)
+	// leaseHours is the longest a lent account is renewed for.
+	HealthSettings func(ctx context.Context) (minutes, tokenDays, leaseHours int)
 	// uses counts Credential requests per node run until Done.
 	uses tallies
 }

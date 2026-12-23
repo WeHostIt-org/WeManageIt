@@ -130,7 +130,7 @@ func (m *Module) assignments(ctx context.Context, all map[string]Tree, where str
 }
 
 func (m *Module) listAssignments(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
+	if !reader(w, r) {
 		return
 	}
 	out, err := m.assignmentList(r.Context())
