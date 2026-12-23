@@ -226,7 +226,8 @@ func (m *Module) ask(ctx context.Context, r *http.Request, x Secret, id, kind, r
 				return errNobody
 			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO secret_requests(id,secret_id,kind,user_id,username,reason,state,target,excluded) VALUES($1,$2::uuid,$3,$4,$5,$6,'waiting',$7,$8)`, id, x.ID, kind, u.ID, u.Username, reason, target, excluded); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO secret_requests(id,secret_id,kind,user_id,username,reason,state,target,excluded,value_hash)
+ VALUES($1,$2::uuid,$3,$4,$5,$6,'waiting',$7,$8,COALESCE((SELECT `+valueHash+` FROM stack_values WHERE name=$9 AND $3='reveal'),''))`, id, x.ID, kind, u.ID, u.Username, reason, target, excluded, x.Ref); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, action, resource, "success", nil, map[string]any{"reason": reason})
@@ -241,6 +242,20 @@ func (m *Module) ask(ctx context.Context, r *http.Request, x Secret, id, kind, r
 	}
 	return err
 }
+
+// valueHash is of the sealed value, so it says which value a reveal was
+// approved for and nothing about it.
+const valueHash = "encode(sha256(convert_to(value,'UTF8')),'hex')"
+
+var errValueChanged = errors.New("The value changed after this was asked for, so the approval does not cover it. Ask again.")
+
+// boundSchema is migration 13: the value a reveal was asked for, and a
+// request to let AI clients read config files.
+const boundSchema = `
+ALTER TABLE secret_requests ADD COLUMN value_hash text NOT NULL DEFAULT '';
+UPDATE secret_requests SET state='expired' WHERE kind='reveal' AND state IN ('waiting','approved');
+ALTER TABLE secret_settings_requests ADD COLUMN ai_files boolean NOT NULL DEFAULT false;
+INSERT INTO module_migrations VALUES('secrets',13);`
 
 // ApprovalPermit lets only an administrator in their own right answer.
 func (m *Module) ApprovalPermit(ctx context.Context, a approvals.Approval, u platform.User) (bool, string) {
@@ -335,13 +350,16 @@ func (m *Module) openReveal(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the secret")
 		return
 	}
-	id := r.PathValue("request")
+	id, sealed := r.PathValue("request"), ""
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		var reason, approver string
+		var reason, approver, asked, now string
 		err := tx.QueryRow(ctx, `UPDATE secret_requests SET state='done',done_at=now() WHERE id::text=$1 AND secret_id::text=$2 AND kind='reveal' AND user_id=$3 AND state='approved' AND open_until>$4
- RETURNING reason,approver`, id, x.ID, platform.CurrentUser(r).ID, m.now()).Scan(&reason, &approver)
+ RETURNING reason,approver,value_hash`, id, x.ID, platform.CurrentUser(r).ID, m.now()).Scan(&reason, &approver, &asked)
 		if err != nil {
 			return err
+		}
+		if err = tx.QueryRow(ctx, `SELECT value,`+valueHash+` FROM stack_values WHERE name=$1 AND secret AND NOT reference`, x.Ref).Scan(&sealed, &now); err != nil || now != asked {
+			return errValueChanged
 		}
 		if err := platform.AuditTx(ctx, tx, r, "secret.reveal", SourceShared+"/"+x.Name, "success", nil, map[string]any{"reason": reason, "approver": approver}); err != nil {
 			return err
@@ -352,11 +370,21 @@ func (m *Module) openReveal(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "This reveal is not approved, was opened already or has expired. Ask again.")
 		return
 	}
+	if errors.Is(err, errValueChanged) {
+		_, _ = m.DB.Exec(ctx, `UPDATE secret_requests SET state='expired' WHERE id::text=$1 AND state='approved'`, id)
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not record the reveal")
 		return
 	}
-	m.show(w, r, x, id, s)
+	value, err := m.Vault.Open(sealed)
+	if err != nil {
+		platform.Error(w, 500, "Could not read the secret")
+		return
+	}
+	platform.JSON(w, 200, Revealed{State: "revealed", RequestID: id, Value: value, HideSeconds: s.HideSeconds})
 }
 
 // DeleteInput deletes a Shared Configuration secret. Force asks another

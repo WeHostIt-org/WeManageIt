@@ -161,6 +161,8 @@ for every secret. Where it applies, **Reveal** first asks for approval. Another
 administrator answers under [Approvals](APPROVALS.md); the person who asked cannot. Once it is approved, the person who
 asked opens the value from the secret's page, once, within 15 minutes.
 
+The approval is for the value the secret had when you asked. If it changed since, ask again.
+
 The rotations of those secrets wait for another administrator too, because a rotation signs in with the value where its
 policy says. The person who starts a rotation, or who saved the policy of a scheduled one, cannot approve it. The
 approval names the host, account or Credential the rotation uses: check it before you approve.

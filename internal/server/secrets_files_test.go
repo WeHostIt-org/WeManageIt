@@ -467,7 +467,7 @@ func TestSecretsTargets(t *testing.T) {
 	f.exec(`UPDATE secret_admin_requests SET state='expired' WHERE state='waiting'`)
 
 	// Grants: the tag or the project does not extend them either.
-	f.setting("productionApprover", false)
+	f.exec(`UPDATE settings SET value=jsonb_set(value,'{productionApprover}','false') WHERE key='secrets'`)
 	bob, bobID := f.user("bob", "operator"), f.id("bob")
 	may := func(server string) bool {
 		return len(sharedvalues.NotGranted(f.ctx, f.app.Auth.DB, bobID, "bind", []string{"LIVE_TOKEN"}, sharedvalues.Place{Server: server})) == 0

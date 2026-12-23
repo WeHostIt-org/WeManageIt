@@ -306,6 +306,18 @@ func TestSecretsProduction(t *testing.T) {
 		t.Fatalf("the owner heard of it %d times", notices("bob", "LIVE_TOKEN was revealed"))
 	}
 
+	// The approval is for the value there was, not for a later one.
+	for _, change := range []string{`UPDATE stack_values SET value=$1,version=version+1 WHERE name='LIVE_TOKEN'`, `WITH gone AS (DELETE FROM stack_values WHERE name='LIVE_TOKEN' RETURNING version) UPDATE secret_inventory SET gone_at=NULL WHERE $1::text<>'' AND name='LIVE_TOKEN'`} {
+		got = reveal(f.admin, path+"/reveal", reason, 202)
+		f.approve(f.other, "approve", 200)
+		f.exec(change, f.vault.Seal("Pw4jXe8sLf2nCv6zTa9q"))
+		body := f.call(f.admin, "POST", path+"/reveal/"+got.RequestID+"/open", nil, 409)
+		if strings.Contains(string(body), "Pw4jXe8sLf2nCv6zTa9q") {
+			t.Fatal("an approval opens a later value")
+		}
+	}
+	f.exec(`INSERT INTO stack_values(name,value,secret) VALUES('LIVE_TOKEN',$1,true)`, f.vault.Seal(value))
+
 	// One administrator cannot take the mark off to get around it.
 	in.Version, in.Production, in.Purpose = x.Version, false, "Calls the shop's provider"
 	f.call(f.admin, "PUT", path, in, 400)
