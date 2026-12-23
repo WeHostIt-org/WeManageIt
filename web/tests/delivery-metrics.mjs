@@ -195,7 +195,7 @@ function answer({ path, method, body, query }) {
       sources.push({
         ...body,
         id: "x1",
-        path: "/api/delivery-metrics/hooks/x1",
+        path: "/hooks/delivery-metrics/x1",
         lastAt: null,
         lastResult: "",
         deployments: 0,
@@ -203,7 +203,7 @@ function answer({ path, method, body, query }) {
       });
       return {
         id: "x1",
-        path: "/api/delivery-metrics/hooks/x1",
+        path: "/hooks/delivery-metrics/x1",
         secret: "simulated-secret",
       };
     case "GET /delivery-metrics/settings":

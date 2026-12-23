@@ -61,7 +61,7 @@ Administrators, and people with the **Delivery metrics** right, add a source und
 - **Any other pipeline:** send a POST request after each deployment, with the secret as a bearer token:
 
 ```sh
-curl https://wemanageit.example.com/api/delivery-metrics/hooks/SOURCE-ID \
+curl https://wemanageit.example.com/hooks/delivery-metrics/SOURCE-ID \
   -H "Authorization: Bearer $SECRET" -H "Content-Type: application/json" \
   -d '{"id":"build-1024","service":"shop","environment":"production","state":"succeeded","commit":"0123456789abcdef","committedAt":"2026-03-02T09:00:00Z"}'
 ```

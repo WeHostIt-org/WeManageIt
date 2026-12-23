@@ -114,7 +114,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 
 // RegisterPublic adds the webhook, whose secret is its only credential.
 func (m *Module) RegisterPublic(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/delivery-metrics/hooks/{id}", m.receive)
+	mux.HandleFunc("POST /hooks/delivery-metrics/{id}", m.receive)
 }
 
 // Start runs the leader's work until ctx ends.

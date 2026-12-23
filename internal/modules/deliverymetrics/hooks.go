@@ -62,7 +62,9 @@ const (
 	sealPurpose = "deliverymetrics.source"
 )
 
-func hookPath(id string) string { return "/api/delivery-metrics/hooks/" + id }
+// hookPath is outside /api, whose browser protection refuses requests
+// without WeManageIt's own header, as GitLab's and GitHub's are.
+func hookPath(id string) string { return "/hooks/delivery-metrics/" + id }
 
 const sourceColumns = `SELECT s.id::text,s.name,s.kind,s.enabled,s.last_at,s.last_result,(SELECT count(*) FROM delivery_metric_deployments d WHERE d.source_id=s.id),s.revision,s.created_at FROM delivery_metric_sources s `
 
