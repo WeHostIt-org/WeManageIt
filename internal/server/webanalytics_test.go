@@ -58,7 +58,28 @@ func TestOutsideSenders(t *testing.T) {
 	if got := f.send("/hooks/web-analytics/events", server, nil); got != 401 {
 		t.Errorf("without the secret: %d", got)
 	}
-	res, err := http.Get(f.srv.URL + "/hooks/web-analytics/script.js")
+	f.call(f.admin, "POST", "/api/work/projects", map[string]any{"key": "HKS", "name": "Hooks", "template": "software"}, 201)
+	var hook struct{ ID, Secret, Endpoint string }
+	f.decode(f.call(f.admin, "POST", "/api/work/projects/HKS/hooks", map[string]any{"name": "GitLab", "kind": "gitlab", "enabled": true}, 201), &hook)
+	push := `{"object_kind":"push","ref":"refs/heads/main","project":{"web_url":"https://gitlab.example.com/ops/app"},"commits":[]}`
+	gitlab := map[string]string{"X-Gitlab-Token": hook.Secret, "X-Gitlab-Event": "Push Hook"}
+	if got := f.send(hook.Endpoint, push, gitlab); got != 200 {
+		t.Errorf("GitLab's push to a Work project: %d", got)
+	}
+	if got := f.send(hook.Endpoint, push, map[string]string{"X-Gitlab-Token": "wrong"}); got != 404 {
+		t.Errorf("a wrong token: %d", got)
+	}
+	// The earlier address is below /api, so it needs Core's own header.
+	earlier := "/api/work/hooks/" + hook.ID
+	if got := f.send(earlier, push, gitlab); got != 403 {
+		t.Errorf("the earlier address: %d", got)
+	}
+	gitlab["X-WMI-Request"] = "1"
+	if got := f.send(earlier, push, gitlab); got != 200 {
+		t.Errorf("the earlier address with the header: %d", got)
+	}
+
+ + "/hooks/web-analytics/script.js")
 	if err != nil {
 		t.Fatal(err)
 	}

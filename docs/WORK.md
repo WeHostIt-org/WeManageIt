@@ -309,6 +309,8 @@ The **Integrations** tab (project administrators) holds webhooks. Each has a sec
 
 Incoming webhooks act as the person in **Act As** (you, unless an instance administrator chose someone else), with their rights; nothing in a delivery is taken as an identity. Their changes are recorded as that person "via work.hook:<id>" in the audit log and the issue history. GitLab hooks need a person who may edit issues, and one delivery links at most 20 issues; GitLab's `X-Gitlab-Event-UUID` is taken once. A wrong secret, an unknown webhook and one turned off all answer the same "not found". Deliveries are limited to 256 KB and 60 a minute per webhook.
 
+An incoming webhook's address is `/hooks/work/<id>`; a reverse proxy with a sign-in of its own must let it through. Addresses given out earlier begin with `/api/work/hooks/`. Core refuses those with 403 "Missing request protection header" unless the sender adds the header `X-WMI-Request: 1`, so give the sender the address the **Integrations** tab shows now. The secret stays the same.
+
 ## Email In
 
 The **Integrations** tab also takes email. Use an **Email** trigger in a Flow and a **Work Issue** node with the operation **email**: each message creates an issue, or comments on the issue its subject names (`[OPS-12]`) or whose thread it answers.

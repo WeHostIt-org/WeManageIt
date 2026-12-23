@@ -595583,7 +595583,7 @@
     },
     "/api/work/hooks/{id}": {
       "post": {
-        "description": "No session: GitLab sends its secret token in X-Gitlab-Token; generic deliveries sign \u003cX-WMI-Timestamp\u003e.\u003cbody\u003e with HMAC-SHA256 in X-WMI-Signature (sha256=\u003chex\u003e), with X-WMI-Timestamp (Unix seconds, within 5 minutes) and a unique X-WMI-Delivery; a repeated delivery (or X-Gitlab-Event-UUID) answers 409. A GitLab delivery links at most 20 issues. At most 256 KB and 60 deliveries a minute per hook. An unknown hook, a disabled one and a bad signature all answer 404. Identity never comes from the body: everything is done as the hook's person, with their rights.",
+        "description": "The earlier address, which needs the header X-WMI-Request: 1 as every change below /api does; senders use the endpoint a webhook is listed with, /hooks/work/{id}, which needs none and is otherwise the same. No session: GitLab sends its secret token in X-Gitlab-Token; generic deliveries sign \u003cX-WMI-Timestamp\u003e.\u003cbody\u003e with HMAC-SHA256 in X-WMI-Signature (sha256=\u003chex\u003e), with X-WMI-Timestamp (Unix seconds, within 5 minutes) and a unique X-WMI-Delivery; a repeated delivery (or X-Gitlab-Event-UUID) answers 409. A GitLab delivery links at most 20 issues. At most 256 KB and 60 deliveries a minute per hook. An unknown hook, a disabled one and a bad signature all answer 404. Identity never comes from the body: everything is done as the hook's person, with their rights.",
         "operationId": "post_api_work_hooks_id_",
         "parameters": [
           {
