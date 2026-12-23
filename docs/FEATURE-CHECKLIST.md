@@ -21,10 +21,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
-| Observe | 31 | 74 |
+| Observe | 47 | 78 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1749** | **334** |
+| **Total** | **1765** | **338** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1976,6 +1976,31 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3669 — Alerts with default limits, held back until several rounds agree, one for a Server when most of its links are in trouble.
 - [x] WMI-3670 — An SLO from a link in one step.
 - [x] WMI-3671 — Network quality right, links shown only between Servers the caller may read, audited changes, and the API, CLI, client library and read-only MCP operations.
+
+#### Errors
+
+[Errors](ERROR-TRACKING.md)
+
+- [x] WMI-3699 — Errors taken from the open source Sentry client libraries by address, as envelopes or single events, packed with gzip, deflate or zstd, for browsers, servers and apps.
+- [x] WMI-3700 — A key per application that can only send, kept sealed, added and removed without a restart, and a list of the websites whose pages may send.
+- [x] WMI-3701 — Events grouped into issues by error type and the calls in the application's own code, whatever the line, build or value, with rules and fingerprints for other groupings.
+- [x] WMI-3702 — Issues merged by hand, with their later events, and split off again.
+- [x] WMI-3703 — Stack traces with the code around each call, chained errors, folded library calls, what happened before, the request, tags and contexts, shown as text only.
+- [x] WMI-3704 — Source maps uploaded for a release or by debug ID, so built scripts show the written code; the maps are never handed out.
+- [x] WMI-3705 — Releases added by the first event, by hand or by a pipeline, with their commit, deployment, new issues and events.
+- [x] WMI-3706 — Issues resolved, resolved in a release or the next one, ignored for a time or a number of events, assigned and reopened, and marked when a resolved one is back.
+- [x] WMI-3707 — How often an issue happens and to how many people, over time and by environment, release and tag, without storing who they are.
+- [x] WMI-3708 — Passwords, tokens, cookies, card numbers, email and IP addresses, request bodies and variables removed before anything is stored, with settings to keep some and to remove more.
+- [x] WMI-3709 — Limits on size and rate, a share of events to keep, filters for local pages, crawlers, extensions, messages, releases and environments, and protection from sudden floods.
+- [x] WMI-3710 — Alerts for new and returning issues, issues that happen often and floods, chosen by project.
+- [x] WMI-3711 — An incident or a Work issue opened from an issue with its details, and a link to the trace of an event.
+- [x] WMI-3712 — Retention chosen by project, 30 days by default, and at most 100 whole events of an issue a day while all are counted.
+- [x] WMI-3713 — Open to tenants for their own applications, with a monthly event quota in plans.
+- [x] WMI-3714 — Rights to read and to manage, audited changes, and the API, CLI, client library and read-only MCP operations.
+- [ ] WMI-3715 — A dashboard widget of an application's latest issues.
+- [ ] WMI-3716 — Releases recorded by themselves when a Stack is deployed, and the configuration changes around an issue's start shown with it.
+- [ ] WMI-3717 — Source maps uploaded for a whole folder in one command.
+- [ ] WMI-3718 — A Flow trigger for an application's new or returning errors.
 
 #### Web analytics
 

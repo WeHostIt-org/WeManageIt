@@ -206,6 +206,36 @@ var opened = []Opened{
 		},
 	},
 	{
+		// Errors: the tenant's own projects. What applications send arrives
+		// outside the tenant, by the project's key, and is written as the
+		// project's tenant (docs/ERROR-TRACKING.md).
+		Key: "errors", Section: "tenant/errors", Confined: true,
+		Tables: []string{"error_projects", "error_keys", "error_releases", "error_sourcemaps", "error_issues", "error_groups", "error_events",
+			"error_hours", "error_people", "error_usage"},
+		Routes: []Route{
+			{"GET /api/errors/projects", "viewer"},
+			{"POST /api/errors/projects", "admin"},
+			{"PUT /api/errors/projects/{id}", "admin"},
+			{"DELETE /api/errors/projects/{id}", "admin"},
+			{"GET /api/errors/projects/{id}/keys", "admin"},
+			{"POST /api/errors/projects/{id}/keys", "admin"},
+			{"DELETE /api/errors/projects/{id}/keys/{key}", "admin"},
+			{"GET /api/errors/projects/{id}/releases", "viewer"},
+			{"POST /api/errors/projects/{id}/releases", "admin"},
+			{"GET /api/errors/projects/{id}/sourcemaps", "viewer"},
+			{"POST /api/errors/projects/{id}/sourcemaps", "admin"},
+			{"DELETE /api/errors/projects/{id}/sourcemaps/{map}", "admin"},
+			{"GET /api/errors/issues", "viewer"},
+			{"GET /api/errors/issues/{id}", "viewer"},
+			{"PUT /api/errors/issues/{id}", "operator"},
+			{"DELETE /api/errors/issues/{id}", "admin"},
+			{"GET /api/errors/issues/{id}/events", "viewer"},
+			{"GET /api/errors/issues/{id}/events/{event}", "viewer"},
+			{"POST /api/errors/issues/{id}/merge", "operator"},
+			{"POST /api/errors/issues/{id}/split", "operator"},
+		},
+	},
+	{
 		// Live updates (TN5). Every event names its tenant (the request's,
 		// or the row's for trigger events); a stream inside a tenant hears
 		// only its own tenant's events, and of those only paths the person

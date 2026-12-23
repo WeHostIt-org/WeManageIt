@@ -250,6 +250,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "Notification policies": "observability",
   SLOs: "observability",
   "Network quality": "netquality",
+  Errors: "errortracking",
   "Web analytics": "webanalytics",
   "Data sources": "observability",
   Ingestion: "observability",

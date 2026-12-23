@@ -43,6 +43,7 @@
 | Incident nobody could be paged for | critical | An [incident](INCIDENTS.md#paging)'s escalation reached nobody who acknowledged | Someone takes the incident |
 | Observe alert rule | the instance's `severity` label (`critical`, `warning` or `info`; warning otherwise) | An [Observe alert rule](OBSERVABILITY.md#alerting) fires; its labels and annotations are in the alert's details as `label.<name>` and `annotation.<name>` | The rule stops firing |
 | Network quality | warning when a link is degraded, critical when it is down | A link of a [Network Quality](NETWORK-QUALITY.md#alerts-and-objectives) group that raises alerts stays past a limit, or stops answering, for several rounds; one alert for a Server when most of its links are in trouble | The links recover, or are no longer measured |
+| Application error | the project's choice, warning by default | An error of an application in [Errors](ERROR-TRACKING.md#alerts) is new, is back after it was resolved, happens as often in an hour as its project says, or there are far more than usual | Sent once |
 | Web analytics report | info | The weekly or monthly report of a site in [Web Analytics](WEB-ANALYTICS.md#reports-by-message), when it is turned on | Sent once |
 | Delivery metrics report | info | The weekly [Delivery Metrics](DELIVERY-METRICS.md#weekly-report) report, when it is turned on, or Send Report Now | Sent once |
 | Observe data source failing | warning | An Observe [data source](OBSERVABILITY.md#data-sources) fails three health checks in a row | It is healthy again |

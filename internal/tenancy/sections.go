@@ -46,6 +46,7 @@ var SectionCatalog = []Section{
 	{Key: "tenant/stacks", Label: "Stacks"},
 	{Key: "tenant/logs", Label: "Logs"},
 	{Key: "tenant/web-analytics", Label: "Web Analytics"},
+	{Key: "tenant/errors", Label: "Errors"},
 	{Key: "tenant/notifications", Label: "Notifications"},
 	{Key: "tenant/members", Label: "Members"},
 	{Key: "tenant/invitations", Label: "Invitations", Managers: true},

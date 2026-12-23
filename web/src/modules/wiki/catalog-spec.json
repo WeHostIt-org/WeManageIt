@@ -807,6 +807,11 @@
           ]
         },
         {
+          "file": "ERROR-TRACKING.md",
+          "label": "Errors",
+          "pages": ["Errors"]
+        },
+        {
           "file": "WEB-ANALYTICS.md",
           "label": "Web Analytics",
           "pages": ["Web analytics"]

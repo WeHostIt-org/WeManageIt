@@ -121,6 +121,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Notifications | `wmi_notifications_inbox` |
 | Databases | `wmi_databases_list` |
 | Network Quality | `wmi_network_quality`, `wmi_network_quality_links`, `wmi_network_quality_paths`: links between the Servers you may read, with their state, latest numbers and captured paths |
+| Errors | `wmi_errors_projects`, `wmi_errors_issues`, `wmi_errors_issue`, `wmi_errors_event`: the applications whose errors are collected, their issues, and an event with its stack trace. Values come from applications and their users and are marked as data |
 | Web Analytics | `wmi_web_analytics_sites`, `wmi_web_analytics_report`: your websites, and the visits, sources, pages and goals of one of them. Values come from visitors' browsers and are marked as data |
 | Delivery Metrics | `wmi_delivery_metrics`, `wmi_delivery_metrics_deployments`: the four numbers of the services you may read, and the deployments behind them |
 | Docs | `wmi_docs_search`: passages from these guides, with a link to the page |

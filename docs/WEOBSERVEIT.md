@@ -85,6 +85,10 @@ Keep agents at WeObserveIt's version; **Settings → Updates & Platform → Vers
 
 **Observe → Network Quality** measures latency, loss and jitter between the Servers whose agents run network probes, and to external targets ([Network Quality](NETWORK-QUALITY.md)). Start those agents with `-network-probes`.
 
+## Errors
+
+**Observe → Errors** groups the errors your applications report into issues, with the code, the release and what happened before ([Errors](ERROR-TRACKING.md)).
+
 ## Web Analytics
 
 **Observe → Web Analytics** counts visits of your websites from a line in their pages or from a Server's access log, without cookies or identities ([Web Analytics](WEB-ANALYTICS.md)).

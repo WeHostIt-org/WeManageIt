@@ -58,6 +58,21 @@ func TestOutsideSenders(t *testing.T) {
 	if got := f.send("/hooks/web-analytics/events", server, nil); got != 401 {
 		t.Errorf("without the secret: %d", got)
 	}
+
+	var project struct {
+		ID     string
+		Number int64
+	}
+	f.decode(f.call(f.admin, "POST", "/api/errors/projects", map[string]any{"name": "Shop"}, 201), &project)
+	var keys []struct{ Key string }
+	f.decode(f.call(f.admin, "GET", "/api/errors/projects/"+project.ID+"/keys", nil, 200), &keys)
+	if got := f.sendError(project.Number, keys[0].Key, "it failed"); got != 200 {
+		t.Errorf("an application's error: %d", got)
+	}
+	if got := f.sendError(project.Number, strings.Repeat("0", 32), "it failed"); got != 403 {
+		t.Errorf("a wrong key: %d", got)
+	}
+
 	f.call(f.admin, "POST", "/api/work/projects", map[string]any{"key": "HKS", "name": "Hooks", "template": "software"}, 201)
 	var hook struct{ ID, Secret, Endpoint string }
 	f.decode(f.call(f.admin, "POST", "/api/work/projects/HKS/hooks", map[string]any{"name": "GitLab", "kind": "gitlab", "enabled": true}, 201), &hook)
@@ -79,7 +94,7 @@ func TestOutsideSenders(t *testing.T) {
 		t.Errorf("the earlier address with the header: %d", got)
 	}
 
- + "/hooks/web-analytics/script.js")
+	res, err := http.Get(f.srv.URL + "/hooks/web-analytics/script.js")
 	if err != nil {
 		t.Fatal(err)
 	}

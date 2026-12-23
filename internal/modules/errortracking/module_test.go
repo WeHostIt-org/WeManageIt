@@ -1,0 +1,591 @@
+package errortracking
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
+)
+
+type bench struct {
+	t    *testing.T
+	m    *Module
+	db   *pgxpool.Pool
+	now  time.Time
+	mu   sync.Mutex
+	sent []Alert
+}
+
+func newBench(t *testing.T) *bench {
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL required")
+	}
+	ctx := context.Background()
+	root, err := platform.OpenDatabase(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(root.Close)
+	schema := "errortracking_test_" + strings.ReplaceAll(platform.ID(), "-", "")
+	if _, err = root.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { root.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE") })
+	u, _ := url.Parse(raw)
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	db, err := platform.OpenDatabase(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	vault, err := platform.NewVault([]byte(strings.Repeat("k", 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &bench{t: t, db: db, now: noon}
+	for range 2 { // the schema is repeatable
+		if b.m, err = New(ctx, db, vault); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.m.now = func() time.Time { return b.now }
+	b.m.TenantOpen = func(context.Context, tenant.ID) bool { return true }
+	b.m.Notify = func(_ context.Context, a Alert) error {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.sent = append(b.sent, a)
+		return nil
+	}
+	return b
+}
+
+// as answers a signed-in person's request.
+func (b *bench) as(role string, id tenant.ID, method, path string, body any) *httptest.ResponseRecorder {
+	b.t.Helper()
+	var in bytes.Buffer
+	if s, ok := body.(string); ok {
+		in.WriteString(s)
+	} else if body != nil {
+		_ = json.NewEncoder(&in).Encode(body)
+	}
+	r := httptest.NewRequest(method, "/api/errors"+path, &in)
+	ctx := platform.WithReacher(platform.WithUser(r.Context(), platform.User{ID: "u1", Username: "someone", Role: role}), func(*http.Request, string) platform.Reach {
+		return func(string, string) bool { return role != "viewer" }
+	})
+	r = r.WithContext(tenant.With(ctx, id))
+	mux := http.NewServeMux()
+	b.m.Register(mux)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	return w
+}
+
+func read[T any](b *bench, w *httptest.ResponseRecorder, code int) T {
+	b.t.Helper()
+	var v T
+	if w.Code != code {
+		b.t.Fatalf("got %d, want %d: %s", w.Code, code, w.Body)
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+		b.t.Fatal(err, w.Body)
+	}
+	return v
+}
+
+type app struct {
+	Project
+	key string
+}
+
+func (b *bench) project(id tenant.ID, change func(*ProjectSettings)) app {
+	b.t.Helper()
+	in := ProjectInput{ProjectSettings: defaults()}
+	in.Name = "Shop"
+	if change != nil {
+		change(&in.ProjectSettings)
+	}
+	p := read[Project](b, b.as("admin", id, "POST", "/projects", in), 201)
+	keys := read[[]Key](b, b.as("admin", id, "GET", "/projects/"+p.ID+"/keys", nil), 200)
+	if len(keys) != 1 {
+		b.t.Fatal("keys", keys)
+	}
+	return app{p, keys[0].Key}
+}
+
+func (b *bench) post(a app, end, body string, header ...string) *httptest.ResponseRecorder {
+	b.t.Helper()
+	r := httptest.NewRequest("POST", "/hooks/errors/api/"+strconv.FormatInt(a.Number, 10)+"/"+end+"/", strings.NewReader(body))
+	r.RemoteAddr = "198.51.100.4:4000"
+	r.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_client=example/1, sentry_key="+a.key)
+	for i := 0; i+1 < len(header); i += 2 {
+		r.Header.Set(header[i], header[i+1])
+	}
+	mux := http.NewServeMux()
+	b.m.RegisterPublic(mux)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	return w
+}
+
+func (b *bench) send(a app, body string, want int, header ...string) *httptest.ResponseRecorder {
+	b.t.Helper()
+	w := b.post(a, "envelope", "{}\n{\"type\":\"event\"}\n"+strings.ReplaceAll(body, "\n", "")+"\n", header...)
+	if w.Code != want {
+		b.t.Fatalf("got %d, want %d: %s", w.Code, want, w.Body)
+	}
+	return w
+}
+
+func failure(kind, function, release string) string {
+	return fmt.Sprintf(`{"platform":"javascript","release":%q,"exception":{"values":[{"type":%q,"value":"broken","stacktrace":{"frames":[{"filename":"/app/a.js","function":%q,"lineno":1,"colno":1}]}}]}}`, release, kind, function)
+}
+
+func (b *bench) issues(id tenant.ID, query string) []Issue {
+	b.t.Helper()
+	return read[IssueList](b, b.as("admin", id, "GET", "/issues?"+query, nil), 200).Items
+}
+
+func TestIngest(t *testing.T) {
+	b := newBench(t)
+	a := b.project(tenant.Platform, nil)
+	w := b.send(a, pythonEvent, 200)
+	if !strings.Contains(w.Body.String(), "0123456789abcdef0123456789abcdef") {
+		t.Fatal(w.Body)
+	}
+	b.send(a, pythonEvent, 200) // sent twice, counted once
+	list := b.issues(tenant.Platform, "")
+	if len(list) != 1 || list[0].Events != 1 || list[0].Users != 1 || list[0].Title != "OrderError: Order 4711 of [email] failed" || list[0].FirstRelease != "shop@1.4.0" || list[0].Trend[13] != 1 {
+		t.Fatalf("%+v", list)
+	}
+	if w := b.as("viewer", tenant.Platform, "GET", "/issues/"+list[0].ID, nil); w.Code != 404 {
+		t.Fatal(w.Code)
+	}
+	d := read[IssueDetail](b, b.as("admin", tenant.Platform, "GET", "/issues/"+list[0].ID, nil), 200)
+	if d.Kept != 1 || d.Environments[0].Value != "staging" || d.Releases[0].Value != "shop@1.4.0" || len(d.Tags) != 2 || len(d.Groups) != 1 {
+		t.Fatalf("%+v", d)
+	}
+	ev := read[EventView](b, b.as("admin", tenant.Platform, "GET", "/issues/"+list[0].ID+"/events/latest", nil), 200)
+	if ev.TraceID == "" || ev.Request.URL != "https://www.example.com/orders/4711?token=[removed]&page=2" {
+		t.Fatalf("%+v", ev.Request)
+	}
+	if l := read[[]EventRow](b, b.as("admin", tenant.Platform, "GET", "/issues/"+list[0].ID+"/events", nil), 200); len(l) != 1 {
+		t.Fatal(l)
+	}
+
+	// The older endpoint, a packed body, a key in the address, and items
+	// that are not errors.
+	if w := b.post(a, "store", failure("A", "f", "")); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	var packed bytes.Buffer
+	z := gzip.NewWriter(&packed)
+	fmt.Fprint(z, "{}\n{\"type\":\"event\"}\n"+failure("B", "f", "")+"\n")
+	z.Close()
+	if w := b.post(a, "envelope", packed.String(), "Content-Encoding", "gzip"); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := b.post(a, "envelope", "{}\n{\"type\":\"session\"}\n{}\n"); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	byAddress := a
+	byAddress.key = ""
+	if w := b.post(byAddress, "envelope/?sentry_key="+a.key+"&x=", "{}\n"); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if n := len(b.issues(tenant.Platform, "project="+a.ID)); n != 3 {
+		t.Fatal(n, "issues")
+	}
+
+	// What is refused, and how.
+	wrong := a
+	wrong.key = strings.Repeat("0", 32)
+	other := a
+	other.Number++
+	for name, w := range map[string]*httptest.ResponseRecorder{"key": b.post(wrong, "envelope", "{}\n"), "project": b.post(other, "envelope", "{}\n"), "origin": b.post(a, "envelope", "{}\n", "Origin", "https://www.example.com")} {
+		if w.Code != 403 {
+			t.Error(name, w.Code)
+		}
+	}
+	b.send(a, `{"a":1}`, 400)
+	if w := b.post(a, "envelope", "{}\n", "Content-Encoding", "br"); w.Code != 415 {
+		t.Error(w.Code)
+	}
+	var bomb bytes.Buffer
+	z = gzip.NewWriter(&bomb)
+	z.Write(bytes.Repeat([]byte(" "), maxBody+100))
+	z.Close()
+	if w := b.post(a, "envelope", bomb.String(), "Content-Encoding", "gzip"); w.Code != 413 {
+		t.Error("a bomb", w.Code)
+	}
+	b.send(a, `{"message":"`+strings.Repeat("x", maxEvent)+`"}`, 413)
+
+	// Nothing kept anywhere holds a secret or says who it happened to.
+	var kept string
+	if err := b.db.QueryRow(t.Context(), `SELECT (SELECT string_agg(to_jsonb(e)::text,'') FROM error_events e)||(SELECT string_agg(to_jsonb(i)::text,'') FROM error_issues i)||(SELECT string_agg(to_jsonb(p)::text,'') FROM error_people p)||(SELECT string_agg(to_jsonb(k)::text,'') FROM error_keys k)||(SELECT string_agg(to_jsonb(g)::text,'') FROM error_groups g)`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"hunter22", "ann@", "198.51.100.", "s3cret", "abc123def", a.key} {
+		if strings.Contains(kept, secret) {
+			t.Errorf("%q was kept", secret)
+		}
+	}
+	for _, x := range b.sent {
+		if strings.Contains(x.Title+x.Detail, "ann@") {
+			t.Error("an alert names a person", x)
+		}
+	}
+	p := read[ProjectList](b, b.as("admin", tenant.Platform, "GET", "/projects", nil), 200).Projects[0]
+	if p.Events != 3 || p.Refused != 3 || p.Refusal == "" {
+		t.Fatalf("%+v", p)
+	}
+	b.now = b.now.Add(11 * time.Second)
+	read[any](b, b.as("admin", tenant.Platform, "DELETE", "/projects/"+a.ID+"/keys/"+read[[]Key](b, b.as("admin", tenant.Platform, "GET", "/projects/"+a.ID+"/keys", nil), 200)[0].ID, nil), 200)
+	if w := b.post(a, "envelope", "{}\n"); w.Code != 403 {
+		t.Error("a removed key", w.Code)
+	}
+}
+
+func TestIssueLife(t *testing.T) {
+	b := newBench(t)
+	a := b.project(tenant.Platform, func(s *ProjectSettings) { s.Alerts.Hourly = 5 })
+	kinds := func() (out []string) {
+		for _, x := range b.sent {
+			out = append(out, x.Kind)
+		}
+		b.sent = nil
+		return
+	}
+	get := func() Issue { return b.issues(tenant.Platform, "status=all")[0] }
+	set := func(in IssueInput, want int) {
+		t.Helper()
+		x := get()
+		in.Revision = x.Revision
+		if w := b.as("admin", tenant.Platform, "PUT", "/issues/"+x.ID, in); w.Code != want {
+			t.Fatalf("got %d, want %d: %s", w.Code, want, w.Body)
+		}
+		b.now = b.now.Add(time.Minute)
+	}
+	b.send(a, failure("E", "f", "1.0"), 200)
+	if k := kinds(); !slices.Equal(k, []string{"new"}) {
+		t.Fatal(k)
+	}
+	b.now = b.now.Add(time.Minute)
+	// Fixed everywhere: any new event brings it back.
+	set(IssueInput{Status: "resolved"}, 200)
+	b.send(a, failure("E", "f", "1.0"), 200)
+	if x := get(); x.Status != "unresolved" || x.RegressedAt == nil || !slices.Equal(kinds(), []string{"regression"}) {
+		t.Fatalf("%+v", x)
+	}
+	// Fixed in the next release: older ones still in use may fail.
+	set(IssueInput{Status: "resolved", NextRelease: true}, 200)
+	b.send(a, failure("E", "f", "1.0"), 200)
+	if x := get(); x.Status != "resolved" || len(kinds()) != 0 {
+		t.Fatalf("%+v", x)
+	}
+	b.now = b.now.Add(time.Minute)
+	b.send(a, failure("E", "f", "1.1"), 200)
+	if x := get(); x.Status != "unresolved" || x.Events != 4 {
+		t.Fatalf("%+v", x)
+	}
+	kinds()
+	// Fixed in a release that is not the latest one it fails in.
+	set(IssueInput{Status: "resolved", ResolvedIn: "2.0"}, 400)
+	read[any](b, b.as("admin", tenant.Platform, "POST", "/projects/"+a.ID+"/releases", ReleaseInput{Version: "1.2", Deployed: true, URL: "https://git.example.com/shop"}), 200)
+	b.now = b.now.Add(time.Minute)
+	set(IssueInput{Status: "resolved", ResolvedIn: "1.2"}, 200)
+	b.send(a, failure("E", "f", "1.1"), 200) // the fifth this hour, too
+	if x := get(); x.Status != "resolved" || !slices.Equal(kinds(), []string{"volume"}) {
+		t.Fatalf("%+v", x)
+	}
+	b.send(a, failure("E", "f", "1.2"), 200)
+	if get().Status != "unresolved" {
+		t.Fatal("not back")
+	}
+	kinds()
+	// Ignored until it happened twice more, and until a time.
+	set(IssueInput{Status: "ignored", IgnoreEvents: 2}, 200)
+	b.send(a, failure("E", "f", "1.2"), 200)
+	if get().Status != "ignored" {
+		t.Fatal("too early")
+	}
+	b.send(a, failure("E", "f", "1.2"), 200)
+	if get().Status != "unresolved" {
+		t.Fatal("still ignored")
+	}
+	set(IssueInput{Status: "ignored", IgnoreHours: 1}, 200)
+	b.now = b.now.Add(2 * time.Hour)
+	if err := b.m.step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if get().Status != "unresolved" {
+		t.Fatal("still ignored after its time")
+	}
+	x := get()
+	if w := b.as("admin", tenant.Platform, "PUT", "/issues/"+x.ID, IssueInput{Status: "resolved", Revision: x.Revision - 1}); w.Code != 409 {
+		t.Fatal(w.Code)
+	}
+	rel := read[[]Release](b, b.as("admin", tenant.Platform, "GET", "/projects/"+a.ID+"/releases", nil), 200)
+	if len(rel) != 3 || rel[0].Version != "1.2" || rel[0].DeployedAt == nil || rel[2].NewIssues != 1 {
+		t.Fatalf("%+v", rel)
+	}
+	if w := b.as("admin", tenant.Platform, "POST", "/projects/"+a.ID+"/releases", ReleaseInput{Version: "3", URL: "javascript:alert(1)"}); w.Code != 400 {
+		t.Fatal("a script as a link", w.Code)
+	}
+
+	// Two issues made one, and one of its groups split off again.
+	b.send(a, failure("Other", "g", "1.2"), 200)
+	list := b.issues(tenant.Platform, "sort=first")
+	other, main := list[0], list[1]
+	got := read[Issue](b, b.as("admin", tenant.Platform, "POST", "/issues/"+main.ID+"/merge", MergeInput{[]string{other.ID}}), 200)
+	if got.Events != main.Events+1 || len(b.issues(tenant.Platform, "")) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	b.send(a, failure("Other", "g", "1.2"), 200)
+	d := read[IssueDetail](b, b.as("admin", tenant.Platform, "GET", "/issues/"+main.ID, nil), 200)
+	if d.Events != main.Events+2 || len(d.Groups) != 2 {
+		t.Fatalf("%+v", d)
+	}
+	var hash string
+	for _, g := range d.Groups {
+		if strings.HasPrefix(g.Title, "Other") {
+			hash = g.Hash
+		}
+	}
+	split := read[Issue](b, b.as("admin", tenant.Platform, "POST", "/issues/"+main.ID+"/split", SplitInput{hash}), 201)
+	if split.Events != 2 || !strings.HasPrefix(split.Title, "Other") || split.Number != 3 {
+		t.Fatalf("%+v", split)
+	}
+	if w := b.as("admin", tenant.Platform, "POST", "/issues/"+main.ID+"/split", SplitInput{hash}); w.Code != 400 {
+		t.Fatal(w.Code)
+	}
+	if l := b.issues(tenant.Platform, "q=other&environment=production&release=1.2&days=1"); len(l) != 1 || l[0].Trend[23] != 2 {
+		t.Fatalf("%+v", l)
+	}
+
+	// Past its retention everything goes.
+	b.now = b.now.AddDate(0, 0, 31)
+	if err := b.m.step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := b.db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM error_events)+(SELECT count(*) FROM error_issues)+(SELECT count(*) FROM error_hours)+(SELECT count(*) FROM error_people)+(SELECT count(*) FROM error_releases)`).Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestLimitsAndFilters(t *testing.T) {
+	b := newBench(t)
+	a := b.project(tenant.Platform, func(s *ProjectSettings) {
+		s.Origins = []string{"https://*.example.com"}
+		s.PerMinute = 3
+		s.Filters.Messages = []string{"ResizeObserver*"}
+		s.Filters.Environments = []string{"dev*"}
+	})
+	b.send(a, `{"message":"a"}`, 200, "Origin", "https://www.example.com")
+	b.send(a, `{"message":"a"}`, 403, "Origin", "https://www.example.com.evil.example")
+	b.send(a, `{"message":"a"}`, 403, "Origin", "http://www.example.com")
+	for _, x := range []string{`{"message":"ResizeObserver loop"}`, `{"message":"b","environment":"dev-1"}`} {
+		b.send(a, x, 200)
+	}
+	w := b.send(a, `{"message":"b"}`, 429)
+	if w.Header().Get("Retry-After") != "60" || w.Header().Get("X-Sentry-Rate-Limits") != "60::project" {
+		t.Error(w.Header())
+	}
+	b.now = b.now.Add(time.Minute)
+	b.send(a, `{"message":"b","request":{"url":"http://localhost:3000/"}}`, 200)
+	b.send(a, `{"message":"b","request":{"headers":{"User-Agent":"Examplebot/2.1"}}}`, 200)
+	b.send(a, `{"exception":[{"type":"E","stacktrace":{"frames":[{"abs_path":"chrome-extension://abc/x.js"}]}}]}`, 200)
+	if l := b.issues(tenant.Platform, ""); len(l) != 1 || l[0].Events != 1 {
+		t.Fatalf("%+v", l)
+	}
+	if p := read[ProjectList](b, b.as("admin", tenant.Platform, "GET", "/projects", nil), 200).Projects[0]; p.Filtered != 5 || p.Events != 1 {
+		t.Fatalf("%+v", p)
+	}
+
+	// Far more than usual: the rest of the hour is refused, once told.
+	busy := b.project(tenant.Platform, func(s *ProjectSettings) { s.PerMinute = 5000 })
+	b.send(busy, `{"message":"a"}`, 200)
+	if _, err := b.db.Exec(t.Context(), `UPDATE error_hours SET events=$2 WHERE project_id=$1`, busy.ID, spikeFrom); err != nil {
+		t.Fatal(err)
+	}
+	b.now = b.now.Add(31 * time.Second)
+	b.sent = nil
+	b.send(busy, `{"message":"a"}`, 429)
+	b.send(busy, `{"message":"a"}`, 429)
+	if len(b.sent) != 1 || b.sent[0].Kind != "spike" {
+		t.Fatalf("%+v", b.sent)
+	}
+	b.now = b.now.Add(time.Hour)
+	b.send(busy, `{"message":"a"}`, 200)
+
+	// A tenant's month.
+	most := int64(2)
+	b.m.Limit = func(context.Context, tenant.ID) *int64 { return &most }
+	in := b.project(2, nil)
+	b.sent = nil
+	b.send(in, `{"message":"a"}`, 200)
+	b.send(in, `{"message":"b"}`, 200)
+	if w := b.send(in, `{"message":"c"}`, 429); w.Header().Get("Retry-After") != "3600" {
+		t.Error(w.Header())
+	}
+	if len(b.sent) != 0 {
+		t.Error("a tenant's issue went to the platform's Alerters")
+	}
+	b.m.TenantOpen = func(context.Context, tenant.ID) bool { return false }
+	b.now = b.now.Add(time.Minute)
+	b.send(in, `{"message":"a"}`, 403)
+}
+
+func TestBurst(t *testing.T) {
+	b := newBench(t)
+	a := b.project(tenant.Platform, func(s *ProjectSettings) { s.PerMinute = 10_000 })
+	const each = 60
+	var wg sync.WaitGroup
+	for n := range 4 {
+		wg.Go(func() {
+			for i := range each {
+				body := "{}\n{\"type\":\"event\"}\n" + failure("E"+strconv.Itoa(i%3), "f", "1."+strconv.Itoa(n)) + "\n"
+				if w := b.post(a, "envelope", body); w.Code != 200 {
+					t.Errorf("%d %s", w.Code, w.Body)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	list := b.issues(tenant.Platform, "")
+	var events int64
+	for _, x := range list {
+		events += x.Events
+	}
+	if len(list) != 3 || events != 4*each {
+		t.Fatalf("%d issues, %d events", len(list), events)
+	}
+	if d := read[IssueDetail](b, b.as("admin", tenant.Platform, "GET", "/issues/"+list[0].ID, nil), 200); d.Kept > keptADay+4 {
+		t.Fatal("kept", d.Kept)
+	}
+}
+
+func TestMaps(t *testing.T) {
+	b := newBench(t)
+	a := b.project(tenant.Platform, nil)
+	event := `{"platform":"javascript","release":"1.0","exception":{"values":[{"type":"TypeError","value":"x","stacktrace":{"frames":[{"filename":"https://www.example.com/assets/app.js","function":"t","lineno":1,"colno":1}]}}]}}`
+	b.send(a, event, 200)
+	id := b.issues(tenant.Platform, "")[0].ID
+	frame := func() Frame {
+		return read[EventView](b, b.as("admin", tenant.Platform, "GET", "/issues/"+id+"/events/latest", nil), 200).Exceptions[0].Frames[0]
+	}
+	if f := frame(); f.Mapped {
+		t.Fatalf("%+v", f)
+	}
+	path := "/projects/" + a.ID + "/sourcemaps"
+	up := read[SourceMap](b, b.as("admin", tenant.Platform, "POST", path+"?release=1.0&file=~/assets/app.js.map", appMap), 201)
+	if up.File != "/assets/app.js" {
+		t.Fatalf("%+v", up)
+	}
+	// Also for events that came before the map.
+	if f := frame(); !f.Mapped || f.File != "shop/src/cart.ts" || f.Code != "  return item.price" {
+		t.Fatalf("%+v", f)
+	}
+	b.now = b.now.Add(time.Second)
+	b.send(a, event, 200)
+	if l := b.issues(tenant.Platform, "sort=last"); !strings.Contains(l[0].Culprit, "src/cart.ts") {
+		t.Fatalf("%+v", l[0])
+	}
+	for _, x := range []struct{ query, body string }{{"?release=1.0&file=a.js", "x"}, {"?file=a.js", appMap}, {"?release=1.0", appMap}} {
+		if w := b.as("admin", tenant.Platform, "POST", path+x.query, x.body); w.Code != 400 {
+			t.Error(x.query, w.Code)
+		}
+	}
+	if w := b.as("admin", tenant.Platform, "GET", path, nil); strings.Contains(w.Body.String(), "item.price") || len(read[[]SourceMap](b, w, 200)) != 1 {
+		t.Error("the list", w.Body)
+	}
+	read[any](b, b.as("admin", tenant.Platform, "DELETE", path+"/"+up.ID, nil), 200)
+}
+
+// Every route answers 404 for another tenant's project or issue, and 403
+// or 404 for someone who may not change it.
+func TestAccess(t *testing.T) {
+	b := newBench(t)
+	a := b.project(2, nil)
+	b.send(a, failure("E", "f", "1"), 200)
+	issue := b.issues(2, "")[0].ID
+	key := read[[]Key](b, b.as("admin", 2, "GET", "/projects/"+a.ID+"/keys", nil), 200)[0].ID
+	settings := ProjectInput{ProjectSettings: a.ProjectSettings, Revision: 1}
+	hash := strings.Repeat("0", 64)
+	for _, x := range []struct {
+		method, path string
+		body         any
+		viewer       int
+	}{
+		{"PUT", "/projects/" + a.ID, settings, 403}, {"DELETE", "/projects/" + a.ID, nil, 403},
+		{"GET", "/projects/" + a.ID + "/keys", nil, 403}, {"POST", "/projects/" + a.ID + "/keys", KeyInput{"x"}, 403}, {"DELETE", "/projects/" + a.ID + "/keys/" + key, nil, 403},
+		{"GET", "/projects/" + a.ID + "/releases", nil, 200}, {"POST", "/projects/" + a.ID + "/releases", ReleaseInput{Version: "2"}, 403},
+		{"GET", "/projects/" + a.ID + "/sourcemaps", nil, 200}, {"POST", "/projects/" + a.ID + "/sourcemaps?release=1&file=a.js", appMap, 403}, {"DELETE", "/projects/" + a.ID + "/sourcemaps/" + key, nil, 403},
+		{"GET", "/issues/" + issue, nil, 200}, {"PUT", "/issues/" + issue, IssueInput{Status: "resolved", Revision: 1}, 403}, {"DELETE", "/issues/" + issue, nil, 403},
+		{"GET", "/issues/" + issue + "/events", nil, 200}, {"GET", "/issues/" + issue + "/events/latest", nil, 200},
+		{"POST", "/issues/" + issue + "/merge", MergeInput{[]string{key}}, 403}, {"POST", "/issues/" + issue + "/split", SplitInput{hash}, 403},
+	} {
+		for _, other := range []tenant.ID{tenant.Platform, 3} {
+			if w := b.as("admin", other, x.method, x.path, x.body); w.Code != 404 {
+				t.Errorf("%s %s from tenant %d: %d", x.method, x.path, other, w.Code)
+			}
+		}
+		if w := b.as("viewer", 2, x.method, x.path, x.body); w.Code != x.viewer {
+			t.Errorf("%s %s as a viewer: %d, want %d", x.method, x.path, w.Code, x.viewer)
+		}
+	}
+	if l := b.issues(3, "status=all&project="+a.ID); len(l) != 0 {
+		t.Error("another tenant lists the issue")
+	}
+	// An issue of another project cannot be merged in.
+	c := b.project(3, nil)
+	b.send(c, failure("E", "f", "1"), 200)
+	theirs := b.issues(3, "")[0].ID
+	if w := b.as("admin", 2, "POST", "/issues/"+issue+"/merge", MergeInput{[]string{theirs}}); w.Code != 404 {
+		t.Error("another tenant's issue was merged", w.Code)
+	}
+	// On the platform a viewer who may not read everything sees nothing.
+	if l := read[ProjectList](b, b.as("viewer", tenant.Platform, "GET", "/projects", nil), 200); len(l.Projects) != 0 || l.Manage || l.Triage {
+		t.Errorf("%+v", l)
+	}
+	if n := 0; b.db.QueryRow(t.Context(), `SELECT count(*) FROM audit WHERE action LIKE 'errors.%' AND after::text LIKE '%'||$1||'%'`, a.key).Scan(&n) == nil && n != 0 {
+		t.Error("a key is in the audit log")
+	}
+}
+
+func TestSettingsCheck(t *testing.T) {
+	for name, change := range map[string]func(*ProjectSettings){
+		"name": func(s *ProjectSettings) { s.Name = " " }, "origin": func(s *ProjectSettings) { s.Origins = []string{"example.com/x"} },
+		"days": func(s *ProjectSettings) { s.KeepDays = 999 }, "sample": func(s *ProjectSettings) { s.Sample = 0 },
+		"pattern": func(s *ProjectSettings) { s.Privacy.Patterns = []string{"("} }, "empty pattern": func(s *ProjectSettings) { s.Privacy.Patterns = []string{"a*"} },
+		"rule": func(s *ProjectSettings) { s.Rules = []Rule{{"x", "a", "b"}} }, "level": func(s *ProjectSettings) { s.Alerts.Level = "loud" },
+	} {
+		s := defaults()
+		s.Name = "Shop"
+		if msg := s.check(); msg != "" {
+			t.Fatal(msg)
+		}
+		if change(&s); s.check() == "" {
+			t.Errorf("%s was taken", name)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import { OwnUsagePanel } from "./quotas";
 import { OwnBillingPanel } from "./billing";
 import { LogsPanel, ServersPanel } from "./workloads";
 import { StacksPanel } from "./stacks";
+import Errors from "../errors/Errors";
 import WebAnalytics from "../webanalytics/WebAnalytics";
 import {
   assetURL,
@@ -165,6 +166,7 @@ const tenantTabs: { id: string; label: string; badge?: number }[] = [
   { id: "stacks", label: "Stacks" },
   { id: "logs", label: "Logs" },
   { id: "web-analytics", label: "Web Analytics" },
+  { id: "errors", label: "Errors" },
   { id: "notifications", label: "Notifications" },
   { id: "members", label: "Members" },
   { id: "invitations", label: "Invitations" },
@@ -336,6 +338,9 @@ export function TenantShell({
           {active === "logs" && <LogsPanel />}
           {active === "web-analytics" && (
             <WebAnalytics user={user} tenant readOnly={readOnly} />
+          )}
+          {active === "errors" && (
+            <Errors user={user} tenant readOnly={readOnly} />
           )}
           {active === "notifications" && (
             <NotificationsPanel readOnly={readOnly} />

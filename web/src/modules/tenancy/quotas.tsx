@@ -76,6 +76,13 @@ export const quotaKinds: QuotaKind[] = [
     enforced: false,
   },
   {
+    key: "error_events",
+    label: "Error Events per Month",
+    unit: "count",
+    period: "month",
+    enforced: false,
+  },
+  {
     key: "sessions",
     label: "Signed-In Sessions",
     unit: "count",

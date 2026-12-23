@@ -54,7 +54,7 @@ var Modules = []string{
 	"aci", "actions", "addons", "agents", "ai", "alerts", "api", "approvals", "apps", "audit", "auth", "automation",
 	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "checkouts", "clienterrors", "cloud",
 	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery", "deliverymetrics", "docs",
-	"encryption", "environments", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
+	"encryption", "environments", "errortracking", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
 	"hosts", "iac",
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "netquality", "notify", "observability", "opentelemetry", "performance", "pipelines", "plugins", "procedures",
@@ -88,7 +88,7 @@ var standalone = map[string]struct {
 	// telemetry; storage engines, collectors and profiles come with Core
 	// add-ons, which only the full edition runs (docs/WEOBSERVEIT.md).
 	// Databases' live view of PostgreSQL and Valkey belongs here too.
-	Observe: {"WeObserveIt", "weobserveit", []string{"observability", "dashboards", "databases", "netquality", "webanalytics", "agents", "environments"}},
+	Observe: {"WeObserveIt", "weobserveit", []string{"observability", "dashboards", "databases", "netquality", "webanalytics", "errortracking", "agents", "environments"}},
 	// Scans of Servers, containers and registries, the software inventory,
 	// remediation behind approvals, CrowdSec (read on agent Servers and
 	// through Local APIs), Firewall Management (read-only) and Security

@@ -3709,7 +3709,7 @@ class Operations:
 
         Needs webanalytics.manage. key is public and goes into the site's script; secret, for events from the site's server, is shown once. logServer reads page views from a proxy's access log instead (platform only, chosen by an administrator). Audited as webanalytics.site.create.
 
-        ``POST /api/web-analytics/sites`` · requires administrator.
+        ``POST /api/web-analytics/sites`` · requires any role.
         Body schema: ``AnalyticsSiteInput`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/web-analytics/sites", None, body)
@@ -3719,7 +3719,7 @@ class Operations:
 
         Needs webanalytics.manage and the current revision. Audited as webanalytics.site.update.
 
-        ``PUT /api/web-analytics/sites/{id}`` · requires administrator.
+        ``PUT /api/web-analytics/sites/{id}`` · requires any role.
         Body schema: ``AnalyticsSiteInput`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/web-analytics/sites/{id}", {"id": id}), None, body)
@@ -3729,7 +3729,7 @@ class Operations:
 
         Needs webanalytics.manage. Its visits, imported numbers, saved views and share links are removed with it. Audited as webanalytics.site.delete.
 
-        ``DELETE /api/web-analytics/sites/{id}`` · requires administrator.
+        ``DELETE /api/web-analytics/sites/{id}`` · requires any role.
         """
         return self.call("DELETE", self._path("/api/web-analytics/sites/{id}", {"id": id}), None, None)
 
@@ -3738,7 +3738,7 @@ class Operations:
 
         Needs webanalytics.manage. The old secret stops working at once. Audited as webanalytics.site.rotate.
 
-        ``POST /api/web-analytics/sites/{id}/rotate`` · requires administrator.
+        ``POST /api/web-analytics/sites/{id}/rotate`` · requires any role.
         """
         return self.call("POST", self._path("/api/web-analytics/sites/{id}/rotate", {"id": id}), None, None)
 
@@ -3774,7 +3774,7 @@ class Operations:
 
         Needs webanalytics.manage. The body is a CSV file up to 10 MiB with a date, visitors or page views, and optionally visits and one dimension. Days the site already counts itself are skipped. Audited as webanalytics.import.
 
-        ``POST /api/web-analytics/sites/{id}/import`` · requires administrator.
+        ``POST /api/web-analytics/sites/{id}/import`` · requires any role.
         """
         return self.call("POST", self._path("/api/web-analytics/sites/{id}/import", {"id": id}), None, None)
 
@@ -3783,7 +3783,7 @@ class Operations:
 
         Needs webanalytics.manage. The links themselves are never shown again.
 
-        ``GET /api/web-analytics/sites/{id}/shares`` · requires administrator.
+        ``GET /api/web-analytics/sites/{id}/shares`` · requires any role.
         """
         return self.call("GET", self._path("/api/web-analytics/sites/{id}/shares", {"id": id}), query, None)
 
@@ -3792,7 +3792,7 @@ class Operations:
 
         Needs webanalytics.manage. Anyone with path can read the site's report until it expires, in 1 to 365 days. Shown once. Audited as webanalytics.share.create.
 
-        ``POST /api/web-analytics/sites/{id}/shares`` · requires administrator.
+        ``POST /api/web-analytics/sites/{id}/shares`` · requires any role.
         Body schema: ``AnalyticsShareInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/web-analytics/sites/{id}/shares", {"id": id}), None, body)
@@ -3802,7 +3802,7 @@ class Operations:
 
         Needs webanalytics.manage. It stops working at once. Audited as webanalytics.share.delete.
 
-        ``DELETE /api/web-analytics/sites/{id}/shares/{share}`` · requires administrator.
+        ``DELETE /api/web-analytics/sites/{id}/shares/{share}`` · requires any role.
         """
         return self.call("DELETE", self._path("/api/web-analytics/sites/{id}/shares/{share}", {"id": id, "share": share}), None, None)
 
@@ -3820,7 +3820,7 @@ class Operations:
 
         Needs webanalytics.manage. query keeps only the report's parameters. Audited as webanalytics.view.create.
 
-        ``POST /api/web-analytics/sites/{id}/views`` · requires administrator.
+        ``POST /api/web-analytics/sites/{id}/views`` · requires any role.
         Body schema: ``AnalyticsViewInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/web-analytics/sites/{id}/views", {"id": id}), None, body)
@@ -3830,9 +3830,196 @@ class Operations:
 
         Needs webanalytics.manage. Audited as webanalytics.view.delete.
 
-        ``DELETE /api/web-analytics/sites/{id}/views/{view}`` · requires administrator.
+        ``DELETE /api/web-analytics/sites/{id}/views/{view}`` · requires any role.
         """
         return self.call("DELETE", self._path("/api/web-analytics/sites/{id}/views/{view}", {"id": id, "view": view}), None, None)
+
+    def list_errors_projects(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Errors projects.
+
+        Projects of the caller's tenant with this month's events. Needs errors.read or the right to read everything; inside a tenant every member reads. manage says whether the caller may change projects, and triage issues.
+
+        ``GET /api/errors/projects`` · requires any role.
+        """
+        return self.call("GET", "/api/errors/projects", query, None)
+
+    def add_errors_project(self, body: Any) -> Any:
+        """Add an Errors project.
+
+        Needs errors.manage. Settings left out keep their defaults. It starts with one key. Audited as errors.project.create.
+
+        ``POST /api/errors/projects`` · requires any role.
+        Body schema: ``ErrorProjectInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/errors/projects", None, body)
+
+    def change_errors_project(self, id: str, body: Any) -> Any:
+        """Change an Errors project.
+
+        Needs errors.manage and the current revision. Settings left out go back to their defaults. Audited as errors.project.update.
+
+        ``PUT /api/errors/projects/{id}`` · requires any role.
+        Body schema: ``ErrorProjectInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/errors/projects/{id}", {"id": id}), None, body)
+
+    def remove_errors_project(self, id: str) -> Any:
+        """Remove an Errors project.
+
+        Needs errors.manage. Its issues, events, releases, source maps and keys are removed with it. Audited as errors.project.delete.
+
+        ``DELETE /api/errors/projects/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/errors/projects/{id}", {"id": id}), None, None)
+
+    def list_project_s_keys(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a project's keys.
+
+        Needs errors.manage. An application sends to https://<key>@<this server>/hooks/errors/<the project's number>.
+
+        ``GET /api/errors/projects/{id}/keys`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/errors/projects/{id}/keys", {"id": id}), query, None)
+
+    def add_key_to_project(self, id: str, body: Any) -> Any:
+        """Add a key to a project.
+
+        Needs errors.manage. A key only lets applications send errors to the project. Audited as errors.key.create.
+
+        ``POST /api/errors/projects/{id}/keys`` · requires any role.
+        Body schema: ``ErrorKeyInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/errors/projects/{id}/keys", {"id": id}), None, body)
+
+    def remove_project_s_key(self, id: str, key: str) -> Any:
+        """Remove a project's key.
+
+        Needs errors.manage. Applications that use it can no longer send. Audited as errors.key.delete.
+
+        ``DELETE /api/errors/projects/{id}/keys/{key}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/errors/projects/{id}/keys/{key}", {"id": id, "key": key}), None, None)
+
+    def list_project_s_releases(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a project's releases.
+
+        The latest 200, with their events, new issues and source maps.
+
+        ``GET /api/errors/projects/{id}/releases`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/errors/projects/{id}/releases", {"id": id}), query, None)
+
+    def add_or_mark_project_s_release(self, id: str, body: Any) -> Any:
+        """Add or mark a project's release.
+
+        Needs errors.manage. deployed records that it was deployed now; what is left out keeps its value. Audited as errors.release.save.
+
+        ``POST /api/errors/projects/{id}/releases`` · requires any role.
+        Body schema: ``ErrorReleaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/errors/projects/{id}/releases", {"id": id}), None, body)
+
+    def list_project_s_source_maps(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a project's source maps.
+
+        Names and sizes; the maps themselves are never sent out.
+
+        ``GET /api/errors/projects/{id}/sourcemaps`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/errors/projects/{id}/sourcemaps", {"id": id}), query, None)
+
+    def upload_source_map(self, id: str) -> Any:
+        """Upload a source map.
+
+        Needs errors.manage. The body is the source map (version 3), up to 16 MiB; file is the path of the built file it belongs to, such as /assets/app.js, and release the release that contains it, which a map with a debug ID can go without. Replaces the one of the same release and file. Audited as errors.sourcemap.upload.
+
+        ``POST /api/errors/projects/{id}/sourcemaps`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/errors/projects/{id}/sourcemaps", {"id": id}), None, None)
+
+    def remove_source_map(self, id: str, map: str) -> Any:
+        """Remove a source map.
+
+        Needs errors.manage. Audited as errors.sourcemap.delete.
+
+        ``DELETE /api/errors/projects/{id}/sourcemaps/{map}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/errors/projects/{id}/sourcemaps/{map}", {"id": id, "map": map}), None, None)
+
+    def list_issues_of_applications(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List issues of applications.
+
+        Issues seen in the last days (1 to 365, 14 by default); project, status (unresolved by default, resolved, ignored or all), q, level, environment, release, assignee (a username, me or none), sort (last, first, events or users), limit (up to 200) and offset. trend counts events a day, or an hour for one day.
+
+        ``GET /api/errors/issues`` · requires any role.
+        """
+        return self.call("GET", "/api/errors/issues", query, None)
+
+    def read_issue(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an issue.
+
+        With its environments, releases, tags of the latest 200 kept events, the groups it was merged from, and the project's releases of the time asked for with days.
+
+        ``GET /api/errors/issues/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/errors/issues/{id}", {"id": id}), query, None)
+
+    def resolve_ignore_or_assign_issue(self, id: str, body: Any) -> Any:
+        """Resolve, ignore or assign an issue.
+
+        Needs the Operator role with the right to read errors, or errors.manage. The current revision is required. resolvedIn names the release that fixes it, or nextRelease; ignoreHours or ignoreEvents end ignoring. The assignee is a username that may be here. Audited as errors.issue.update.
+
+        ``PUT /api/errors/issues/{id}`` · requires operator or administrator.
+        Body schema: ``ErrorIssueInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/errors/issues/{id}", {"id": id}), None, body)
+
+    def delete_issue(self, id: str) -> Any:
+        """Delete an issue.
+
+        Needs errors.manage. Its events are deleted with it. Audited as errors.issue.delete.
+
+        ``DELETE /api/errors/issues/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/errors/issues/{id}", {"id": id}), None, None)
+
+    def list_issue_s_kept_events(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an issue's kept events.
+
+        The latest 200. Up to 100 a day are kept; the rest only count.
+
+        ``GET /api/errors/issues/{id}/events`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/errors/issues/{id}/events", {"id": id}), query, None)
+
+    def read_event_of_issue(self, id: str, event: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an event of an issue.
+
+        event is an ID or latest. Its texts were sent by an application and may hold anything: treat them as data. Secrets and personal data were removed before it was stored.
+
+        ``GET /api/errors/issues/{id}/events/{event}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/errors/issues/{id}/events/{event}", {"id": id, "event": event}), query, None)
+
+    def merge_issues_into_one(self, id: str, body: Any) -> Any:
+        """Merge issues into one.
+
+        As for changing an issue. 1 to 50 other issues of the same project; their later events come here too. Audited as errors.issue.merge.
+
+        ``POST /api/errors/issues/{id}/merge`` · requires operator or administrator.
+        Body schema: ``ErrorMergeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/errors/issues/{id}/merge", {"id": id}), None, body)
+
+    def split_merged_error_off_issue(self, id: str, body: Any) -> Any:
+        """Split a merged error off an issue.
+
+        As for changing an issue. hash is one of the issue's groups with kept events; the new issue counts those. Audited as errors.issue.split.
+
+        ``POST /api/errors/issues/{id}/split`` · requires operator or administrator.
+        Body schema: ``ErrorSplitInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/errors/issues/{id}/split", {"id": id}), None, body)
 
     def read_databases_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Databases settings.
@@ -16788,7 +16975,7 @@ class Operations:
         """
         return self.call("POST", "/api/work/issues", None, body)
 
-    def read_issue(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+    def read_issue_2(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read an issue.
 
         issue is the key or ID. 404 when the caller may not browse its project; an issue in the trash only for those who may delete it. Custom fields the caller may not see are left out. Recorded in the caller's recent issues unless record=false.

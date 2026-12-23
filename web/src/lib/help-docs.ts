@@ -51,6 +51,7 @@ export const helpTopics = {
   firewall: { file: "FIREWALL.md" },
   "network-paths": { file: "NETWORK-PATHS.md" },
   "network-quality": { file: "NETWORK-QUALITY.md" },
+  "error-tracking": { file: "ERROR-TRACKING.md" },
   "web-analytics": { file: "WEB-ANALYTICS.md" },
   "delivery-metrics": { file: "DELIVERY-METRICS.md" },
   "security-analytics": { file: "SECURITY-ANALYTICS.md" },

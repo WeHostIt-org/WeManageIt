@@ -25,9 +25,12 @@ const observeIt = editionFromStatus({
     "auth",
     "dashboards",
     "environments",
+    "errortracking",
     "jobs",
+    "netquality",
     "notify",
     "observability",
+    "webanalytics",
   ],
 });
 
@@ -41,6 +44,9 @@ test("WeObserveIt keeps Observe's pages but Profiles, which need an add-on", () 
     "Data sources",
     "Ingestion",
     "Telemetry storage",
+    "Network quality",
+    "Web analytics",
+    "Errors",
     "Dashboard",
   ])
     assert.ok(pageServed(observeIt, p), p);

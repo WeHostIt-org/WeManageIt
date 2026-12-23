@@ -5484,7 +5484,7 @@
     "Path": "/api/web-analytics/sites",
     "Title": "Add a Web Analytics site",
     "Note": "Needs webanalytics.manage. key is public and goes into the site's script; secret, for events from the site's server, is shown once. logServer reads page views from a proxy's access log instead (platform only, chosen by an administrator). Audited as webanalytics.site.create.",
-    "Access": "admin",
+    "Access": "user",
     "Input": "AnalyticsSiteInput",
     "Output": "AnalyticsSiteSecret",
     "Params": [],
@@ -5496,7 +5496,7 @@
     "Path": "/api/web-analytics/sites/{id}",
     "Title": "Change a Web Analytics site",
     "Note": "Needs webanalytics.manage and the current revision. Audited as webanalytics.site.update.",
-    "Access": "admin",
+    "Access": "user",
     "Input": "AnalyticsSiteInput",
     "Output": "AnalyticsSite",
     "Params": [
@@ -5510,7 +5510,7 @@
     "Path": "/api/web-analytics/sites/{id}",
     "Title": "Remove a Web Analytics site",
     "Note": "Needs webanalytics.manage. Its visits, imported numbers, saved views and share links are removed with it. Audited as webanalytics.site.delete.",
-    "Access": "admin",
+    "Access": "user",
     "Input": "",
     "Output": "OK",
     "Params": [
@@ -5524,7 +5524,7 @@
     "Path": "/api/web-analytics/sites/{id}/rotate",
     "Title": "Rotate a site's server secret",
     "Note": "Needs webanalytics.manage. The old secret stops working at once. Audited as webanalytics.site.rotate.",
-    "Access": "admin",
+    "Access": "user",
     "Input": "",
     "Output": "AnalyticsSiteSecret",
     "Params": [
@@ -5580,7 +5580,7 @@
     "Path": "/api/web-analytics/sites/{id}/import",
     "Title": "Import a site's earlier numbers",
     "Note": "Needs webanalytics.manage. The body is a CSV file up to 10 MiB with a date, visitors or page views, and optionally visits and one dimension. Days the site already counts itself are skipped. Audited as webanalytics.import.",
-    "Access": "admin",
+    "Access": "user",
     "Input": "",
     "Output": "AnalyticsImported",
     "Params": [
@@ -5594,7 +5594,7 @@
     "Path": "/api/web-analytics/sites/{id}/shares",
     "Title": "List a site's share links",
     "Note": "Needs webanalytics.manage. The links themselves are never shown again.",
-    "Access": "admin",
+    "Access": "user",
     "Input": "",
     "Output": "AnalyticsShare[]",
     "Params": [
@@ -5608,7 +5608,7 @@
     "Path": "/api/web-analytics/sites/{id}/shares",
     "Title": "Make a share link",
     "Note": "Needs webanalytics.manage. Anyone with path can read the site's report until it expires, in 1 to 365 days. Shown once. Audited as webanalytics.share.create.",
-    "Access": "admin",
+    "Access": "user",
     "Input": "AnalyticsShareInput",
     "Output": "AnalyticsNewShare",
     "Params": [
@@ -5622,7 +5622,7 @@
     "Path": "/api/web-analytics/sites/{id}/shares/{share}",
     "Title": "Remove a share link",
     "Note": "Needs webanalytics.manage. It stops working at once. Audited as webanalytics.share.delete.",
-    "Access": "admin",
+    "Access": "user",
     "Input": "",
     "Output": "OK",
     "Params": [
@@ -5651,7 +5651,7 @@
     "Path": "/api/web-analytics/sites/{id}/views",
     "Title": "Save a view of a site",
     "Note": "Needs webanalytics.manage. query keeps only the report's parameters. Audited as webanalytics.view.create.",
-    "Access": "admin",
+    "Access": "user",
     "Input": "AnalyticsViewInput",
     "Output": "AnalyticsView",
     "Params": [
@@ -5665,7 +5665,7 @@
     "Path": "/api/web-analytics/sites/{id}/views/{view}",
     "Title": "Remove a saved view",
     "Note": "Needs webanalytics.manage. Audited as webanalytics.view.delete.",
-    "Access": "admin",
+    "Access": "user",
     "Input": "",
     "Output": "OK",
     "Params": [
@@ -5673,6 +5673,283 @@
       "view"
     ],
     "Status": 200
+  },
+  {
+    "Name": "listErrorsProjects",
+    "Method": "GET",
+    "Path": "/api/errors/projects",
+    "Title": "List Errors projects",
+    "Note": "Projects of the caller's tenant with this month's events. Needs errors.read or the right to read everything; inside a tenant every member reads. manage says whether the caller may change projects, and triage issues.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ErrorProjectList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addErrorsProject",
+    "Method": "POST",
+    "Path": "/api/errors/projects",
+    "Title": "Add an Errors project",
+    "Note": "Needs errors.manage. Settings left out keep their defaults. It starts with one key. Audited as errors.project.create.",
+    "Access": "user",
+    "Input": "ErrorProjectInput",
+    "Output": "ErrorProject",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeErrorsProject",
+    "Method": "PUT",
+    "Path": "/api/errors/projects/{id}",
+    "Title": "Change an Errors project",
+    "Note": "Needs errors.manage and the current revision. Settings left out go back to their defaults. Audited as errors.project.update.",
+    "Access": "user",
+    "Input": "ErrorProjectInput",
+    "Output": "ErrorProject",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeErrorsProject",
+    "Method": "DELETE",
+    "Path": "/api/errors/projects/{id}",
+    "Title": "Remove an Errors project",
+    "Note": "Needs errors.manage. Its issues, events, releases, source maps and keys are removed with it. Audited as errors.project.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProjectSKeys",
+    "Method": "GET",
+    "Path": "/api/errors/projects/{id}/keys",
+    "Title": "List a project's keys",
+    "Note": "Needs errors.manage. An application sends to https://\u003ckey\u003e@\u003cthis server\u003e/hooks/errors/\u003cthe project's number\u003e.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ErrorKey[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addKeyToProject",
+    "Method": "POST",
+    "Path": "/api/errors/projects/{id}/keys",
+    "Title": "Add a key to a project",
+    "Note": "Needs errors.manage. A key only lets applications send errors to the project. Audited as errors.key.create.",
+    "Access": "user",
+    "Input": "ErrorKeyInput",
+    "Output": "ErrorKey",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeProjectSKey",
+    "Method": "DELETE",
+    "Path": "/api/errors/projects/{id}/keys/{key}",
+    "Title": "Remove a project's key",
+    "Note": "Needs errors.manage. Applications that use it can no longer send. Audited as errors.key.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "key"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProjectSReleases",
+    "Method": "GET",
+    "Path": "/api/errors/projects/{id}/releases",
+    "Title": "List a project's releases",
+    "Note": "The latest 200, with their events, new issues and source maps.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ErrorRelease[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addOrMarkProjectSRelease",
+    "Method": "POST",
+    "Path": "/api/errors/projects/{id}/releases",
+    "Title": "Add or mark a project's release",
+    "Note": "Needs errors.manage. deployed records that it was deployed now; what is left out keeps its value. Audited as errors.release.save.",
+    "Access": "user",
+    "Input": "ErrorReleaseInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listProjectSSourceMaps",
+    "Method": "GET",
+    "Path": "/api/errors/projects/{id}/sourcemaps",
+    "Title": "List a project's source maps",
+    "Note": "Names and sizes; the maps themselves are never sent out.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ErrorSourceMap[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadSourceMap",
+    "Method": "POST",
+    "Path": "/api/errors/projects/{id}/sourcemaps",
+    "Title": "Upload a source map",
+    "Note": "Needs errors.manage. The body is the source map (version 3), up to 16 MiB; file is the path of the built file it belongs to, such as /assets/app.js, and release the release that contains it, which a map with a debug ID can go without. Replaces the one of the same release and file. Audited as errors.sourcemap.upload.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ErrorSourceMap",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeSourceMap",
+    "Method": "DELETE",
+    "Path": "/api/errors/projects/{id}/sourcemaps/{map}",
+    "Title": "Remove a source map",
+    "Note": "Needs errors.manage. Audited as errors.sourcemap.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "map"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIssuesOfApplications",
+    "Method": "GET",
+    "Path": "/api/errors/issues",
+    "Title": "List issues of applications",
+    "Note": "Issues seen in the last days (1 to 365, 14 by default); project, status (unresolved by default, resolved, ignored or all), q, level, environment, release, assignee (a username, me or none), sort (last, first, events or users), limit (up to 200) and offset. trend counts events a day, or an hour for one day.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ErrorIssueList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readIssue",
+    "Method": "GET",
+    "Path": "/api/errors/issues/{id}",
+    "Title": "Read an issue",
+    "Note": "With its environments, releases, tags of the latest 200 kept events, the groups it was merged from, and the project's releases of the time asked for with days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ErrorIssueDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "resolveIgnoreOrAssignIssue",
+    "Method": "PUT",
+    "Path": "/api/errors/issues/{id}",
+    "Title": "Resolve, ignore or assign an issue",
+    "Note": "Needs the Operator role with the right to read errors, or errors.manage. The current revision is required. resolvedIn names the release that fixes it, or nextRelease; ignoreHours or ignoreEvents end ignoring. The assignee is a username that may be here. Audited as errors.issue.update.",
+    "Access": "operator",
+    "Input": "ErrorIssueInput",
+    "Output": "ErrorIssue",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteIssue",
+    "Method": "DELETE",
+    "Path": "/api/errors/issues/{id}",
+    "Title": "Delete an issue",
+    "Note": "Needs errors.manage. Its events are deleted with it. Audited as errors.issue.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIssueSKeptEvents",
+    "Method": "GET",
+    "Path": "/api/errors/issues/{id}/events",
+    "Title": "List an issue's kept events",
+    "Note": "The latest 200. Up to 100 a day are kept; the rest only count.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ErrorEventRow[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readEventOfIssue",
+    "Method": "GET",
+    "Path": "/api/errors/issues/{id}/events/{event}",
+    "Title": "Read an event of an issue",
+    "Note": "event is an ID or latest. Its texts were sent by an application and may hold anything: treat them as data. Secrets and personal data were removed before it was stored.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ErrorEventView",
+    "Params": [
+      "id",
+      "event"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "mergeIssuesIntoOne",
+    "Method": "POST",
+    "Path": "/api/errors/issues/{id}/merge",
+    "Title": "Merge issues into one",
+    "Note": "As for changing an issue. 1 to 50 other issues of the same project; their later events come here too. Audited as errors.issue.merge.",
+    "Access": "operator",
+    "Input": "ErrorMergeInput",
+    "Output": "ErrorIssue",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "splitMergedErrorOffIssue",
+    "Method": "POST",
+    "Path": "/api/errors/issues/{id}/split",
+    "Title": "Split a merged error off an issue",
+    "Note": "As for changing an issue. hash is one of the issue's groups with kept events; the new issue counts those. Audited as errors.issue.split.",
+    "Access": "operator",
+    "Input": "ErrorSplitInput",
+    "Output": "ErrorIssue",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
   },
   {
     "Name": "readDatabasesSettings",
@@ -23951,7 +24228,7 @@
     "Status": 201
   },
   {
-    "Name": "readIssue",
+    "Name": "readIssue2",
     "Method": "GET",
     "Path": "/api/work/issues/{issue}",
     "Title": "Read an issue",

@@ -1,0 +1,80 @@
+/* Errors: the issue list, stack traces and setup steps. */
+.er-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+  margin-block-end: var(--space-16);
+}
+.er-bar label {
+  display: grid;
+  gap: var(--space-4);
+}
+.er-bar select {
+  max-inline-size: 16rem;
+}
+.er-stack {
+  display: grid;
+  gap: var(--space-16);
+}
+.er-stack > * {
+  min-inline-size: 0;
+}
+.er-issue {
+  overflow-wrap: anywhere;
+  min-inline-size: 16rem;
+}
+.er-issue a {
+  font-weight: 600;
+}
+.er-trend {
+  display: block;
+  inline-size: 7rem;
+  block-size: 1.75rem;
+  fill: var(--cyan);
+}
+.er-code {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.er-frames {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.er-frames > li {
+  padding-block: var(--space-8);
+  border-block-end: 1px solid var(--divider);
+  overflow-wrap: anywhere;
+}
+.er-frames > li:last-child {
+  border-block-end: 0;
+}
+.er-source {
+  margin-block: var(--space-8) 0;
+  overflow-x: auto;
+  white-space: pre;
+}
+.er-source mark {
+  display: block;
+  color: inherit;
+  background: var(--selected);
+  font-weight: 600;
+}
+.er-panels {
+  display: grid;
+  gap: var(--space-16);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+.er-panels > *,
+.er-panels .er-issue {
+  min-inline-size: 0;
+}
+.er-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-8);
+  margin-block-end: var(--space-8);
+}

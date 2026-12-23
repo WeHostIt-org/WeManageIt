@@ -23,6 +23,7 @@
     "test:network-quality": "node tests/network-quality.mjs",
     "test:delivery-metrics": "node tests/delivery-metrics.mjs",
     "test:web-analytics": "node tests/web-analytics.mjs",
+    "test:errors": "node tests/errors.mjs",
     "test:procedures": "node tests/procedures.mjs",
     "test:executions": "node tests/executions.mjs",
     "test:schedules": "node tests/schedules.mjs",
