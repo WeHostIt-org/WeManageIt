@@ -1,0 +1,30 @@
+schemaVersion: 1
+id: linkding
+name: linkding
+version: "1.47.0"
+summary: Bookmarks with tags, notes and search
+categories: [bookmarks]
+icon: bookmark
+links: {website: "https://linkding.link", source: "https://github.com/sissbruecker/linkding", docs: "https://linkding.link/installation/"}
+licence: MIT
+maintainer: WeManageIt
+resources: {memoryMb: 256, cpus: 1, diskGb: 1}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "9090", required: true}
+  - {name: ADMIN_USER, label: Administrator User Name, default: admin, required: true}
+  - {name: ADMIN_PASSWORD, label: Administrator Password, type: secret, generate: 16, description: Leave empty to generate one}
+web: {service: app, port: 9090, portVariable: HTTP_PORT, healthPath: /health}
+backup: {volumes: [data]}
+compose: |
+  services:
+    app:
+      image: sissbruecker/linkding:1.47.0@sha256:e35cb50e0581178f245125ffaa909c565416c94c9f22ace305a7d234a4345522
+      restart: unless-stopped
+      ports: ["${HTTP_PORT}:9090"]
+      environment:
+        LD_SUPERUSER_NAME: ${ADMIN_USER}
+        LD_SUPERUSER_PASSWORD: ${ADMIN_PASSWORD}
+        LD_CSRF_TRUSTED_ORIGINS: ${APP_URL}
+      volumes: ["data:/etc/linkding/data"]
+  volumes:
+    data:

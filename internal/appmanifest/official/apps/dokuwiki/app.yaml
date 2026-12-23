@@ -1,0 +1,26 @@
+schemaVersion: 1
+id: dokuwiki
+name: DokuWiki
+version: "2026-07-14d"
+summary: Simple wiki that keeps its pages as text files
+categories: [wiki]
+icon: book
+links: {website: "https://www.dokuwiki.org", source: "https://github.com/dokuwiki/dokuwiki", docs: "https://www.dokuwiki.org/manual"}
+licence: GPL-2.0
+maintainer: WeManageIt
+resources: {memoryMb: 256, cpus: 1, diskGb: 2}
+variables:
+  - {name: HTTP_PORT, label: Web Port, type: port, default: "8082", required: true}
+web: {service: app, port: 8080, portVariable: HTTP_PORT}
+backup: {volumes: [storage]}
+notes: |
+  Open /install.php once to create the administrator account.
+compose: |
+  services:
+    app:
+      image: dokuwiki/dokuwiki:2026-07-14d@sha256:389df2d0a6337411aec7e597906ce087f0a41243251e039b31a63982f1a84d97
+      restart: unless-stopped
+      ports: ["${HTTP_PORT}:8080"]
+      volumes: ["storage:/storage"]
+  volumes:
+    storage:
