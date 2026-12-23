@@ -75,6 +75,9 @@ func keptAcrossHosts(oldSpec json.RawMessage, in *MonitorInput, stored map[strin
 	}
 	given := splitSecrets(next)
 	splitSecrets(old)
+	if isJourney(in.Type) {
+		return journeyKept(old, next, given, stored, in.ClearSecrets)
+	}
 	a, b := checkTargets(old), checkTargets(next)
 	if len(a) == len(b) && func() bool {
 		for k, v := range a {

@@ -131,6 +131,7 @@ var secretPaths = []string{
 	"grpc.metadata", "grpc.body", "mqtt.password", "kafka.saslPassword",
 	"radius.password", "radius.secret", "snmp.community", "snmp.authKey", "snmp.privKey",
 	"ssh.password", "ssh.privateKey", "ssh.passphrase", "rabbitmq.password", "globalping.token", "proxy.password",
+	journeySecrets,
 }
 
 // userinfoPaths are spec addresses whose credentials (user:password@) are
@@ -346,8 +347,13 @@ func (m *Module) sealSecrets(secrets map[string]any) (string, error) {
 
 func secretNames(secrets map[string]any) []string {
 	out := []string{}
-	for k := range secrets {
+	for k, v := range secrets {
 		out = append(out, k)
+		if names, ok := v.(map[string]any); ok && k == journeySecrets {
+			for name := range names {
+				out = append(out, k+"."+name)
+			}
+		}
 	}
 	slices.Sort(out)
 	return out
@@ -418,7 +424,13 @@ func (m *Module) validate(ctx context.Context, q pgx.Tx, id string, in *MonitorI
 	}
 	delete(spec, "type")
 	secrets := splitSecrets(spec)
+	if err := keepJourneySecrets(secrets, stored); err != nil {
+		return nil, nil, err
+	}
 	for k, v := range stored {
+		if k == journeySecrets && !isJourney(in.Type) {
+			continue
+		}
 		if _, given := secrets[k]; !given && !slices.Contains(in.ClearSecrets, k) {
 			secrets[k] = v
 		}
@@ -449,6 +461,11 @@ func (m *Module) validate(ctx context.Context, q pgx.Tx, id string, in *MonitorI
 		}
 		if in.Type != "docker" {
 			if err := probe.Validate(&ps); err != nil {
+				return nil, nil, err
+			}
+		}
+		if isJourney(in.Type) {
+			if err := checkJourney(in, &ps); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -848,6 +865,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	if before != nil {
 		keepHiddenServer(in.Resource, before.Resource, platform.Reaching(r, "read"))
+	}
+	if err := m.ownJourney(ctx, platform.CurrentUser(r).ID, &in, before); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
 	}
 	spec, secrets, err := m.validate(ctx, tx, id, &in, stored)
 	if err != nil {

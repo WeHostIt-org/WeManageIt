@@ -2572,7 +2572,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	complianceModule.HasRight, complianceModule.StepUp = a.HasRight, a.Recent
 	complianceModule.Register(route("compliance", private))
 	lead("compliance", func(ctx context.Context) error { complianceModule.Start(ctx); return nil })
-	uptimeSources{db: db, env: env, agents: agentModule, containers: containerModule, stacks: stackModule, kubernetes: kubernetesModule, swarm: swarmModule, alerts: alertModule, certs: certificateModule}.wire(uptimeModule)
+	uptimeSources{db: db, env: env, agents: agentModule, containers: containerModule, stacks: stackModule, kubernetes: kubernetesModule, swarm: swarmModule, conns: connModule, alerts: alertModule, certs: certificateModule}.wire(uptimeModule)
 	// Agents trust Core's authority from enrolment, and connect with mutual
 	// TLS when they reach Core directly.
 	certificateModule.ClientCAs = agentModule.ClientCAs

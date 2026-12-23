@@ -90,6 +90,8 @@ type UptimeResult struct {
 	LatencyMs int       `json:"latencyMs"`
 	Message   string    `json:"message"`
 	Late      bool      `json:"late,omitempty"`
+	// Journey is what each step of a journey did (probe.JourneyResult).
+	Journey json.RawMessage `json:"journey,omitempty"`
 }
 
 // UptimeResults is the body of POST /agent/v1/uptime/results: the plan
@@ -107,6 +109,9 @@ type UptimeResults struct {
 
 // MaxUptimeResults is the most results one post carries.
 const MaxUptimeResults = 1000
+
+// MaxUptimeJourneys is the most of them with a journey's steps.
+const MaxUptimeJourneys = 100
 
 // UptimeResultsReply is Core's answer: the plan version the agent should run.
 type UptimeResultsReply struct {

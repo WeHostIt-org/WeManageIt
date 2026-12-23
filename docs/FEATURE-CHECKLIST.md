@@ -18,13 +18,13 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Security & access | 248 | 29 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
-| Status | 22 | 7 |
+| Status | 29 | 0 |
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
 | Platform | 267 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1759** | **346** |
+| **Total** | **1766** | **339** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2708,13 +2708,13 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Journey checks
 
-- [ ] WMI-3217 — HTTP journeys as a monitor type: ordered requests with variables taken from cookies, headers, JSON, patterns and page elements, assertions, retries, time per step, and secrets from Credentials.
-- [ ] WMI-3218 — Journey safety: the outbound guard and an egress allow-list on every step, secrets masked in results, separate cookies per run, and limits on rate, time and size.
-- [ ] WMI-3219 — Browser journeys through an optional runner add-on with a documented step format, screenshots on failure, timing, console errors and failed requests, and limits on CPU, memory and time.
-- [ ] WMI-3220 — Journey screenshots kept only by choice, with a short retention and a warning that they can show secrets.
-- [ ] WMI-3221 — Journeys from several vantage points, compared side by side, with a quorum before alerting.
-- [ ] WMI-3222 — Journey results as a step waterfall and history, as service level sources, and as status page components.
-- [ ] WMI-3223 — Journey checks in the API, CLI and MCP, with rights, audit, Sections, tenant isolation and example journeys in the docs.
+- [x] WMI-3217 — HTTP journeys as a monitor type: ordered requests with variables taken from cookies, headers, JSON, patterns and page elements, assertions, retries, time per step, and secrets from Credentials.
+- [x] WMI-3218 — Journey safety: the outbound guard and an egress allow-list on every step, secrets masked in results, separate cookies per run, and limits on rate, time and size.
+- [x] WMI-3219 — Browser journeys through an optional runner add-on with a documented step format, screenshots on failure, timing, console errors and failed requests, and limits on CPU, memory and time.
+- [x] WMI-3220 — Journey screenshots kept only by choice, with a short retention and a warning that they can show secrets.
+- [x] WMI-3221 — Journeys from several vantage points, compared side by side, with a quorum before alerting.
+- [x] WMI-3222 — Journey results as a step waterfall and history, as service level sources, and as status page components.
+- [x] WMI-3223 — Journey checks in the API, CLI and MCP, with rights, audit, Sections, tenant isolation and example journeys in the docs.
 
 ### Incidents
 

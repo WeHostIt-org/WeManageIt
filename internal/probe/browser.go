@@ -34,22 +34,25 @@ func init() {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return errors.New("url must be an http:// or https:// address")
 		}
-		if s.RemoteBrowser != "" {
-			r, err := url.Parse(s.RemoteBrowser)
-			if err != nil || r.Host == "" {
-				return errors.New("remote browser must be a ws://, wss://, http:// or https:// address")
-			}
-			switch r.Scheme {
-			case "ws", "wss", "http", "https":
-			default:
-				return errors.New("remote browser must be a ws://, wss://, http:// or https:// address")
-			}
+		if err := validRemoteBrowser(s.RemoteBrowser); err != nil {
+			return err
 		}
 		if s.ScreenshotDelay < 0 || s.ScreenshotDelay > 30000 {
 			return errors.New("screenshot delay must be between 0 and 30000 ms")
 		}
 		return ValidAccepted(s.AcceptedStatusCodes)
 	})
+}
+
+func validRemoteBrowser(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || !slices.Contains([]string{"ws", "wss", "http", "https"}, u.Scheme) {
+		return errors.New("remote browser must be a ws://, wss://, http:// or https:// address")
+	}
+	return nil
 }
 
 // browserSlots limits concurrent real-browser checks: each one holds a

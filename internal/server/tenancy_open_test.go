@@ -299,6 +299,11 @@ func TestTenancyOpenModules(t *testing.T) {
 	}
 	f.expect(ann, "PUT", rules+"/"+platform.ID(), map[string]any{"name": "x"}, nil, 404, "")
 	f.expect(ann, "DELETE", rules+"/exceptions/"+platform.ID(), nil, nil, 404, "")
+	// Journeys run from the platform's network, like every monitor: closed.
+	for _, path := range []string{"", "/" + platform.ID(), "/" + platform.ID() + "/screenshot"} {
+		f.expect(ann, "GET", "/api/uptime/monitors/"+platform.ID()+"/journey-runs"+path, nil, nil, 404, "")
+	}
+	f.expect(ann, "POST", "/api/uptime/journeys/test", map[string]any{"type": "journey", "spec": map[string]any{}}, nil, 404, "")
 	// SLOs measure the platform's telemetry, monitors, Flows and backups:
 	// closed.
 	slo := "/api/observe/slos/" + platform.ID()

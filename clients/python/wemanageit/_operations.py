@@ -12299,6 +12299,43 @@ class Operations:
         """
         return self.call("GET", self._path("/api/uptime/monitors/{id}/vantage", {"id": id}), query, None)
 
+    def list_journey_s_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a journey's runs.
+
+        For journey and browser-journey monitors: latest has the newest run from each vantage point in the last 7 days, runs the runs newest first with what each step did. Filters: state (passed or failed), vantage (core or a server's ID), before (an RFC 3339 time) and limit (1–100, default 30). Values of secrets are never in them.
+
+        ``GET /api/uptime/monitors/{id}/journey-runs`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/journey-runs", {"id": id}), query, None)
+
+    def read_journey_s_run(self, id: str, run: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a journey's run.
+
+        With, for a browser journey, the page's slowest and failed requests (without their query), console errors and hosts it was refused.
+
+        ``GET /api/uptime/monitors/{id}/journey-runs/{run}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/journey-runs/{run}", {"id": id, "run": run}), query, None)
+
+    def read_failed_run_s_screenshot(self, id: str, run: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a failed run's screenshot.
+
+        The page as JPEG when a step failed, for journeys that keep screenshots, until they expire. Sealed at rest; each read is audited. Needs write on the monitor.
+
+        ``GET /api/uptime/monitors/{id}/journey-runs/{run}/screenshot`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/journey-runs/{run}/screenshot", {"id": id, "run": run}), query, None)
+
+    def test_journey(self, body: Any) -> Any:
+        """Test a journey.
+
+        Runs a journey once from Core without saving it or telling anyone. type is journey or browser-journey and spec is as for a monitor. monitorId names a saved monitor (write needed) whose stored secrets are used where the draft leaves them empty, unless the draft reaches other hosts. image is the failed page as a base64 JPEG when the draft asks for screenshots. 429 while the limit of concurrent journeys is reached.
+
+        ``POST /api/uptime/journeys/test`` · requires administrator.
+        Body schema: ``UptimeJourneyTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/journeys/test", None, body)
+
     def read_last_screenshot(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the last screenshot.
 

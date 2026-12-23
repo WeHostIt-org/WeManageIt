@@ -1993,6 +1993,10 @@ export type UptimeImportMapping = { appriseUrl?: string; dockerHosts?: Record<st
 export type UptimeImportSummary = { address: string; applied: number; appliedAt: string | null; createdAt: string; createdBy: string; id: string; source: string; };
 export type UptimeIncident = { id: string; monitorIds: string[] | null; pageIds: string[] | null; pinned: boolean; resolvedAt: string | null; startedAt: string; state: string; style: string; title: string; updatedAt: string; updates: ({ at: string; author: string; body: string; id: number; state: string; })[] | null; version: number; };
 export type UptimeIncidentInput = { body?: string; monitorIds?: string[] | null; pageIds?: string[] | null; pinned?: boolean | null; state?: string; style?: string; title: string; version?: number; };
+export type UptimeJourneyRun = { at: string; blocked: string[] | null; console: string[] | null; id: string; late: boolean; latencyMs: number; message: string; requests: ({ bytes: number; durationMs: number; error: string; method: string; startMs: number; status: number; type: string; url: string; })[] | null; screenshot: boolean; steps: ({ bytes: number; connectMs: number; dnsMs: number; durationMs: number; message: string; name: string; receiveMs: number; startMs: number; state: string; status: number; tlsMs: number; tries: number; waitMs: number; })[] | null; up: boolean; vantage: string; vantageName: string; };
+export type UptimeJourneyRuns = { latest: ({ at: string; blocked: string[] | null; console: string[] | null; id: string; late: boolean; latencyMs: number; message: string; requests: ({ bytes: number; durationMs: number; error: string; method: string; startMs: number; status: number; type: string; url: string; })[] | null; screenshot: boolean; steps: ({ bytes: number; connectMs: number; dnsMs: number; durationMs: number; message: string; name: string; receiveMs: number; startMs: number; state: string; status: number; tlsMs: number; tries: number; waitMs: number; })[] | null; up: boolean; vantage: string; vantageName: string; })[] | null; runs: ({ at: string; blocked: string[] | null; console: string[] | null; id: string; late: boolean; latencyMs: number; message: string; requests: ({ bytes: number; durationMs: number; error: string; method: string; startMs: number; status: number; type: string; url: string; })[] | null; screenshot: boolean; steps: ({ bytes: number; connectMs: number; dnsMs: number; durationMs: number; message: string; name: string; receiveMs: number; startMs: number; state: string; status: number; tlsMs: number; tries: number; waitMs: number; })[] | null; up: boolean; vantage: string; vantageName: string; })[] | null; };
+export type UptimeJourneyTest = { clearSecrets?: string[] | null; monitorId?: string; proxyId?: string | null; spec: unknown; type: string; };
+export type UptimeJourneyTestResult = { at: string; blocked: string[] | null; console: string[] | null; id: string; image: string; late: boolean; latencyMs: number; message: string; requests: ({ bytes: number; durationMs: number; error: string; method: string; startMs: number; status: number; type: string; url: string; })[] | null; screenshot: boolean; steps: ({ bytes: number; connectMs: number; dnsMs: number; durationMs: number; message: string; name: string; receiveMs: number; startMs: number; state: string; status: number; tlsMs: number; tries: number; waitMs: number; })[] | null; up: boolean; vantage: string; vantageName: string; };
 export type UptimeKumaBackup = { dockerHostList: (Record<string, unknown>)[]; monitorList: (Record<string, unknown>)[]; notificationList: (Record<string, unknown>)[]; proxyList: (Record<string, unknown>)[]; version: string; };
 export type UptimeKumaSource = { address?: string; database?: string; file?: string; historyDays?: number; host?: string; password?: string; port?: number; source: string; tls?: boolean; token?: string; username?: string; };
 export type UptimeMetrics = string;
@@ -2005,7 +2009,7 @@ export type UptimeProxyID = { id: string; };
 export type UptimePushResult = { msg: string; ok: boolean; };
 export type UptimeResponse = { body: string; };
 export type UptimeScreenshot = string;
-export type UptimeSettings = { baseDomain?: string; baseTls?: string; canaries?: string[] | null; certDays?: number[] | null; chromium?: string; clearDeadman?: boolean; concurrency?: number; deadmanAt?: string | null; deadmanError?: string; deadmanSeconds?: number; deadmanUrl?: string; domainTargets?: string[] | null; hasDeadman?: boolean; retentionDays?: number; staleMinutes?: number; updatedAt?: string; version?: number; };
+export type UptimeSettings = { baseDomain?: string; baseTls?: string; canaries?: string[] | null; certDays?: number[] | null; chromium?: string; clearDeadman?: boolean; concurrency?: number; deadmanAt?: string | null; deadmanError?: string; deadmanSeconds?: number; deadmanUrl?: string; domainTargets?: string[] | null; hasDeadman?: boolean; journeyFailedDays?: number; journeyPassedDays?: number; retentionDays?: number; staleMinutes?: number; updatedAt?: string; version?: number; };
 export type UptimeStatusInput = { message?: string; status?: string; };
 export type UptimeTag = { color?: string; id?: string; monitors?: number; name: string; };
 export type UptimeType = { agentOnly: boolean; type: string; };
@@ -10068,6 +10072,30 @@ export interface Operations {
    * `GET /api/uptime/monitors/{id}/vantage` · requires any role.
    */
   readMonitorSVantagePoints(id: string, query?: Query): Promise<UptimeMonitorVantage>;
+  /**
+   * List a journey's runs.
+   * For journey and browser-journey monitors: latest has the newest run from each vantage point in the last 7 days, runs the runs newest first with what each step did. Filters: state (passed or failed), vantage (core or a server's ID), before (an RFC 3339 time) and limit (1–100, default 30). Values of secrets are never in them.
+   * `GET /api/uptime/monitors/{id}/journey-runs` · requires any role.
+   */
+  listJourneySRuns(id: string, query?: Query): Promise<UptimeJourneyRuns>;
+  /**
+   * Read a journey's run.
+   * With, for a browser journey, the page's slowest and failed requests (without their query), console errors and hosts it was refused.
+   * `GET /api/uptime/monitors/{id}/journey-runs/{run}` · requires any role.
+   */
+  readJourneySRun(id: string, run: string, query?: Query): Promise<UptimeJourneyRun>;
+  /**
+   * Read a failed run's screenshot.
+   * The page as JPEG when a step failed, for journeys that keep screenshots, until they expire. Sealed at rest; each read is audited. Needs write on the monitor.
+   * `GET /api/uptime/monitors/{id}/journey-runs/{run}/screenshot` · requires administrator.
+   */
+  readFailedRunSScreenshot(id: string, run: string, query?: Query): Promise<UptimeScreenshot>;
+  /**
+   * Test a journey.
+   * Runs a journey once from Core without saving it or telling anyone. type is journey or browser-journey and spec is as for a monitor. monitorId names a saved monitor (write needed) whose stored secrets are used where the draft leaves them empty, unless the draft reaches other hosts. image is the failed page as a base64 JPEG when the draft asks for screenshots. 429 while the limit of concurrent journeys is reached.
+   * `POST /api/uptime/journeys/test` · requires administrator.
+   */
+  testJourney(body: UptimeJourneyTest): Promise<UptimeJourneyTestResult>;
   /**
    * Read the last screenshot.
    * The real-browser monitor's last JPEG screenshot.
@@ -20195,6 +20223,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listIssueSWorkLogs: ["GET","/api/work/issues/{issue}/worklogs",["issue"],false],
   listIssueTypes: ["GET","/api/work/issue-types",[],false],
   listItemVersions: ["GET","/api/item-versions",[],false],
+  listJourneySRuns: ["GET","/api/uptime/monitors/{id}/journey-runs",["id"],false],
   listKubeconfigContexts: ["POST","/api/kubeconfig/contexts",[],true],
   listKubernetesApplications: ["GET","/api/environments/{id}/kubernetes/applications",["id"],false],
   listKubernetesConfigMaps: ["GET","/api/environments/{id}/kubernetes/configmaps",["id"],false],
@@ -20785,6 +20814,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readExposureMap: ["GET","/api/firewall/exposure",[],false],
   readExternalScan: ["GET","/api/firewall/exposure/scans/{id}",["id"],false],
   readFail2banSettings: ["GET","/api/fail2ban/settings",[],false],
+  readFailedRunSScreenshot: ["GET","/api/uptime/monitors/{id}/journey-runs/{run}/screenshot",["id","run"],false],
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
   readFileConnection: ["GET","/api/file-connections/{id}",["id"],false],
   readFileIntegrityOverview: ["GET","/api/fim",[],false],
@@ -20855,6 +20885,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readIssueSSLAs: ["GET","/api/work/issues/{issue}/sla",["issue"],false],
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readJobsDispatcherSStatus: ["GET","/api/jobs/health",[],false],
+  readJourneySRun: ["GET","/api/uptime/monitors/{id}/journey-runs/{run}",["id","run"],false],
   readKeptReport: ["GET","/api/firewall/reports/runs/{id}",["id"],false],
   readKnowledgeBaseFeedback: ["GET","/api/work/projects/{project}/kb-feedback",["project"],false],
   readKnowledgeStoreSStatus: ["GET","/api/ai/knowledge",[],false],
@@ -21676,6 +21707,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testFileConnection: ["POST","/api/file-connections/{id}/test",["id"],false],
   testFlowDefinition: ["POST","/api/flows/test",[],true],
   testIncidentRules: ["POST","/api/incident-rules/test",[],true],
+  testJourney: ["POST","/api/uptime/journeys/test",[],true],
   testMachineImage: ["POST","/api/backup-snapshots/{id}/machine-test",["id"],true],
   testMyAIKey: ["POST","/api/ai/me/keys/{provider}/test",["provider"],false],
   testPagingProvider: ["POST","/api/incident-providers/{id}/test",["id"],false],

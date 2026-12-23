@@ -86,6 +86,10 @@ type Module struct {
 	// CheckCanary replaces the canary checks (tests).
 	CheckCanary func(ctx context.Context, target string) Canary
 
+	// Credential reads a field of a Credential for a journey, as the person
+	// who chose it; nil where there is no Credentials store.
+	Credential func(ctx context.Context, c probe.JourneyCredential) (string, error)
+
 	// SLOs are those of the given SLOs that may be shown in public
 	// (Observe); nil where there is no Observe.
 	SLOs func(ctx context.Context, ids []string) map[string]PublicSLO
@@ -202,7 +206,7 @@ const schema2 = `ALTER TABLE uptime_state ADD COLUMN cert_notified integer NOT N
 ALTER TABLE uptime_settings ADD COLUMN deadman_url text NOT NULL DEFAULT '',ADD COLUMN deadman_seconds integer NOT NULL DEFAULT 60,
  ADD COLUMN deadman_at timestamptz,ADD COLUMN deadman_error text NOT NULL DEFAULT '';`
 
-var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket, schemaVantage, schemaImport, schemaAgentTypes, schemaVantageTrust, schemaIncidentTargets, schemaStale}
+var migrations = []string{schema, schema2, schema3, schema4, schema5, schemaSocket, schemaVantage, schemaImport, schemaAgentTypes, schemaVantageTrust, schemaIncidentTargets, schemaStale, schemaJourneys}
 
 // New migrates the module's tables.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -257,6 +261,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/uptime/monitors/{id}/beats", m.clearBeats)
 	mux.HandleFunc("GET /api/uptime/monitors/{id}/response", m.response)
 	mux.HandleFunc("GET /api/uptime/monitors/{id}/screenshot", m.screenshot)
+	mux.HandleFunc("GET /api/uptime/monitors/{id}/journey-runs", m.journeyRuns)
+	mux.HandleFunc("GET /api/uptime/monitors/{id}/journey-runs/{run}", m.journeyRun)
+	mux.HandleFunc("GET /api/uptime/monitors/{id}/journey-runs/{run}/screenshot", m.journeyScreenshot)
+	mux.HandleFunc("POST /api/uptime/journeys/test", m.testJourney)
 	mux.HandleFunc("GET /api/uptime/tags", m.tags)
 	mux.HandleFunc("POST /api/uptime/tags", m.saveTag)
 	mux.HandleFunc("PUT /api/uptime/tags/{id}", m.saveTag)

@@ -93593,6 +93593,368 @@ pub struct UptimeIncidentUpdatesItem {
     pub state: ::std::string::String,
 }
 
+/// `UptimeJourneyRun` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyRun {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "blocked", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blocked: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "console", skip_serializing_if = "::std::option::Option::is_none")]
+    pub console: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "late")]
+    pub late: bool,
+    #[serde(rename = "latencyMs")]
+    pub latency_ms: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "requests", skip_serializing_if = "::std::option::Option::is_none")]
+    pub requests: ::std::option::Option<::std::vec::Vec<UptimeJourneyRunRequestsItem>>,
+    #[serde(rename = "screenshot")]
+    pub screenshot: bool,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<UptimeJourneyRunStepsItem>>,
+    #[serde(rename = "up")]
+    pub up: bool,
+    #[serde(rename = "vantage")]
+    pub vantage: ::std::string::String,
+    #[serde(rename = "vantageName")]
+    pub vantage_name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyRunRequestsItem {
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: i64,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    #[serde(rename = "status")]
+    pub status: i64,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyRunStepsItem {
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "connectMs")]
+    pub connect_ms: i64,
+    #[serde(rename = "dnsMs")]
+    pub dns_ms: i64,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "receiveMs")]
+    pub receive_ms: i64,
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: i64,
+    #[serde(rename = "tlsMs")]
+    pub tls_ms: i64,
+    #[serde(rename = "tries")]
+    pub tries: i64,
+    #[serde(rename = "waitMs")]
+    pub wait_ms: i64,
+}
+
+/// `UptimeJourneyRuns` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyRuns {
+    #[serde(rename = "latest", skip_serializing_if = "::std::option::Option::is_none")]
+    pub latest: ::std::option::Option<::std::vec::Vec<UptimeJourneyRunsLatestItem>>,
+    #[serde(rename = "runs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub runs: ::std::option::Option<::std::vec::Vec<UptimeJourneyRunsRunsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyRunsLatestItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "blocked", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blocked: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "console", skip_serializing_if = "::std::option::Option::is_none")]
+    pub console: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "late")]
+    pub late: bool,
+    #[serde(rename = "latencyMs")]
+    pub latency_ms: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "requests", skip_serializing_if = "::std::option::Option::is_none")]
+    pub requests: ::std::option::Option<::std::vec::Vec<UptimeJourneyRunsLatestItemRequestsItem>>,
+    #[serde(rename = "screenshot")]
+    pub screenshot: bool,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<UptimeJourneyRunsLatestItemStepsItem>>,
+    #[serde(rename = "up")]
+    pub up: bool,
+    #[serde(rename = "vantage")]
+    pub vantage: ::std::string::String,
+    #[serde(rename = "vantageName")]
+    pub vantage_name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyRunsLatestItemRequestsItem {
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: i64,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    #[serde(rename = "status")]
+    pub status: i64,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyRunsLatestItemStepsItem {
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "connectMs")]
+    pub connect_ms: i64,
+    #[serde(rename = "dnsMs")]
+    pub dns_ms: i64,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "receiveMs")]
+    pub receive_ms: i64,
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: i64,
+    #[serde(rename = "tlsMs")]
+    pub tls_ms: i64,
+    #[serde(rename = "tries")]
+    pub tries: i64,
+    #[serde(rename = "waitMs")]
+    pub wait_ms: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyRunsRunsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "blocked", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blocked: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "console", skip_serializing_if = "::std::option::Option::is_none")]
+    pub console: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "late")]
+    pub late: bool,
+    #[serde(rename = "latencyMs")]
+    pub latency_ms: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "requests", skip_serializing_if = "::std::option::Option::is_none")]
+    pub requests: ::std::option::Option<::std::vec::Vec<UptimeJourneyRunsRunsItemRequestsItem>>,
+    #[serde(rename = "screenshot")]
+    pub screenshot: bool,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<UptimeJourneyRunsRunsItemStepsItem>>,
+    #[serde(rename = "up")]
+    pub up: bool,
+    #[serde(rename = "vantage")]
+    pub vantage: ::std::string::String,
+    #[serde(rename = "vantageName")]
+    pub vantage_name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyRunsRunsItemRequestsItem {
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: i64,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    #[serde(rename = "status")]
+    pub status: i64,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyRunsRunsItemStepsItem {
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "connectMs")]
+    pub connect_ms: i64,
+    #[serde(rename = "dnsMs")]
+    pub dns_ms: i64,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "receiveMs")]
+    pub receive_ms: i64,
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: i64,
+    #[serde(rename = "tlsMs")]
+    pub tls_ms: i64,
+    #[serde(rename = "tries")]
+    pub tries: i64,
+    #[serde(rename = "waitMs")]
+    pub wait_ms: i64,
+}
+
+/// `UptimeJourneyTest` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyTest {
+    #[serde(rename = "clearSecrets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub clear_secrets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "monitorId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub monitor_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "proxyId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub proxy_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "spec")]
+    pub spec: ::serde_json::Value,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+/// `UptimeJourneyTestResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyTestResult {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "blocked", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blocked: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "console", skip_serializing_if = "::std::option::Option::is_none")]
+    pub console: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "image")]
+    pub image: ::std::string::String,
+    #[serde(rename = "late")]
+    pub late: bool,
+    #[serde(rename = "latencyMs")]
+    pub latency_ms: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "requests", skip_serializing_if = "::std::option::Option::is_none")]
+    pub requests: ::std::option::Option<::std::vec::Vec<UptimeJourneyTestResultRequestsItem>>,
+    #[serde(rename = "screenshot")]
+    pub screenshot: bool,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<UptimeJourneyTestResultStepsItem>>,
+    #[serde(rename = "up")]
+    pub up: bool,
+    #[serde(rename = "vantage")]
+    pub vantage: ::std::string::String,
+    #[serde(rename = "vantageName")]
+    pub vantage_name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyTestResultRequestsItem {
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: i64,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    #[serde(rename = "status")]
+    pub status: i64,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct UptimeJourneyTestResultStepsItem {
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "connectMs")]
+    pub connect_ms: i64,
+    #[serde(rename = "dnsMs")]
+    pub dns_ms: i64,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "receiveMs")]
+    pub receive_ms: i64,
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: i64,
+    #[serde(rename = "tlsMs")]
+    pub tls_ms: i64,
+    #[serde(rename = "tries")]
+    pub tries: i64,
+    #[serde(rename = "waitMs")]
+    pub wait_ms: i64,
+}
+
 /// `UptimeKumaBackup` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -94196,6 +94558,10 @@ pub struct UptimeSettings {
     pub domain_targets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "hasDeadman", skip_serializing_if = "::std::option::Option::is_none")]
     pub has_deadman: ::std::option::Option<bool>,
+    #[serde(rename = "journeyFailedDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub journey_failed_days: ::std::option::Option<i64>,
+    #[serde(rename = "journeyPassedDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub journey_passed_days: ::std::option::Option<i64>,
     #[serde(rename = "retentionDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub retention_days: ::std::option::Option<i64>,
     #[serde(rename = "staleMinutes", skip_serializing_if = "::std::option::Option::is_none")]
