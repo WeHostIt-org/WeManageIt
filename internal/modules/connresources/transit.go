@@ -279,3 +279,41 @@ func (m *Module) moved(ctx context.Context, stored, backend, key string) (string
 	}
 	return m.wrapWith(ctx, backend, key, sealed)
 }
+
+// Reseal moves the workspace keys that a backend wraps to another master
+// key (internal/keyring): the value inside the envelope is what the master
+// key sealed.
+func (m *Module) Reseal(ctx context.Context, dry bool, reseal func(string) (string, bool)) (int, error) {
+	rows, err := m.DB.Query(ctx, `SELECT workspace_id::text,key FROM workspace_keys WHERE key LIKE $1`, transitPrefix+"%")
+	if err != nil {
+		return 0, errors.New("Could not load the workspace keys")
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, Key string }])
+	if err != nil {
+		return 0, errors.New("Could not load the workspace keys")
+	}
+	n := 0
+	for _, x := range list {
+		sealed, err := m.unwrap(ctx, x.Key)
+		if err != nil {
+			return n, err
+		}
+		next, changed := reseal(sealed)
+		if !changed {
+			continue
+		}
+		n++
+		if dry {
+			continue
+		}
+		backend, key, _, _ := splitEnvelope(x.Key)
+		stored, err := m.wrapWith(ctx, backend, key, next)
+		if err != nil {
+			return n, err
+		}
+		if _, err = m.DB.Exec(ctx, `UPDATE workspace_keys SET key=$3 WHERE workspace_id::text=$1 AND key=$2`, x.ID, x.Key, stored); err != nil {
+			return n, errors.New("Could not store a workspace key")
+		}
+	}
+	return n, nil
+}

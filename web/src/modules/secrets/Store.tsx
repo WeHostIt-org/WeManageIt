@@ -222,7 +222,7 @@ export function ValueDialog({
 }: {
   secret: Secret;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (waiting: boolean) => void;
 }) {
   const [input, setInput] = useState({ generate: true, length: 32, value: "" }),
     [reason, setReason] = useState(""),
@@ -231,8 +231,12 @@ export function ValueDialog({
   async function save() {
     setBusy(true);
     try {
-      await api(`/secrets/${secret.id}/value`, "POST", { ...input, reason });
-      onDone();
+      const got = await api<{ state?: string }>(
+        `/secrets/${secret.id}/value`,
+        "POST",
+        { ...input, reason },
+      );
+      onDone(got.state === "waiting");
     } catch (e) {
       setError(message(e));
       setBusy(false);

@@ -141,7 +141,7 @@ export function CreateDialog({
   onSaved,
 }: {
   onClose: () => void;
-  onSaved: (name: string) => void;
+  onSaved: (name: string, waiting: boolean) => void;
 }) {
   const [name, setName] = useState(""),
     [input, setInput] = useState({ generate: true, length: 32, value: "" }),
@@ -162,14 +162,14 @@ export function CreateDialog({
   async function save() {
     setBusy(true);
     try {
-      await api("/secrets", "POST", {
+      const got = await api<{ state?: string }>("/secrets", "POST", {
         name,
         ...input,
         store,
         ...(store === "backend" && { path }),
         ...body(meta),
       });
-      onSaved(name);
+      onSaved(name, got.state === "waiting");
     } catch (e) {
       setError(message(e));
       setBusy(false);

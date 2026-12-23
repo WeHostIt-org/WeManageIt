@@ -10053,6 +10053,168 @@
     "Status": 200
   },
   {
+    "Name": "readMasterKeyState",
+    "Method": "GET",
+    "Path": "/api/secrets/master-key",
+    "Title": "Read the master key state",
+    "Note": "Key IDs, never a key: the phase (idle, prepared, running, verified or reverting), progress, the verification report by table, which Cores have the new key, earlier replacements and a step that waits for another administrator.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "MasterKey",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "prepareNewMasterKey",
+    "Method": "POST",
+    "Path": "/api/secrets/master-key/prepare",
+    "Title": "Prepare a new master key",
+    "Note": "Administrators in their own right, with a recent sign-in and a reason (all four steps). Core writes a new key to DATA_DIR/master.key.next; nothing is sealed with it yet. 409 while another replacement is under way.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "MasterKey",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "startMovingSecretsToNewMasterKey",
+    "Method": "POST",
+    "Path": "/api/secrets/master-key/start",
+    "Title": "Start moving secrets to the new master key",
+    "Note": "New values are sealed with the new key and the others are moved in the background. 202 when it waits for another administrator. 409 until every running Core has the new key.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "MasterKey",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "commitNewMasterKey",
+    "Method": "POST",
+    "Path": "/api/secrets/master-key/commit",
+    "Title": "Commit the new master key",
+    "Note": "Only once a complete read found no value under the old key (phase verified). 202 when it waits for another administrator. It cannot be undone.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "MasterKey",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "goBackToOldMasterKey",
+    "Method": "POST",
+    "Path": "/api/secrets/master-key/revert",
+    "Title": "Go back to the old master key",
+    "Note": "Any time before the commit. Values are moved back in the background.",
+    "Access": "admin",
+    "Input": "SecretReason",
+    "Output": "MasterKey",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "getReferenceThatNamesSecret",
+    "Method": "GET",
+    "Path": "/api/secret-references/{name}",
+    "Title": "Get the reference that names a secret",
+    "Note": "For administrators and holders of the Use, Bind or Manage right. A reference, never the value.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretReference",
+    "Params": [
+      "name"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "askForRotationBySecretSPolicy",
+    "Method": "POST",
+    "Path": "/api/secret-references/{name}/rotate",
+    "Title": "Ask for a rotation by the secret's policy",
+    "Note": "For administrators and holders of the Manage right. It waits for another administrator unless the policy is automatic.",
+    "Access": "user",
+    "Input": "SecretRotationReason",
+    "Output": "SecretAskedRotation",
+    "Params": [
+      "name"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listWhereSecretsWereFound",
+    "Method": "GET",
+    "Path": "/api/secret-exposures",
+    "Title": "List where secrets were found",
+    "Note": "Places a Shared Configuration secret's value was found in outside the place it is kept in: a container's environment (bound when it comes from Shared Configuration, and docker inspect shows it), a mounted file, a Git repository or a Stack's own text. Places and lines, never a value.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretExposures",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "searchForExposedSecretsNow",
+    "Method": "POST",
+    "Path": "/api/secret-exposures/search",
+    "Title": "Search for exposed secrets now",
+    "Note": "Runs in the background; settings say how often it runs by itself.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretSearchStarted",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "checkTextForSecrets",
+    "Method": "POST",
+    "Path": "/api/secret-check",
+    "Title": "Check a text for secrets",
+    "Note": "Before a text is saved where many people read: what looks like a secret and on which line, never the secret. Matches with the inventory are only made for strong values.",
+    "Access": "user",
+    "Input": "SecretTextInput",
+    "Output": "SecretTextFinding[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readReportForAuditors",
+    "Method": "GET",
+    "Path": "/api/secret-reports/{kind}",
+    "Title": "Read a report for auditors",
+    "Note": "kind is rotation, access, reveals or exceptions; days 1-3650 (90 by default); format=csv downloads it. Metadata only. Audited as secret.report.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretReport",
+    "Params": [
+      "kind"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportSecrets",
+    "Method": "POST",
+    "Path": "/api/secrets/export",
+    "Title": "Export secrets",
+    "Note": "Administrators in their own right, with a recent sign-in and a reason. The file is sealed with the passphrase (at least 14 characters; Argon2id and AES-256-GCM), which Core does not keep. With values it counts as a reveal of each secret: 202 when it waits for another administrator, then send it again.",
+    "Access": "admin",
+    "Input": "SecretExportInput",
+    "Output": "SecretExported",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importSecrets",
+    "Method": "POST",
+    "Path": "/api/secrets/import",
+    "Title": "Import secrets",
+    "Note": "Administrators in their own right, with a recent sign-in. Without apply it answers what it would do. A value that exists stays unless replace is set.",
+    "Access": "admin",
+    "Input": "SecretImportInput",
+    "Output": "SecretImported",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readWhereSecretsCanBeKept",
     "Method": "GET",
     "Path": "/api/secret-stores",

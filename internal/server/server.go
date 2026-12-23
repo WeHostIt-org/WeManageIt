@@ -19,6 +19,7 @@ import (
 	"time"
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/edition"
+	"wemanageit/internal/keyring"
 	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/addons"
@@ -243,6 +244,8 @@ type App struct {
 	Addons *addons.Module
 	// Agents enrols Servers and keeps the agent trust anchors (step-ca).
 	Agents *agents.Module
+	// Keyring replaces the master key; Run on every Core.
+	Keyring *keyring.Module
 	// Performance is the performance layer's settings; Run its flush of
 	// batched writes on every Core (docs/PERFORMANCE.md).
 	Performance *performance.Module
@@ -282,6 +285,10 @@ type Options struct {
 	// after New (Actions.APIBase, Plugins, Certificates) are in place before
 	// any background work reads them.
 	StartLeaderLater bool
+	// Keyring is the master key's ring, which cmd/server opens before
+	// anything reads a sealed value. Without it New opens one that cannot
+	// replace the key, for lack of a place to keep it.
+	Keyring *keyring.Module
 }
 
 // Edition is the edition Core runs.
@@ -370,6 +377,13 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// a database that has stopped answering.
 	migrationCtx, cancelMigration := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancelMigration()
+	keys := opts.Keyring
+	if keys == nil {
+		var err error
+		if keys, err = keyring.New(migrationCtx, db, vault, keyring.Files{}); err != nil {
+			return nil, err
+		}
+	}
 	queue, err := jobs.New(migrationCtx, db, vault)
 	if err != nil {
 		return nil, err
@@ -3059,8 +3073,33 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			visit(secrets.CredentialValue{ID: id, Field: field, Value: value})
 		})
 	}
+	secretsModule.Texts = func(ctx context.Context, visit func(secrets.Text)) []string {
+		skipped := gitModule.Texts(ctx, func(repository, path, body string) {
+			visit(secrets.Text{Kind: "git", Place: repository, Detail: path, Body: body})
+		})
+		rows, err := db.Query(ctx, `SELECT id::text FROM environments WHERE tenant_id=1 AND kind<>'kubernetes'`)
+		if err != nil {
+			return skipped
+		}
+		servers, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+		for _, id := range servers {
+			err := containerModule.Texts(ctx, id, func(t containers.Text) {
+				kind := "env"
+				if t.File {
+					kind = "file"
+				}
+				visit(secrets.Text{Kind: kind, ServerID: id, Place: t.Container, Detail: t.Detail, Body: t.Body, Bound: t.Bound})
+			})
+			if err != nil {
+				skipped = append(skipped, id)
+			}
+		}
+		return skipped
+	}
 	secretsModule.ApprovalOpen = approvalModule.Open
 	secretsModule.Jobs = queue
+	secretsModule.Keyring = keys
+	keys.Movers["action codebases"], keys.Movers["workspace keys in a backend"] = actionModule.Reseal, connModule.Reseal
 	// Backends are checked, and the accounts they lend renewed and ended,
 	// by the module that keeps them.
 	connModule.StepUp, connModule.HealthSettings = a.Recent, secretsModule.HealthSettings
@@ -3097,6 +3136,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	secretsModule.Watch()
 	secretsModule.Register(route("secrets", private))
 	lead("secrets", func(ctx context.Context) error { go secretsModule.Run(ctx); return nil })
+	// Every edition finishes a replacement that was started.
+	leader, leaderModules = append(leader, func(ctx context.Context) error { go keys.RunWorker(ctx); return nil }), append(leaderModules, "secrets")
 	if has("secrets") {
 		stackModule.ValueInUse = secretsModule.InUse
 	}
@@ -3708,7 +3749,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
-	app := &App{AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Secrets: secretsModule}
+	app := &App{Keyring: keys, AI: aiModule, State: stateCache, Performance: performanceModule, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Firewall: firewallModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule, Secrets: secretsModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

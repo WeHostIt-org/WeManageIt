@@ -47,7 +47,8 @@ told when it is somebody's username. A host group has nobody to tell. Turn this 
 ## Who may use a secret
 
 Administrators may use every secret. Anybody else who may save a Stack, a container or an event trigger on a Server
-can name a secret in it only with access to that secret. **Give Access** on the secret's page gives a person or a group:
+can name a secret in it only with access to that secret. An administrator can lift that for binding under **Settings →
+Operators Need a Grant to Bind a Secret** (on by default). **Give Access** on the secret's page gives a person or a group:
 
 | Right | Allows |
 | --- | --- |
@@ -62,6 +63,9 @@ that place.
 
 **Applies To** limits use and bind to one workspace, Server, host group, Stack or project, or allows them anywhere.
 Reveal and manage are about the secret itself and always apply anywhere. Access can have an end date.
+
+A host group is a server tag. Every tag counts unless **Settings → Host Groups Are Tags That Begin With** names a
+beginning, such as `group-`. Access for a tag that is no host group any more stops working at once.
 
 - A Stack and a container get only the secrets they name. Saving one that already names a secret works without access to
   it; naming another one does not.
@@ -113,6 +117,24 @@ or log contains. Weak and reused are judged for Shared Configuration and Credent
 
 Three [alerts](ALERTS.md) follow from them, sent by your routing rules: **Secret expired or expiring** (one per
 secret), **Secrets not rotated** and **Secrets unused** (one for all). They name secrets, never values.
+
+## Exposed values
+
+**Exposure** lists places where a secret's value was found although it does not belong there: in Git repositories, in a
+Stack's own Compose text and environment files, and in containers' environment and small mounted files. It names the
+place, the variable or file and the line, never the value. Remove it there, then
+[rotate the secret](#rotate-a-secret): what was once in a repository stays in its history.
+
+Containers that get a secret as an environment variable on purpose are listed apart, because everybody who may inspect
+the container can read it.
+
+Core searches every 24 hours; **Search Now** does it at once. Change the hours under **Settings**, or set 0 to never
+search. Very short and very common values are not searched for. Places Core could not read are named. Core looks at the
+current files of a repository, not at its history, and at running and stopped containers of the platform's own Servers,
+not of tenants.
+
+When you save a Docs page or a Work issue that seems to have a secret in it, the page warns and names the line before it
+is saved. You can save it anyway.
 
 ## Reveal a secret
 
@@ -185,7 +207,9 @@ Each needs an administrator in their own right, a recent sign-in and, except for
 Backend shows the value to whoever may read that path in the backend**, so it follows the rules of a
 [reveal](#reveal-a-secret): where a second administrator is required, one has to approve it, and the owner is told. The
 approval names the backend, its address and the path. If the backend changed since, nothing is sent. Creating a secret in
-the backend, or giving one there a new value, needs no approval, because Core never kept that value.
+the backend, or giving one there a new value, needs no approval, because Core never kept that value. **Settings → New
+Values in a Backend Need a Second Administrator** (off by default) changes that: the request names the secret and the
+path, Core keeps no value while it waits, and you give the value again once it is approved.
 
 Core sends a value only over https with a certificate it can verify. A backend with an `http` address can still be read,
 as before, but not written to. **Reveal** works for values in Core; look at a value in the backend there. A deleted value
@@ -261,6 +285,12 @@ master key together then no longer open a Credential. The backend sees only the 
 Credentials then open only while the backend answers; Core remembers an unwrapped key for 5 minutes. **Losing the
 transit key loses every Credential.** Back up the backend, and restore it before you restore Core. A backend that wraps
 keys or has accounts lent cannot be removed.
+
+## The master key
+
+**Master Key** replaces the key that seals every secret Core stores, while Core keeps running. It can be interrupted and
+undone until it is committed. [The master key](MASTER-KEY.md) has the steps, the recovery and what stays with the first
+key.
 
 ## Rotate a secret
 
@@ -350,6 +380,41 @@ secret does not stay readable for ever; the value in Shared Configuration is not
 Changes** is left: check first that the value in Shared Configuration works at its source, and set a new password there
 if it does not. Change the number of days (1 to 90) under **Settings**, **Keep a Stuck Rotation's Values For**.
 
+### In a Flow
+
+The [Secret node](flow-nodes/secret.md) gives a Flow a secret's reference or asks for a rotation. It never gets a value, and
+a rotation it asks for waits for an administrator unless the policy says otherwise.
+
+## Reports
+
+**Reports** answers an auditor's questions for the last 30 days to a year, on the page and as CSV:
+
+| Report | Has |
+| --- | --- |
+| Rotation Compliance | Every secret with its policy, when it was last changed and whether that is overdue |
+| Access Review | Who may do what with which secret, where, why and until when |
+| Reveals | Who saw which value, when, why and who approved |
+| Exceptions | Break-glass, reveals and rotations without a second administrator, forced deletes and failed rotations |
+
+They are for administrators and never have a value.
+
+## Export and import
+
+**Reports → Export** writes the secrets of Shared Configuration to one file, encrypted with a passphrase of at least 14
+characters (Argon2id and AES-256-GCM). Core does not keep the passphrase: without it the file is lost.
+
+It needs an administrator in their own right, a recent sign-in and a reason.
+
+- **Details only**: names, owners, purpose, sensitivity, expiry and where each is kept.
+- **With values**: the file shows every value to whoever has it and the passphrase. That counts as revealing each of them: where
+  a reveal needs another administrator's approval, so does the export. Each secret gets an audit entry,
+  and owners are told as for a reveal. Values kept in a backend are left out.
+
+**Import** opens such a file and first shows what it would do: create, replace, take only the details over, or skip, each
+with the reason. Existing values are replaced only when you say so. An import never takes a production mark off.
+
+This is for moving secrets between installations. It is not a [backup](BACKUPS.md).
+
 ## Delete a secret
 
 **Delete Secret** scans again and lists what still uses it. When nothing does, type its name, give a reason and it is
@@ -376,8 +441,11 @@ delete the value there too. Other secrets are deleted where they are kept.
 | Change a rotation policy | The same | `secret.rotation.policy` |
 | Rotate, settle a rotation | The same, with a recent sign-in and a reason | `secret.rotate`, `secret.rotate.request`, `secret.rotate.rollback`, `.revoke`, `.close` |
 | Move a secret to a backend or to Core | The same, with a recent sign-in and a reason, and another administrator's approval where a reveal needs it | `secret.store`, `secret.store.request` |
-| Set a new value in a backend | The same, with a recent sign-in and a reason | `secret.value` |
+| Set a new value in a backend | The same, with a recent sign-in and a reason; another administrator's approval when the settings ask for it | `secret.value`, `secret.backend.value.request` |
+| Replace the [master key](MASTER-KEY.md) | The same, with a recent sign-in and a reason; another administrator's approval to start and to commit where a reveal needs it | `secret.master_key.*` |
 | Manage and check backends, end a lent account | Administrators in their own right | `secret.backend.save`, `.delete`, `.test`, `.check`, `secret.lease`, `secret.lease.revoke` |
+| Search for exposed values, make a report | Administrators | `secret.search`, `secret.report` |
+| Export and import | Administrators in their own right; with a recent sign-in and a reason; with values also another administrator's approval where a reveal needs it | `secret.export`, `secret.export.request`, `secret.import` |
 | Wrap workspace keys with transit | The same, with a recent sign-in | `secret.backend.transit` |
 | Delete | The same, with a recent sign-in and a reason | `secret.delete`, `secret.delete.request`, `secret.delete.forced` |
 
@@ -385,5 +453,5 @@ The page covers the platform's own secrets. A tenant's data is not in it: tenant
 
 ## In the API
 
-`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` `/api/secret-access`, `/api/secret-backends`, `/api/secret-leases` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
+`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` `/api/secret-access`, `/api/secret-exposures`, `/api/secret-reports/{kind}`, `/api/secret-backends`, `/api/secret-leases` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
 See the [API reference](API.md). The desktop client does not have this page yet; use the web interface.

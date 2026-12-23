@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
+import { mayHoldText } from "../../lib/secret-check";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
@@ -346,6 +347,7 @@ export function CreateIssue({
       setError("Write the estimate as 1d 2h 30m, 90m or 1.5h.");
       return;
     }
+    if (!(await mayHoldText(form.summary + "\n" + form.description))) return;
     try {
       onCreated(
         await api<Issue>("/work/issues", "POST", {

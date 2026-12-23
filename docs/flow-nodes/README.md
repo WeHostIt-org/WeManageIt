@@ -79,6 +79,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Check Change Calendar | `wmi.change.check` | WeManageIt | Sends each item to **allowed** or **blocked**, by the change calendar's decision. | [check-change-calendar.md](check-change-calendar.md) |
 | Query Observe | `wmi.observe.query` | WeManageIt | Queries Observe's metrics (PromQL) or logs (LogQL). | [query-observe.md](query-observe.md) |
 | Write to Observe | `wmi.observe.write` | WeManageIt | Writes a metric sample or a log line to Observe, labelled with a Server the run may change. | [write-observe.md](write-observe.md) |
+| Secret | `wmi.secret` | WeManageIt | Gives a secret's reference, never its value, or asks for a rotation by its policy. | [secret.md](secret.md) |
 | Search Inventory | `wmi.inventory` | WeManageIt | Searches Inventory's assets, reads their relationships, or assesses an operation's impact. | [search-inventory.md](search-inventory.md) |
 | Run Plan | `wmi.iac.plan` | WeManageIt | Starts an OpenTofu or Terraform plan of an infrastructure-as-code environment; never applies. | [run-plan.md](run-plan.md) |
 | Run Playbook | `wmi.iac.playbook` | WeManageIt | Starts a check of an Ansible environment's playbook, optionally limited to hosts and tags; never runs it for real. | [run-playbook.md](run-playbook.md) |

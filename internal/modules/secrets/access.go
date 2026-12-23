@@ -111,7 +111,7 @@ func principals(ctx context.Context, db sharedvalues.DB, userID string) []string
 }
 
 // places are the Applies To entries that cover a place.
-func places(ctx context.Context, db sharedvalues.DB, at sharedvalues.Place) []string {
+func places(ctx context.Context, db sharedvalues.DB, at sharedvalues.Place, groupTags string) []string {
 	out := []string{"any:"}
 	if at.Workspace != "" {
 		out = append(out, "workspace:"+at.Workspace)
@@ -126,7 +126,9 @@ func places(ctx context.Context, db sharedvalues.DB, at sharedvalues.Place) []st
 	var tags []string
 	if db.QueryRow(ctx, `SELECT tags FROM environments WHERE id::text=$1`, at.Server).Scan(&tags) == nil {
 		for _, t := range tags {
-			out = append(out, "host_group:"+strings.ToLower(t))
+			if t = strings.ToLower(t); strings.HasPrefix(t, strings.ToLower(groupTags)) {
+				out = append(out, "host_group:"+t)
+			}
 		}
 	}
 	rows, err := db.Query(ctx, `SELECT DISTINCT a.project_id::text FROM inventory_attributes a JOIN inventory_assets i ON i.id=a.asset_id
@@ -148,10 +150,18 @@ func (m *Module) notGranted(ctx context.Context, db sharedvalues.DB, userID, rig
 	if right == sharedvalues.Use {
 		rights = append(rights, sharedvalues.Bind)
 	}
+	s, err := m.settings(ctx, db)
+	if err != nil {
+		slog.Warn("Secrets: the settings could not be read", "error", err)
+		return names
+	}
+	if right == sharedvalues.Bind && !s.BindNeedsGrant {
+		return nil
+	}
 	var granted []string
-	err := db.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT s.ref),'{}') FROM secret_access_grants g JOIN secret_inventory s ON s.id=g.secret_id AND s.gone_at IS NULL
+	err = db.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT s.ref),'{}') FROM secret_access_grants g JOIN secret_inventory s ON s.id=g.secret_id AND s.gone_at IS NULL
  WHERE s.source IN ('shared','reference') AND s.ref=ANY($1) AND g.state='active' AND (g.expires_at IS NULL OR g.expires_at>$2) AND g.rights&&$3
- AND g.principal_kind||':'||g.principal_id=ANY($4) AND g.applies_kind||':'||g.applies_ref=ANY($5)`, names, m.now(), rights, principals(ctx, db, userID), places(ctx, db, at)).Scan(&granted)
+ AND g.principal_kind||':'||g.principal_id=ANY($4) AND g.applies_kind||':'||g.applies_ref=ANY($5)`, names, m.now(), rights, principals(ctx, db, userID), places(ctx, db, at, s.HostGroupTags)).Scan(&granted)
 	if err != nil {
 		slog.Warn("Secrets: grants could not be read", "error", err)
 		return names
@@ -269,6 +279,10 @@ func (m *Module) choices(ctx context.Context, kind string) []Choice {
 	}
 	if list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (c Choice, err error) { return c, row.Scan(&c.ID, &c.Name) }); err == nil {
 		out = append(out, list...)
+	}
+	if kind == "host_group" {
+		s, err := m.settings(tenant.AsPlatform(ctx), m.DB)
+		out = slices.DeleteFunc(out, func(c Choice) bool { return err != nil || !strings.HasPrefix(c.ID, strings.ToLower(s.HostGroupTags)) })
 	}
 	return out
 }

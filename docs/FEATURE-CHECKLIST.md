@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 284 | 51 |
+| Security & access | 292 | 43 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1748** | **354** |
+| **Total** | **1756** | **346** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1794,6 +1794,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3158 — Rotation history with each step, outcome, duration, who asked and who approved, without values.
 - [x] WMI-3159 — Alerts for failed, rolled back and stuck rotations, repeated daily while one is stuck, a limit on how long it keeps its values, and a runbook with the actions that settle it.
 - [x] WMI-3160 — `wmi secrets` commands to list secrets, show what uses them and list past rotations; starting one stays in the browser because it needs a recent sign-in.
+- [x] WMI-3161 — Flow steps that rotate a secret and that give a reference to one.
+- [x] WMI-3162 — MCP read tools for secret metadata and usage that never return a value.
 - [x] WMI-3163 — Secrets owned by a group, project, host group or tenant, with rights to use, bind, reveal and manage that each have an Applies To.
 - [x] WMI-3164 — People can bind and use a secret in an allowed place without being able to see its value.
 - [x] WMI-3165 — A second approver for production secrets only, and a notification to the owner of a secret when it is revealed.
@@ -1804,6 +1806,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3170 — Data keys wrapped by OpenBao transit, with key rotation without downtime.
 - [x] WMI-3171 — Capability flags per backend (read, write, rotate, dynamic) for OpenBao, HashiCorp Vault, Azure Key Vault and AWS Secrets Manager.
 - [x] WMI-3172 — Backend health, seal status and token expiry with alerts.
+- [x] WMI-3174 — A warning on each container whose secrets are visible to Docker inspect.
+- [x] WMI-3175 — Scanning of GitOps repositories, container environments and mounted files for values in the inventory.
+- [x] WMI-3176 — A warning before a secret is saved in Docs or Work text.
+- [x] WMI-3177 — Rotation of the master key without downtime, with a verification report, and a documented backup and recovery procedure.
+- [x] WMI-3178 — Encrypted export and import of secret metadata, with values only after a recent sign-in and with a passphrase.
+- [x] WMI-3179 — Reports for auditors on rotation compliance, access reviews, reveals and exceptions.
 
 #### Security analytics
 
@@ -2671,18 +2679,10 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-3149 — MySQL, MariaDB and Redis password rotators.
 - [ ] WMI-3150 — Provider API token rotation through plugins that can create, then revoke, a token, and a plugin API for more rotators.
 - [ ] WMI-3151 — Rotation of webhook signing secrets and of Credential fields, with the receiver updated.
-- [ ] WMI-3161 — Flow steps that rotate a secret and that give a reference to one.
-- [ ] WMI-3162 — MCP read tools for secret metadata and usage that never return a value.
 
 **Secrets management: SM5**
 
 - [ ] WMI-3173 — A setting per binding that delivers a secret as an environment variable, a file or a file in memory.
-- [ ] WMI-3174 — A warning on each container whose secrets are visible to Docker inspect.
-- [ ] WMI-3175 — Scanning of GitOps repositories, container environments and mounted files for values in the inventory.
-- [ ] WMI-3176 — A warning before a secret is saved in Docs or Work text.
-- [ ] WMI-3177 — Rotation of the master key without downtime, with a verification report, and a documented backup and recovery procedure.
-- [ ] WMI-3178 — Encrypted export and import of secret metadata, with values only after a recent sign-in and with a passphrase.
-- [ ] WMI-3179 — Reports for auditors on rotation compliance, access reviews, reveals and exceptions.
 
 **Secrets management: SM6**
 

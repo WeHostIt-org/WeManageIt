@@ -2,8 +2,6 @@ package platform
 
 import (
 	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -14,29 +12,31 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 )
 
+// Vault seals and opens stored secrets. It holds one master key, or a ring
+// of them once the master key was replaced (keyring.go).
 type Vault struct {
-	aead cipher.AEAD
-	key  []byte
+	ring atomic.Pointer[ring]
 }
 
 func NewVault(key []byte) (*Vault, error) {
-	b, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	a, err := cipher.NewGCM(b)
-	return &Vault{aead: a, key: append([]byte{}, key...)}, err
+	v := &Vault{}
+	return v, v.SetKeys(Keys{Master: key, Data: key})
 }
 
 // Derive returns a key for one purpose, such as signing the audit chain,
-// derived from the master key so it cannot be recomputed without it.
-func (v *Vault) Derive(purpose string) []byte {
-	h := hmac.New(sha256.New, v.key)
+// derived from the installation's first master key so it cannot be
+// recomputed without it and stays the same when the master key is replaced.
+func (v *Vault) Derive(purpose string) []byte { return derive(v.ring.Load().data.raw, purpose) }
+
+func derive(key []byte, purpose string) []byte {
+	h := hmac.New(sha256.New, key)
 	h.Write([]byte("wemanageit:" + purpose))
 	return h.Sum(nil)
 }
+
 func LoadKey(dir string) ([]byte, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
@@ -102,22 +102,17 @@ func LoadKeyFile(path string) ([]byte, error) {
 }
 
 func (v *Vault) Seal(s string) string {
-	n := make([]byte, v.aead.NonceSize())
-	if _, err := rand.Read(n); err != nil {
-		panic(err)
-	}
-	return base64.StdEncoding.EncodeToString(v.aead.Seal(n, n, []byte(s), nil))
+	return base64.StdEncoding.EncodeToString(v.ring.Load().master.seal([]byte(s), nil))
 }
 func (v *Vault) Open(s string) (string, error) {
 	if strings.HasPrefix(s, sealedV2) {
 		return "", errors.New("value is bound to a purpose; open it with OpenFor")
 	}
 	b, err := base64.StdEncoding.DecodeString(s)
-	if err != nil || len(b) < v.aead.NonceSize() {
+	if err != nil {
 		return "", errors.New("invalid encrypted value")
 	}
-	n := v.aead.NonceSize()
-	p, err := v.aead.Open(nil, b[:n], b[n:], nil)
+	p, _, err := v.ring.Load().openAny(b, nil)
 	return string(p), err
 }
 
@@ -136,21 +131,14 @@ func associated(purpose, id string) []byte {
 // swapped between rows in a database the attacker can write, no longer
 // opens.
 func (v *Vault) SealFor(purpose, id, s string) string {
-	n := make([]byte, v.aead.NonceSize())
-	if _, err := rand.Read(n); err != nil {
-		panic(err)
-	}
-	return sealedV2 + base64.StdEncoding.EncodeToString(v.aead.Seal(n, n, []byte(s), associated(purpose, id)))
+	return v.SealBytesFor(purpose, id, []byte(s))
 }
 
 // SealBytesFor is SealFor for bytes: no copy of the plain bytes as a
 // string, for large values such as backups. OpenBytesFor opens it.
 func (v *Vault) SealBytesFor(purpose, id string, b []byte) string {
-	n := make([]byte, v.aead.NonceSize(), v.aead.NonceSize()+len(b)+v.aead.Overhead())
-	if _, err := rand.Read(n); err != nil {
-		panic(err)
-	}
-	return sealedV2 + base64.StdEncoding.EncodeToString(v.aead.Seal(n, n, b, associated(purpose, id)))
+	r := v.ring.Load()
+	return r.layer(r.data.seal(b, associated(purpose, id)))
 }
 
 // OpenBytesFor opens a value sealed by SealBytesFor (or SealFor) for the
@@ -159,12 +147,16 @@ func (v *Vault) OpenBytesFor(purpose, id, s string) ([]byte, error) {
 	if !strings.HasPrefix(s, sealedV2) {
 		return nil, errors.New("value is not bound to a purpose")
 	}
-	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(s, sealedV2))
-	n := v.aead.NonceSize()
-	if err != nil || len(b) < n {
+	r := v.ring.Load()
+	b, err := r.peel(s)
+	if err != nil {
+		return nil, err
+	}
+	n := r.data.aead.NonceSize()
+	if len(b) < n {
 		return nil, errors.New("invalid encrypted value")
 	}
-	p, err := v.aead.Open(b[n:n], b[:n], b[n:], associated(purpose, id))
+	p, err := r.data.aead.Open(b[n:n], b[:n], b[n:], associated(purpose, id))
 	if err != nil {
 		return nil, errors.New("encrypted value does not belong here (wrong purpose or row) or the master key changed")
 	}
@@ -188,14 +180,6 @@ func (v *Vault) OpenFor(purpose, id, s string) (plain string, legacy bool, err e
 		plain, err = v.Open(s)
 		return plain, err == nil, err
 	}
-	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(s, sealedV2))
-	n := v.aead.NonceSize()
-	if err != nil || len(b) < n {
-		return "", false, errors.New("invalid encrypted value")
-	}
-	p, err := v.aead.Open(nil, b[:n], b[n:], associated(purpose, id))
-	if err != nil {
-		return "", false, errors.New("encrypted value does not belong here (wrong purpose or row) or the master key changed")
-	}
-	return string(p), false, nil
+	b, err := v.OpenBytesFor(purpose, id, s)
+	return string(b), false, err
 }

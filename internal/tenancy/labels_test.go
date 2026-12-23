@@ -25,6 +25,7 @@ var labelReaders = map[string]string{
 	"agent/preview.go:previewRequest":                           "Website previews: a container with untrusted labels is never a preview (the agent refuses before reading the port)",
 	"modules/containers/values.go:SharedBindings":               "Secrets Management's usage map: a tenant's container is left out, so its labels never claim a use of a shared value",
 	"modules/containers/values.go:readBindings":                 "Shared bindings: ignored and dropped on a tenant's container, so no shared value resolves into it on recreate",
+	"modules/containers/texts.go:Texts":                         "The search for exposed secrets: a tenant's container is left out before its bindings are read",
 	"modules/iac/reap.go:reapByLabel":                           "IaC run containers left behind: a tenant's container is never removed as a run's, whatever its labels",
 	"modules/containers/runargs.go:readRunArgs":                 "Extra docker run options and the build link: ignored and dropped on a tenant's container",
 	"modules/observability/profiles.go:containerProfileTargets": "Profile scraping: a tenant's container is never scraped, whatever its labels",

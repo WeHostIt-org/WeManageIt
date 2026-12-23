@@ -15,6 +15,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/keyring"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/jobs"
@@ -59,7 +61,7 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema}
+var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema}
 
 // Container is a container that names Shared Configuration values in its
 // bindings label, as its Server last reported it.
@@ -105,13 +107,20 @@ type Module struct {
 	// Frozen refuses a rotation the Change Calendar does not allow now. An
 	// allowed one is written to its ledger by record, once it is queued.
 	Frozen func(ctx context.Context, tx pgx.Tx, c Change) (record func(job string) error, err error)
+	// Texts visits what the search may read on Servers and in Git, and
+	// answers with the Servers and repositories it could not read.
+	Texts func(ctx context.Context, visit func(Text)) (skipped []string)
+	// Keyring replaces the master key.
+	Keyring *keyring.Module
 	// Now is replaced in tests.
 	Now func() time.Time
 
 	rotators []Rotator
 	scanning sync.Mutex
-	usedMu   sync.Mutex
-	used     map[string]time.Time
+	// searching: a search for exposed values runs.
+	searching sync.Mutex
+	usedMu    sync.Mutex
+	used      map[string]time.Time
 }
 
 // New creates the module's tables on first start.
@@ -209,6 +218,15 @@ type Settings struct {
 	// GrantedReveals lets people with the reveal right ask for a value. An
 	// administrator approves each time.
 	GrantedReveals bool `json:"grantedReveals"`
+	// BindNeedsGrant: somebody who is no administrator binds a secret to a
+	// Stack or container only with a grant.
+	BindNeedsGrant bool `json:"bindNeedsGrant"`
+	// HostGroupTags is what a server tag begins with to be a host group;
+	// empty, every tag is one.
+	HostGroupTags string `json:"hostGroupTags"`
+	// BackendApprover: creating a secret in a backend, or giving one there a
+	// new value, waits for another administrator.
+	BackendApprover bool `json:"backendApprover"`
 	// NotifyOwner tells a secret's owner that somebody revealed it.
 	NotifyOwner bool `json:"notifyOwner"`
 	// AccessHours is the longest a person may ask for access.
@@ -224,7 +242,10 @@ type Settings struct {
 	// reported.
 	HealthMinutes int `json:"healthMinutes"`
 	TokenDays     int `json:"tokenDays"`
-	Version       int `json:"version"`
+	// SearchHours is how often Core looks for the inventory's values outside
+	// the place they are kept in; 0 is never.
+	SearchHours int `json:"searchHours"`
+	Version     int `json:"version"`
 }
 
 // needsSecond says whether another administrator has to agree before
@@ -241,7 +262,7 @@ func (s Settings) rotationsWait(x Secret) bool { return s.ApproveRotations || s.
 const settingsKey = "secrets"
 
 func defaultSettings() Settings {
-	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7}
+	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, BindNeedsGrant: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7, SearchHours: 24}
 }
 
 func (s Settings) validate() error {
@@ -259,6 +280,10 @@ func (s Settings) validate() error {
 		return errors.New("A revealed value is hidden after 5 to 300 seconds")
 	case !in(s.AccessHours, 1, 8760):
 		return errors.New("People may ask for access for at most 1 to 8,760 hours")
+	case len(s.HostGroupTags) > 40 || strings.ContainsAny(s.HostGroupTags, " ,\n\t"):
+		return errors.New("What a host group's tag begins with has at most 40 characters, without spaces or commas")
+	case !in(s.SearchHours, 0, 720):
+		return errors.New("Look for exposed values every 1 to 720 hours, or 0 for never")
 	case !in(s.StuckDays, 1, 90):
 		return errors.New("A stuck rotation keeps its values for 1 to 90 days")
 	case !in(s.HealthMinutes, 1, 1440), !in(s.TokenDays, 1, 90):
@@ -273,7 +298,9 @@ type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func (m *Module) settings(ctx context.Context, q querier) (Settings, error) {
+func (m *Module) settings(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}) (Settings, error) {
 	s := defaultSettings()
 	var raw []byte
 	err := q.QueryRow(ctx, `SELECT value FROM settings WHERE key=$1`, settingsKey).Scan(&raw)
@@ -344,6 +371,15 @@ func (m *Module) Run(ctx context.Context) {
 			slog.Warn("Secrets: rotations could not be checked", "error", err)
 		}
 		s, err := m.settings(ctx, m.DB)
+		if err == nil && s.SearchHours > 0 {
+			if x, err := m.exposures(ctx); err == nil && !x.Searching && (x.SearchedAt == nil || m.now().Sub(*x.SearchedAt) > time.Duration(s.SearchHours)*time.Hour) {
+				go func() {
+					if err := m.Search(ctx); err != nil && ctx.Err() == nil {
+						slog.Warn("Secrets: the search for exposed values did not finish", "error", err)
+					}
+				}()
+			}
+		}
 		if err != nil || m.now().Sub(last) < time.Duration(s.ScanMinutes)*time.Minute {
 			continue
 		}

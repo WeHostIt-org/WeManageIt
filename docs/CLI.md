@@ -127,6 +127,7 @@ wmi secrets list --finding any             # secrets that need attention
 wmi secrets usage DB_PASSWORD              # what uses a secret, and what needs a redeploy
 wmi secrets rotations                      # past rotations and how they ended
 wmi secrets access DB_PASSWORD             # who else may use, bind, reveal or manage it
+wmi secrets exposures                      # places a value was found in that should not have it
 ```
 
 Revealing and rotating a secret need a recent sign-in in a browser, so they are on the Secrets page only.

@@ -33,6 +33,9 @@ import {
 } from "../../components/workspace";
 import { AccessPanel, AccessTab, MyAccessTab } from "./Access";
 import { CreateDialog, DeleteDialog, EditDialog } from "./Dialogs";
+import { ExposureTab } from "./Exposure";
+import { MasterKeyTab } from "./MasterKey";
+import { ReportsTab } from "./Reports";
 import RevealDialog from "./RevealDialog";
 import { ReasonField, RotationPanel, RotationsTab } from "./Rotation";
 import { MoveDialog, ValueDialog } from "./Store";
@@ -66,12 +69,24 @@ import {
 } from "./model";
 import "./secrets.css";
 
-type TabId = "inventory" | "map" | "access" | "rotations" | "settings" | "mine";
+type TabId =
+  | "inventory"
+  | "map"
+  | "access"
+  | "rotations"
+  | "exposure"
+  | "reports"
+  | "master-key"
+  | "settings"
+  | "mine";
 const tabs: { id: TabId; label: string }[] = [
   { id: "inventory", label: "Inventory" },
   { id: "map", label: "Usage Map" },
   { id: "access", label: "Access" },
   { id: "rotations", label: "Rotations" },
+  { id: "exposure", label: "Exposure" },
+  { id: "reports", label: "Reports" },
+  { id: "master-key", label: "Master Key" },
   { id: "settings", label: "Settings" },
   { id: "mine", label: "My Access" },
 ];
@@ -859,7 +874,35 @@ function SettingsTab() {
             </small>
           </span>
         </label>
-        <div className="form-grid">{numbers("access")}</div>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.bindNeedsGrant}
+            onChange={(e) => setS({ ...s, bindNeedsGrant: e.target.checked })}
+          />
+          <span className="secret-option">
+            Operators Need a Grant to Bind a Secret
+            <small className="help-text">
+              While this is off, whoever may save a Stack or a container can
+              name any secret in it.
+            </small>
+          </span>
+        </label>
+        <div className="form-grid">
+          {numbers("access")}
+          <Field
+            label="Host Groups Are Tags That Begin With"
+            hint="Empty: every server tag is a host group."
+          >
+            <input
+              maxLength={40}
+              autoComplete="off"
+              spellCheck={false}
+              value={s.hostGroupTags}
+              onChange={(e) => setS({ ...s, hostGroupTags: e.target.value })}
+            />
+          </Field>
+        </div>
       </Panel>
       <Panel title="Rotation">
         <label className="check">
@@ -882,6 +925,20 @@ function SettingsTab() {
         </p>
       </Panel>
       <Panel title="Secret Backends">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.backendApprover}
+            onChange={(e) => setS({ ...s, backendApprover: e.target.checked })}
+          />
+          <span className="secret-option">
+            New Values in a Backend Need a Second Administrator
+            <small className="help-text">
+              Core does not keep the value while it waits. Give it again once
+              the request is approved.
+            </small>
+          </span>
+        </label>
         <div className="form-grid">{numbers("backends")}</div>
       </Panel>
       {problems.length > 0 && (
@@ -967,6 +1024,9 @@ export default function SecretsPage({
     <OwnAccessPage environments={environments} />
   );
 }
+
+const askedAgain =
+  "Another administrator has to approve this under Approvals. Core keeps no value until then: do the same again once it is approved.";
 
 function AdminPage({ environments }: { environments: Environment[] }) {
   const [at, setAt] = useState(() => place(location.hash)),
@@ -1080,13 +1140,23 @@ function AdminPage({ environments }: { environments: Environment[] }) {
           {at.tab === "rotations" && (
             <RotationsTab environments={environments} />
           )}
+          {at.tab === "exposure" && (
+            <ExposureTab
+              environments={environments}
+              onOpen={(id) => show("exposure", id)}
+            />
+          )}
+          {at.tab === "reports" && <ReportsTab />}
+          {at.tab === "master-key" && <MasterKeyTab />}
           {at.tab === "settings" && <SettingsTab />}
         </Tabs>
       )}
       {dialog?.kind === "create" && (
         <CreateDialog
           onClose={() => setDialog(null)}
-          onSaved={(name) => done(`Secret “${name}” created.`)}
+          onSaved={(name, waiting) =>
+            done(waiting ? askedAgain : `Secret “${name}” created.`)
+          }
         />
       )}
       {dialog?.kind === "edit" && (
@@ -1132,7 +1202,7 @@ function AdminPage({ environments }: { environments: Environment[] }) {
         <ValueDialog
           secret={dialog.secret}
           onClose={() => setDialog(null)}
-          onDone={() => done("New value saved.")}
+          onDone={(waiting) => done(waiting ? askedAgain : "New value saved.")}
         />
       )}
       {dialog?.kind === "glass" && (

@@ -116,6 +116,7 @@ export type Revealed = {
 
 export type Settings = {
   scanMinutes: number;
+  searchHours: number;
   unusedDays: number;
   staleDays: number;
   expiringDays: number;
@@ -126,6 +127,9 @@ export type Settings = {
   productionApprover: boolean;
   breakGlass: boolean;
   grantedReveals: boolean;
+  bindNeedsGrant: boolean;
+  hostGroupTags: string;
+  backendApprover: boolean;
   notifyOwner: boolean;
   accessHours: number;
   revealMinutes: number;
@@ -157,6 +161,8 @@ export type SettingsView = Settings & {
     approveRotations: boolean;
     productionOnly: boolean;
     breakGlass: boolean;
+    bindings: boolean;
+    backends: boolean;
   } | null;
 };
 
@@ -320,6 +326,7 @@ export const requestState = (r: Pick<SecretRequest, "state">) =>
 export const numberFields: {
   key:
     | "scanMinutes"
+    | "searchHours"
     | "expiringDays"
     | "staleDays"
     | "unusedDays"
@@ -340,6 +347,13 @@ export const numberFields: {
     label: "Scan Every (Minutes)",
     min: 5,
     max: 1440,
+    group: "inventory",
+  },
+  {
+    key: "searchHours",
+    label: "Look for Exposed Values Every (Hours, 0 Is Never)",
+    min: 0,
+    max: 720,
     group: "inventory",
   },
   {
@@ -415,7 +429,7 @@ export const numberFields: {
 ];
 
 export function settingsProblems(s: Settings) {
-  return numberFields
+  const out = numberFields
     .filter(
       (f) =>
         !Number.isInteger(s[f.key]) || s[f.key] < f.min || s[f.key] > f.max,
@@ -424,6 +438,11 @@ export function settingsProblems(s: Settings) {
       (f) =>
         `${f.label}: ${f.min.toLocaleString()} to ${f.max.toLocaleString()}.`,
     );
+  if (s.hostGroupTags.length > 40 || /[\s,]/.test(s.hostGroupTags))
+    out.push(
+      "Host Groups Are Tags That Begin With: at most 40 characters, without spaces or commas.",
+    );
+  return out;
 }
 
 /** strictness is how many reveals need a second administrator: 0 none, 1
@@ -437,6 +456,8 @@ export const strictness = (s: Settings) =>
 export const turnsOff = (a: Settings, b: Settings) =>
   strictness(b) < strictness(a) ||
   (a.approveRotations && !b.approveRotations) ||
+  (a.bindNeedsGrant && !b.bindNeedsGrant) ||
+  (a.backendApprover && !b.backendApprover) ||
   (strictness(a) > 0 && b.breakGlass && !a.breakGlass);
 
 /** pendingText words what a waiting request would allow. */
@@ -448,6 +469,8 @@ export function pendingText(p: NonNullable<SettingsView["pending"]>) {
         : "reveal secrets without a second administrator"),
     p.approveRotations && "rotate secrets without a second administrator",
     p.breakGlass && "reveal secrets at once with break-glass",
+    p.bindings && "let operators bind any secret without a grant",
+    p.backends && "set values in a backend without a second administrator",
   ]
     .filter(Boolean)
     .join(", ");
@@ -485,6 +508,24 @@ export function settingsChanges(a: Settings, b: Settings) {
       b.grantedReveals
         ? "People with the reveal right may ask for a value"
         : "Only administrators may ask for a value",
+    );
+  if (a.bindNeedsGrant !== b.bindNeedsGrant)
+    out.push(
+      b.bindNeedsGrant
+        ? "Operators need a grant to bind a secret"
+        : "Operators may bind any secret",
+    );
+  if (a.hostGroupTags !== b.hostGroupTags)
+    out.push(
+      b.hostGroupTags
+        ? `Server tags that begin with ${b.hostGroupTags} are host groups`
+        : "Every server tag is a host group",
+    );
+  if (a.backendApprover !== b.backendApprover)
+    out.push(
+      b.backendApprover
+        ? "New values in a backend wait for a second administrator"
+        : "New values in a backend need no second administrator",
     );
   if (a.notifyOwner !== b.notifyOwner)
     out.push(

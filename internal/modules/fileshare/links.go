@@ -583,7 +583,7 @@ func (m *Module) cookieName(r *http.Request) string {
 func (m *Module) cookieMAC(id string, exp int64) string {
 	key := []byte("fileshare.links")
 	if m.Vault != nil {
-		key = m.Vault.Derive("fileshare.link-cookie")
+		key = m.Vault.DeriveLive("fileshare.link-cookie")
 	}
 	h := hmac.New(sha256.New, key)
 	fmt.Fprintf(h, "%s\n%d", id, exp)

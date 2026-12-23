@@ -77,7 +77,7 @@ var Domains = []struct {
 	{"backups", "Backups"}, {"recovery", "Recovery"}, {"audit", "Audit Trail"}, {"changes", "Change Calendar"}, {"vulnerabilities", "Vulnerabilities"},
 	{"cost", "Cost"}, {"notifications", "Notifications"}, {"databases", "Databases"}, {"cloud", "Cloud"}, {"firewall", "Firewall"},
 	{"security", "Security Analytics"}, {"docs", "Docs"}, {"docs-spaces", "Docs Spaces"}, {"work", "Work"}, {"remote", "Remote Access"}, {"plans", "Plans"},
-	{"iac", "Infrastructure as Code"}, {"proxmox", "Proxmox"},
+	{"iac", "Infrastructure as Code"}, {"proxmox", "Proxmox"}, {"secrets", "Secrets"},
 }
 
 // ValidDomain says a name is a domain.
@@ -436,6 +436,17 @@ func (m *Module) catalog() []spec {
 		{Tool: Tool{Name: "wmi_backups_coverage", Title: "Read Backup Coverage", Description: "What is and is not backed up.",
 			InputSchema: obj(map[string]any{}), Annotations: readOnly()},
 			Domain: "backups", Tier: "read", Node: "backup-recovery/backups", Cap: "read.state", Probe: "GET /api/backup-coverage", read: reader("/api/backup-coverage")},
+		// Secrets: names, owners, findings and where they are used. No tool
+		// answers with a value, and the answers are masked like logs.
+		{Tool: Tool{Name: "wmi_secrets_list", Title: "List Secrets", Description: "Secrets with where they are kept, owner, age, expiry and findings. Never a value.",
+			InputSchema: obj(withPaging(map[string]any{})), Annotations: readOnly()},
+			Domain: "secrets", Tier: "read", Node: "security-access/secrets", Cap: "read.config", Probe: "GET /api/secrets", read: masked(reader("/api/secrets"))},
+		{Tool: Tool{Name: "wmi_secrets_usage", Title: "List Secret Usage", Description: "What uses each secret, optionally on one server. Never a value.",
+			InputSchema: obj(withPaging(map[string]any{"server": str("A server's ID.")})), Annotations: readOnly()},
+			Domain: "secrets", Tier: "read", Node: "security-access/secrets", Cap: "read.config", Probe: "GET /api/secrets/usages", read: masked(reader("/api/secrets/usages", "server"))},
+		{Tool: Tool{Name: "wmi_secrets_exposures", Title: "List Exposed Secrets", Description: "Places a secret's value was found in outside the place it is kept in. Places and lines, never a value.",
+			InputSchema: obj(withPaging(map[string]any{})), Annotations: readOnly()},
+			Domain: "secrets", Tier: "read", Node: "security-access/secrets", Cap: "read.config", Probe: "GET /api/secret-exposures", read: masked(reader("/api/secret-exposures"))},
 		// Recovery: read only; runs and drills are people's work.
 		{Tool: Tool{Name: "wmi_recovery_overview", Title: "Read Recovery Readiness", Description: "Recovery readiness: the score, services by protection and the least ready services.",
 			InputSchema: obj(map[string]any{}), Annotations: readOnly()},

@@ -465,3 +465,44 @@ func TestSecretsBackendUse(t *testing.T) {
 	}
 	f.sweep()
 }
+
+// TestSecretsBackendApprover: with the setting on, a value reaches the
+// backend only once another administrator agreed to exactly that path, and
+// Core keeps none while it waits.
+func TestSecretsBackendApprover(t *testing.T) {
+	f := newStoreFixture(t, "secretsagree")
+	const kept, second = "Lw4nBq9sXv2kTz7mRd5h", "Gt6yHc3pNf8wJb1eKs9a"
+	f.planted = append(f.planted, kept, second)
+	var s secrets.SettingsView
+	f.decode(f.call(f.admin, "GET", "/api/secrets/settings", nil, 200), &s)
+	s.BackendApprover = true
+	f.call(f.admin, "PUT", "/api/secrets/settings", s.Settings, 200)
+	in := map[string]any{"name": "SHOP_API", "value": kept, "store": "backend", "path": "secret/shop/api#token"}
+	f.call(f.admin, "POST", "/api/secrets", in, 202)
+	f.call(f.admin, "POST", "/api/secrets", in, 409)
+	if f.kept("secret/shop/api", "token") != "" {
+		t.Fatal("written before it was approved")
+	}
+	f.approve(f.admin, "approve", 403)
+	f.approve(f.other, "approve", 200)
+	// The approval is for that person and that path, once.
+	f.call(f.other, "POST", "/api/secrets", in, 202)
+	other := map[string]any{"name": "SHOP_API", "value": kept, "store": "backend", "path": "secret/shop/else#token"}
+	f.call(f.admin, "POST", "/api/secrets", other, 202)
+	var x secrets.Secret
+	f.decode(f.call(f.admin, "POST", "/api/secrets", in, 201), &x)
+	if f.kept("secret/shop/api", "token") != kept || f.kept("secret/shop/else", "token") != "" {
+		t.Fatal("not written where it was approved")
+	}
+	path, value := "/api/secrets/"+x.ID+"/value", map[string]any{"value": second, "reason": "The provider changed it"}
+	f.call(f.admin, "POST", path, value, 202)
+	f.approve(f.other, "approve", 200)
+	f.exec(`UPDATE secret_admin_requests SET open_until=now()-interval '1 second' WHERE state='approved'`)
+	f.call(f.admin, "POST", path, value, 202)
+	f.approve(f.other, "approve", 200)
+	f.call(f.admin, "POST", path, value, 200)
+	if f.kept("secret/shop/api", "token") != second {
+		t.Fatal("the approved value is not in the backend")
+	}
+	f.sweep()
+}

@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -284,4 +285,41 @@ func writeCodebase(dir string, entries []codebaseEntry) error {
 		}
 	}
 	return nil
+}
+
+// Reseal moves the stored codebases on this Core to another master key
+// (internal/keyring).
+func (m *Module) Reseal(ctx context.Context, dry bool, reseal func(string) (string, bool)) (int, error) {
+	files, err := filepath.Glob(filepath.Join(m.CodebaseDir, "*.bin"))
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, path := range files {
+		if ctx.Err() != nil {
+			return n, ctx.Err()
+		}
+		sealed, err := os.ReadFile(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return n, errors.New("Could not read a stored codebase")
+		}
+		next, changed := reseal(string(sealed))
+		if !changed {
+			continue
+		}
+		n++
+		if dry {
+			continue
+		}
+		if err = os.WriteFile(path+".tmp", []byte(next), 0600); err == nil {
+			err = os.Rename(path+".tmp", path)
+		}
+		if err != nil {
+			return n, errors.New("Could not store a codebase")
+		}
+	}
+	return n, nil
 }

@@ -1,0 +1,274 @@
+package secrets
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/secretscan"
+)
+
+// exposureSchema lists where a secret's value was found outside the place
+// it is kept in. It names the place and the line, never the value.
+const exposureSchema = `
+CREATE TABLE secret_exposures(
+ secret_id uuid NOT NULL REFERENCES secret_inventory(id) ON DELETE CASCADE, kind text NOT NULL CHECK(kind IN ('env','file','git','stack')),
+ server_id text NOT NULL DEFAULT '', place text NOT NULL, detail text NOT NULL, bound boolean NOT NULL DEFAULT false,
+ first_seen timestamptz NOT NULL DEFAULT now(), seen_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(secret_id,kind,server_id,place,detail));
+INSERT INTO module_migrations VALUES('secrets',7);`
+
+// Text is something Core may look for secrets in: an environment entry or a
+// mounted file of a container, or a file of a Git repository.
+type Text struct {
+	Kind     string // env, file or git
+	ServerID string
+	// Place is the container or the repository, Detail the variable or
+	// the path.
+	Place, Detail, Body string
+	// Bound: the variable gets its value from Shared Configuration.
+	Bound bool
+}
+
+// Exposure is a place a secret's value was found in.
+type Exposure struct {
+	SecretID   string    `json:"secretId"`
+	SecretName string    `json:"secretName"`
+	Kind       string    `json:"kind"` // env, file, git or stack
+	ServerID   string    `json:"serverId"`
+	Place      string    `json:"place"`
+	Detail     string    `json:"detail"`
+	Bound      bool      `json:"bound"`
+	FirstSeen  time.Time `json:"firstSeen"`
+	SeenAt     time.Time `json:"seenAt"`
+}
+
+// Exposures is what the last search found and when it ended.
+type Exposures struct {
+	Items      []Exposure `json:"items"`
+	SearchedAt *time.Time `json:"searchedAt"`
+	// Searching: one is running. Skipped names places it could not read.
+	Searching bool     `json:"searching"`
+	Skipped   []string `json:"skipped"`
+}
+
+// needle is a value to look for. Short and common ones are left out: they
+// would be found where nobody put a secret.
+type needle struct{ secret, value string }
+
+const minNeedle = 8
+
+func (m *Module) needles(ctx context.Context) ([]needle, error) {
+	rows, err := m.DB.Query(ctx, `SELECT s.id::text,v.value FROM secret_inventory s JOIN stack_values v ON v.name=s.ref WHERE s.source='shared' AND s.gone_at IS NULL AND v.secret AND NOT v.reference`)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ ID, Sealed string }])
+	if err != nil {
+		return nil, err
+	}
+	out := []needle{}
+	for _, x := range list {
+		value, err := m.Vault.Open(x.Sealed)
+		if err != nil {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if len(value) < minNeedle || slices.Contains(commonWords, strings.ToLower(value)) {
+			continue
+		}
+		out = append(out, needle{x.ID, value})
+	}
+	return out, nil
+}
+
+// lineOf is the line of a found value, for a file.
+func lineOf(body, value string) string {
+	line := 1 + strings.Count(body[:strings.Index(body, value)], "\n")
+	return " line " + strconv.Itoa(line)
+}
+
+// Search looks for the inventory's values where Core can read: containers'
+// environment and small mounted files, Git repositories and Stacks' own
+// text. What it no longer finds is removed, but for places it could not
+// read this time.
+func (m *Module) Search(ctx context.Context) error {
+	if !m.searching.TryLock() {
+		return nil
+	}
+	defer m.searching.Unlock()
+	ctx = tenant.AsPlatform(ctx)
+	began := m.now()
+	needles, err := m.needles(ctx)
+	if err != nil {
+		return err
+	}
+	visit := func(t Text) {
+		for _, n := range needles {
+			if !strings.Contains(t.Body, n.value) {
+				continue
+			}
+			detail := t.Detail
+			if t.Kind != "env" {
+				detail += lineOf(t.Body, n.value)
+			}
+			if _, err := m.DB.Exec(ctx, `INSERT INTO secret_exposures(secret_id,kind,server_id,place,detail,bound,first_seen,seen_at) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$7)
+ ON CONFLICT(secret_id,kind,server_id,place,detail) DO UPDATE SET seen_at=EXCLUDED.seen_at,bound=EXCLUDED.bound`, n.secret, t.Kind, t.ServerID, t.Place, detail, t.Bound, began); err != nil {
+				slog.WarnContext(ctx, "Secrets: an exposure was not recorded", "error", err)
+			}
+		}
+	}
+	skipped := []string{}
+	if m.Texts != nil && len(needles) > 0 {
+		skipped = m.Texts(ctx, visit)
+	}
+	if err = m.searchStacks(ctx, visit); err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	_, err = m.DB.Exec(ctx, `DELETE FROM secret_exposures WHERE seen_at<$1 AND NOT (server_id<>'' AND server_id=ANY($2) OR kind='git' AND place=ANY($2))`, began, skipped)
+	if err == nil {
+		_, err = m.DB.Exec(ctx, `INSERT INTO settings(key,value) VALUES('secrets.search',jsonb_build_object('at',now(),'skipped',to_jsonb($1::text[]))) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, skipped)
+	}
+	return err
+}
+
+// searchStacks reads the Compose text and the environment files of Stacks:
+// a value belongs in Shared Configuration, not there.
+func (m *Module) searchStacks(ctx context.Context, visit func(Text)) error {
+	rows, err := m.DB.Query(ctx, `SELECT s.environment_id::text,s.name,s.definition,s.configuration FROM stacks s JOIN environments e ON e.id=s.environment_id WHERE e.tenant_id=1`)
+	if err != nil {
+		return err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Server, Name, Definition, Configuration string }])
+	if err != nil {
+		return err
+	}
+	for _, s := range list {
+		visit(Text{Kind: "stack", ServerID: s.Server, Place: s.Name, Detail: "Compose file", Body: m.unseal(s.Definition)})
+		// The configuration is JSON: its line numbers mean nothing.
+		for _, part := range strings.Split(m.unseal(s.Configuration), `\n`) {
+			visit(Text{Kind: "stack", ServerID: s.Server, Place: s.Name, Detail: "Variables and files", Body: part})
+		}
+	}
+	return nil
+}
+
+func (m *Module) registerExposure(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/secret-exposures", m.listExposures)
+	mux.HandleFunc("POST /api/secret-exposures/search", m.searchNow)
+	mux.HandleFunc("POST /api/secret-check", m.checkText)
+}
+
+var _ = platform.AuditSecrets("POST /api/secret-check", "text")
+
+func (m *Module) listExposures(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	out, err := m.exposures(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not load where secrets were found")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) exposures(ctx context.Context) (Exposures, error) {
+	out := Exposures{Items: []Exposure{}, Skipped: []string{}}
+	if m.searching.TryLock() {
+		m.searching.Unlock()
+	} else {
+		out.Searching = true
+	}
+	err := m.DB.QueryRow(ctx, `SELECT (value->>'at')::timestamptz,ARRAY(SELECT jsonb_array_elements_text(value->'skipped')) FROM settings WHERE key='secrets.search'`).Scan(&out.SearchedAt, &out.Skipped)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return out, err
+	}
+	rows, err := m.DB.Query(ctx, `SELECT x.secret_id::text,s.name,x.kind,x.server_id,x.place,x.detail,x.bound,x.first_seen,x.seen_at FROM secret_exposures x JOIN secret_inventory s ON s.id=x.secret_id WHERE s.gone_at IS NULL ORDER BY x.bound,x.kind,x.place,x.detail LIMIT 2000`)
+	if err != nil {
+		return out, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Exposure])
+	out.Items = append(out.Items, list...)
+	return out, err
+}
+
+func (m *Module) searchNow(w http.ResponseWriter, r *http.Request) {
+	if !ownAdmin(w, r) {
+		return
+	}
+	platform.Audit(m.DB, r, "secret.search", settingsKey, "success")
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Hour)
+		defer cancel()
+		if err := m.Search(ctx); err != nil {
+			slog.WarnContext(ctx, "Secrets: the search did not finish", "error", err)
+		}
+	}()
+	platform.JSON(w, 202, map[string]bool{"started": true})
+}
+
+// TextInput is a text about to be saved where many people read.
+type TextInput struct {
+	Text string `json:"text"`
+}
+
+// TextFinding says what looks like a secret in it and on which line, not
+// the secret itself.
+type TextFinding struct {
+	Line int    `json:"line"`
+	What string `json:"what"`
+}
+
+const knownSecret = "A secret from the inventory"
+
+// checkText looks for secrets in a text before it is saved, by pattern and
+// by the inventory's strong values. Weak ones are never confirmed, so
+// nobody can use this to guess one.
+func (m *Module) checkText(w http.ResponseWriter, r *http.Request) {
+	u := platform.CurrentUser(r)
+	if u.ID == "" {
+		platform.Error(w, 401, "Sign in first")
+		return
+	}
+	var in TextInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	out := []TextFinding{}
+	add := func(at int, what string) {
+		f := TextFinding{Line: 1 + strings.Count(in.Text[:at], "\n"), What: what}
+		if !slices.Contains(out, f) && len(out) < 20 {
+			out = append(out, f)
+		}
+	}
+	for _, x := range secretscan.FindAll(in.Text) {
+		add(x.Start, secretscan.Label(x.Kind))
+	}
+	// The inventory is the platform's; a tenant's people learn nothing
+	// about it.
+	if tenant.Of(r.Context()) == tenant.Platform && (m.Limited == nil || !m.Limited("secret-check:"+u.ID)) {
+		needles, err := m.needles(r.Context())
+		if err != nil {
+			platform.Error(w, 500, "Could not check the text")
+			return
+		}
+		for _, n := range needles {
+			if i := strings.Index(in.Text, n.value); i >= 0 && weakness(n.value) == "" && len(n.value) >= 16 {
+				add(i, knownSecret)
+			}
+		}
+	}
+	platform.JSON(w, 200, out)
+}

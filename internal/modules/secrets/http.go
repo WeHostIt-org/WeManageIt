@@ -41,6 +41,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerRotation(mux)
 	m.registerAccess(mux)
 	m.registerStore(mux)
+	m.registerMaster(mux)
+	m.registerExposure(mux)
+	m.registerFlows(mux)
+	m.registerBundle(mux)
+	m.registerReports(mux)
 }
 
 // Finding is something about a secret worth acting on.
@@ -585,6 +590,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		err = sharedvalues.StoreSecret(ctx, m.DB, m.Vault, in.Name, in.Value, u.Username, false)
 	case "backend":
 		if !m.stepUp(w, r) {
+			return
+		}
+		if _, ok := m.backendAgreed(w, r, in.Name+" at "+in.Path, ""); !ok {
 			return
 		}
 		err = m.createKept(ctx, in.Name, in.Path, in.Value, u.Username)

@@ -14,7 +14,7 @@ import (
 // past rotations. No answer holds a value. Revealing and rotating need a
 // recent sign-in in a browser, so they are on the Secrets page only.
 func (c *CLI) secrets(ctx context.Context, args []string) error {
-	usage := errors.New("usage: wmi secrets list [--finding KIND|any] [--json] | usage [NAME] [--server ID] [--json] | rotations [NAME] [--json] | access [NAME] [--json]")
+	usage := errors.New("usage: wmi secrets list [--finding KIND|any] [--json] | usage [NAME] [--server ID] [--json] | rotations [NAME] [--json] | access [NAME] [--json] | exposures [--json]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -27,7 +27,7 @@ func (c *CLI) secrets(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(rest) > 1 || len(rest) == 1 && args[0] == "list" {
+	if len(rest) > 1 || len(rest) == 1 && (args[0] == "list" || args[0] == "exposures") {
 		return usage
 	}
 	name := ""
@@ -119,6 +119,33 @@ func (c *CLI) secrets(ctx context.Context, args []string) error {
 			return c.printJSON(list)
 		}
 		c.table("SECRET\tUSED BY\tKIND\tSERVER\tGETS A NEW VALUE", rows)
+		return nil
+	case "exposures":
+		var v struct {
+			Items []struct {
+				SecretName string    `json:"secretName"`
+				Kind       string    `json:"kind"`
+				Place      string    `json:"place"`
+				Detail     string    `json:"detail"`
+				Bound      bool      `json:"bound"`
+				FirstSeen  time.Time `json:"firstSeen"`
+			} `json:"items"`
+		}
+		if err = c.api(ctx, "GET", "/api/secret-exposures", nil, &v); err != nil {
+			return err
+		}
+		if *asJSON {
+			return c.printJSON(v.Items)
+		}
+		rows := [][]string{}
+		for _, x := range v.Items {
+			what := "written there"
+			if x.Bound {
+				what = "docker inspect shows it"
+			}
+			rows = append(rows, []string{x.SecretName, x.Kind, x.Place, x.Detail, what, when(&x.FirstSeen)})
+		}
+		c.table("SECRET\tFOUND IN\tPLACE\tWHERE\tWHY\tSINCE", rows)
 		return nil
 	case "access":
 		type access struct {

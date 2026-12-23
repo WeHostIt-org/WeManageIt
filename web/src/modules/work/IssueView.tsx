@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, message } from "../../lib/api";
+import { mayHoldText } from "../../lib/secret-check";
 import { formatDateTime } from "../../lib/datetime";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
@@ -676,6 +677,8 @@ function EditIssue({
       )
         changed[f.id] = values[f.id] ?? null;
     if (Object.keys(changed).length) body.fields = changed;
+    const text = [body.summary, body.description].filter(Boolean).join("\n");
+    if (!(await mayHoldText(text))) return;
     try {
       const saved = await api<Issue>(
         `/work/issues/${enc(issue.key)}`,
@@ -920,12 +923,13 @@ function Comments({
                     className="primary"
                     onClick={async () => {
                       if (
-                        await run(() =>
+                        (await mayHoldText(editing.body)) &&
+                        (await run(() =>
                           api("/work/comments/" + c.id, "PUT", {
                             body: editing.body,
                             visibility: c.visibility,
                           }),
-                        )
+                        ))
                       )
                         setEditing(null);
                     }}
@@ -1027,6 +1031,7 @@ function Comments({
               className="primary"
               disabled={!body.trim()}
               onClick={async () => {
+                if (!(await mayHoldText(body))) return;
                 if (request && visibility === "public") {
                   setConfirming(true);
                   return;

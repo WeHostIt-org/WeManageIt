@@ -459,8 +459,12 @@ func (m *Module) setValue(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, err.Error())
 		return
 	}
+	approver, ok := m.backendAgreed(w, r, x.Name+" at "+ref.String(), reason)
+	if !ok {
+		return
+	}
 	// The record first: a value never changes without one.
-	details := map[string]any{"reason": reason, "reference": ref.String(), "generated": in.Generate}
+	details := map[string]any{"reason": reason, "reference": ref.String(), "generated": in.Generate, "approver": approver}
 	if err = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.value", resource, "success", details)); err != nil {
 		platform.Error(w, 500, "Could not record the change")
 		return

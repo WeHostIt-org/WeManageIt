@@ -264,6 +264,10 @@ test("settings are checked and their changes named", () => {
     stuckDays: 14,
     healthMinutes: 5,
     tokenDays: 7,
+    searchHours: 24,
+    bindNeedsGrant: true,
+    hostGroupTags: "",
+    backendApprover: false,
     version: 0,
   };
   assert.deepEqual(settingsProblems(s), []);
@@ -284,6 +288,14 @@ test("settings are checked and their changes named", () => {
   assert.ok(!turnsOff(none, some));
   assert.ok(turnsOff(some, { ...some, breakGlass: true }));
   assert.ok(!turnsOff(none, { ...none, breakGlass: true }));
+  for (const k of ["backendApprover", "bindNeedsGrant"] as const) {
+    assert.ok(turnsOff({ ...s, [k]: true }, { ...s, [k]: false }), k);
+    assert.ok(!turnsOff({ ...s, [k]: false }, { ...s, [k]: true }), k);
+    assert.equal(
+      settingsChanges({ ...s, [k]: true }, { ...s, [k]: false }).length,
+      1,
+    );
+  }
   assert.deepEqual(settingsChanges(none, some), [
     "Reveals and rotations of production secrets wait for a second administrator, others do not",
   ]);
@@ -296,6 +308,8 @@ test("settings are checked and their changes named", () => {
       approveRotations: false,
       productionOnly: true,
       breakGlass: true,
+      bindings: false,
+      backends: false,
     }),
     "reveal secrets that are not production without a second administrator, reveal secrets at once with break-glass",
   );

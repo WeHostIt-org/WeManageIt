@@ -239,6 +239,9 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 	case "access":
 		m.accessAnswered(ctx, a)
 		return
+	case "admin":
+		m.adminAnswered(ctx, a)
+		return
 	}
 	state := "rejected"
 	switch a.State {

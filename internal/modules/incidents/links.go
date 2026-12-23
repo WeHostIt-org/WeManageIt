@@ -69,7 +69,7 @@ func (m *Module) lookupLink(ctx context.Context, token string) (ackLink, error) 
 // nonce binds the acknowledge form to the page Core rendered, so another
 // site cannot post it.
 func (m *Module) nonce(token string, at int64) string {
-	mac := hmac.New(sha256.New, m.Vault.Derive("incidents.ack-form"))
+	mac := hmac.New(sha256.New, m.Vault.DeriveLive("incidents.ack-form"))
 	fmt.Fprintf(mac, "%s|%d", token, at)
 	return hex.EncodeToString(mac.Sum(nil))
 }

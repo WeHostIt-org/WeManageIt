@@ -27,6 +27,7 @@ import {
   Table,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { mayHoldText } from "../../lib/secret-check";
 import { setLeaveGuard } from "../../lib/leave-guard";
 import { Button } from "../../components/Button";
 import { confirmAction } from "../../components/ConfirmDialog";
@@ -498,6 +499,7 @@ export function Editor({
       );
     setSaving(true);
     setError("");
+    if (!(await mayHoldText(text))) return setSaving(false);
     try {
       const saved = await api<Page>(`/docs/pages/${page.id}`, "PUT", {
         title: title.trim(),
