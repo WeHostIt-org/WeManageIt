@@ -461,6 +461,12 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	kubernetesModule.Register(route("kubernetes", private))
 	kubernetesModule.RegisterPublic(route("kubernetes", public))
 	env.KubernetesHealth = kubernetesModule.Health
+	env.Probe = func(ctx context.Context, e environments.Environment, c *environments.TLSCredentials) (string, error) {
+		if e.Kind == "kubernetes" {
+			return kubernetesModule.Version(ctx, e, c)
+		}
+		return containers.EngineVersion(ctx, e, c)
+	}
 	env.Register(route("environments", private))
 	registryModule, err := registries.New(migrationCtx, db, vault)
 	if err != nil {

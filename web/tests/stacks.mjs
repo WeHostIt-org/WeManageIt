@@ -449,8 +449,10 @@ try {
       /\/containers$/.test(new URL(r.url()).pathname),
   );
   await editor
+    .getByRole("button", { name: "Review Container", exact: true })
+    .click();
+  await editor
     .getByRole("button", { name: "Create Container", exact: true })
-    .first()
     .click();
   const response = await created;
   assert.equal(response.status(), 202);

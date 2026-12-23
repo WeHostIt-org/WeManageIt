@@ -233,6 +233,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/lifecycle/upgrade", m.upgradeCluster)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/nodes/{node}/{action}", m.nodeAction)
 	mux.HandleFunc("POST /api/kubernetes/cloud", m.importCloud)
+	mux.HandleFunc("POST /api/kubernetes/cloud/review", m.reviewCloud)
 	mux.HandleFunc("GET /api/kubernetes/omni", m.omni)
 	mux.HandleFunc("PUT /api/kubernetes/omni", m.connectOmni)
 	mux.HandleFunc("DELETE /api/kubernetes/omni", m.disconnectOmni)
@@ -251,6 +252,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/environments/{id}/kubernetes/policies/{policy}", m.deletePolicy)
 	mux.HandleFunc("POST /api/kubeconfig/contexts", m.contexts)
 	mux.HandleFunc("POST /api/kubeconfig/import", m.importContext)
+	mux.HandleFunc("POST /api/kubeconfig/review", m.reviewImport)
 	mux.HandleFunc("GET /api/environments/{id}/kubernetes/protection", m.protection)
 	mux.HandleFunc("POST /api/environments/{id}/kubernetes/protection", m.savePlan)
 	mux.HandleFunc("PUT /api/kubernetes-protection/{plan}", m.savePlan)
@@ -543,12 +545,9 @@ func (m *Module) contexts(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-// importContext creates an environment from one kubeconfig context after
-// checking that the cluster answers with those credentials.
-func (m *Module) importContext(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
-	}
+// readImport reads a kubeconfig import and resolves its context, answering
+// a refused one.
+func readImport(w http.ResponseWriter, r *http.Request) (environments.Input, *environments.TLSCredentials, bool) {
 	var in struct {
 		Name       string   `json:"name"`
 		Kubeconfig string   `json:"kubeconfig"`
@@ -556,12 +555,12 @@ func (m *Module) importContext(w http.ResponseWriter, r *http.Request) {
 		Tags       []string `json:"tags"`
 	}
 	if !platform.Decode(w, r, &in) {
-		return
+		return environments.Input{}, nil, false
 	}
 	k, err := parse(in.Kubeconfig)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
-		return
+		return environments.Input{}, nil, false
 	}
 	if in.Context == "" {
 		in.Context = k.CurrentContext
@@ -569,7 +568,7 @@ func (m *Module) importContext(w http.ResponseWriter, r *http.Request) {
 	_, server, creds, err := k.resolve(in.Context)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
-		return
+		return environments.Input{}, nil, false
 	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
@@ -578,10 +577,23 @@ func (m *Module) importContext(w http.ResponseWriter, r *http.Request) {
 	input := environments.Input{Name: name, Endpoint: server, Tags: in.Tags, TLS: creds, Kind: "kubernetes"}
 	if err = environments.Validate(input); err != nil {
 		platform.Error(w, 400, err.Error())
+		return input, nil, false
+	}
+	return input, creds, true
+}
+
+// importContext creates an environment from one kubeconfig context after
+// checking that the cluster answers with those credentials.
+func (m *Module) importContext(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	input, creds, ok := readImport(w, r)
+	if !ok {
 		return
 	}
 	var version struct{ GitVersion string }
-	if _, err = m.get(r.Context(), environments.Environment{Endpoint: server, Kind: "kubernetes"}, creds, "/version", &version); err != nil {
+	if _, err := m.get(r.Context(), environments.Environment{Endpoint: input.Endpoint, Kind: "kubernetes"}, creds, "/version", &version); err != nil {
 		platform.Error(w, 502, "The cluster did not answer with these credentials: "+err.Error())
 		return
 	}

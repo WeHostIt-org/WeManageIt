@@ -430,6 +430,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/backup-policies", m.listPolicies)
 	mux.HandleFunc("POST /api/backup-policies", m.savePolicy)
 	mux.HandleFunc("POST /api/backup-policies/preview", m.preview)
+	mux.HandleFunc("POST /api/backup-policies/review", m.review)
 	mux.HandleFunc("GET /api/backup-policies/{id}", m.getPolicy)
 	mux.HandleFunc("PUT /api/backup-policies/{id}", m.savePolicy)
 	mux.HandleFunc("DELETE /api/backup-policies/{id}", m.removePolicy)

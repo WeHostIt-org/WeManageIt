@@ -208,6 +208,52 @@ export function impliedBy(id: string, ticked: Set<string>): AgentOption[] {
   );
 }
 
+/** Preset is a starting set of options for a new Server. */
+export type Preset = {
+  id: string;
+  name: string;
+  about: string;
+  options: string[];
+};
+
+// presets are what the New Server dialog offers before Advanced. Each keeps
+// Docker restricted.
+export const presets: Preset[] = [
+  {
+    id: "containers",
+    name: "Containers Only",
+    about: "Containers, images, volumes and networks.",
+    options: ["docker-restricted"],
+  },
+  {
+    id: "backups",
+    name: "Containers and Backups",
+    about: "Also backs up folders and volumes, and runs Status checks.",
+    options: ["docker-restricted", "backups", "uptime"],
+  },
+  {
+    id: "server",
+    name: "Server Management",
+    about:
+      "Also reads the Server's files and packages, and installs OS updates as root.",
+    options: [
+      "docker-restricted",
+      "backups",
+      "uptime",
+      "host-root",
+      "os-updates",
+      "projects",
+    ],
+  },
+];
+
+/** presetOf is the preset these options are, or undefined (Custom). */
+export const presetOf = (ticked: Set<string>) =>
+  presets.find(
+    (p) =>
+      p.options.length === ticked.size && p.options.every((o) => ticked.has(o)),
+  );
+
 // available reports whether an option can be set for an install method:
 // in a container only the options compose.yaml can carry.
 export const available = (o: AgentOption, method: string) =>

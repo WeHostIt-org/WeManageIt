@@ -4,7 +4,13 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { useFormErrors } from "../../lib/formErrors";
 import { AgentOptionList } from "./AgentOptionList";
-import { agentOptions, available } from "./agentOptions";
+import { agentOptions, available, presetOf, presets } from "./agentOptions";
+import {
+  ReviewStep,
+  StepHeading,
+  useReview,
+} from "../../components/ReviewStep";
+import type { Review } from "../../lib/review";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
@@ -21,12 +27,18 @@ type Install = {
 type Host = { id: string; name: string; online: boolean };
 
 // AgentInstall generates the one-line command that installs and enrols an
-// agent on a Linux server, then waits for that server to connect.
+// agent on a Linux server, then waits for that server to connect. It is the
+// Connection, Capabilities and Review steps (1 to 3) of Connect an
+// Environment, which keeps the step.
 export default function AgentInstall({
+  step,
+  onStep,
   onClose,
   onSaved,
   onGenerated,
 }: {
+  step: number;
+  onStep: (step: number) => void;
   onClose: () => void;
   onSaved: () => void;
   // onGenerated runs once the command is shown, which happens only once.
@@ -50,6 +62,12 @@ export default function AgentInstall({
     }),
     error = errs.error,
     setError = errs.setForm;
+  const review = useReview<Record<string, unknown>>();
+  // An error that names a field shows on the step that has it.
+  const named = Object.values(errs.fields).some(Boolean);
+  useEffect(() => {
+    if (named) onStep(1);
+  }, [named]);
   // Servers enrolled before the command was made; a new one is ours.
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -68,15 +86,18 @@ export default function AgentInstall({
     };
     return poll(check, 3000);
   }, [install, connected]);
-  async function generate(e: FormEvent<HTMLFormElement>) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (step === 1) {
+      onStep(2);
+      return;
+    }
     const f = new FormData(e.currentTarget);
     setBusy(true);
     setError("");
     try {
-      known.current = new Set((await api<Host[]>("/agents")).map((h) => h.id));
-      setInstall(
-        await api<Install>("/agents/install", "POST", {
+      await review.open(
+        {
           name: String(f.get("name") ?? "").trim(),
           tags: String(f.get("tags") ?? "")
             .split(",")
@@ -91,11 +112,28 @@ export default function AgentInstall({
               ticked.has(o.id) && available(o, method),
             ]),
           ),
-        }),
+        },
+        (body) => api<Review>("/agents/install/review", "POST", body),
+      );
+      onStep(3);
+    } catch (e) {
+      errs.fail(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function generate() {
+    if (!review.step) return;
+    setBusy(true);
+    setError("");
+    try {
+      known.current = new Set((await api<Host[]>("/agents")).map((h) => h.id));
+      setInstall(
+        await api<Install>("/agents/install", "POST", review.step.body),
       );
       onGenerated?.();
     } catch (e) {
-      errs.fail(e);
+      setError(message(e));
     } finally {
       setBusy(false);
     }
@@ -172,87 +210,164 @@ export default function AgentInstall({
         </div>
       </div>
     );
+  const preset = presetOf(ticked);
   return (
-    <form ref={errs.formRef} onSubmit={generate}>
-      <ErrorBox error={error} stay />
-      <HelpTip doc="agents">
-        Generate a command to paste on a Linux Server. It installs the agent,
-        enrols the Server and adds it here as an environment.
-      </HelpTip>
-      <Field
-        label="Server name"
-        keepHint
-        {...errs.field("name")}
-        hint="Optional; defaults to the Server's hostname. Names must be unique."
-      >
-        <input name="name" placeholder="production-toronto-01" maxLength={80} />
-      </Field>
-      <Field
-        label="Tags"
-        hint="Separate tags with commas."
-        {...errs.field("tags")}
-      >
-        <input name="tags" placeholder="production, toronto" />
-      </Field>
-      <fieldset className="terminal-choice">
-        <legend>Install as</legend>
-        <label>
-          <input
-            type="radio"
-            checked={method === "systemd"}
-            onChange={() => setMethod("systemd")}
-          />
-          System service (systemd)
-        </label>
-        <label>
-          <input
-            type="radio"
-            checked={method === "docker"}
-            onChange={() => setMethod("docker")}
-          />
-          Docker container
-        </label>
-      </fieldset>
-      <section
-        className="agent-options-section"
-        aria-labelledby="agent-allow-title"
-      >
-        <h3 id="agent-allow-title">What Should This Server Allow?</h3>
-        <HelpTip doc="agents" className="muted small">
-          These are set on the Server, not from {currentEdition().product}:
-          change them later with Change Agent Options on the Server.
-        </HelpTip>
-        <AgentOptionList
-          ticked={ticked}
-          onChange={setTicked}
-          current={null}
-          method={method}
-          onboarding
-          options={installOptions}
-          label="What should this Server allow"
+    <>
+      {review.step && step === 3 && (
+        <ReviewStep
+          review={review.step.review}
+          confirmLabel="Generate Install Command"
+          busyLabel="Generating…"
+          busy={busy}
+          error={error}
+          onBack={() => {
+            setError("");
+            review.close();
+            onStep(2);
+          }}
+          onConfirm={() => void generate()}
         />
-        {ticked.has("builds") && ticked.has("docker-restricted") && (
-          <small className="context-problem">
-            Image builds are refused while Docker is restricted; untick Restrict
-            Docker for a build server.
-          </small>
-        )}
-      </section>{" "}
-      <Field label="Command valid for" {...errs.field("hours")}>
-        <select name="hours" defaultValue={24}>
-          <option value={1}>1 hour</option>
-          <option value={24}>24 hours</option>
-          <option value={168}>7 days</option>
-        </select>
-      </Field>
-      <div className="form-actions">
-        <button type="button" onClick={onClose} disabled={busy}>
-          Cancel
-        </button>
-        <button className="primary" disabled={busy}>
-          {busy ? "Generating…" : "Generate Install Command"}
-        </button>
-      </div>
-    </form>
+      )}
+      <form
+        ref={errs.formRef}
+        onSubmit={submit}
+        hidden={step !== 1 && step !== 2}
+      >
+        <ErrorBox error={step === 3 ? "" : error} stay />
+        <div hidden={step !== 1}>
+          {step === 1 && <StepHeading>Connection</StepHeading>}
+          <ul className="review-effects">
+            <li>
+              An agent on the Server connects out to{" "}
+              <strong>{location.origin}</strong> over HTTPS; no port is opened
+              on the Server.
+            </li>
+            <li>You need Linux and a user who can use sudo.</li>
+            <li>
+              {method === "docker"
+                ? "Docker must be running on the Server."
+                : "The Server must use systemd."}
+            </li>
+          </ul>
+          <Field
+            label="Server name"
+            keepHint
+            {...errs.field("name")}
+            hint="Optional; defaults to the Server's hostname. Names must be unique."
+          >
+            <input
+              name="name"
+              placeholder="production-toronto-01"
+              maxLength={80}
+            />
+          </Field>
+          <Field
+            label="Tags"
+            hint="Separate tags with commas."
+            {...errs.field("tags")}
+          >
+            <input name="tags" placeholder="production, toronto" />
+          </Field>
+          <fieldset className="terminal-choice">
+            <legend>Install as</legend>
+            <label>
+              <input
+                type="radio"
+                checked={method === "systemd"}
+                onChange={() => setMethod("systemd")}
+              />
+              System service (systemd)
+            </label>
+            <label>
+              <input
+                type="radio"
+                checked={method === "docker"}
+                onChange={() => setMethod("docker")}
+              />
+              Docker container
+            </label>
+          </fieldset>
+          <Field label="Command valid for" {...errs.field("hours")}>
+            <select name="hours" defaultValue={24}>
+              <option value={1}>1 hour</option>
+              <option value={24}>24 hours</option>
+              <option value={168}>7 days</option>
+            </select>
+          </Field>
+        </div>
+        <section
+          hidden={step !== 2}
+          className="agent-options-section"
+          aria-labelledby="agent-allow-title"
+        >
+          {step === 2 && (
+            <StepHeading id="agent-allow-title">Capabilities</StepHeading>
+          )}
+          <HelpTip doc="agents" className="muted small">
+            These are set on the Server, not from {currentEdition().product}:
+            change them later with Change Agent Options on the Server.
+          </HelpTip>
+          <fieldset className="choice-list">
+            <legend>What Should This Server Allow?</legend>
+            {presets.map((p) => (
+              <label key={p.id}>
+                <input
+                  type="radio"
+                  name="preset"
+                  checked={preset?.id === p.id}
+                  onChange={() => setTicked(new Set(p.options))}
+                />
+                <span>
+                  <strong>{p.name}</strong>
+                  <small>{p.about}</small>
+                </span>
+              </label>
+            ))}
+            {!preset && (
+              <label>
+                <input type="radio" name="preset" checked readOnly />
+                <span>
+                  <strong>Custom</strong>
+                  <small>{ticked.size} chosen under Advanced.</small>
+                </span>
+              </label>
+            )}
+          </fieldset>
+          <details className="review-more">
+            <summary>Advanced: Choose Each Capability</summary>
+            <AgentOptionList
+              ticked={ticked}
+              onChange={setTicked}
+              current={null}
+              method={method}
+              onboarding
+              options={installOptions}
+              label="What should this Server allow"
+            />
+          </details>
+          {ticked.has("builds") && ticked.has("docker-restricted") && (
+            <small className="context-problem">
+              Image builds are refused while Docker is restricted; untick
+              Restrict Docker for a build server.
+            </small>
+          )}
+        </section>
+        <div className="form-actions">
+          <button type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => onStep(step - 1)}
+            disabled={busy}
+          >
+            Back
+          </button>
+          <button className="primary" disabled={busy}>
+            {step === 1 ? "Next" : busy ? "Checking…" : "Review Connection"}
+          </button>
+        </div>
+      </form>
+    </>
   );
 }
