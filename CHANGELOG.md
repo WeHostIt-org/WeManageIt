@@ -2,7 +2,24 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
-## 1.42.0 — 2026-12-23
+## 1.43.0 — 2026-12-23
+
+### Features
+
+- Add read-only review endpoints for create, bulk and recovery actions ([`7f820147`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7f8201474f6975ce4b0c34137d7a55cf25fb5b11))
+
+### Fixes and improvements
+
+- Keep environment values, commands and arguments out of the audit trail ([`57b02425`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/57b02425d8164463fe80231375c6246b6233152c))
+- End create, bulk and recovery forms with a review step ([`4a3679e7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4a3679e77fbee931ad730ae8ec1a43e88ad81fdc))
+
+### Documentation, tests and tooling
+
+- Keep the work tests steady on a slow runner ([`a7f84dee`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a7f84dee4e4a905b92d9053bb681ec25495da79e))
+- Document the review steps and the Connect an Environment wizard ([`95ed1069`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/95ed1069ed4b854658af4bf216f93699fbb532bf))
+- Update the browser suites for the review steps ([`026a5a81`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/026a5a8103b6897bc85c9c1eb51c6d0a974e8f99))
+
+## 1.42.0 — 2026-12-22
 
 ### Features
 
