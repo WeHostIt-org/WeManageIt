@@ -558,9 +558,9 @@ func (m *Module) problem(ctx context.Context, x merged) string {
 
 // render makes the files to deliver. When anything is missing it answers
 // an error and no file at all.
-func (m *Module) render(ctx context.Context, x merged) ([]agentprotocol.SecretFile, error) {
+func (m *Module) render(ctx context.Context, x merged) (out []agentprotocol.SecretFile, sensitive []string, err error) {
 	if s := m.problem(ctx, x); s != "" {
-		return nil, errors.New(s)
+		return nil, nil, errors.New(s)
 	}
 	names, bindings := x.secretsIn(), map[string]string{}
 	for i, n := range names {
@@ -568,25 +568,28 @@ func (m *Module) render(ctx context.Context, x merged) ([]agentprotocol.SecretFi
 	}
 	resolved, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, bindings)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	byName := map[string]string{}
 	for i, n := range names {
 		byName[n] = resolved[fmt.Sprintf("S%d", i)]
 	}
+	used := false
 	secret := func(name string) (string, error) {
+		used = true
 		v, ok := byName[name]
 		if !ok {
 			return "", errors.New("The secret " + name + " does not exist")
 		}
 		return v, nil
 	}
-	out := []agentprotocol.SecretFile{}
+	out = []agentprotocol.SecretFile{}
 	for _, path := range slices.Sorted(maps.Keys(x.files)) {
 		f := x.files[path]
 		// One pass: what a secret or a value brings in is never read as a
 		// reference again.
 		var failed error
+		used = f.Sensitive
 		text := fileRef.ReplaceAllStringFunc(f.Content, func(s string) string {
 			r := fileRef.FindStringSubmatch(s)
 			if strings.HasPrefix(s, "$$") {
@@ -605,15 +608,18 @@ func (m *Module) render(ctx context.Context, x merged) ([]agentprotocol.SecretFi
 			return v
 		})
 		if failed != nil {
-			return nil, failed
+			return nil, nil, failed
 		}
 		mode, err := parseMode(f.Mode)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if used {
+			sensitive = append(sensitive, path)
 		}
 		out = append(out, agentprotocol.SecretFile{Path: path, Mode: mode, Content: []byte(text)})
 	}
-	return out, nil
+	return out, sensitive, nil
 }
 
 // ---- trees over the API ------------------------------------------------------

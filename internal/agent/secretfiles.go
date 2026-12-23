@@ -28,11 +28,15 @@ type secretFilesMeta struct {
 	// EndsAt is when the assignment ends; zero is never.
 	EndsAt     time.Time
 	DropOnStop bool
+	// Drop are the files that go when the agent stops, and Dropped says
+	// that they did.
+	Drop    []string
+	Dropped bool
 }
 
 // from takes over what Core says about how long the files may stay.
 func (m *secretFilesMeta) from(name string, in agentprotocol.SecretFiles) {
-	m.ExpiresAt, m.EndsAt, m.DropOnStop = keepUntil(in.KeepHours), in.Ends[name], in.DropOnStop
+	m.ExpiresAt, m.EndsAt, m.DropOnStop, m.Drop = keepUntil(in.KeepHours), in.Ends[name], in.DropOnStop, in.Drop[name]
 }
 
 // secretRoot opens the directory after checking it is memory.
@@ -327,7 +331,7 @@ func emptySecretFolder(root *os.Root, name string) bool {
 	}
 	defer dir.Close()
 	list, err := fs.ReadDir(dir.FS(), ".")
-	return err == nil && len(list) == 0
+	return err == nil && len(list) == 0 || secretMeta(dir).Dropped
 }
 
 // dropSecretFiles empties the folders when the agent stops, where Core asked
@@ -349,7 +353,22 @@ func (c *Client) dropSecretFiles() {
 		if err != nil {
 			continue
 		}
-		if secretMeta(dir).DropOnStop {
+		m := secretMeta(dir)
+		if !m.DropOnStop && len(m.Drop) > 0 {
+			// Noted first: an interrupted round is not a changed folder.
+			m.Dropped = true
+			raw, _ := json.Marshal(m)
+			err := replaceFile(dir, agentprotocol.SecretFile{Path: agentprotocol.SecretFilesMeta, Mode: 0o600, UID: -1, GID: -1, Content: raw})
+			for _, p := range m.Drop {
+				if agentprotocol.CheckSecretPath(p) == nil {
+					err = errors.Join(err, dir.RemoveAll(p))
+				}
+			}
+			slog.Info("Sensitive configuration files removed: the agent stops", "folder", name, "files", len(m.Drop), "error", err)
+			// Without another file it is a folder that is done.
+			m.DropOnStop = !slices.ContainsFunc(m.Files, func(f agentprotocol.SecretFile) bool { return !slices.Contains(m.Drop, f.Path) })
+		}
+		if m.DropOnStop {
 			list, err := fs.ReadDir(dir.FS(), ".")
 			// The record goes last, so an interrupted round is not taken
 			// for a folder that is done.

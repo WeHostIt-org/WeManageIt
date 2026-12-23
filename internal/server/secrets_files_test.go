@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -39,7 +40,7 @@ func (h *fakeHosts) deliver(_ context.Context, server, action string, in agentpr
 		h.folders[server] = map[string][]agentprotocol.SecretFile{}
 	}
 	if action != "remove" {
-		h.last = agentprotocol.SecretFiles{KeepHours: in.KeepHours, DropOnStop: in.DropOnStop, Ends: in.Ends}
+		h.last = agentprotocol.SecretFiles{KeepHours: in.KeepHours, DropOnStop: in.DropOnStop, Drop: in.Drop, Ends: in.Ends}
 	}
 	switch action {
 	case "sync":
@@ -215,8 +216,14 @@ func TestSecretsConfigFiles(t *testing.T) {
 		t.Fatal(string(body))
 	}
 	// The agent knows how long the files may stay.
-	if x := f.hosts.last; x.KeepHours != 24 || x.DropOnStop || len(x.Ends) != 0 {
+	// Files that are marked sensitive or hold a secret go with a stopped
+	// agent, unless somebody turned that off.
+	if x := f.hosts.last; x.KeepHours != 24 || x.DropOnStop || len(x.Ends) != 0 || !slices.Contains(x.Drop["shop"], "tls/key.pem") || !slices.Contains(x.Drop["shop"], "dsn") || slices.Contains(x.Drop["shop"], "old.conf") {
 		t.Fatalf("%+v", x)
+	}
+	f.setting("filesDropSensitive", false)
+	if f.sync(); len(f.hosts.last.Drop) != 0 {
+		t.Fatalf("%+v", f.hosts.last)
 	}
 	f.setting("filesDropOnStop", true)
 	f.exec(`UPDATE config_assignments SET ends_at=now()+interval '2 hours' WHERE folder='shop'`)

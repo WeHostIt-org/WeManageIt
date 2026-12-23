@@ -50,6 +50,15 @@ func (x StackFiles) memory() map[string]string {
 	return out
 }
 
+// everyPath is every file of a Stack's, each of which is the value of a binding.
+func everyPath(files []agentprotocol.SecretFile) []string {
+	out := []string{}
+	for _, f := range files {
+		out = append(out, f.Path)
+	}
+	return out
+}
+
 // files are the memory bindings' values as files only their owner reads.
 func (m *Module) stackFiles(ctx context.Context, x StackFiles) ([]agentprotocol.SecretFile, error) {
 	values, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, x.memory())
@@ -151,7 +160,11 @@ func (m *Module) deliverStack(ctx context.Context, x StackFiles) (string, error)
 	if _, err = m.DB.Exec(ctx, `INSERT INTO secret_stack_files(stack_id,server_id) VALUES($1,$2) ON CONFLICT(stack_id,server_id) DO UPDATE SET delivered_at=now()`, x.StackID, x.Server); err != nil {
 		return "", errors.New("The delivery could not be recorded")
 	}
-	state, err := m.Deliver(ctx, x.Server, "sync", agentprotocol.SecretFiles{Name: folder, Files: files, KeepHours: s.FilesKeepHours, DropOnStop: s.FilesDropOnStop, Ends: map[string]time.Time{}})
+	drop := map[string][]string{}
+	if s.FilesDropSensitive {
+		drop[folder] = everyPath(files)
+	}
+	state, err := m.Deliver(ctx, x.Server, "sync", agentprotocol.SecretFiles{Name: folder, Files: files, KeepHours: s.FilesKeepHours, DropOnStop: s.FilesDropOnStop, Drop: drop, Ends: map[string]time.Time{}})
 	m.filesAudit(ctx, "secret.files.deliver", x.Server, folder, nil, err)
 	if err != nil {
 		return "", errors.New("The Stack's files in memory could not be delivered: " + clipped(err.Error(), 300))
@@ -208,7 +221,7 @@ func (m *Module) wantStacks(ctx context.Context, add func(server, folder string,
 		if x.files, err = m.stackFiles(ctx, files); err != nil {
 			x.files, x.problem = nil, clipped(err.Error(), 300)
 		} else {
-			x.digest = agentprotocol.Digest(x.files)
+			x.digest, x.sensitive = agentprotocol.Digest(x.files), everyPath(x.files)
 		}
 		add(r.server, folder, x)
 	}

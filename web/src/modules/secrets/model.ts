@@ -122,6 +122,7 @@ export type Settings = {
   filesMinutes: number;
   filesKeepHours: number;
   filesDropOnStop: boolean;
+  filesDropSensitive: boolean;
   unusedDays: number;
   staleDays: number;
   expiringDays: number;
@@ -584,6 +585,12 @@ export function settingsChanges(a: Settings, b: Settings) {
       b.filesDropOnStop
         ? "Agents remove config files when they stop"
         : "Config files stay when an agent stops",
+    );
+  if (a.filesDropSensitive !== b.filesDropSensitive)
+    out.push(
+      b.filesDropSensitive
+        ? "Agents remove sensitive config files when they stop"
+        : "Sensitive config files stay when an agent stops",
     );
   if (a.aiFiles !== b.aiFiles)
     out.push(

@@ -284,4 +284,27 @@ func TestSecretFilesEnd(t *testing.T) {
 	if f.read("drops/tls/key") != "y" {
 		t.Fatal("the files do not come back")
 	}
+
+	// Only the sensitive ones of a folder go, and that is no change
+	// somebody made.
+	some := agentprotocol.SecretFiles{Name: "some", Drop: map[string][]string{"some": {"tls/key"}, "stays": {"a", "tls/key"}}, Files: []agentprotocol.SecretFile{secretFile("a", "x"), secretFile("tls/key", "y")}}
+	if _, err = f.do("sync", some); err != nil {
+		t.Fatal(err)
+	}
+	if state, err = f.do("status", some); err != nil || len(state.Folders) != 3 {
+		t.Fatal(err, state)
+	}
+	f.c.dropSecretFiles()
+	if f.read("some/tls/key") != "" || f.read("some/a") != "x" || f.read("stays/a") != "" {
+		t.Fatal("not exactly the sensitive files were removed")
+	}
+	if state, err = f.do("status", agentprotocol.SecretFiles{}); err != nil || len(state.Folders) != 1 || state.Folders[0].Name != "drops" {
+		t.Fatal("a folder without its sensitive files looks like a changed one", err, state)
+	}
+	if _, err = f.do("sync", some); err != nil || f.read("some/tls/key") != "y" {
+		t.Fatal("the sensitive files do not come back", err)
+	}
+	if state, _ = f.do("status", some); len(state.Folders) != 2 {
+		t.Fatal(state)
+	}
 }

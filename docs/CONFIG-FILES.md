@@ -127,9 +127,10 @@ rotation. **Check Servers** does it now.
   to it without Core. Secrets the application already read are not removed: [rotate](SECRETS.md#rotate-a-secret) them when somebody must not have them any more.
 - **Without Core.** An agent that hears nothing from Core for 24 hours removes the files, so a lost Server does not keep
   them. The number of hours is in the settings; 0 keeps them until the Server restarts.
-- **Without the agent.** A stopped agent leaves the files, so that containers can restart while it is upgraded, and
-  removes what ran out when it starts again. Turn on **Settings → Remove Files When the Agent Stops** to have them
-  removed at every stop, also at a restart or an upgrade of the agent; they are back once it has reached Core. An agent
+- **Without the agent.** An agent that is stopped removes the files that are marked sensitive or hold a secret, also at a
+  restart or an upgrade; they are back once it has reached Core. A container that starts in between does not find them:
+  turn **Settings → Remove Sensitive Files When the Agent Stops** off where that matters more. The other files stay, and
+  what ran out is removed when the agent starts again. **Remove All Files When the Agent Stops** removes them too. An agent
   that is killed or crashes removes nothing. [Uninstalling the agent](AGENT-SETUP.md#uninstall) removes them always.
 
 ### Where the files are
@@ -143,7 +144,7 @@ logged.
 ## Settings
 
 Under **Secrets → Settings**: whether production releases need a second administrator, how often Servers are checked (1 to
-1,440 minutes), how long files stay without Core (0 to 8,760 hours) and whether they go when the agent stops.
+1,440 minutes), how long files stay without Core (0 to 8,760 hours) and which of them go when the agent stops.
 
 ### AI clients
 

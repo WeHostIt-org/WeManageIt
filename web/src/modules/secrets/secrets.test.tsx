@@ -277,6 +277,7 @@ test("settings are checked and their changes named", () => {
     filesKeepHours: 24,
     filesDropOnStop: false,
     version: 0,
+    filesDropSensitive: true,
   };
   assert.deepEqual(settingsProblems(s), []);
   assert.equal(settingsProblems({ ...s, hideSeconds: 1 }).length, 1);

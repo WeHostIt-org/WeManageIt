@@ -576,11 +576,13 @@ func (m *Module) targetServers(ctx context.Context, kind, ref string) ([]string,
 // due is what a Server should have in one folder. Without files it keeps
 // what it has, and problem says why.
 type wanted struct {
-	a        FileAssignment
-	files    []agentprotocol.SecretFile
-	digest   string
-	versions map[string]int
-	problem  string
+	a     FileAssignment
+	files []agentprotocol.SecretFile
+	// sensitive are the paths of those that hold a secret.
+	sensitive []string
+	digest    string
+	versions  map[string]int
+	problem   string
 	// stack is set for the values of a Stack's bindings (stackfiles.go).
 	stack string
 }
@@ -655,7 +657,7 @@ func (m *Module) SyncFiles(ctx context.Context) error {
 		if x.problem == "" {
 			y, err := m.merge(ctx, all, a.TreeID, versions)
 			if err == nil {
-				x.files, err = m.render(ctx, y)
+				x.files, x.sensitive, err = m.render(ctx, y)
 				x.versions = y.versions
 			}
 			if err == nil {
@@ -697,7 +699,13 @@ func (m *Module) SyncFiles(ctx context.Context) error {
 
 func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wanted, s Settings) {
 	stay := agentprotocol.SecretFiles{KeepHours: s.FilesKeepHours, DropOnStop: s.FilesDropOnStop, Ends: map[string]time.Time{}}
+	if s.FilesDropSensitive {
+		stay.Drop = map[string][]string{}
+	}
 	for name, x := range want {
+		if stay.Drop != nil && len(x.sensitive) > 0 {
+			stay.Drop[name] = x.sensitive
+		}
 		if x.a.EndsAt != nil {
 			stay.Ends[name] = *x.a.EndsAt
 		}
@@ -783,7 +791,7 @@ func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wan
 		// changed them, unless the folder is gone (the Server restarted).
 		_, had := there[folder]
 		drift := had && last == m.fingerprint("files:"+x.digest)
-		after, err := m.Deliver(ctx, id, "sync", agentprotocol.SecretFiles{Name: folder, Files: x.files, KeepHours: stay.KeepHours, DropOnStop: stay.DropOnStop, Ends: stay.Ends})
+		after, err := m.Deliver(ctx, id, "sync", agentprotocol.SecretFiles{Name: folder, Files: x.files, KeepHours: stay.KeepHours, DropOnStop: stay.DropOnStop, Drop: stay.Drop, Ends: stay.Ends})
 		m.filesAudit(ctx, "secret.files.deliver", id, folder, x.versions, err)
 		if err != nil {
 			record(x, "failed", clipped(err.Error(), 300), drift, false, now)

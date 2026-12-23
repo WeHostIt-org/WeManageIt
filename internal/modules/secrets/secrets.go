@@ -282,6 +282,9 @@ type Settings struct {
 	FilesDropOnStop bool `json:"filesDropOnStop"`
 	// AIFiles lets AI clients of administrators read the text and the
 	// values of config files. Without it they see names only.
+	// FilesDropSensitive: it removes at least the files that are marked
+	// sensitive or hold a secret.
+	FilesDropSensitive bool `json:"filesDropSensitive"`
 	AIFiles bool `json:"aiFiles"`
 	// LeaseHours is the longest a lent database account is renewed for.
 	LeaseHours int `json:"leaseHours"`
@@ -302,7 +305,7 @@ func (s Settings) rotationsWait(x Secret) bool { return s.ApproveRotations || s.
 const settingsKey = "secrets"
 
 func defaultSettings() Settings {
-	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, BindNeedsGrant: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7, LeaseHours: 24, SearchHours: 24, FilesApprover: true, FilesMinutes: 5, FilesKeepHours: 24}
+	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, BindNeedsGrant: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7, LeaseHours: 24, SearchHours: 24, FilesApprover: true, FilesMinutes: 5, FilesKeepHours: 24, FilesDropSensitive: true}
 }
 
 func (s Settings) validate() error {

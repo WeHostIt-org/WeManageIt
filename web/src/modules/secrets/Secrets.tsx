@@ -957,15 +957,32 @@ function SettingsTab() {
         <label className="check">
           <input
             type="checkbox"
+            checked={s.filesDropSensitive || s.filesDropOnStop}
+            disabled={s.filesDropOnStop}
+            onChange={(e) =>
+              setS({ ...s, filesDropSensitive: e.target.checked })
+            }
+          />
+          <span className="secret-option">
+            Remove Sensitive Files When the Agent Stops
+            <small className="help-text">
+              Files that are marked sensitive or hold a secret. Also when the
+              agent is restarted or upgraded: they are back once it has reached
+              Core. A container that starts in between does not find them.
+            </small>
+          </span>
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
             checked={s.filesDropOnStop}
             onChange={(e) => setS({ ...s, filesDropOnStop: e.target.checked })}
           />
           <span className="secret-option">
-            Remove Files When the Agent Stops
+            Remove All Files When the Agent Stops
             <small className="help-text">
-              Also when it is restarted or upgraded: they are back once it has
-              reached Core. Without this, a stopped agent leaves them until the
-              Server restarts.
+              The other files too. Without this, a stopped agent leaves them
+              until the Server restarts.
             </small>
           </span>
         </label>

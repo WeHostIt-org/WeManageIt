@@ -347,7 +347,7 @@ Whatever Core asks, the agent dials IP addresses only (never a name), refuses pr
 With `-secret-files /run/wemanageit-files` (or `WMI_SECRET_FILES`), Core may write [config files](CONFIG-FILES.md) that contain secrets
 into that folder. WeManageIt cannot turn this on. The folder must be in memory (`tmpfs`), like everything under `/run`; the agent
 refuses one on a disk. It writes nowhere else, follows no links, and removes the files when the assignment ends, when Core has
-not been heard for the time Core set, or, if Core's settings say so, when it is stopped.
+not been heard for the time Core set, or when the agent is stopped: those that are sensitive, unless Core's settings say otherwise.
 
 - **systemd:** add the flag to the agent's one `ExecStart`. The unit makes the folder with `RuntimeDirectory=`.
 - **Docker container:** also mount the folder at the same path, and create it at every start of the server, for example with

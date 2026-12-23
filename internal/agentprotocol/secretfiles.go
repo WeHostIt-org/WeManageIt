@@ -46,6 +46,9 @@ type SecretFiles struct {
 	KeepHours int
 	// DropOnStop: the agent removes the files when it is stopped.
 	DropOnStop bool `json:",omitempty"`
+	// Drop are, by folder, the files that are sensitive and go when the
+	// agent is stopped, where not every file does.
+	Drop map[string][]string `json:",omitempty"`
 	// Ends are, by folder, when an assignment ends. The agent keeps to it
 	// without Core as well.
 	Ends map[string]time.Time `json:",omitempty"`
