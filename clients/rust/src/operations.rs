@@ -15914,6 +15914,26 @@ impl Client {
         self.call("POST", "/api/registries", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the registry settings.
+    ///
+    /// tokenHosts are the hosts, besides a registry's own, that may receive its credentials when it asks to sign in there.
+    ///
+    /// `GET /api/registries/settings` · requires administrator.
+    pub async fn read_registry_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/registries/settings", query, None).await
+    }
+
+    /// Save the registry settings.
+    ///
+    /// Current version required. At most 100 pairs of a registry and a sign-in host.
+    ///
+    /// `PUT /api/registries/settings` · requires administrator.
+    ///
+    /// Body schema: `RegistrySettings` in the OpenAPI contract.
+    pub async fn save_registry_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/registries/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Update a container registry.
     ///
     /// Current version required. Omit secret or ca to keep them; an empty ca removes it. Send secretFile again to keep a file-based secret.
@@ -15956,7 +15976,7 @@ impl Client {
 
     /// List repository tags.
     ///
-    /// Query repository=team/app. image is the reference to pull. At most 10 pages of 1000 tags.
+    /// Query repository=team/app. image is the reference to pull. At most 10 pages and 20,000 tags.
     ///
     /// `GET /api/registries/{id}/tags` · requires administrator.
     pub async fn list_repository_tags(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {

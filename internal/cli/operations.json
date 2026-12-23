@@ -21763,6 +21763,30 @@
     "Status": 200
   },
   {
+    "Name": "readRegistrySettings",
+    "Method": "GET",
+    "Path": "/api/registries/settings",
+    "Title": "Read the registry settings",
+    "Note": "tokenHosts are the hosts, besides a registry's own, that may receive its credentials when it asks to sign in there.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RegistrySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveRegistrySettings",
+    "Method": "PUT",
+    "Path": "/api/registries/settings",
+    "Title": "Save the registry settings",
+    "Note": "Current version required. At most 100 pairs of a registry and a sign-in host.",
+    "Access": "admin",
+    "Input": "RegistrySettings",
+    "Output": "RegistrySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "updateContainerRegistry",
     "Method": "PUT",
     "Path": "/api/registries/{id}",
@@ -21823,7 +21847,7 @@
     "Method": "GET",
     "Path": "/api/registries/{id}/tags",
     "Title": "List repository tags",
-    "Note": "Query repository=team/app. image is the reference to pull. At most 10 pages of 1000 tags.",
+    "Note": "Query repository=team/app. image is the reference to pull. At most 10 pages and 20,000 tags.",
     "Access": "admin",
     "Input": "",
     "Output": "RegistryTags",

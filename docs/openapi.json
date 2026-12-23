@@ -154209,6 +154209,37 @@
         },
         "type": "object"
       },
+      "RegistrySettings": {
+        "additionalProperties": false,
+        "properties": {
+          "tokenHosts": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "host": {
+                      "type": "string"
+                    },
+                    "registry": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "RegistryTags": {
         "additionalProperties": false,
         "properties": {
@@ -180407,6 +180438,9 @@
                   }
                 ]
               },
+              "refreshMinutes": {
+                "type": "integer"
+              },
               "version": {
                 "type": "integer"
               }
@@ -180739,6 +180773,9 @@
                             }
                           ]
                         },
+                        "digest": {
+                          "type": "string"
+                        },
                         "from": {
                           "type": "string"
                         },
@@ -180830,6 +180867,9 @@
           "state": {
             "type": "string"
           },
+          "tampered": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -180844,6 +180884,9 @@
                   "additionalProperties": false,
                   "properties": {
                     "change": {
+                      "type": "string"
+                    },
+                    "digest": {
                       "type": "string"
                     },
                     "from": {
@@ -180980,6 +181023,9 @@
                 "type": "null"
               }
             ]
+          },
+          "refreshMinutes": {
+            "type": "integer"
           },
           "version": {
             "type": "integer"
@@ -496458,6 +496504,269 @@
         "x-access": "admin"
       }
     },
+    "/api/registries/settings": {
+      "get": {
+        "description": "tokenHosts are the hosts, besides a registry's own, that may receive its credentials when it asks to sign in there.",
+        "operationId": "get_api_registries_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrySettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read the registry settings",
+        "tags": [
+          "registries"
+        ],
+        "x-access": "admin"
+      },
+      "put": {
+        "description": "Current version required. At most 100 pairs of a registry and a sign-in host.",
+        "operationId": "put_api_registries_settings",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrySettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Save the registry settings",
+        "tags": [
+          "registries"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/registries/{id}": {
       "delete": {
         "description": "Current version required. Later pulls of matching images go without credentials.",
@@ -496894,7 +497203,7 @@
     },
     "/api/registries/{id}/tags": {
       "get": {
-        "description": "Query repository=team/app. image is the reference to pull. At most 10 pages of 1000 tags.",
+        "description": "Query repository=team/app. image is the reference to pull. At most 10 pages and 20,000 tags.",
         "operationId": "get_api_registries_id_tags",
         "parameters": [
           {

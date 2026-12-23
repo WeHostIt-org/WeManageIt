@@ -77488,6 +77488,25 @@ pub struct RegistryRepositories {
     pub repositories: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
+/// `RegistrySettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RegistrySettings {
+    #[serde(rename = "tokenHosts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub token_hosts: ::std::option::Option<::std::vec::Vec<RegistrySettingsTokenHostsItem>>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RegistrySettingsTokenHostsItem {
+    #[serde(rename = "host", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "registry", skip_serializing_if = "::std::option::Option::is_none")]
+    pub registry: ::std::option::Option<::std::string::String>,
+}
+
 /// `RegistryTags` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -90993,6 +91012,8 @@ pub struct UpdateBotProposal {
     pub source_id: ::std::string::String,
     #[serde(rename = "state")]
     pub state: ::std::string::String,
+    #[serde(rename = "tampered")]
+    pub tampered: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "updatedAt")]
@@ -91040,6 +91061,8 @@ pub struct UpdateBotProposalEvidenceFindingsItem {
     pub after: ::std::option::Option<UpdateBotProposalEvidenceFindingsItemAfter>,
     #[serde(rename = "before", skip_serializing_if = "::std::option::Option::is_none")]
     pub before: ::std::option::Option<UpdateBotProposalEvidenceFindingsItemBefore>,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
     #[serde(rename = "from")]
     pub from: ::std::string::String,
     #[serde(rename = "policy")]
@@ -91092,6 +91115,8 @@ pub struct UpdateBotProposalEvidenceMonitorsItem {
 pub struct UpdateBotProposalUpdatesItem {
     #[serde(rename = "change")]
     pub change: ::std::string::String,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
     #[serde(rename = "from")]
     pub from: ::std::string::String,
     #[serde(rename = "kind")]
@@ -91167,6 +91192,8 @@ pub struct UpdateBotSettings {
     pub notify: ::std::option::Option<bool>,
     #[serde(rename = "publicHosts", skip_serializing_if = "::std::option::Option::is_none")]
     pub public_hosts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "refreshMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub refresh_minutes: ::std::option::Option<i64>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<i64>,
 }
@@ -91180,6 +91207,8 @@ pub struct UpdateBotSettings2 {
     pub notify: bool,
     #[serde(rename = "publicHosts", skip_serializing_if = "::std::option::Option::is_none")]
     pub public_hosts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "refreshMinutes")]
+    pub refresh_minutes: i64,
     #[serde(rename = "version")]
     pub version: i64,
 }

@@ -15250,6 +15250,25 @@ class Operations:
         """
         return self.call("POST", "/api/registries", None, body)
 
+    def read_registry_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the registry settings.
+
+        tokenHosts are the hosts, besides a registry's own, that may receive its credentials when it asks to sign in there.
+
+        ``GET /api/registries/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/registries/settings", query, None)
+
+    def save_registry_settings(self, body: Any) -> Any:
+        """Save the registry settings.
+
+        Current version required. At most 100 pairs of a registry and a sign-in host.
+
+        ``PUT /api/registries/settings`` · requires administrator.
+        Body schema: ``RegistrySettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/registries/settings", None, body)
+
     def update_container_registry(self, id: str, body: Any) -> Any:
         """Update a container registry.
 
@@ -15291,7 +15310,7 @@ class Operations:
     def list_repository_tags(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List repository tags.
 
-        Query repository=team/app. image is the reference to pull. At most 10 pages of 1000 tags.
+        Query repository=team/app. image is the reference to pull. At most 10 pages and 20,000 tags.
 
         ``GET /api/registries/{id}/tags`` · requires administrator.
         """

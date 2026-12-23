@@ -158,6 +158,8 @@ Actions, Procedures and Schedules accept `?workspace=` on their lists, and Actio
 
 `GET /api/update-bot` (operators) returns the update proposals' settings and numbers; `/sources`, `/images`, `/rules`, `/ignores`, `/proposals` and `/events` below it list the rest. Administrators add and scan sources, save rules, ignore images, and decide proposals with `POST /api/update-bot/proposals/{id}/apply`, `/close` and `/rollback`: a Git request answers 200 with the proposal, a Stack or container 202 with a Job. See [UPDATE-PROPOSALS.md](UPDATE-PROPOSALS.md).
 
+`GET` and `PUT /api/registries/settings` (administrators) hold the hosts, besides a registry's own, that may receive its credentials. See [REGISTRIES.md](REGISTRIES.md#secrets).
+
 ## Moves
 
 `POST /api/moves/plan` checks moving a stack (`kind: stack`), Git deployment (`git`) or standalone container (`container`) to `destination`: containers, data copied or not, networks, ports, warnings and blockers. `POST /api/moves` (202 Job, 409 with blockers) stops it, recreates it on the destination, copies its data, starts and checks it, then removes or stops the source (`removeSource`). The stack action `create` (`docker compose up --no-start`) supports it. See [MOVES.md](MOVES.md).

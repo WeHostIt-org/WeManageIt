@@ -1562,6 +1562,7 @@ export type RecoveryVersions = { versions: ({ approvedBy: string; changeNote: st
 export type Registration = { message: string; pending: boolean; };
 export type RegistryMessage = { message: string; };
 export type RegistryRepositories = { browsable: boolean; message: string; repositories: string[] | null; };
+export type RegistrySettings = { tokenHosts?: ({ host?: string; registry?: string; })[] | null; version?: number; };
 export type RegistryTags = { image: string; repository: string; tags: string[] | null; };
 export type RejectInput = { message?: string; };
 export type ReleaseInput = { confirmProvider: string; confirmSubject: string; reason: string; };
@@ -1932,16 +1933,16 @@ export type TransferJobRunResult = { actions: ({ action: string; bytes: number; 
 export type Trigger = { actionId: string; address: string; argument: string; config: Record<string, unknown> | null; description: string; enabled: boolean; endpoint: string; events: number; flowId: string; folderId: string | null; id: string; kind: string; lastError: string; lastEventAt: string | null; name: string; owner: string; secret: string; status: string; version: number; workspaceId: string; };
 export type TriggerInput = { actionId?: string; argument?: string; config?: Record<string, unknown>; description?: string; enabled?: boolean; flowId?: string; kind: string; name: string; secret?: string; version?: number; workspaceId?: string; };
 export type URL = { url: string; };
-export type UpdateBot = { applied: number; failed: number; hoursToUpdate: number | null; ignored: number; images: number; kinds: string[] | null; open: number; outdated: { digest: number; major: number; minor: number; month: number; older: number; patch: number; severe: number; total: number; week: number; }; settings: { enabled: boolean; notify: boolean; publicHosts: string[] | null; version: number; }; skipped: number; sources: number; waiting: number; };
+export type UpdateBot = { applied: number; failed: number; hoursToUpdate: number | null; ignored: number; images: number; kinds: string[] | null; open: number; outdated: { digest: number; major: number; minor: number; month: number; older: number; patch: number; severe: number; total: number; week: number; }; settings: { enabled: boolean; notify: boolean; publicHosts: string[] | null; refreshMinutes: number; version: number; }; skipped: number; sources: number; waiting: number; };
 export type UpdateBotDecision = { id: string; kind: string; state: string; };
 export type UpdateBotEvent = { at: string; message: string; outcome: string; proposalId: string; source: string; sourceId: string; };
 export type UpdateBotIgnore = { createdAt: string; createdBy: string; expired: boolean; expiresAt: string | null; id: string; image: string; reason: string; tag: string; };
 export type UpdateBotIgnoreInput = { days?: number; image: string; reason: string; tag?: string; };
 export type UpdateBotImage = { change: string; checkedAt: string; kind: string; line: number; message: string; path: string; proposalId: string; reference: string; scanned: boolean; since: string | null; source: string; sourceId: string; state: string; target: string; vulnerabilities: { critical: number; high: number; low: number; medium: number; }; where: string; };
-export type UpdateBotProposal = { actor: string; appliedAt: string | null; automatic: boolean; branch: string; change: string; checks: string; commit: string; conflict: boolean; createdAt: string; edited: boolean; evidence: { affected: ({ alerts: number; environmentId: string; id: string; kind: string; name: string; })[] | null; downtimeSeconds: number; findings: ({ after: { critical: number; high: number; low: number; medium: number; } | null; before: { critical: number; high: number; low: number; medium: number; } | null; from: string; policy: string; source: string; to: string; })[] | null; monitors: ({ id: string; kind: string; name: string; })[] | null; rollback: string; }; id: string; jobId: string; kind: string; message: string; number: number; revert: boolean; since: string | null; source: string; sourceId: string; state: string; title: string; updatedAt: string; updates: ({ change: string; from: string; kind: string; line: number; path: string; to: string; where: string; })[] | null; url: string; };
+export type UpdateBotProposal = { actor: string; appliedAt: string | null; automatic: boolean; branch: string; change: string; checks: string; commit: string; conflict: boolean; createdAt: string; edited: boolean; evidence: { affected: ({ alerts: number; environmentId: string; id: string; kind: string; name: string; })[] | null; downtimeSeconds: number; findings: ({ after: { critical: number; high: number; low: number; medium: number; } | null; before: { critical: number; high: number; low: number; medium: number; } | null; digest: string; from: string; policy: string; source: string; to: string; })[] | null; monitors: ({ id: string; kind: string; name: string; })[] | null; rollback: string; }; id: string; jobId: string; kind: string; message: string; number: number; revert: boolean; since: string | null; source: string; sourceId: string; state: string; tampered: string; title: string; updatedAt: string; updates: ({ change: string; digest: string; from: string; kind: string; line: number; path: string; to: string; where: string; })[] | null; url: string; };
 export type UpdateBotRule = { allow: string; enabled: boolean; group: string; id: string; image: string; pin: string; reach: string; sourceId: string; };
 export type UpdateBotRulesInput = { rules: ({ allow?: string; enabled?: boolean; group?: string; id?: string; image?: string; pin?: string; reach?: string; sourceId?: string; })[] | null; };
-export type UpdateBotSettings = { enabled?: boolean; notify?: boolean; publicHosts?: string[] | null; version?: number; };
+export type UpdateBotSettings = { enabled?: boolean; notify?: boolean; publicHosts?: string[] | null; refreshMinutes?: number; version?: number; };
 export type UpdateBotSource = { branch: string; enabled: boolean; environmentId: string; error: string; exclude: string[] | null; id: string; include: string[] | null; intervalMinutes: number; kind: string; lastScan: string | null; name: string; nextScan: string; owner: string; policy: { applyWindow: { days: number[] | null; end: string; start: string; timezone: string; }; auto: boolean; autoReach: string; autoRebase: boolean; autoWithoutChecks: boolean; branchPrefix: string; grouping: string; labels: string[] | null; maxOpen: number; maxPerDay: number; message: string; pin: string; proposeWindow: { days: number[] | null; end: string; start: string; timezone: string; }; reach: string; requireBackup: boolean; revertOnFailure: boolean; reviewers: string[] | null; separateMajor: boolean; title: string; watchMinutes: number; }; targetId: string; targetName: string; version: number; waiting: number; };
 export type UpdateBotSourceInput = { branch?: string; enabled?: boolean; environmentId?: string; exclude?: string[] | null; include?: string[] | null; intervalMinutes?: number; kind: string; name: string; policy: { applyWindow?: { days?: number[] | null; end?: string; start?: string; timezone?: string; }; auto?: boolean; autoReach?: string; autoRebase?: boolean; autoWithoutChecks?: boolean; branchPrefix?: string; grouping?: string; labels?: string[] | null; maxOpen?: number; maxPerDay?: number; message?: string; pin?: string; proposeWindow?: { days?: number[] | null; end?: string; start?: string; timezone?: string; }; reach?: string; requireBackup?: boolean; revertOnFailure?: boolean; reviewers?: string[] | null; separateMajor?: boolean; title?: string; watchMinutes?: number; }; targetId: string; version?: number; };
 export type UptimeApplied = { monitors: number; };
@@ -11904,6 +11905,18 @@ export interface Operations {
    */
   createContainerRegistry(body: ContainerRegistryInput): Promise<ContainerRegistry>;
   /**
+   * Read the registry settings.
+   * tokenHosts are the hosts, besides a registry's own, that may receive its credentials when it asks to sign in there.
+   * `GET /api/registries/settings` · requires administrator.
+   */
+  readRegistrySettings(query?: Query): Promise<RegistrySettings>;
+  /**
+   * Save the registry settings.
+   * Current version required. At most 100 pairs of a registry and a sign-in host.
+   * `PUT /api/registries/settings` · requires administrator.
+   */
+  saveRegistrySettings(body: RegistrySettings): Promise<RegistrySettings>;
+  /**
    * Update a container registry.
    * Current version required. Omit secret or ca to keep them; an empty ca removes it. Send secretFile again to keep a file-based secret.
    * `PUT /api/registries/{id}` · requires administrator.
@@ -11929,7 +11942,7 @@ export interface Operations {
   listRegistryRepositories(id: string, query?: Query): Promise<RegistryRepositories>;
   /**
    * List repository tags.
-   * Query repository=team/app. image is the reference to pull. At most 10 pages of 1000 tags.
+   * Query repository=team/app. image is the reference to pull. At most 10 pages and 20,000 tags.
    * `GET /api/registries/{id}/tags` · requires administrator.
    */
   listRepositoryTags(id: string, query?: Query): Promise<RegistryTags>;
@@ -20675,6 +20688,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readRecoveryReadiness: ["GET","/api/recovery/overview",[],false],
   readRecoveryRun: ["GET","/api/recovery/runs/{id}",["id"],false],
   readRecoverySettings: ["GET","/api/recovery/settings",[],false],
+  readRegistrySettings: ["GET","/api/registries/settings",[],false],
   readReleaseForWeManageItDesktop: ["GET","/api/desktop/release",[],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
   readRemediationPlan2: ["GET","/api/compliance/plans/{id}",["id"],false],
@@ -21185,6 +21199,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveQuery: ["POST","/api/observe/queries",[],true],
   saveQueryToYourHistory: ["POST","/api/observe/history",[],true],
   saveRecordingSettings: ["PUT","/api/remote/recording-settings",[],true],
+  saveRegistrySettings: ["PUT","/api/registries/settings",[],true],
   saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
   saveRemoteConnection: ["POST","/api/remote/connections",[],true],
   saveReview: ["PUT","/api/incidents/{id}/review",["id"],true],
