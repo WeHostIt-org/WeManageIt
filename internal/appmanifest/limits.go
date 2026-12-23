@@ -9,8 +9,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Limit gives every service of a rendered Compose file that has no limits
-// of its own a memory, processor and process limit, as shared servers
+// Limit gives every service of a rendered Compose file the memory,
+// processor and process limits it does not set itself, as shared servers
 // require: the web service what the manifest suggests, the others 512 MB
 // and one processor.
 func (m *Manifest) Limit(rendered string) (string, error) {
@@ -20,16 +20,29 @@ func (m *Manifest) Limit(rendered string) (string, error) {
 			memory, cpus = max(memory, m.Resources.MemoryMB), max(cpus, m.Resources.CPUs)
 		}
 		has := pairs(service)
-		if has["mem_limit"] == nil && has["deploy"] == nil {
-			set(service, "mem_limit", strconv.Itoa(memory)+"m")
+		// Only a limit counts: replicas or reservations under deploy do not
+		// hold a service back.
+		own := map[string]*yaml.Node{}
+		if d := has["deploy"]; d != nil {
+			if r := pairs(d)["resources"]; r != nil && pairs(r)["limits"] != nil {
+				own = pairs(pairs(r)["limits"])
+			}
 		}
-		if has["cpus"] == nil && has["deploy"] == nil {
-			set(service, "cpus", strconv.FormatFloat(cpus, 'f', -1, 64))
-		}
-		if has["pids_limit"] == nil {
-			set(service, "pids_limit", "512")
+		for _, l := range []struct{ key, inner, value string }{{"mem_limit", "memory", strconv.Itoa(memory) + "m"}, {"cpus", "cpus", strconv.FormatFloat(cpus, 'f', -1, 64)}, {"pids_limit", "pids", "512"}} {
+			if !bounds(has[l.key]) && !bounds(own[l.inner]) {
+				if own[l.inner] != nil {
+					remove(pairs(pairs(has["deploy"])["resources"])["limits"], l.inner)
+				}
+				set(service, l.key, l.value)
+			}
 		}
 	})
+}
+
+// bounds tells whether a limit is one: zero, -1 and nothing at all mean no
+// limit to the engine.
+func bounds(n *yaml.Node) bool {
+	return n != nil && n.Kind == yaml.ScalarNode && n.Tag != "!!null" && !strings.HasPrefix(n.Value, "-") && strings.ContainsAny(n.Value, "123456789")
 }
 
 // Label adds labels to one service of a rendered Compose file; "" is all.

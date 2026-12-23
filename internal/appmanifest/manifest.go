@@ -255,6 +255,11 @@ func plainYAML(raw []byte) error {
 				if seen[k.Value] {
 					return fmt.Errorf("line %d: %q is set twice", k.Line, k.Value)
 				}
+				// Compose merges what is under this key into the mapping, where
+				// no check would look for it.
+				if k.Value == "<<" {
+					return fmt.Errorf("line %d: YAML merge keys (<<) are not allowed", k.Line)
+				}
 				seen[k.Value] = true
 			}
 		}

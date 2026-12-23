@@ -102,6 +102,20 @@ var (
 // socketPaths are engine sockets: whoever reaches one controls the server.
 var socketPaths = []string{"docker.sock", "podman.sock", "containerd.sock", "crio.sock"}
 
+// controlPaths are directories of the server that hold its settings, its
+// programs, its engine's data or its kernel's interfaces: a mount of one,
+// of anything inside it or of a directory around it can control the server.
+var controlPaths = []string{"/etc", "/root", "/boot", "/proc", "/sys", "/dev", "/run", "/var/run", "/var/lib/docker", "/var/lib/containerd", "/var/lib/containers",
+	"/var/spool/cron", "/usr", "/bin", "/sbin", "/lib", "/lib64"}
+
+func controls(p string) bool {
+	p = path.Clean(p)
+	return p == "/" || slices.ContainsFunc(socketPaths, func(s string) bool { return path.Base(p) == s }) ||
+		slices.ContainsFunc(controlPaths, func(c string) bool {
+			return p == c || strings.HasPrefix(p, c+"/") || strings.HasPrefix(c, p+"/")
+		})
+}
+
 // Render fills the variables into the Compose file. Values go inside YAML
 // scalars after parsing and their dollar signs are doubled, so a value can
 // neither add settings nor name another variable.
@@ -786,7 +800,7 @@ func (x *inspector) mounts(service string, n *yaml.Node) error {
 			if readonly {
 				how = "Reads"
 			}
-			if slices.ContainsFunc(socketPaths, func(s string) bool { return strings.HasSuffix(source, "/"+s) }) || slices.Contains([]string{"/", "/run", "/var", "/var/run", "/proc", "/sys", "/dev", "/etc", "/root", "/boot", "/var/lib/docker"}, path.Clean(source)) {
+			if controls(source) {
 				x.danger("host-control", service, source, how+" "+source+" on the server: this gives the app control of the whole server")
 				continue
 			}

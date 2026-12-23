@@ -35,6 +35,8 @@ If the containers do not start, the app is taken down again and nothing else is 
 
 An app may ask for more than containers of its own, such as a directory of the server, the Docker socket, privileged mode, the server's network or extra capabilities. Each of these is listed by itself, and nothing installs until you accept each one. Accepting asks you to confirm your sign-in, and is written to the audit trail. None of the official apps asks for any.
 
+A directory of the server that holds its settings, programs, engine data or kernel interfaces (`/etc`, `/root`, `/boot`, `/usr`, `/var/lib/docker`, `/var/run`, `/proc`, `/sys`, `/dev` and others), anything inside one and anything around one counts as control of the whole server, even when it is mounted for reading only.
+
 ## What is set up
 
 Every part is optional, and the app's page shows how each went.
@@ -80,7 +82,7 @@ Uninstalling removes the containers and the route. You choose whether the monito
 
 **App catalog → Tenants** says which apps tenants may install: none (the default), the official ones, or a list. A tenant can have its own choice. Tenants find **Install App** on their Stacks page.
 
-The app becomes a Stack of the tenant, checked exactly like a Compose file the tenant wrote (see [Tenancy](TENANCY.md)): the server must be offered to the tenant, every service gets a memory, processor and process limit, and the tenant's own limits apply. Tenants cannot pull images, so the server needs the app's images already; the form names them. An app that needs a risk accepted, or another app, is never offered to a tenant, even when it is on the list.
+The app becomes a Stack of the tenant, checked exactly like a Compose file the tenant wrote (see [Tenancy](TENANCY.md)): the server must be offered to the tenant, every service gets a memory, processor and process limit unless the manifest sets that limit itself, and the tenant's own limits apply. Tenants cannot pull images, so the server needs the app's images already; the form names them. An app that needs a risk accepted, or another app, is never offered to a tenant, even when it is on the list.
 
 ## Catalogs
 
@@ -149,7 +151,7 @@ compose: |
 
 `${NAME}` in the Compose file is a variable, or one of `APP_NAME` (the Stack), `APP_URL` and `APP_HOST` (where people open it). Values are put into the parsed file, never into its text, so a value cannot add a setting.
 
-A Compose file may use the settings an app needs and no others. Unknown ones are errors, as are `build`, `extends`, `include`, `env_file`, `container_name`, `secrets` and `configs`. YAML anchors, aliases and tags are refused, and so is a key written twice. What reaches beyond the app's own containers is a [risk to accept](#risks-to-accept).
+A Compose file may use the settings an app needs and no others. Unknown ones are errors, as are `build`, `extends`, `include`, `env_file`, `container_name`, `secrets` and `configs`. YAML anchors, aliases, merge keys (`<<`) and tags are refused, and so is a key written twice. What reaches beyond the app's own containers is a [risk to accept](#risks-to-accept).
 
 ## Making a catalog
 

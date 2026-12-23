@@ -151,6 +151,8 @@ func TestInspectRefuses(t *testing.T) {
 		"tag":             compose("    ports: !reset []\n", ""),
 		"twice":           compose("    user: '1'\n    user: '0'\n", ""),
 		"merge":           compose("    <<: {privileged: true}\n", ""),
+		"merged service":  compose("    volumes: [{type: tmpfs, target: /x, <<: {type: bind, source: /etc}}]\n", ""),
+		"merged devices":  "x-a: {}\nservices:\n  app: {image: a, <<: {devices: [/dev/sda]}}\n",
 		"deploy":          compose("    deploy: {placement: {constraints: []}}\n", ""),
 	} {
 		if _, err := Inspect(c); err == nil {
@@ -190,6 +192,64 @@ func TestInspectWarns(t *testing.T) {
 	in, err := Inspect("services:\n  a: {image: example/app}\n  b: {image: 'example/app:2'}\n")
 	if err != nil || len(in.Risks) != 2 || in.Risks[0].Code != "image-floating" || in.Risks[1].Code != "image-unpinned" {
 		t.Fatalf("%v %v", in.Risks, err)
+	}
+}
+
+// TestMergeKeys: devices behind a merge key are refused for the merge key
+// itself, in a manifest too, so no check depends on seeing through it.
+func TestMergeKeys(t *testing.T) {
+	hidden := "services:\n  app:\n    image: example/app:1\n    deploy:\n      resources:\n        reservations:\n          <<: {devices: [{driver: nvidia, capabilities: [gpu]}]}\n"
+	if _, err := Inspect(hidden); err == nil || !strings.Contains(err.Error(), "merge keys") {
+		t.Fatalf("inspect: %v", err)
+	}
+	if _, err := Parse([]byte(strings.Replace(sample, "    app:\n", "    app:\n      <<: {privileged: true}\n", 1))); err == nil || !strings.Contains(err.Error(), "merge keys") {
+		t.Fatalf("parse: %v", err)
+	}
+}
+
+func TestControlPaths(t *testing.T) {
+	for p, want := range map[string]bool{"/": true, "/etc": true, "/etc/cron.d": true, "/root/.ssh": true, "/var": true, "/var/lib": true, "/var/lib/docker/volumes": true, "/var/run/x": true, "/run/user/0": true,
+		"/proc/sys": true, "/sys/fs/cgroup": true, "/dev/shm": true, "/boot/efi": true, "/srv/docker.sock": true, "/srv/media": false, "/etcetera": false, "/home/a": false, "/var/lib/app": false} {
+		in, err := Inspect(compose("    volumes: ['"+p+":/x:ro']\n", ""))
+		if err != nil || len(in.Dangers()) != 1 {
+			t.Errorf("%s: %v %v", p, in.Risks, err)
+			continue
+		}
+		if got := in.Dangers()[0].Code == "host-control"; got != want {
+			t.Errorf("%s: %s", p, in.Dangers()[0].Code)
+		}
+	}
+}
+
+func TestLimit(t *testing.T) {
+	m, err := Parse([]byte(sample))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		service string
+		want    []string
+	}{
+		"none":         {"", []string{"mem_limit: 512m", "cpus: 1", "pids_limit: 512"}},
+		"replicas":     {"    deploy: {replicas: 2}\n", []string{"mem_limit: 512m", "cpus: 1"}},
+		"reservations": {"    deploy: {resources: {reservations: {memory: 64M}}}\n", []string{"mem_limit: 512m", "cpus: 1"}},
+		"one limit":    {"    deploy: {resources: {limits: {memory: 64M}}}\n", []string{"memory: 64M", "cpus: 1"}},
+		"own":          {"    mem_limit: 64m\n    cpus: 0.5\n    pids_limit: 20\n", []string{"mem_limit: 64m", "cpus: 0.5", "pids_limit: 20"}},
+		"unlimited":    {"    mem_limit: 0\n    cpus: '0'\n    pids_limit: -1\n", []string{"mem_limit: 512m", "cpus: 1", "pids_limit: 512"}},
+		"inner zero":   {"    deploy: {resources: {limits: {memory: '0'}}}\n", []string{"mem_limit: 512m"}},
+	} {
+		s, err := m.Limit(compose(c.service, ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(s, w) {
+				t.Errorf("%s: no %s in\n%s", name, w, s)
+			}
+		}
+		if strings.Contains(s, "limits: {memory: 64M") && strings.Contains(s, "mem_limit") {
+			t.Errorf("%s: two memory limits\n%s", name, s)
+		}
 	}
 }
 
