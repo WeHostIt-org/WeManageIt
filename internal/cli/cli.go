@@ -268,6 +268,15 @@ Readiness (scorecards of the service catalog, see docs/READINESS.md):
                               Every scorecard you may see
   readiness evaluate          Evaluate now instead of at the next interval
 
+Deploy policies (see docs/DEPLOY-POLICIES.md):
+  policy check FILE... [--server SERVER] [--name STACK] [--env-file FILE]
+               [--policy FILE|ID] [--fail-on block|approve|warn] [--json]
+                              Check Compose files; exits 1 when a policy would
+                              stop them. With a policy file, needs no Core
+  policy list | violations | decisions [--json]
+                              The policies, what runs and breaks them, and the
+                              latest deployments they held or warned about
+
 Service Level Objectives (read-only, see docs/OBSERVABILITY.md):
   slo list [--service ID] [--state healthy|low|exhausted|unknown] [--json]
                               SLOs with their target, result and error budget left
@@ -438,6 +447,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.slo(ctx, args[1:])
 	case "readiness":
 		err = c.readiness(ctx, args[1:])
+	case "policy", "policies":
+		err = c.deployPolicy(ctx, args[1:])
 	case "cloud":
 		err = c.cloud(ctx, args[1:])
 	case "instance":
