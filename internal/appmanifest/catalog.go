@@ -9,6 +9,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -28,9 +29,14 @@ const (
 
 // Index lists a catalog's apps.
 type Index struct {
-	SchemaVersion int     `yaml:"schemaVersion" json:"schemaVersion"`
-	Name          string  `yaml:"name" json:"name"`
-	Apps          []Entry `yaml:"apps" json:"apps"`
+	SchemaVersion int    `yaml:"schemaVersion" json:"schemaVersion"`
+	Name          string `yaml:"name" json:"name"`
+	// Serial grows with every change and Date says when it was made. The
+	// signature covers both, so an old index cannot be passed off as the
+	// current one.
+	Serial int64   `yaml:"serial,omitempty" json:"serial"`
+	Date   string  `yaml:"date,omitempty" json:"date"`
+	Apps   []Entry `yaml:"apps" json:"apps"`
 }
 
 // Entry is one app of a catalog. Path is relative to the index.
@@ -59,6 +65,16 @@ func ParseIndex(raw []byte) (*Index, error) {
 	}
 	if !text(x.Name, 80, false) {
 		return nil, errors.New("The catalog's name is too long")
+	}
+	if x.Serial < 0 {
+		return nil, errors.New("The catalog's serial is a number from 1")
+	}
+	if x.Serial > 0 || x.Date != "" {
+		if at, err := time.Parse(time.RFC3339, x.Date); err != nil || x.Serial == 0 {
+			return nil, errors.New("The catalog's serial comes with a date such as 2026-01-31T12:00:00Z")
+		} else if at.After(time.Now().Add(24 * time.Hour)) {
+			return nil, errors.New("The catalog's date is in the future")
+		}
 	}
 	if len(x.Apps) == 0 || len(x.Apps) > MaxApps {
 		return nil, fmt.Errorf("A catalog lists 1 to %d apps", MaxApps)
@@ -141,6 +157,9 @@ func Load(get func(name string, limit int64) ([]byte, error), public string) (*I
 	x, err := ParseIndex(raw)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	if public != "" && x.Serial == 0 {
+		return nil, nil, nil, errors.New("The signed catalog has no serial, so an old copy could not be told from a new one. Write its index again with wmi catalog index, then sign it")
 	}
 	out, skipped := []Loaded{}, []Skipped{}
 	for _, a := range x.Apps {
@@ -233,9 +252,10 @@ func Lint(dir fs.FS) ([]Entry, []Finding, error) {
 	return entries, found, nil
 }
 
-// BuildIndex writes the index of a catalog directory's apps.
-func BuildIndex(name string, entries []Entry) ([]byte, error) {
-	raw, err := yaml.Marshal(Index{SchemaVersion: SchemaVersion, Name: name, Apps: entries})
+// BuildIndex writes the index of a catalog directory's apps. serial is
+// higher than the last one's.
+func BuildIndex(name string, serial int64, at time.Time, entries []Entry) ([]byte, error) {
+	raw, err := yaml.Marshal(Index{SchemaVersion: SchemaVersion, Name: name, Serial: serial, Date: at.UTC().Format(time.RFC3339), Apps: entries})
 	if err != nil {
 		return nil, err
 	}

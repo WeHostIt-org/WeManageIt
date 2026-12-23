@@ -11,13 +11,15 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"wemanageit/internal/appmanifest"
 	"wemanageit/internal/pluginkit"
 )
 
-const catalogUsage = "usage: wmi catalog lint [dir] | index [dir] [--name N] | sign [dir] --key FILE | keygen --out FILE | list | installed | show <id> | import <format> <file> [compose-file] | add <app.yaml> [--replace] | sync <catalog id>"
+const catalogUsage = "usage: wmi catalog lint [dir] | index [dir] [--name N] [--serial N] | sign [dir] --key FILE | keygen --out FILE | list | installed | show <id> | import <format> <file> [compose-file] | add <app.yaml> [--replace] | sync <catalog id>"
 
 // catalog works on app catalogs. lint, index, sign and keygen read and
 // write files only and need no instance, so a catalog's own CI can run
@@ -26,6 +28,7 @@ func (c *CLI) catalog(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("catalog", flag.ContinueOnError)
 	fs.SetOutput(c.Stderr)
 	name := fs.String("name", "", "the catalog's name")
+	serial := fs.Int64("serial", 0, "the index's serial; one more than the last by itself")
 	key := fs.String("key", "", "the private key file")
 	out := fs.String("out", "", "the private key file to write")
 	replace := fs.Bool("replace", false, "replace an app with the same id")
@@ -50,17 +53,28 @@ func (c *CLI) catalog(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		last := catalogIndex(dir)
 		if *name == "" {
-			*name = catalogName(dir)
+			*name = last.Name
 		}
-		raw, err := appmanifest.BuildIndex(*name, entries)
+		// Nothing changed: the same index, so a CI job can compare it.
+		at := time.Now()
+		if *serial == 0 {
+			*serial = last.Serial + 1
+			if same, err := time.Parse(time.RFC3339, last.Date); err == nil && last.Name == *name && slices.Equal(last.Apps, entries) {
+				*serial, at = last.Serial, same
+			}
+		} else if *serial <= last.Serial {
+			return fmt.Errorf("the serial has to be higher than %d", last.Serial)
+		}
+		raw, err := appmanifest.BuildIndex(*name, *serial, at, entries)
 		if err != nil {
 			return err
 		}
 		if err := os.WriteFile(filepath.Join(dir, appmanifest.IndexFile), raw, 0o644); err != nil {
 			return err
 		}
-		fmt.Fprintf(c.Stdout, "Wrote %s with %d apps.\n", appmanifest.IndexFile, len(entries))
+		fmt.Fprintf(c.Stdout, "Wrote %s with %d apps, serial %d.\n", appmanifest.IndexFile, len(entries), *serial)
 		return nil
 	case "sign":
 		if *key == "" {
@@ -109,6 +123,7 @@ func (c *CLI) catalog(ctx context.Context, args []string) error {
 		var list struct {
 			Apps []struct {
 				Source, Catalog, ID, Name, Version string
+				Signed                             bool
 				Warnings, Installed                int
 			}
 		}
@@ -117,9 +132,9 @@ func (c *CLI) catalog(ctx context.Context, args []string) error {
 		}
 		rows := [][]string{}
 		for _, a := range list.Apps {
-			rows = append(rows, []string{a.Source + "/" + a.ID, a.Name, a.Version, a.Catalog, fmt.Sprint(a.Warnings), fmt.Sprint(a.Installed)})
+			rows = append(rows, []string{a.Source + "/" + a.ID, a.Name, a.Version, a.Catalog, map[bool]string{true: "yes", false: "no"}[a.Signed], fmt.Sprint(a.Warnings), fmt.Sprint(a.Installed)})
 		}
-		c.table("APP\tNAME\tVERSION\tCATALOG\tRISKS\tINSTALLED", rows)
+		c.table("APP\tNAME\tVERSION\tCATALOG\tSIGNED\tRISKS\tINSTALLED", rows)
 		return nil
 	case "installed":
 		var list []struct {
@@ -229,14 +244,15 @@ func (c *CLI) catalogLint(dir string, asJSON bool) ([]appmanifest.Entry, error) 
 	return entries, nil
 }
 
-// catalogName keeps the name an index has.
-func catalogName(dir string) string {
+// catalogIndex reads the index there is, whose name is kept and whose
+// serial the next one follows.
+func catalogIndex(dir string) appmanifest.Index {
 	if raw, err := os.ReadFile(filepath.Join(dir, appmanifest.IndexFile)); err == nil {
 		if i, err := appmanifest.ParseIndex(raw); err == nil {
-			return i.Name
+			return *i
 		}
 	}
-	return "App Catalog"
+	return appmanifest.Index{Name: "App Catalog"}
 }
 
 // catalogImport converts files on this computer and prints the manifests;

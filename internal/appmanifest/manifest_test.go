@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/tenancy/workload"
@@ -163,17 +164,17 @@ func TestInspectRefuses(t *testing.T) {
 
 func TestInspectWarns(t *testing.T) {
 	for want, c := range map[string]string{
-		"privileged/app":                         "    privileged: true\n",
-		"host-network/app":                       "    network_mode: host\n",
-		"host-namespace/app/pid":                 "    pid: host\n",
-		"capability/app/SYS_ADMIN":               "    cap_add: [SYS_ADMIN]\n",
-		"device/app/\u002fdev/kvm":               "    devices: [/dev/kvm]\n",
-		"host-control/app//var/run/docker.sock":  "    volumes: ['/var/run/docker.sock:/var/run/docker.sock:ro']\n",
-		"host-control/app//":                     "    volumes: [{type: bind, source: /, target: /host}]\n",
-		"host-path/app//srv/media":               "    volumes: [{type: volume, source: /srv/media, target: /media}]\n",
-		"security-option/app/seccomp:unconfined": "    security_opt: ['seccomp=unconfined']\n",
-		"proxy-labels/app":                       "    labels: {traefik.enable: 'true'}\n",
-		"devices/app/gpu":                        "    deploy: {resources: {reservations: {devices: [{driver: nvidia}]}}}\n",
+		"privileged/app":                           "    privileged: true\n",
+		"host-network/app":                         "    network_mode: host\n",
+		"host-namespace/app/pid":                   "    pid: host\n",
+		"capability/app/SYS_ADMIN":                 "    cap_add: [SYS_ADMIN]\n",
+		"device/app/\u002fdev/kvm":                 "    devices: [/dev/kvm]\n",
+		"host-control/app//var/run/docker.sock:ro": "    volumes: ['/var/run/docker.sock:/var/run/docker.sock:ro']\n",
+		"host-control/app//:rw":                    "    volumes: [{type: bind, source: /, target: /host}]\n",
+		"host-path/app//srv/media:rw":              "    volumes: [{type: volume, source: /srv/media, target: /media}]\n",
+		"security-option/app/seccomp:unconfined":   "    security_opt: ['seccomp=unconfined']\n",
+		"proxy-labels/app/" + fingerprint([]string{"traefik.enable=true"}): "    labels: {traefik.enable: 'true'}\n",
+		"devices/app/" + fingerprint([]string{"[{driver: nvidia}]"}):       "    deploy: {resources: {reservations: {devices: [{driver: nvidia}]}}}\n",
 	} {
 		in, err := Inspect(compose(c, ""))
 		if err != nil {
@@ -192,6 +193,64 @@ func TestInspectWarns(t *testing.T) {
 	in, err := Inspect("services:\n  a: {image: example/app}\n  b: {image: 'example/app:2'}\n")
 	if err != nil || len(in.Risks) != 2 || in.Risks[0].Code != "image-floating" || in.Risks[1].Code != "image-unpinned" {
 		t.Fatalf("%v %v", in.Risks, err)
+	}
+}
+
+// TestRiskContent: an acceptance covers what was shown and nothing else, so
+// another label, another value, or a mount that may now be written to is
+// another risk.
+func TestRiskContent(t *testing.T) {
+	dangers := func(c string) []Risk {
+		t.Helper()
+		in, err := Inspect(compose(c, ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return in.Dangers()
+	}
+	rule := func(host string) string {
+		return "    labels: {traefik.enable: 'true', traefik.http.routers.a.rule: 'Host(`" + host + "`)', other: x}\n"
+	}
+	first := dangers(rule("a.example.com"))
+	if len(first) != 1 || !slices.Equal(first[0].Items, []string{"traefik.enable=true", "traefik.http.routers.a.rule=Host(`a.example.com`)"}) || !strings.Contains(first[0].Detail, "a.example.com") {
+		t.Fatalf("not every label is listed: %+v", first)
+	}
+	if in, _ := Inspect(compose(rule("b.example.com"), "")); len(in.Unaccepted(ids(first))) != 1 || !slices.Equal(in.Hosts, []string{"b.example.com"}) {
+		t.Fatalf("another host name was already accepted: %+v", in)
+	}
+	list := dangers("    labels: ['traefik.http.routers.a.rule=Host(`a.example.com`)', 'other=y', 'traefik.enable=true']\n")
+	if list[0].ID != first[0].ID {
+		t.Fatal("the same labels written as a list are another risk")
+	}
+	for name, pair := range map[string][2]string{
+		"mount mode": {"    volumes: ['/srv/a:/a:ro']\n", "    volumes: ['/srv/a:/a']\n"},
+		"long mount": {"    volumes: [{type: bind, source: /etc, target: /a, read_only: true}]\n", "    volumes: [{type: bind, source: /etc, target: /a}]\n"},
+		"tool label": {"    labels: {com.centurylinklabs.watchtower.enable: 'false'}\n", "    labels: {com.centurylinklabs.watchtower.enable: 'true'}\n"},
+		"sysctl":     {"    sysctls: {net.core.somaxconn: 1024}\n", "    sysctls: {net.core.somaxconn: 1}\n"},
+		"devices":    {"    deploy: {resources: {reservations: {devices: [{driver: nvidia, count: 1}]}}}\n", "    deploy: {resources: {reservations: {devices: [{driver: nvidia, count: all}]}}}\n"},
+	} {
+		if a, b := dangers(pair[0]), dangers(pair[1]); len(a) != 1 || len(b) != 1 || a[0].ID == b[0].ID {
+			t.Errorf("%s: %v and %v", name, a, b)
+		}
+	}
+	if _, err := Parse([]byte(strings.Replace(sample, "    app:\n", "    app:\n      labels: {traefik.http.middlewares.a.basicauth.users: \"${DB_PASSWORD}\"}\n", 1))); err == nil || !strings.Contains(err.Error(), "labels are shown") {
+		t.Fatalf("a secret in a label: %v", err)
+	}
+}
+
+func ids(list []Risk) []string {
+	out := []string{}
+	for _, r := range list {
+		out = append(out, r.ID)
+	}
+	return out
+}
+
+func TestProxyHosts(t *testing.T) {
+	got := ProxyHosts(map[string]string{"traefik.http.routers.a.rule": "Host(`A.example.com`, `b.example.com.`) || HostRegexp(`^x.+$`) && PathPrefix(`/p`)", "traefik.tcp.routers.b.rule": "HostSNI(`c.example.com`)",
+		"caddy": "https://d.example.com:443/x, e.example.com", "caddy_1": "f.example.com", "caddy.reverse_proxy": "{{upstreams 80}}", "pangolin.public-resources.a.full-domain": "g.example.com", "other": "Host(`no.example.com`)"})
+	if !slices.Equal(got, []string{"^x.+$", "a.example.com", "b.example.com", "c.example.com", "d.example.com", "e.example.com", "f.example.com", "g.example.com"}) {
+		t.Fatal(got)
 	}
 }
 
@@ -292,7 +351,7 @@ func TestCatalogSignature(t *testing.T) {
 	if err != nil || len(entries) != 1 || !slices.ContainsFunc(found, func(f Finding) bool { return f.Level == "error" && strings.Contains(f.Path, "bad") }) {
 		t.Fatalf("%v %v %v", entries, found, err)
 	}
-	index, err := BuildIndex("Example Apps", entries)
+	index, err := BuildIndex("Example Apps", 3, time.Now(), entries)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,6 +360,17 @@ func TestCatalogSignature(t *testing.T) {
 	signature, err := pluginkit.Sign(index, private)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// A signed index without a serial could be an old one served again.
+	bare := []byte("schemaVersion: 1\nname: x\napps: [{id: notes, path: apps/notes/app.yaml, sha256: " + Digest([]byte(sample)) + "}]\n")
+	bareSignature, _ := pluginkit.Sign(bare, private)
+	if _, _, _, err := Load(func(name string, _ int64) ([]byte, error) {
+		return map[string][]byte{IndexFile: bare, SignatureFile: []byte(bareSignature), "apps/notes/app.yaml": []byte(sample)}[name], nil
+	}, public); err == nil || !strings.Contains(err.Error(), "no serial") {
+		t.Fatalf("a signed index without a serial: %v", err)
+	}
+	if _, err := BuildIndex("x", 4, time.Now().Add(48*time.Hour), entries); err == nil {
+		t.Fatal("a date in the future was accepted")
 	}
 	files := map[string][]byte{IndexFile: index, SignatureFile: []byte(signature), "apps/notes/app.yaml": []byte(sample)}
 	get := func(name string, _ int64) ([]byte, error) {

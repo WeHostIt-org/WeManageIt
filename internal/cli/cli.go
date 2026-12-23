@@ -136,7 +136,7 @@ Start pages (see docs/START-PAGE.md):
 
 App catalogs (see docs/APP-CATALOG.md):
   catalog lint [dir] [--json]            Check every app of a catalog; needs no instance
-  catalog index [dir] [--name N]         Write catalog.yaml
+  catalog index [dir] [--name N] [--serial N]  Write catalog.yaml
   catalog sign [dir] --key FILE          Write catalog.yaml.sig
   catalog keygen --out FILE              Make a signing key
   catalog import <format> <file> [compose-file]   Convert another format; prints the manifest

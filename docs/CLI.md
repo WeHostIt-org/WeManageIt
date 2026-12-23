@@ -90,7 +90,7 @@ wmi recovery report --format pdf --out q4.pdf       # also csv or json
 
 ```sh
 wmi catalog lint                          # check every app of the catalog in this directory
-wmi catalog index --name "Our Apps"       # write catalog.yaml
+wmi catalog index --name "Our Apps"       # write catalog.yaml, with a new serial when an app changed
 wmi catalog sign --key signing.key        # write catalog.yaml.sig
 wmi catalog import casaos docker-compose.yml > app.yaml
 wmi catalog list                          # apps of this instance; also installed, show, add, sync

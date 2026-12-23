@@ -2,6 +2,7 @@ package appmanifest
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -18,13 +19,17 @@ import (
 // containers. A dangerous one is installed only when an administrator
 // accepts it by its ID; a notice is only shown.
 type Risk struct {
-	// ID names the risk for acceptance: its code, service and value.
+	// ID names the risk for acceptance: its code, service and value, with a
+	// fingerprint of Items when it has any. What was accepted under an ID
+	// is therefore exactly what the ID was made from.
 	ID      string `json:"id"`
 	Code    string `json:"code"`
 	Service string `json:"service"`
 	// Level is danger or notice.
 	Level  string `json:"level"`
 	Detail string `json:"detail"`
+	// Items are the settings behind the risk, in full: every label.
+	Items []string `json:"items"`
 }
 
 // Image is an image a service runs.
@@ -50,7 +55,9 @@ type Inspection struct {
 	Images   []Image  `json:"images"`
 	Ports    []Port   `json:"ports"`
 	Volumes  []string `json:"volumes"`
-	Risks    []Risk   `json:"risks"`
+	// Hosts are the host names proxy labels ask for.
+	Hosts []string `json:"hosts"`
+	Risks []Risk   `json:"risks"`
 }
 
 // Dangers lists the risks that need an administrator's acceptance.
@@ -290,6 +297,9 @@ func (m *Manifest) validateCompose(bad func(string, string, ...any)) {
 			bad("variables."+v.Name, "the Compose file does not use it")
 		}
 	}
+	for _, where := range m.labelledSecrets() {
+		bad("compose", "%s holds a secret; labels are shown in reviews and read by other tools, so use an environment setting", where)
+	}
 	for _, where := range literalSecrets(m.Compose) {
 		bad("compose", "%s holds a value; use a secret variable, a manifest is public", where)
 	}
@@ -347,6 +357,30 @@ func (m *Manifest) validateCompose(bad func(string, string, ...any)) {
 			}
 		}
 	}
+}
+
+// labelledSecrets finds labels that would hold a secret variable.
+func (m *Manifest) labelledSecrets() []string {
+	var doc yaml.Node
+	out := []string{}
+	if yaml.Unmarshal([]byte(m.Compose), &doc) != nil || len(doc.Content) != 1 || pairs(doc.Content[0])["services"] == nil {
+		return out
+	}
+	for name, s := range pairs(pairs(doc.Content[0])["services"]) {
+		n := pairs(s)["labels"]
+		if n == nil {
+			continue
+		}
+		list, _ := entries(n)
+		for _, l := range list {
+			if slices.ContainsFunc(m.Secrets(), func(v string) bool { return strings.Contains(l, "${"+v+"}") }) {
+				k, _, _ := strings.Cut(l, "=")
+				out = append(out, name+": "+k)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // literalSecrets finds environment settings that look like secrets and
@@ -416,24 +450,35 @@ type inspector struct {
 	nets    map[string]bool
 }
 
-func (x *inspector) risk(level, code, service, value, detail string) {
+func (x *inspector) risk(level, code, service, value, detail string, items ...string) {
 	id := code + "/" + service
+	if len(items) > 0 {
+		value += fingerprint(items)
+	} else {
+		items = []string{}
+	}
 	if value != "" {
 		id += "/" + value
 	}
 	if !slices.ContainsFunc(x.out.Risks, func(r Risk) bool { return r.ID == id }) {
-		x.out.Risks = append(x.out.Risks, Risk{ID: id, Code: code, Service: service, Level: level, Detail: detail})
+		x.out.Risks = append(x.out.Risks, Risk{ID: id, Code: code, Service: service, Level: level, Detail: detail, Items: items})
 	}
 }
 
-func (x *inspector) danger(code, service, value, detail string) {
-	x.risk("danger", code, service, value, detail)
+func (x *inspector) danger(code, service, value, detail string, items ...string) {
+	x.risk("danger", code, service, value, detail, items...)
+}
+
+// fingerprint is long enough that nobody can make two sets with the same.
+func fingerprint(items []string) string {
+	b := sha256.Sum256([]byte(strings.Join(items, "\n")))
+	return hex.EncodeToString(b[:16])
 }
 
 // Inspect checks a rendered Compose file and lists what it does. Anything
 // it does not know is an error.
 func Inspect(definition string) (Inspection, error) {
-	x := &inspector{out: Inspection{Services: []string{}, Images: []Image{}, Ports: []Port{}, Volumes: []string{}, Risks: []Risk{}}, volumes: map[string]bool{}, nets: map[string]bool{"default": true}}
+	x := &inspector{out: Inspection{Services: []string{}, Images: []Image{}, Ports: []Port{}, Volumes: []string{}, Hosts: []string{}, Risks: []Risk{}}, volumes: map[string]bool{}, nets: map[string]bool{"default": true}}
 	if len(definition) > MaxManifest {
 		return x.out, errors.New("The Compose file is too large")
 	}
@@ -630,7 +675,11 @@ func (x *inspector) service(name string, n *yaml.Node) error {
 		if r := pairs(v)["resources"]; r != nil {
 			for _, part := range pairs(r) {
 				if d := pairs(part)["devices"]; d != nil {
-					x.danger("devices", name, "gpu", "Uses the server's graphics cards or other devices")
+					raw, err := yaml.Marshal(d)
+					if err != nil {
+						return err
+					}
+					x.danger("devices", name, "", "Uses the server's graphics cards or other devices", strings.Split(strings.TrimSpace(string(raw)), "\n")...)
 				}
 			}
 		}
@@ -653,26 +702,110 @@ func (x *inspector) image(service, ref string) {
 	x.risk("notice", "image-unpinned", service, "", ref+" has no digest, so its publisher can change what the tag runs")
 }
 
-func (x *inspector) labels(service string, n *yaml.Node) error {
-	list, err := strs(n)
-	if err != nil {
-		return err
+// entries reads a list of NAME=value, or a mapping, as sorted NAME=value.
+func entries(n *yaml.Node) ([]string, error) {
+	out := []string{}
+	if n.Kind != yaml.MappingNode {
+		list, err := strs(n)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, list...)
 	}
+	for k, v := range pairs(n) {
+		if v.Kind != yaml.ScalarNode {
+			return nil, fmt.Errorf("%s: expected text", clip(k))
+		}
+		if v.Tag == "!!null" {
+			out = append(out, k+"=")
+		} else {
+			out = append(out, k+"="+v.Value)
+		}
+	}
+	for i, s := range out {
+		if !text(s, 4000, false) {
+			return nil, fmt.Errorf("%q: write it on one line of up to 4,000 characters", clip(s))
+		}
+		// What Compose passes on, not how it is written.
+		out[i] = strings.ReplaceAll(s, "$$", "$")
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func (x *inspector) labels(service string, n *yaml.Node) error {
+	list, err := entries(n)
+	if err != nil {
+		return fmt.Errorf("labels: %w", err)
+	}
+	proxy, tools, set := []string{}, []string{}, map[string]string{}
 	for _, l := range list {
-		k, _, _ := strings.Cut(l, "=")
-		k = strings.ToLower(strings.TrimSpace(k))
+		name, value, _ := strings.Cut(l, "=")
+		k := strings.ToLower(strings.TrimSpace(name))
 		switch {
 		case strings.HasPrefix(k, "com.docker.") || strings.HasPrefix(k, "wemanageit.") || strings.HasPrefix(k, "io.podman."):
 			return fmt.Errorf("the label %s is reserved", clip(k))
 		case strings.HasPrefix(k, "traefik.") || strings.HasPrefix(k, "caddy") || strings.HasPrefix(k, "pangolin."):
-			x.danger("proxy-labels", service, "", "Sets reverse proxy labels, which can take over host names on a proxy that reads them")
+			proxy, set[k] = append(proxy, l), value
 		case strings.HasPrefix(k, "com.centurylinklabs.watchtower") || strings.HasPrefix(k, "ofelia."):
-			x.danger("tool-labels", service, "", "Sets labels other tools on the server act on: "+k)
+			tools = append(tools, l)
 		}
+	}
+	if len(proxy) > 0 {
+		detail := "Sets reverse proxy labels, which can take over host names on a proxy that reads them"
+		if hosts := ProxyHosts(set); len(hosts) > 0 {
+			detail += ". They ask for " + strings.Join(hosts, ", ")
+			x.out.Hosts = append(x.out.Hosts, hosts...)
+		}
+		x.danger("proxy-labels", service, "", detail, proxy...)
+	}
+	if len(tools) > 0 {
+		x.danger("tool-labels", service, "", "Sets labels other tools on the server act on", tools...)
 	}
 	return nil
 }
 
+var (
+	hostMatcher = regexp.MustCompile("(?i)Host[a-z]*\\(([^)]*)\\)")
+	quotedName  = regexp.MustCompile("[`\"]([^`\"]{1,253})[`\"]")
+	caddySite   = regexp.MustCompile("^caddy(_[0-9]+)?$")
+)
+
+// ProxyHosts lists the host names a container's labels ask a proxy for, as
+// the proxies that read labels understand them. A pattern is listed as it
+// is written.
+func ProxyHosts(labels map[string]string) []string {
+	out := []string{}
+	add := func(s string) {
+		if s = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), ".")); s != "" && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	for k, v := range labels {
+		k = strings.ToLower(k)
+		switch {
+		case strings.HasPrefix(k, "traefik.") && strings.HasSuffix(k, ".rule"):
+			for _, call := range hostMatcher.FindAllStringSubmatch(v, -1) {
+				for _, q := range quotedName.FindAllStringSubmatch(call[1], -1) {
+					add(q[1])
+				}
+			}
+		case caddySite.MatchString(k):
+			for _, site := range strings.FieldsFunc(v, func(r rune) bool { return r == ' ' || r == ',' }) {
+				if _, rest, ok := strings.Cut(site, "://"); ok {
+					site = rest
+				}
+				site, _, _ = strings.Cut(site, "/")
+				site, _, _ = strings.Cut(site, ":")
+				add(site)
+			}
+		case strings.HasPrefix(k, "pangolin.") && strings.HasSuffix(k, ".full-domain"):
+			add(v)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
 func (x *inspector) ports(service string, n *yaml.Node) error {
 	if n == nil || empty(n) {
 		return nil
@@ -796,15 +929,16 @@ func (x *inspector) mounts(service string, n *yaml.Node) error {
 			if !strings.HasPrefix(source, "/") || path.Clean(source) != strings.TrimSuffix(source, "/") && source != "/" {
 				return fmt.Errorf("%s: name a directory on the server by its full path, or use a named volume", clip(source))
 			}
-			how := "Reads and changes"
+			how, mode := "Reads and changes", ":rw"
 			if readonly {
-				how = "Reads"
+				how, mode = "Reads", ":ro"
 			}
+			at := path.Clean(source) + mode
 			if controls(source) {
-				x.danger("host-control", service, source, how+" "+source+" on the server: this gives the app control of the whole server")
+				x.danger("host-control", service, at, how+" "+source+" on the server: this gives the app control of the whole server")
 				continue
 			}
-			x.danger("host-path", service, source, how+" "+source+" on the server")
+			x.danger("host-path", service, at, how+" "+source+" on the server")
 		}
 	}
 	return nil
@@ -839,7 +973,11 @@ func (x *inspector) privileges(name string, set map[string]*yaml.Node) error {
 		if v == nil {
 			continue
 		}
-		list, err := strs(v)
+		read := strs
+		if k == "sysctls" {
+			read = entries
+		}
+		list, err := read(v)
 		if err != nil {
 			return fmt.Errorf("%s: %w", k, err)
 		}
@@ -856,8 +994,11 @@ func (x *inspector) privileges(name string, set map[string]*yaml.Node) error {
 			return err
 		}
 		for _, s := range list {
+			if !text(s, 200, false) {
+				return errors.New("security_opt holds a value that is not text")
+			}
 			if s = strings.ReplaceAll(s, "=", ":"); s != "no-new-privileges" && s != "no-new-privileges:true" {
-				x.danger("security-option", name, s, "Changes the container's protection: "+clip(s))
+				x.danger("security-option", name, s, "Changes the container's protection: "+s)
 			}
 		}
 	}

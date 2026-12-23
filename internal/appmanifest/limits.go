@@ -1,6 +1,7 @@
 package appmanifest
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -73,6 +74,30 @@ func Label(rendered, service string, labels map[string]string) (string, error) {
 			}
 		}
 	})
+}
+
+// LabelValues reads one label of every service of a Compose file; "" is a
+// service without it.
+func LabelValues(definition, label string) ([]string, error) {
+	out := []string{}
+	var fail error
+	_, err := edit(definition, func(_ string, n *yaml.Node) {
+		at := pairs(n)["labels"]
+		value := ""
+		if at != nil {
+			list, err := entries(at)
+			if err != nil && fail == nil {
+				fail = err
+			}
+			for _, l := range list {
+				if k, v, _ := strings.Cut(l, "="); k == label {
+					value = v
+				}
+			}
+		}
+		out = append(out, value)
+	})
+	return out, errors.Join(err, fail)
 }
 
 // Join attaches one service to an existing network of the server, beside

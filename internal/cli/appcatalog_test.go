@@ -61,6 +61,25 @@ func TestCatalogFiles(t *testing.T) {
 	if err != nil || index.Name != "Example" || len(apps) != 1 || len(skipped) != 0 {
 		t.Fatalf("the signed catalog did not load: %v, %d apps, %v", err, len(apps), skipped)
 	}
+	// The serial grows with a change and only with one, so a job may
+	// compare what it built.
+	written := func() string {
+		b, _ := os.ReadFile(filepath.Join(dir, appmanifest.IndexFile))
+		return string(b)
+	}
+	first := written()
+	if out, err := run("index", dir); err != nil || written() != first || index.Serial != 1 {
+		t.Fatalf("an unchanged catalog has another index: %v\n%s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(app, "app.yaml"), append(raw, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run("index", dir); err != nil || !strings.Contains(out, "serial 2") || !strings.Contains(written(), "serial: 2") {
+		t.Fatalf("a changed catalog: %v\n%s", err, out)
+	}
+	if _, err := run("index", dir, "--serial", "2"); err == nil {
+		t.Fatal("a serial was used again")
+	}
 	if err := os.WriteFile(filepath.Join(app, "app.yaml"), []byte("id: linkding\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
