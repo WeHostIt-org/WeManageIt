@@ -379,8 +379,8 @@ func TestCore(t *testing.T) {
 			h := newHarness(t, url, key)
 			tenant := h.apply("wemanageit_tenant", h.none("wemanageit_tenant"), dict{"slug": "tf-quota", "name": "Quota"})
 			h.live(example{kind: "wemanageit_tenant_quota",
-				first:  dict{"tenant_id": tenant.text("id"), "overrides": encoded(dict{"servers": 3})},
-				second: dict{"tenant_id": tenant.text("id"), "overrides": encoded(dict{"servers": 5})}})
+				first:  dict{"tenant_id": tenant.text("id"), "overrides": encoded(dict{"servers": dict{"hard": 3}})},
+				second: dict{"tenant_id": tenant.text("id"), "overrides": encoded(dict{"servers": dict{"hard": 5}})}})
 		})
 	}
 }

@@ -144,7 +144,7 @@ EXAMPLES = dict(
     monitor=(dict(name="m", type="http", spec={"url": "https://shop.example.com"}, secret_spec={"headers": {"X-Key": SECRET}}), dict(interval_seconds=120)),
     status_page=(dict(slug="p", title="Example"), dict(published=True)),
     tenant=(dict(slug="acme", name="Acme"), dict(name="Acme Ltd")),
-    tenant_quota=(dict(tenant_id="7", overrides={"servers": 3}), dict(overrides={"servers": 5})),
+    tenant_quota=(dict(tenant_id="7", overrides={"servers": {"hard": 3}}), dict(overrides={"servers": {"hard": 5}})),
     plugin_connection=(dict(plugin_id="example", values={"token": SECRET}), None),
     section_policy=(dict(scope="instance", modes={"cost": "hidden"}), dict(modes={"cost": "shown"})),
     shared_variable=(dict(name="REGION", value="eu"), dict(value="us")),

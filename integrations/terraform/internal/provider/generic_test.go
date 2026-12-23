@@ -227,8 +227,8 @@ func TestEveryResource(t *testing.T) {
 		tenant := h.apply("wemanageit_tenant", h.none("wemanageit_tenant"), dict{"slug": "acme", "name": "Acme"})
 		id := tenant.text("id")
 		h.live(example{kind: "wemanageit_tenant_quota",
-			first:  dict{"tenant_id": id, "plan_id": 3, "overrides": encoded(dict{"servers": 3})},
-			second: dict{"tenant_id": id, "overrides": encoded(dict{"servers": 5})}})
+			first:  dict{"tenant_id": id, "plan_id": 3, "overrides": encoded(dict{"servers": dict{"hard": 3}})},
+			second: dict{"tenant_id": id, "overrides": encoded(dict{"servers": dict{"hard": 5}})}})
 		// Destroying a quota resets it; destroying a tenant leaves it.
 		if q := f.objects["/api/tenants/"+id+"/quota"]; q["overrides"] != nil || q["planId"] != nil {
 			t.Fatalf("quota after destroy: %v", q)

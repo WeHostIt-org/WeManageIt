@@ -15,7 +15,7 @@ A tenant's plan and its own limits. Destroying it removes both, so the tenant fa
 |---|---|---|---|
 | `tenant_id` | String | required, replaces | The tenant's ID. |
 | `plan_id` | Number | optional | The ID of its plan. |
-| `overrides` | JSON string | optional | Limits that differ from the plan. |
+| `overrides` | JSON string | optional | Limits that differ from the plan: for each kind, such as servers, a soft (warning) and a hard limit. |
 
 ## Attributes
 

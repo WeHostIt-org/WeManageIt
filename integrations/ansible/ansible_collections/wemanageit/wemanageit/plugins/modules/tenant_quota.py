@@ -25,7 +25,7 @@ options:
     description: "The ID of its plan."
     type: int
   overrides:
-    description: "Limits that differ from the plan."
+    description: "Limits that differ from the plan: for each kind, such as servers, a soft (warning) and a hard limit."
     type: dict
   state:
     description: "Whether it should exist. absent sets it back to the defaults."

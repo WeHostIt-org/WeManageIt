@@ -178,7 +178,7 @@
     "fields": [
       {"name": "tenant_id", "kind": "string", "required": true, "replace": true, "path": true, "doc": "The tenant's ID."},
       {"name": "plan_id", "api": "planId", "kind": "int", "doc": "The ID of its plan."},
-      {"name": "overrides", "kind": "json", "shape": "dict", "doc": "Limits that differ from the plan."}
+      {"name": "overrides", "kind": "json", "shape": "dict", "doc": "Limits that differ from the plan: for each kind, such as servers, a soft (warning) and a hard limit."}
     ]
   },
   {
