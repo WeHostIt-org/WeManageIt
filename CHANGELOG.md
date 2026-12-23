@@ -2,6 +2,32 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.44.0 — 2026-12-23
+
+### Features
+
+- Add Right-sizing and ChatOps to the AI permission tree ([`63fd9909`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/63fd9909043abcf4287553fcdf1df01c38555bf6))
+- Add source addresses and Mattermost's confirmation rule to the ChatOps form ([`d962218f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d962218ff4db926c788a6ff5d2a3306bbe6e4d90))
+- Add right-sizing recommendations for containers, Stacks and Servers ([`d9c7b7be`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d9c7b7bea38d05148c31c56542cecf9db1f483e8))
+- Add host health: collectors, problems, alert rules and a dashboard ([`8d93adfb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8d93adfb7ce71199766d94833326d9cfdac599b2))
+- Add ChatOps for Discord, Slack, Telegram, Matrix and Mattermost ([`829ed4bf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/829ed4bf524ebe7a1c1b788d249ce5ece069b1ca))
+
+### Fixes and improvements
+
+- Let the policy tests raise the policy time limit ([`0ed6575a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0ed6575ab9838be8016614125b60560eb43ea54f))
+- Review a right-sizing change before it is asked for ([`3890b6ef`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3890b6ef61c7c36460ca7b3e666aaafe4c26132e))
+- Trust ChatOps requests less and check them earlier ([`de4b6ba3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/de4b6ba330233d36c82b90f07088fb6cf2faeb7d))
+- Keep links and mentions in ChatOps texts inert ([`54fbee42`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/54fbee423c38b314c4d78d5bb38c534bd99123a3))
+- Check a right-sizing request again before it is applied ([`ccced63b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ccced63bda9678ee74f1354b7c9f040fc7f96120))
+- Bound process names and give host programs a clean environment ([`811533fd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/811533fd05cb7ff6c25c56cf6d12c9730e0fa4ea))
+- Check the documentation in the pipeline and fix what it found ([`6fa9cb8f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6fa9cb8f3b433a33ab28e6950665da87f393596e))
+
+### Documentation, tests and tooling
+
+- Count the platform's compliance reads in the tenant workload test ([`32440d12`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/32440d12a59b41b12b0a915c57f3f262314cc740))
+- Describe the ChatOps limits in the feature checklist ([`aee4fb31`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aee4fb31ed32bb7bb7c052a051e49aaa73ebf7f0))
+- List ChatOps among the full edition's leader work ([`d628f505`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d628f5052a3087d4aa0b18ca94ad2589f4a9f559))
+
 ## 1.43.0 — 2026-12-23
 
 ### Features
