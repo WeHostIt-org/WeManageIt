@@ -4,6 +4,7 @@
 //   npm run test:web-analytics
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mockApp } from "./mock-app.mjs";
@@ -14,6 +15,9 @@ const script = fs.readFileSync(
   "utf8",
 );
 const dist = path.resolve(process.argv[2] || path.join(here, "..", "dist"));
+// The servers of the script's part, closed with the test.
+const servers = [];
+const origin = (s) => `http://127.0.0.1:${s.address().port}`;
 const day = 86_400_000,
   now = Date.now();
 const at = (d) => new Date(now - d * day).toISOString();
@@ -255,36 +259,50 @@ try {
   await shared.goto("http://wmi.test/analytics/old");
   await shared.getByText("This link does not exist or has expired").waitFor();
 
-  // The script in another site's page.
+  // The script in another site's page. Real local servers, because the
+  // browser sends requests that outlive their page past route().
   const sent = [];
-  await context.route("http://wmi.test/hooks/web-analytics/script.js", (r) =>
-    r.fulfill({ body: script, contentType: "text/javascript" }),
-  );
-  await context.route("http://wmi.test/hooks/web-analytics/collect", (r) => {
-    sent.push(r.request().postDataJSON());
-    assert.equal(r.request().headers().cookie, undefined);
-    return r.fulfill({
-      status: 204,
-      headers: { "Access-Control-Allow-Origin": "*" },
-    });
+  const collector = http.createServer(async (q, r) => {
+    if (q.url.endsWith("/script.js")) {
+      r.writeHead(200, { "Content-Type": "text/javascript" });
+      return r.end(script);
+    }
+    let body = "";
+    for await (const part of q) body += part;
+    sent.push({ ...JSON.parse(body), cookie: q.headers.cookie });
+    r.writeHead(204, { "Access-Control-Allow-Origin": "*" });
+    r.end();
   });
-  await context.route("http://shop.test/**", (r) =>
-    r.fulfill({
-      contentType: "text/html",
-      body: `<script defer src="http://wmi.test/hooks/web-analytics/script.js" data-site="k1"></script>
-<a id="out" href="http://partner.test/deal?user=1" target="_blank">Partner</a>`,
-    }),
-  );
+  const shop = http.createServer((_, r) => {
+    r.writeHead(200, { "Content-Type": "text/html" });
+    r.end(`<script defer src="${origin(collector)}/hooks/web-analytics/script.js" data-site="k1"></script>
+<a id="out" href="http://partner.test/deal?user=1" target="_blank">Partner</a>`);
+  });
+  servers.push(collector, shop);
+  for (const s of servers)
+    await new Promise((done) => s.listen(0, "127.0.0.1", done));
   await context.route("http://partner.test/**", (r) =>
     r.fulfill({ body: "ok", contentType: "text/html" }),
   );
-  const visit = await context.newPage();
+  // Test browsers may ask not to be tracked by themselves.
+  const signals = async (doNotTrack, globalPrivacyControl) => {
+    const p = await context.newPage();
+    await p.addInitScript(
+      (all) => {
+        for (const [name, value] of Object.entries(all))
+          Object.defineProperty(navigator, name, { value });
+      },
+      { doNotTrack, globalPrivacyControl },
+    );
+    return p;
+  };
+  const visit = await signals(null, false);
   const until = async (n) => {
     for (let i = 0; i < 100 && sent.length < n; i++)
       await visit.waitForTimeout(50);
     assert.equal(sent.length, n, JSON.stringify(sent));
   };
-  await visit.goto("http://shop.test/start");
+  await visit.goto(origin(shop) + "/start");
   await until(1);
   await visit.evaluate(() => history.pushState({}, "", "/next"));
   await until(2);
@@ -293,12 +311,12 @@ try {
   await visit.click("#out");
   await until(4);
   assert.deepEqual(
-    sent.map((s) => [s.site, s.kind, new URL(s.url).pathname, s.name]),
+    sent.map((s) => [s.cookie, s.site, s.kind, new URL(s.url).pathname, s.name]),
     [
-      ["k1", "view", "/start", ""],
-      ["k1", "view", "/next", ""],
-      ["k1", "event", "/next", "signup"],
-      ["k1", "outbound", "/next", "http://partner.test/deal"],
+      [undefined, "k1", "view", "/start", ""],
+      [undefined, "k1", "view", "/next", ""],
+      [undefined, "k1", "event", "/next", "signup"],
+      [undefined, "k1", "outbound", "/next", "http://partner.test/deal"],
     ],
   );
   // It leaves nothing in the browser.
@@ -312,17 +330,23 @@ try {
   );
   // And it stays silent for someone who asks not to be counted.
   sent.length = 0;
-  const quiet = await context.newPage();
-  await quiet.addInitScript(() =>
-    Object.defineProperty(navigator, "globalPrivacyControl", { value: true }),
-  );
-  await quiet.goto("http://shop.test/start");
-  await quiet.waitForTimeout(400);
-  assert.deepEqual(sent, []);
+  for (const asked of [
+    [null, true],
+    ["1", false],
+  ]) {
+    const quiet = await signals(...asked);
+    await quiet.goto(origin(shop) + "/start");
+    await quiet.waitForTimeout(400);
+    assert.deepEqual(sent, []);
+  }
 
   for (const tab of ["", "?tab=live", "?tab=install", "?tab=sharing"])
     await app.narrow(base + tab);
   console.log("ok  web analytics");
 } finally {
+  for (const s of servers) {
+    s.closeAllConnections();
+    s.close();
+  }
   await app.close();
 }

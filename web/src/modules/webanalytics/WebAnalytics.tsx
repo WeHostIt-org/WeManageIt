@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { api, message, type Environment, type User } from "../../lib/api";
+import { browserZone } from "../../lib/datetime";
 import { useList } from "../../lib/liststate";
 import { invalidateCached } from "../../lib/pagecache";
 import { confirmAction } from "../../components/ConfirmDialog";
@@ -124,7 +125,7 @@ export default function WebAnalytics({
           settings={{
             ...newSite,
             timezone:
-              Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+              browserZone(),
           }}
           tenant={list.tenant}
           admin={user.role === "admin" && !list.tenant}
