@@ -102,6 +102,17 @@ func TestJourneys(t *testing.T) {
 	browser["type"], browser["vantage"] = "browser-journey", map[string]any{"where": "agents", "any": 1, "quorum": "majority"}
 	message(f.admin, "POST", monitors, browser, 400, "enter its address")
 
+	// The review names the secrets and the hosts, and keeps the values.
+	review := string(f.call(f.admin, "POST", monitors+"/review", monitor(journey(shop.URL, password)), 200))
+	for _, want := range []string{"2 steps on 127.0.0.1", "Secret PASSWORD", "Secret PIN"} {
+		if !strings.Contains(review, want) {
+			t.Errorf("the review lacks %q: %s", want, review)
+		}
+	}
+	if strings.Contains(review, password) || strings.Contains(review, pin) {
+		t.Error("the review shows a secret")
+	}
+
 	raw := f.call(f.admin, "POST", monitors, monitor(journey(shop.URL, password)), 200)
 	id := idOf(raw)
 	one := monitors + "/" + id

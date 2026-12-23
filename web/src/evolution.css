@@ -4339,3 +4339,144 @@ p:is([role="status"], [aria-live]):empty {
 :where(section.page) > :not(h2, h3, h4) {
   margin-block: 0;
 }
+
+/* The review step (components/ReviewStep.tsx): what an action would do,
+   before it is applied. */
+.review-step > h3,
+.modal-scroll > * > h3:first-child,
+.modal-scroll > h3 {
+  margin: 0 0 var(--space-16);
+  font-size: 1.125rem;
+}
+.review-step > h3:focus,
+.modal-scroll h3:focus {
+  outline: none;
+}
+.review {
+  display: grid;
+  gap: var(--space-20);
+}
+.review h4 {
+  margin: 0 0 var(--space-8);
+  font-size: 0.9375rem;
+}
+.review p {
+  margin: var(--space-4) 0 0;
+}
+.review-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--divider);
+}
+.review-list > li {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: var(--space-4) var(--space-16);
+  align-items: baseline;
+  padding: var(--space-10) 0;
+  border-bottom: 1px solid var(--divider);
+  overflow-wrap: anywhere;
+}
+.review-list p {
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.review-effects {
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+  padding-left: 1.25rem;
+}
+form .review-effects {
+  margin-bottom: var(--space-20);
+}
+.review-step > .field,
+.review-step > .check,
+.review-step > section {
+  margin-top: var(--space-20);
+}
+.review-blocked {
+  margin: 0 auto 0 0;
+  color: var(--secondary);
+}
+.step-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-20);
+  margin: 0 0 var(--space-16);
+  padding: 0;
+  list-style: none;
+  color: var(--secondary);
+  font-size: var(--text-data);
+}
+.step-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.step-list li > span[aria-hidden] {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--control-edge);
+  border-radius: 50%;
+  font-size: var(--text-detail);
+}
+.step-list li[data-done] > span[aria-hidden] {
+  background: var(--selected);
+}
+.step-list li[aria-current] {
+  color: var(--foreground);
+  font-weight: 650;
+}
+.step-list li[aria-current] > span[aria-hidden] {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+/* One choice of several, each with a line that says what it means. */
+.choice-list {
+  margin: 0 0 var(--space-16);
+  padding: 0;
+  border: 0;
+}
+.choice-list label:first-of-type {
+  border-top: 1px solid var(--divider);
+}
+.choice-list legend {
+  padding: 0 0 var(--space-8);
+  font-weight: 650;
+}
+.choice-list label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-12);
+  align-items: start;
+  padding: var(--space-12) var(--space-4);
+  border-bottom: 1px solid var(--divider);
+  cursor: pointer;
+}
+.choice-list label:has(input:checked) {
+  background: var(--selected);
+}
+.choice-list input {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+.choice-list small {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--secondary);
+}
+.review-more > summary {
+  padding: var(--space-8) 0;
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  .review-list > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 267 | 88 |
+| Platform | 270 | 85 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1771** | **336** |
+| **Total** | **1774** | **333** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3087,9 +3087,9 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P7 Change Review Panels for Create, Bulk and Recovery Forms**
 
-- [ ] WMI-3075 — Create and bulk-change forms end with a review of target, affected resources, notifications and what runs immediately, before anything is applied.
-- [ ] WMI-3076 — Connect an Environment is a step-by-step wizard: what to connect, how it communicates and its prerequisites, capabilities, then a review of capabilities and expiry.
-- [ ] WMI-3077 — Long dialogs keep their title and action buttons visible while their content scrolls.
+- [x] WMI-3075 — Create and bulk-change forms end with a review of target, affected resources, notifications and what runs immediately, before anything is applied.
+- [x] WMI-3076 — Connect an Environment is a step-by-step wizard: what to connect, how it communicates and its prerequisites, capabilities, then a review of capabilities and expiry.
+- [x] WMI-3077 — Long dialogs keep their title and action buttons visible while their content scrolls.
 
 **User Experience: UX-P8 Flow Template Gallery and Script Creation Fixes**
 

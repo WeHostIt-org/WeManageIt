@@ -145,23 +145,22 @@ func (m *Module) inputsDigest(ctx context.Context, findings []string) string {
 	return digest(parts...)
 }
 
-func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
-	if !operator(w, r) {
-		return
-	}
-	var in PlanInput
-	if !platform.Decode(w, r, &in) {
-		return
-	}
-	ctx := r.Context()
-	reach := reachOf(r)
+// planError is why a plan cannot be built, with its response status.
+type planError struct {
+	status  int
+	message string
+}
+
+func (e *planError) Error() string { return e.message }
+
+// buildPlan works out a plan's name, findings and steps, saving nothing.
+func (m *Module) buildPlan(ctx context.Context, in PlanInput, reach platform.Reach) (name string, ids []string, steps []PlanStep, err error) {
 	findings := []Finding{}
 	if len(in.Findings) > 0 {
 		for _, id := range in.Findings {
 			f, err := m.loadFinding(ctx, id)
 			if err != nil || !visible(reach, f.Asset, f.Environment) {
-				platform.Error(w, 404, "A finding was not found")
-				return
+				return "", nil, nil, &planError{404, "A finding was not found"}
 			}
 			if f.State == "open" {
 				findings = append(findings, f)
@@ -170,19 +169,16 @@ func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
 	} else {
 		page, err := m.queryFindings(ctx, findingFilter{State: "open", Severity: in.Severity, Check: in.Check, Asset: in.Asset, Limit: 500}, reach)
 		if err != nil {
-			platform.Error(w, 500, "Could not load findings")
-			return
+			return "", nil, nil, &planError{500, "Could not load findings"}
 		}
 		findings = page.Items
 	}
 	if len(findings) == 0 {
-		platform.Error(w, 400, "No open findings to fix")
-		return
+		return "", nil, nil, &planError{400, "No open findings to fix"}
 	}
 	// One step per asset and binding; findings sharing both are grouped.
 	byStep := map[string]*PlanStep{}
 	order := []string{}
-	ids := []string{}
 	for _, f := range findings {
 		kind, target, label := m.binding(ctx, f)
 		key := f.Asset + "|" + kind + "|" + target
@@ -201,21 +197,46 @@ func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
 		}
 		ids = append(ids, f.ID)
 	}
-	steps := []PlanStep{}
+	steps = []PlanStep{}
 	for _, k := range order {
 		st := byStep[k]
 		st.Inputs = m.inputsDigest(ctx, st.Findings)
 		steps = append(steps, *st)
 	}
 	sort.SliceStable(steps, func(i, j int) bool { return steps[i].Kind != "manual" && steps[j].Kind == "manual" })
-	name := strings.TrimSpace(in.Name)
+	name = strings.TrimSpace(in.Name)
 	if name == "" {
 		name = fmt.Sprintf("Fix %d finding(s) on %d asset(s)", len(ids), len(order))
+	}
+	return truncate(name, 200), ids, steps, nil
+}
+
+func planFailed(w http.ResponseWriter, err error) {
+	var pe *planError
+	if errors.As(err, &pe) {
+		platform.Error(w, pe.status, pe.message)
+		return
+	}
+	platform.Error(w, 500, "Could not build the plan")
+}
+func (m *Module) createPlan(w http.ResponseWriter, r *http.Request) {
+	if !operator(w, r) {
+		return
+	}
+	var in PlanInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	name, ids, steps, err := m.buildPlan(ctx, in, reachOf(r))
+	if err != nil {
+		planFailed(w, err)
+		return
 	}
 	u := platform.CurrentUser(r)
 	id := platform.ID()
 	if _, err := m.DB.Exec(ctx, `INSERT INTO compliance_plans(id,name,status,findings,steps,inputs,created_by) VALUES($1,$2,'draft',$3,$4,$5,$6)`,
-		id, truncate(name, 200), ids, jsonb(steps), m.inputsDigest(ctx, ids), u.Username); err != nil {
+		id, name, ids, jsonb(steps), m.inputsDigest(ctx, ids), u.Username); err != nil {
 		platform.Error(w, 500, "Could not save the plan")
 		return
 	}

@@ -341,6 +341,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("POST /api/agent-keys", m.createKey)
 	private.HandleFunc("DELETE /api/agent-keys/{id}", m.revokeKey)
 	private.HandleFunc("POST /api/agents/install", m.createInstall)
+	private.HandleFunc("POST /api/agents/install/review", m.reviewInstall)
 	private.HandleFunc("POST /api/agents/{id}/options-command", m.optionsCommand)
 	public.HandleFunc("GET /agent/v1/install.sh", m.serveInstallScript)
 	public.HandleFunc("GET /agent/v1/recovery-hook.sh", m.serveRecoveryHook)

@@ -993,6 +993,16 @@ class Operations:
         """
         return self.call("POST", "/api/environments", None, body)
 
+    def review_adding_environment(self, body: Any) -> Any:
+        """Review adding an environment.
+
+        What adding it would connect: its address, whether the name is free, whether the endpoint answers and the credentials it keeps. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/environments/review`` · requires administrator.
+        Body schema: ``EnvironmentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/environments/review", None, body)
+
     def update_environment(self, id: str, body: Any) -> Any:
         """Update an environment.
 
@@ -1089,6 +1099,16 @@ class Operations:
         """
         return self.call("POST", self._path("/api/environments/{id}/containers", {"id": id}), None, body)
 
+    def review_new_container(self, id: str, body: Any) -> Any:
+        """Review a new container.
+
+        What creating the container would do on the Server: its name, image, registry, ports, volumes, network, shared values and restrictions. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/environments/{id}/containers/review`` · requires administrator.
+        Body schema: ``ContainerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/containers/review", {"id": id}), None, body)
+
     def read_editable_container_definition(self, id: str, container: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read editable container definition.
 
@@ -1108,6 +1128,16 @@ class Operations:
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", self._path("/api/environments/{id}/containers/{container}/replace", {"id": id, "container": container}), None, body)
+
+    def review_container_replacement(self, id: str, container: str, body: Any) -> Any:
+        """Review a container replacement.
+
+        What replacing the container would change and whether it stops meanwhile; confirm is not needed. 409 when the revision is no longer current. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/environments/{id}/containers/{container}/replace/review`` · requires administrator.
+        Body schema: ``ContainerReplacement`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/containers/{container}/replace/review", {"id": id, "container": container}), None, body)
 
     def run_container_lifecycle_action(self, id: str, container: str, action: str) -> Any:
         """Run a container lifecycle action.
@@ -2425,6 +2455,16 @@ class Operations:
         """
         return self.call("POST", "/api/kubernetes/cloud", None, body)
 
+    def review_managed_cluster_connection(self, body: Any) -> Any:
+        """Review a managed cluster connection.
+
+        Signs in to the provider, reads the cluster's address and asks it for its version. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/kubernetes/cloud/review`` · requires administrator.
+        Body schema: ``KubernetesCloudImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/kubernetes/cloud/review", None, body)
+
     def read_sidero_omni_connection(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Sidero Omni connection.
 
@@ -2950,6 +2990,16 @@ class Operations:
         Body schema: ``KubeconfigImport`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/kubeconfig/import", None, body)
+
+    def review_kubeconfig_import(self, body: Any) -> Any:
+        """Review a kubeconfig import.
+
+        The cluster the context reaches and whether it answers with its credentials. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/kubeconfig/review`` · requires administrator.
+        Body schema: ``KubeconfigImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/kubeconfig/review", None, body)
 
     def read_engine_host_details(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read engine host details.
@@ -9535,6 +9585,16 @@ class Operations:
         """
         return self.call("POST", "/api/agents/install", None, body)
 
+    def review_agent_install_command(self, body: Any) -> Any:
+        """Review an agent install command.
+
+        The capabilities the agent would have, when the command expires and whether the Server waits for approval. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet. No onboarding key is made.
+
+        ``POST /api/agents/install/review`` · requires administrator.
+        Body schema: ``AgentInstallInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/agents/install/review", None, body)
+
     def list_saved_compose_stacks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List saved Compose stacks.
 
@@ -12196,6 +12256,16 @@ class Operations:
         Body schema: ``UptimeMonitorInput`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/uptime/monitors", None, body)
+
+    def review_new_monitor(self, body: Any) -> Any:
+        """Review a new monitor.
+
+        What the monitor would check, from which vantage points, which Alerters hear about it (reach is public when anyone can read the destination) and where its credentials go, by name. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/uptime/monitors/review`` · requires administrator.
+        Body schema: ``UptimeMonitorInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/monitors/review", None, body)
 
     def change_several_monitors(self, body: Any) -> Any:
         """Change several monitors.
@@ -21235,6 +21305,16 @@ class Operations:
         """
         return self.call("PUT", "/api/recovery/objectives", None, body)
 
+    def review_change_of_recovery_objectives(self, body: Any) -> Any:
+        """Review a change of recovery objectives.
+
+        Each service's objectives before and after, the policies that back it up and whether its newest copy meets the new RPO. Also the Recovery manage right. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/recovery/objectives/review`` · requires administrator.
+        Body schema: ``RecoveryObjectivesInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/recovery/objectives/review", None, body)
+
     def evaluate_recovery_coverage_now(self) -> Any:
         """Evaluate recovery coverage now.
 
@@ -21926,6 +22006,16 @@ class Operations:
         Body schema: ``BackupPreviewInput`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/backup-policies/preview", None, body)
+
+    def review_backup_policy(self, body: Any) -> Any:
+        """Review a backup policy.
+
+        What the policy would back up and where to, with the Server asked which sources it can read and the repositories opened from it; id names the saved policy being changed. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/backup-policies/review`` · requires administrator.
+        Body schema: ``BackupPolicyReviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/backup-policies/review", None, body)
 
     def read_backup_policy(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a backup policy.
@@ -22658,6 +22748,16 @@ class Operations:
         """
         return self.call("POST", "/api/compliance/assignments", None, body)
 
+    def review_benchmark_assignment(self, body: Any) -> Any:
+        """Review a benchmark assignment.
+
+        The resources the benchmark would scan on its schedule. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/compliance/assignments/review`` · requires administrator.
+        Body schema: ``ComplianceAssignmentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/assignments/review", None, body)
+
     def change_assignment(self, id: str, body: Any) -> Any:
         """Change an assignment.
 
@@ -22687,6 +22787,16 @@ class Operations:
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", "/api/compliance/scans", None, body)
+
+    def review_scan(self, body: Any) -> Any:
+        """Review a scan.
+
+        The resources and benchmarks a scan would run. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/compliance/scans/review`` · requires operator or administrator.
+        Body schema: ``ComplianceScanRequest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/scans/review", None, body)
 
     def list_scans(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List scans.
@@ -22967,6 +23077,25 @@ class Operations:
         """
         return self.call("POST", "/api/compliance/waivers", None, body)
 
+    def review_waiver_request(self, body: Any) -> Any:
+        """Review a waiver request.
+
+        The open findings the waiver would cover, its highest severity and whether it waits for an approval; hidden counts findings on resources the caller may not see. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/compliance/waivers/review`` · requires operator or administrator.
+        Body schema: ``ComplianceWaiverInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/waivers/review", None, body)
+
+    def review_waiver_decision(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Review a waiver decision.
+
+        action=approve, reject or revoke: the findings the decision would waive or open again. Approving and rejecting are for administrators, or the Compliance approval right. Only reads.
+
+        ``GET /api/compliance/waivers/{id}/review`` · requires operator or administrator.
+        """
+        return self.call("GET", self._path("/api/compliance/waivers/{id}/review", {"id": id}), query, None)
+
     def renew_waiver(self, id: str, body: Any) -> Any:
         """Renew a waiver.
 
@@ -23098,6 +23227,25 @@ class Operations:
         Body schema: ``CompliancePlanInput`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/compliance/plans", None, body)
+
+    def review_new_remediation_plan(self, body: Any) -> Any:
+        """Review a new remediation plan.
+
+        The steps the plan would have and the resources they fix. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+
+        ``POST /api/compliance/plans/review`` · requires operator or administrator.
+        Body schema: ``CompliancePlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/compliance/plans/review", None, body)
+
+    def review_plan_s_approval_or_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Review a plan's approval or run.
+
+        action=approval or run: the resources the plan changes, whether its findings changed since, the last dry run and the approval state. run is for administrators, or the Compliance remediation right. Only reads.
+
+        ``GET /api/compliance/plans/{id}/review`` · requires operator or administrator.
+        """
+        return self.call("GET", self._path("/api/compliance/plans/{id}/review", {"id": id}), query, None)
 
     def list_remediation_plans_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List remediation plans.

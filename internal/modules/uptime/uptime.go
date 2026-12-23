@@ -39,6 +39,9 @@ type Module struct {
 	OnChange func(ctx context.Context, c Change)
 	// Notifier delivers monitor and expiry alerts.
 	Notifier Notifier
+	// Recipients lists who an alert would reach, without sending it, for
+	// the review of a new monitor.
+	Recipients func(ctx context.Context, a Alert) ([]platform.ReviewRecipient, error)
 	// Serves says whether Core's edition serves a module (see
 	// internal/edition); nil serves every module. Monitors that check what
 	// an absent module manages cannot be created or changed to.
@@ -250,6 +253,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/uptime/types", m.types)
 	mux.HandleFunc("GET /api/uptime/monitors", m.list)
 	mux.HandleFunc("POST /api/uptime/monitors", m.save)
+	mux.HandleFunc("POST /api/uptime/monitors/review", m.review)
 	mux.HandleFunc("POST /api/uptime/monitors/bulk", m.bulk)
 	mux.HandleFunc("GET /api/uptime/monitors/{id}", m.get)
 	mux.HandleFunc("PUT /api/uptime/monitors/{id}", m.save)
