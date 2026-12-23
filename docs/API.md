@@ -292,6 +292,7 @@ These modules have their own documentation; their routes, roles and fields are i
 | `/api/cloud` | [Cloud](CLOUD.md): provider connections, catalogs, cloud servers and settings |
 | `/api/changes` | [Change Calendar](CHANGE-CALENDAR.md): freeze windows, overrides, change requests and the ledger |
 | `/api/runbooks` | [Runbooks](RUNBOOKS.md) |
+| `/api/chatops` | [ChatOps](CHATOPS.md): connections, linked chat accounts, waiting requests and activity |
 | `/api/notify` | [Notifications](NOTIFICATIONS.md): event types and events |
 | `/api/teleport` | [Teleport](TELEPORT.md) |
 | `/api/secret-backends` | [External secret backends](AUTOMATION-RESOURCES.md), including OpenBao for `bao://` references |

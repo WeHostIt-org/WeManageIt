@@ -8780,6 +8780,54 @@ impl Client {
         self.call("POST", &crate::path("/api/cloud/pools/{id}/resume", &[("id", id)]), &[], None).await
     }
 
+    /// Read the right-sizing recommendations.
+    ///
+    /// docs/RIGHT-SIZING.md. Recommended CPU and memory limits per container, added up per Stack, and sizes for Servers, for the Servers you can read, with the use they rest on (50th, 95th and 99th percentile and peak over the window), its coverage and confidence. Recommendations only: nothing changes by itself. limit is 0 for no limit and null when the Server's agent does not report limits. Costs and savings need View Costs. A Server to combine with shows only when you can read it too.
+    ///
+    /// `GET /api/right-sizing` · requires any role.
+    pub async fn read_right_sizing_recommendations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/right-sizing", query, None).await
+    }
+
+    /// Work the recommendations out now.
+    ///
+    /// Runs in the background; GET /api/right-sizing says working until it is done. Audited.
+    ///
+    /// `POST /api/right-sizing/refresh` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn work_recommendations_out_now(&self) -> Result<Value> {
+        self.call("POST", "/api/right-sizing/refresh", &[], None).await
+    }
+
+    /// Read the right-sizing settings.
+    ///
+    /// The window, headroom, least sizes, Server targets, readings needed and the Approval policy.
+    ///
+    /// `GET /api/right-sizing/settings` · requires administrator.
+    pub async fn read_right_sizing_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/right-sizing/settings", query, None).await
+    }
+
+    /// List applied recommendations.
+    ///
+    /// The last 1,000 requests to apply a recommendation on the Servers you can read, newest first, with the limits before and after, and what the applied ones took back or added.
+    ///
+    /// `GET /api/right-sizing/requests` · requires any role.
+    pub async fn list_applied_recommendations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/right-sizing/requests", query, None).await
+    }
+
+    /// Review applying a recommendation.
+    ///
+    /// The container that is replaced, its limits before and after, whether it is still what the recommendation was made for and whether an Approval comes first. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/right-sizing/requests/review` · requires administrator.
+    ///
+    /// Body schema: `RightSizingRequestInput` in the OpenAPI contract.
+    pub async fn review_applying_recommendation<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/right-sizing/requests/review", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the Cost overview.
     ///
     /// A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
@@ -12231,6 +12279,64 @@ impl Client {
     /// Body schema: `ObserveAgentLogs` in the OpenAPI contract.
     pub async fn set_server_s_log_collection<B: Serialize + ?Sized>(&self, environment_id: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/observe/agent-logs/{environmentId}", &[("environmentId", environment_id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List host collectors.
+    ///
+    /// What each host collector reads and needs, and per server the caller may see: which are on, how often they read (0 follows the default), their CPU limit and the certificate folders.
+    ///
+    /// `GET /api/observe/host-collectors` · requires any role.
+    pub async fn list_host_collectors(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/host-collectors", query, None).await
+    }
+
+    /// Set a server's host collectors.
+    ///
+    /// Needs write access to the server and the current version (409 otherwise). Only administrators add certificate folders, and folders that hold secrets are refused. Audited.
+    ///
+    /// `PUT /api/observe/host-collectors/{environmentId}` · requires any role.
+    ///
+    /// Body schema: `ObserveHostCollectorsInput` in the OpenAPI contract.
+    pub async fn set_server_s_host_collectors<B: Serialize + ?Sized>(&self, environment_id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/host-collectors/{environmentId}", &[("environmentId", environment_id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List host health.
+    ///
+    /// Per server the caller may see: the problems its host metrics show, worst first, and its kernel against the newest one of the servers with the same operating system.
+    ///
+    /// `GET /api/observe/host-health` · requires any role.
+    pub async fn list_host_health(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/host-health", query, None).await
+    }
+
+    /// Read a server's host health.
+    ///
+    /// The latest host metrics of the last ten minutes: disks, arrays, filesystems, CPUs, memory, network links, sensors, services, clock, updates, processes, certificates and GPUs, with the problems they show and how each collector does.
+    ///
+    /// `GET /api/observe/host-health/{environmentId}` · requires any role.
+    pub async fn read_server_s_host_health(&self, environment_id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/host-health/{environmentId}", &[("environmentId", environment_id)]), query, None).await
+    }
+
+    /// List host health starter rules.
+    ///
+    /// Ready-made alert rules for host metrics, with the rule made from each (ruleUid).
+    ///
+    /// `GET /api/observe/rules/host-starters` · requires any role.
+    pub async fn list_host_health_starter_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/rules/host-starters", query, None).await
+    }
+
+    /// Add host health starter rules.
+    ///
+    /// Creates the chosen rules that do not exist yet, in the Host Health group. They are ordinary alert rules after that and cover the servers their creator may read.
+    ///
+    /// `POST /api/observe/rules/host-starters` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveHostStartersInput` in the OpenAPI contract.
+    pub async fn add_host_health_starter_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/rules/host-starters", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List scrape jobs.
@@ -24406,6 +24512,24 @@ impl Client {
     /// Body schema: `InboxSnooze` in the OpenAPI contract.
     pub async fn snooze_notification<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/notifications/{id}/snooze", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read ChatOps.
+    ///
+    /// docs/CHATOPS.md. The chat connections, your linked chat accounts and your commands waiting for a confirmation. manage says whether you manage connections (administrators; inside a tenant, its Owners and Admins): others get only the ID, name and provider of connections that are on, and their own links. Secrets are never returned; configured names the stored ones.
+    ///
+    /// `GET /api/chatops` · requires any role.
+    pub async fn read_chat_ops(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/chatops", query, None).await
+    }
+
+    /// List commands from chat.
+    ///
+    /// Those who manage connections. The last 200, newest first, kept 90 days; the audit trail keeps every one. Values given to Actions are not recorded.
+    ///
+    /// `GET /api/chatops/activity` · requires any role.
+    pub async fn list_commands_from_chat(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/chatops/activity", query, None).await
     }
 
     /// Mark a notification read.

@@ -18,7 +18,8 @@ import (
 type KindField struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
-	// Type is text, url, secret, textarea, select, number or bool.
+	// Type is text, url, secret, textarea, select, number, bool or
+	// chat-channel (a channel of a ChatOps connection).
 	Type     string   `json:"type"`
 	Required bool     `json:"required,omitempty"`
 	Options  []string `json:"options,omitempty"`

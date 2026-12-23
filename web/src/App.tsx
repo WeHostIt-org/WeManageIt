@@ -12,6 +12,7 @@ import { RouteLoading, TopProgress } from "./components/TopProgress";
 import {
   Bot,
   MessageSquare,
+  MessagesSquare,
   FlaskConical,
   FileChartColumn,
   Building2,
@@ -73,6 +74,7 @@ import {
   Cpu,
   Library,
   Gauge,
+  Scaling,
   Zap,
   PackageOpen,
   Waypoints,
@@ -592,6 +594,7 @@ const SecurityReportsPage = lazy(
 );
 const CrowdSecPage = lazy(() => import("./modules/crowdsec/CrowdSec"));
 const IntrusionPage = lazy(() => import("./modules/crowdsec/Intrusion"));
+const RightSizing = lazy(() => import("./modules/rightsizing/RightSizing"));
 const CostPage = lazy(() => import("./modules/costs/Cost"));
 const CloudPage = lazy(() => import("./modules/cloud/Cloud"));
 const Import = lazy(() => import("./modules/imports/Import"));
@@ -600,6 +603,7 @@ const ChannelDeliveries = named(
   () => import("./modules/alerts/Alerts"),
   "ChannelDeliveries",
 );
+const ChatOps = lazy(() => import("./modules/chatops/ChatOps"));
 const Channels = named(() => import("./modules/alerts/Alerts"), "Channels");
 const Sources = named(() => import("./modules/notify/Sources"), "Sources");
 const Events = named(() => import("./modules/notify/Events"), "Events");
@@ -2153,6 +2157,7 @@ export default function App() {
     ["Servers", Server],
     ["Hosts", Cpu],
     ["Monitoring", Gauge],
+    ["Right-sizing", Scaling],
     // Everyone: people who are not administrators see the instances they
     // have a read permission on.
     ["Databases", Database],
@@ -2309,6 +2314,9 @@ export default function App() {
         ] as [Page, typeof Server][])
       : []),
     ["My notifications", BellRing] as [Page, typeof Server],
+    // Everyone links their own chat account and confirms their commands;
+    // administrators manage the connections (docs/CHATOPS.md).
+    ["ChatOps", MessagesSquare] as [Page, typeof Server],
     // Observe: everyone explores and reads; administrators run ingestion,
     // storage and correlations.
     ["Explore", Telescope],
@@ -3298,6 +3306,7 @@ export default function App() {
                   <Channels user={user} environments={environments} />
                 )}
                 {page === "Deliveries" && admin && <ChannelDeliveries />}
+                {page === "ChatOps" && <ChatOps />}
                 {page === "Sources" && <Sources user={user} />}
                 {page === "Notification events" && <Events user={user} />}
                 {page === "Templates" && <Templates user={user} />}
@@ -3316,6 +3325,14 @@ export default function App() {
                   <Upcoming
                     page={page as UpcomingPage}
                     title={pageTitle(page)}
+                  />
+                )}
+                {page === "Right-sizing" && (
+                  <RightSizing
+                    onOpenServer={openServer}
+                    onOpenStack={(id) =>
+                      openDetail({ kind: "stack", stack: id, tab: "overview" })
+                    }
                   />
                 )}
                 {page === "Cost" && (

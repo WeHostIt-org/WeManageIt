@@ -1,0 +1,80 @@
+/* Host health (docs/HOST-HEALTH.md). */
+.hosthealth {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.table-wrap.hosthealth {
+  display: block;
+}
+.hosthealth section {
+  min-width: 0;
+}
+.hosthealth h3 {
+  margin: 0 0 8px;
+}
+.hosthealth td small,
+.hosthealth th small {
+  display: block;
+  font-weight: 400;
+}
+.hosthealth-rate {
+  white-space: nowrap;
+}
+.hosthealth-problems,
+.hosthealth-starters {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hosthealth-problems li {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.hosthealth-problems li:first-child {
+  border-top: 0;
+}
+.hosthealth-problems p {
+  margin: 2px 0 0;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.hosthealth-collectors {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0 0 14px;
+}
+.hosthealth-collector {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11rem;
+  gap: 6px 14px;
+  align-items: start;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.hosthealth-collector .check {
+  margin: 0;
+  font-weight: 600;
+}
+.hosthealth-reads {
+  color: var(--secondary);
+}
+.hosthealth-reads p {
+  margin: 0 0 4px;
+}
+.hosthealth-starters {
+  margin-bottom: 14px;
+}
+.hosthealth-starters small {
+  display: block;
+}
+@media (max-width: 640px) {
+  .hosthealth-problems li,
+  .hosthealth-collector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

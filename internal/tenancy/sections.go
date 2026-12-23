@@ -60,6 +60,7 @@ var SectionCatalog = []Section{
 	// every domain of the tenant at once.
 	{Key: "tenant/branding", Label: "Branding", Managers: true},
 	{Key: "tenant/domains", Label: "Domains", Managers: true},
+	{Key: "tenant/chatops", Label: "ChatOps"},
 	{Key: "tenant/api-keys", Label: "API Keys"},
 	{Key: "tenant/account", Label: "Your Account", Fixed: true},
 }

@@ -27,6 +27,7 @@ const recoverIt = editionFromStatus({
     "backuppolicies",
     "backups",
     "certificates",
+    "chatops",
     "clienterrors",
     "encryption",
     "environments",
