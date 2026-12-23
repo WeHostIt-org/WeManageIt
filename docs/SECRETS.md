@@ -308,7 +308,9 @@ master key together then no longer open a Credential. The backend sees only the 
 
 - **Rotate Transit Key** makes a new version and moves each workspace key to it. Older versions keep working, so nothing
   stops meanwhile. Workspace keys can still be rotated too.
-- **Stop Wrapping** goes back to the master key alone.
+- **Stop Wrapping** goes back to the master key alone. It needs a reason and another administrator's approval, whatever the
+  settings say: choose it again within 15 minutes of that. With no other active administrator it is done at once, and every
+  administrator is told.
 - Each needs an administrator in their own right and a recent sign-in. A key that could not be moved is counted: do it again.
 
 Credentials then open only while the backend answers; Core remembers an unwrapped key for 5 minutes. **Losing the

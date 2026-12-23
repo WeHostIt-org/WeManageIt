@@ -872,9 +872,9 @@ function SettingsTab() {
           <span className="secret-option">
             People With the Reveal Right May Ask for a Value
             <small className="help-text">
-              An administrator approves each time. Where a second administrator is
-              required, the one who gave the right does not count. While this is
-              off, only administrators see values.
+              An administrator approves each time. Where a second administrator
+              is required, the one who gave the right does not count. While this
+              is off, only administrators see values.
             </small>
           </span>
         </label>

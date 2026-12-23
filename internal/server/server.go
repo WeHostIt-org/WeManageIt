@@ -3121,6 +3121,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Backends are checked, and the accounts they lend renewed and ended,
 	// by the module that keeps them.
 	connModule.StepUp, connModule.HealthSettings = a.Recent, secretsModule.HealthSettings
+	connModule.Agree = secretsModule.Agree
 	connModule.Alert = func(ctx context.Context, open bool, key, id, name, level, title, message string) error {
 		if !open {
 			return alertModule.Resolve(ctx, key, message)

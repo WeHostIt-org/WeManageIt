@@ -127,14 +127,18 @@ func (m *Module) wrapWith(ctx context.Context, backend, key, sealed string) (str
 type TransitInput struct {
 	Action string `json:"action"`
 	Key    string `json:"key"`
+	// Reason is needed to unwrap, which another administrator approves.
+	Reason string `json:"reason"`
 }
 
 // TransitResult is how many workspace keys were moved, and how many are
 // left because the backend stopped answering. Doing it again goes on.
 type TransitResult struct {
-	Moved int    `json:"moved"`
-	Left  int    `json:"left"`
-	Error string `json:"error"`
+	// Waiting: another administrator was asked, and nothing was moved.
+	Waiting bool   `json:"waiting"`
+	Moved   int    `json:"moved"`
+	Left    int    `json:"left"`
+	Error   string `json:"error"`
 }
 
 func (m *Module) transit(w http.ResponseWriter, r *http.Request) {
@@ -179,6 +183,27 @@ func (m *Module) transit(w http.ResponseWriter, r *http.Request) {
 	if !m.recent(w, r) {
 		return
 	}
+	approver := ""
+	// Unwrapping takes away what keeps Credentials closed to whoever has the
+	// database and the master key. Going on with one that was agreed to and
+	// did not finish needs no new approval.
+	if in.Action == "unwrap" && current != "" {
+		if m.Agree == nil {
+			platform.Error(w, 503, "Approvals are unavailable")
+			return
+		}
+		var waiting bool
+		approver, waiting, err = m.Agree(ctx, r, "transit", "transit:"+id+":"+current, in.Reason, "Stop wrapping workspace keys with "+c.B.Name,
+			"The database and Core's master key together then open every Credential again, without "+c.B.Name+".", "secret.backend.unwrap")
+		if err != nil {
+			platform.Error(w, 409, err.Error())
+			return
+		}
+		if waiting {
+			platform.JSON(w, 202, TransitResult{Waiting: true})
+			return
+		}
+	}
 	switch in.Action {
 	case "wrap":
 		// Try the key first: a wrong name or a missing permission must not
@@ -212,7 +237,7 @@ func (m *Module) transit(w http.ResponseWriter, r *http.Request) {
 	if out.Left > 0 {
 		outcome = "failed"
 	}
-	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.backend.transit", c.B.Name, outcome, map[string]any{"action": in.Action, "key": current, "moved": out.Moved, "left": out.Left}))
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.backend.transit", c.B.Name, outcome, map[string]any{"action": in.Action, "key": current, "moved": out.Moved, "left": out.Left, "reason": in.Reason, "approver": approver}))
 	platform.JSON(w, 200, out)
 }
 

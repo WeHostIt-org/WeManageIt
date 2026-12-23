@@ -56,6 +56,9 @@ type Module struct {
 	// StepUp requires a recent sign-in in a browser session, and answers
 	// the request when there is none.
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// Agree asks another administrator to agree to exactly target, or says
+	// that one did.
+	Agree func(ctx context.Context, r *http.Request, kind, target, reason, title, what, action string) (approver string, waiting bool, err error)
 	// Alert raises (open) or resolves a secrets backend's alert.
 	Alert func(ctx context.Context, open bool, key, id, name, level, title, message string) error
 	// HealthSettings are how often backends are checked, in minutes, and

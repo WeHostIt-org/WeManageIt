@@ -82,7 +82,12 @@ export function HealthCell({ health }: { health: Health }) {
   );
 }
 
-type Moved = { moved: number; left: number; error: string };
+type Moved = {
+  moved: number;
+  left: number;
+  error: string;
+  waiting?: boolean;
+};
 
 /** movedText says what became of the workspace keys. */
 export const movedText = (m: Moved) =>
@@ -102,7 +107,9 @@ export function TransitDialog({
     [on, setOn] = useState(!!backend.transitKey),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [stopping, setStopping] = useState(false),
+    [reason, setReason] = useState("");
   async function run(action: "wrap" | "rotate" | "unwrap") {
     if (
       action === "wrap" &&
@@ -119,8 +126,17 @@ export function TransitDialog({
       const got = await api<Moved>(
         `/secret-backends/${backend.id}/transit`,
         "POST",
-        { action, key: key.trim() },
+        { action, key: key.trim(), reason: reason.trim() },
       );
+      if (got.waiting) {
+        setError("");
+        setNotice(
+          "Another administrator was asked. Choose Stop Wrapping again once it is approved.",
+        );
+        setBusy(false);
+        return;
+      }
+      setStopping(false);
       setOn(action !== "unwrap" || got.left > 0);
       setError(got.left ? movedText(got) : "");
       setNotice(got.left ? "" : movedText(got));
@@ -162,6 +178,29 @@ export function TransitDialog({
             onChange={(e) => setKey(e.target.value)}
           />
         </Field>
+        {on && (
+          <p className="notice warning">
+            Every Credential depends on this transit key. If it is lost, no
+            backup of Core opens them. Keep a backup of {backend.name} and its
+            unseal keys outside Core.
+          </p>
+        )}
+        {stopping && (
+          <>
+            <p className="notice warning">
+              The database and Core's master key together then open every
+              Credential again. Another administrator has to approve this.
+            </p>
+            <Field label="Reason" hint="5 to 500 characters.">
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </Field>
+          </>
+        )}
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Close
@@ -170,8 +209,10 @@ export function TransitDialog({
             <>
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => void run("unwrap")}
+                disabled={busy || (stopping && reason.trim().length < 5)}
+                onClick={() =>
+                  stopping ? void run("unwrap") : setStopping(true)
+                }
               >
                 Stop Wrapping
               </button>

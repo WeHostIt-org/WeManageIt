@@ -189,6 +189,37 @@ func (m *Module) backendAgreed(w http.ResponseWriter, r *http.Request, target, r
 	return "", false
 }
 
+// Agree says whether something as weighty as a reveal may be done now, for
+// another module. Another administrator has to agree to exactly this
+// target, whatever the settings say: waiting means one was asked. With
+// nobody to ask it may be done, and every administrator is told.
+func (m *Module) Agree(ctx context.Context, r *http.Request, kind, target, reason, title, what, action string) (approver string, waiting bool, err error) {
+	u := platform.CurrentUser(r)
+	if reason, err = checkReason(reason); err != nil {
+		return "", false, err
+	}
+	if approver, ok := m.agreed(ctx, u.ID, kind, target); ok {
+		return approver, false, nil
+	}
+	others, err := otherAdmin(ctx, m.DB, u.ID, []string{})
+	if err != nil {
+		return "", false, errors.New("Could not ask for approval")
+	}
+	if !others {
+		err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+			if err := platform.AuditTx(ctx, tx, r, action+".unapproved", target, "success", nil, map[string]any{"reason": reason}); err != nil {
+				return err
+			}
+			return tellAdmins(ctx, tx, title, u.Username+" did this without an approval, because there was no other active administrator. Reason: "+reason, "#Secrets")
+		})
+		return "", false, err
+	}
+	if _, err = m.askAdmin(ctx, r, kind, reason, target, title, what, action); err != nil && !errors.Is(err, errPending) {
+		err = errors.New("Could not ask for approval")
+	}
+	return "", err == nil, err
+}
+
 func (m *Module) pendingAdmin(ctx context.Context, userID, like string) (*AdminRequest, error) {
 	var q AdminRequest
 	var by string

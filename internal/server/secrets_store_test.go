@@ -521,7 +521,19 @@ func TestSecretsBackendUse(t *testing.T) {
 	}
 	opens("with a new workspace key")
 	f.call(f.admin, "DELETE", "/api/secret-backends/"+f.backend.ID, nil, 409)
-	transit("unwrap", "", 200)
+	unwrap := func(want int) (out connresources.TransitResult) {
+		t.Helper()
+		f.decode(f.call(f.admin, "POST", "/api/secret-backends/"+f.backend.ID+"/transit", map[string]string{"action": "unwrap", "reason": "Leaving this backend"}, want), &out)
+		return out
+	}
+	transit("unwrap", "", 409) // No reason.
+	if out := unwrap(202); !out.Waiting || !strings.HasPrefix(stored(), "transit:") {
+		t.Fatal("one administrator alone unwraps the keys")
+	}
+	unwrap(409)
+	f.approve(f.admin, "approve", 403)
+	f.approve(f.other, "approve", 200)
+	unwrap(200)
 	if strings.HasPrefix(stored(), "transit:") {
 		t.Fatal("the key is still wrapped")
 	}
