@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/platform"
 )
 
@@ -48,6 +50,26 @@ func (m *Module) DeviceScript(ctx context.Context, id string) (name string, vers
 		runs[server] = x
 	}
 	return name, version, runs, rows.Err()
+}
+
+// DropServer takes a Server that became a personal device out of the runs
+// that wait for it, and ends the runs that have nobody left.
+func (m *Module) DropServer(ctx context.Context, server string) error {
+	if _, err := m.DB.Exec(ctx, `UPDATE action_host_targets t SET status='cancelled',reason=$2,finished_at=now() FROM action_host_runs r
+ WHERE r.id=t.run_id AND t.environment_id::text=$1 AND t.status IN ('pending','waiting') AND r.state IN ('waiting','queued','running')`, server, reasonPersonal); err != nil {
+		return err
+	}
+	rows, err := m.DB.Query(ctx, `UPDATE action_host_runs r SET state='cancelled',error='It ran only on a device that became personal',finished_at=now()
+ WHERE r.state='waiting' AND EXISTS(SELECT 1 FROM action_host_targets t WHERE t.run_id=r.id AND t.environment_id::text=$1)
+ AND NOT EXISTS(SELECT 1 FROM action_host_targets t WHERE t.run_id=r.id AND t.status='pending') RETURNING r.id::text`, server)
+	if err != nil {
+		return err
+	}
+	ended, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	for _, id := range ended {
+		m.closeHostApproval(ctx, id)
+	}
+	return err
 }
 
 // RunOnDevices starts the deployed version of an Action on these Servers

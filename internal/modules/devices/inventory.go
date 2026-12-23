@@ -266,11 +266,39 @@ func (m *Module) serveUpdate(w http.ResponseWriter, r *http.Request) {
 		answer(w, err)
 		return
 	}
+	if in.Ownership != d.Ownership {
+		if err := m.ownershipChanged(context.WithoutCancel(ctx), d.ID, in.Ownership == "personal"); err != nil {
+			slog.ErrorContext(ctx, "Devices: work waiting for a personal device could not be cancelled; it is refused when it starts", "device", d.ID, "error", err)
+		}
+	}
 	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "device.update", d.ID, "success", map[string]any{"ownership": in.Ownership, "user": in.UserID, "location": in.Location, "before": map[string]any{"ownership": d.Ownership, "user": d.UserID, "location": d.Location}}))
 	if err := m.evaluate(ctx, []string{d.ID}); err != nil {
 		slog.ErrorContext(ctx, "Devices: policies could not be checked", "device", d.ID, "error", err)
 	}
 	m.serveOne(w, r)
+}
+
+// ownershipChanged cancels what waits for a device that became personal, and
+// tells its agent, which otherwise learns it when it is read next.
+func (m *Module) ownershipChanged(ctx context.Context, id string, personal bool) error {
+	var err error
+	if personal {
+		_, err = m.DB.Exec(ctx, `UPDATE device_patch_targets t SET status='skipped',message=$2,changed_at=$3 FROM device_patch_runs r
+ WHERE r.id=t.run_id AND r.status IN ('approval','active') AND t.environment_id=$1::uuid AND t.status='pending'`, id, notPatched, m.now())
+		if m.Personal != nil {
+			err = errors.Join(err, m.Personal(ctx, id))
+		}
+	}
+	if m.Ask != nil && m.reachable(ctx, id) {
+		go func() {
+			ctx, cancel := context.WithTimeout(ctx, time.Minute)
+			defer cancel()
+			if err := m.Ask(ctx, id, agentprotocol.DeviceOwnershipWrite, agentprotocol.DeviceOwnership{Personal: personal}, nil); err != nil {
+				slog.InfoContext(ctx, "Devices: the agent was not told who owns the device", "device", id, "error", err)
+			}
+		}()
+	}
+	return err
 }
 
 // forgetPrivate removes what Core does not keep about a personal device.
@@ -339,6 +367,7 @@ func (m *Module) collect(ctx context.Context, id string) error {
 	var inv agentprotocol.DeviceInventoryReport
 	err := m.Ask(ctx, id, agentprotocol.DeviceCapabilitiesRead, nil, &caps)
 	if err == nil {
+		m.tellOwnership(ctx, id, caps)
 		err = m.Ask(ctx, id, agentprotocol.DeviceInventoryRead, nil, &inv)
 	}
 	if err != nil {
@@ -373,6 +402,19 @@ func (m *Module) collect(ctx context.Context, id string) error {
 		}
 	}
 	return m.evaluate(ctx, []string{id})
+}
+
+// tellOwnership tells an agent whether its device is personal when it holds
+// something else. An agent that predates this is not asked.
+func (m *Module) tellOwnership(ctx context.Context, id string, caps agentprotocol.DeviceCapabilities) {
+	var personal bool
+	if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM devices WHERE environment_id=$1::uuid AND ownership='personal')`, id).Scan(&personal); err != nil || personal == caps.Personal ||
+		!slices.ContainsFunc(caps.Commands, func(c agentprotocol.DeviceCapability) bool { return c.Command == agentprotocol.DeviceOwnershipWrite }) {
+		return
+	}
+	if err := m.Ask(ctx, id, agentprotocol.DeviceOwnershipWrite, agentprotocol.DeviceOwnership{Personal: personal}, nil); err != nil {
+		slog.WarnContext(ctx, "Devices: the agent was not told who owns the device", "device", id, "error", err)
+	}
 }
 
 func cut[T any](list []T, max int) ([]T, bool) {

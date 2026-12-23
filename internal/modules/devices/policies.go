@@ -255,6 +255,9 @@ func judge(kind string, s Spec, f facts, now time.Time) (string, []Finding) {
 			}
 		}
 	case "baseline":
+		if f.ownership == "personal" {
+			return notApplicable, []Finding{{What: "Baseline", Want: "Configuration files of personal devices are not read"}}
+		}
 		switch {
 		case f.drift == nil || f.drift.At.IsZero():
 			lost("Baseline", "No approved baseline covers the device, or it was never compared")

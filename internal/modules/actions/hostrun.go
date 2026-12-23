@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS action_host_targets (
 
 // HostAgentState is what Core knows about a Server's agent.
 type HostAgentState struct {
-	Agent, Online, Enabled, Container bool
+	Agent, Online, Enabled, Container, Personal bool
 }
 
 // HostAgents reaches Servers' agents for host runs.
@@ -309,7 +309,7 @@ func (m *Module) resolveHost(ctx context.Context, t HostTargets) ([]hostServer, 
 		s := hostServer{ID: mb.ID, Name: mb.Name, Kind: mb.Kind}
 		if m.HostAgents.State != nil {
 			st := m.HostAgents.State(ctx, mb.ID)
-			s.Agent, s.Enabled, s.Container = st.Agent, st.Enabled, st.Container
+			s.Agent, s.Enabled, s.Container, s.Personal = st.Agent, st.Enabled, st.Container, st.Personal
 		}
 		out = append(out, s)
 	}
@@ -952,7 +952,7 @@ func (m *Module) runOnHost(ctx context.Context, runID, actionID, name string, ve
 		}
 		state = m.HostAgents.State(ctx, t.ID)
 	}
-	if why := skipReason(hostServer{Kind: "docker", Agent: state.Agent, Enabled: state.Enabled, Container: state.Container}); why != "" {
+	if why := skipReason(hostServer{Kind: "docker", Agent: state.Agent, Enabled: state.Enabled, Container: state.Container, Personal: state.Personal}); why != "" {
 		finish("skipped", why)
 		return
 	}

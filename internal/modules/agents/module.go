@@ -74,6 +74,9 @@ type Module struct {
 	// OnEnroll runs inside an enrolment's transaction, with the new
 	// server and the key it used.
 	OnEnroll func(ctx context.Context, tx pgx.Tx, id, key string) error
+	// Personal reports whether a server is somebody's own computer, which
+	// is given little work (personal.go).
+	Personal func(ctx context.Context, id string) (bool, error)
 	// OnCheckin receives each asynchronous check-in's snapshot.
 	OnCheckin func(ctx context.Context, id string, at time.Time, snapshot map[string]json.RawMessage)
 	// CoreCA returns the authority (PEM) of Core's HTTPS certificate when

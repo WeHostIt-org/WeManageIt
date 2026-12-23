@@ -138,6 +138,8 @@ type hostServer struct {
 	// Agent: managed by an agent; Enabled: it reports host-scripts;
 	// Container: the agent runs in a container.
 	Agent, Enabled, Container bool
+	// Personal: it is a personal device (docs/DEVICES.md).
+	Personal bool
 }
 
 // Skip reasons, shown as they are.
@@ -146,6 +148,7 @@ const (
 	reasonNoAgent    = "Not Managed by an Agent"
 	reasonCluster    = "Kubernetes Clusters Do Not Run Host Scripts"
 	reasonContainer  = "Agent Runs in a Container"
+	reasonPersonal   = "Personal Device"
 	reasonOffline    = "Server Offline"
 	reasonOverlap    = "Still Running from an Earlier Run"
 )
@@ -157,6 +160,8 @@ func skipReason(s hostServer) string {
 		return reasonCluster
 	case !s.Agent:
 		return reasonNoAgent
+	case s.Personal:
+		return reasonPersonal
 	case s.Container:
 		return reasonContainer
 	case !s.Enabled:

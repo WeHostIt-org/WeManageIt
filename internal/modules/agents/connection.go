@@ -231,15 +231,23 @@ func (m *Module) checkin(w http.ResponseWriter, r *http.Request, id string, body
 			slog.ErrorContext(r.Context(), "Agent check-in telemetry failed", "agent_id", id, "request_id", platform.RequestID(r.Context()), "error", err)
 		}
 	}
+	personal, err := m.personal(r.Context(), id)
+	if err != nil {
+		platform.Error(w, 503, "Core is busy; try again")
+		return
+	}
 	kept := map[string]json.RawMessage{}
 	for key, value := range in.Snapshot {
+		if personal && key != "stats" {
+			continue
+		}
 		if knownSnapshot(key) && len(value) <= 4<<20 && json.Valid(value) {
 			kept[key] = value
 		}
 	}
 	raw, _ := json.Marshal(kept)
 	var wake bool
-	err := m.DB.QueryRow(r.Context(), `UPDATE agents a SET mode='async',checkin_seconds=$2,snapshot=$3,snapshot_at=now(),wake=false
+	err = m.DB.QueryRow(r.Context(), `UPDATE agents a SET mode='async',checkin_seconds=$2,snapshot=$3,snapshot_at=now(),wake=false
  FROM (SELECT wake FROM agents WHERE id=$1 FOR UPDATE) old WHERE a.id=$1 RETURNING old.wake`, id, in.Interval, m.Vault.Seal(string(raw))).Scan(&wake)
 	if err != nil {
 		platform.Error(w, 500, "Could not record check-in")

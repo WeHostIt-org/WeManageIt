@@ -63,6 +63,9 @@ func (s deviceSources) wire(m *devices.Module) {
 		return devices.InstallCommand(out), err
 	}
 	s.agents.OnEnroll = m.Enrolled
+	m.Personal = func(ctx context.Context, device string) error {
+		return errors.Join(s.agents.BecamePersonal(ctx, device), s.hosts.DropServer(ctx, device), s.actions.DropServer(ctx, device))
+	}
 	m.May = func(ctx context.Context, u platform.User, device string) bool {
 		return s.auth.Permits(ctx, u.ID, "server:"+device+":execute:terminal")
 	}
@@ -106,7 +109,7 @@ func (s deviceSources) wire(m *devices.Module) {
 		m.Records = s.remote.AssistRecords
 		m.Gateway = s.remote.GatewayProblem
 		m.Close = func(_ context.Context, session, reason string) { s.remote.CloseAssist(session, reason) }
-		s.remote.Tunnel = s.agents.Tunnel
+		s.remote.Tunnel = s.agents.AssistTunnel
 		s.remote.Assist = func(ctx context.Context, u platform.User, id string) (remote.Assistance, bool, error) {
 			v, err := m.View(ctx, u, id)
 			if devices.Missing(err) {
@@ -119,6 +122,16 @@ func (s deviceSources) wire(m *devices.Module) {
 		m.OpenApproval = s.approvals.Open
 	}
 	s.approvals.RegisterKind(devices.ApprovalKind, approvals.Kind{StepUp: true, Resolved: m.ApprovalResolved})
+}
+
+// personalDevice reports whether a server is a personal device. It reads the
+// table itself, so the protection does not depend on the Devices module
+// being part of the edition.
+func personalDevice(db *pgxpool.Pool) func(context.Context, string) (bool, error) {
+	return func(ctx context.Context, id string) (yes bool, err error) {
+		err = db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM devices WHERE environment_id::text=$1 AND ownership='personal')`, id).Scan(&yes)
+		return yes, err
+	}
 }
 
 // groups lists the Edge Groups of Servers with who is in them now.

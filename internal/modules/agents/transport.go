@@ -88,6 +88,8 @@ type pending struct {
 	socket   bool
 	// artifact is a local file the agent may download for this task.
 	artifact string
+	// assist is set for the tunnel to a screen its person shares.
+	assist bool
 }
 
 // Transport says how an agent request reached Core: "mtls" (TLS with the
@@ -632,6 +634,7 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id string, in agen
 		m.mu.Lock()
 		queued := m.pollWake(id)
 		var task *agentprotocol.Task
+		var taken *pending
 		// A poll whose request is already gone (the agent gave up on it)
 		// takes nothing: its answer could not reach the agent.
 		for _, p := range m.tasks {
@@ -644,11 +647,18 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id string, in agen
 				p.instance, p.capable = in.Instance, capable
 				t := p.task
 				agentprotocol.SignTask(id, &t, m.taskKey)
-				task = &t
+				task, taken = &t, p
 				break
 			}
 		}
 		m.mu.Unlock()
+		if task != nil {
+			// The device may have become somebody's own since it was queued.
+			if err := m.personalRefuses(r.Context(), id, taken.task, taken.assist); err != nil {
+				taken.fail(err)
+				continue
+			}
+		}
 		if task != nil {
 			m.busy(id)
 			platform.JSON(w, 200, task)
@@ -1025,6 +1035,10 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	if !approved && !readOnlyTask(task) {
 		return nil, errors.New("This server is waiting for approval: an administrator approves it under Infrastructure → Servers before it receives work")
 	}
+	assist := ctx.Value(assistTunnelKey{}) != nil
+	if err := m.personalRefuses(ctx, id, task, assist); err != nil {
+		return nil, err
+	}
 	// Backups of large volumes take longer than other operations; the
 	// execution timeout still bounds them.
 	limit := 2 * time.Hour
@@ -1040,7 +1054,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	cancel := func() { cancelCause(nil); stopDeadline() }
 	task.ID = platform.ID()
 	task.Deadline = deadline
-	p := &pending{agent: id, task: task, ctx: ctx, cancel: cancel, results: make(chan agentprotocol.Result), artifact: artifact}
+	p := &pending{agent: id, task: task, ctx: ctx, cancel: cancel, results: make(chan agentprotocol.Result), artifact: artifact, assist: assist}
 	p.fail = func(err error) { cancelCause(err); stopDeadline() }
 	if task.Kind == "terminal" {
 		p.terminal = make(chan terminalHandoff)

@@ -102,7 +102,7 @@ func (c *Client) snapshot(ctx context.Context) map[string]json.RawMessage {
 		}
 		return out
 	}
-	if c.shares(agentprotocol.ShareContainers) {
+	if c.shares(agentprotocol.ShareContainers) && !c.personal.Load() {
 		for _, p := range agentprotocol.DockerSnapshot {
 			get(c.docker, "http://docker", p, "")
 		}

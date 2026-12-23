@@ -493,7 +493,7 @@ func (m *Module) enqueue(ctx context.Context, u platform.User, run, env string) 
 		_, _ = m.DB.Exec(ctx, `UPDATE host_package_runs SET status='failed',finished_at=$2,message=$3 WHERE id::text=$1`, run, m.now(), err.Error())
 		return j, err
 	}
-	_, err = m.DB.Exec(ctx, `UPDATE host_package_runs SET status='queued',job_id=$2 WHERE id::text=$1`, run, j.ID)
+	_, err = m.DB.Exec(ctx, `UPDATE host_package_runs SET status='queued',job_id=$2 WHERE id::text=$1 AND status IN ('scheduled','queued')`, run, j.ID)
 	return j, err
 }
 
@@ -581,7 +581,10 @@ func (m *Module) runPackages(ctx context.Context, raw json.RawMessage, out io.Wr
 		return errors.New("Plan not found")
 	}
 	ev := PackageEvidence{Upgraded: []string{}, Remaining: []string{}}
-	_, _ = m.DB.Exec(ctx, `UPDATE host_package_runs SET status='running',started_at=$2,job_id=COALESCE(job_id,NULLIF($3,'')::uuid) WHERE id::text=$1`, j.RunID, m.now(), jobs.ExecutionID(ctx))
+	tag, err := m.DB.Exec(ctx, `UPDATE host_package_runs SET status='running',started_at=$2,job_id=COALESCE(job_id,NULLIF($3,'')::uuid) WHERE id::text=$1 AND status IN ('scheduled','queued')`, j.RunID, m.now(), jobs.ExecutionID(ctx))
+	if err != nil || tag.RowsAffected() == 0 {
+		return errors.New("This package update is not waiting to start")
+	}
 	defer func() {
 		status, message := "succeeded", "Upgraded and verified"
 		if err != nil {

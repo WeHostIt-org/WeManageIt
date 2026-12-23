@@ -103,6 +103,9 @@ func (c *Client) openTerminal(ctx context.Context, spec terminal.Spec) (terminal
 		}); ok {
 			return shared, err
 		}
+		if c.personal.Load() {
+			return nil, agentprotocol.ErrPersonal
+		}
 		if !c.config.Tunnel {
 			return nil, errors.New("Tunnels are disabled on this server. Run install.sh --ssh-certificates, or restart the agent with -tunnel.")
 		}

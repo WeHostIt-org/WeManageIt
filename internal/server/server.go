@@ -2647,6 +2647,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
+	agentModule.Personal = personalDevice(db)
 	if has("devices") {
 		deviceSources{db: db, auth: a, agents: agentModule, hosts: hostModule, actions: actionModule, compliance: complianceModule, remote: remoteModule, approvals: approvalModule, has: has}.wire(deviceModule)
 	}

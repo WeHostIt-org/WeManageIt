@@ -93,13 +93,62 @@ func TestDeviceCommands(t *testing.T) {
 	if r.State != agentprotocol.DeviceOK || json.Unmarshal(r.Data, &caps) != nil {
 		t.Fatalf("capabilities: %+v", r)
 	}
-	if caps.OSFamily != runtime.GOOS || caps.Profile != agentprotocol.ProfileWorkstation || !slices.Equal(caps.Shares, []string{agentprotocol.SharePackages}) || len(caps.Commands) != 5 {
+	if caps.OSFamily != runtime.GOOS || caps.Profile != agentprotocol.ProfileWorkstation || !slices.Equal(caps.Shares, []string{agentprotocol.SharePackages}) || len(caps.Commands) != 6 {
 		t.Fatalf("capabilities: %+v", caps)
 	}
 	for _, x := range caps.Commands {
-		if x.Enabled != (x.Command == agentprotocol.DeviceCapabilitiesRead) || !x.Enabled && x.Reason == "" {
+		if x.Enabled != (x.Command == agentprotocol.DeviceCapabilitiesRead || x.Command == agentprotocol.DeviceOwnershipWrite) || !x.Enabled && x.Reason == "" {
 			t.Errorf("%s: %+v", x.Command, x)
 		}
+	}
+}
+
+// TestPersonalDevice: an agent told that its computer is personal refuses
+// everything the shared list leaves out, whatever its own options say, and
+// still does after a restart.
+func TestPersonalDevice(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "identity.json")
+	c := &Client{config: Config{Profile: agentprotocol.ProfileServer, StateFile: state, Terminal: true, Tunnel: true, HostScripts: true}}
+	tell := func(personal bool) agentprotocol.DeviceResponse {
+		args, _ := json.Marshal(agentprotocol.DeviceOwnership{Personal: personal})
+		body, _ := json.Marshal(agentprotocol.DeviceRequest{Schema: 1, Command: agentprotocol.DeviceOwnershipWrite, Arguments: args})
+		return c.deviceTask(context.Background(), agentprotocol.Task{Kind: agentprotocol.DeviceTask, Body: body})
+	}
+	shell := agentprotocol.Task{Kind: "terminal", Body: []byte(`{"mode":"shell"}`)}
+	if err := c.personalRefuses(shell); err != nil {
+		t.Fatal("a company device refuses:", err)
+	}
+	if r := tell(true); r.State != agentprotocol.DeviceOK {
+		t.Fatalf("%+v", r)
+	}
+	again := &Client{config: c.config}
+	again.loadPersonal()
+	for name, c := range map[string]*Client{"told": c, "restarted": again} {
+		for _, kind := range []string{"os-update", "os-reboot", agentprotocol.HostScriptTask, "backup", "packages", "facts", "docker", "compose", agentprotocol.NetworkFactsTask, agentprotocol.UptimePlanTask, agentprotocol.SSHHostTask, "something-new"} {
+			if c.personalRefuses(agentprotocol.Task{Kind: kind}) == nil {
+				t.Errorf("%s: it does %s", name, kind)
+			}
+		}
+		if c.personalRefuses(shell) == nil || c.personalRefuses(agentprotocol.Task{Kind: "host", Action: "files"}) == nil ||
+			c.personalRefuses(agentprotocol.Task{Kind: agentprotocol.ObserveConfigTask, Body: []byte(`{"logs":"all"}`)}) == nil {
+			t.Errorf("%s: it opens a shell or its files, or collects", name)
+		}
+		// The tunnel opens to an agreed screen only, and there is none.
+		if _, err := c.openTerminal(context.Background(), terminal.Spec{Mode: "tcp", Port: 5900}); !errors.Is(err, agentprotocol.ErrPersonal) {
+			t.Errorf("%s: a tunnel: %v", name, err)
+		}
+		for _, task := range []agentprotocol.Task{{Kind: agentprotocol.DeviceTask}, {Kind: "stats"}, {Kind: "os-check"}, {Kind: "host", Action: "status"}, {Kind: agentprotocol.NativeUpgradeTask}} {
+			if err := c.personalRefuses(task); err != nil {
+				t.Errorf("%s: %s: %v", name, task.Kind, err)
+			}
+		}
+	}
+	if r := tell(false); r.State == agentprotocol.DeviceOK || c.personalRefuses(shell) == nil {
+		t.Fatal("an unsigned request took the mark away")
+	}
+	c.identity.TaskKey = "pinned"
+	if r := tell(false); r.State != agentprotocol.DeviceOK || c.personalRefuses(shell) != nil {
+		t.Fatalf("%+v", r)
 	}
 }
 

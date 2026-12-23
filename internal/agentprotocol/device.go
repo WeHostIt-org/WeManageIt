@@ -27,6 +27,9 @@ const (
 	DeviceAssistStart      = "assist.start"
 	DeviceAssistRead       = "assist.read"
 	DeviceAssistStop       = "assist.stop"
+	// DeviceOwnershipWrite tells the agent whether this is a personal
+	// device, so that it refuses the same work Core does (PersonalRefuses).
+	DeviceOwnershipWrite = "ownership.write"
 )
 
 // Agent profiles. A server agent stays connected and offers what it was
@@ -124,6 +127,9 @@ type DeviceCapabilities struct {
 	Packaging string             `json:"packaging"`
 	Shares    []string           `json:"shares"`
 	Commands  []DeviceCapability `json:"commands"`
+	// Personal is whether the agent holds itself to a personal device's
+	// rules.
+	Personal bool `json:"personal"`
 }
 
 // Limits of a device inventory.

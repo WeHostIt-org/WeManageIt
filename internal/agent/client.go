@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"wemanageit/internal/agentprotocol"
@@ -243,6 +244,9 @@ type Client struct {
 	// inContainer is set when the agent finds it runs in a container, even
 	// when the engine cannot say which; Host Scripts are then refused.
 	inContainer bool
+	// personal is set while Core says this is a personal device
+	// (personal.go).
+	personal atomic.Bool
 	// assist is the remote assistance session, if there is one.
 	assist assistState
 	// fileChannels bounds open file channels (filechannel.MaxChannels).
@@ -383,6 +387,7 @@ func New(config Config) (*Client, error) {
 	c.fileChannels = make(chan struct{}, filechannel.MaxChannels)
 	c.seen, c.artifacts = map[string]time.Time{}, map[string]string{}
 	c.loadSeen()
+	c.loadPersonal()
 	c.instance = newInstance()
 	if config.Uptime {
 		c.uptime = newUptime(c)
@@ -1305,6 +1310,10 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	}
 	task = checked
 	if err := c.workstationRefuses(task); err != nil {
+		c.refuse(life, task, err)
+		return
+	}
+	if err := c.personalRefuses(task); err != nil {
 		c.refuse(life, task, err)
 		return
 	}

@@ -87,6 +87,7 @@ func TestJudge(t *testing.T) {
 		{"script failed", "script", Spec{}, run("failed"), violation},
 		{"offline", "script", Spec{}, run("offline"), unknown},
 		{"not run", "script", Spec{}, facts{device: "other", script: Script{Name: "Fix"}}, unknown},
+		{"personal baseline", "baseline", Spec{}, facts{ownership: "personal", drift: &Drift{At: fresh}}, notApplicable},
 		{"personal", "script", Spec{}, facts{device: "d", ownership: "personal"}, notApplicable},
 	} {
 		if got, found := judge(x.kind, x.spec, x.facts, now); got != x.want || got != compliant && len(found) == 0 {
@@ -590,7 +591,17 @@ func TestPatchBecomesPersonal(t *testing.T) {
 	var run PatchRunDetail
 	f.call("POST", "/api/devices/patch-runs/preview", o, 200, &p)
 	f.call("POST", "/api/devices/patch-runs", PatchRunInput{Name: "May", Options: o, Digest: p.Digest}, 200, &run)
+	told := []string{}
+	f.m.Personal = func(_ context.Context, device string) error { told = append(told, device); return nil }
 	f.call("PUT", "/api/devices/"+three, DeviceInput{Ownership: "personal"}, 200, nil)
+	f.call("PUT", "/api/devices/"+three, DeviceInput{Ownership: "personal", Location: "Home", Version: 1}, 200, nil)
+	if len(told) != 1 || told[0] != three {
+		t.Fatalf("the other modules were told %v", told)
+	}
+	f.call("GET", "/api/devices/patch-runs/"+run.ID, nil, 200, &run)
+	if run.Counts["skipped"] != 1 {
+		t.Fatalf("it still waits to be patched: %+v", run.Counts)
+	}
 	if err := f.m.advance(f.ctx); err != nil {
 		t.Fatal(err)
 	}

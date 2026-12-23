@@ -55,7 +55,7 @@ func TestDeviceManagement(t *testing.T) {
 		Capabilities           *agentprotocol.DeviceCapabilities
 	}
 	json.Unmarshal(f.call("POST", "/api/devices/"+f.server+"/refresh", nil, 200), &d)
-	if d.System != "Ubuntu 24.04.1 LTS" || d.Profile != "server" || d.State != "online" || d.Capabilities == nil || len(d.Capabilities.Commands) != 5 {
+	if d.System != "Ubuntu 24.04.1 LTS" || d.Profile != "server" || d.State != "online" || d.Capabilities == nil || len(d.Capabilities.Commands) != 6 {
 		t.Fatalf("device %+v", d)
 	}
 	// A server's agent without the option says so instead of asking anybody.

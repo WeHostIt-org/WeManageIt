@@ -193,7 +193,7 @@ func (m *Module) preview(ctx context.Context, o PatchOptions) (PatchPreview, err
 			case !approved:
 				t.Message = "It waits for approval"
 			case ownership == "personal":
-				t.Message = "Personal devices are not patched from here"
+				t.Message = notPatched
 			case !updates:
 				t.Message = "Its agent does not allow updates (-os-updates)"
 			case !managed:
@@ -732,13 +732,16 @@ func (m *Module) advanceRun(ctx context.Context, p PatchRun) error {
 	return nil
 }
 
+// notPatched is why a personal device is left out.
+const notPatched = "Personal devices are not patched from here"
+
 func (m *Module) startTarget(ctx context.Context, u platform.User, p PatchRun, device string) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
 	var personal bool
 	if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM devices WHERE environment_id=$1::uuid AND ownership='personal')`, device).Scan(&personal); err != nil || personal {
 		// It became somebody's own after the review.
-		status, message := "skipped", "Personal devices are not patched from here"
+		status, message := "skipped", notPatched
 		if err != nil {
 			status, message = "pending", "Core could not read it"
 		}

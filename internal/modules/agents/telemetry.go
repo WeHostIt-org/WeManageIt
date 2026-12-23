@@ -121,13 +121,20 @@ func (m *Module) pushConfig(id, reported string) {
 		slog.ErrorContext(ctx, "Agent telemetry settings could not be prepared", "agent_id", id, "error", err)
 		return
 	}
+	personal, err := m.personal(ctx, id)
+	if err != nil {
+		return // Retried later.
+	}
+	if personal {
+		body = nil
+	}
 	if len(body) == 0 {
 		if reported == agentprotocol.NoObserveConfig {
 			m.confirm(id, reported)
 			return
 		}
 		// Collection was turned off: tell the agent to stop.
-		body = []byte(`{"metricsIntervalSeconds":0,"logs":"off"}`)
+		body = []byte(agentprotocol.ObserveOff)
 	}
 	digest := agentprotocol.ObserveDigest(body)
 	if digest == reported {
@@ -213,6 +220,9 @@ func (m *Module) handleTelemetry(ctx context.Context, id string, body []byte) er
 	// what they send is dropped.
 	if m.OnTelemetry == nil || !m.Approved(ctx, id) {
 		return nil
+	}
+	if personal, err := m.personal(ctx, id); personal || err != nil {
+		return err
 	}
 	raw, err := json.Marshal(telemetryPayload(in))
 	if err != nil {

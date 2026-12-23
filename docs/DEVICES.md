@@ -47,7 +47,22 @@ A workstation is a computer somebody sits at, so its agent shows Core less than 
 - Updates, scripts, terminals, backups and assistance each need an option of their own on the device.
 - Who is signed in is shown only to people who manage the device.
 
-For a **personal** device Core also drops services, sign-ins and addresses, even if its agent sends them, does not run scripts on it from a policy, and leaves it out of patch runs. When a company device becomes personal, Core forgets those parts at once. Only an administrator makes a personal device the company's.
+### Personal devices
+
+A **personal** device, workstation or server, is given only this work, whoever or whatever in Core asks:
+
+- its inventory, without services, sign-ins and addresses: Core drops those even if the agent sends them
+- its state: uptime, whether it needs a restart, its name and machine identity, the size and use of its disks, and load, memory and disk use
+- a check which updates wait for it, which installs nothing
+- remote assistance, after the person at it says yes on its screen
+- upgrades of the agent itself
+
+Everything else is refused. That covers installing updates and software, restarts, scripts, terminals, tunnels, remote desktops and jumps through it, files, containers and stacks, backups and restores, builds, reading configuration files for Compliance, network discovery, uptime checks from it, and collecting logs and metrics. Work a later version adds is refused too until it is on this list.
+
+- Core checks this when work is requested and again when the agent takes it. The agent refuses the same work itself as soon as Core has told it that the device is personal, and remembers that after a restart. An agent older than this release relies on Core's checks.
+- When a company device becomes personal, Core at once forgets services, sign-ins and addresses, cancels scripts, package updates and patch runs that wait for it, and ends running tasks, terminals and file transfers.
+- A script run that waits for approval and was also meant for other devices has to be started again without this one.
+- Only an administrator makes a personal device the company's.
 
 Tell people what their device reports. The device's page shows it under **What Core May See and Do**, and on the device `systemctl cat wemanageit-agent` shows the options.
 
@@ -138,7 +153,7 @@ These facts are written down in the [Inventory](INVENTORY.md): **Open** goes to 
 
 Agents for Windows, macOS and mobile systems are not part of this release. The parts below are made so that they can be added without changing Core's pages, policies or records.
 
-**How Core talks to a device.** Core sends typed commands with a version: `capabilities.read`, `inventory.read`, `assist.start`, `assist.read` and `assist.stop`. No command carries a shell command line. The agent answers which commands it knows, in which version, whether each would run now, and why not. An agent that gets a newer version than it speaks says so, and Core asks again in the older one. An inventory names nothing that only one system has; the rest goes in free attributes.
+**How Core talks to a device.** Core sends typed commands with a version: `capabilities.read`, `inventory.read`, `ownership.write`, `assist.start`, `assist.read` and `assist.stop`. No command carries a shell command line. The agent answers which commands it knows, in which version, whether each would run now, and why not. An agent that gets a newer version than it speaks says so, and Core asks again in the older one. An inventory names nothing that only one system has; the rest goes in free attributes.
 
 **What each system needs.**
 

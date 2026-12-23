@@ -105,7 +105,7 @@ func (m *Module) terminalSocket(w http.ResponseWriter, r *http.Request) {
 			if err := m.DB.QueryRow(ctx, `SELECT revoked FROM agents WHERE id::text=$1`, id).Scan(&revoked); err != nil || revoked {
 				return errors.New("The server's agent was revoked")
 			}
-			return nil
+			return m.personalRefuses(ctx, id, p.task, p.assist)
 		},
 		Close: func(reason string) { conn.Close(websocket.StatusPolicyViolation, platform.CloseReason(reason)) }})
 	defer forget()

@@ -118,6 +118,12 @@ func (c *Client) deviceTask(ctx context.Context, task agentprotocol.Task) agentp
 		data = c.deviceInventory(ctx, time.Now().UTC())
 	case agentprotocol.DeviceAssistStart, agentprotocol.DeviceAssistRead, agentprotocol.DeviceAssistStop:
 		data, err = c.assistDo(ctx, in)
+	case agentprotocol.DeviceOwnershipWrite:
+		var to agentprotocol.DeviceOwnership
+		if json.Unmarshal(in.Arguments, &to) != nil {
+			return no(agentprotocol.DeviceFailed, "invalid", "The request is not a device command")
+		}
+		data, err = to, c.setPersonal(to.Personal)
 	default:
 		return no(agentprotocol.DeviceUnsupported, "command", "The agent does not know this device command")
 	}
@@ -135,7 +141,7 @@ func (c *Client) deviceTask(ctx context.Context, task agentprotocol.Task) agentp
 }
 
 func (c *Client) deviceCapabilities(ctx context.Context) agentprotocol.DeviceCapabilities {
-	out := agentprotocol.DeviceCapabilities{Schema: agentprotocol.DeviceSchema, OSFamily: runtime.GOOS, Architecture: runtime.GOARCH, Profile: agentprotocol.ProfileServer, Packaging: packageManager(osRelease(c.host()))}
+	out := agentprotocol.DeviceCapabilities{Schema: agentprotocol.DeviceSchema, OSFamily: runtime.GOOS, Architecture: runtime.GOARCH, Profile: agentprotocol.ProfileServer, Packaging: packageManager(osRelease(c.host())), Personal: c.personal.Load()}
 	out.Shares = append([]string{}, agentprotocol.Shares...)
 	if c.workstation() {
 		out.Profile, out.Shares = agentprotocol.ProfileWorkstation, append([]string{}, c.config.Shares...)
@@ -149,6 +155,7 @@ func (c *Client) deviceCapabilities(ctx context.Context) agentprotocol.DeviceCap
 		why = "The agent may not read the host. Start it with -host-root"
 	}
 	add(agentprotocol.DeviceInventoryRead, why)
+	add(agentprotocol.DeviceOwnershipWrite, "")
 	why = ""
 	if err := c.assistReady(ctx); err != nil {
 		why = err.Error()

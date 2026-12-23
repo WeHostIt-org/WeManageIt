@@ -130,6 +130,13 @@ func (m *Module) PatchDevice(ctx context.Context, u platform.User, id string, in
 	return out, nil
 }
 
+// DropServer cancels the package updates that wait for a server that became
+// a personal device.
+func (m *Module) DropServer(ctx context.Context, server string) error {
+	_, err := m.DB.Exec(ctx, `UPDATE host_package_runs SET status='cancelled',finished_at=$2,message='The server became a personal device' WHERE environment_id::text=$1 AND status IN ('scheduled','queued')`, server, m.now())
+	return err
+}
+
 // PatchState is how a package run stands: scheduled, queued, running,
 // succeeded, failed or cancelled, with its message.
 func (m *Module) PatchState(ctx context.Context, run string) (status, message string, err error) {

@@ -75,6 +75,10 @@ type Module struct {
 	Close func(ctx context.Context, session, reason string)
 	// Gateway says why graphical sessions cannot open here, or "".
 	Gateway func(ctx context.Context) string
+	// Personal ends and cancels what the other modules have running or
+	// waiting for a device that became personal. They refuse new work for
+	// it by themselves.
+	Personal func(ctx context.Context, device string) error
 	// busy bounds the devices asked at once.
 	busy chan struct{}
 }
