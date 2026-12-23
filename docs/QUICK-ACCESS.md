@@ -106,13 +106,13 @@ The menu, the sidebar block and search use one shared rule for this, so they alw
 
 ## Limits
 
-You can keep up to 100 favourites. An administrator can change this for everyone under **Settings → Workspace → Quick Access Limit** (from 10 to 1000). When you reach the limit, the star says so and nothing is added until you remove a favourite.
+You can keep up to 100 favourites. An administrator can change this for everyone under **Settings → General → Workspace → Quick Access Limit** (from 10 to 1000). When you reach the limit, the star says so and nothing is added until you remove a favourite.
 
 Names are up to 80 characters on one line. Names and links must not contain API keys, tokens, passwords or other secrets; WeManageIt refuses them.
 
 ## For administrators
 
-- **Quick Access Limit** is in **Settings → Workspace**, and in instance configuration as `general.quickAccessLimit` (see [Configuration as code](CONFIGURATION.md)). 0 or no value means 100.
+- **Quick Access Limit** is in **Settings → General → Workspace**, and in instance configuration as `general.quickAccessLimit` (see [Configuration as code](CONFIGURATION.md)). 0 or no value means 100.
 - Favourites are personal preferences, like sections, so adding, renaming or removing one is not written to the audit trail. Changing the limit is, with the other workspace settings.
 - An administrator cannot read or change another person's favourites.
 

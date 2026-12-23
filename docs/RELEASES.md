@@ -54,6 +54,29 @@ To decide the bump yourself, run a pipeline on the default branch with the CI/CD
 - SAST, secret detection and dependency scanning run as before. The Auto DevOps template was replaced by these explicit security templates. Its own build and Kubernetes deploy jobs would have built a third image and needed a cluster.
 - Tag pipelines are skipped, because the release job creates the tags.
 
+## Docs health
+
+Every pipeline checks that the documentation still matches the app, in the `web-checks` job. It reads files only and takes a few seconds:
+
+| Check | Finds |
+| --- | --- |
+| Links and pictures | A link to a file or heading that does not exist, and a missing picture, in every document |
+| Wiki | A document without a title, an opening paragraph or a place in the Wiki (`web/src/modules/wiki/catalog-spec.json`), and a place without a document |
+| API routes | An `/api` route in the text that the API contract does not have, or that does not answer the method named |
+| Pages and Settings | A page link or a path in Settings, written in bold with arrows, that does not exist |
+| Titles | A Settings category or card whose title is not Title Case |
+| Checklist | Wrong, repeated or retired ids in the feature checklist, a built group without a document, and a Summary that does not match its items |
+| Registries | A page that opens nothing or shares its section, a section Core names that is no page, a right that is not described, not documented or names a route that does not exist, and an add-on missing from [Add-ons](ADDONS.md) |
+
+Anything it finds fails the job. The merge request lists each finding under **Code Quality**, with its file and line. To run it before you push:
+
+```sh
+cd web
+npm run docs:health
+```
+
+A route or setting of another product that looks like WeManageIt's own is listed in `elsewhere` in `web/scripts/docs-health.mjs`.
+
 ## Docs on the website
 
 The website (`wehostit_staff/wemanageit-website`, <https://www.wemanageit.dev/docs>) shows the same pages as the in-app Wiki, for the released version. It reads them from its own `wiki/` folder, which each release updates:

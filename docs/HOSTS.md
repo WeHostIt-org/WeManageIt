@@ -13,6 +13,10 @@ Every signed-in role can open Hosts and choose an environment. Core reads the en
 
 Managed-plugin listing is optional; engines that do not implement `/plugins` still return the other details.
 
+## Host health
+
+The **Host Health** panel shows the problems of the selected server and the readings behind them: disks, arrays, filesystems, CPUs, memory, network, sensors, services, updates and certificates. **Collectors** sets what its agent reads. See [Host health](HOST-HEALTH.md).
+
 ## Host management (filesystem, PCI devices, disks)
 
 Host management is **disabled by default** and controlled by two independent switches. Both must be on:

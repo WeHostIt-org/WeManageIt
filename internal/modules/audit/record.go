@@ -83,6 +83,11 @@ func (m *Module) Inner(next http.Handler) http.Handler {
 			details["route"] = r.Method + " " + template
 			details["operation"] = title
 		}
+		// A change made for the person by automation, such as a command
+		// from chat, says which one.
+		if via := platform.Automation(r.Context()); via != "" {
+			details["via"] = via
+		}
 		if len(r.URL.RawQuery) > 0 {
 			query := map[string]any{}
 			for k, v := range r.URL.Query() {

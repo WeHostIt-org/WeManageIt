@@ -91,6 +91,10 @@
           "label": "Server state cache"
         },
         {
+          "file": "PERFORMANCE.md",
+          "label": "Performance layer"
+        },
+        {
           "file": "RELEASES.md",
           "label": "Releases and images"
         },
@@ -132,6 +136,11 @@
           "file": "ALERTS.md",
           "label": "Alerts",
           "pages": ["Alerts", "Channels", "Deliveries"]
+        },
+        {
+          "file": "CHATOPS.md",
+          "label": "ChatOps",
+          "pages": ["ChatOps"]
         },
         {
           "file": "COST.md",
@@ -268,6 +277,16 @@
           "file": "HOSTS.md",
           "label": "Hosts",
           "pages": ["Hosts"]
+        },
+        {
+          "file": "HOST-HEALTH.md",
+          "label": "Host Health",
+          "pages": ["Hosts", "Ingestion"]
+        },
+        {
+          "file": "RIGHT-SIZING.md",
+          "label": "Right-Sizing",
+          "pages": ["Right-sizing"]
         },
         {
           "file": "FILES.md",
@@ -587,6 +606,10 @@
           "pages": ["Detections"]
         },
         {
+          "file": "SECURITY-BEHAVIOUR.md",
+          "label": "Behaviour detectors"
+        },
+        {
           "file": "FILE-INTEGRITY.md",
           "label": "File Integrity",
           "pages": ["File Integrity"]
@@ -804,6 +827,18 @@
             "Snapshots",
             "Grafana migration"
           ]
+        },
+        {
+          "file": "PANEL-OPTIONS.md",
+          "label": "Panel options"
+        },
+        {
+          "file": "GRAFANA-PARITY.md",
+          "label": "Grafana feature parity"
+        },
+        {
+          "file": "PROMQL-CONFORMANCE.md",
+          "label": "PromQL conformance"
         }
       ]
     },

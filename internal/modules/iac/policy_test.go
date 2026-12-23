@@ -29,6 +29,9 @@ func policyLoaded() loaded {
 }
 
 func TestRegoPolicy(t *testing.T) {
+	// A busy machine takes longer than Core's two seconds; the slow policy
+	// below sets its own limit.
+	defer SetPolicyTimeout(maxPolicyTimeout)()
 	ctx := context.Background()
 	input, complete := policyInput(policyLoaded(), policyDiff(), &CostEstimate{Currency: "USD", Monthly: "142.50", Diff: "42.50"})
 	if !complete {
@@ -87,12 +90,30 @@ deny contains "slow" if {
 		}
 	}
 }`
-	old := policyTimeout
-	policyTimeout = 20 * time.Millisecond
-	defer func() { policyTimeout = old }()
+	defer SetPolicyTimeout(20 * time.Millisecond)()
 	start := time.Now()
-	if _, _, err = evalRego(ctx, "t.rego", slow, input); err == nil || !strings.Contains(err.Error(), "longer than") || time.Since(start) > 5*time.Second {
+	if _, _, err = evalRego(ctx, "t.rego", slow, input); err == nil || !strings.Contains(err.Error(), "longer than 20ms") || time.Since(start) > policyStart+10*time.Second {
 		t.Fatalf("slow policy: %v after %s", err, time.Since(start))
+	}
+}
+
+// TestPolicyLimit: Core gives a policy two seconds, and a child takes no
+// limit past the longest one.
+func TestPolicyLimit(t *testing.T) {
+	if policyTimeout != 2*time.Second {
+		t.Fatalf("the limit is %s", policyTimeout)
+	}
+	for millis, want := range map[int64]time.Duration{0: 2 * time.Second, -1: 2 * time.Second, 20: 20 * time.Millisecond, 2000: 2 * time.Second, 30_000: 30 * time.Second, 1 << 62: 30 * time.Second} {
+		if got := childLimit(millis); got != want {
+			t.Errorf("%d: %s, not %s", millis, got, want)
+		}
+	}
+	restore := SetPolicyTimeout(time.Hour)
+	if policyTimeout != maxPolicyTimeout {
+		t.Errorf("raised to %s", policyTimeout)
+	}
+	if restore(); policyTimeout != 2*time.Second {
+		t.Errorf("put back to %s", policyTimeout)
 	}
 }
 

@@ -212,7 +212,7 @@ Before production, verify Linux amd64/arm64 installation, Docker create/redeploy
 
 ## Metrics and logs for Observe
 
-Every agent can send host and container metrics (node_exporter and cAdvisor names), journal and container logs, files you allow, and local Prometheus scrapes to the [Observe](OBSERVABILITY.md) area. The agent collects only what a signed configuration from Core asks for. By default that is metrics, and warnings and errors from logs (**Observe → Telemetry Storage** sets the default); administrators change it per server under **Observe → Ingestion → Agents**. Secrets in log lines are masked before they leave the server, and data waits in bounded memory while Core is unreachable (asynchronous agents send it with their check-in). Read positions are kept next to the identity (`observe-positions.json`). Agents from before Observe collect nothing.
+Every agent can send host and container metrics (node_exporter and cAdvisor names), journal and container logs, files you allow, and local Prometheus scrapes to the [Observe](OBSERVABILITY.md) area. The agent collects only what a signed configuration from Core asks for. By default that is metrics, and warnings and errors from logs (**Observe → Telemetry Storage** sets the default); administrators change it per server under **Observe → Ingestion → Agents**. Secrets in log lines are masked before they leave the server, and data waits in bounded memory while Core is unreachable (asynchronous agents send it with their check-in). Read positions are kept next to the identity (`observe-positions.json`). Agents from before Observe collect nothing. Container metrics include each container's limits, restarts, stops for want of memory and time held back by its CPU limit, which [right-sizing](RIGHT-SIZING.md) reads.
 
 ## Changing an agent's options
 
@@ -354,6 +354,8 @@ With `-uptime`, and once an administrator approves the server under **Status →
 ## Vulnerabilities
 
 With `-host-root`, Core also reads the server's package databases (dpkg, apk and rpm, and the OS release files) for its vulnerability inventory; nothing else is read. Image scans need no agent option. See [VULNERABILITIES.md](VULNERABILITIES.md).
+
+With `-host-root`, the agent can also read disk health, ZFS pools, services and pending updates for [Host health](HOST-HEALTH.md#collectors). What it reads is chosen per server.
 
 Remediation runs upgrade a server's packages only when the agent also runs with `-os-updates`, because it then runs apt-get, apk, dnf or zypper as root. With `-host-root /host` in a container, the package manager runs through `chroot /host`, so mount the host root read-write for it. With systemd, tick **OS updates** in the install command (`--os-updates`) or run the installer with `--update-options --os-updates` and the server's other options; it adds `-host-root / -os-updates` and lifts the unit's read-only system directories (`ProtectSystem=false`). By hand, merge [deploy/wemanageit-agent-os-updates.conf](../deploy/wemanageit-agent-os-updates.conf) into the agent's one `ExecStart`: installed as a drop-in of its own, it replaces `install.conf`'s `ExecStart` and drops its options ([Changing an agent's options](#changing-an-agents-options)). Only packages named in the reviewed plan are upgraded, at the exact versions it checked. See [VULNERABILITIES.md](VULNERABILITIES.md#remediation-runs).
 

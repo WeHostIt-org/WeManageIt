@@ -11,8 +11,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 429 | 33 |
-| Automation | 279 | 70 |
+| Infrastructure | 450 | 33 |
+| Automation | 294 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
 | Security & access | 252 | 29 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 274 | 86 |
+| Platform | 279 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1745** | **329** |
+| **Total** | **1786** | **331** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -93,6 +93,37 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0012 — Configurable retention/pruning of historical statistics.
 - [x] WMI-0013 — Per-server warning and critical alert thresholds (recorded as alerts; notification delivery is WMI-0213 onwards).
 - [x] WMI-0014 — Top-level statistics view with multi-server charts.
+
+#### Host health
+
+[Host health](HOST-HEALTH.md)
+
+- [x] WMI-3420 — Disk health from SMART: failing disks, wear, temperature and error counts, without waking sleeping disks and without serial numbers.
+- [x] WMI-3421 — Software RAID, ZFS pools and datasets, Btrfs devices and the Unraid array, with degraded and syncing states.
+- [x] WMI-3422 — Read-only filesystems, entries of the mount table that are not mounted, inode use, and latency, queue and throughput per disk.
+- [x] WMI-3423 — Use, steal and speed per CPU, load, slowdowns because of heat, swapping, and processes stopped because memory ran out.
+- [x] WMI-3424 — Temperatures, fans and power from the kernel, and from the management controller when turned on.
+- [x] WMI-3425 — State, speed, errors and drops per network interface, and how full the connection tracking table is.
+- [x] WMI-3426 — Failed systemd units and service restarts, with each change also sent as a log line.
+- [x] WMI-3427 — Clock synchronization and offset, pending updates and security updates, and whether a restart is needed.
+- [x] WMI-3428 — Kernel drift: servers that run an older kernel than others with the same operating system.
+- [x] WMI-3429 — Top processes with their container, off by default and never with command lines.
+- [x] WMI-3430 — Expiry dates of certificate files in folders an administrator lists, never with private keys.
+- [x] WMI-3431 — NVIDIA GPU use, memory, temperature and power, off by default.
+- [x] WMI-3432 — Collectors turned on or off per server with their own interval and a shared CPU limit, labelled with what each one reads, and audited.
+- [x] WMI-3433 — Host metrics under one name prefix, with a limit of series per collector and a count of what was left out.
+- [x] WMI-3434 — The Host Health panel on Hosts and the list of all servers on Ingestion, with the problems found, worst first.
+- [x] WMI-3435 — Ready-made alert rules for host health: failing and worn disks, degraded arrays, read-only filesystems, heat, memory, clock, services, restarts and certificates.
+- [x] WMI-3436 — A Host Health dashboard template for one server or all.
+
+#### Right-sizing
+
+[Right-sizing](RIGHT-SIZING.md)
+
+- [x] WMI-3440 — Recommended CPU and memory limits per container and Stack from observed use (50th, 95th and 99th percentile and peak over 7, 14 or 30 days), with a headroom policy and signals from out-of-memory stops, throttling and restarts.
+- [x] WMI-3441 — Server recommendations: oversized and too small Servers, candidates to combine, and the expected monthly saving for people who may see costs.
+- [x] WMI-3442 — Each recommendation shown as a proposal with its confidence, evidence window and readings, never applied by itself.
+- [x] WMI-3443 — A container's recommendation applied on request, after an Approval by default, as an audited replacement made as the person who asked; Compose limits to copy for a container in a Stack; and a report of what applied changes took back.
 
 #### Alerting
 
@@ -779,6 +810,26 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0168 — Trigger through webhooks.
 - [x] WMI-0169 — Cancel a running Procedure between stages.
 
+#### ChatOps
+
+[ChatOps](CHATOPS.md)
+
+- [x] WMI-3400 — Connections to Discord, Slack, Telegram, Matrix and Mattermost, each with its own bot, its tokens in the sealed store and never returned, and chat servers on private addresses only where an administrator allows it.
+- [x] WMI-3401 — Every message from a chat platform verified before it is read: signatures, tokens and timestamps per platform, a replay window, and repeated deliveries ignored.
+- [x] WMI-3402 — Chat accounts linked to WeManageIt accounts with a one-time code made in the app, never by display name, with unlinking by the person or an administrator.
+- [x] WMI-3403 — A list of allowed channels per connection, with the groups of commands each channel may use and the Actions and Procedures it may run.
+- [x] WMI-3404 — Commands run with the linked person's permissions, in the connection's tenant, and stop working when the account is disabled or loses access.
+- [x] WMI-3405 — Commands for server and container status, open alerts, who is on call, and a small chart from Observe.
+- [x] WMI-3406 — Acknowledge, silence and resolve alerts from chat, with commands or buttons.
+- [x] WMI-3407 — Restart containers and run allowed Actions and Procedures with parameters from chat, after a confirmation in the app with a recent sign-in or, where the connection allows it, in the channel. Changes from Mattermost, which does not prove who asks, are always confirmed in the app.
+- [x] WMI-3408 — Approve or deny Approvals from chat, with a confirmation, under the same rules as in the app.
+- [x] WMI-3409 — Create Work issues from chat.
+- [x] WMI-3410 — Alert messages with buttons from the ChatOps Channel kind, updates in the message's thread, and the first message edited when the alert resolves.
+- [x] WMI-3411 — Every command recorded in the ChatOps activity, and every change in the audit log as the person's with the chat platform, channel and account.
+- [x] WMI-3412 — Rate limits per chat account, channel and connection, an optional list of source addresses, and secrets masked in everything sent to chat.
+- [x] WMI-3413 — ChatOps inside tenants: a tenant's own connections on public addresses, kept apart from other tenants.
+- [x] WMI-3414 — The ChatOps page: connections with setup steps, a test message, linked accounts, requests that wait for a confirmation, and activity.
+
 #### Schedules
 
 [Schedules](SCHEDULES.md)
@@ -1259,7 +1310,7 @@ Also: 13 items [not planned](#not-planned).
 
 #### Pterodactyl plugin
 
-Lives in the plugins repository.
+Lives in the plugins repository. [Plugins](PLUGINS.md#pterodactyl)
 
 - [x] WMI-1382 — Servers list with filters and a summary, plus users, locations, nests and eggs, and allocation pools per node.
 - [x] WMI-1383 — Polling with pagination, rate-limit awareness and a request budget per panel.
@@ -1284,7 +1335,7 @@ Lives in the plugins repository.
 
 #### Platform billing plugin (Paymenter)
 
-Lives in the plugins repository.
+Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 
 - [x] WMI-1413 — Credential type with base URL, API token and webhook secret, and a connection test.
 - [x] WMI-1414 — Read-only Overview, Customers, Services and Invoices pages through the Paymenter API or a read-only adapter.
@@ -1296,7 +1347,7 @@ Lives in the plugins repository.
 
 #### Vaultwarden plugin
 
-Lives in the plugins repository.
+Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 
 - [x] WMI-1437 — Admin token stored sealed, with handlers that stay defensive against admin interface changes between versions.
 - [x] WMI-1440 — User actions: invite, disable, enable, deauthorize sessions, remove two-step login (reviewed), and delete with typed confirmation and an Approval.
@@ -2074,6 +2125,16 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2970 — A Core that starts while another one serves retries its modules' table setup when it deadlocks with that Core's work, instead of failing to start.
 - [x] WMI-1035 — Configure high availability with PostgreSQL replication and failover: a standby takes over within seconds through a PostgreSQL advisory lock when the active Core stops, and an active Core that loses its lock connection on a database failover steps down; multi-host `DATABASE_URL` with `target_session_attrs=read-write`, managed and operator-run PostgreSQL clusters documented; mismatched master keys refused.
 
+#### Docs and registry checks
+
+[Docs health](RELEASES.md#docs-health)
+
+- [x] WMI-3444 — A pipeline check of the documentation: links, headings and pictures that exist, a title and a place in the Wiki for every document, and API routes, pages and Settings named in the text that exist in the app.
+- [x] WMI-3445 — A pipeline check of the feature checklist: wrong, repeated or reused retired ids, built groups without a document, and a Summary that no longer matches.
+- [x] WMI-3446 — A pipeline check that every page opens something and has a section of its own, and every section Core names is a page or a workspace.
+- [x] WMI-3447 — A pipeline check that every right is described, documented and names routes in the API contract, and that every add-on in the catalog is documented.
+- [x] WMI-3448 — The findings of the documentation checks shown on the merge request, each at its file and line.
+
 #### Quick Access
 
 [Quick Access](QUICK-ACCESS.md)
@@ -2509,7 +2570,7 @@ Later phases of each plan follow its own order. The Work management customer por
 
 #### Pterodactyl plugin
 
-Lives in the plugins repository.
+Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 
 **Pterodactyl: PT1**
 
@@ -2883,6 +2944,11 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1900 — Image pulls in a tenant limited to the registries on the tenant's allow-list.
 - [ ] WMI-1901 — A tenant Metrics page built on `GET /api/tenant/metrics`.
 - [ ] WMI-1902 — Outbound billing webhooks that send tenant usage and lifecycle events to the billing system.
+
+#### Desktop client
+
+- [ ] WMI-3449 — ChatOps in the desktop client: linking a chat account, and confirming requests that wait.
+- [ ] WMI-3450 — Host health in the desktop client: problems and readings on the server page, and its collectors.
 
 #### Docs workspace
 
@@ -3367,9 +3433,9 @@ These IDs duplicated another item and are tracked under it instead.
 | WMI-0658 | WMI-0535 |
 | WMI-0659 | WMI-0182 |
 | WMI-0666 | WMI-0320, WMI-0321 |
-| WMI-0667 | [README.md#start-with-docker](../README.md#start-with-docker) |
+| WMI-0667 | [README.md#quick-start](../README.md#quick-start) |
 | WMI-0669 | WMI-0670, WMI-0671 |
-| WMI-0673 | [README.md#start-with-docker](../README.md#start-with-docker) |
+| WMI-0673 | [README.md#quick-start](../README.md#quick-start) |
 | WMI-0674 | WMI-1046 |
 | WMI-0677 | [README.md](../README.md) |
 | WMI-0683 | WMI-0303 |
@@ -3404,7 +3470,7 @@ These IDs duplicated another item and are tracked under it instead.
 | WMI-1021 | WMI-0226, WMI-0227 |
 | WMI-1023 | WMI-0575 |
 | WMI-1027 | [README.md](../README.md) |
-| WMI-1029 | [README.md#start-with-docker](../README.md#start-with-docker) |
+| WMI-1029 | [README.md#quick-start](../README.md#quick-start) |
 | WMI-1030 | WMI-0670 |
 | WMI-1033 | JE-001 |
 | WMI-1040 | WMI-0287 |

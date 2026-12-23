@@ -71,6 +71,10 @@ type containerStats struct {
 		Usage struct {
 			Total float64 `json:"total_usage"`
 		} `json:"cpu_usage"`
+		Throttling struct {
+			Periods   float64 `json:"periods"`
+			Throttled float64 `json:"throttled_periods"`
+		} `json:"throttling_data"`
 	} `json:"cpu_stats"`
 	Memory struct {
 		Usage float64            `json:"usage"`
@@ -139,7 +143,7 @@ func statsMetrics(lc listedContainer, s containerStats) []metric {
 			written += b.Value
 		}
 	}
-	return []metric{
+	out := []metric{
 		m1("container_cpu_usage_seconds_total", s.CPU.Usage.Total/1e9, l...),
 		m1("container_memory_working_set_bytes", ws, l...),
 		m1("container_memory_usage_bytes", s.Memory.Usage, l...),
@@ -148,6 +152,11 @@ func statsMetrics(lc listedContainer, s containerStats) []metric {
 		m1("container_fs_reads_bytes_total", read, l...),
 		m1("container_fs_writes_bytes_total", written, l...),
 	}
+	// Only a container with a CPU limit has periods.
+	if t := s.CPU.Throttling; t.Periods > 0 {
+		out = append(out, m1("container_cpu_cfs_periods_total", t.Periods, l...), m1("container_cpu_cfs_throttled_periods_total", t.Throttled, l...))
+	}
+	return out
 }
 
 // containerMetrics reads one stats sample of every running container.
@@ -159,6 +168,8 @@ func (c *Client) containerMetrics(ctx context.Context) []metric {
 	if err != nil {
 		return nil
 	}
+	now := time.Now()
+	c.readOOM(ctx, list, now)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 4)
@@ -176,6 +187,9 @@ func (c *Client) containerMetrics(ctx context.Context) []metric {
 				return
 			}
 			ms := statsMetrics(lc, s)
+			if f, ok := c.containerFacts(sctx, lc.ID, now); ok {
+				ms = append(ms, c.limitMetrics(lc, f)...)
+			}
 			mu.Lock()
 			out = append(out, ms...)
 			mu.Unlock()
