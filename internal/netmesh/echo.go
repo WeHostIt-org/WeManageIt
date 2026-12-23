@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/binary"
+	"math"
 	"net"
 	"net/netip"
 	"sync"
@@ -18,9 +19,11 @@ import (
 //
 //	magic (5) | kind (1) | group (16) | round (8) | sequence (4) | HMAC-SHA-256 (16) | padding
 //
-// The responder answers only requests signed with the key of a group in
-// its plan, with an answer of the same size, so it is silent to scanners
-// and cannot amplify anything.
+// The round is the time it began, in nanoseconds. The responder answers only
+// requests signed with the key of a group in its plan, begun within
+// echoFresh by its own clock, with an answer of the same size. So it is
+// silent to scanners, a recorded request is soon worthless, and it cannot
+// amplify anything.
 const (
 	echoMagic   = "WMIE1"
 	echoRequest = 1
@@ -29,7 +32,16 @@ const (
 	echoHeader  = echoSigned + 16
 	// echoPerSecond bounds the answers of one responder.
 	echoPerSecond = 2000
+	// echoPerSource bounds those to one address, which a replayed request
+	// may have made up.
+	echoPerSource = 200
+	echoFresh     = 30 * time.Second
 )
+
+// fresh says whether a round began just now.
+func fresh(round uint64, now time.Time) bool {
+	return round <= math.MaxInt64 && now.Sub(time.Unix(0, int64(round))).Abs() <= echoFresh
+}
 
 func echoPacket(kind byte, group uuid.UUID, round uint64, seq uint32, size int, key []byte) []byte {
 	b := make([]byte, max(size, echoHeader))
@@ -176,7 +188,7 @@ func (r *Responder) Serve(ctx context.Context) {
 	defer stop()
 	defer r.conn.Close()
 	buf := make([]byte, 2048)
-	second, answered := time.Now(), 0
+	second, answered, sources := time.Now(), 0, map[netip.Addr]int{}
 	for {
 		n, peer, err := r.conn.ReadFromUDPAddrPort(buf)
 		if ctx.Err() != nil {
@@ -191,15 +203,17 @@ func (r *Responder) Serve(ctx context.Context) {
 		}
 		if now := time.Now(); now.Sub(second) >= time.Second {
 			second, answered = now, 0
+			clear(sources)
 		}
 		if answered >= echoPerSecond {
 			continue
 		}
 		group, round, seq, ok := echoParse(buf[:n], echoRequest, r.key)
-		if !ok {
+		if !ok || !fresh(round, time.Now()) || sources[peer.Addr()] >= echoPerSource {
 			continue
 		}
 		answered++
+		sources[peer.Addr()]++
 		_, _ = r.conn.WriteToUDPAddrPort(echoPacket(echoReply, group, round, seq, n, r.key(group)), peer)
 	}
 }

@@ -538,8 +538,11 @@ type Host struct {
 	Name string `json:"name"`
 	// Probes says its agent runs with -network-probes.
 	Probes bool `json:"probes"`
-	// Addresses are what the server reported, Peer the address its agent
-	// reached Core from, Override the one set here, which wins.
+	// Address is where the others reach the server: Override, the address
+	// set here, or else Peer, the one its agent connects to Core from.
+	// Addresses are what the server says, only shown: nothing is sent to
+	// one until an administrator sets it.
+	Address   string   `json:"address"`
 	Addresses []string `json:"addresses"`
 	Peer      string   `json:"peer"`
 	Override  string   `json:"override"`
@@ -571,7 +574,7 @@ func (m *Module) visibleHosts(r *http.Request) ([]Host, error) {
 	reach := platform.Reaching(r, "read")
 	out := []Host{}
 	for id, h := range hosts {
-		x := Host{ID: id, Name: h.name, Probes: h.probes, Addresses: h.addresses, Peer: h.peer, Override: h.override, EchoPort: h.echo, Problem: h.problem, PlanError: h.planError,
+		x := Host{ID: id, Name: h.name, Probes: h.probes, Address: h.address(), Addresses: h.addresses, Peer: h.peer, Override: h.override, EchoPort: h.echo, Problem: h.problem, PlanError: h.planError,
 			Current: h.probes && h.running == h.version, Slowed: h.stretched, PacketsPerSecond: h.pps, LastResults: h.last, Groups: []string{}}
 		for _, g := range groups {
 			if g.has(h) {
@@ -600,8 +603,8 @@ func (m *Module) listHosts(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, list)
 }
 
-// HostInput sets where a server is reached; empty goes back to what it
-// reports.
+// HostInput sets where a server is reached; empty goes back to where its
+// agent connects from.
 type HostInput struct {
 	Override string `json:"override"`
 }

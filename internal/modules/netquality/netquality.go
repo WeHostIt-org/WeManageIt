@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS netmesh_groups(id uuid PRIMARY KEY,name text NOT NULL
  topology text NOT NULL CHECK(topology IN ('full','hub','custom')),members uuid[] NOT NULL DEFAULT '{}',tags text[] NOT NULL DEFAULT '{}',
  hubs uuid[] NOT NULL DEFAULT '{}',pairs jsonb NOT NULL DEFAULT '[]',targets jsonb NOT NULL DEFAULT '[]',
  method text NOT NULL CHECK(method IN ('icmp','tcp','udp')),port integer NOT NULL DEFAULT 0,interval_s integer NOT NULL,count integer NOT NULL,
- size integer NOT NULL,timeout_ms integer NOT NULL,prefer text NOT NULL DEFAULT 'private' CHECK(prefer IN ('private','public')),max_links integer NOT NULL,
+ size integer NOT NULL,timeout_ms integer NOT NULL,max_links integer NOT NULL,
  warn_rtt_ms double precision NOT NULL,warn_loss double precision NOT NULL,warn_jitter_ms double precision NOT NULL,
  breaches integer NOT NULL,recoveries integer NOT NULL,alerts boolean NOT NULL,capture_paths boolean NOT NULL,
  echo_key text NOT NULL,possible integer NOT NULL DEFAULT 0,revision integer NOT NULL DEFAULT 1,created_by text NOT NULL DEFAULT '',

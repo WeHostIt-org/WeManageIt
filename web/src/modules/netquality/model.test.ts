@@ -83,6 +83,10 @@ test("a group form names what is missing", () => {
   const g = { ...newGroup, name: "Sites" };
   assert.match(formProblem(g), /server or tag/);
   assert.equal(formProblem({ ...g, tags: ["edge"] }), "");
+  assert.match(
+    formProblem({ ...g, tags: ["edge"], method: "udp", port: 0 }),
+    /port/,
+  );
   assert.match(formProblem({ ...g, members: ["a"], topology: "hub" }), /hub/);
   assert.match(
     formProblem({ ...g, topology: "custom", pairs: [{ a: "a", b: "a" }] }),

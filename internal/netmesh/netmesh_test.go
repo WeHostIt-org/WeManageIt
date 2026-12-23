@@ -73,15 +73,19 @@ func TestEcho(t *testing.T) {
 		}
 		return buf[:n]
 	}
-	good := echoPacket(echoRequest, group, 7, 3, 200, key)
+	now := uint64(time.Now().UnixNano())
+	good := echoPacket(echoRequest, group, now, 3, 200, key)
 	got := ask(good)
-	if g, round, seq, ok := echoParse(got, echoReply, func(uuid.UUID) []byte { return key }); !ok || g != group || round != 7 || seq != 3 || len(got) != len(good) {
+	if g, round, seq, ok := echoParse(got, echoReply, func(uuid.UUID) []byte { return key }); !ok || g != group || round != now || seq != 3 || len(got) != len(good) {
 		t.Fatalf("no answer: %d bytes", len(got))
 	}
 	bad := map[string][]byte{
-		"wrong key":     echoPacket(echoRequest, group, 7, 3, 200, []byte("another key, another key, wrong.")),
-		"unknown group": echoPacket(echoRequest, uuid.New(), 7, 3, 200, key),
-		"a reply":       echoPacket(echoReply, group, 7, 3, 200, key),
+		"wrong key":     echoPacket(echoRequest, group, now, 3, 200, []byte("another key, another key, wrong.")),
+		"unknown group": echoPacket(echoRequest, uuid.New(), now, 3, 200, key),
+		"a reply":       echoPacket(echoReply, group, now, 3, 200, key),
+		"an old one":    echoPacket(echoRequest, group, now-uint64(echoFresh+5*time.Second), 3, 200, key),
+		"a later one":   echoPacket(echoRequest, group, now+uint64(2*echoFresh), 3, 200, key),
+		"no time":       echoPacket(echoRequest, group, 1<<63, 3, 200, key),
 		"short":         good[:20],
 		"noise":         []byte("hello"),
 	}
@@ -90,6 +94,21 @@ func TestEcho(t *testing.T) {
 			t.Errorf("%s was answered", name)
 		}
 	}
+	// One address, maybe not the sender's own, gets only so many answers.
+	for range 1000 {
+		_, _ = conn.Write(good)
+	}
+	answers := 0
+	for buf := make([]byte, 2048); ; answers++ {
+		_ = conn.SetReadDeadline(time.Now().Add(400 * time.Millisecond))
+		if _, err := conn.Read(buf); err != nil {
+			break
+		}
+	}
+	if answers == 0 || answers > 3*echoPerSource {
+		t.Errorf("%d answers to one address", answers)
+	}
+	time.Sleep(time.Second)
 	rtts, err := measureUDP(ctx, Spec{Address: netip.MustParseAddr("127.0.0.1"), Port: r.Port(), Count: 4, Size: 100, Timeout: 3 * time.Second, Gap: 5 * time.Millisecond, Group: group.String(), Key: key})
 	if err != nil || len(rtts) != 4 {
 		t.Fatalf("%v %v", rtts, err)

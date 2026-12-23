@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/netmesh"
 )
 
 // host is a server as plans see it.
@@ -53,36 +54,26 @@ func (m *Module) hosts(ctx context.Context) (map[string]*host, error) {
 		return nil, err
 	}
 	if m.Agents.Peers != nil {
-		for id, a := range m.Agents.Peers(ctx) {
-			if h := out[id]; h != nil {
-				h.peer = a
+		peers := m.Agents.Peers(ctx)
+		shared := map[string]int{}
+		for _, a := range peers {
+			shared[a]++
+		}
+		for id, s := range peers {
+			// Servers behind one address are not told apart by it.
+			if a, err := netip.ParseAddr(s); out[id] != nil && err == nil && netmesh.Refused(a) == "" && shared[s] == 1 {
+				out[id].peer = s
 			}
 		}
 	}
 	return out, nil
 }
 
-// address is where a server is reached: the address set for it, else one
-// it reported (the kind the group prefers first), else the one its agent
-// reached Core from.
-func (h *host) address(prefer string) string {
-	if h.override != "" {
-		return h.override
-	}
-	list := slices.Clone(h.addresses)
-	if h.peer != "" {
-		list = append(list, h.peer)
-	}
-	for _, s := range list {
-		if a, err := netip.ParseAddr(s); err == nil && a.IsPrivate() == (prefer != "public") {
-			return s
-		}
-	}
-	if len(list) > 0 {
-		return list[0]
-	}
-	return ""
-}
+// address is where a server is reached: the address an administrator set
+// for it, else the one its agent connects to Core from. What an agent says
+// its addresses are is only shown: a server that was broken into could name
+// any, and the others would send to it.
+func (h *host) address() string { return or(h.override, h.peer) }
 
 func (g Group) has(h *host) bool {
 	return slices.Contains(g.Members, h.id) || slices.ContainsFunc(g.Tags, func(t string) bool { return slices.Contains(h.tags, t) })
@@ -114,6 +105,7 @@ const (
 	noProbes  = "The source server's agent does not run network probes"
 	noAddress = "The target server has no known address; set one under Servers"
 	noEcho    = "The target server's agent does not answer UDP echoes"
+	otherEcho = "The target server's agent answers UDP echoes on another port than the group's"
 	tooMany   = "The source server already measures as many links as an agent takes"
 )
 
@@ -163,19 +155,18 @@ func (m *Module) buildPlans(ctx context.Context) ([]plan, error) {
 				r.ID, r.TargetName, r.Address = linkID(g.ID, e.source, "target:"+e.external.Name), e.external.Name, e.external.Address
 				if g.Method == "udp" {
 					// Nothing outside answers our echoes.
-					r.Method = "icmp"
+					r.Method, r.Port = "icmp", 0
 				}
 			} else {
 				t := hosts[e.target]
-				r.ID, r.Address = linkID(g.ID, e.source, e.target), t.address(g.Prefer)
-				if g.Method == "udp" {
-					r.Port = t.echo
-				}
+				r.ID, r.Address = linkID(g.ID, e.source, e.target), t.address()
 				switch {
 				case r.Address == "":
 					r.Problem = noAddress
 				case g.Method == "udp" && (t.echo == 0 || !t.probes):
 					r.Problem = noEcho
+				case g.Method == "udp" && t.echo != g.Port:
+					r.Problem = otherEcho
 				}
 			}
 			switch {

@@ -65,6 +65,8 @@ type fleet struct {
 	closed map[string]string
 	series int
 	off    map[string]bool
+	peers  map[string]string
+	echo   int
 }
 
 func newFleet(t *testing.T, names ...string) *fleet {
@@ -82,7 +84,11 @@ func newFleet(t *testing.T, names ...string) *fleet {
 	}
 	f := &fleet{t: t, m: m, now: time.Now().UTC().Truncate(time.Second), plans: map[string]agentprotocol.NetMeshPlan{}, open: map[string]alerts.Event{}, closed: map[string]string{}, off: map[string]bool{}}
 	m.now = func() time.Time { return f.now }
-	m.Agents = AgentLink{Online: func(_ context.Context, id string) bool { return !f.off[id] }, Call: f.call}
+	f.peers = map[string]string{}
+	for _, id := range servers(len(names)) {
+		f.peers[id] = "10.0.0." + id[len(id)-1:]
+	}
+	m.Agents = AgentLink{Online: func(_ context.Context, id string) bool { return !f.off[id] }, Call: f.call, Peers: func(context.Context) map[string]string { return f.peers }}
 	m.Raise = func(_ context.Context, e alerts.Event) error { f.open[e.Key] = e; return nil }
 	m.Resolve = func(_ context.Context, key, msg string) error { delete(f.open, key); f.closed[key] = msg; return nil }
 	m.OpenAlerts = func(context.Context, string) ([]string, error) {
@@ -133,7 +139,7 @@ func (f *fleet) step() {
 // post sends an agent's heartbeat with one round of each of its links;
 // answered says how many packets of five came back.
 func (f *fleet) post(id string, answered func(l agentprotocol.NetMeshLink) int) (any, int) {
-	in := agentprotocol.NetMeshResults{Now: f.now, Plan: f.plans[id].Version, Addresses: []string{"10.0.0." + id[len(id)-1:], "127.0.0.1", "junk"}, Rounds: []agentprotocol.NetMeshRound{}}
+	in := agentprotocol.NetMeshResults{Now: f.now, Plan: f.plans[id].Version, Addresses: []string{"192.0.2.66", "127.0.0.1", "junk"}, EchoPort: f.echo, Rounds: []agentprotocol.NetMeshRound{}}
 	for _, l := range f.plans[id].Links {
 		n := 5
 		if answered != nil {
@@ -433,7 +439,11 @@ func TestAddressesAndProblems(t *testing.T) {
 	f.post(ids[0], nil)
 	f.post(ids[1], nil)
 	_, _ = f.m.DB.Exec(t.Context(), `UPDATE agents SET options='{}' WHERE id=$1`, ids[2])
-	f.group(GroupInput{Name: "Echo", Members: ids, Method: "udp"})
+	delete(f.peers, ids[2])
+	if w := f.do("POST", "/api/network-quality/groups", GroupInput{Name: "Echo", Members: ids, Method: "udp"}, "admin", nil); w.Code != 400 {
+		t.Fatal("an echo group without a port", w.Code)
+	}
+	f.group(GroupInput{Name: "Echo", Members: ids, Method: "udp", Port: 8621})
 	for _, bad := range []string{"127.0.0.1", "169.254.169.254", "fe80::1%eth0", "not a host", "localhost"} {
 		if w := f.do("PUT", "/api/network-quality/hosts/"+ids[0], HostInput{bad}, "admin", nil); w.Code != 400 {
 			t.Errorf("%s: %d", bad, w.Code)
@@ -469,5 +479,53 @@ func TestAddressesAndProblems(t *testing.T) {
 	f.off[ids[1]] = true
 	if w := f.do("POST", "/api/network-quality/links/"+link+"/trace", nil, "admin", nil); w.Code != 409 {
 		t.Fatalf("an offline server: %d", w.Code)
+	}
+}
+
+// A server that was broken into may say anything about itself. The others
+// send only to the address Core knows, and only to the port of their group.
+func TestReportedAddressesAreNotUsed(t *testing.T) {
+	ids := servers(3)
+	f := newFleet(t, "alpha", "beta", "gamma")
+	f.echo = 53
+	for _, id := range ids {
+		f.post(id, nil)
+	}
+	f.group(GroupInput{Name: "Ping", Members: ids})
+	f.group(GroupInput{Name: "Echo", Members: ids, Method: "udp", Port: 8621})
+	all := func() []Link {
+		f.step()
+		return into[[]Link](t, f.do("GET", "/api/network-quality/links", nil, "admin", nil), 200)
+	}
+	for _, l := range all() {
+		if l.Address != f.peers[l.TargetID] {
+			t.Errorf("%s is measured at %s", l.Target, l.Address)
+		}
+		if l.Method == "udp" && (l.Problem != otherEcho || l.Port != 8621) {
+			t.Errorf("%+v", l)
+		}
+	}
+	for id, p := range f.plans {
+		if len(p.Links) != 2 {
+			t.Fatalf("%s: %+v", id, p.Links)
+		}
+	}
+	// Two servers behind one address, and one behind a refused one.
+	f.peers[ids[1]], f.peers[ids[2]] = f.peers[ids[0]], "127.0.0.1"
+	for _, l := range all() {
+		if l.Address != "" || l.Problem != noAddress {
+			t.Errorf("%+v", l)
+		}
+	}
+	for _, h := range into[[]Host](t, f.do("GET", "/api/network-quality/hosts", nil, "admin", nil), 200) {
+		if h.Address != "" || h.Addresses[0] != "192.0.2.66" {
+			t.Errorf("%+v", h)
+		}
+	}
+	into[any](t, f.do("PUT", "/api/network-quality/hosts/"+ids[2], HostInput{"198.51.100.7"}, "admin", nil), 200)
+	for _, l := range all() {
+		if l.TargetID == ids[2] && l.Address != "198.51.100.7" {
+			t.Errorf("%+v", l)
+		}
 	}
 }

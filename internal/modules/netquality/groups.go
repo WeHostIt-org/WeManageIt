@@ -40,7 +40,8 @@ type Group struct {
 	Hubs    []string `json:"hubs"`
 	Pairs   []Pair   `json:"pairs"`
 	Targets []Target `json:"targets"`
-	// Method is icmp, tcp (to Port) or udp (to each server's echo port).
+	// Method is icmp, tcp or udp. Port is where every server answers tcp, or
+	// udp echoes: an agent does not choose what others send to.
 	Method string `json:"method"`
 	Port   int    `json:"port"`
 	// IntervalSeconds between rounds (5 to 60), Count packets in each (1 to
@@ -49,8 +50,6 @@ type Group struct {
 	Count           int `json:"count"`
 	Size            int `json:"size"`
 	TimeoutMs       int `json:"timeoutMs"`
-	// Prefer chooses the address servers are reached at: private or public.
-	Prefer string `json:"prefer"`
 	// MaxLinks bounds the group's links, counting both directions; a full
 	// mesh past it is sampled.
 	MaxLinks int `json:"maxLinks"`
@@ -95,7 +94,6 @@ type GroupInput struct {
 	Count           int      `json:"count"`
 	Size            *int     `json:"size"`
 	TimeoutMs       int      `json:"timeoutMs"`
-	Prefer          string   `json:"prefer"`
 	MaxLinks        int      `json:"maxLinks"`
 	WarnRTTMs       *float64 `json:"warnRttMs"`
 	WarnLoss        *float64 `json:"warnLoss"`
@@ -129,7 +127,7 @@ var targetHost = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9
 func (in GroupInput) group() (Group, string) {
 	g := Group{Name: strings.TrimSpace(in.Name), Description: strings.TrimSpace(in.Description), Enabled: orPtr(in.Enabled, true), Topology: or(in.Topology, Full),
 		Members: unique(in.Members), Tags: unique(in.Tags), Hubs: unique(in.Hubs), Pairs: []Pair{}, Targets: []Target{}, Method: or(in.Method, "icmp"), Port: in.Port,
-		IntervalSeconds: or(in.IntervalSeconds, 15), Count: or(in.Count, 5), Size: orPtr(in.Size, 56), TimeoutMs: or(in.TimeoutMs, 1000), Prefer: or(in.Prefer, "private"),
+		IntervalSeconds: or(in.IntervalSeconds, 15), Count: or(in.Count, 5), Size: orPtr(in.Size, 56), TimeoutMs: or(in.TimeoutMs, 1000),
 		MaxLinks: or(in.MaxLinks, 200), WarnRTTMs: orPtr(in.WarnRTTMs, 250), WarnLoss: orPtr(in.WarnLoss, 5), WarnJitterMs: orPtr(in.WarnJitterMs, 50),
 		Breaches: or(in.Breaches, 3), Recoveries: or(in.Recoveries, 3), Alerts: orPtr(in.Alerts, true), CapturePaths: orPtr(in.CapturePaths, true), Revision: in.Revision}
 	servers := func(list []string) bool {
@@ -160,8 +158,8 @@ func (in GroupInput) group() (Group, string) {
 		return g, "Use up to 50 targets"
 	case !slices.Contains([]string{"icmp", "tcp", "udp"}, g.Method):
 		return g, "Choose the method: icmp, tcp or udp"
-	case g.Method == "tcp" && (g.Port < 1 || g.Port > 65535):
-		return g, "Enter the TCP port to connect to, from 1 to 65535"
+	case g.Method != "icmp" && (g.Port < 1 || g.Port > 65535):
+		return g, "Enter the port the servers answer on, from 1 to 65535"
 	case g.IntervalSeconds < 5 || g.IntervalSeconds > 60:
 		return g, "Measure every 5 to 60 seconds"
 	case g.Count < 1 || g.Count > 20:
@@ -170,8 +168,6 @@ func (in GroupInput) group() (Group, string) {
 		return g, "Use packets of 0 to 1400 bytes"
 	case g.TimeoutMs < 100 || g.TimeoutMs > 5000:
 		return g, "Wait 100 to 5000 milliseconds for each answer"
-	case g.Prefer != "private" && g.Prefer != "public":
-		return g, "Prefer private or public addresses"
 	case g.MaxLinks < 2 || g.MaxLinks > MaxLinks:
 		return g, "Allow 2 to 2000 links"
 	case !(g.WarnRTTMs >= 0 && g.WarnRTTMs <= 60000) || !(g.WarnJitterMs >= 0 && g.WarnJitterMs <= 60000):
@@ -181,7 +177,7 @@ func (in GroupInput) group() (Group, string) {
 	case g.Breaches < 1 || g.Breaches > 20 || g.Recoveries < 1 || g.Recoveries > 20:
 		return g, "Change a link's state after 1 to 20 rounds"
 	}
-	if g.Method != "tcp" {
+	if g.Method == "icmp" {
 		g.Port = 0
 	}
 	if g.Topology != Hub {
@@ -236,7 +232,7 @@ func unique(list []string) []string {
 }
 
 const groupColumns = `SELECT g.id::text,g.name,g.description,g.enabled,g.topology,g.members::text[],g.tags,g.hubs::text[],g.pairs,g.targets,g.method,g.port,g.interval_s,g.count,
- g.size,g.timeout_ms,g.prefer,g.max_links,g.warn_rtt_ms,g.warn_loss,g.warn_jitter_ms,g.breaches,g.recoveries,g.alerts,g.capture_paths,g.echo_key,g.possible,g.revision,g.created_at,g.updated_at,
+ g.size,g.timeout_ms,g.max_links,g.warn_rtt_ms,g.warn_loss,g.warn_jitter_ms,g.breaches,g.recoveries,g.alerts,g.capture_paths,g.echo_key,g.possible,g.revision,g.created_at,g.updated_at,
  (SELECT count(*) FROM environments e WHERE e.id=ANY(g.members) OR e.tags && g.tags)
  FROM netmesh_groups g `
 
@@ -251,7 +247,7 @@ func (m *Module) groups(ctx context.Context, q querier, where string, args ...an
 		g := Group{Links: map[string]int{}}
 		var pairs, targets []byte
 		if err := rows.Scan(&g.ID, &g.Name, &g.Description, &g.Enabled, &g.Topology, &g.Members, &g.Tags, &g.Hubs, &pairs, &targets, &g.Method, &g.Port, &g.IntervalSeconds, &g.Count,
-			&g.Size, &g.TimeoutMs, &g.Prefer, &g.MaxLinks, &g.WarnRTTMs, &g.WarnLoss, &g.WarnJitterMs, &g.Breaches, &g.Recoveries, &g.Alerts, &g.CapturePaths, &g.echoKey, &g.Possible,
+			&g.Size, &g.TimeoutMs, &g.MaxLinks, &g.WarnRTTMs, &g.WarnLoss, &g.WarnJitterMs, &g.Breaches, &g.Recoveries, &g.Alerts, &g.CapturePaths, &g.echoKey, &g.Possible,
 			&g.Revision, &g.CreatedAt, &g.UpdatedAt, &g.MemberCount); err != nil {
 			return nil, err
 		}
@@ -356,14 +352,14 @@ func (m *Module) decodeGroup(w http.ResponseWriter, r *http.Request) (Group, boo
 	return g, true
 }
 
-const saveGroup = `INSERT INTO netmesh_groups(id,name,description,enabled,topology,members,tags,hubs,pairs,targets,method,port,interval_s,count,size,timeout_ms,prefer,max_links,
+const saveGroup = `INSERT INTO netmesh_groups(id,name,description,enabled,topology,members,tags,hubs,pairs,targets,method,port,interval_s,count,size,timeout_ms,max_links,
  warn_rtt_ms,warn_loss,warn_jitter_ms,breaches,recoveries,alerts,capture_paths,echo_key,created_by)
- VALUES($1,$2,$3,$4,$5,$6::text[]::uuid[],$7,$8::text[]::uuid[],$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`
+ VALUES($1,$2,$3,$4,$5,$6::text[]::uuid[],$7,$8::text[]::uuid[],$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`
 
 func (g Group) args() []any {
 	pairs, _ := json.Marshal(g.Pairs)
 	targets, _ := json.Marshal(g.Targets)
-	return []any{g.ID, g.Name, g.Description, g.Enabled, g.Topology, g.Members, g.Tags, g.Hubs, pairs, targets, g.Method, g.Port, g.IntervalSeconds, g.Count, g.Size, g.TimeoutMs, g.Prefer, g.MaxLinks,
+	return []any{g.ID, g.Name, g.Description, g.Enabled, g.Topology, g.Members, g.Tags, g.Hubs, pairs, targets, g.Method, g.Port, g.IntervalSeconds, g.Count, g.Size, g.TimeoutMs, g.MaxLinks,
 		g.WarnRTTMs, g.WarnLoss, g.WarnJitterMs, g.Breaches, g.Recoveries, g.Alerts, g.CapturePaths}
 }
 
@@ -434,8 +430,8 @@ func (m *Module) updateGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	g.ID = before.ID
 	err = tx.QueryRow(ctx, `UPDATE netmesh_groups SET name=$2,description=$3,enabled=$4,topology=$5,members=$6::text[]::uuid[],tags=$7,hubs=$8::text[]::uuid[],pairs=$9,targets=$10,method=$11,port=$12,
- interval_s=$13,count=$14,size=$15,timeout_ms=$16,prefer=$17,max_links=$18,warn_rtt_ms=$19,warn_loss=$20,warn_jitter_ms=$21,breaches=$22,recoveries=$23,alerts=$24,capture_paths=$25,
- revision=revision+1,updated_at=now() WHERE id=$1 AND revision=$26 RETURNING revision`, append(g.args(), g.Revision)...).Scan(&g.Revision)
+ interval_s=$13,count=$14,size=$15,timeout_ms=$16,max_links=$17,warn_rtt_ms=$18,warn_loss=$19,warn_jitter_ms=$20,breaches=$21,recoveries=$22,alerts=$23,capture_paths=$24,
+ revision=revision+1,updated_at=now() WHERE id=$1 AND revision=$25 RETURNING revision`, append(g.args(), g.Revision)...).Scan(&g.Revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "This group changed since you opened it; reload it")
 		return

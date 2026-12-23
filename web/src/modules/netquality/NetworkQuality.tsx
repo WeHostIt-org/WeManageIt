@@ -423,11 +423,7 @@ function Servers({ user, manage }: { user: User; manage: boolean }) {
             <tbody>
               {read.data?.map((h) => {
                 const [tone, words] = hostState(h);
-                const known = h.addresses.length
-                  ? h.addresses
-                  : h.peer
-                    ? [h.peer]
-                    : [];
+                const reported = h.addresses.filter((a) => a !== h.address);
                 return (
                   <tr key={h.id}>
                     <td>
@@ -447,29 +443,22 @@ function Servers({ user, manage }: { user: User; manage: boolean }) {
                       ))}
                     </td>
                     <td>
-                      {h.override ? (
+                      {h.address || "Unknown"}
+                      {h.address && (
                         <>
-                          {h.override}
-                          <small className="muted">Set here</small>
-                        </>
-                      ) : (
-                        <>
-                          {known[0] ?? "Unknown"}
-                          {known.length > 1 && (
-                            <>
-                              <small className="muted">
-                                Also {known.slice(1, 4).join(", ")}
-                              </small>
-                            </>
-                          )}
+                          <small className="muted">
+                            {h.override
+                              ? "Set here"
+                              : "Where its agent connects from"}
+                          </small>
                         </>
                       )}
-                      {h.echoPort > 0 && (
-                        <div>
+                      {reported.length > 0 && (
+                        <>
                           <small className="muted">
-                            UDP echo on {h.echoPort}
+                            Reported {reported.slice(0, 3).join(", ")}, not used
                           </small>
-                        </div>
+                        </>
                       )}
                     </td>
                     <td>
@@ -565,11 +554,11 @@ function AddressForm({
       <form onSubmit={(e) => void save(e)}>
         <Field
           label="Address (optional)"
-          hint="Where the other servers reach this one, such as its VPN or public address. Empty uses an address the server reports."
+          hint="Where the other servers reach this one, such as its private or VPN address. Empty uses the address its agent connects from. What the agent reports is never used by itself."
         >
           <input
             value={value}
-            placeholder={host.addresses[0] ?? "203.0.113.10"}
+            placeholder={host.addresses[0] ?? "10.0.0.4"}
             spellCheck={false}
             autoComplete="off"
             onChange={(e) => setValue(e.target.value)}

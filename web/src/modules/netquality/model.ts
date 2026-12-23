@@ -52,7 +52,6 @@ export type GroupFields = {
   count: number;
   size: number;
   timeoutMs: number;
-  prefer: "private" | "public";
   maxLinks: number;
   warnRttMs: number;
   warnLoss: number;
@@ -155,6 +154,9 @@ export type Host = {
   id: string;
   name: string;
   probes: boolean;
+  /** address is where the others measure it; addresses are only what its
+   * agent says, and never used. */
+  address: string;
   addresses: string[];
   peer: string;
   override: string;
@@ -228,7 +230,6 @@ export const newGroup: GroupFields = {
   count: 5,
   size: 56,
   timeoutMs: 1000,
-  prefer: "private",
   maxLinks: 200,
   warnRttMs: 250,
   warnLoss: 5,
@@ -390,6 +391,8 @@ export function formProblem(g: GroupFields) {
     return "A pair is two different servers";
   if (g.targets.some((t) => !t.address.trim()))
     return "Enter an address for each target";
+  if (g.method !== "icmp" && !(g.port >= 1 && g.port <= 65535))
+    return "Enter a port from 1 to 65535";
   return "";
 }
 

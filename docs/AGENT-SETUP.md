@@ -329,8 +329,8 @@ With `-network-probes` (or `WMI_NETWORK_PROBES=true`), the agent measures latenc
 Whatever Core asks, the agent refuses loopback, link-local, multicast and cloud metadata addresses, and keeps to 100 packets a second, 1,400 bytes a packet, 20 packets a round and 500 links. It stops when Core has not confirmed its plan for an hour. What it sends holds no data of yours.
 
 - **ICMP** probes and paths need unprivileged ping sockets (`net.ipv4.ping_group_range`) or `CAP_NET_RAW`. TCP probes need neither.
-- **UDP** probes need the target's agent to answer: start it with `-network-echo-port <port>` (`--network-echo-port` in the installer, **Network Echo Port** in the options) and open that UDP port to the group's Servers. It answers only requests signed for its own groups, with answers no larger than the requests.
-- In a container, use `network_mode: host`; otherwise the agent measures from the container's network and reports its addresses.
+- **UDP** probes need the target's agent to answer: start it with `-network-echo-port <port>` (`--network-echo-port` in the installer, **Network Echo Port** in the options) and open that UDP port to the group's Servers. All the Servers of a group use the same port, which the group names. It answers only requests signed for its own groups in the last 30 seconds, so the Servers' clocks must be right, with answers no larger than the requests.
+- In a container, use `network_mode: host`; otherwise the agent measures from the container's network.
 
 ## Host firewall changes
 

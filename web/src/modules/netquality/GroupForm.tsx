@@ -201,20 +201,6 @@ export function GroupForm({
               ))}
             </select>
           </Field>
-          <Field
-            label="Address To Use"
-            hint="Each server's own address can be set under Servers."
-          >
-            <select
-              value={f.prefer}
-              onChange={(e) =>
-                set({ prefer: e.target.value as GroupFields["prefer"] })
-              }
-            >
-              <option value="private">Private Address First</option>
-              <option value="public">Public Address First</option>
-            </select>
-          </Field>
         </div>
         {f.topology !== "custom" && (
           <div className="form-grid">
@@ -322,7 +308,7 @@ export function GroupForm({
               label="Method"
               hint={
                 f.method === "udp"
-                  ? "Needs agents started with -network-echo-port. External targets are measured with ICMP."
+                  ? "Needs agents started with -network-echo-port and the port below. External targets are measured with ICMP."
                   : f.method === "tcp"
                     ? "Times a connection; a refused one counts as an answer."
                     : "Needs the agent to be allowed to send ICMP."
@@ -330,7 +316,10 @@ export function GroupForm({
             >
               <select
                 value={f.method}
-                onChange={(e) => set({ method: e.target.value as Method })}
+                onChange={(e) => {
+                  const method = e.target.value as Method;
+                  set({ method, port: method === "udp" ? 8621 : 443 });
+                }}
               >
                 {Object.entries(methodLabels).map(([id, label]) => (
                   <option key={id} value={id}>
@@ -340,6 +329,7 @@ export function GroupForm({
               </select>
             </Field>
             {f.method === "tcp" && number("TCP Port", "port", 1, 65535)}
+            {f.method === "udp" && number("UDP Echo Port", "port", 1, 65535)}
             {number("Seconds Between Rounds", "intervalSeconds", 5, 60)}
             {number("Packets A Round", "count", 1, 20)}
             {f.method !== "tcp" &&
