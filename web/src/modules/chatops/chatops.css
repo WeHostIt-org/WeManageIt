@@ -1,0 +1,59 @@
+.chatops-waiting li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.chatops-waiting li:first-child {
+  border-top: 0;
+}
+.chatops-waiting li[aria-current] {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+  border-radius: 4px;
+}
+.chatops-waiting small {
+  display: block;
+}
+.chatops-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+.chatops-copy .mono {
+  overflow-wrap: anywhere;
+}
+.chatops-steps {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}
+.chatops-form {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.chatops-channel {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 14px;
+  margin: 0 0 14px;
+}
+.chatops-channel > button {
+  justify-self: start;
+}
+.chatops-commands {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 4px 14px;
+}

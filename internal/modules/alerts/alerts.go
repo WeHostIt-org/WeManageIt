@@ -450,6 +450,9 @@ type Module struct {
 	// is the contact method it goes to, whose person sees only what they
 	// may read, or empty for a Channel. Nil or empty adds nothing.
 	TopChanges func(ctx context.Context, contact string, a Alert) []string
+	// ChatPost sends a notification to a channel of a ChatOps connection
+	// (package chatops).
+	ChatPost func(ctx context.Context, channel string, n Notification) error
 }
 
 const schema = `CREATE TABLE alerters(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,kind text NOT NULL,enabled boolean NOT NULL DEFAULT true,

@@ -2885,6 +2885,9 @@ form
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.host-management .panel-heading {
+  flex-wrap: wrap;
+}
 .host-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

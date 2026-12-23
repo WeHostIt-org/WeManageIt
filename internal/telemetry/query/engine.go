@@ -20,11 +20,18 @@ import (
 // Family answers selectors for a reserved metric family from existing
 // tables (§5.7), without copying data.
 type Family interface {
-	// Prefix is the metric name prefix the family owns (wmi_host_).
+	// Prefix is what the family's metric names start with (wmi_host_).
 	Prefix() string
 	// Names lists the family's metrics with help text.
 	Names() map[string]string
 	Select(ctx context.Context, mint, maxt int64, ms []*promql.Matcher) ([]model.Series, error)
+}
+
+// owns reports whether a family answers for a metric name. Other names with
+// its prefix are stored series, such as the host collectors' wmi_host_*.
+func owns(f Family, name string) bool {
+	_, ok := f.Names()[name]
+	return ok
 }
 
 // MetricsBackend is an optional external metrics engine (VictoriaMetrics):
@@ -121,7 +128,7 @@ func (q querier) SelectAgg(ctx context.Context, mint, maxt int64, ms []*promql.M
 	}
 	var out []model.Series
 	for _, f := range q.e.Families {
-		if name == "" || strings.HasPrefix(name, f.Prefix()) {
+		if name == "" || owns(f, name) {
 			ss, err := f.Select(ctx, mint, maxt, ms)
 			if err != nil {
 				return nil, err
@@ -215,7 +222,7 @@ func (e *Engine) familiesUsed(expr promql.Expr) []string {
 	var used []string
 	for _, name := range promql.MetricNames(expr) {
 		for _, f := range e.Families {
-			if strings.HasPrefix(name, f.Prefix()) {
+			if owns(f, name) {
 				used = append(used, name)
 			}
 		}

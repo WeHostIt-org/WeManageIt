@@ -228,7 +228,7 @@ var Rights = []Right{
 		match: []string{"* /api/worker-groups*", "* /api/service-logs*"}},
 	{Name: "observability.admin", Label: "Observability administration", Description: "Data sources and their credentials, ingest tokens, scrape jobs, agent log collection, correlations, telemetry storage and retention, and Grafana migrations.",
 		match: []string{"* /api/observe/datasources*", "* /api/observe/ingest*", "* /api/observe/scrape-jobs*", "* /api/observe/settings", "* /api/observe/storage*",
-			"GET /api/observe/cardinality", "* /api/observe/correlations*", "* /api/observe/migrations*", "* /api/observe/agent-logs*"}},
+			"GET /api/observe/cardinality", "* /api/observe/correlations*", "* /api/observe/migrations*", "* /api/observe/agent-logs*", "* /api/observe/host-collectors*"}},
 	{Name: "observability.write", Label: "Alerting and SLOs", Description: "Alert and recording rules, silences, notification policies, time intervals, SLOs and organization-wide annotations in the Observe workspace.",
 		match: []string{"* /api/observe/rules*", "* /api/observe/silences*", "* /api/observe/slos*", "* /api/observe/annotations*", "* /api/observe/policies*", "* /api/observe/time-intervals*"}},
 	{Name: "slo.read", Label: "Read SLOs", Description: "Applies to Service Level Objectives in the Observe workspace: their targets, error budgets, breaches and reports. It never shows an SLO about a monitor, Flow, Action or backup policy its holder could not otherwise read.",

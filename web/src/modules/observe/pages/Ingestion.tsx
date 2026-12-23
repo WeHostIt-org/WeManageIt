@@ -31,6 +31,7 @@ import { CollectorsTab, OwnCollector } from "./Collectors";
 import { ProfilesTab } from "../profiles/ProfilesIngestion";
 import { PushSourcesTab } from "./PushSources";
 import { protocolLabel } from "./push";
+import { HostFleet } from "../../hosthealth/HostHealth";
 import { poll } from "../../../lib/poll";
 import { currentEdition, serves } from "../../../lib/edition";
 import { HelpTip } from "../../../components/HelpTip";
@@ -166,6 +167,7 @@ export default function Ingestion({
         onChange={setTab}
         tabs={[
           { id: "agents", label: "Agents" },
+          { id: "hosts", label: "Host Health" },
           { id: "collectors", label: "Collectors" },
           { id: "otlp", label: "OTLP and Remote Write" },
           { id: "push", label: "Push Sources" },
@@ -178,6 +180,7 @@ export default function Ingestion({
         )}
       >
         {tab === "agents" && <Agents />}
+        {tab === "hosts" && <HostFleet />}
         {tab === "collectors" && <CollectorsTab />}
         {tab === "otlp" && <Endpoints />}
         {tab === "push" && <PushSourcesTab environments={environments} />}

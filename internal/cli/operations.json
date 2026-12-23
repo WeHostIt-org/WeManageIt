@@ -12088,6 +12088,66 @@
     "Status": 200
   },
   {
+    "Name": "readRightSizingRecommendations",
+    "Method": "GET",
+    "Path": "/api/right-sizing",
+    "Title": "Read the right-sizing recommendations",
+    "Note": "docs/RIGHT-SIZING.md. Recommended CPU and memory limits per container, added up per Stack, and sizes for Servers, for the Servers you can read, with the use they rest on (50th, 95th and 99th percentile and peak over the window), its coverage and confidence. Recommendations only: nothing changes by itself. limit is 0 for no limit and null when the Server's agent does not report limits. Costs and savings need View Costs. A Server to combine with shows only when you can read it too.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RightSizing",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "workRecommendationsOutNow",
+    "Method": "POST",
+    "Path": "/api/right-sizing/refresh",
+    "Title": "Work the recommendations out now",
+    "Note": "Runs in the background; GET /api/right-sizing says working until it is done. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RightSizingWorking",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "readRightSizingSettings",
+    "Method": "GET",
+    "Path": "/api/right-sizing/settings",
+    "Title": "Read the right-sizing settings",
+    "Note": "The window, headroom, least sizes, Server targets, readings needed and the Approval policy.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RightSizingSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAppliedRecommendations",
+    "Method": "GET",
+    "Path": "/api/right-sizing/requests",
+    "Title": "List applied recommendations",
+    "Note": "The last 1,000 requests to apply a recommendation on the Servers you can read, newest first, with the limits before and after, and what the applied ones took back or added.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RightSizingReport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reviewApplyingRecommendation",
+    "Method": "POST",
+    "Path": "/api/right-sizing/requests/review",
+    "Title": "Review applying a recommendation",
+    "Note": "The container that is replaced, its limits before and after, whether it is still what the recommendation was made for and whether an Approval comes first. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "admin",
+    "Input": "RightSizingRequestInput",
+    "Output": "Review",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readCostOverview",
     "Method": "GET",
     "Path": "/api/costs/summary",
@@ -16838,6 +16898,82 @@
     "Params": [
       "environmentId"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "listHostCollectors",
+    "Method": "GET",
+    "Path": "/api/observe/host-collectors",
+    "Title": "List host collectors",
+    "Note": "What each host collector reads and needs, and per server the caller may see: which are on, how often they read (0 follows the default), their CPU limit and the certificate folders.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveHostCollectors",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setServerSHostCollectors",
+    "Method": "PUT",
+    "Path": "/api/observe/host-collectors/{environmentId}",
+    "Title": "Set a server's host collectors",
+    "Note": "Needs write access to the server and the current version (409 otherwise). Only administrators add certificate folders, and folders that hold secrets are refused. Audited.",
+    "Access": "user",
+    "Input": "ObserveHostCollectorsInput",
+    "Output": "ObserveHostCollectorSettings",
+    "Params": [
+      "environmentId"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listHostHealth",
+    "Method": "GET",
+    "Path": "/api/observe/host-health",
+    "Title": "List host health",
+    "Note": "Per server the caller may see: the problems its host metrics show, worst first, and its kernel against the newest one of the servers with the same operating system.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveHostSummary[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSHostHealth",
+    "Method": "GET",
+    "Path": "/api/observe/host-health/{environmentId}",
+    "Title": "Read a server's host health",
+    "Note": "The latest host metrics of the last ten minutes: disks, arrays, filesystems, CPUs, memory, network links, sensors, services, clock, updates, processes, certificates and GPUs, with the problems they show and how each collector does.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveHostHealth",
+    "Params": [
+      "environmentId"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listHostHealthStarterRules",
+    "Method": "GET",
+    "Path": "/api/observe/rules/host-starters",
+    "Title": "List host health starter rules",
+    "Note": "Ready-made alert rules for host metrics, with the rule made from each (ruleUid).",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveHostStarter[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addHostHealthStarterRules",
+    "Method": "POST",
+    "Path": "/api/observe/rules/host-starters",
+    "Title": "Add host health starter rules",
+    "Note": "Creates the chosen rules that do not exist yet, in the Host Health group. They are ordinary alert rules after that and cover the servers their creator may read.",
+    "Access": "operator",
+    "Input": "ObserveHostStartersInput",
+    "Output": "ObserveHostStarter[]",
+    "Params": [],
     "Status": 200
   },
   {
@@ -33266,6 +33402,30 @@
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "readChatOps",
+    "Method": "GET",
+    "Path": "/api/chatops",
+    "Title": "Read ChatOps",
+    "Note": "docs/CHATOPS.md. The chat connections, your linked chat accounts and your commands waiting for a confirmation. manage says whether you manage connections (administrators; inside a tenant, its Owners and Admins): others get only the ID, name and provider of connections that are on, and their own links. Secrets are never returned; configured names the stored ones.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChatOps",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCommandsFromChat",
+    "Method": "GET",
+    "Path": "/api/chatops/activity",
+    "Title": "List commands from chat",
+    "Note": "Those who manage connections. The last 200, newest first, kept 90 days; the audit trail keeps every one. Values given to Actions are not recorded.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChatOpsActivity[]",
+    "Params": [],
     "Status": 200
   },
   {
