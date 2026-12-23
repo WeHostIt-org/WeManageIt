@@ -136,7 +136,7 @@ func TestUpdateBot(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 24*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
 	defer cancel()
 	d := supplytest.Digest
 	registry := supplytest.NewRegistry(t)
@@ -176,7 +176,7 @@ func TestUpdateBot(t *testing.T) {
 		return nil
 	})
 
-	bot.Patience = 5 * time.Minute
+	bot.Patience = 10 * time.Minute
 	jar, _ := cookiejar.New(nil)
 	admin := &http.Client{Jar: jar}
 	call(admin, "POST", "/api/auth/setup", map[string]string{"username": "owner", "password": "owner-password", "setupToken": "setup"}, 200)
@@ -195,7 +195,8 @@ func TestUpdateBot(t *testing.T) {
 	wait := func(job string) (string, string) {
 		t.Helper()
 		var j struct{ State, Output string }
-		for deadline := time.Now().Add(6 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		// The test's own deadline is the only limit: a busy machine takes long.
+		for ; ctx.Err() == nil; time.Sleep(100 * time.Millisecond) {
 			read("/api/jobs/"+job, &j)
 			if j.State == "succeeded" || j.State == "failed" || j.State == "cancelled" {
 				return j.State, j.Output

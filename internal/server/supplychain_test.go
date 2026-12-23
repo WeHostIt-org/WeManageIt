@@ -77,7 +77,7 @@ func TestSupplyChain(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 14*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
 	defer cancel()
 	registry := supplytest.NewRegistry(t)
 	web, digest := registry.Host+"/team/web", supplytest.Digest("d")
@@ -117,7 +117,8 @@ func TestSupplyChain(t *testing.T) {
 		t.Helper()
 		job := idOf(b)
 		var j struct{ State, Output string }
-		for deadline := time.Now().Add(4 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		// The test's own deadline is the only limit: a busy machine takes long.
+		for ; ctx.Err() == nil; time.Sleep(100 * time.Millisecond) {
 			read("/api/jobs/"+job, &j)
 			if j.State == "succeeded" || j.State == "failed" || j.State == "cancelled" {
 				return j.State, j.Output

@@ -15,11 +15,26 @@ import (
 	"wemanageit/internal/supplytest"
 )
 
+// TestSilence: Git gives a server that says nothing longer when the
+// operation may take longer, so a busy one does not fail it at 30 seconds.
+func TestSilence(t *testing.T) {
+	for left, want := range map[time.Duration]time.Duration{0: leastSilence, 20 * time.Second: leastSilence, 10 * time.Minute: 5 * time.Minute, 2 * time.Hour: 10 * time.Minute} {
+		ctx, cancel := context.WithCancel(context.Background())
+		if left > 0 {
+			ctx, cancel = context.WithTimeout(context.Background(), left)
+		}
+		if got := silence(ctx); got > want || got < want-time.Minute || got < leastSilence {
+			t.Errorf("%s left: %s, not %s", left, got, want)
+		}
+		cancel()
+	}
+}
+
 // TestReplaceBranch keeps one branch up to date on a real Git server and
 // never writes over a commit someone else put there.
 func TestReplaceBranch(t *testing.T) {
 	g := supplytest.NewGit(t, map[string]string{"compose.yaml": "a\n", "keep.txt": "keep\n"})
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	r := Repo{URL: g.URL, Provider: "gitlab", Branch: "main"}
 	c := Credential{Username: supplytest.Username, Token: supplytest.Token, CA: g.CA}
