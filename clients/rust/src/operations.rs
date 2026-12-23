@@ -9925,7 +9925,7 @@ impl Client {
 
     /// Create an onboarding key.
     ///
-    /// days 1–365; maxUses=0 means unlimited. Key is returned once.
+    /// days 1–365; maxUses=0 means unlimited. autoApprove lets its servers receive work without approval; serverName (with maxUses 1) and serverKind (docker or kubernetes) are the only ones it enrolls; uptime makes them vantage points. Key is returned once.
     ///
     /// `POST /api/agent-keys` · requires administrator.
     ///

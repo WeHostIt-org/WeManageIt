@@ -892,6 +892,10 @@
           "label": "Client libraries"
         },
         {
+          "file": "MANAGE-FROM-CODE.md",
+          "label": "Manage WeManageIt from code"
+        },
+        {
           "file": "MCP.md",
           "label": "MCP for AI tools",
           "pages": ["Connect a client", "AI tools and access"]

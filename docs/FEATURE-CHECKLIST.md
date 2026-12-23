@@ -13,7 +13,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 418 | 34 |
 | Automation | 276 | 70 |
-| Git, GitOps and integrations | 233 | 40 |
+| Git, GitOps and integrations | 238 | 37 |
 | Backup & recovery | 142 | 2 |
 | Security & access | 248 | 29 |
 | Websites | 22 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 18 | 72 |
 | Platform | 267 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1766** | **339** |
+| **Total** | **1771** | **336** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2601,11 +2601,13 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### WeManageIt as a deployment target
 
-- [ ] WMI-3242 — Terraform and OpenTofu provider coverage of agent keys, Flows, alert rules, Alerters, monitors, status pages, tenants, plugin connections, groups, Sections and Shared Configuration, with import and write-only secrets.
-- [ ] WMI-3243 — Provider acceptance tests against a throwaway Core, and publishing to the Terraform and OpenTofu registries.
-- [ ] WMI-3244 — GitLab CI component to deploy a stack, check policy, run a Flow or Action, wait for a rollout, add a Change Calendar entry and run a restore test, signed in by token exchange.
-- [ ] WMI-3245 — Ansible modules for the same resources with check mode, and an inventory plugin for Servers, groups and tags.
-- [ ] WMI-3246 — A pipeline check that fails when a documented resource drifts from the provider's schema, and a table of provider and Core versions that work together.
+- [x] WMI-3242 — Terraform and OpenTofu provider coverage of agent keys, Flows, alert rules, Alerters, monitors, status pages, tenants and quotas, plugin connections, Sections and Shared Configuration, with import and write-only secrets, and lookups of groups and roles.
+- [x] WMI-3243 — Provider tests over the plugin protocol and against a throwaway Core, and release files as the Terraform and OpenTofu registries expect them.
+- [x] WMI-3244 — GitLab CI components to deploy a stack, check policy, run a Flow, Action or Procedure, wait for a rollout, add a Change Calendar entry and run a restore test, signed in by token exchange.
+- [x] WMI-3245 — Ansible modules for the same resources with check mode, and an inventory plugin for Servers and environments grouped by tag and kind.
+- [x] WMI-3246 — A pipeline check that fails when a documented resource drifts from the API contract, and a table of provider and Core versions that work together.
+- [ ] WMI-3261 — Groups and roles changed from the provider and the Ansible modules, which needs a way to change access without a browser session.
+- [ ] WMI-3262 — The provider, the Ansible collection and the GitLab CI components published in their public registries and catalog.
 
 ### Backup & recovery
 

@@ -120,8 +120,8 @@ export type AgentDockerRestrictionCheck = { checkedAt: string; findings: { check
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentInstall = { command: string; core: string; expiresAt: string; ipxe: string; keyId: string; name: string; pinnedAuthority: boolean; };
 export type AgentInstallInput = { backupCommands?: boolean; backups?: boolean; builds?: boolean; complianceTools?: boolean; core?: string; dockerRestricted?: boolean; fileConnector?: boolean; hostManagement?: boolean; hostScripts?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; osUpdates?: boolean; pluginRelay?: boolean; projects?: boolean; sshCertificates?: boolean; tags?: string[]; terminal?: boolean; uptime?: boolean; };
-export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
-export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
+export type AgentKey = { autoApprove: boolean; expiresAt: string; id: string; maxUses: number; name: string; purpose: string; revoked: boolean; serverKind: string; serverName: string; tags: string[]; uptime: boolean; uses: number; };
+export type AgentKeyInput = { autoApprove?: boolean; days: number; maxUses?: number; name: string; serverKind?: string; serverName?: string; tags?: string[]; uptime?: boolean; };
 export type AgentMigration = { builtIn: number; requested: number; servers: number; stepCa: number; };
 export type AgentOptionsCommand = { command: string; flags: string[] | null; method: string; pinnedAuthority: boolean; unavailable: string[] | null; };
 export type AgentOptionsCommandInput = { core?: string; jumpNetworks?: string; jumpPorts?: string; options?: string[]; };
@@ -8293,7 +8293,7 @@ export interface Operations {
   listOnboardingKeyMetadata(query?: Query): Promise<AgentKey[]>;
   /**
    * Create an onboarding key.
-   * days 1–365; maxUses=0 means unlimited. Key is returned once.
+   * days 1–365; maxUses=0 means unlimited. autoApprove lets its servers receive work without approval; serverName (with maxUses 1) and serverKind (docker or kubernetes) are the only ones it enrolls; uptime makes them vantage points. Key is returned once.
    * `POST /api/agent-keys` · requires administrator.
    */
   createOnboardingKey(body: AgentKeyInput): Promise<NewKey>;

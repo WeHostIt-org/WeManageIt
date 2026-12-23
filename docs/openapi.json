@@ -10710,6 +10710,9 @@
       "AgentKey": {
         "additionalProperties": false,
         "properties": {
+          "autoApprove": {
+            "type": "boolean"
+          },
           "expiresAt": {
             "type": "string"
           },
@@ -10722,14 +10725,26 @@
           "name": {
             "type": "string"
           },
+          "purpose": {
+            "type": "string"
+          },
           "revoked": {
             "type": "boolean"
+          },
+          "serverKind": {
+            "type": "string"
+          },
+          "serverName": {
+            "type": "string"
           },
           "tags": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "uptime": {
+            "type": "boolean"
           },
           "uses": {
             "type": "integer"
@@ -10740,6 +10755,9 @@
       "AgentKeyInput": {
         "additionalProperties": false,
         "properties": {
+          "autoApprove": {
+            "type": "boolean"
+          },
           "days": {
             "type": "integer"
           },
@@ -10749,11 +10767,20 @@
           "name": {
             "type": "string"
           },
+          "serverKind": {
+            "type": "string"
+          },
+          "serverName": {
+            "type": "string"
+          },
           "tags": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "uptime": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -216406,7 +216433,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "days 1–365; maxUses=0 means unlimited. Key is returned once.",
+        "description": "days 1–365; maxUses=0 means unlimited. autoApprove lets its servers receive work without approval; serverName (with maxUses 1) and serverKind (docker or kubernetes) are the only ones it enrolls; uptime makes them vantage points. Key is returned once.",
         "operationId": "post_api_agent_keys",
         "parameters": [
           {

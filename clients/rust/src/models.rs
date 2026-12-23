@@ -5469,6 +5469,8 @@ pub struct AgentInstallInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AgentKey {
+    #[serde(rename = "autoApprove")]
+    pub auto_approve: bool,
     #[serde(rename = "expiresAt")]
     pub expires_at: ::std::string::String,
     #[serde(rename = "id")]
@@ -5477,10 +5479,18 @@ pub struct AgentKey {
     pub max_uses: i64,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "purpose")]
+    pub purpose: ::std::string::String,
     #[serde(rename = "revoked")]
     pub revoked: bool,
+    #[serde(rename = "serverKind")]
+    pub server_kind: ::std::string::String,
+    #[serde(rename = "serverName")]
+    pub server_name: ::std::string::String,
     #[serde(rename = "tags")]
     pub tags: ::std::vec::Vec<::std::string::String>,
+    #[serde(rename = "uptime")]
+    pub uptime: bool,
     #[serde(rename = "uses")]
     pub uses: i64,
 }
@@ -5489,14 +5499,22 @@ pub struct AgentKey {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AgentKeyInput {
+    #[serde(rename = "autoApprove", skip_serializing_if = "::std::option::Option::is_none")]
+    pub auto_approve: ::std::option::Option<bool>,
     #[serde(rename = "days")]
     pub days: i64,
     #[serde(rename = "maxUses", skip_serializing_if = "::std::option::Option::is_none")]
     pub max_uses: ::std::option::Option<i64>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "serverKind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub server_kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "serverName", skip_serializing_if = "::std::option::Option::is_none")]
+    pub server_name: ::std::option::Option<::std::string::String>,
     #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
     pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "uptime", skip_serializing_if = "::std::option::Option::is_none")]
+    pub uptime: ::std::option::Option<bool>,
 }
 
 /// `AgentMigration` in the OpenAPI contract.
