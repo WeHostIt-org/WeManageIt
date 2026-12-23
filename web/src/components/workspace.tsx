@@ -222,8 +222,16 @@ export function TabStrip({
       end = start + tab.offsetWidth;
     if (start - room < list.scrollLeft)
       list.scrollLeft = Math.max(0, start - room);
-    else if (end + room > list.scrollLeft + list.clientWidth)
-      list.scrollLeft = end + room - list.clientWidth;
+    else if (end + room > list.scrollLeft + list.clientWidth) {
+      // Rest on a tab's start, as the row does by itself: any other place
+      // would snap back and leave the chosen tab cut off.
+      const least = end - list.clientWidth;
+      const rest = Array.from(
+        list.querySelectorAll<HTMLElement>('[role="tab"]'),
+        (t) => t.offsetLeft - 2 * room,
+      ).find((left) => left >= least);
+      list.scrollLeft = (rest ?? least) + room;
+    }
   }, [active]);
   const step = (direction: number) => {
     const list = listOf();

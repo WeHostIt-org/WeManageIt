@@ -59,31 +59,37 @@ export default function Summary({ project }: { project: Project }) {
         </Empty>
       ) : (
         <>
-          <MetricStrip
-            label="Project Totals"
-            items={[
-              { label: "Open", value: s.open, detail: `of ${s.total} issues` },
-              { label: "Created", value: s.created, detail: lately },
-              { label: "Done", value: s.done, detail: lately },
-              {
-                label: "Due Soon",
-                value: s.dueSoon,
-                detail: `within ${s.days} days`,
-              },
-              {
-                label: "Overdue",
-                value: s.overdue,
-                detail: "past their due date",
-                level: s.overdue > 0 ? "warning" : undefined,
-                note: "Needs Attention",
-              },
-              {
-                label: "Unassigned",
-                value: s.unassigned,
-                detail: "open, with nobody",
-              },
-            ]}
-          />
+          <div className="work-summary-counts">
+            <MetricStrip
+              label="Project Totals"
+              items={[
+                {
+                  label: "Open",
+                  value: s.open,
+                  detail: `of ${s.total} issues`,
+                },
+                { label: "Created", value: s.created, detail: lately },
+                { label: "Done", value: s.done, detail: lately },
+                {
+                  label: "Due Soon",
+                  value: s.dueSoon,
+                  detail: `within ${s.days} days`,
+                },
+                {
+                  label: "Overdue",
+                  value: s.overdue,
+                  detail: "past their due date",
+                  level: s.overdue > 0 ? "warning" : undefined,
+                  note: "Needs Attention",
+                },
+                {
+                  label: "Unassigned",
+                  value: s.unassigned,
+                  detail: "open, with nobody",
+                },
+              ]}
+            />
+          </div>
           <div className="work-summary-grid">
             <Panel title="Status" meta={`${s.total} issues`}>
               <Bars

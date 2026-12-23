@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Empty, ErrorBox, SectionTitle } from "../../components/ui";
-import { Panel, Tabs } from "../../components/workspace";
+import { Tabs } from "../../components/workspace";
 import type { MyWork } from "./model";
 import { ProjectCards } from "./Projects";
 import { useWorkProjects } from "./store";
-import { IssueTable } from "./ui";
+import { IssueTable, TabHead } from "./ui";
 import "./work.css";
 
 /** YourWork is the person's recent projects, then the open issues assigned
@@ -37,20 +37,18 @@ export default function YourWork() {
         !error && <LoadingPlaceholder label="Loading your work" />
       ) : (
         <>
-          <Panel
-            title="Recent Projects"
-            action={
+          <section className="work-page" aria-label="Recent Projects">
+            <TabHead title="Recent Projects">
               <a className="button" href="#Work projects">
                 View Projects
               </a>
-            }
-          >
+            </TabHead>
             {recent.length === 0 ? (
               <p className="help-text">The projects you open show here.</p>
             ) : (
               <ProjectCards projects={recent} />
             )}
-          </Panel>
+          </section>
           <Tabs
             label="Your Issues"
             active={tab}

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 274 | 88 |
+| Platform | 285 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1756** | **331** |
+| **Total** | **1767** | **331** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2248,6 +2248,17 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2709 — Service desk requests from the portal assigned to whoever is on call on the desk's schedule, with who is on call now shown.
 - [x] WMI-2710 — Per-desk portal branding: an accent from the theme's tones, a footer and a logo re-encoded when stored.
 - [x] WMI-2711 — A project's issue events posted to a chat channel through an existing Alerter, carrying the key, summary, status and a link only.
+- [x] WMI-3920 — Work in two levels: a sidebar for what spans projects (Create Issue, Your Work, Projects, Starred Projects, Filters, Dashboards, Plans, Goals, Teams, Work Settings), and each project's pages as its own tabs.
+- [x] WMI-3921 — Project header with name, key and star over the tabs Summary, Timeline, Backlog, Board, List, Calendar, Reports, Queues (service projects only) and Project Settings, each with its own address, keyboard operable and scrolling inside its strip at 320 px.
+- [x] WMI-3922 — Project Summary: open, created, done, due soon, overdue and unassigned counts, breakdowns by status, priority, type and person that open the issues they count, due next and recent activity, for people who may browse the project.
+- [x] WMI-3923 — A List tab per project and a built-in All Issues filter over every project the person may browse, with their filters in the address.
+- [x] WMI-3924 — Settings split by level: Project Settings holds one project's details, access, components, versions, workflows, boards, notifications, service desk, automation and integrations, read-only or hidden for people who do not administer it; Work Settings holds what every project shares.
+- [x] WMI-3925 — Links from before the two levels open the project they name, else the project opened last, else the list of projects.
+- [x] WMI-3926 — Starred and recently opened projects, kept per person and tenant and dropped from view with the right to browse.
+- [x] WMI-3927 — Boards divide columns with lines and box only cards; a card dropped or sent where the workflow or the person's rights do not lead goes back, with the reason shown until dismissed.
+- [x] WMI-3928 — Automation rules listed for all of Work and per project, each naming the projects its triggers and nodes name.
+- [x] WMI-3929 — A Teams page in Work with the teams, their members' hours and capacity, and absences.
+- [x] WMI-3930 — Project icons one fixed size in the sidebar, headers and cards.
 
 #### Performance
 

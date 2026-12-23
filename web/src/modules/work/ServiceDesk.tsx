@@ -2,6 +2,7 @@
 // of Project Settings (settings, who may use it, request types, SLAs, queues
 // and reports), a project's Queues tab, the request panel on an issue, canned responses, and
 // the SLA calendars, organisations and customers of Work Settings.
+import { workHash } from "../../lib/workroute";
 import { useEffect, useMemo, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Button } from "../../components/Button";
@@ -1221,9 +1222,9 @@ function QueuesEditor({
       }
     >
       <p className="help-text">
-        Saved views of the desk's requests, worked from the{" "}
-        <a href={"#Work%20queues?project=" + enc(project.key)}>Work Queues</a>{" "}
-        page. Each is a WQL filter within this project.
+        Saved views of the desk's requests, worked from the project's{" "}
+        <a href={workHash(project.key, "queues")}>Queues</a> tab. Each is a WQL
+        filter within this project.
       </p>
       {list && list.length > 0 ? (
         <ul className="work-list">

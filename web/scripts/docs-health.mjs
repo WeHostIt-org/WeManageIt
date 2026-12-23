@@ -461,6 +461,8 @@ export function checklist(markdown, add) {
 async function registries(root, add, openapi) {
   const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const { areaIds, pageAreas, observeSlugs } = await lib("workspaces.ts");
+  // The pages of a Work project share one shell.
+  const { isProjectPage } = await lib("workroute.ts");
   const shown =
     read("web/src/App.tsx") + read("web/src/modules/notify/Notifications.tsx");
   const slug = (s) =>
@@ -473,6 +475,7 @@ async function registries(root, add, openapi) {
     if (
       page !== "Plugin" &&
       !shown.includes(`page === "${page}"`) &&
+      !(shown.includes("isProjectPage(page) &&") && isProjectPage(page)) &&
       !new RegExp(`^\\s*"?${page}"?:`, "m").test(shown)
     )
       add("Registries", "web/src/App.tsx", 1, `${page} opens nothing`);

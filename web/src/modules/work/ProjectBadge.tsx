@@ -5,10 +5,10 @@ import type { Project } from "./model";
 import { starProject } from "./store";
 import "./projectbadge.css";
 
-/** badgeText is what fits the badge: a key of up to four characters, or
- * the first three of a longer one. */
+/** badgeText is what fits the badge: a key of up to five characters, or
+ * the first four of a longer one. */
 export const badgeText = (key: string) =>
-  key.length <= 4 ? key : key.slice(0, 3) + "…";
+  key.length <= 5 ? key : key.slice(0, 4) + "…";
 
 /** ProjectBadge is a project's icon: its key in a box of one size, the same
  * in the sidebar, headers, cards and lists. The name stands beside it. */

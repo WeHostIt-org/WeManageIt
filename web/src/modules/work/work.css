@@ -6,6 +6,13 @@
   gap: var(--gap);
   min-width: 0;
 }
+/* The gap alone stands between a page's title and what follows. */
+.work-page > .section-title {
+  margin-bottom: 0;
+}
+.work-page > .resource-head:has(+ .context-bar) {
+  margin-bottom: calc(-1 * var(--gap));
+}
 /* A project's tab: its heading and actions, then its sections, all one gap
    apart. */
 .work-tab-head {
@@ -65,8 +72,41 @@
   .work-settings-pick {
     display: block;
   }
+  .work-settings-pick .field {
+    margin-bottom: 0;
+  }
 }
 /* The project Summary */
+/* Six counts in rows of six, three or two, so none is left on its own. */
+.work-summary-counts .metric-strip {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  row-gap: var(--space-16);
+}
+.work-summary-counts {
+  container-type: inline-size;
+}
+@container (max-width: 60rem) {
+  .work-summary-counts .metric-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .work-summary-counts .metric-strip > div:nth-child(3n + 1) {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+@container (max-width: 34rem) {
+  .work-summary-counts .metric-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .work-summary-counts .metric-strip > div:nth-child(n) {
+    border-left: 1px solid var(--divider);
+    padding-left: var(--space-20);
+  }
+  .work-summary-counts .metric-strip > div:nth-child(2n + 1) {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
 .work-summary-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
@@ -109,6 +149,9 @@
   flex-wrap: wrap;
   gap: var(--space-8);
   align-items: center;
+}
+.facts + .work-form {
+  margin-top: var(--space-16);
 }
 .work-form {
   display: grid;
@@ -531,6 +574,9 @@
   align-items: center;
   flex-wrap: wrap;
 }
+.work-board-card-top .check {
+  margin: 0;
+}
 .work-board-card-summary {
   margin: 0;
   overflow-wrap: anywhere;
@@ -550,7 +596,12 @@
 .work-move-to {
   justify-self: start;
 }
+/* Why a card went back, kept in sight under the bar that names the project
+   while a tall board is scrolled. */
 .work-refused {
+  position: sticky;
+  top: calc(2.75rem + var(--space-8));
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
