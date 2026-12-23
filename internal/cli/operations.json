@@ -2034,6 +2034,328 @@
     "Status": 200
   },
   {
+    "Name": "readWhatNetworkInventoryKeeps",
+    "Method": "GET",
+    "Path": "/api/ipam/kinds",
+    "Title": "Read what the network inventory keeps",
+    "Note": "Every kind of object (sites, racks, vlan-groups, vlans, routing-domains, devices, interfaces, cables, power-feeds, prefixes, ranges, addresses) with its fields: their type, options, limits and which kind a ref names.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkKind[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listNetworkObjects",
+    "Method": "GET",
+    "Path": "/api/ipam/objects/{kind}",
+    "Title": "List network objects",
+    "Note": "Query: q, tag, status, within (a prefix, for prefixes, ranges and addresses), the ID of any ref field (site, rack, device, prefix, routingDomain, ...), limit (1-1000, default 100) and offset. In resource mode only what a permission on a prefix or site covers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkObjectPage",
+    "Params": [
+      "kind"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addNetworkObject",
+    "Method": "POST",
+    "Path": "/api/ipam/objects/{kind}",
+    "Title": "Add a network object",
+    "Note": "Needs the Inventory management right, or write on the site or on a prefix around it; inside a tenant, a Tenant Operator. A prefix, address or range is unique in its routing domain; prefixes may lie in each other. Audited with the object before and after.",
+    "Access": "user",
+    "Input": "NetworkObjectInput",
+    "Output": "NetworkObject",
+    "Params": [
+      "kind"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readNetworkObject",
+    "Method": "GET",
+    "Path": "/api/ipam/objects/{kind}/{id}",
+    "Title": "Read a network object",
+    "Note": "404 for one the caller may not read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkObject",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeNetworkObject",
+    "Method": "PUT",
+    "Path": "/api/ipam/objects/{kind}/{id}",
+    "Title": "Change a network object",
+    "Note": "Every field, and the version that was read; 409 when it changed since. Needs the same as adding it, where it is and where it goes. Audited with the object before and after.",
+    "Access": "user",
+    "Input": "NetworkObjectInput",
+    "Output": "NetworkObject",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteNetworkObject",
+    "Method": "DELETE",
+    "Path": "/api/ipam/objects/{kind}/{id}",
+    "Title": "Delete a network object",
+    "Note": "Query confirm must be its name when something depends on it: 409 names what does. Audited with what it held.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatDependsOnNetworkObject",
+    "Method": "GET",
+    "Path": "/api/ipam/objects/{kind}/{id}/dependants",
+    "Title": "List what depends on a network object",
+    "Note": "What deleting it removes (effect removed), unlinks (unlinked), leaves as it is (kept: Servers, firewall rules and DNS records that use the network) or what stops the deletion (blocks).",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkDependant[]",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readPrefixTree",
+    "Method": "GET",
+    "Path": "/api/ipam/tree",
+    "Title": "Read the prefix tree",
+    "Note": "Query: routingDomain. Each prefix before those in it, with depth, how much of it is used and the next free address.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkBranch[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "searchNetworkInventory",
+    "Method": "GET",
+    "Path": "/api/ipam/search",
+    "Title": "Search the network inventory",
+    "Note": "Query: q, an address, prefix, MAC address or part of a name. An address nobody wrote down answers with the prefix it lies in.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkHit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRackSElevation",
+    "Method": "GET",
+    "Path": "/api/ipam/racks/{id}/elevation",
+    "Title": "Read a rack's elevation",
+    "Note": "Devices by unit and side, devices without a unit and power feeds.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkElevation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readNetworkSTopology",
+    "Method": "GET",
+    "Path": "/api/ipam/topology",
+    "Title": "Read the network's topology",
+    "Note": "Query: site. At most 500 devices, joined by cables, and by what agents saw on shared networks in the last 7 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkTopology",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "reserveFreeAddressesOrNetwork",
+    "Method": "POST",
+    "Path": "/api/ipam/reservations",
+    "Title": "Reserve free addresses or a network",
+    "Note": "The next free addresses (count, 1-64) or the next free network of a length in a prefix, for a pipeline or template. key makes it idempotent: the same key and request answers what was reserved before, another request with the same key 409. minutes ends it by itself; 0 keeps it. Two requests at once never get the same address.",
+    "Access": "user",
+    "Input": "NetworkReservationInput",
+    "Output": "NetworkReservation",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "releaseReservation",
+    "Method": "DELETE",
+    "Path": "/api/ipam/reservations",
+    "Title": "Release a reservation",
+    "Note": "Query: key. Deletes the addresses or network the key holds; releasing twice is fine. 409 for a network that is in use.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkReleased",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importNetworkObjects",
+    "Method": "POST",
+    "Path": "/api/ipam/import",
+    "Title": "Import network objects",
+    "Note": "format wemanageit (an export), csv (with kind), netbox or phpipam (an export file or an API answer, as CSV with kind or JSON). At most 20,000 rows: all are taken in, or none. An object that exists is changed where the file says something else. preview says what would happen and keeps nothing.",
+    "Access": "user",
+    "Input": "NetworkImportInput",
+    "Output": "NetworkImport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatDiscoveryFound",
+    "Method": "GET",
+    "Path": "/api/ipam/discovery",
+    "Title": "Read what discovery found",
+    "Note": "Needs the Inventory management right. Settings, each source with its state, and where the plan and what agents saw differ: unknown, network, overlap, duplicate, stale and unseen.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkDiscovery",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveNetworkDiscoveryAndDNSSettings",
+    "Method": "PUT",
+    "Path": "/api/ipam/settings",
+    "Title": "Save network discovery and DNS settings",
+    "Note": "Current version required. discovery and cloud are off until turned on. Turning approveDns off needs a recent sign-in.",
+    "Access": "admin",
+    "Input": "NetworkSettings",
+    "Output": "NetworkSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "turnDiscoverySourceOnOrOff",
+    "Method": "PUT",
+    "Path": "/api/ipam/sources",
+    "Title": "Turn a discovery source on or off",
+    "Note": "kind agent, cloud or dhcp and its ref. routingDomainId is where a cloud's or DHCP server's addresses belong; a Server's is its device's.",
+    "Access": "admin",
+    "Input": "NetworkSourceInput",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "lookAroundNow",
+    "Method": "POST",
+    "Path": "/api/ipam/discovery/run",
+    "Title": "Look around now",
+    "Note": "Needs the Inventory management right. Reads every source that is on and compares; answers when done.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkDiscovery",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "putFindingAside",
+    "Method": "POST",
+    "Path": "/api/ipam/findings/{id}",
+    "Title": "Put a finding aside",
+    "Note": "Needs the Inventory management right. ignored with a reason, or false to show it again.",
+    "Access": "user",
+    "Input": "NetworkFindingInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDNSZonesAndChangeRequests",
+    "Method": "GET",
+    "Path": "/api/ipam/dns",
+    "Title": "Read DNS zones and change requests",
+    "Note": "Needs the Inventory management right. The zones that follow the network inventory and the last 100 requests to change their records.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkDNS",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDNSProvidersAndTheirZones",
+    "Method": "GET",
+    "Path": "/api/ipam/dns/providers",
+    "Title": "List DNS providers and their zones",
+    "Note": "Connections of plugins that contribute network records (plugin API 18).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NetworkDNSProvider[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "followDNSZone",
+    "Method": "PUT",
+    "Path": "/api/ipam/dns/zones",
+    "Title": "Follow a DNS zone",
+    "Note": "provider and zone as the provider lists them; its name comes from the provider. Nothing changes at the provider.",
+    "Access": "admin",
+    "Input": "NetworkDNSZone",
+    "Output": "NetworkDNSZone",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "stopFollowingDNSZone",
+    "Method": "DELETE",
+    "Path": "/api/ipam/dns/zones/{id}",
+    "Title": "Stop following a DNS zone",
+    "Note": "The provider keeps its records.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "compareDNSRecordsWithPlan",
+    "Method": "GET",
+    "Path": "/api/ipam/dns/drift",
+    "Title": "Compare DNS records with the plan",
+    "Note": "Needs the Inventory management right. A, AAAA and PTR records that are missing, different, or extra; errors names zones that could not be read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkDrift",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askToBringDNSRecordsInStep",
+    "Method": "POST",
+    "Path": "/api/ipam/dns/changes",
+    "Title": "Ask to bring DNS records in step",
+    "Note": "records are keys of drift rows, missing or different (1-100). With approveDns it waits for another administrator's approval, otherwise it needs a recent sign-in and runs now. A record that changed since is left alone; none is ever deleted. Audited.",
+    "Access": "admin",
+    "Input": "NetworkDNSChangeInput",
+    "Output": "NetworkDNSChange",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readSupplyChainSNumbersAndSettings",
     "Method": "GET",
     "Path": "/api/supply-chain",

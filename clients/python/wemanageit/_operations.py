@@ -1424,6 +1424,240 @@ class Operations:
         """
         return self.call("POST", self._path("/api/image-updates/decisions/{id}", {"id": id}), None, body)
 
+    def read_what_network_inventory_keeps(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what the network inventory keeps.
+
+        Every kind of object (sites, racks, vlan-groups, vlans, routing-domains, devices, interfaces, cables, power-feeds, prefixes, ranges, addresses) with its fields: their type, options, limits and which kind a ref names.
+
+        ``GET /api/ipam/kinds`` · requires any role.
+        """
+        return self.call("GET", "/api/ipam/kinds", query, None)
+
+    def list_network_objects(self, kind: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List network objects.
+
+        Query: q, tag, status, within (a prefix, for prefixes, ranges and addresses), the ID of any ref field (site, rack, device, prefix, routingDomain, ...), limit (1-1000, default 100) and offset. In resource mode only what a permission on a prefix or site covers.
+
+        ``GET /api/ipam/objects/{kind}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/ipam/objects/{kind}", {"kind": kind}), query, None)
+
+    def add_network_object(self, kind: str, body: Any) -> Any:
+        """Add a network object.
+
+        Needs the Inventory management right, or write on the site or on a prefix around it; inside a tenant, a Tenant Operator. A prefix, address or range is unique in its routing domain; prefixes may lie in each other. Audited with the object before and after.
+
+        ``POST /api/ipam/objects/{kind}`` · requires any role.
+        Body schema: ``NetworkObjectInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/ipam/objects/{kind}", {"kind": kind}), None, body)
+
+    def read_network_object(self, kind: str, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a network object.
+
+        404 for one the caller may not read.
+
+        ``GET /api/ipam/objects/{kind}/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/ipam/objects/{kind}/{id}", {"kind": kind, "id": id}), query, None)
+
+    def change_network_object(self, kind: str, id: str, body: Any) -> Any:
+        """Change a network object.
+
+        Every field, and the version that was read; 409 when it changed since. Needs the same as adding it, where it is and where it goes. Audited with the object before and after.
+
+        ``PUT /api/ipam/objects/{kind}/{id}`` · requires any role.
+        Body schema: ``NetworkObjectInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ipam/objects/{kind}/{id}", {"kind": kind, "id": id}), None, body)
+
+    def delete_network_object(self, kind: str, id: str) -> Any:
+        """Delete a network object.
+
+        Query confirm must be its name when something depends on it: 409 names what does. Audited with what it held.
+
+        ``DELETE /api/ipam/objects/{kind}/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/ipam/objects/{kind}/{id}", {"kind": kind, "id": id}), None, None)
+
+    def list_what_depends_on_network_object(self, kind: str, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what depends on a network object.
+
+        What deleting it removes (effect removed), unlinks (unlinked), leaves as it is (kept: Servers, firewall rules and DNS records that use the network) or what stops the deletion (blocks).
+
+        ``GET /api/ipam/objects/{kind}/{id}/dependants`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/ipam/objects/{kind}/{id}/dependants", {"kind": kind, "id": id}), query, None)
+
+    def read_prefix_tree(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the prefix tree.
+
+        Query: routingDomain. Each prefix before those in it, with depth, how much of it is used and the next free address.
+
+        ``GET /api/ipam/tree`` · requires any role.
+        """
+        return self.call("GET", "/api/ipam/tree", query, None)
+
+    def search_network_inventory(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search the network inventory.
+
+        Query: q, an address, prefix, MAC address or part of a name. An address nobody wrote down answers with the prefix it lies in.
+
+        ``GET /api/ipam/search`` · requires any role.
+        """
+        return self.call("GET", "/api/ipam/search", query, None)
+
+    def read_rack_s_elevation(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a rack's elevation.
+
+        Devices by unit and side, devices without a unit and power feeds.
+
+        ``GET /api/ipam/racks/{id}/elevation`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/ipam/racks/{id}/elevation", {"id": id}), query, None)
+
+    def read_network_s_topology(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the network's topology.
+
+        Query: site. At most 500 devices, joined by cables, and by what agents saw on shared networks in the last 7 days.
+
+        ``GET /api/ipam/topology`` · requires any role.
+        """
+        return self.call("GET", "/api/ipam/topology", query, None)
+
+    def reserve_free_addresses_or_network(self, body: Any) -> Any:
+        """Reserve free addresses or a network.
+
+        The next free addresses (count, 1-64) or the next free network of a length in a prefix, for a pipeline or template. key makes it idempotent: the same key and request answers what was reserved before, another request with the same key 409. minutes ends it by itself; 0 keeps it. Two requests at once never get the same address.
+
+        ``POST /api/ipam/reservations`` · requires any role.
+        Body schema: ``NetworkReservationInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ipam/reservations", None, body)
+
+    def release_reservation(self) -> Any:
+        """Release a reservation.
+
+        Query: key. Deletes the addresses or network the key holds; releasing twice is fine. 409 for a network that is in use.
+
+        ``DELETE /api/ipam/reservations`` · requires any role.
+        """
+        return self.call("DELETE", "/api/ipam/reservations", None, None)
+
+    def import_network_objects(self, body: Any) -> Any:
+        """Import network objects.
+
+        format wemanageit (an export), csv (with kind), netbox or phpipam (an export file or an API answer, as CSV with kind or JSON). At most 20,000 rows: all are taken in, or none. An object that exists is changed where the file says something else. preview says what would happen and keeps nothing.
+
+        ``POST /api/ipam/import`` · requires any role.
+        Body schema: ``NetworkImportInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ipam/import", None, body)
+
+    def read_what_discovery_found(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what discovery found.
+
+        Needs the Inventory management right. Settings, each source with its state, and where the plan and what agents saw differ: unknown, network, overlap, duplicate, stale and unseen.
+
+        ``GET /api/ipam/discovery`` · requires any role.
+        """
+        return self.call("GET", "/api/ipam/discovery", query, None)
+
+    def save_network_discovery_and_d_n_s_settings(self, body: Any) -> Any:
+        """Save network discovery and DNS settings.
+
+        Current version required. discovery and cloud are off until turned on. Turning approveDns off needs a recent sign-in.
+
+        ``PUT /api/ipam/settings`` · requires administrator.
+        Body schema: ``NetworkSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ipam/settings", None, body)
+
+    def turn_discovery_source_on_or_off(self, body: Any) -> Any:
+        """Turn a discovery source on or off.
+
+        kind agent, cloud or dhcp and its ref. routingDomainId is where a cloud's or DHCP server's addresses belong; a Server's is its device's.
+
+        ``PUT /api/ipam/sources`` · requires administrator.
+        Body schema: ``NetworkSourceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ipam/sources", None, body)
+
+    def look_around_now(self) -> Any:
+        """Look around now.
+
+        Needs the Inventory management right. Reads every source that is on and compares; answers when done.
+
+        ``POST /api/ipam/discovery/run`` · requires any role.
+        """
+        return self.call("POST", "/api/ipam/discovery/run", None, None)
+
+    def put_finding_aside(self, id: str, body: Any) -> Any:
+        """Put a finding aside.
+
+        Needs the Inventory management right. ignored with a reason, or false to show it again.
+
+        ``POST /api/ipam/findings/{id}`` · requires any role.
+        Body schema: ``NetworkFindingInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/ipam/findings/{id}", {"id": id}), None, body)
+
+    def read_d_n_s_zones_and_change_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read DNS zones and change requests.
+
+        Needs the Inventory management right. The zones that follow the network inventory and the last 100 requests to change their records.
+
+        ``GET /api/ipam/dns`` · requires any role.
+        """
+        return self.call("GET", "/api/ipam/dns", query, None)
+
+    def list_d_n_s_providers_and_their_zones(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List DNS providers and their zones.
+
+        Connections of plugins that contribute network records (plugin API 18).
+
+        ``GET /api/ipam/dns/providers`` · requires administrator.
+        """
+        return self.call("GET", "/api/ipam/dns/providers", query, None)
+
+    def follow_d_n_s_zone(self, body: Any) -> Any:
+        """Follow a DNS zone.
+
+        provider and zone as the provider lists them; its name comes from the provider. Nothing changes at the provider.
+
+        ``PUT /api/ipam/dns/zones`` · requires administrator.
+        Body schema: ``NetworkDNSZone`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ipam/dns/zones", None, body)
+
+    def stop_following_d_n_s_zone(self, id: str) -> Any:
+        """Stop following a DNS zone.
+
+        The provider keeps its records.
+
+        ``DELETE /api/ipam/dns/zones/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/ipam/dns/zones/{id}", {"id": id}), None, None)
+
+    def compare_d_n_s_records_with_plan(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Compare DNS records with the plan.
+
+        Needs the Inventory management right. A, AAAA and PTR records that are missing, different, or extra; errors names zones that could not be read.
+
+        ``GET /api/ipam/dns/drift`` · requires any role.
+        """
+        return self.call("GET", "/api/ipam/dns/drift", query, None)
+
+    def ask_to_bring_d_n_s_records_in_step(self, body: Any) -> Any:
+        """Ask to bring DNS records in step.
+
+        records are keys of drift rows, missing or different (1-100). With approveDns it waits for another administrator's approval, otherwise it needs a recent sign-in and runs now. A record that changed since is left alone; none is ever deleted. Audited.
+
+        ``POST /api/ipam/dns/changes`` · requires administrator.
+        Body schema: ``NetworkDNSChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ipam/dns/changes", None, body)
+
     def read_supply_chain_s_numbers_and_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the supply chain's numbers and settings.
 

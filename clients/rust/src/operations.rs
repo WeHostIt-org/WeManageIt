@@ -1486,6 +1486,249 @@ impl Client {
         self.call("POST", &crate::path("/api/image-updates/decisions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read what the network inventory keeps.
+    ///
+    /// Every kind of object (sites, racks, vlan-groups, vlans, routing-domains, devices, interfaces, cables, power-feeds, prefixes, ranges, addresses) with its fields: their type, options, limits and which kind a ref names.
+    ///
+    /// `GET /api/ipam/kinds` · requires any role.
+    pub async fn read_what_network_inventory_keeps(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ipam/kinds", query, None).await
+    }
+
+    /// List network objects.
+    ///
+    /// Query: q, tag, status, within (a prefix, for prefixes, ranges and addresses), the ID of any ref field (site, rack, device, prefix, routingDomain, ...), limit (1-1000, default 100) and offset. In resource mode only what a permission on a prefix or site covers.
+    ///
+    /// `GET /api/ipam/objects/{kind}` · requires any role.
+    pub async fn list_network_objects(&self, kind: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ipam/objects/{kind}", &[("kind", kind)]), query, None).await
+    }
+
+    /// Add a network object.
+    ///
+    /// Needs the Inventory management right, or write on the site or on a prefix around it; inside a tenant, a Tenant Operator. A prefix, address or range is unique in its routing domain; prefixes may lie in each other. Audited with the object before and after.
+    ///
+    /// `POST /api/ipam/objects/{kind}` · requires any role.
+    ///
+    /// Body schema: `NetworkObjectInput` in the OpenAPI contract.
+    pub async fn add_network_object<B: Serialize + ?Sized>(&self, kind: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ipam/objects/{kind}", &[("kind", kind)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a network object.
+    ///
+    /// 404 for one the caller may not read.
+    ///
+    /// `GET /api/ipam/objects/{kind}/{id}` · requires any role.
+    pub async fn read_network_object(&self, kind: &str, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ipam/objects/{kind}/{id}", &[("kind", kind), ("id", id)]), query, None).await
+    }
+
+    /// Change a network object.
+    ///
+    /// Every field, and the version that was read; 409 when it changed since. Needs the same as adding it, where it is and where it goes. Audited with the object before and after.
+    ///
+    /// `PUT /api/ipam/objects/{kind}/{id}` · requires any role.
+    ///
+    /// Body schema: `NetworkObjectInput` in the OpenAPI contract.
+    pub async fn change_network_object<B: Serialize + ?Sized>(&self, kind: &str, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ipam/objects/{kind}/{id}", &[("kind", kind), ("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a network object.
+    ///
+    /// Query confirm must be its name when something depends on it: 409 names what does. Audited with what it held.
+    ///
+    /// `DELETE /api/ipam/objects/{kind}/{id}` · requires any role.
+    pub async fn delete_network_object(&self, kind: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/ipam/objects/{kind}/{id}", &[("kind", kind), ("id", id)]), &[], None).await
+    }
+
+    /// List what depends on a network object.
+    ///
+    /// What deleting it removes (effect removed), unlinks (unlinked), leaves as it is (kept: Servers, firewall rules and DNS records that use the network) or what stops the deletion (blocks).
+    ///
+    /// `GET /api/ipam/objects/{kind}/{id}/dependants` · requires any role.
+    pub async fn list_what_depends_on_network_object(&self, kind: &str, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ipam/objects/{kind}/{id}/dependants", &[("kind", kind), ("id", id)]), query, None).await
+    }
+
+    /// Read the prefix tree.
+    ///
+    /// Query: routingDomain. Each prefix before those in it, with depth, how much of it is used and the next free address.
+    ///
+    /// `GET /api/ipam/tree` · requires any role.
+    pub async fn read_prefix_tree(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ipam/tree", query, None).await
+    }
+
+    /// Search the network inventory.
+    ///
+    /// Query: q, an address, prefix, MAC address or part of a name. An address nobody wrote down answers with the prefix it lies in.
+    ///
+    /// `GET /api/ipam/search` · requires any role.
+    pub async fn search_network_inventory(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ipam/search", query, None).await
+    }
+
+    /// Read a rack's elevation.
+    ///
+    /// Devices by unit and side, devices without a unit and power feeds.
+    ///
+    /// `GET /api/ipam/racks/{id}/elevation` · requires any role.
+    pub async fn read_rack_s_elevation(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ipam/racks/{id}/elevation", &[("id", id)]), query, None).await
+    }
+
+    /// Read the network's topology.
+    ///
+    /// Query: site. At most 500 devices, joined by cables, and by what agents saw on shared networks in the last 7 days.
+    ///
+    /// `GET /api/ipam/topology` · requires any role.
+    pub async fn read_network_s_topology(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ipam/topology", query, None).await
+    }
+
+    /// Reserve free addresses or a network.
+    ///
+    /// The next free addresses (count, 1-64) or the next free network of a length in a prefix, for a pipeline or template. key makes it idempotent: the same key and request answers what was reserved before, another request with the same key 409. minutes ends it by itself; 0 keeps it. Two requests at once never get the same address.
+    ///
+    /// `POST /api/ipam/reservations` · requires any role.
+    ///
+    /// Body schema: `NetworkReservationInput` in the OpenAPI contract.
+    pub async fn reserve_free_addresses_or_network<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ipam/reservations", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Release a reservation.
+    ///
+    /// Query: key. Deletes the addresses or network the key holds; releasing twice is fine. 409 for a network that is in use.
+    ///
+    /// `DELETE /api/ipam/reservations` · requires any role.
+    pub async fn release_reservation(&self) -> Result<Value> {
+        self.call("DELETE", "/api/ipam/reservations", &[], None).await
+    }
+
+    /// Import network objects.
+    ///
+    /// format wemanageit (an export), csv (with kind), netbox or phpipam (an export file or an API answer, as CSV with kind or JSON). At most 20,000 rows: all are taken in, or none. An object that exists is changed where the file says something else. preview says what would happen and keeps nothing.
+    ///
+    /// `POST /api/ipam/import` · requires any role.
+    ///
+    /// Body schema: `NetworkImportInput` in the OpenAPI contract.
+    pub async fn import_network_objects<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ipam/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read what discovery found.
+    ///
+    /// Needs the Inventory management right. Settings, each source with its state, and where the plan and what agents saw differ: unknown, network, overlap, duplicate, stale and unseen.
+    ///
+    /// `GET /api/ipam/discovery` · requires any role.
+    pub async fn read_what_discovery_found(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ipam/discovery", query, None).await
+    }
+
+    /// Save network discovery and DNS settings.
+    ///
+    /// Current version required. discovery and cloud are off until turned on. Turning approveDns off needs a recent sign-in.
+    ///
+    /// `PUT /api/ipam/settings` · requires administrator.
+    ///
+    /// Body schema: `NetworkSettings` in the OpenAPI contract.
+    pub async fn save_network_discovery_and_d_n_s_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ipam/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Turn a discovery source on or off.
+    ///
+    /// kind agent, cloud or dhcp and its ref. routingDomainId is where a cloud's or DHCP server's addresses belong; a Server's is its device's.
+    ///
+    /// `PUT /api/ipam/sources` · requires administrator.
+    ///
+    /// Body schema: `NetworkSourceInput` in the OpenAPI contract.
+    pub async fn turn_discovery_source_on_or_off<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ipam/sources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Look around now.
+    ///
+    /// Needs the Inventory management right. Reads every source that is on and compares; answers when done.
+    ///
+    /// `POST /api/ipam/discovery/run` · requires any role.
+    pub async fn look_around_now(&self) -> Result<Value> {
+        self.call("POST", "/api/ipam/discovery/run", &[], None).await
+    }
+
+    /// Put a finding aside.
+    ///
+    /// Needs the Inventory management right. ignored with a reason, or false to show it again.
+    ///
+    /// `POST /api/ipam/findings/{id}` · requires any role.
+    ///
+    /// Body schema: `NetworkFindingInput` in the OpenAPI contract.
+    pub async fn put_finding_aside<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ipam/findings/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read DNS zones and change requests.
+    ///
+    /// Needs the Inventory management right. The zones that follow the network inventory and the last 100 requests to change their records.
+    ///
+    /// `GET /api/ipam/dns` · requires any role.
+    pub async fn read_d_n_s_zones_and_change_requests(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ipam/dns", query, None).await
+    }
+
+    /// List DNS providers and their zones.
+    ///
+    /// Connections of plugins that contribute network records (plugin API 18).
+    ///
+    /// `GET /api/ipam/dns/providers` · requires administrator.
+    pub async fn list_d_n_s_providers_and_their_zones(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ipam/dns/providers", query, None).await
+    }
+
+    /// Follow a DNS zone.
+    ///
+    /// provider and zone as the provider lists them; its name comes from the provider. Nothing changes at the provider.
+    ///
+    /// `PUT /api/ipam/dns/zones` · requires administrator.
+    ///
+    /// Body schema: `NetworkDNSZone` in the OpenAPI contract.
+    pub async fn follow_d_n_s_zone<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ipam/dns/zones", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop following a DNS zone.
+    ///
+    /// The provider keeps its records.
+    ///
+    /// `DELETE /api/ipam/dns/zones/{id}` · requires administrator.
+    pub async fn stop_following_d_n_s_zone(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/ipam/dns/zones/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Compare DNS records with the plan.
+    ///
+    /// Needs the Inventory management right. A, AAAA and PTR records that are missing, different, or extra; errors names zones that could not be read.
+    ///
+    /// `GET /api/ipam/dns/drift` · requires any role.
+    pub async fn compare_d_n_s_records_with_plan(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ipam/dns/drift", query, None).await
+    }
+
+    /// Ask to bring DNS records in step.
+    ///
+    /// records are keys of drift rows, missing or different (1-100). With approveDns it waits for another administrator's approval, otherwise it needs a recent sign-in and runs now. A record that changed since is left alone; none is ever deleted. Audited.
+    ///
+    /// `POST /api/ipam/dns/changes` · requires administrator.
+    ///
+    /// Body schema: `NetworkDNSChangeInput` in the OpenAPI contract.
+    pub async fn ask_to_bring_d_n_s_records_in_step<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ipam/dns/changes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the supply chain's numbers and settings.
     ///
     /// For the Servers in the caller's vulnerability scope: images by what their signatures showed, with a component list, on an outdated or retired base; components with denied or unlisted licences; and how many keys, rules and VEX statements there are.
