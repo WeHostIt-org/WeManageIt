@@ -166,9 +166,10 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, strict bo
 	return m, nil
 }
 
-// Fingerprint identifies a master key without revealing it.
+// Fingerprint identifies the installation's first master key without
+// revealing it: it stays when the master key is replaced.
 func Fingerprint(vault *platform.Vault) string {
-	return hex.EncodeToString(vault.Derive("master-key-check"))[:16]
+	return hex.EncodeToString(vault.DeriveFirst("master-key-check"))[:16]
 }
 
 func (m *Module) Register(mux *http.ServeMux) {

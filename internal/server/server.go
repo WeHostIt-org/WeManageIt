@@ -3114,6 +3114,10 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	secretsModule.Jobs = queue
 	secretsModule.Keyring = keys
 	keys.Movers["action codebases"], keys.Movers["workspace keys in a backend"] = actionModule.Reseal, connModule.Reseal
+	// What is under a key derived from the master key moves as well.
+	keys.Derived["session recordings"], keys.Derived["files of flow runs"] = remoteModule.Rekey, flowModule.RekeyBinary
+	keys.Derived["search index"], keys.Derived["fingerprints"] = searchModule.Rekey, secretsModule.Rekey
+	keys.Committing = append(keys.Committing, auditModule.Relink)
 	// Backends are checked, and the accounts they lend renewed and ended,
 	// by the module that keeps them.
 	connModule.StepUp, connModule.HealthSettings = a.Recent, secretsModule.HealthSettings
@@ -3456,7 +3460,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	recoveryModule.SignKey = vault.Derive("recovery-plan-versions")
+	recoveryModule.Vault = vault
+	keys.Derived["recovery plans and runs"] = recoveryModule.Rekey
 	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
 	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
 	wireRecoveryReports(recoveryModule, complianceModule, actionModule.PublicURL, has)

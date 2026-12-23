@@ -297,8 +297,7 @@ keys or has accounts lent cannot be removed.
 ## The master key
 
 **Master Key** replaces the key that seals every secret Core stores, while Core keeps running. It can be interrupted and
-undone until it is committed. [The master key](MASTER-KEY.md) has the steps, the recovery and what stays with the first
-key.
+undone until it is committed. [The master key](MASTER-KEY.md) has the steps, the recovery and what does not move.
 
 ## Config files
 

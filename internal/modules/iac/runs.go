@@ -1304,8 +1304,11 @@ func (m *Module) record(ctx context.Context, id string, s Settings, d Diff, plan
 
 // checkFingerprint seals what a plan got, or checks an apply got the same.
 func (m *Module) checkFingerprint(ctx context.Context, l loaded, apply bool, sealed map[string]string) error {
-	print := m.fingerprint(sealed, l)
-	if apply && print != l.Run.Fingerprint {
+	// The first key is the one in charge. A plan made before the master key
+	// was replaced needs a new plan once that is committed.
+	keys := m.Vault.DeriveAccepted("iac.fingerprint")
+	print := m.fingerprintWith(keys[0], sealed, l)
+	if apply && print != l.Run.Fingerprint && (len(keys) < 2 || m.fingerprintWith(keys[1], sealed, l) != l.Run.Fingerprint) {
 		return errors.New("The variables, the Credential, the runner image, the folder or the hosts " + errChanged.Error())
 	}
 	if !apply {

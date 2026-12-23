@@ -21,9 +21,7 @@ import (
 // person asks, another administrator agrees to these secrets at this place,
 // and the person saves again.
 
-// disclosureSchema is migration 9: approvals of a place, who may not
-// approve, and the Servers a host group's or project's grant or assignment
-// reaches.
+// disclosureSchema is migration 9: who may not answer a request.
 const disclosureSchema = `
 ALTER TABLE secret_admin_requests ADD COLUMN excluded text[] NOT NULL DEFAULT '{}';
 INSERT INTO module_migrations VALUES('secrets',9);`

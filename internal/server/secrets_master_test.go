@@ -2,6 +2,8 @@ package server
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"net/http"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"wemanageit/internal/keyring"
+	"wemanageit/internal/modules/audit"
 	"wemanageit/internal/modules/secrets"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/sharedvalues"
@@ -81,6 +84,13 @@ func TestSecretsMasterKey(t *testing.T) {
 		}
 	}
 	wait(keyring.Verified)
+	marks := func() (print, changed string) {
+		t.Helper()
+		if err := f.app.Auth.DB.QueryRow(f.ctx, `SELECT f.fingerprint,COALESCE(s.changed_at::text,'') FROM secret_inventory s JOIN secret_fingerprints f ON f.secret_id=s.id WHERE s.id::text=$1`, x.ID).Scan(&print, &changed); err != nil {
+			t.Fatal(err)
+		}
+		return print, changed
+	}
 	report := state().Report
 	if report == nil || report.Left != 0 || report.Read == 0 {
 		t.Fatalf("report: %+v", report)
@@ -107,6 +117,10 @@ func TestSecretsMasterKey(t *testing.T) {
 	// are written.
 	f.secret("LATER", "Hn8vBs3jWe5yQa7tUk2m")
 
+	if print, _ := marks(); print != fingerprint(keys.Vault, "Vq7dTz4mRk9wXc2pLh6s") {
+		t.Fatal("the fingerprint was not made again")
+	}
+
 	// Back, without another administrator; then forward to the commit.
 	f.call(f.other, "POST", base+"/revert", reason, 200)
 	wait(keyring.Idle)
@@ -130,6 +144,19 @@ func TestSecretsMasterKey(t *testing.T) {
 		t.Fatalf("not committed: %+v", m)
 	}
 	open("committed:")
+	if print, _ := marks(); print != fingerprint(keys.Vault, "Vq7dTz4mRk9wXc2pLh6s") {
+		t.Fatal("the fingerprint is not the new key's")
+	}
+	// The audit trail holds over both keys, and the old one changes nothing.
+	var chain audit.Verification
+	f.decode(f.call(f.admin, "GET", "/api/audit/verify", nil, 200), &chain)
+	if !chain.OK || len(chain.Links) != 1 || chain.Links[0].From != platform.KeyID(first) || chain.Links[0].To != m.Current || !chain.Links[0].Intact {
+		t.Fatalf("the audit chain: %+v", chain)
+	}
+	old, _ := platform.NewVault(first)
+	if _, err := f.app.Secrets.Vault.Open(old.Seal("forged")); err == nil {
+		t.Fatal("a value sealed with the old key opens")
+	}
 	f.call(f.admin, "GET", "/api/secrets/"+x.ID, nil, 200)
 
 	// No key, and nothing derived from one but its ID, is in the audit
@@ -158,6 +185,12 @@ func TestSecretsMasterKey(t *testing.T) {
 		}
 	}
 	f.sweep()
+}
+
+func fingerprint(v *platform.Vault, value string) string {
+	h := hmac.New(sha256.New, v.Derive("secrets.fingerprint"))
+	h.Write([]byte(value))
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // TestSecretsStrictSettings covers the choices an administrator has: bind

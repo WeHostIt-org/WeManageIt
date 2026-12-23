@@ -23,11 +23,16 @@ import (
 //     was replaced they get an outer layer with the master key. The binding
 //     of such a value is only known to the module that owns it, so an outer
 //     layer is what lets every value move to a new master key;
-//   - retired keys only open what a rotation did not reach, such as a file
-//     on another Core's disk. They are kept sealed by the master key.
+//   - retired keys open no stored value. They only read files a rotation did
+//     not reach, on another Core's disk, and check signatures made before
+//     it (DeriveFor). They are kept sealed by the master key.
 //
 // Whoever has an old master key and the database therefore opens nothing:
-// every value has the new master key on the outside.
+// every value has the new master key on the outside. Nor can they put a
+// value in: one without the master key's layer is refused. Every key
+// derived for a purpose comes from the master key too, so what was signed or
+// encrypted with it moves when the master key is replaced
+// (keyring.Module.Derived).
 
 // layered prefixes the outer layer. It begins as sealedV2 does, because it
 // is still a value bound to a purpose.
@@ -54,11 +59,18 @@ func newVaultKey(raw []byte) (vaultKey, error) {
 
 type ring struct {
 	master, data vaultKey
-	// open are the other keys values may still be sealed with.
+	// open is the other key of a rotation under way: values may still be
+	// sealed with it.
 	open []vaultKey
-	// partner is the other key of a rotation under way.
+	// partner is that key's bytes.
 	partner []byte
+	// retired are the keys of earlier rotations.
+	retired []vaultKey
 }
+
+// bare says whether a bound value may still be without an outer layer: when
+// the data key is the master key, or the key being replaced.
+func (r *ring) bare() bool { return !r.layered() || hmac.Equal(r.partner, r.data.raw) }
 
 func (r *ring) layered() bool { return !hmac.Equal(r.master.raw, r.data.raw) }
 
@@ -98,7 +110,7 @@ func KeyID(key []byte) string {
 // Keys are what a Vault works with after SetKeys.
 type Keys struct {
 	// Master seals; Data is the first master key; Partner is the other key
-	// of a rotation under way; Retired are older ones that only open.
+	// of a rotation under way; Retired are older ones.
 	Master, Data, Partner []byte
 	Retired               [][]byte
 }
@@ -115,17 +127,19 @@ func (v *Vault) SetKeys(k Keys) error {
 		return err
 	}
 	r.partner = append([]byte{}, k.Partner...)
-	seen := map[string]bool{string(k.Master): true, "": true}
-	for _, raw := range append([][]byte{k.Data, k.Partner}, k.Retired...) {
-		if seen[string(raw)] {
-			continue
+	if len(k.Partner) > 0 {
+		o, err := newVaultKey(k.Partner)
+		if err != nil {
+			return err
 		}
-		seen[string(raw)] = true
+		r.open = []vaultKey{o}
+	}
+	for _, raw := range append([][]byte{k.Data}, k.Retired...) {
 		o, err := newVaultKey(raw)
 		if err != nil {
 			return err
 		}
-		r.open = append(r.open, o)
+		r.retired = append(r.retired, o)
 	}
 	v.ring.Store(&r)
 	return nil
@@ -134,15 +148,9 @@ func (v *Vault) SetKeys(k Keys) error {
 // Master returns the master key, for the keyring package.
 func (v *Vault) Master() []byte { return v.ring.Load().master.raw }
 
-// DeriveLive is Derive for what does not outlive a master key: signatures
-// of cookies, forms and calls between Cores. They end with the key they
-// were made with, so an old master key cannot forge new ones.
-func (v *Vault) DeriveLive(purpose string) []byte {
-	return derive(v.ring.Load().master.raw, purpose)
-}
-
-// DeriveAccepted are the keys DeriveLive may have used on another Core
-// while the master key is being replaced.
+// DeriveAccepted are the keys Derive may have used: this one first, and
+// while the master key is being replaced also the other key's. What is kept
+// is read with either then, and moved to the first.
 func (v *Vault) DeriveAccepted(purpose string) [][]byte {
 	r := v.ring.Load()
 	out := [][]byte{derive(r.master.raw, purpose)}
@@ -150,6 +158,69 @@ func (v *Vault) DeriveAccepted(purpose string) [][]byte {
 		out = append(out, derive(r.partner, purpose))
 	}
 	return out
+}
+
+// DeriveFor is Derive from the master key with this ID, also a retired one:
+// to check a signature made while that key was in use. Never write with it.
+func (v *Vault) DeriveFor(id, purpose string) ([]byte, bool) {
+	r := v.ring.Load()
+	for _, k := range append(append([]vaultKey{r.master}, r.open...), r.retired...) {
+		if KeyID(k.raw) == id {
+			return derive(k.raw, purpose), true
+		}
+	}
+	return nil, false
+}
+
+// DeriveEver are the keys Derive ever used here, this one first. Only for
+// what Core cannot reach to replace and nobody gains from forging.
+func (v *Vault) DeriveEver(purpose string) [][]byte {
+	out := v.DeriveAccepted(purpose)
+	for _, k := range v.ring.Load().retired {
+		out = append(out, derive(k.raw, purpose))
+	}
+	return out
+}
+
+// ID names the master key in charge.
+func (v *Vault) ID() string { return KeyID(v.ring.Load().master.raw) }
+
+// AcceptedIDs name the keys DeriveAccepted uses, in the same order.
+func (v *Vault) AcceptedIDs() []string {
+	r := v.ring.Load()
+	out := []string{KeyID(r.master.raw)}
+	if len(r.partner) > 0 {
+		out = append(out, KeyID(r.partner))
+	}
+	return out
+}
+
+// FirstID names the installation's first master key.
+func (v *Vault) FirstID() string { return KeyID(v.ring.Load().data.raw) }
+
+// DeriveFirst is a value that names this installation whatever its master
+// key is now. Never sign or encrypt with it.
+func (v *Vault) DeriveFirst(purpose string) []byte { return derive(v.ring.Load().data.raw, purpose) }
+
+// OpenFile is Open for a file on this Core's disk, which a replacement of
+// the master key on another Core did not reach.
+func (v *Vault) OpenFile(s string) (string, error) {
+	plain, err := v.Open(s)
+	if err == nil {
+		return plain, nil
+	}
+	b, e := base64.StdEncoding.DecodeString(s)
+	if e != nil {
+		return "", err
+	}
+	for _, k := range v.ring.Load().retired {
+		if n := k.aead.NonceSize(); len(b) > n {
+			if p, e := k.aead.Open(nil, b[:n], b[n:], nil); e == nil {
+				return string(p), nil
+			}
+		}
+	}
+	return "", err
 }
 
 // sealedToken finds what may be a sealed value, on its own or inside a
@@ -212,6 +283,10 @@ func (r *ring) resealOne(t string, depth int) (string, Resealed) {
 		if !r.layered() {
 			return t, Resealed{}
 		}
+		if !r.bare() {
+			// Nothing Core wrote: every value has a layer by now.
+			return t, Resealed{Unknown: 1}
+		}
 		return r.layer(b), Resealed{Moved: 1}
 	}
 	b, err := base64.StdEncoding.DecodeString(t)
@@ -254,6 +329,9 @@ func (r *ring) peel(s string) ([]byte, error) {
 			return nil, errors.New("encrypted value was changed or the master key changed")
 		}
 		return b, nil
+	}
+	if !r.bare() {
+		return nil, errors.New("encrypted value was not written with this master key")
 	}
 	b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(s, sealedV2))
 	if err != nil {

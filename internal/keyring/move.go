@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -287,7 +288,7 @@ func (m *Module) move(ctx context.Context, phase string, at cursor) error {
 			}
 		}
 	}
-	for _, name := range m.movers() {
+	for _, name := range names(m.Movers) {
 		if err = m.at("move " + name); err != nil {
 			return err
 		}
@@ -295,7 +296,40 @@ func (m *Module) move(ctx context.Context, phase string, at cursor) error {
 			return fmt.Errorf("moving %s: %w", name, err)
 		}
 	}
+	for _, name := range names(m.Derived) {
+		at.Table, at.Page, at.Done = "~"+name, 0, at.Total
+		if err = m.step(ctx, phase, tenant.Platform.String(), at, func(pgx.Tx) error { return nil }); err != nil {
+			return err
+		}
+		if err = m.at("move " + name); err != nil {
+			return err
+		}
+		// One that fails must not keep the others back; the verification
+		// reports it.
+		if _, err = m.derived(ctx, name, everyone, false); ctx.Err() != nil {
+			return errStopped
+		} else if err != nil {
+			slog.ErrorContext(ctx, "The master key replacement could not move "+name, "error", plainError(err))
+		}
+		if err = m.at("moved " + name); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+func (m *Module) derived(ctx context.Context, name string, everyone []string, dry bool) (int, error) {
+	left := 0
+	var failed error
+	for _, s := range everyone {
+		id, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			return left, err
+		}
+		n, err := m.Derived[name](tenant.With(ctx, tenant.ID(id)), dry)
+		left, failed = left+n, errors.Join(failed, err)
+	}
+	return left, failed
 }
 
 func (m *Module) resealOne(s string) (string, bool) {
@@ -303,9 +337,9 @@ func (m *Module) resealOne(s string) (string, bool) {
 	return next, found.Moved > 0
 }
 
-func (m *Module) movers() []string {
+func names[T any](from map[string]T) []string {
 	out := []string{}
-	for name := range m.Movers {
+	for name := range from {
 		out = append(out, name)
 	}
 	sort.Strings(out)
@@ -362,9 +396,19 @@ func (m *Module) verify(ctx context.Context) (Report, error) {
 	if err != nil {
 		return r, err
 	}
-	for _, name := range m.movers() {
+	for _, name := range names(m.Movers) {
 		out := TableReport{Table: name}
 		if out.Left, err = m.Movers[name](ctx, true, m.resealOne); err != nil {
+			out.Error = "This place could not be read"
+			out.Left++
+		}
+		if r.Left += out.Left; out.Left > 0 {
+			r.Tables = append(r.Tables, out)
+		}
+	}
+	for _, name := range names(m.Derived) {
+		out := TableReport{Table: name}
+		if out.Left, err = m.derived(ctx, name, everyone, true); err != nil {
 			out.Error = "This place could not be read"
 			out.Left++
 		}

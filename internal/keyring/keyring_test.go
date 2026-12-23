@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,8 +74,16 @@ func open(t *testing.T) *install {
 	i := &install{t: t, ctx: ctx, db: db, dir: dir, first: key, disk: filepath.Join(dir, "code.bin")}
 	i.exec(`CREATE TABLE plain(id int PRIMARY KEY,secret text NOT NULL,note text NOT NULL)`)
 	i.exec(`CREATE TABLE bound(id int PRIMARY KEY,secret text NOT NULL,doc jsonb NOT NULL,list text[] NOT NULL,raw bytea NOT NULL,upper text GENERATED ALWAYS AS (upper(secret)) STORED)`)
+	i.exec(`CREATE TABLE signed(id int PRIMARY KEY,mac text NOT NULL)`)
 	i.start()
 	v := i.mod.Vault
+	for n := 0; n < rowsEach; n++ {
+		mac := hex.EncodeToString(v.Derive(fmt.Sprint("signed-", n)))
+		if n == 0 {
+			mac = "forged"
+		}
+		i.exec(`INSERT INTO signed VALUES($1,$2)`, n, mac)
+	}
 	for n := 0; n < rowsEach; n++ {
 		nested, _ := json.Marshal(map[string]string{"token": v.Seal(fmt.Sprint("nested-", n)), "bound": v.SealFor("doc", fmt.Sprint(n), fmt.Sprint("inner-", n))})
 		i.exec(`INSERT INTO plain VALUES($1,$2,$3)`, n, v.Seal(fmt.Sprint("plain-", n)), "a note "+strings.Repeat("ab12", 16)+" with a hash")
@@ -127,6 +136,7 @@ func (i *install) start() {
 		}
 		return 1, err
 	}
+	i.mod.Derived["signatures"] = i.sign
 	i.mod.Interrupt = func(at string) error {
 		i.seen = append(i.seen, at)
 		if at == i.stop {
@@ -135,6 +145,34 @@ func (i *install) start() {
 		}
 		return nil
 	}
+}
+
+// sign moves the signatures: one step at a time, so a crash can be between.
+func (i *install) sign(ctx context.Context, dry bool) (int, error) {
+	left := 0
+	for n := 0; n < rowsEach; n++ {
+		var mac string
+		if err := i.db.QueryRow(ctx, `SELECT mac FROM signed WHERE id=$1`, n).Scan(&mac); err != nil {
+			return left, err
+		}
+		keys := i.mod.Vault.DeriveAccepted(fmt.Sprint("signed-", n))
+		if len(keys) < 2 || mac != hex.EncodeToString(keys[1]) {
+			continue
+		}
+		if dry {
+			left++
+			continue
+		}
+		if n == rowsEach/2 {
+			if err := i.mod.at("half of the signatures"); err != nil {
+				return left, err
+			}
+		}
+		if _, err := i.db.Exec(ctx, `UPDATE signed SET mac=$2 WHERE id=$1`, n, hex.EncodeToString(keys[0])); err != nil {
+			return left, err
+		}
+	}
+	return left, nil
 }
 
 func note(pgx.Tx, string, string) error { return nil }
@@ -196,6 +234,25 @@ func (i *install) readable(when string) {
 		s, err = v.OpenBound("doc", k, nested["bound"])
 		same(s, err, "inner-"+k)
 	}
+	macs, err := i.db.Query(i.ctx, `SELECT id,mac FROM signed`)
+	if err != nil {
+		i.t.Fatal(err)
+	}
+	defer macs.Close()
+	for macs.Next() {
+		var id int
+		var mac string
+		if err = macs.Scan(&id, &mac); err != nil {
+			i.t.Fatal(err)
+		}
+		holds := false
+		for _, key := range v.DeriveAccepted(fmt.Sprint("signed-", id)) {
+			holds = holds || mac == hex.EncodeToString(key)
+		}
+		if holds != (id > 0) {
+			i.t.Fatalf("%s: signature %d holds: %v", when, id, holds)
+		}
+	}
 	b, _ := os.ReadFile(i.disk)
 	s, err := v.Open(string(b))
 	same(s, err, "codebase")
@@ -209,6 +266,24 @@ func (i *install) readable(when string) {
 func (i *install) useless(key []byte) {
 	i.t.Helper()
 	old, _ := platform.NewVault(key)
+	// Nor can its holder put in anything that Core takes for its own.
+	now := i.mod.Vault
+	if _, err := now.Open(old.Seal("forged")); err == nil {
+		i.t.Fatal("a value sealed with a retired key opens")
+	}
+	if _, err := now.OpenBound("bound", "1", old.SealFor("bound", "1", "forged")); err == nil {
+		i.t.Fatal("a bound value sealed with a retired key opens")
+	}
+	if next, found := now.Reseal(old.Seal("forged")); found.Moved > 0 || next == "" {
+		i.t.Fatal("a value sealed with a retired key is moved")
+	}
+	if bytes.Equal(now.Derive("x"), old.Derive("x")) {
+		i.t.Fatal("a derived key did not change")
+	}
+	var signed int
+	if err := i.db.QueryRow(i.ctx, `SELECT count(*) FROM signed WHERE mac=$1`, hex.EncodeToString(old.Derive("signed-1"))).Scan(&signed); err != nil || signed > 0 {
+		i.t.Fatal("a signature of the retired key is left", err)
+	}
 	for _, q := range []string{`SELECT secret FROM plain`, `SELECT secret FROM bound`, `SELECT doc->>'a' FROM bound`, `SELECT doc->'b'->>0 FROM bound`, `SELECT list[2] FROM bound`, `SELECT convert_from(raw,'UTF8') FROM bound`, `SELECT ring FROM core_master_key`, `SELECT next_ring FROM core_master_key WHERE next_ring<>''`} {
 		rows, err := i.db.Query(i.ctx, q)
 		if err != nil {
@@ -290,6 +365,33 @@ func TestReplaceTheKeyWithACrashAtEveryStep(t *testing.T) {
 	if len(files) != 2 {
 		t.Fatalf("files left behind: %d", len(files))
 	}
+	// A value that comes back under the old key between the verification
+	// and the commit is not lost: it is moved first.
+	old, _ := platform.NewVault(i.mod.Vault.Master())
+	before := i.mod.Vault.Master()
+	for i.phase() != Verified {
+		var err error
+		switch i.phase() {
+		case Idle:
+			_, err = i.mod.Prepare(i.ctx, note)
+		case Prepared:
+			err = i.mod.Start(i.ctx, "alex", "a test", "", note)
+		default:
+			err = i.mod.Work(i.ctx)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	i.exec(`UPDATE plain SET secret=$1 WHERE id=1`, old.Seal("plain-1"))
+	if err := i.mod.Commit(i.ctx, note); err == nil || i.phase() != Running {
+		t.Fatal("committed over a value under the old key", err)
+	}
+	if err := errors.Join(i.mod.Work(i.ctx), i.mod.Commit(i.ctx, note)); err != nil {
+		t.Fatal(err)
+	}
+	i.readable("after the late value")
+	i.useless(before)
 	// Every step of the next replacements crashes once. They also show
 	// that a key that was replaced twice still leaves everything readable.
 	for _, at := range steps {

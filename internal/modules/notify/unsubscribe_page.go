@@ -55,7 +55,7 @@ var invalidUnsubscribe = unsubscribeView{Heading: "Link Not Valid", Message: "Th
 // unsubscribeNonce binds the page's form to the page Core rendered, so
 // another site cannot post it.
 func (m *Module) unsubscribeNonce(token string, at int64) string {
-	mac := hmac.New(sha256.New, m.Vault.DeriveLive("notify.unsubscribe-form"))
+	mac := hmac.New(sha256.New, m.Vault.Derive("notify.unsubscribe-form"))
 	fmt.Fprintf(mac, "%s|%d", token, at)
 	return hex.EncodeToString(mac.Sum(nil))
 }

@@ -27,9 +27,10 @@ func NewVault(key []byte) (*Vault, error) {
 }
 
 // Derive returns a key for one purpose, such as signing the audit chain,
-// derived from the installation's first master key so it cannot be
-// recomputed without it and stays the same when the master key is replaced.
-func (v *Vault) Derive(purpose string) []byte { return derive(v.ring.Load().data.raw, purpose) }
+// derived from the master key so it cannot be recomputed without it. It
+// changes when the master key is replaced: do not keep it, read with
+// DeriveAccepted, and move what is stored (keyring.Module.Derived).
+func (v *Vault) Derive(purpose string) []byte { return derive(v.ring.Load().master.raw, purpose) }
 
 func derive(key []byte, purpose string) []byte {
 	h := hmac.New(sha256.New, key)

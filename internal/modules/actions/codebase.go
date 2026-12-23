@@ -141,9 +141,12 @@ func (m *Module) openCodebase(hash string) ([]codebaseEntry, error) {
 	if err != nil {
 		return nil, errors.New("The codebase is missing from Core's data directory")
 	}
-	raw, err := m.Vault.Open(string(sealed))
+	raw, err := m.Vault.OpenFile(string(sealed))
 	if err != nil {
 		return nil, err
+	}
+	if sum := sha256.Sum256([]byte(raw)); hex.EncodeToString(sum[:]) != hash {
+		return nil, errors.New("The stored codebase was changed")
 	}
 	return readCodebase([]byte(raw))
 }

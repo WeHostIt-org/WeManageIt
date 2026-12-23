@@ -1,10 +1,12 @@
 package search
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"testing"
 
+	"wemanageit/internal/platform"
 	"wemanageit/internal/search/query"
 )
 
@@ -69,13 +71,20 @@ func TestTokens(t *testing.T) {
 	if slices.Contains(got, "a") {
 		t.Error("one-character words are not tokens")
 	}
-	m := &Module{blindKey: []byte("k")}
+	vault := func(b byte) *platform.Vault {
+		v, err := platform.NewVault(bytes.Repeat([]byte{b}, 32))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	m := &Module{Vault: vault(1)}
 	a, b := m.blindTokens("Exit status 137"), m.blindTokens("exit STATUS 137 exit")
 	if len(a) != 3 || !slices.Equal(a, b) {
 		t.Errorf("tokens %v %v", a, b)
 	}
-	other := &Module{blindKey: []byte("other")}
-	if other.blindHash("exit") == m.blindHash("exit") {
+	other := &Module{Vault: vault(2)}
+	if slices.Equal(other.blindTokens("exit"), m.blindTokens("exit")) {
 		t.Error("the hash is not keyed")
 	}
 }
@@ -108,7 +117,7 @@ func TestHighlight(t *testing.T) {
 }
 
 func TestCursor(t *testing.T) {
-	m := &Module{cursorKey: []byte("key")}
+	m := &Module{}
 	c := m.sealCursor("type:server", cursor{Offset: 25})
 	var out cursor
 	if !m.openCursor(c, "type:server", &out) || out.Offset != 25 {

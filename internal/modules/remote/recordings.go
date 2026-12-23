@@ -92,6 +92,8 @@ type Recording struct {
 	userID    string
 	startedAt time.Time
 	updatedAt time.Time
+	// keyID names the master key its chunks are under, empty for the first.
+	keyID string
 }
 
 // bind is the recording's session binding (binding).
@@ -460,13 +462,13 @@ func (m *Module) audit(r *http.Request, action, resource, outcome string, detail
 // its session; $1 is the tenant.
 const recordingColumns = `r.id::text,r.session_id::text,s.connection_id,s.name,s.target,s.protocol,s.username,r.state,r.stop_reason,r.required,r.input_recorded,
  r.bytes,r.raw_bytes,r.events,r.chunks,r.duration_ms,r.cols,r.rows,r.legal_hold,r.hold_reason,r.created_at,r.ended_at,r.chain_head,
- r.ended_at+make_interval(days=>COALESCE((SELECT st.retention_days FROM remote_recording_settings st WHERE st.tenant_id=$1),90)),s.user_id,s.started_at,r.updated_at`
+ r.ended_at+make_interval(days=>COALESCE((SELECT st.retention_days FROM remote_recording_settings st WHERE st.tenant_id=$1),90)),s.user_id,s.started_at,r.updated_at,r.key_id`
 
 func scanRecording(row pgx.Row, extra ...any) (Recording, error) {
 	var c Recording
 	err := row.Scan(append([]any{&c.ID, &c.SessionID, &c.ConnectionID, &c.Name, &c.Target, &c.Protocol, &c.Username, &c.State, &c.StopReason, &c.Required, &c.InputRecorded,
 		&c.Bytes, &c.RawBytes, &c.Events, &c.Chunks, &c.DurationMs, &c.Cols, &c.Rows, &c.LegalHold, &c.HoldReason, &c.CreatedAt, &c.EndedAt, &c.head, &c.ExpiresAt,
-		&c.userID, &c.startedAt, &c.updatedAt}, extra...)...)
+		&c.userID, &c.startedAt, &c.updatedAt, &c.keyID}, extra...)...)
 	if c.LegalHold {
 		c.ExpiresAt = nil
 	}
@@ -589,7 +591,7 @@ const chunkPage = 8
 // A failed check is not an error: it is in the Integrity returned.
 func (m *Module) walk(ctx context.Context, c Recording, from, to int, fn func(seq int, evs []event) error) (Integrity, error) {
 	out := Integrity{Status: DoesNotMatch}
-	if m.seal == nil {
+	if m.vault == nil {
 		out.Problem = "This Core cannot open recordings"
 		return out, nil
 	}
@@ -636,14 +638,18 @@ func (m *Module) walk(ctx context.Context, c Recording, from, to int, fn func(se
 		if err = rows.Err(); err != nil {
 			return out, err
 		}
+		keys := m.sealers()
 		for _, k := range page {
 			if k.seq != n {
 				return broken(n, "A chunk is missing or out of order")
 			}
-			if !hmac.Equal(k.mac, m.seal.link(c.ID, k.seq, bind, prev, k.data)) {
+			if !linked(keys, c.ID, k.seq, bind, prev, k.mac, k.data) {
+				if m.rekeyed(ctx, c) {
+					return out, errRekeyed
+				}
 				return broken(n, "A chunk was changed, or the session's record no longer matches it")
 			}
-			plain, err := m.seal.open(c.ID, k.seq, bind, k.data)
+			plain, err := openChunk(keys, c.ID, k.seq, bind, k.data)
 			if err != nil {
 				return broken(n, "A chunk cannot be opened")
 			}
@@ -674,6 +680,9 @@ func (m *Module) walk(ctx context.Context, c Recording, from, to int, fn func(se
 		return out, nil
 	}
 	if n != c.Chunks || !hmac.Equal(prev, c.head) {
+		if m.rekeyed(ctx, c) {
+			return out, errRekeyed
+		}
 		return broken(n, "Chunks were removed or added")
 	}
 	return m.check(ctx, c, out, prev)
@@ -714,8 +723,12 @@ func (m *Module) check(ctx context.Context, c Recording, out Integrity, head []b
 	}
 	var endHead string
 	var chunks int
-	err = m.DB.QueryRow(ctx, `SELECT COALESCE(details->>'chainHead',''),COALESCE((details->>'chunks')::int,-1) FROM audit
- WHERE action='remote.session.end' AND resource=$1 ORDER BY id DESC LIMIT 1`, "remote-session:"+c.SessionID).Scan(&endHead, &chunks)
+	var end int64
+	err = m.DB.QueryRow(ctx, `SELECT id,COALESCE(details->>'chainHead',''),COALESCE((details->>'chunks')::int,-1) FROM audit
+ WHERE action='remote.session.end' AND resource=$1 ORDER BY id DESC LIMIT 1`, "remote-session:"+c.SessionID).Scan(&end, &endHead, &chunks)
+	if err == nil {
+		endHead, err = m.movedHead(ctx, c, end, endHead)
+	}
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		out.Status = NotYetVerified
@@ -728,6 +741,27 @@ func (m *Module) check(ctx context.Context, c Recording, out Integrity, head []b
 	}
 	out.Status, out.Audited = Verified, true
 	return out, nil
+}
+
+// movedHead follows a chain's end from the entry that ended the recording
+// over the replacements of the master key since.
+func (m *Module) movedHead(ctx context.Context, c Recording, end int64, head string) (string, error) {
+	rows, err := m.DB.Query(ctx, `SELECT COALESCE(details->>'chainHeadBefore',''),COALESCE(details->>'chainHead','') FROM audit
+ WHERE action=$1 AND resource=$2 AND details->>'recording'=$3 AND id>$4 ORDER BY id`, rekeyAction, "remote-session:"+c.SessionID, c.ID, end)
+	if err != nil {
+		return head, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var before, after string
+		if err = rows.Scan(&before, &after); err != nil {
+			return head, err
+		}
+		if before == head {
+			head = after
+		}
+	}
+	return head, rows.Err()
 }
 
 // cast streams a recording as asciicast v2 for replay; export sends the

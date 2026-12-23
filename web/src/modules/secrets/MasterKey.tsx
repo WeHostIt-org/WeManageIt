@@ -84,6 +84,15 @@ const stepText: Record<Step, { title: string; body: string; busy: string }> = {
   },
 };
 
+/** staysText is what keeps the old key, or ends with it, told before a
+ *  replacement starts (docs/MASTER-KEY.md). */
+export const staysText = [
+  "Links to unsubscribe in e-mails that were sent already keep working. Whoever has the old key could unsubscribe somebody with it, and nothing else.",
+  "Infrastructure plans that wait for an apply, and CrowdSec plans, have to be made again after the commit.",
+  "Audit entries from before the commit keep their digests. The commit fixes them with the new key, so nobody can change them with the old one.",
+  "Database backups and copies made earlier still open with the old key.",
+];
+
 /** steps are what can be done now, the main one first. */
 export function steps(
   m: Pick<MasterKey, "phase" | "available" | "needsFile">,
@@ -191,6 +200,16 @@ export function MasterKeyTab() {
               <p className="notice warning" role="status">
                 This Core has no data directory it could keep a new key in.
               </p>
+            )}
+            {(m.phase === "idle" || m.phase === "prepared") && (
+              <details>
+                <summary>What Does Not Move</summary>
+                <ul>
+                  {staysText.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
+              </details>
             )}
             <div className="form-actions">
               {steps(m).map((s, i) => (

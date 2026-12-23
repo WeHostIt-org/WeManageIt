@@ -18,7 +18,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"wemanageit/internal/platform"
 	"wemanageit/internal/secretscan"
 )
 
@@ -142,11 +141,14 @@ type sealer struct {
 	chain []byte
 }
 
-func newSealer(v *platform.Vault) (*sealer, error) {
-	if v == nil {
-		return nil, errors.New("no master key")
-	}
-	block, err := aes.NewCipher(v.Derive("remote.recordings.seal"))
+// The purposes of the two derived keys (platform.Vault.Derive).
+const (
+	sealPurpose  = "remote.recordings.seal"
+	chainPurpose = "remote.recordings.chain"
+)
+
+func newSealer(seal, chain []byte) (*sealer, error) {
+	block, err := aes.NewCipher(seal)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +156,7 @@ func newSealer(v *platform.Vault) (*sealer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &sealer{aead: aead, chain: v.Derive("remote.recordings.chain")}, nil
+	return &sealer{aead: aead, chain: chain}, nil
 }
 
 // chunkAD is a chunk's associated data: the recording, the chunk's number

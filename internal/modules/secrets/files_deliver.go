@@ -665,13 +665,13 @@ func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wan
 		if versions == nil {
 			versions = map[string]int{}
 		}
-		if _, err := m.DB.Exec(ctx, `INSERT INTO config_deliveries(assignment_id,server_id,state,digest,versions,message,swap,path,delivered_at,checked_at,drift_at)
- VALUES($1::uuid,$2,$3,$4,CASE WHEN $4='' THEN '{}'::jsonb ELSE $5 END,$6,$7,$8,CASE WHEN $4<>'' THEN now() END,now(),CASE WHEN $9 THEN now() END)
+		if _, err := m.DB.Exec(ctx, `INSERT INTO config_deliveries(assignment_id,server_id,state,digest,versions,message,swap,path,delivered_at,checked_at,drift_at,key_id)
+ VALUES($1::uuid,$2,$3,$4,CASE WHEN $4='' THEN '{}'::jsonb ELSE $5 END,$6,$7,$8,CASE WHEN $4<>'' THEN now() END,now(),CASE WHEN $9 THEN now() END,$10)
  ON CONFLICT(assignment_id,server_id) DO UPDATE SET state=EXCLUDED.state,
  message=CASE WHEN EXCLUDED.state='delivered' AND EXCLUDED.digest='' AND config_deliveries.state='delivered' THEN config_deliveries.message ELSE EXCLUDED.message END,checked_at=now(),drift_at=COALESCE(EXCLUDED.drift_at,config_deliveries.drift_at),
  path=CASE WHEN EXCLUDED.path='' THEN config_deliveries.path ELSE EXCLUDED.path END,swap=CASE WHEN EXCLUDED.path='' THEN config_deliveries.swap ELSE EXCLUDED.swap END,
- digest=CASE WHEN EXCLUDED.digest='' THEN config_deliveries.digest ELSE EXCLUDED.digest END,versions=CASE WHEN EXCLUDED.digest='' THEN config_deliveries.versions ELSE EXCLUDED.versions END,delivered_at=COALESCE(EXCLUDED.delivered_at,config_deliveries.delivered_at)`,
-			x.a.ID, id, state, digest, versions, message, at.Swap, path, drift); err != nil && ctx.Err() == nil {
+ digest=CASE WHEN EXCLUDED.digest='' THEN config_deliveries.digest ELSE EXCLUDED.digest END,key_id=CASE WHEN EXCLUDED.digest='' THEN config_deliveries.key_id ELSE EXCLUDED.key_id END,versions=CASE WHEN EXCLUDED.digest='' THEN config_deliveries.versions ELSE EXCLUDED.versions END,delivered_at=COALESCE(EXCLUDED.delivered_at,config_deliveries.delivered_at)`,
+			x.a.ID, id, state, digest, versions, message, at.Swap, path, drift, m.Vault.ID()); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "Secrets: a delivery of config files was not recorded", "error", err)
 		}
 	}
@@ -712,6 +712,8 @@ func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wan
 		}
 		if there[folder] == x.digest {
 			record(x, "delivered", "", false, false, now)
+			// A replacement of the master key emptied it.
+			_, _ = m.DB.Exec(ctx, `UPDATE config_deliveries SET digest=$3,key_id=$4 WHERE assignment_id=$1::uuid AND server_id=$2 AND digest=''`, x.a.ID, id, m.fingerprint("files:"+x.digest), m.Vault.ID())
 			continue
 		}
 		var last string

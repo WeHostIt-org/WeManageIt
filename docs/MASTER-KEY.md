@@ -43,15 +43,49 @@ codebases.
 
 The report names tables in which text looks sealed but is not Core's. It is left as it is.
 
-Some things stay with the installation's **first** master key, which Core then keeps in the database, sealed with the
-current one:
+What is encrypted, signed or hashed with a key that Core derives from the master key moves too:
 
-- the inner layer of values that are bound to their place. They get the new master key as an outer layer, so the first key
-  alone opens none of them;
-- the signatures of the audit chain and of session recordings, Flow binaries and the hashes of the blind search index.
-  Whoever has an old master key **and** can write to the database could forge those signatures. Export audit heads to a
-  place outside Core ([Audit trail](AUDIT.md)) if that matters to you.
+| What | How |
+| --- | --- |
+| Session recordings | Every chunk is encrypted again and its chain is made again. An audit entry `remote.recording.rekey` ties the new chain to the old one |
+| Files of Flow runs, on disk or in S3 | Encrypted again and stored under a new name. The old bytes are deleted |
+| Recovery plans and run records | Signed again |
+| The search index of scripts and outputs, and the fingerprints of secrets | Made again |
+| The audit trail | A new segment, see below |
 
+While secrets move, Core reads these with either key. A file or recording that was damaged or changed before does not
+become valid by moving: it stays as it is, and its check still says so. If the S3 storage does not answer, the report
+says so and the commit has to wait.
+
+After the commit Core accepts nothing that was made with the old key. Whoever has it and can write to the database cannot
+put a value, a signature or a recording there that Core takes for its own.
+
+### The audit trail
+
+Audit entries are not rewritten. The commit seals everything up to that moment with the old key, checks the chain, and
+closes this segment with a link that names its last entry and digest, whether the chain was intact, and both public keys.
+Both keys sign the link, and the new key protects it. New entries are sealed with the new key. **Verify Chain** checks all
+segments and the links between them.
+
+What a holder of the old key could still forge: **nothing after the link, and nothing before it that Verify Chain would
+not find**, because the link fixes the digest the old segment ends with. Anything they changed before the commit is not
+undone by it. Compare with heads you [exported](AUDIT.md) if you fear that.
+
+The signing key for exported heads changes as well. The link is forwarded to every destination as an `audit.head` entry
+with the old and the new public key.
+
+### What does not move
+
+The page lists this before you start:
+
+- **Links to unsubscribe in e-mails that were sent.** Core cannot change them, and they have to go on working. Whoever has
+  an old key could make such a link and unsubscribe somebody. Nothing else accepts an old key.
+- **Infrastructure plans waiting for an apply, and CrowdSec plans.** They are refused after the commit. Make them again.
+- **Backups and copies made earlier** open with the old key.
+
+The first master key also stays in the database, sealed with the current one, as the inner layer of values that are bound
+to their place. Those have the current key as an outer layer, and Core refuses one without it, so the first key alone
+opens and forges none.
 ## Interruptions and recovery
 
 A replacement can be interrupted at any moment, by a crash, a restart or a lost database connection. **Start Core again
@@ -62,6 +96,7 @@ them.
 | --- | --- |
 | Core stopped while it was moving secrets, or going back | Start it. It continues by itself, and the page shows the progress |
 | Core stopped during the commit | Start it. The database decides which key is in use; Core puts it into `master.key` if that had not happened |
+| "Some values came back under the old key" at the commit | Something wrote back a value it had read before. Core moves it. Commit again when the state is **Verified** |
 | "Some values could not be moved" | Rows were locked, or a wrapping backend did not answer. Core tries again. The report names the tables. Go back if it does not end |
 | `master.key` is lost during a replacement | Start Core with `master.key.next`. It writes `master.key` again |
 | `master.key.next` is lost during a replacement, and Core still runs | Nothing. Core writes it again from memory |

@@ -107,10 +107,9 @@ type Module struct {
 	CancelRunApproval func(ctx context.Context, runID string)
 	// Replica names this Core in step leases.
 	Replica string
-	// SignKey signs the hash of each published version, so a version
-	// changed in the database is refused (a key Core derives from its
-	// master key).
-	SignKey []byte
+	// Vault gives the key that signs each published version's hash and each
+	// run's record, so one changed in the database is refused.
+	Vault *platform.Vault
 	// Snapshot chooses the backup a restore step restores, as one person:
 	// the newest snapshot of the policy that no safety backup made. Label
 	// names it for people. Nil where backups are not served.

@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -257,7 +258,7 @@ func (m *Module) Scan(ctx context.Context) error {
 	defer m.scanning.Unlock()
 	ctx, cancel := context.WithTimeout(tenant.AsPlatform(ctx), 5*time.Minute)
 	defer cancel()
-	start := m.now()
+	start, key := m.now(), m.Vault.ID()
 	exists, tenanted, err := m.columns(ctx)
 	if err != nil {
 		return err
@@ -317,6 +318,9 @@ func (m *Module) Scan(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.secrets.scan'))`); err != nil {
 			return err
 		}
+		if m.Vault.ID() != key {
+			return errors.New("the master key changed during the scan")
+		}
 		ids := map[string]string{}
 		for _, f := range all {
 			id, err := m.store(ctx, tx, f, start)
@@ -356,13 +360,13 @@ func (m *Module) Scan(ctx context.Context) error {
 // store saves one secret's metadata and fingerprints.
 func (m *Module) store(ctx context.Context, tx pgx.Tx, f found, at time.Time) (string, error) {
 	var id string
-	err := tx.QueryRow(ctx, `INSERT INTO secret_inventory AS s(id,source,ref,name,workspace_id,backend,detail,reference,created_at,changed_at,source_expires_at,last_used_at,change_mark,first_seen,seen_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14)
+	err := tx.QueryRow(ctx, `INSERT INTO secret_inventory AS s(id,source,ref,name,workspace_id,backend,detail,reference,created_at,changed_at,source_expires_at,last_used_at,change_mark,first_seen,seen_at,key_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14,$15)
  ON CONFLICT(source,ref) DO UPDATE SET name=EXCLUDED.name,workspace_id=EXCLUDED.workspace_id,backend=EXCLUDED.backend,detail=EXCLUDED.detail,reference=EXCLUDED.reference,
   created_at=COALESCE(EXCLUDED.created_at,s.created_at),source_expires_at=EXCLUDED.source_expires_at,last_used_at=GREATEST(s.last_used_at,EXCLUDED.last_used_at),
-  changed_at=COALESCE(EXCLUDED.changed_at,CASE WHEN s.change_mark<>'' AND EXCLUDED.change_mark<>'' AND s.change_mark<>EXCLUDED.change_mark THEN EXCLUDED.seen_at ELSE s.changed_at END),
-  change_mark=EXCLUDED.change_mark,seen_at=EXCLUDED.seen_at,gone_at=NULL
- RETURNING id::text`, platform.ID(), f.source, f.ref, f.name, f.workspace, f.backend, f.detail, f.reference, f.created, f.changed, f.expires, f.used, f.mark, at).Scan(&id)
+  changed_at=COALESCE(EXCLUDED.changed_at,CASE WHEN s.change_mark<>'' AND EXCLUDED.change_mark<>'' AND s.change_mark<>EXCLUDED.change_mark AND s.key_id IN (EXCLUDED.key_id,$16) THEN EXCLUDED.seen_at ELSE s.changed_at END),
+  change_mark=EXCLUDED.change_mark,key_id=EXCLUDED.key_id,seen_at=EXCLUDED.seen_at,gone_at=NULL
+ RETURNING id::text`, platform.ID(), f.source, f.ref, f.name, f.workspace, f.backend, f.detail, f.reference, f.created, f.changed, f.expires, f.used, f.mark, at, m.Vault.ID(), m.firstKeyMark()).Scan(&id)
 	if err != nil {
 		return "", err
 	}

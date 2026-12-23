@@ -139,6 +139,12 @@ type Module struct {
 	// another system's envelope, or in files. Each returns how many it
 	// moved, given a function that reseals one text.
 	Movers map[string]Mover
+	// Derived move what is encrypted, signed or hashed with a key derived
+	// from the master key (platform.Vault.Derive).
+	Derived map[string]DerivedMover
+	// Committing change what can only change together with the master key,
+	// in the transaction that does.
+	Committing []func(ctx context.Context, tx pgx.Tx, from, to string) error
 	// Interrupt is called before and after every step in tests; an error
 	// stops Core there, as a crash would.
 	Interrupt func(at string) error
@@ -154,6 +160,13 @@ type Module struct {
 // Mover moves one place's values: reseal returns the text to store and
 // whether it changed. With dry set it only counts.
 type Mover func(ctx context.Context, dry bool, reseal func(string) (string, bool)) (moved int, err error)
+
+// DerivedMover brings one tenant's data of one kind to the vault's current
+// keys, reading it with those DeriveAccepted gives, and returns how much is
+// left. What neither key fits was changed by somebody: it stays as it is,
+// still recognizably wrong, and does not count. It can be stopped anywhere
+// and called again. With dry set it only counts.
+type DerivedMover func(ctx context.Context, dry bool) (left int, err error)
 
 type state struct {
 	Phase, Current, Ring, Next, NextRing string
@@ -205,7 +218,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, files Fil
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	m := &Module{DB: db, Vault: vault, Files: files, Movers: map[string]Mover{}, Audit: platform.WriteAudit, id: platform.ID()}
+	m := &Module{DB: db, Vault: vault, Files: files, Movers: map[string]Mover{}, Derived: map[string]DerivedMover{}, Audit: platform.WriteAudit, id: platform.ID()}
 	// The key the vault was opened with; tests have no file for it.
 	m.held = map[string][]byte{platform.KeyID(vault.Master()): vault.Master()}
 	return m, m.Follow(ctx)
@@ -571,13 +584,31 @@ func (m *Module) Commit(ctx context.Context, record func(tx pgx.Tx, from, to str
 	if err := m.at("before committing"); err != nil {
 		return err
 	}
-	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+	// The old key opens nothing from here on. A value somebody wrote back
+	// since the verification, as they had read it before, would be lost.
+	if s, err := load(ctx, m.DB, ""); err != nil || s.Phase != Verified {
+		return ErrPhase
+	}
+	last, err := m.verify(ctx)
+	if err != nil {
+		return err
+	}
+	if last.Left > 0 {
+		_, _ = m.DB.Exec(ctx, `UPDATE core_master_key SET phase='running',cursor='{}',report='{}',updated_at=now() WHERE phase='verified'`)
+		return Refusal("Some values came back under the old key since the verification. Core is moving them; commit again when that is done.")
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		s, err := load(ctx, tx, " FOR UPDATE")
 		if err != nil || s.Phase != Verified {
 			return ErrPhase
 		}
 		if err = m.ready(ctx, s.Next, true); err != nil {
 			return err
+		}
+		for _, change := range m.Committing {
+			if err = change(ctx, tx, s.Current, s.Next); err != nil {
+				return err
+			}
 		}
 		if _, err = tx.Exec(ctx, `UPDATE core_master_key SET phase='idle',current_id=next_id,ring=next_ring,next_id='',next_ring='',rotation=NULL,updated_at=now()`); err != nil {
 			return err
