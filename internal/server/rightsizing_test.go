@@ -19,7 +19,7 @@ func TestRightSizingOnCore(t *testing.T) {
 	engine := newFakeEngine()
 	id := strings.Repeat("0", 60) + "2000"
 	const mib = 1 << 20
-	engine.containers[id] = map[string]any{"Id": id, "Name": "/cache", "Config": map[string]any{"Image": "cache:1"},
+	engine.containers[id] = map[string]any{"Id": id, "Name": "/cache", "Config": map[string]any{"Image": "cache:1", "Env": []any{"PASSWORD=hunter2"}},
 		"HostConfig": map[string]any{"NanoCpus": 2_000_000_000, "Memory": 2048 * mib}, "State": map[string]any{"Running": true, "Status": "running"}, "Mounts": []any{}, "NetworkSettings": map[string]any{"Networks": map[string]any{}}}
 	// The fake engine keeps a replaced container's name and restart policy.
 	engine.Extra = func(w http.ResponseWriter, r *http.Request, path string, _ []byte) bool {
@@ -106,5 +106,13 @@ func TestRightSizingOnCore(t *testing.T) {
 		if !regexp.MustCompile(want).MatchString(trail) {
 			t.Errorf("%s is missing from the audit trail:\n%s", want, trail)
 		}
+	}
+	// The container keeps its environment; the trail does not.
+	if !strings.Contains(created[0], "hunter2") {
+		t.Errorf("the environment is missing from %s", created[0])
+	}
+	var leaked bool
+	if err := db.QueryRow(f.ctx, `SELECT EXISTS(SELECT 1 FROM audit WHERE details::text LIKE '%hunter2%')`).Scan(&leaked); err != nil || leaked {
+		t.Errorf("the audit trail holds an environment value: %v %v", leaked, err)
 	}
 }

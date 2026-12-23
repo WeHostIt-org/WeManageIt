@@ -8817,6 +8817,17 @@ impl Client {
         self.call("GET", "/api/right-sizing/requests", query, None).await
     }
 
+    /// Review applying a recommendation.
+    ///
+    /// The container that is replaced, its limits before and after, whether it is still what the recommendation was made for and whether an Approval comes first. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.
+    ///
+    /// `POST /api/right-sizing/requests/review` · requires administrator.
+    ///
+    /// Body schema: `RightSizingRequestInput` in the OpenAPI contract.
+    pub async fn review_applying_recommendation<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/right-sizing/requests/review", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the Cost overview.
     ///
     /// A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).

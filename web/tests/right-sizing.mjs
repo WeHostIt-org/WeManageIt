@@ -227,7 +227,35 @@ const browser = await chromium.launch({
     : { channel: "msedge" }),
 });
 const errors = [],
+  reviewed = [],
   sent = [];
+const review = {
+  action: "Request Change",
+  target: [
+    { label: "Server", value: "edge-1" },
+    { label: "Container", value: "cache" },
+  ],
+  changes: [
+    {
+      name: "CPU limit",
+      kind: "Limit",
+      effect: "change",
+      detail: "From 2 CPUs to 0.25 CPUs",
+      where: "cache",
+    },
+  ],
+  total: 1,
+  hidden: 0,
+  prerequisites: [
+    { label: "Still as recommended for", state: "unmet", detail: "" },
+  ],
+  access: [],
+  notifies: [],
+  effects: ["The container stops while it is replaced"],
+  runs: "An Approval opens now. Nothing changes until it is approved",
+  approval: { state: "required", detail: "Someone approves it first" },
+  blocked: true,
+};
 async function open(width, height, colorScheme = "dark") {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -251,6 +279,10 @@ async function open(width, height, colorScheme = "dark") {
     const p = url.pathname.slice(4);
     if (p === "/events") return route.abort();
     if (request.method() !== "GET" && !p.startsWith("/me")) {
+      if (p === "/right-sizing/requests/review") {
+        reviewed.push(request.postDataJSON());
+        return route.fulfill({ json: review });
+      }
       sent.push([request.method(), p, request.postDataJSON()]);
       return route.fulfill({ json: {} });
     }
@@ -282,7 +314,25 @@ try {
   await dialog.getByText("99.4% of the window").waitFor();
   await shoot(page, "right-sizing-review");
   assert.equal(sent.length, 0, "reading sent a change");
-  await dialog.getByRole("button", { name: "Request Change" }).click();
+  // The review comes before anything is asked; an unmet check stops it.
+  const go = dialog.getByRole("button", { name: "Request Change" });
+  await dialog.getByRole("button", { name: "Review Change" }).click();
+  await dialog.getByText("From 2 CPUs to 0.25 CPUs").waitFor();
+  assert.equal(await go.isDisabled(), true);
+  assert.equal(
+    await dialog.getByText("99.4% of the window").isVisible(),
+    false,
+  );
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await dialog.getByText("99.4% of the window").waitFor();
+  review.blocked = false;
+  review.prerequisites[0].state = "met";
+  await dialog.getByRole("button", { name: "Review Change" }).click();
+  await dialog.getByText("Nothing changes until it is approved").waitFor();
+  await shoot(page, "right-sizing-review-change");
+  assert.equal(sent.length, 0, "reviewing sent a change");
+  assert.equal(reviewed.length, 2);
+  await go.click();
   await page.getByText("The change of cache waits for an Approval.").waitFor();
   assert.deepEqual(sent.pop(), [
     "POST",
@@ -298,7 +348,7 @@ try {
   dialog = page.getByRole("dialog", { name: "Review shop-web-1" });
   await dialog.getByText("cpus: 0.65").waitFor();
   assert.equal(
-    await dialog.getByRole("button", { name: "Request Change" }).count(),
+    await dialog.getByRole("button", { name: "Review Change" }).count(),
     0,
   );
   await shoot(page, "right-sizing-review-stack");

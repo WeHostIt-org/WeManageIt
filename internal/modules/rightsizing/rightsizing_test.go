@@ -444,8 +444,29 @@ func TestApplyWithApproval(t *testing.T) {
 	post(func(i *RequestInput) { i.Container = "shop-web-1" }, "ada", "admin", 409)
 	f.stepUp = false
 	post(same, "ada", "admin", 403)
+	// The review only reads, and needs no recent sign-in.
+	review := func(user, role string, want int) (v platform.Review) {
+		t.Helper()
+		f.do(user, role, "POST", "/api/right-sizing/requests/review", in, &v, want)
+		return v
+	}
+	review("oscar", "operator", 403)
+	if v := review("ada", "admin", 200); v.Blocked || v.Action != "Request Change" || v.Approval.State != "required" || v.Total != 3 || v.Changes[1].Detail != "From 2 CPUs to 0.25 CPUs" || v.Changes[2].Detail != "From 2048 MiB to 240 MiB" {
+		t.Fatalf("%+v", v)
+	}
+	f.cpu = 1
+	if v := review("ada", "admin", 200); !v.Blocked || !strings.Contains(v.Prerequisites[0].Detail, "limits are not the ones") {
+		t.Fatalf("%+v", v)
+	}
+	f.cpu = 2
+	if list, err := f.m.load(ctx, ``); err != nil || len(list) != 0 || len(f.asked) != 0 {
+		t.Fatalf("a review wrote: %+v %v", list, err)
+	}
 	f.stepUp = true
 	q := post(same, "ada", "admin", 201)
+	if v := review("ada", "admin", 200); !v.Blocked || v.Prerequisites[1].State != platform.CheckUnmet {
+		t.Fatalf("%+v", v)
+	}
 	if q.State != "approval" || q.ApprovalID != "approval-1" || len(f.asked) != 1 || slices.ContainsFunc(f.calls, func(c string) bool { return !strings.HasPrefix(c, "GET ") }) {
 		t.Fatalf("%+v, %v", q, f.calls)
 	}
@@ -542,6 +563,11 @@ func TestApplyDirectlyAndRefusals(t *testing.T) {
 		t.Fatalf("%+v %v", list, err)
 	}
 	f.refuse, f.m.API = "", core
+	var v platform.Review
+	f.do("ada", "admin", "POST", "/api/right-sizing/requests/review", in, &v, 200)
+	if v.Blocked || v.Action != "Replace Container" || v.Approval.State != "none" {
+		t.Fatalf("%+v", v)
+	}
 	var q Request
 	f.do("ada", "admin", "POST", "/api/right-sizing/requests", in, &q, 201)
 	if q.State != "applying" || q.ExecutionID == "" || len(f.asked) != 0 {

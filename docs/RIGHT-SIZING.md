@@ -56,7 +56,7 @@ A Server's size should keep its 95th percentile under a target: 60% of the CPU a
 
 ## Applying a recommendation
 
-For a container that belongs to no Stack, an administrator with execute access to the Server chooses **Review → Request Change** and signs in again if the last sign-in is more than five minutes ago. Then:
+For a container that belongs to no Stack, an administrator with execute access to the Server chooses **Review → Review Change**. The review shows the limits before and after, whether the container is still what the recommendation was made for, whether an Approval comes first and that the container stops for a moment; nothing is asked yet. **Request Change** (**Replace Container** when the settings need no Approval) asks for it, and for a new sign-in if the last one is more than five minutes ago. Then:
 
 1. An [Approval](APPROVALS.md) opens with the limits before and after and the evidence. Administrators with execute access to the Server may answer it. Turn approvals off in the settings to apply at once.
 2. After approval, WeManageIt replaces the container as the person who asked, through the same steps as [editing it](CONTAINERS.md): their permissions as they are then, change freezes, Git locks and the container's own checks all apply, and a refusal fails the request with its reason. It also checks that this is still the same container, in no Stack and with the limits the recommendation was made for, and that the person who asked is still an administrator; if not, nothing changes and the request says why. The container stops for a moment.
@@ -94,4 +94,4 @@ Right-sizing is closed inside tenants: it compares whole Servers, which tenants 
 
 ## API
 
-`GET /api/right-sizing` gives the recommendations, `GET /api/right-sizing/requests` the changes, and `POST /api/right-sizing/requests` asks for one, repeating the values you saw. See the API reference in the app.
+`GET /api/right-sizing` gives the recommendations, `GET /api/right-sizing/requests` the changes, and `POST /api/right-sizing/requests` asks for one, repeating the values you saw; `POST /api/right-sizing/requests/review` takes the same body and only says what it would do. See the API reference in the app.

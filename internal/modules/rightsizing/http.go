@@ -33,6 +33,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/right-sizing/settings", m.saveSettings)
 	mux.HandleFunc("GET /api/right-sizing/requests", m.requests)
 	mux.HandleFunc("POST /api/right-sizing/requests", m.request)
+	mux.HandleFunc("POST /api/right-sizing/requests/review", m.review)
 }
 
 // Overview is every recommendation the person may see.
@@ -400,7 +401,9 @@ type RequestInput struct {
 	Memory    float64 `json:"memory"`
 }
 
-func (m *Module) request(w http.ResponseWriter, r *http.Request) {
+// wanted reads the request in r and the recommendation it is for. It has
+// answered when ok is false.
+func (m *Module) wanted(w http.ResponseWriter, r *http.Request) (q Request, set Settings, ok bool) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
@@ -443,17 +446,74 @@ func (m *Module) request(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The recommendation changed. Review it again.")
 		return
 	}
-	if m.StepUp != nil && !m.StepUp(w, r) {
-		return
-	}
-	q := Request{ID: platform.ID(), ServerID: c.ServerID, Server: c.Server, Container: c.Name, CPUBefore: c.CPU.Limit, MemoryBefore: c.Memory.Limit,
+	q = Request{ID: platform.ID(), ServerID: c.ServerID, Server: c.Server, Container: c.Name, CPUBefore: c.CPU.Limit, MemoryBefore: c.Memory.Limit,
 		CPUAfter: in.CPU, MemoryAfter: in.Memory, Evidence: c.Evidence, State: "applying", RequestedBy: u.Username, CreatedAt: m.now(), userID: u.ID}
 	if set.Approval.Required {
 		q.State = "approval"
 	}
-	if q.engineID, err = m.engineID(ctx, u, &q); err == nil {
-		err = m.unchanged(ctx, u, &q)
+	return q, set, true
+}
+
+// current finds the request's container and fails when it is no longer what
+// the recommendation was made for.
+func (m *Module) current(ctx context.Context, u platform.User, q *Request) (err error) {
+	if q.engineID, err = m.engineID(ctx, u, q); err != nil {
+		return err
 	}
+	return m.unchanged(ctx, u, q)
+}
+
+// review answers with what asking for the same would do. It only reads.
+func (m *Module) review(w http.ResponseWriter, r *http.Request) {
+	q, set, ok := m.wanted(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	out := platform.Review{Action: "Replace Container", Approval: &platform.ReviewApproval{State: "none", Detail: "The settings ask for no Approval"}}
+	out.Runs = "An execution is queued now and replaces the container"
+	if set.Approval.Required {
+		out.Action = "Request Change"
+		out.Approval = &platform.ReviewApproval{State: "required", Detail: "Someone who may act on the Server approves it first"}
+		if set.Approval.NoSelfApproval {
+			out.Approval.Detail += ", and not the person who asks"
+		}
+		out.Runs = "An Approval opens now. Nothing changes until it is approved"
+	}
+	out.Fact("Server", q.Server)
+	out.Fact("Container", q.Container)
+	out.Fact("Evidence", fmt.Sprintf("%s to %s, %s confidence", q.Evidence.From.Format("2 January 2006"), q.Evidence.To.Format("2 January 2006"), q.Evidence.Confidence))
+	if err := m.current(ctx, platform.CurrentUser(r), &q); err != nil {
+		out.Check("Still as recommended for", platform.CheckUnmet, err.Error())
+	} else {
+		out.Check("Still as recommended for", platform.CheckMet, "The same limits as in the recommendation, and in no Stack")
+	}
+	var waiting bool
+	if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM rightsizing_requests WHERE server_id=$1 AND container=$2 AND state IN ('approval','applying'))`, q.ServerID, q.Container).Scan(&waiting); err != nil {
+		platform.Error(w, 500, "Could not read the requests")
+		return
+	}
+	if waiting {
+		out.Check("No other change waiting", platform.CheckUnmet, "A change of this container's limits is already waiting")
+	} else {
+		out.Check("No other change waiting", platform.CheckMet, "")
+	}
+	out.Change(platform.ReviewChange{Name: q.Container, Kind: "Container", Effect: "replace", Detail: "The current container is kept, stopped, as a backup", Where: q.Server})
+	out.Change(platform.ReviewChange{Name: "CPU limit", Kind: "Limit", Effect: "change", Detail: "From " + limitText(q.CPUBefore, coresText) + " to " + coresText(q.CPUAfter), Where: q.Container})
+	out.Change(platform.ReviewChange{Name: "Memory limit", Kind: "Limit", Effect: "change", Detail: "From " + limitText(q.MemoryBefore, sizeText) + " to " + sizeText(q.MemoryAfter), Where: q.Container})
+	out.Uses("Permission", "Administrator", q.Server)
+	out.Effect("The container stops while it is replaced, then the new one starts")
+	out.Effect("Volumes are kept. If the replacement fails, the current container is restored")
+	platform.SendReview(w, out)
+}
+
+func (m *Module) request(w http.ResponseWriter, r *http.Request) {
+	q, set, ok := m.wanted(w, r)
+	if !ok || m.StepUp != nil && !m.StepUp(w, r) {
+		return
+	}
+	ctx, u := r.Context(), platform.CurrentUser(r)
+	err := m.current(ctx, u, &q)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return
@@ -494,20 +554,22 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, q.ID, q.ServerID, q.Ser
 	platform.JSON(w, 201, q)
 }
 
-func (q Request) describe() string {
-	limit := func(v *float64, show func(float64) string) string {
-		switch {
-		case v == nil:
-			return "an unknown limit"
-		case *v == 0:
-			return "no limit"
-		}
-		return show(*v)
+func limitText(v *float64, show func(float64) string) string {
+	switch {
+	case v == nil:
+		return "an unknown limit"
+	case *v == 0:
+		return "no limit"
 	}
-	cores := func(v float64) string { return trimNumber(v) + " CPUs" }
-	size := func(v float64) string { return fmt.Sprintf("%.0f MiB", v/mib) }
+	return show(*v)
+}
+
+func coresText(v float64) string { return trimNumber(v) + " CPUs" }
+func sizeText(v float64) string  { return fmt.Sprintf("%.0f MiB", v/mib) }
+
+func (q Request) describe() string {
 	return fmt.Sprintf("%s asks to change the CPU limit from %s to %s and the memory limit from %s to %s, from readings of %s to %s (%s confidence). The container is replaced, so it stops for a moment.",
-		q.RequestedBy, limit(q.CPUBefore, cores), cores(q.CPUAfter), limit(q.MemoryBefore, size), size(q.MemoryAfter),
+		q.RequestedBy, limitText(q.CPUBefore, coresText), coresText(q.CPUAfter), limitText(q.MemoryBefore, sizeText), sizeText(q.MemoryAfter),
 		q.Evidence.From.Format("2 January 2006"), q.Evidence.To.Format("2 January 2006"), q.Evidence.Confidence)
 }
 

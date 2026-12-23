@@ -3,6 +3,10 @@
   gap: 16px;
   min-width: 0;
 }
+.sizing-review[hidden],
+.sizing-review[hidden] + .form-actions {
+  display: none;
+}
 .sizing-review > * {
   min-width: 0;
   margin: 0;

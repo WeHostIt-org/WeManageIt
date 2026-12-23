@@ -12136,6 +12136,18 @@
     "Status": 200
   },
   {
+    "Name": "reviewApplyingRecommendation",
+    "Method": "POST",
+    "Path": "/api/right-sizing/requests/review",
+    "Title": "Review applying a recommendation",
+    "Note": "The container that is replaced, its limits before and after, whether it is still what the recommendation was made for and whether an Approval comes first. It takes the same body, runs the same checks and only reads: nothing is created, started or sent, and no secret is returned. blocked is true when a prerequisite is unmet.",
+    "Access": "admin",
+    "Input": "RightSizingRequestInput",
+    "Output": "Review",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readCostOverview",
     "Method": "GET",
     "Path": "/api/costs/summary",

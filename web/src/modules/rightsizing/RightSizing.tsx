@@ -10,6 +10,7 @@ import { useList } from "../../lib/liststate";
 import { usePoll } from "../../lib/poll";
 import ActionGroup from "../../components/ActionGroup";
 import { ListState } from "../../components/ListState";
+import { ReviewStep, useReview } from "../../components/ReviewStep";
 import {
   Empty,
   ErrorBox,
@@ -649,6 +650,7 @@ function Review({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [copied, setCopied] = useState(false);
+  const change = useReview<object>();
   const row = (name: string, l: Limit, show: (n: number) => string) => (
     <tr>
       <th scope="row">{name}</th>
@@ -662,15 +664,30 @@ function Review({
       </td>
     </tr>
   );
-  async function ask() {
+  async function review() {
     setBusy(true);
+    setError("");
     try {
-      await api("/right-sizing/requests", "POST", {
-        serverId: c.serverId,
-        container: c.name,
-        cpu: target(c.cpu),
-        memory: target(c.memory),
-      });
+      await change.open(
+        {
+          serverId: c.serverId,
+          container: c.name,
+          cpu: target(c.cpu),
+          memory: target(c.memory),
+        },
+        (body) => api("/right-sizing/requests/review", "POST", body),
+      );
+    } catch (e) {
+      setError(message(e));
+    }
+    setBusy(false);
+  }
+  async function ask() {
+    if (!change.step) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("/right-sizing/requests", "POST", change.step.body);
       onAsked(
         data.approval
           ? `The change of ${c.name} waits for an Approval.`
@@ -683,7 +700,7 @@ function Review({
   }
   return (
     <Modal title={`Review ${c.name}`} onClose={onClose} wide>
-      <div className="sizing-review">
+      <div className="sizing-review" hidden={!!change.step}>
         <Status tone={verdicts[c.verdict][0]}>{verdicts[c.verdict][1]}</Status>
         {c.reasons.length > 0 && (
           <ul>
@@ -726,7 +743,7 @@ function Review({
             ["Restarts by the Engine", counts(c.restarts)],
           ]}
         />
-        <ErrorBox error={error} />
+        <ErrorBox error={change.step ? "" : error} />
         {actionable(c) &&
           (c.stack ? (
             <>
@@ -755,7 +772,7 @@ function Review({
             </p>
           ))}
       </div>
-      <div className="form-actions">
+      <div className="form-actions" hidden={!!change.step}>
         <button type="button" onClick={onClose}>
           Close
         </button>
@@ -786,16 +803,26 @@ function Review({
             type="button"
             className="primary"
             disabled={busy}
-            onClick={() => void ask()}
+            onClick={() => void review()}
           >
-            {busy
-              ? "Asking…"
-              : data.approval
-                ? "Request Change"
-                : "Replace Container"}
+            {busy ? "Checking…" : "Review Change"}
           </button>
         )}
       </div>
+      {change.step && (
+        <ReviewStep
+          review={change.step.review}
+          title="Review Change"
+          busyLabel="Asking…"
+          busy={busy}
+          error={error}
+          onBack={() => {
+            setError("");
+            change.close();
+          }}
+          onConfirm={() => void ask()}
+        />
+      )}
     </Modal>
   );
 }
