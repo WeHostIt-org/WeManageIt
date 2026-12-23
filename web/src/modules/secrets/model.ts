@@ -172,6 +172,7 @@ export type SettingsView = Settings & {
     backends: boolean;
     files: boolean;
     granted: boolean;
+    aiFiles: boolean;
   } | null;
 };
 

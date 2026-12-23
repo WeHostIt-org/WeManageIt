@@ -324,6 +324,7 @@ test("settings are checked and their changes named", () => {
       backends: false,
       files: false,
       granted: false,
+      aiFiles: false,
     }),
     "reveal secrets that are not production without a second administrator, reveal secrets at once with break-glass",
   );

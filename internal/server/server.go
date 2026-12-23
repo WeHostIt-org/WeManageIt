@@ -3140,6 +3140,10 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return alertModule.Raise(ctx, alerts.Event{Key: key, Type: alerts.SecretBackend, Level: level, ResourceKind: "secret_backend", ResourceID: id, ResourceName: name, Title: title, Message: message})
 	}
 	lead("connresources", func(ctx context.Context) error { go connModule.Run(ctx); return nil })
+	stackModule.SecretFiles = func(ctx context.Context, in stacks.SecretFiles) (stacks.SecretFilesState, error) {
+		dir, changed, done, err := secretsModule.PlaceStackFiles(ctx, secrets.StackFiles(in))
+		return stacks.SecretFilesState{Dir: dir, Changed: changed, Done: done}, err
+	}
 	secretsModule.Redeploy = redeployForSecret(queue, stackModule, containerModule)
 	secretsModule.Connect = func(ctx context.Context, job, credential, dialect string) (string, error) {
 		var actor string

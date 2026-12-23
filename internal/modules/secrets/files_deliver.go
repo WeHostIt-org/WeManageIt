@@ -204,6 +204,8 @@ func (m *Module) assign(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 	case !agentprotocol.SecretFolderName(in.Folder):
 		err = errors.New("A folder has 1 to 63 small letters, digits and dashes")
+	case stackFolderName.MatchString(in.Folder):
+		err = errors.New("Folders of this form are for the secrets of Stacks. Choose another name")
 	case in.UID < 0 || in.GID < 0 || in.UID > 1<<31-2 || in.GID > 1<<31-2:
 		err = errors.New("The owner and the group are numbers from 0")
 	case len(in.Reload) > 10:
@@ -579,6 +581,8 @@ type wanted struct {
 	digest   string
 	versions map[string]int
 	problem  string
+	// stack is set for the values of a Stack's bindings (stackfiles.go).
+	stack string
 }
 
 // SyncFiles brings every Server to what is assigned to it: it asks what is
@@ -670,6 +674,13 @@ func (m *Module) SyncFiles(ctx context.Context) error {
 			at(strings.TrimPrefix(id, "server:"))[a.Folder] = x
 		}
 	}
+	of, err := m.wantStacks(ctx, func(server, folder string, x *wanted) { at(server)[folder] = x })
+	if err != nil {
+		return err
+	}
+	for _, id := range of {
+		at(id)
+	}
 	var wait sync.WaitGroup
 	slots := make(chan struct{}, 8)
 	for id, want := range servers {
@@ -692,6 +703,9 @@ func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wan
 		}
 	}
 	record := func(x *wanted, state, message string, drift, sent bool, at agentprotocol.SecretFilesState) {
+		if x.stack != "" {
+			return // The Stack's executions tell.
+		}
 		digest := ""
 		if sent {
 			digest = m.fingerprint("files:" + x.digest)
@@ -725,7 +739,9 @@ func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wan
 		}
 		// A Server that is gone cannot be told; its agent removes the files
 		// by itself after the time set for that.
-		_, _ = m.DB.Exec(ctx, `DELETE FROM config_deliveries d WHERE server_id=$1 AND NOT EXISTS(SELECT 1 FROM environments e WHERE e.id::text=d.server_id)`, id)
+		for _, table := range []string{"config_deliveries", "secret_stack_files"} {
+			_, _ = m.DB.Exec(ctx, `DELETE FROM `+table+` d WHERE server_id=$1 AND NOT EXISTS(SELECT 1 FROM environments e WHERE e.id::text=d.server_id)`, id)
+		}
 		return
 	}
 	there := map[string]string{}
@@ -743,6 +759,7 @@ func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wan
 	}
 	// What could not be removed is tried again: the Server stays known.
 	_, _ = m.DB.Exec(ctx, `DELETE FROM config_deliveries d USING config_assignments a WHERE a.id=d.assignment_id AND d.server_id=$1 AND NOT (d.assignment_id::text=ANY($2)) AND NOT $3`, id, assignmentIDs(want), left)
+	_, _ = m.DB.Exec(ctx, `DELETE FROM secret_stack_files WHERE server_id=$1 AND path<>'' AND NOT (stack_id=ANY($2)) AND NOT $3`, id, stackIDs(want), left)
 	for _, folder := range slices.Sorted(maps.Keys(want)) {
 		x := want[folder]
 		if x.problem != "" {
@@ -751,12 +768,17 @@ func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wan
 		}
 		if there[folder] == x.digest {
 			record(x, "delivered", "", false, false, now)
+			if x.stack != "" {
+				continue
+			}
 			// A replacement of the master key emptied it.
 			_, _ = m.DB.Exec(ctx, `UPDATE config_deliveries SET digest=$3,key_id=$4 WHERE assignment_id=$1::uuid AND server_id=$2 AND digest=''`, x.a.ID, id, m.fingerprint("files:"+x.digest), m.Vault.ID())
 			continue
 		}
 		var last string
-		_ = m.DB.QueryRow(ctx, `SELECT digest FROM config_deliveries WHERE assignment_id=$1::uuid AND server_id=$2`, x.a.ID, id).Scan(&last)
+		if x.stack == "" {
+			_ = m.DB.QueryRow(ctx, `SELECT digest FROM config_deliveries WHERE assignment_id=$1::uuid AND server_id=$2`, x.a.ID, id).Scan(&last)
+		}
 		// The same files as last time and not there any more: somebody
 		// changed them, unless the folder is gone (the Server restarted).
 		_, had := there[folder]
@@ -783,7 +805,19 @@ func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wan
 func assignmentIDs(want map[string]*wanted) []string {
 	out := []string{}
 	for _, x := range want {
-		out = append(out, x.a.ID)
+		if x.stack == "" {
+			out = append(out, x.a.ID)
+		}
+	}
+	return out
+}
+
+func stackIDs(want map[string]*wanted) []string {
+	out := []string{}
+	for _, x := range want {
+		if x.stack != "" {
+			out = append(out, x.stack)
+		}
 	}
 	return out
 }

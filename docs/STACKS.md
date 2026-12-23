@@ -149,6 +149,32 @@ Stack `.env` contents accept one `KEY=value` assignment per line, with blank lin
 
 Bind an environment name to a shared value using `PASSWORD=PRODUCTION_DB_PASSWORD`, then use `${PASSWORD}` in the Compose YAML. Bound values override matching stack `.env` values and are snapshotted when a direct job or Procedure is submitted. Updating or deleting a shared value does not modify accepted jobs. Deleting a referenced value rejects future submissions until the binding is fixed. Compose/Docker/process-control environment names are reserved, so bindings and `.env` contents cannot override the selected endpoint, project, credential directory or Compose file list.
 
+### Bound values as files
+
+A value that Compose puts into an environment can be read by everybody who may inspect the container. Under **Deliver**, choose
+for each binding how containers get it:
+
+| Deliver as | What a container gets | In the Compose YAML |
+| --- | --- | --- |
+| Variable | What `${PASSWORD}` stands for, usually an environment variable. This is the default | `environment: { DB_PASSWORD: "${PASSWORD}" }` |
+| File | `/run/secrets/PASSWORD`, written into the container when it is made. It is not in its environment, but in its files on the Server's disk | `secrets: [PASSWORD]` at the service |
+| File in Memory | A file `PASSWORD` in a folder that is only in the Server's memory | `volumes: ["${WMI_SECRET_FILES}:/run/secrets:ro"]` at the service |
+
+Many images read a password from a file when a variable ends in `_FILE`, such as `POSTGRES_PASSWORD_FILE: /run/secrets/PASSWORD`.
+`${PASSWORD}` is empty for a value that is delivered as a file, so it cannot reach the environment by mistake. For **File**, Core
+declares the secret itself: do not add a `secrets` section of that name at the top level.
+
+**File in Memory** needs a Server with the agent and its [directory for config files](CONFIG-FILES.md#set-it-up). Only the superuser
+can read the files, unless you set **Owner of the Files in Memory** to the user and group ID the container runs as. A value
+that changes is replaced in the folder within minutes. After a restart of the Server the folder is empty until the agent has
+asked Core, so a container that ends without the file needs a restart policy. The folder is removed when the Stack is deleted
+or no value is delivered this way any more.
+
+A deployment makes the containers again when a value delivered as a file has changed, because they read it when they start. For a
+value kept in a [backend](SECRETS.md#secrets-backends) Core cannot tell, so every deployment does. A Stack with values as files
+cannot be moved to another directory, and one that runs its own commands gets variables only. Containers that are not part of a
+Stack get variables.
+
 Bound values are masked in execution output and errors, including matches split across writes. Transformed values and workload logs are not covered; Docker inspection and runtime configuration can still expose environment secrets. Execution output remains encrypted and administrator-only. The same store now supports central management, standalone container bindings and host-file Compose builds; see [Shared configuration](SHARED-CONFIGURATION.md).
 
 ## CLI options and service operations

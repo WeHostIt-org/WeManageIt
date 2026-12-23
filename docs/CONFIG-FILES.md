@@ -5,7 +5,8 @@ delivers them, and writes them into the **memory** of the Servers they are assig
 only. A container reads the finished files from a folder it mounts.
 
 Use it for programs that want a file, such as a web server, a mail server or a program without environment variables. For
-environment variables, [bind a secret to the Stack](SHARED-CONFIGURATION.md) instead.
+environment variables, or a file with nothing but one secret in it, [bind the secret to the Stack](STACKS.md#bound-values-as-files)
+instead.
 
 ## Set it up
 

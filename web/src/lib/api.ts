@@ -350,6 +350,10 @@ export type StackConfiguration = {
   hostFiles: string[];
   envFile: string;
   bindings: Record<string, string>;
+  // deliveries are the bindings containers read from a file, by variable.
+  deliveries?: Record<string, "file" | "memory">;
+  // secretOwner is the user:group that owns the files in memory.
+  secretOwner?: string;
   arguments: Record<string, string[]>;
   ignoredServices: string[];
   git?: StackGitSource;

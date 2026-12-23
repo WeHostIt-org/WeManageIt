@@ -29,6 +29,10 @@ type Module struct {
 	// still uses (Secrets Management); nil allows it.
 	ValueInUse func(ctx context.Context, name string) error
 	command    func(context.Context, string, ...string) *exec.Cmd
+	// SecretFiles puts bound values into a Server's memory for a Stack, and
+	// tells whether one changed since its last deployment (Secrets
+	// Management).
+	SecretFiles func(ctx context.Context, in SecretFiles) (SecretFilesState, error)
 	// Gate, when set, checks a deployment's images against the vulnerability
 	// policy before deploying; compose runs pull or images for the project.
 	Gate func(ctx context.Context, env environments.Environment, project string, compose func(action string, out io.Writer) error, out io.Writer) error

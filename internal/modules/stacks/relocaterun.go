@@ -221,6 +221,10 @@ func (m *Module) relocatable(w http.ResponseWriter, r *http.Request) (Stack, env
 		platform.Error(w, 409, "This Stack has no working directory of its own, so there is nothing to move")
 		return s, e, false
 	}
+	if len(s.Configuration.Deliveries) > 0 {
+		platform.Error(w, 409, "This Stack gets secrets as files. Deliver them as variables, move it, and set them back")
+		return s, e, false
+	}
 	e, _, err = m.Environments.Get(r.Context(), s.EnvironmentID)
 	if err != nil {
 		platform.Error(w, 409, "Environment unavailable")
@@ -391,7 +395,7 @@ func (m *Module) runRelocate(ctx context.Context, raw json.RawMessage, output io
 	if err != nil {
 		return err
 	}
-	if s.Version != in.Input.Version || s.Configuration.WorkingDirectory == "" {
+	if s.Version != in.Input.Version || s.Configuration.WorkingDirectory == "" || len(s.Configuration.Deliveries) > 0 {
 		return errors.New("The Stack changed since the move was queued. Preview it again")
 	}
 	variables, err := m.resolve(ctx, s.Configuration)

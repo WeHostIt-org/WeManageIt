@@ -19,11 +19,16 @@ type ComposeFile struct {
 }
 type Configuration struct {
 	// Source is "editor" (or empty), "host" or "git".
-	Source          string              `json:"source"`
-	Files           []ComposeFile       `json:"files"`
-	HostFiles       []string            `json:"hostFiles"`
-	EnvFile         string              `json:"envFile"`
-	Bindings        map[string]string   `json:"bindings"`
+	Source    string            `json:"source"`
+	Files     []ComposeFile     `json:"files"`
+	HostFiles []string          `json:"hostFiles"`
+	EnvFile   string            `json:"envFile"`
+	Bindings  map[string]string `json:"bindings"`
+	// Deliveries are the bindings a container reads from a file, by their
+	// variable: "file" or "memory" (deliveries.go). SecretOwner is the
+	// user and group ID that own the files in memory.
+	Deliveries      map[string]string   `json:"deliveries,omitempty"`
+	SecretOwner     string              `json:"secretOwner,omitempty"`
 	Arguments       map[string][]string `json:"arguments"`
 	IgnoredServices []string            `json:"ignoredServices"`
 	// Git is the repository a Git Stack deploys from (gitsource.go).
@@ -169,6 +174,9 @@ func validateConfiguration(c Configuration, definition string) error {
 			return errors.New("Shared value bindings require valid, non-reserved variable names")
 		}
 	}
+	if err := validateDeliveries(c); err != nil {
+		return err
+	}
 	for _, name := range c.IgnoredServices {
 		if !serviceName.MatchString(name) {
 			return errors.New("Invalid ignored service name")
@@ -260,6 +268,7 @@ func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]strin
 	}
 	refs := envReferences(c.EnvFile)
 	if len(refs) == 0 {
+		c.deliver(values)
 		return values, nil
 	}
 	list := []string{}
@@ -275,6 +284,7 @@ func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]strin
 			values[key] = resolved[r]
 		}
 	}
+	c.deliver(values)
 	return values, nil
 }
 

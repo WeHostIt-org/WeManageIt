@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 304 | 31 |
+| Security & access | 305 | 30 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1768** | **334** |
+| **Total** | **1769** | **333** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1810,6 +1810,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3170 — Data keys wrapped by OpenBao transit, with key rotation without downtime.
 - [x] WMI-3171 — Capability flags per backend (read, write, rotate, dynamic) for OpenBao, HashiCorp Vault, Azure Key Vault and AWS Secrets Manager.
 - [x] WMI-3172 — Backend health, seal status and token expiry with alerts.
+- [x] WMI-3173 — A setting per binding that delivers a secret as an environment variable, a file or a file in memory.
 - [x] WMI-3174 — A warning on each container whose secrets are visible to Docker inspect.
 - [x] WMI-3175 — Scanning of GitOps repositories, container environments and mounted files for values in the inventory.
 - [x] WMI-3176 — A warning before a secret is saved in Docs or Work text.
@@ -2684,10 +2685,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Secrets management: SM1**
 
 - [ ] WMI-3144 — The Secrets page in the desktop client.
-
-**Secrets management: SM5**
-
-- [ ] WMI-3173 — A setting per binding that delivers a secret as an environment variable, a file or a file in memory.
 
 #### Security analytics
 
