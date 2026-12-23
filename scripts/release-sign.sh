@@ -149,6 +149,18 @@ printf '{"version":"%s","images":{"server":{"repository":"%s","digest":"%s"},"ag
 	"$VERSION" "$SERVER_IMAGE" "$server" "$AGENT_IMAGE" "$agent" "$RUNNER_IMAGE" "$runner" "$apps_json" "$binaries" "$desktop" >"$dir/manifest.json"
 cosign sign-blob --key "$key" --tlog-upload=false --output-signature "$dir/manifest.sig" "$dir/manifest.json" >/dev/null
 cosign verify-blob --key "$bin/cosign.pub" --insecure-ignore-tlog=true --signature "$dir/manifest.sig" "$dir/manifest.json"
+# The installer and the packages (scripts/release-files.sh): the installer
+# has a signature of its own, because it is what people download first, and
+# SHA256SUMS has one for everything.
+files_notes=
+if [ -d "$dir/files" ]; then
+	(cd "$dir/files" && sha256sum -c SHA256SUMS >/dev/null)
+	for f in wemanageit-install.sh SHA256SUMS; do
+		cosign sign-blob --key "$key" --tlog-upload=false --output-signature "$dir/files/$f.sig" "$dir/files/$f" >/dev/null
+		cosign verify-blob --key "$bin/cosign.pub" --insecure-ignore-tlog=true --signature "$dir/files/$f.sig" "$dir/files/$f"
+	done
+	files_notes=$(printf '\n### Installer and packages\n\nSHA-256 of the files in this release (docs/RELEASES.md says how to check them):\n\n```\n%s\n```\n' "$(cat "$dir/files/SHA256SUMS")")
+fi
 manifest=$(base64 <"$dir/manifest.json" | tr -d '\n')
 signature=$(tr -d '\n' <"$dir/manifest.sig")
 
@@ -171,6 +183,8 @@ The signed manifest also names the agent binaries Core serves, which agents that
 \`\`\`
 $(sed -n 's/^\([0-9a-f]\{64\}\)  *\*\{0,1\}\(wemanageit-agent-linux-[a-z0-9]*\)$/\1  \2/p' "$bin/SHA256SUMS")
 \`\`\`
+
+$files_notes
 
 <!-- wemanageit-release-manifest:$manifest -->
 <!-- wemanageit-release-signature:$signature -->

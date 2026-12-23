@@ -84,7 +84,9 @@ curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- --upgrad
 
 ## Anonymous telemetry
 
-**Settings → Observability → Anonymous Telemetry** is **off** unless an administrator turns it on. When on, Core sends one report a week to the collector (an https address; the project's by default, or your own) as JSON, at most 4 KB. **Show What Is Sent** displays the exact report first, and **Send Now** sends one. The whole report:
+WeManageIt never reports to its makers: no release contains an address of ours that an installation sends anything to by itself, and none will.
+
+For organisations that run many installations, **Settings → Observability → Anonymous Telemetry** can send a small report to a collector **you** run. It is **off** and has no address until an administrator enters one. When on, Core sends one report a week to that https address as JSON, at most 4 KB. An installation that still had the address earlier releases filled in is turned off when Core starts. **Show What Is Sent** displays the exact report first, and **Send Now** sends one. The whole report:
 
 ```json
 {
@@ -109,6 +111,35 @@ Counts are ranges (0, 1, 2–5, 6–20, 21–100, 100+), never exact numbers. Th
 - **Core first, then agents.** Core works with agents of its own and earlier versions: when an older agent lacks something new, the feature says the agent needs upgrading (for example *"This server's agent predates restarts"*) and everything else keeps working. Some features fall back instead: the Files tab uses host tasks with an agent that predates the [file channel](FILES.md#via-agent), with their 8 MiB download and 64 MiB upload limits, until the agent is upgraded. [File shares](FILE-SHARING.md) need agents of the version that brings them, which confine a share's file channel to its folder; on older agents a share answers *"Upgrade this server's agent to share files"*. Agents newer than Core are not supported; upgrade Core before them.
 - **Database migrations run forward only**, when the new Core starts. To go back, restore the database snapshot taken before the upgrade and start the previous version (see [Database backup and restore](BACKUPS.md)).
 - One Core is active at a time (its job dispatcher holds a lock; with [high availability](HIGH-AVAILABILITY.md), standbys wait), so upgrading Core is a short interruption, usually under a minute. Agents keep their workloads running and reconnect on their own; scheduled work waits and runs when Core is back.
+
+## Supported upgrade paths
+
+| From | To | How |
+|---|---|---|
+| Any 1.x | The newest 1.x | Directly. No release in between is needed |
+| 1.x | 2.x | First the last 1.x, then 2.x. The release notes of 2.0 name what to do between them |
+| A newer version | An older one | Not supported in place. Restore the backup made before the upgrade |
+| A standalone app | The full WeManageIt | Directly, on the same database, at the same version or newer |
+| The full WeManageIt | A standalone app | Not supported in place. Use [Sections](SECTIONS.md) to hide what you do not need |
+
+An upgrade changes the database when the new Core first starts. The changes only go forward, which is why going back means restoring a backup.
+
+The installer does the whole path in one command: it checks, backs up the database and `master.key`, tries the new version on a copy of the database, and only then upgrades. If the new version does not start, it puts the old one and the backup back. See [Upgrade and go back](INSTALL.md#upgrade-and-go-back).
+
+## Try an upgrade first
+
+The installer does this by itself. By hand, with Docker Compose, let the new version update a copy of the database. Your installation keeps running and is not changed:
+
+```sh
+docker compose exec db sh -c 'createdb -U wmi wemanageit_trial && pg_dump -U wmi -Fc wemanageit | pg_restore -U wmi --no-owner -d wemanageit_trial'
+docker compose pull app
+docker compose run --rm --no-deps -e DATABASE_NAME=wemanageit_trial app check-upgrade
+docker compose exec db dropdb -U wmi wemanageit_trial
+```
+
+- `check-upgrade` ends with an error when an update of the database fails, and says which.
+- It runs only on a database whose name ends with `_trial`, starts no server and does no work: no schedules, notifications or connections.
+- The copy needs about as much free space as the database. It holds the same private data, so remove it afterwards.
 
 ## Database updates before Core starts
 

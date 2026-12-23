@@ -399,6 +399,21 @@ web-checks:
       codequality: gl-docs-health.json
     expire_in: 1 week
 
+# The installer, the agent's packages and the Proxmox script, in temporary
+# directories with stand-ins for Docker, systemd and Proxmox.
+installer-checks:
+  stage: test
+  dependencies: []
+  needs: []
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
+  script:
+    - apt-get update && apt-get install -y --no-install-recommends dash dpkg-dev gpg rpm shellcheck
+    - shellcheck --severity=warning --shell=sh deploy/install/*.sh deploy/packages/agent/*.sh deploy/packages/agent/wemanageit-agent-setup scripts/installer-compose.sh scripts/package-*.sh scripts/release-files.sh
+    - shellcheck --severity=warning deploy/proxmox/*.sh
+    - dash deploy/install/test.sh
+    - dash deploy/packages/agent/test.sh
+    - dash deploy/proxmox/test.sh
+
 # Client libraries and integrations (clients/, integrations/).
 typescript-client:
   extends: .npm-retries
@@ -847,6 +862,8 @@ release:
   variables:
     GIT_DEPTH: 0
     GIT_STRATEGY: clone
+    # Lists what is in each image; pinned, since it reads the whole image.
+    SBOM_IMAGE: docker/buildkit-syft-scanner:stable-1@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
   script:
     # jq reads the pushed indexes (scripts/release-check-index.sh).
     - apk add --no-cache git curl jq
@@ -928,7 +945,11 @@ release:
           meta="/tmp/wmi-$image-$(echo "${platform#linux/}" | tr / -).json"
           for attempt in 1 2 3; do
             rm -f "$meta"
+            # Each image carries its software bill of materials and how it
+            # was built (docs/RELEASES.md#check-a-release); the index check
+            # below counts these attestations in.
             if docker buildx build $args --platform "$platform" --build-arg VERSION="$VERSION" \
+              --provenance=mode=max --sbom="generator=$SBOM_IMAGE" \
               --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" \
               --label "org.opencontainers.image.source=$CI_PROJECT_URL" \
               --label "org.opencontainers.image.created=$CI_PIPELINE_CREATED_AT" \
@@ -979,6 +1000,8 @@ release:
     # Upload WeManageIt Desktop's installers from the desktop jobs and write
     # the manifest's desktop section, which signing includes.
     - sh scripts/release-desktop.sh release dist
+    # The installer and the agent's packages: job artifacts, not uploaded.
+    - sh scripts/release-files.sh release
     # Sign the images (the standalone apps' from release/edition-images.txt)
     # and add their signed digests to the release notes, which in-app
     # upgrades require.
@@ -994,6 +1017,7 @@ release:
       - release/manifest.json
       - release/manifest.sig
       - release/desktop.json
+      - release/files/
     reports:
       dotenv: release/release.env
   rules:

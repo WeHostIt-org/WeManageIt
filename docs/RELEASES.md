@@ -43,6 +43,43 @@ The job also saves `RELEASE_NOTES.md`, the full `CHANGELOG.md` and `release.env`
 
 To decide the bump yourself, run a pipeline on the default branch with the CI/CD variable `RELEASE_BUMP` set to `patch`, `minor` or `major`. To write commits that release cleanly, start their subjects with a verb such as Add or Fix. Mark incompatible changes explicitly, because nothing else produces a major release.
 
+## Check a release
+
+Everything a release contains is signed with one key. Its public half is `internal/releasekey/release-signing.pub` in the source; get it once from a place you trust, and keep it. The checks use [cosign](https://docs.sigstore.dev/cosign/system_config/installation/). `--insecure-ignore-tlog=true` only means that the signatures are not in a public log; the signature itself is checked.
+
+**The installer**, with `wemanageit-install.sh.sig` beside it:
+
+```sh
+cosign verify-blob --key release-signing.pub --insecure-ignore-tlog=true \
+  --signature wemanageit-install.sh.sig wemanageit-install.sh
+```
+
+A verified installer names each image by its digest, so Docker only runs the images that belong to it.
+
+**The packages**, with `SHA256SUMS` and `SHA256SUMS.sig`:
+
+```sh
+cosign verify-blob --key release-signing.pub --insecure-ignore-tlog=true \
+  --signature SHA256SUMS.sig SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+**An image**, with the digest from the release notes:
+
+```sh
+cosign verify --key release-signing.pub --insecure-ignore-tlog=true \
+  registry.example.com/wemanageit/server@sha256:...
+```
+
+**What is in an image, and how it was built.** Each image has a software bill of materials (SPDX) and build provenance (SLSA) attached. They lie under the signed digest, so checking the image checks them too:
+
+```sh
+docker buildx imagetools inspect registry.example.com/wemanageit/server@sha256:... --format "{{ json .SBOM }}"
+docker buildx imagetools inspect registry.example.com/wemanageit/server@sha256:... --format "{{ json .Provenance }}"
+```
+
+The installer and packages are made by `scripts/release-files.sh` and kept as artifacts of the release job under `release/files`. The job uploads them nowhere. Releases made before these files existed have signed images only.
+
 ## Pipeline
 
 - **Every branch:**
