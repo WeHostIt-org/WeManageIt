@@ -1565,6 +1565,13 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
+	case agentprotocol.NetworkFactsTask:
+		// Read-only: interfaces, routes and neighbours (internal/agent/network.go).
+		var body []byte
+		if body, err = json.Marshal(c.networkFacts()); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case agentprotocol.DrillReachTask:
 		// Whether a recovery drill's Server can reach production
 		// (internal/agent/drillreach.go).
