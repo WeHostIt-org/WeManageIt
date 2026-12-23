@@ -3484,7 +3484,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// a second, read-only process over a schema of its own.
 	sampleModule := sampledata.New(db, secure, webDir, sampleUnavailable(opts))
 	sampleModule.Register(private)
-	lead("versions", func(ctx context.Context) error {
+	lead("sampledata", func(ctx context.Context) error {
 		go func() {
 			if err := sampleModule.Clean(ctx); err != nil && ctx.Err() == nil {
 				slog.Warn("Sample data from an earlier run could not be removed", "error", err)
