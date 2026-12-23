@@ -7403,6 +7403,17 @@ impl Client {
         self.call("POST", &crate::path("/api/config-assignments/{id}/end", &[("id", id)]), &[], None).await
     }
 
+    /// Approve Servers a tag pulled in.
+    ///
+    /// The Servers named get the config files or the access from now on. 202 when it waits for another administrator. Administrators in their own right, with a recent sign-in and a reason.
+    ///
+    /// `POST /api/secret-targets` · requires administrator.
+    ///
+    /// Body schema: `SecretTargetsInput` in the OpenAPI contract.
+    pub async fn approve_servers_tag_pulled_in<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/secret-targets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Check config files on Servers.
     ///
     /// `POST /api/config-deliveries/sync` · requires administrator.

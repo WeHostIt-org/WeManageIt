@@ -15106,6 +15106,53 @@
           "headSeq": {
             "type": "integer"
           },
+          "links": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "digest": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "intact": {
+                      "type": "boolean"
+                    },
+                    "newPublicKey": {
+                      "type": "string"
+                    },
+                    "newSignature": {
+                      "type": "string"
+                    },
+                    "oldPublicKey": {
+                      "type": "string"
+                    },
+                    "oldSignature": {
+                      "type": "string"
+                    },
+                    "seq": {
+                      "type": "integer"
+                    },
+                    "to": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ok": {
             "type": "boolean"
           },
@@ -32975,6 +33022,28 @@
           "id": {
             "type": "string"
           },
+          "pending": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "production": {
             "type": "boolean"
           },
@@ -33487,6 +33556,9 @@
                 "type": "null"
               }
             ]
+          },
+          "withheld": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -105070,6 +105142,84 @@
                                     }
                                   ]
                                 },
+                                "secretRotators": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "check": {
+                                            "type": "string"
+                                          },
+                                          "create": {
+                                            "type": "string"
+                                          },
+                                          "description": {
+                                            "type": "string"
+                                          },
+                                          "hosts": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "type": "string"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "revoke": {
+                                            "type": "string"
+                                          },
+                                          "settings": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "egress": {
+                                                      "type": "boolean"
+                                                    },
+                                                    "hint": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    },
+                                                    "required": {
+                                                      "type": "boolean"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "siteRoute": {
                                   "anyOf": [
                                     {
@@ -109297,6 +109447,84 @@
                                           },
                                           "type": {
                                             "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "secretRotators": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "check": {
+                                            "type": "string"
+                                          },
+                                          "create": {
+                                            "type": "string"
+                                          },
+                                          "description": {
+                                            "type": "string"
+                                          },
+                                          "hosts": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "type": "string"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "revoke": {
+                                            "type": "string"
+                                          },
+                                          "settings": {
+                                            "anyOf": [
+                                              {
+                                                "items": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "egress": {
+                                                      "type": "boolean"
+                                                    },
+                                                    "hint": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    },
+                                                    "required": {
+                                                      "type": "boolean"
+                                                    }
+                                                  },
+                                                  "type": "object"
+                                                },
+                                                "type": "array"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
                                           }
                                         },
                                         "type": "object"
@@ -130088,6 +130316,84 @@
                           }
                         ]
                       },
+                      "secretRotators": {
+                        "anyOf": [
+                          {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "check": {
+                                  "type": "string"
+                                },
+                                "create": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "hosts": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "revoke": {
+                                  "type": "string"
+                                },
+                                "settings": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "egress": {
+                                            "type": "boolean"
+                                          },
+                                          "hint": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "required": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "siteRoute": {
                         "anyOf": [
                           {
@@ -135617,6 +135923,84 @@
                                 },
                                 "type": {
                                   "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "secretRotators": {
+                        "anyOf": [
+                          {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "check": {
+                                  "type": "string"
+                                },
+                                "create": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "hosts": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "revoke": {
+                                  "type": "string"
+                                },
+                                "settings": {
+                                  "anyOf": [
+                                    {
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "egress": {
+                                            "type": "boolean"
+                                          },
+                                          "hint": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "required": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "type": "object"
@@ -164921,6 +165305,28 @@
           "id": {
             "type": "string"
           },
+          "pending": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "principalId": {
             "type": "string"
           },
@@ -165724,6 +166130,9 @@
               "canReveal": {
                 "type": "boolean"
               },
+              "canRotate": {
+                "type": "boolean"
+              },
               "changedAt": {
                 "anyOf": [
                   {
@@ -165964,6 +166373,9 @@
             "type": "boolean"
           },
           "canReveal": {
+            "type": "boolean"
+          },
+          "canRotate": {
             "type": "boolean"
           },
           "changedAt": {
@@ -166566,6 +166978,9 @@
                     "canReveal": {
                       "type": "boolean"
                     },
+                    "canRotate": {
+                      "type": "boolean"
+                    },
                     "changedAt": {
                       "anyOf": [
                         {
@@ -166858,6 +167273,28 @@
                     },
                     "id": {
                       "type": "string"
+                    },
+                    "pending": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "target": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "principalId": {
                       "type": "string"
@@ -167418,6 +167855,19 @@
           "canRotate": {
             "type": "boolean"
           },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "overlap": {
             "type": "boolean"
           },
@@ -167473,6 +167923,9 @@
                   "everyDays": {
                     "type": "integer"
                   },
+                  "field": {
+                    "type": "string"
+                  },
                   "graceMinutes": {
                     "type": "integer"
                   },
@@ -167523,6 +167976,9 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "field": {
+                      "type": "string"
+                    },
                     "finishedAt": {
                       "anyOf": [
                         {
@@ -167570,6 +168026,9 @@
                       "type": "string"
                     },
                     "secretName": {
+                      "type": "string"
+                    },
+                    "source": {
                       "type": "string"
                     },
                     "startedAt": {
@@ -167673,6 +168132,9 @@
           "everyDays": {
             "type": "integer"
           },
+          "field": {
+            "type": "string"
+          },
           "graceMinutes": {
             "type": "integer"
           },
@@ -167747,6 +168209,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "field": {
+            "type": "string"
+          },
           "finishedAt": {
             "anyOf": [
               {
@@ -167794,6 +168259,9 @@
             "type": "string"
           },
           "secretName": {
+            "type": "string"
+          },
+          "source": {
             "type": "string"
           },
           "startedAt": {
@@ -167900,6 +168368,22 @@
             "type": "string"
           },
           "overlap": {
+            "type": "boolean"
+          },
+          "sentTo": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sharedOnly": {
             "type": "boolean"
           },
           "supplied": {
@@ -168020,6 +168504,40 @@
         },
         "type": "object"
       },
+      "SecretTargetsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "targets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "targets",
+          "reason"
+        ],
+        "type": "object"
+      },
       "SecretTextFinding": {
         "additionalProperties": false,
         "properties": {
@@ -168052,6 +168570,9 @@
           },
           "key": {
             "type": "string"
+          },
+          "reason": {
+            "type": "string"
           }
         },
         "required": [
@@ -168070,6 +168591,9 @@
           },
           "moved": {
             "type": "integer"
+          },
+          "waiting": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -168145,6 +168669,9 @@
           "accessHours": {
             "type": "integer"
           },
+          "aiFiles": {
+            "type": "boolean"
+          },
           "alerts": {
             "type": "boolean"
           },
@@ -168166,6 +168693,9 @@
           "filesApprover": {
             "type": "boolean"
           },
+          "filesDropOnStop": {
+            "type": "boolean"
+          },
           "filesKeepHours": {
             "type": "integer"
           },
@@ -168184,6 +168714,9 @@
           "hostGroupTags": {
             "type": "string"
           },
+          "leaseHours": {
+            "type": "integer"
+          },
           "maxConsumers": {
             "type": "integer"
           },
@@ -168195,6 +168728,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "aiFiles": {
+                    "type": "boolean"
+                  },
                   "approveRotations": {
                     "type": "boolean"
                   },
@@ -168212,6 +168748,9 @@
                     "type": "string"
                   },
                   "files": {
+                    "type": "boolean"
+                  },
+                  "granted": {
                     "type": "boolean"
                   },
                   "productionOnly": {
@@ -168273,6 +168812,9 @@
           "accessHours": {
             "type": "integer"
           },
+          "aiFiles": {
+            "type": "boolean"
+          },
           "alerts": {
             "type": "boolean"
           },
@@ -168294,6 +168836,9 @@
           "filesApprover": {
             "type": "boolean"
           },
+          "filesDropOnStop": {
+            "type": "boolean"
+          },
           "filesKeepHours": {
             "type": "integer"
           },
@@ -168311,6 +168856,9 @@
           },
           "hostGroupTags": {
             "type": "string"
+          },
+          "leaseHours": {
+            "type": "integer"
           },
           "maxConsumers": {
             "type": "integer"
@@ -170753,6 +171301,19 @@
                   }
                 ]
               },
+              "deliveries": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "destroyBeforeDeploy": {
                 "type": "boolean"
               },
@@ -170891,6 +171452,9 @@
               },
               "prePull": {
                 "type": "boolean"
+              },
+              "secretOwner": {
+                "type": "string"
               },
               "source": {
                 "type": "string"
@@ -171149,6 +171713,19 @@
               }
             ]
           },
+          "deliveries": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "destroyBeforeDeploy": {
             "type": "boolean"
           },
@@ -171287,6 +171864,9 @@
           },
           "prePull": {
             "type": "boolean"
+          },
+          "secretOwner": {
+            "type": "string"
           },
           "source": {
             "enum": [
@@ -521544,6 +522124,149 @@
         "summary": "Read where secrets can be kept",
         "tags": [
           "secret-stores"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/secret-targets": {
+      "post": {
+        "description": "The Servers named get the config files or the access from now on. 202 when it waits for another administrator. Administrators in their own right, with a recent sign-in and a reason.",
+        "operationId": "post_api_secret_targets",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretTargetsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretStoreResult"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Approve Servers a tag pulled in",
+        "tags": [
+          "secret-targets"
         ],
         "x-access": "admin"
       }

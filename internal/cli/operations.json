@@ -10301,6 +10301,18 @@
     "Status": 200
   },
   {
+    "Name": "approveServersTagPulledIn",
+    "Method": "POST",
+    "Path": "/api/secret-targets",
+    "Title": "Approve Servers a tag pulled in",
+    "Note": "The Servers named get the config files or the access from now on. 202 when it waits for another administrator. Administrators in their own right, with a recent sign-in and a reason.",
+    "Access": "admin",
+    "Input": "SecretTargetsInput",
+    "Output": "SecretStoreResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "checkConfigFilesOnServers",
     "Method": "POST",
     "Path": "/api/config-deliveries/sync",

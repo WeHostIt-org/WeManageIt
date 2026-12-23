@@ -7085,6 +7085,16 @@ class Operations:
         """
         return self.call("POST", self._path("/api/config-assignments/{id}/end", {"id": id}), None, None)
 
+    def approve_servers_tag_pulled_in(self, body: Any) -> Any:
+        """Approve Servers a tag pulled in.
+
+        The Servers named get the config files or the access from now on. 202 when it waits for another administrator. Administrators in their own right, with a recent sign-in and a reason.
+
+        ``POST /api/secret-targets`` · requires administrator.
+        Body schema: ``SecretTargetsInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/secret-targets", None, body)
+
     def check_config_files_on_servers(self) -> Any:
         """Check config files on Servers.
 
