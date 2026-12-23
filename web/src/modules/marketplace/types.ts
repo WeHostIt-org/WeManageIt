@@ -305,6 +305,8 @@ export type Contributes = {
   cutover?: { label: string } | null;
   /** API 17: routes for Docs public sites' own host names. */
   siteRoute?: { label: string; apply: string; remove: string } | null;
+  /** API 18: ways to rotate a provider's token. */
+  secretRotators?: { id: string; label: string }[] | null;
   containment?: {
     label: string;
     fields: Field[] | null;
@@ -368,6 +370,10 @@ export function contributionLabels(m: Manifest) {
   if (c.siteRoute)
     out.push(
       `Docs › public sites (${c.siteRoute.label}): makes and removes the route for a site's verified host name, when an administrator chooses this connection`,
+    );
+  for (const r of c.secretRotators ?? [])
+    out.push(
+      `Secrets › rotate “${r.label}”: gets the secrets an administrator rotates this way`,
     );
   return out;
 }

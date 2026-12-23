@@ -156,6 +156,12 @@ export interface SiteRouteMade { id: string; note?: string }
 /** What a site route's remove handler gets. */
 export interface SiteRouteRemoval { key: string; host: string; id: string }
 
+/** What a secret rotator's handlers get (contributes.secretRotators, API 18). value is the token to check, to copy or to end; with is the token to sign in with when one is ended. */
+export interface SecretRotatorInput { settings: Record<string, string>; value: string; with?: string }
+
+/** What a secret rotator's create handler returns: the new token. */
+export interface SecretRotatorMade { value: string }
+
 // ---- Plugin API 7: nodes (docs/design/plugin-api-7.md) ----
 
 /** Item is what Flow nodes pass along: a JSON object and the input item it came from. */

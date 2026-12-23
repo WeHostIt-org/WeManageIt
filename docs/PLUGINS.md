@@ -1444,6 +1444,41 @@ For a plugin with several connections (`connection.multiple`):
 
 Only Core runs them: the plugin's page, nodes, Flows and the call route cannot (`only WeManageIt runs it`), so they may not need step-up or approval. Core calls them only on instance connections, never a workspace's own, only for a site whose space is Public and online and whose host name is verified, and only when an instance administrator who administers the space chose the connection. Core removes the old route before it makes a new one, records the host name and connection before each `apply`, gives each call 30 seconds, asks the Change Calendar first (kind `docs.site.route`) and audits each call. The plugin is listed for consent with `site-route`.
 
+## Rotating provider tokens (API 18)
+
+`contributes.secretRotators` adds ways to rotate a secret that a provider issues, such as an API token, to
+[Secrets](SECRETS.md#rotate-a-secret). An administrator picks one under **Rotation** on a secret, next to Core's own.
+
+```json
+{
+  "api": 18,
+  "egress": ["api.example.com"],
+  "contributes": {
+    "secretRotators": [{
+      "id": "api-token", "label": "Example API Token", "hosts": ["api.example.com"],
+      "settings": [{ "name": "days", "label": "Valid For (Days)" }],
+      "check": "tokenCheck", "create": "tokenCreate", "revoke": "tokenRevoke"
+    }]
+  }
+}
+```
+
+| Handler | Mode | Gets | Does |
+| --- | --- | --- | --- |
+| `check` | read | `{ settings, value }` | Fails unless the provider takes the token `value` |
+| `create` | write | `{ settings, value }` | Signs in with `value`, makes a token with the same rights and answers `{ value }`. The old token must keep working |
+| `revoke` | write | `{ settings, value, with }` | Signs in with the token `with` and ends `value`. One that is already gone is not an error |
+
+- The handlers reach only `hosts`, which `egress` lists too, and the addresses in settings marked `"egress": true`. Such a
+  setting is required and starts with `https://`. Settings are never secret, and at most 12.
+- Only Core runs them: the page, nodes, Flows and the call route cannot. They act for nobody and get no connection.
+- The plugin and the provider get the secret itself. Installing the plugin asks for consent to that, the approval of a
+  rotation names where the value goes, and where a reveal needs a second administrator the rotation waits for one.
+- A rotation goes on only with the plugin version it began with. Do not update the plugin while one waits, runs or is in
+  its grace period.
+- When `create` fails after the provider made a token, end that token at the provider: Core never saw it. A plugin should
+  give tokens a recognisable name for this.
+
 ## API
 | Route | Does |
 | --- | --- |

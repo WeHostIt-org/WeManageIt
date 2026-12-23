@@ -107,6 +107,13 @@ func NotifyHost(v string) (string, error) {
 // RunNotify runs a plugin's Notifications handler. Errors never carry the
 // run's secrets.
 func (m *Module) RunNotify(ctx context.Context, run NotifyRun) (json.RawMessage, error) {
+	return m.runForCore(ctx, run, "", 8)
+}
+
+// runForCore runs a handler for a part of Core, reaching only the run's
+// hosts. contribution names what the handler serves, when only that part
+// may run it.
+func (m *Module) runForCore(ctx context.Context, run NotifyRun, contribution string, api int) (json.RawMessage, error) {
 	var packed []byte
 	if err := m.DB.QueryRow(ctx, `SELECT bundle FROM plugins WHERE id=$1`, run.Plugin).Scan(&packed); err != nil {
 		return nil, errNotInstalled
@@ -116,8 +123,8 @@ func (m *Module) RunNotify(ctx context.Context, run NotifyRun) (json.RawMessage,
 		return nil, err
 	}
 	mf := b.Manifest
-	if mf.API < 8 {
-		return nil, fmt.Errorf("%s does not add to Notifications", mf.Name)
+	if mf.API < api {
+		return nil, fmt.Errorf("%s needs plugin API %d for this", mf.Name, api)
 	}
 	h, ok := mf.Handlers[run.Handler]
 	if !ok {
@@ -133,7 +140,10 @@ func (m *Module) RunNotify(ctx context.Context, run NotifyRun) (json.RawMessage,
 	}
 	tier := TierLocal
 	_ = m.DB.QueryRow(ctx, `SELECT tier FROM plugins WHERE id=$1`, run.Plugin).Scan(&tier)
-	inv := invocation{Purpose: "notify", ForCore: true, Tier: tier, Mode: h.Mode, NotifyHosts: hosts}
+	inv := invocation{Purpose: "notify", ForCore: true, Tier: tier, Mode: h.Mode, NotifyHosts: hosts, Contribution: contribution}
+	if contribution != "" {
+		inv.Purpose = contribution
+	}
 	ctx = withInvocation(platform.WithUser(ctx, platform.User{}), inv)
 	timeout := m.ReadTimeout
 	if h.Mode != "read" {

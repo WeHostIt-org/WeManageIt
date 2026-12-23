@@ -347,6 +347,10 @@ secrets kept in Shared Configuration. Open the secret and choose **Set Up Rotati
 | Redis or Valkey Password | Adds the new password to an access control (ACL) user through a second user, and removes the old one at the end. Only hashes are sent. Needs TLS | Yes |
 | SSH Key | Makes a new Ed25519 key, adds it to the account's `authorized_keys` and removes the old one at the end. Options in front of the old key, such as `from=` or `restrict`, are kept for the new one. Needs the host key's fingerprint | Yes |
 
+A plugin can add more, for tokens its provider issues: it makes a new token, and the old one is ended after the grace
+period. The plugin and the provider get the value, so such a rotation needs a second administrator wherever a reveal
+does. For plugin authors: [Rotating provider tokens](PLUGINS.md#rotating-provider-tokens-api-18).
+
 To check a PostgreSQL password, Core signs in as the role. So that the password cannot reach another server:
 
 - set **TLS** to `verify-full` in the admin Credential. The server needs a certificate for its host name from an

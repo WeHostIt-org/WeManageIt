@@ -110,6 +110,10 @@ type Module struct {
 	// Frozen refuses a rotation the Change Calendar does not allow now. An
 	// allowed one is written to its ledger by record, once it is queued.
 	Frozen func(ctx context.Context, tx pgx.Tx, c Change) (record func(job string) error, err error)
+	// PluginRotators lists the ways to rotate that plugins add, and
+	// RunRotator runs one of their handlers, which reaches only hosts.
+	PluginRotators func(ctx context.Context) ([]PluginRotator, error)
+	RunRotator     func(ctx context.Context, p PluginRotator, handler string, args map[string]any, hosts, secrets []string) (json.RawMessage, error)
 	// Texts visits what the search may read on Servers and in Git, and
 	// answers with the Servers and repositories it could not read.
 	Texts func(ctx context.Context, visit func(Text)) (skipped []string)

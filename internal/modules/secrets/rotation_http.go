@@ -79,7 +79,7 @@ func (m *Module) getRotation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.Policy != nil {
-		if how, ok := m.rotator(out.Policy.Rotator); ok {
+		if how, ok := m.rotator(ctx, out.Policy.Rotator); ok {
 			out.Plan, out.Overlap = m.plan(*out.Policy, how, usages), how.Info().Overlap
 		}
 	}
@@ -91,7 +91,7 @@ func (m *Module) listRotators(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []RotatorInfo{}
-	for _, x := range m.rotators {
+	for _, x := range m.allRotators(r.Context()) {
 		out = append(out, x.Info())
 	}
 	platform.JSON(w, 200, out)
@@ -109,7 +109,7 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	how, known := m.rotator(in.Rotator)
+	how, known := m.rotator(r.Context(), in.Rotator)
 	if in.Config == nil {
 		in.Config = map[string]string{}
 	}

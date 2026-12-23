@@ -18,6 +18,7 @@
     "mesh",
     "operation:servers.read",
     "publish",
+    "secret-rotator:api-token",
     "site-route",
     "unguarded:loose:change",
     "unguarded:loose:right",
@@ -35,17 +36,28 @@
     "summary": "Every kind of grant Core and the web both list.",
     "category": "cloud",
     "license": "MIT",
-    "api": 17,
+    "api": 18,
     "permissions": {
-      "operations": ["servers.read"]
+      "operations": [
+        "servers.read"
+      ]
     },
-    "host": ["alerts", "audit", "backups.read"],
-    "egress": ["{url}", "api.example.com"],
+    "host": [
+      "alerts",
+      "audit",
+      "backups.read"
+    ],
+    "egress": [
+      "{url}",
+      "api.example.com"
+    ],
     "hooks": [
       {
         "id": "inbound",
         "authorization": true,
-        "host": ["alerts"]
+        "host": [
+          "alerts"
+        ]
       }
     ],
     "rights": [
@@ -150,14 +162,25 @@
         "label": "Proxy Route",
         "apply": "power",
         "remove": "loose"
-      }
+      },
+      "secretRotators": [
+        {
+          "id": "api-token",
+          "label": "API Token",
+          "check": "view",
+          "create": "power",
+          "revoke": "loose"
+        }
+      ]
     },
     "consoles": [
       {
         "id": "shell",
         "label": "Shell",
         "open": "view",
-        "ports": [22]
+        "ports": [
+          22
+        ]
       }
     ]
   }

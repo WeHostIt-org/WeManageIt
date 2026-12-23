@@ -1,0 +1,50 @@
+package plugins
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"wemanageit/internal/pluginkit"
+)
+
+// Plugin API 18: ways to rotate a provider's token (pluginkit/api18.go).
+// Secrets Management runs the handlers itself, for nobody, without a
+// connection, and only where the rotator says.
+
+// SecretRotator is an installed plugin's way to rotate a secret.
+type SecretRotator struct {
+	Plugin, Name string
+	// Digest is the installed plugin's. A rotation goes on only with the
+	// one it began with.
+	Digest  string
+	Rotator pluginkit.SecretRotator
+}
+
+// SecretRotators lists them.
+func (m *Module) SecretRotators(ctx context.Context) ([]SecretRotator, error) {
+	ps, err := m.Plugins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []SecretRotator{}
+	for _, p := range ps {
+		for _, r := range p.Manifest.SecretRotators() {
+			out = append(out, SecretRotator{Plugin: p.ID, Name: p.Manifest.Name, Digest: p.Digest, Rotator: r})
+		}
+	}
+	return out, nil
+}
+
+// RunSecretRotator runs one of a rotator's handlers. hosts are the only
+// ones it reaches; secrets are taken out of its errors.
+func (m *Module) RunSecretRotator(ctx context.Context, plugin, digest, handler string, args map[string]any, hosts, secrets []string) (json.RawMessage, error) {
+	var installed string
+	if err := m.DB.QueryRow(ctx, `SELECT digest FROM plugins WHERE id=$1`, plugin).Scan(&installed); err != nil {
+		return nil, errNotInstalled
+	}
+	if installed != digest {
+		return nil, errors.New("The plugin changed since this rotation began")
+	}
+	return m.runForCore(ctx, NotifyRun{Plugin: plugin, Handler: handler, Args: args, Hosts: hosts, Secrets: secrets}, "secretRotator", 18)
+}

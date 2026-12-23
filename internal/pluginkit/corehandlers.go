@@ -46,6 +46,11 @@ func (m *Manifest) ContributionHandlers() map[string]bool {
 		add(c.SiteRoute.Apply)
 		add(c.SiteRoute.Remove)
 	}
+	for _, r := range m.SecretRotators() {
+		add(r.Check)
+		add(r.Create)
+		add(r.Revoke)
+	}
 	if c.WorkIssuePanel != nil {
 		add(c.WorkIssuePanel.Source)
 	}

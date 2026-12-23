@@ -70,6 +70,7 @@ export function grants(m: Manifest) {
       workRequestForms?: { id: string }[];
       flowTemplates?: { id: string }[];
       siteRoute?: unknown;
+      secretRotators?: { id: string }[];
     };
   };
   const lc = later.contributes;
@@ -90,6 +91,9 @@ export function grants(m: Manifest) {
     for (const t of lc?.flowTemplates ?? []) out.push(`flow-template:${t.id}`);
     if (lc?.siteRoute) out.push("site-route");
   }
+  // API 18 (pluginkit grants18): each way to rotate a secret, which gets it.
+  if (m.api >= 18)
+    for (const r of lc?.secretRotators ?? []) out.push(`secret-rotator:${r.id}`);
   // API 15 (pluginkit grants15): each action given the caller's email.
   for (const name of callerEmailHandlers(m)) out.push(`caller-email:${name}`);
   return out.sort();

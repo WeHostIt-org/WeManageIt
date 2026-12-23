@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -203,7 +204,7 @@ func (m *Module) rotating(ctx context.Context, q querier, id string) (yes bool, 
 // start records a run and queues it, or opens its approval. The unique
 // index lets one run per secret be active.
 func (m *Module) start(ctx context.Context, x Secret, p Policy, in startInput) (Run, error) {
-	r, ok := m.rotator(p.Rotator)
+	r, ok := m.rotator(ctx, p.Rotator)
 	if !ok {
 		return Run{}, errors.New("This way to rotate is not available")
 	}
@@ -215,6 +216,13 @@ func (m *Module) start(ctx context.Context, x Secret, p Policy, in startInput) (
 	case !r.Info().Supplied && in.value != "":
 		return Run{}, errors.New("This rotation makes the new value itself")
 	}
+	config := map[string]string{}
+	for k, v := range p.Config {
+		config[k] = v
+	}
+	if pin := r.Info().pin; pin != "" {
+		config[pinKey] = pin
+	}
 	id, state, sealed := platform.ID(), "running", ""
 	if in.waits {
 		state = "awaiting_approval"
@@ -224,7 +232,7 @@ func (m *Module) start(ctx context.Context, x Secret, p Policy, in startInput) (
 	}
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO secret_rotation_runs(id,secret_id,trigger,state,reason,requested_by,rotator,config,grace_minutes,batch,pause_seconds,new_value)
- VALUES($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, id, x.ID, in.trigger, state, in.reason, in.user.Username, p.Rotator, p.Config, p.GraceMinutes, p.Batch, p.PauseSeconds, sealed)
+ VALUES($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, id, x.ID, in.trigger, state, in.reason, in.user.Username, p.Rotator, config, p.GraceMinutes, p.Batch, p.PauseSeconds, sealed)
 		if err != nil {
 			return err
 		}
@@ -268,6 +276,9 @@ func (m *Module) describe(ctx context.Context, x Secret, p Policy, r Rotator, in
 		}
 	}
 	out += "."
+	if to := r.Info().SentTo; len(to) > 0 {
+		out += " The value is sent to " + strings.Join(to, ", ") + "."
+	}
 	if usages, err := m.usagesOf(ctx, m.DB, x.ID); err == nil {
 		n := 0
 		for _, u := range usages {
@@ -491,7 +502,7 @@ func (m *Module) HandleJob(ctx context.Context, raw json.RawMessage, out io.Writ
 		return errors.New("the rotation could not be read")
 	}
 	var ok bool
-	if x.how, ok = m.rotator(r.Rotator); !ok {
+	if x.how, ok = m.rotator(ctx, r.Rotator); !ok {
 		x.finish(ctx, "failed", "This way to rotate is not available any more")
 		return errors.New("This way to rotate is not available any more")
 	}
@@ -560,7 +571,11 @@ func (x *rotation) rotate(ctx context.Context, job string) error {
 	if err == nil {
 		err = x.step(ctx, "Create the new value", "", func() (err error) {
 			if x.target.New == "" {
-				if x.target.New, err = x.how.Generate(x.r.config, x.target.Old); err != nil {
+				if at, ok := x.how.(creator); ok {
+					if err = x.created(ctx, at); err != nil {
+						return err
+					}
+				} else if x.target.New, err = x.how.Generate(x.r.config, x.target.Old); err != nil {
 					return err
 				}
 			}
@@ -572,6 +587,11 @@ func (x *rotation) rotate(ctx context.Context, job string) error {
 				x.Vault.SealFor(sealPurpose, x.r.ID, x.target.New), x.Vault.SealFor(sealPurpose, x.r.ID, x.target.Old))
 			return err
 		})
+	}
+	if err != nil && x.r.changed {
+		reason := x.safe(err) + ". Its source may have made a new value that nothing uses: look there and end it"
+		x.finish(ctx, "rolled_back", "It failed: "+reason+".")
+		return errors.New(reason)
 	}
 	if err != nil {
 		x.finish(ctx, "failed", x.safe(err))
@@ -611,6 +631,23 @@ func (x *rotation) rotate(ctx context.Context, job string) error {
 		}
 	}
 	return x.revoke(ctx)
+}
+
+// created lets the source make the new value. That this began is noted
+// first, so that an interruption leaves a run a person looks at.
+func (x *rotation) created(ctx context.Context, at creator) error {
+	if _, err := x.DB.Exec(ctx, `UPDATE secret_rotation_runs SET started_at=now(),changed=true,old_value=$2 WHERE id::text=$1`, x.r.ID, x.Vault.SealFor(sealPurpose, x.r.ID, x.target.Old)); err != nil {
+		return errors.New("the rotation could not be recorded")
+	}
+	x.r.changed = true
+	value, err := at.Create(ctx, x.target)
+	if err != nil {
+		return err
+	}
+	x.target.New = value
+	// Kept whatever happens next: without it nobody could end it.
+	_, err = x.DB.Exec(context.WithoutCancel(ctx), `UPDATE secret_rotation_runs SET new_value=$2 WHERE id::text=$1`, x.r.ID, x.Vault.SealFor(sealPurpose, x.r.ID, value))
+	return err
 }
 
 // revoke ends a rotation that worked. The new value is in use either way,
@@ -797,7 +834,7 @@ func (m *Module) endGrace(ctx context.Context) error {
 			continue
 		}
 		x := &rotation{Module: m, r: r, out: io.Discard}
-		how, ok := m.rotator(r.Rotator)
+		how, ok := m.rotator(ctx, r.Rotator)
 		var e1, e2 error
 		x.target.New, e1 = m.Vault.OpenBound(sealPurpose, r.ID, r.newValue)
 		x.target.Old, e2 = m.Vault.OpenBound(sealPurpose, r.ID, r.oldValue)

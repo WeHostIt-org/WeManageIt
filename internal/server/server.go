@@ -3105,6 +3105,17 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return skipped
 	}
+	secretsModule.PluginRotators = func(ctx context.Context) ([]secrets.PluginRotator, error) {
+		list, err := pluginModule.SecretRotators(ctx)
+		out := []secrets.PluginRotator{}
+		for _, r := range list {
+			out = append(out, secrets.PluginRotator{Plugin: r.Plugin, Name: r.Name, Digest: r.Digest, SecretRotator: r.Rotator})
+		}
+		return out, err
+	}
+	secretsModule.RunRotator = func(ctx context.Context, p secrets.PluginRotator, handler string, args map[string]any, hosts, values []string) (json.RawMessage, error) {
+		return pluginModule.RunSecretRotator(ctx, p.Plugin, p.Digest, handler, args, hosts, values)
+	}
 	secretsModule.Deliver = agentModule.SecretFiles
 	agentModule.Connected = secretsModule.ServerConnected
 	secretsModule.Reload = func(ctx context.Context, server string, x secrets.FileReload) error {

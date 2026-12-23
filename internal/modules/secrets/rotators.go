@@ -49,6 +49,9 @@ type RotatorInfo struct {
 	// Supplied: a person gives the new value, so it cannot run on its own.
 	Supplied bool           `json:"supplied"`
 	Fields   []RotatorField `json:"fields"`
+	// SentTo are fixed hosts the value itself goes to.
+	SentTo []string `json:"sentTo,omitempty"`
+	pin    string
 }
 
 // Target is one rotation a rotator works on. A rotator must not put Old or
@@ -90,8 +93,8 @@ func rotators() []Rotator {
 // AddRotator registers one more way to rotate, before the module runs.
 func (m *Module) AddRotator(r Rotator) { m.rotators = append(m.rotators, r) }
 
-func (m *Module) rotator(id string) (Rotator, bool) {
-	for _, r := range m.rotators {
+func (m *Module) rotator(ctx context.Context, id string) (Rotator, bool) {
+	for _, r := range m.allRotators(ctx) {
 		if r.Info().ID == id {
 			return r, true
 		}
