@@ -298,3 +298,52 @@ func TestHostStarterRules(t *testing.T) {
 		t.Fatalf("raised %v", titles)
 	}
 }
+
+// The rules for containers and backup policies raise for the one that has
+// the problem and stay quiet about the others.
+func TestStarterRulesForContainersAndBackups(t *testing.T) {
+	m, db := testModule(t)
+	seed(t, m, db)
+	var log alertLog
+	log.hook(m)
+	h, _ := mux(m)
+	keys := []string{"container-restarting", "container-memory", "backup-failed", "backup-late"}
+	made := decode[[]HostStarter](t, h, "POST", "/api/observe/rules/host-starters", HostStartersInput{Keys: keys}, adminUser, nil, 200)
+	now := time.Now()
+	hostSamples(t, m, envA, "wmi_container_restarts_total", map[string]string{"name": "game-1"}, 0, 2, 4, 6, 8)
+	hostSamples(t, m, envA, "wmi_container_restarts_total", map[string]string{"name": "web-1"}, 3, 3, 3, 3, 3)
+	hostSamples(t, m, envA, "wmi_backup_last_run_succeeded", map[string]string{"policy": "files"}, 0)
+	hostSamples(t, m, envA, "wmi_backup_last_run_succeeded", map[string]string{"policy": "mail"}, 1)
+	hostSamples(t, m, envA, "wmi_backup_last_success_timestamp_seconds", map[string]string{"policy": "files"}, float64(now.Add(-72*time.Hour).Unix()))
+	hostSamples(t, m, envA, "wmi_backup_last_success_timestamp_seconds", map[string]string{"policy": "mail"}, float64(now.Add(-time.Hour).Unix()))
+	if err := m.Store.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	groups := map[string]string{}
+	for _, s := range made {
+		if !slices.Contains(keys, s.Key) {
+			continue
+		}
+		rule, err := m.loadRule(context.Background(), s.RuleUID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		groups[rule.Group.Name] = rule.Group.ID
+	}
+	if len(groups) != 2 || groups["Containers"] == "" || groups["Backup Policies"] == "" {
+		t.Fatalf("groups %v", groups)
+	}
+	for _, id := range groups {
+		if err := m.evalGroup(context.Background(), id, now.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := []string{}
+	for _, e := range log.raised {
+		got = append(got, e.Details["label.alertname"]+" "+e.Details["label.name"]+e.Details["label.policy"])
+	}
+	slices.Sort(got)
+	if strings.Join(got, "|") != "Backup Failed files|Backup Late files|Container Keeps Restarting game-1" {
+		t.Fatalf("raised %v", got)
+	}
+}

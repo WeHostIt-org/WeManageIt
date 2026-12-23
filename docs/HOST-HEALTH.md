@@ -64,15 +64,18 @@ Certificate Files looks only in the folders listed, at most 20. Only administrat
 
 ## Alerts
 
-**Add Alert Rules** adds ready-made rules to the **Host Health** group under [Alert Rules](OBSERVABILITY.md#alerting):
+**Add Alert Rules** adds ready-made rules, to the **Host Health** group unless named otherwise, under [Alert Rules](OBSERVABILITY.md#alerting):
 
 - Disk Failing, Disk Worn Out
 - Array Degraded, Filesystem Read-Only
 - Thermal Throttling, Out Of Memory
 - Clock Not Synchronized, Service Failed
 - Restart Needed (after a day), Certificate File Expiring (14 days)
+- CPU Busy, Memory Almost Full, Disk Space Almost Full (90%)
+- Container Keeps Restarting, Container Near Its Memory Limit, in the group **Containers**
+- Backup Failed, Backup Late (two days), in the group **Backup Policies**
 
-They cover the Servers that the person who adds them may read. After that they are ordinary rules: change the thresholds, silence them or delete them. A rule that exists is not added twice.
+[Starter kits](STARTER-KITS.md) add the ones that fit a kind of server. They cover the Servers that the person who adds them may read. After that they are ordinary rules: change the thresholds, silence them or delete them. A rule that exists is not added twice.
 
 Failed and recovered services are also sent as log lines with the label `source="systemd-units"`, so they show on a timeline in Explore and can be used in log alerts.
 
