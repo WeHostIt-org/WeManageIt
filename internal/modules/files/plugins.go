@@ -3,6 +3,7 @@ package files
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path"
@@ -61,12 +62,22 @@ func (m *Module) hostRead(ctx context.Context, agent, action, p string, out any)
 		return &hostinfo.Error{Status: 502, Message: "Host request interrupted"}
 	}
 	if res.StatusCode != 200 {
-		return &hostinfo.Error{Status: res.StatusCode, Message: decodeMessage(b, "Host request failed")}
+		return folderAgent(&hostinfo.Error{Status: res.StatusCode, Message: decodeMessage(b, "Host request failed")})
 	}
 	if json.Unmarshal(b, out) != nil {
 		return &hostinfo.Error{Status: 502, Message: "Invalid agent response"}
 	}
 	return nil
+}
+
+// folderAgent says what to do about an agent from before folder tasks, which
+// check links on the server and so are never replaced by plainer ones.
+func folderAgent(err error) error {
+	var h *hostinfo.Error
+	if errors.As(err, &h) && h.Status == 400 && h.Message == "Unknown host operation" {
+		return &hostinfo.Error{Status: 409, Message: "Update this server's agent: plugins' folders need a newer one"}
+	}
+	return err
 }
 
 // PluginList lists the regular files in a folder; links are left out, so
@@ -81,7 +92,7 @@ func (m *Module) PluginList(ctx context.Context, server, dir string) ([]hostinfo
 
 func (m *Module) pluginList(ctx context.Context, agent, dir string) ([]hostinfo.Entry, error) {
 	var l hostinfo.Listing
-	if err := m.hostRead(ctx, agent, "list", dir, &l); err != nil {
+	if err := m.hostRead(ctx, agent, hostinfo.FolderList, dir, &l); err != nil {
 		return nil, err
 	}
 	out := []hostinfo.Entry{}
@@ -100,7 +111,7 @@ func (m *Module) pluginList(ctx context.Context, agent, dir string) ([]hostinfo.
 // nothing by that name.
 func (m *Module) pluginFile(ctx context.Context, agent, p string) (*hostinfo.Entry, error) {
 	var l hostinfo.Listing
-	if err := m.hostRead(ctx, agent, "list", path.Dir(p), &l); err != nil {
+	if err := m.hostRead(ctx, agent, hostinfo.FolderList, path.Dir(p), &l); err != nil {
 		return nil, err
 	}
 	for _, e := range l.Entries {
@@ -139,7 +150,7 @@ func (m *Module) pluginRead(ctx context.Context, agent, p string) ([]byte, strin
 		return nil, "", &hostinfo.Error{Status: 400, Message: p + " is larger than 1 MiB"}
 	}
 	var f hostinfo.File
-	if err = m.hostRead(ctx, agent, "read", p, &f); err != nil {
+	if err = m.hostRead(ctx, agent, hostinfo.FolderRead, p, &f); err != nil {
 		return nil, "", err
 	}
 	if len(f.Content) > MaxPluginFile {
@@ -206,6 +217,6 @@ func (m *Module) pluginPut(ctx context.Context, agent, server, p string, content
 	if err != nil {
 		return err
 	}
-	_, err = (&agentBackend{change_: m.Environments.AgentHostChange, agent: agent, env: server}).change(ctx, "write", p, c, f.Name())
-	return err
+	_, err = (&agentBackend{change_: m.Environments.AgentHostChange, agent: agent, env: server}).change(ctx, hostinfo.FolderWrite, p, c, f.Name())
+	return folderAgent(err)
 }
