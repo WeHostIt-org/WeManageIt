@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ClipboardCopy, Download, Send, Upload } from "lucide-react";
+import "./remote.css";
 import type { ConnectionState } from "../terminals/TerminalView";
 import {
   Display,

@@ -750,6 +750,7 @@ function AttributesTab({
         {text("assetTag", "Asset tag")}
         {text("supplier", "Supplier")}
         {text("orderRef", "Order reference")}
+        {text("costCentre", "Cost centre")}
         {text("purchaseDate", "Purchase date", "date")}
         {text("warrantyEnd", "Warranty end", "date")}
         {text("supportEnd", "Support end", "date")}

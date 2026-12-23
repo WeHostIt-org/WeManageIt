@@ -77,6 +77,7 @@ import {
   Gauge,
   Zap,
   PackageOpen,
+  Laptop,
   Waypoints,
   BookMarked,
   Flame,
@@ -364,6 +365,7 @@ const Hardware = lazy(() => import("./modules/inventory/Hardware"));
 const NetworkInventory = lazy(
   () => import("./modules/network/NetworkInventory"),
 );
+const Devices = lazy(() => import("./modules/devices/Devices"));
 const RelatedPanel = lazy(() => import("./modules/inventory/RelatedPanel"));
 const SearchPage = lazy(() => import("./modules/search/SearchPage"));
 const Security = lazy(() => import("./modules/auth/Security"));
@@ -2133,6 +2135,7 @@ export default function App() {
     ["Environments", Server],
     // The inventory replaces Resources (decision 6).
     ["Inventory", Tags],
+    ["Devices", Laptop],
     ["Network inventory", Waypoints],
     ["Service map", Network],
     ["Hardware", Cpu],
@@ -2934,6 +2937,7 @@ export default function App() {
                 )}
                 {page === "Service map" && <ServiceMap />}
                 {page === "Hardware" && <Hardware />}
+                {page === "Devices" && <Devices admin={admin} />}
                 {page === "Network inventory" && (
                   <NetworkInventory admin={admin} />
                 )}

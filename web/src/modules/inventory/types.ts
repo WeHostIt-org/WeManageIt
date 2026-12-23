@@ -83,6 +83,7 @@ export type Attributes = {
   assetTag: string;
   supplier: string;
   orderRef: string;
+  costCentre: string;
   purchaseDate: string;
   cost: number | null;
   currency: string;

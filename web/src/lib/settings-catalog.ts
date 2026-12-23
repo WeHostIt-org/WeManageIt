@@ -596,6 +596,12 @@ export const settingsCategories: SettingsCategory[] = [
         "tab=settings",
       ),
       away(
+        "Devices",
+        "Devices",
+        "Self-service enrolment, reports, remote assistance and patch approval.",
+        ["workstations", "remote assistance", "install code", "warranty"],
+      ),
+      away(
         "Network Discovery",
         "Network inventory",
         "What agents and cloud accounts report, how often, and who approves DNS changes.",

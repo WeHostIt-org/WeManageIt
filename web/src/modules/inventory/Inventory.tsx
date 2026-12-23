@@ -902,7 +902,7 @@ export function ImportDialog({
         <p className="muted small">
           A header row names the columns: name (required), kind (hardware,
           service or external), manufacturer, model, serial, assetTag, supplier,
-          orderRef, purchaseDate, cost, currency, warrantyEnd, supportEnd,
+          orderRef, costCentre, purchaseDate, cost, currency, warrantyEnd, supportEnd,
           endOfLife, site, location, rack, rackUnit, lifecycle, stage,
           criticality, notes, tags (separated by ;) and description. Rows with
           an existing asset tag or serial update that asset.
