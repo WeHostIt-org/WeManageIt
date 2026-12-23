@@ -60,12 +60,15 @@ func ident(name string) string { return pgx.Identifier{name}.Sanitize() }
 func literal(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 // recreated are the functions and triggers Core installs again on every
-// start (the auth module's case-insensitive usernames, and the live
+// start (the auth module's case-insensitive usernames, the approvals
+// module's record of administrators who stop being one, and the live
 // module's change notifications). Snapshots leave them out; Core puts them
 // back when it starts after a restore.
 var recreated = map[string]bool{
 	"function wmi_username_unique":  true,
 	"trigger users_username_unique": true,
+	"function wmi_admin_changed":    true,
+	"trigger users_admin_changed":   true,
 	"function wmi_live_row":         true,
 	"function wmi_live_table":       true,
 	"function wmi_live_job":         true,
