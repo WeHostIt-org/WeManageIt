@@ -17,14 +17,11 @@ import (
 func Bypassed(ctx context.Context) bool { return bypassed(ctx) }
 
 // SaveSBOM keeps an SBOM taken in from a build pipeline and matches it
-// against the advisory data, like an imported one.
-func (m *Module) SaveSBOM(ctx context.Context, u platform.User, name string, digests []string, content []byte) (id, format string, err error) {
-	format, _, err = sbomInfo(content)
-	if err != nil {
-		return "", "", err
-	}
-	if id, err = m.saveArtifact(ctx, "sbom", contentID(content), "", name, digests, content, "pipeline"); err != nil {
-		return "", "", errors.New("Could not save the SBOM")
+// against the advisory data, like an imported one. It was read already: it
+// is in format and has so many components.
+func (m *Module) SaveSBOM(ctx context.Context, u platform.User, name string, digests []string, content []byte, format string, components int) (id string, err error) {
+	if id, err = m.storeArtifact(ctx, "sbom", contentID(content), "", name, digests, content, "pipeline", format, components); err != nil {
+		return "", errors.New("Could not save the SBOM")
 	}
 	// Only administrators may queue executions. A list anyone else hands in
 	// is matched with the next refresh, which goes through all of them.
@@ -34,7 +31,7 @@ func (m *Module) SaveSBOM(ctx context.Context, u platform.User, name string, dig
 			err = nil // It is matched with the next refresh.
 		}
 	}
-	return id, format, err
+	return id, err
 }
 
 // Suppress asks for a suppression of an SBOM's findings of one advisory, on
