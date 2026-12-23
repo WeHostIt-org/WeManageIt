@@ -86378,6 +86378,507 @@ pub struct StackWebhookSecretInput {
     pub secret: ::std::option::Option<::std::string::String>,
 }
 
+/// `StartFound` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartFound {
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "monitorId")]
+    pub monitor_id: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+    #[serde(rename = "where")]
+    pub r#where: ::std::string::String,
+}
+
+/// `StartHit` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartHit {
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "page")]
+    pub page: ::std::string::String,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+/// `StartImportInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartImportInput {
+    #[serde(rename = "shared", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shared: ::std::option::Option<bool>,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
+/// `StartLink` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartLink {
+    #[serde(rename = "addresses")]
+    pub addresses: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "seenAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub seen_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+/// `StartLinkCheck` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartLinkCheck {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "tileId")]
+    pub tile_id: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+/// `StartLinkInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartLinkInput {
+    #[serde(rename = "addresses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub addresses: ::std::option::Option<bool>,
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `StartLive` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartLive {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "auto", skip_serializing_if = "::std::option::Option::is_none")]
+    pub auto: ::std::option::Option<::std::vec::Vec<StartLiveAutoItem>>,
+    #[serde(rename = "statuses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub statuses: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, StartLiveStatusesValue>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "widgets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub widgets: ::std::option::Option<::std::vec::Vec<StartLiveWidgetsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartLiveAutoItem {
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "monitorId")]
+    pub monitor_id: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartLiveStatusesValue {
+    #[serde(rename = "latencyMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub latency_ms: ::std::option::Option<i64>,
+    #[serde(rename = "since", skip_serializing_if = "::std::option::Option::is_none")]
+    pub since: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartLiveWidgetsItem {
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<StartLiveWidgetsItemItemsItem>>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "tone")]
+    pub tone: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartLiveWidgetsItemItemsItem {
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "tone")]
+    pub tone: ::std::string::String,
+}
+
+/// `StartLookInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartLookInput {
+    #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
+    pub url: ::std::option::Option<::std::string::String>,
+}
+
+/// `StartLookResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartLookResult {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
+    #[serde(rename = "reachable")]
+    pub reachable: bool,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `StartOverview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartOverview {
+    #[serde(rename = "ownPages")]
+    pub own_pages: bool,
+    #[serde(rename = "pages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pages: ::std::option::Option<::std::vec::Vec<StartOverviewPagesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartOverviewPagesItem {
+    #[serde(rename = "canEdit")]
+    pub can_edit: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "shared")]
+    pub shared: bool,
+    #[serde(rename = "tiles")]
+    pub tiles: i64,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `StartPage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartPage {
+    #[serde(rename = "canEdit")]
+    pub can_edit: bool,
+    #[serde(rename = "definition")]
+    pub definition: StartPageDefinition,
+    #[serde(rename = "everyone")]
+    pub everyone: bool,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "position")]
+    pub position: i64,
+    #[serde(rename = "shared")]
+    pub shared: bool,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "users", skip_serializing_if = "::std::option::Option::is_none")]
+    pub users: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartPageDefinition {
+    #[serde(rename = "auto")]
+    pub auto: bool,
+    #[serde(rename = "density")]
+    pub density: ::std::string::String,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<StartPageDefinitionGroupsItem>>,
+    #[serde(rename = "widgets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub widgets: ::std::option::Option<::std::vec::Vec<StartPageDefinitionWidgetsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartPageDefinitionGroupsItem {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "tiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tiles: ::std::option::Option<::std::vec::Vec<StartPageDefinitionGroupsItemTilesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartPageDefinitionGroupsItemTilesItem {
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "monitorId")]
+    pub monitor_id: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartPageDefinitionWidgetsItem {
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `StartPageInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartPageInput {
+    #[serde(rename = "definition")]
+    pub definition: StartPageInputDefinition,
+    #[serde(rename = "everyone", skip_serializing_if = "::std::option::Option::is_none")]
+    pub everyone: ::std::option::Option<bool>,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "position", skip_serializing_if = "::std::option::Option::is_none")]
+    pub position: ::std::option::Option<i64>,
+    #[serde(rename = "shared", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shared: ::std::option::Option<bool>,
+    #[serde(rename = "users", skip_serializing_if = "::std::option::Option::is_none")]
+    pub users: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartPageInputDefinition {
+    #[serde(rename = "auto", skip_serializing_if = "::std::option::Option::is_none")]
+    pub auto: ::std::option::Option<bool>,
+    #[serde(rename = "density", skip_serializing_if = "::std::option::Option::is_none")]
+    pub density: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<StartPageInputDefinitionGroupsItem>>,
+    #[serde(rename = "widgets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub widgets: ::std::option::Option<::std::vec::Vec<StartPageInputDefinitionWidgetsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartPageInputDefinitionGroupsItem {
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "tiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tiles: ::std::option::Option<::std::vec::Vec<StartPageInputDefinitionGroupsItemTilesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartPageInputDefinitionGroupsItemTilesItem {
+    #[serde(rename = "icon", skip_serializing_if = "::std::option::Option::is_none")]
+    pub icon: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "monitorId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub monitor_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
+    pub url: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartPageInputDefinitionWidgetsItem {
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+}
+
+/// `StartSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartSettings {
+    #[serde(rename = "landing", skip_serializing_if = "::std::option::Option::is_none")]
+    pub landing: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ownPages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub own_pages: ::std::option::Option<bool>,
+}
+
+/// `StartTenantInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartTenantInput {
+    #[serde(rename = "definition", skip_serializing_if = "::std::option::Option::is_none")]
+    pub definition: ::std::option::Option<StartTenantInputDefinition>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartTenantInputDefinition {
+    #[serde(rename = "auto", skip_serializing_if = "::std::option::Option::is_none")]
+    pub auto: ::std::option::Option<bool>,
+    #[serde(rename = "density", skip_serializing_if = "::std::option::Option::is_none")]
+    pub density: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<StartTenantInputDefinitionGroupsItem>>,
+    #[serde(rename = "widgets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub widgets: ::std::option::Option<::std::vec::Vec<StartTenantInputDefinitionWidgetsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartTenantInputDefinitionGroupsItem {
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "tiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tiles: ::std::option::Option<::std::vec::Vec<StartTenantInputDefinitionGroupsItemTilesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartTenantInputDefinitionGroupsItemTilesItem {
+    #[serde(rename = "icon", skip_serializing_if = "::std::option::Option::is_none")]
+    pub icon: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "monitorId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub monitor_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
+    pub url: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartTenantInputDefinitionWidgetsItem {
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+}
+
+/// `StartTenantPage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartTenantPage {
+    #[serde(rename = "definition")]
+    pub definition: StartTenantPageDefinition,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartTenantPageDefinition {
+    #[serde(rename = "auto")]
+    pub auto: bool,
+    #[serde(rename = "density")]
+    pub density: ::std::string::String,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<StartTenantPageDefinitionGroupsItem>>,
+    #[serde(rename = "widgets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub widgets: ::std::option::Option<::std::vec::Vec<StartTenantPageDefinitionWidgetsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartTenantPageDefinitionGroupsItem {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "tiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tiles: ::std::option::Option<::std::vec::Vec<StartTenantPageDefinitionGroupsItemTilesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartTenantPageDefinitionGroupsItemTilesItem {
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "monitorId")]
+    pub monitor_id: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StartTenantPageDefinitionWidgetsItem {
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
 /// `Stats` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

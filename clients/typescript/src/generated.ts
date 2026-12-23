@@ -1777,6 +1777,21 @@ export type StackValue = { name: string; reference: boolean; secret: boolean; va
 export type StackValueInput = { reference?: boolean; secret?: boolean; value?: string; version: number; };
 export type StackWebhook = { deploy: string; refresh: string; secret: string; };
 export type StackWebhookSecretInput = { secret?: string; };
+export type StartFound = { icon: string; kind: string; monitorId: string; title: string; url: string; where: string; };
+export type StartHit = { note: string; page: string; pageId: string; title: string; url: string; };
+export type StartImportInput = { shared?: boolean; text: string; };
+export type StartLink = { addresses: boolean; createdAt: string; createdBy: string; expiresAt: string; id: string; name: string; seenAt: string | null; url: string; };
+export type StartLinkCheck = { detail: string; state: string; tileId: string; title: string; url: string; };
+export type StartLinkInput = { addresses?: boolean; days: number; name: string; };
+export type StartLive = { at: string; auto: ({ icon: string; id: string; monitorId: string; note: string; title: string; url: string; })[] | null; statuses: Record<string, { latencyMs: number | null; since: string | null; state: string; }> | null; version: number; widgets: ({ items: ({ at: string | null; detail: string; label: string; tone: string; })[] | null; kind: string; state: string; summary: string; title: string; tone: string; })[] | null; };
+export type StartLookInput = { url?: string; };
+export type StartLookResult = { error: string; icon: string; reachable: boolean; title: string; };
+export type StartOverview = { ownPages: boolean; pages: ({ canEdit: boolean; id: string; name: string; shared: boolean; tiles: number; version: number; })[] | null; };
+export type StartPage = { canEdit: boolean; definition: { auto: boolean; density: string; groups: ({ name: string; tiles: ({ icon: string; id: string; monitorId: string; note: string; title: string; url: string; })[] | null; })[] | null; widgets: ({ kind: string; text: string; title: string; })[] | null; }; everyone: boolean; groups: string[] | null; id: string; name: string; position: number; shared: boolean; updatedAt: string; updatedBy: string; users: string[] | null; version: number; };
+export type StartPageInput = { definition: { auto?: boolean; density?: string; groups?: ({ name?: string; tiles?: ({ icon?: string; id?: string; monitorId?: string; note?: string; title?: string; url?: string; })[] | null; })[] | null; widgets?: ({ kind?: string; text?: string; title?: string; })[] | null; }; everyone?: boolean; groups?: string[] | null; name: string; position?: number; shared?: boolean; users?: string[] | null; version?: number; };
+export type StartSettings = { landing?: string; ownPages?: boolean; };
+export type StartTenantInput = { definition?: { auto?: boolean; density?: string; groups?: ({ name?: string; tiles?: ({ icon?: string; id?: string; monitorId?: string; note?: string; title?: string; url?: string; })[] | null; })[] | null; widgets?: ({ kind?: string; text?: string; title?: string; })[] | null; }; version?: number; };
+export type StartTenantPage = { definition: { auto: boolean; density: string; groups: ({ name: string; tiles: ({ icon: string; id: string; monitorId: string; note: string; title: string; url: string; })[] | null; })[] | null; widgets: ({ kind: string; text: string; title: string; })[] | null; }; updatedBy: string; version: number; };
 export type Stats = { at: string; blockRead: number; blockWrite: number; cpu: number; memoryLimit: number; memoryPercent: number; memoryUsed: number; networkRx: number; networkTx: number; networks: ({ name: string; rxBytes: number; rxDropped: number; rxErrors: number; rxPackets: number; txBytes: number; txDropped: number; txErrors: number; txPackets: number; })[] | null; pids: number; };
 export type StatusDesign = { draft: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; } | null; published: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; } | null; reference: { classes: ({ description: string; selector: string; })[] | null; slots: ({ attributes: ({ description: string; name: string; values: string; })[] | null; description: string; example: string; name: string; })[] | null; variables: ({ description: string; name: string; })[] | null; }; starters: ({ css: string; description: string; id: string; name: string; template: string; theme: string; })[] | null; };
 export type StatusDesignDraft = { draft: { author: string; css: string; template: string; theme: string; updatedAt: string; version: number | null; }; findings: ({ column: number; kind: string; line: number; message: string; })[] | null; };
@@ -8921,13 +8936,13 @@ export interface Operations {
   reorderYourDashboards(body: DashboardOrder): Promise<OK>;
   /**
    * Read your dashboard preferences.
-   * defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview or dashboard, the page WeManageIt opens after sign-in.
+   * defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview, dashboard or start, the page WeManageIt opens after sign-in; someone who never chose has the instance's.
    * `GET /api/dashboards/preferences` · requires any role.
    */
   readYourDashboardPreferences(query?: Query): Promise<DashboardPreferences>;
   /**
    * Update your dashboard preferences.
-   * defaultDashboardId must be one of your dashboards, or empty; startPage overview or dashboard.
+   * defaultDashboardId must be one of your dashboards, or empty; startPage overview, dashboard or start.
    * `PUT /api/dashboards/preferences` · requires any role.
    */
   updateYourDashboardPreferences(body: DashboardPreferences): Promise<DashboardPreferences>;
@@ -11841,6 +11856,102 @@ export interface Operations {
    * `PUT /api/app-catalog/tenants` · requires administrator.
    */
   setWhatTenantsMayInstall(body: CatalogTenantInput): Promise<CatalogTenants>;
+  /**
+   * List your Start pages.
+   * Shared pages that apply to you, then your own. ownPages says whether people may keep their own.
+   * `GET /api/start` · requires any role.
+   */
+  listYourStartPages(query?: Query): Promise<StartOverview>;
+  /**
+   * List what tiles could open.
+   * Installed apps, web interfaces of containers and proxy routes, web views and monitors with an address, as far as you may see them.
+   * `GET /api/start/discover` · requires any role.
+   */
+  listWhatTilesCouldOpen(query?: Query): Promise<StartFound[]>;
+  /**
+   * Search tiles.
+   * q matches titles and notes on your Start pages; at most 8.
+   * `GET /api/start/search` · requires any role.
+   */
+  searchTiles(query?: Query): Promise<StartHit[]>;
+  /**
+   * Read an address's title and icon.
+   * Core opens the address under the web views' embed policy and address guard, one at a time per person. An icon that is not a small PNG, JPEG, GIF, WebP or ICO image is left out.
+   * `POST /api/start/look` · requires any role.
+   */
+  readAddressSTitleAndIcon(body: StartLookInput): Promise<StartLookResult>;
+  /**
+   * Import a Start page.
+   * text is an exported YAML file. A shared page needs an administrator and starts with nobody else seeing it.
+   * `POST /api/start/import` · requires any role.
+   */
+  importStartPage(body: StartImportInput): Promise<StartPage>;
+  /**
+   * Read the Start page settings.
+   * landing is overview or start: the page people without a choice of their own open after signing in.
+   * `GET /api/start/settings` · requires administrator.
+   */
+  readStartPageSettings(query?: Query): Promise<StartSettings>;
+  /**
+   * Update the Start page settings.
+   * ownPages false stops new pages of people's own; the ones there are stay.
+   * `PUT /api/start/settings` · requires administrator.
+   */
+  updateStartPageSettings(body: StartSettings): Promise<StartSettings>;
+  /**
+   * Create a Start page.
+   * shared needs an administrator; everyone, users and groups say who sees it. Tile addresses are http, https or a page of WeManageIt (#/…). Icons are a built-in name or an image of at most 32 KiB as a data: URI, never SVG.
+   * `POST /api/start/pages` · requires any role.
+   */
+  createStartPage(body: StartPageInput): Promise<StartPage>;
+  /**
+   * Read a Start page.
+   * A page that does not apply to you is 404.
+   * `GET /api/start/pages/{id}` · requires any role.
+   */
+  readStartPage(id: string, query?: Query): Promise<StartPage>;
+  /**
+   * Update a Start page.
+   * Current version required; 409 when the page changed elsewhere. Shared pages need an administrator. shared cannot change.
+   * `PUT /api/start/pages/{id}` · requires any role.
+   */
+  updateStartPage(id: string, body: StartPageInput): Promise<StartPage>;
+  /**
+   * Delete a Start page.
+   * Its wall links stop working.
+   * `DELETE /api/start/pages/{id}` · requires any role.
+   */
+  deleteStartPage(id: string): Promise<OK>;
+  /**
+   * Read a Start page's states.
+   * The state of each tile by id, tiles of installed apps when auto is on, and what the widgets show, read as you.
+   * `GET /api/start/pages/{id}/live` · requires any role.
+   */
+  readStartPageSStates(id: string, query?: Query): Promise<StartLive>;
+  /**
+   * Check a Start page's links.
+   * Core opens every address once and says which do not answer or answer 404, 410 or a server error.
+   * `POST /api/start/pages/{id}/check` · requires administrator.
+   */
+  checkStartPageSLinks(id: string): Promise<StartLinkCheck[]>;
+  /**
+   * List wall links.
+   * Links that show a shared page without signing in; the address is never shown again.
+   * `GET /api/start/pages/{id}/links` · requires administrator.
+   */
+  listWallLinks(id: string, query?: Query): Promise<StartLink[]>;
+  /**
+   * Make a wall link.
+   * Read-only, for 1 to 90 days. It shows what you may see and stops working when you are no longer an active administrator. addresses false leaves every tile's address out.
+   * `POST /api/start/pages/{id}/links` · requires administrator.
+   */
+  makeWallLink(id: string, body: StartLinkInput): Promise<StartLink>;
+  /**
+   * Remove a wall link.
+   * Screens that use it stop at once.
+   * `DELETE /api/start/links/{id}` · requires administrator.
+   */
+  removeWallLink(id: string): Promise<OK>;
   /**
    * List Core add-ons.
    * The add-on catalog (version changes with any entry): optional services WeManageIt deploys and uses itself, unlike plugins, which manage an outside product. Each entry has what it improves, its footprint, upstream links, images pinned by digest, its Compose definition and parameters, integration (state available, partial, planned or none; usedBy lists the Core features that consume it; design is the repository path of a planned integration's design), and its installations. retired, when set, says why an add-on is no longer offered (the Valkey add-on: Built into Core); a retired add-on is listed only while it has installations, which keep running and can be changed and uninstalled. status is not-installed or the most pressing installation status: unhealthy, installing, pending, installed or running, from the deployment's execution and its stack's containers (read from each server for at most 5 seconds).
@@ -19321,6 +19432,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkSessionRecordingSIntegrity: ["GET","/api/remote/recordings/{id}/verify",["id"],false],
   checkSpaceSLinks: ["GET","/api/docs/spaces/{space}/links",["space"],false],
   checkStackForDriftNow: ["POST","/api/stacks/{id}/drift/check",["id"],false],
+  checkStartPageSLinks: ["POST","/api/start/pages/{id}/check",["id"],false],
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
@@ -19492,6 +19604,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSilence: ["POST","/api/observe/silences",[],true],
   createSnapshot: ["POST","/api/observe/snapshots",[],true],
   createSprint: ["POST","/api/work/boards/{id}/sprints",["id"],true],
+  createStartPage: ["POST","/api/start/pages",[],true],
   createStatusPage: ["POST","/api/uptime/pages",[],true],
   createSwarmConfig: ["POST","/api/swarms/{id}/configs",["id"],true],
   createSwarmSecret: ["POST","/api/swarms/{id}/secrets",["id"],true],
@@ -19605,6 +19718,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSharedConfigurationValue: ["DELETE","/api/shared-values/{name}",["name"],true],
   deleteSharedValue: ["DELETE","/api/stack-values/{name}",["name"],true],
   deleteSnapshot: ["DELETE","/api/observe/snapshots/{id}",["id"],false],
+  deleteStartPage: ["DELETE","/api/start/pages/{id}",["id"],false],
   deleteStatusPage: ["DELETE","/api/uptime/pages/{id}",["id"],false],
   deleteStatusPageFile: ["DELETE","/api/uptime/pages/{id}/assets/{asset}",["id","asset"],false],
   deleteStoredFile: ["DELETE","/api/workspaces/{id}/storage/file",["id"],false],
@@ -19775,6 +19889,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   importRepositorySSnapshots: ["POST","/api/backup-repositories/{id}/import",["id"],true],
   importRules: ["POST","/api/observe/rules/import",[],true],
   importSBOM: ["POST","/api/vulnerabilities/sboms",[],true],
+  importStartPage: ["POST","/api/start/import",[],true],
   importState: ["POST","/api/iac/environments/{id}/state",["id"],true],
   importUploadedArchive: ["POST","/api/docs/imports/upload",[],false],
   importWorkflowExportedFromN8n: ["POST","/api/flows/import/n8n",[],true],
@@ -20286,6 +20401,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listUptimeTags: ["GET","/api/uptime/tags",[],false],
   listVolumeProtectionPlans: ["GET","/api/environments/{id}/kubernetes/protection",["id"],false],
   listWaivers: ["GET","/api/compliance/waivers",[],false],
+  listWallLinks: ["GET","/api/start/pages/{id}/links",["id"],false],
   listWebhookTokens: ["GET","/api/webhook-tokens",[],false],
   listWebsiteImages: ["GET","/api/websites/sites/{id}/assets",["id"],false],
   listWebsiteMembers: ["GET","/api/websites/sites/{id}/members",["id"],false],
@@ -20297,6 +20413,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWhatPlanStepsMayReferTo: ["GET","/api/recovery/catalog",[],false],
   listWhatPluginsAddOutsideTheirPages: ["GET","/api/plugins/contributions",[],false],
   listWhatRefersToProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}/decommission",["id","vmid"],false],
+  listWhatTilesCouldOpen: ["GET","/api/start/discover",[],false],
   listWhatUsesGitAccount: ["GET","/api/git/accounts/{id}/usages",["id"],false],
   listWhatUsesGitRepository: ["GET","/api/git/repositories/{id}/usages",["id"],false],
   listWhoMayUseDesk: ["GET","/api/work/projects/{project}/desk-access",["project"],false],
@@ -20318,6 +20435,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listYourOpsDigests: ["GET","/api/ai/digests",[],false],
   listYourQueryHistory: ["GET","/api/observe/history",[],false],
   listYourRecentDocsSearches: ["GET","/api/docs/recent-searches",[],false],
+  listYourStartPages: ["GET","/api/start",[],false],
   listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
   listYourWork: ["GET","/api/work/my-work",[],false],
   listYourWorkspaceInvitations: ["GET","/api/invitations",[],false],
@@ -20346,6 +20464,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   makePublicDashboardLink: ["POST","/api/observe/public-dashboards",[],true],
   makePublicLink: ["POST","/api/file-shares/{id}/links",["id"],true],
   makeStateToken: ["POST","/api/iac/environments/{id}/state-tokens",["id"],true],
+  makeWallLink: ["POST","/api/start/pages/{id}/links",["id"],true],
   makeWebhookTriggerNodeSSecret: ["POST","/api/flows/{id}/nodes/{node}/hook/secret",["id","node"],false],
   makeYourCalendarAddress: ["POST","/api/work/ical-token",[],false],
   makeYourCalendarSubscription: ["POST","/api/changes/ical-token",[],false],
@@ -20518,6 +20637,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readActionsRuntime: ["GET","/api/actions/runtime",[],false],
   readActiveResponse: ["GET","/api/firewall/response",[],false],
   readActivityHistory: ["GET","/api/audit",[],false],
+  readAddressSTitleAndIcon: ["POST","/api/start/look",[],true],
   readAgentTrust: ["GET","/api/agents/trust",[],false],
   readAllRunningContainersStatistics: ["GET","/api/environments/{id}/stats",["id"],false],
   readAndSearchServiceSLogs: ["GET","/api/swarms/{id}/services/{service}/logs",["id","service"],false],
@@ -20903,6 +21023,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readStackSLatestPullImagesResult: ["GET","/api/stacks/{id}/pull",["id"],false],
   readStackSSoftware: ["GET","/api/vulnerabilities/software/stacks/{id}",["id"],false],
   readStackServicesAndHealth: ["GET","/api/stacks/{id}/services",["id"],false],
+  readStartPage: ["GET","/api/start/pages/{id}",["id"],false],
+  readStartPageSStates: ["GET","/api/start/pages/{id}/live",["id"],false],
+  readStartPageSettings: ["GET","/api/start/settings",[],false],
   readStatusOverview: ["GET","/api/uptime/overview",[],false],
   readStatusPage: ["GET","/api/uptime/pages/{id}",["id"],false],
   readStatusPageSDesign: ["GET","/api/uptime/pages/{id}/design",["id"],false],
@@ -21117,6 +21240,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeVariable: ["DELETE","/api/iac/variables/{id}",["id"],false],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
+  removeWallLink: ["DELETE","/api/start/links/{id}",["id"],false],
   removeWebhook: ["DELETE","/api/work/projects/{project}/hooks/{id}",["project","id"],false],
   removeWorkLog: ["DELETE","/api/work/worklogs/{id}",["id"],false],
   removeWorkspaceMember: ["DELETE","/api/workspaces/{id}/members/{user}",["id","user"],false],
@@ -21396,6 +21520,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchResources: ["GET","/api/search/results",[],false],
   searchSoftwareInventory: ["GET","/api/vulnerabilities/software",[],false],
   searchStoredRecordsToAddToCase: ["POST","/api/cases/evidence/search",[],true],
+  searchTiles: ["GET","/api/start/search",[],false],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendCustomerNewSetUpLink: ["POST","/api/work/customers/{id}/setup",["id"],false],
   sendFlowAlert: ["POST","/api/alerts/send",[],true],
@@ -21673,6 +21798,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateSecretBackend: ["PUT","/api/secret-backends/{id}",["id"],true],
   updateServerNameAndTags: ["PUT","/api/agents/{id}",["id"],true],
   updateSilence: ["PUT","/api/observe/silences/{id}",["id"],true],
+  updateStartPage: ["PUT","/api/start/pages/{id}",["id"],true],
+  updateStartPageSettings: ["PUT","/api/start/settings",[],true],
   updateStatusPage: ["PUT","/api/uptime/pages/{id}",["id"],true],
   updateStatusSettings: ["PUT","/api/uptime/settings",[],true],
   updateTimeInterval: ["PUT","/api/observe/time-intervals/{id}",["id"],true],

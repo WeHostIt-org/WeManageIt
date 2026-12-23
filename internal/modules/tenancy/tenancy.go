@@ -91,6 +91,8 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	private.HandleFunc("DELETE /api/tenant/servers/{id}/containers/{container}", m.RemoveContainer)
 	private.HandleFunc("GET /api/tenant/stacks", m.OwnStacks)
 	private.HandleFunc("GET /api/tenant/apps", m.OwnApps)
+	private.HandleFunc("GET /api/tenant/start", m.OwnStartPage)
+	private.HandleFunc("PUT /api/tenant/start", m.PutStartPage)
 	private.HandleFunc("POST /api/tenant/apps/{source}/{app}/install", m.InstallApp)
 	private.HandleFunc("POST /api/tenant/stacks", m.CreateStack)
 	private.HandleFunc("GET /api/tenant/stacks/{id}", m.OwnStack)

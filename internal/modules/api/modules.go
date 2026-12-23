@@ -209,6 +209,7 @@ var moduleRules = map[string]string{
 	"/api/runbook-runs":                           "runbooks",
 	"/api/runbooks":                               "runbooks",
 	"/api/schedules":                              "schedules",
+	"/api/start":                                  "startpage",
 	"/api/search":                                 "search",
 	"/api/secret-backends":                        "connresources",
 	"/api/secret-references":                      "connresources",

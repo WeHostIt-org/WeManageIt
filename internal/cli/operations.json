@@ -15158,7 +15158,7 @@
     "Method": "GET",
     "Path": "/api/dashboards/preferences",
     "Title": "Read your dashboard preferences",
-    "Note": "defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview or dashboard, the page WeManageIt opens after sign-in.",
+    "Note": "defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview, dashboard or start, the page WeManageIt opens after sign-in; someone who never chose has the instance's.",
     "Access": "user",
     "Input": "",
     "Output": "DashboardPreferences",
@@ -15170,7 +15170,7 @@
     "Method": "PUT",
     "Path": "/api/dashboards/preferences",
     "Title": "Update your dashboard preferences",
-    "Note": "defaultDashboardId must be one of your dashboards, or empty; startPage overview or dashboard.",
+    "Note": "defaultDashboardId must be one of your dashboards, or empty; startPage overview, dashboard or start.",
     "Access": "user",
     "Input": "DashboardPreferences",
     "Output": "DashboardPreferences",
@@ -21602,6 +21602,214 @@
     "Input": "CatalogTenantInput",
     "Output": "CatalogTenants",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listYourStartPages",
+    "Method": "GET",
+    "Path": "/api/start",
+    "Title": "List your Start pages",
+    "Note": "Shared pages that apply to you, then your own. ownPages says whether people may keep their own.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StartOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatTilesCouldOpen",
+    "Method": "GET",
+    "Path": "/api/start/discover",
+    "Title": "List what tiles could open",
+    "Note": "Installed apps, web interfaces of containers and proxy routes, web views and monitors with an address, as far as you may see them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StartFound[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "searchTiles",
+    "Method": "GET",
+    "Path": "/api/start/search",
+    "Title": "Search tiles",
+    "Note": "q matches titles and notes on your Start pages; at most 8.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StartHit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAddressSTitleAndIcon",
+    "Method": "POST",
+    "Path": "/api/start/look",
+    "Title": "Read an address's title and icon",
+    "Note": "Core opens the address under the web views' embed policy and address guard, one at a time per person. An icon that is not a small PNG, JPEG, GIF, WebP or ICO image is left out.",
+    "Access": "user",
+    "Input": "StartLookInput",
+    "Output": "StartLookResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importStartPage",
+    "Method": "POST",
+    "Path": "/api/start/import",
+    "Title": "Import a Start page",
+    "Note": "text is an exported YAML file. A shared page needs an administrator and starts with nobody else seeing it.",
+    "Access": "user",
+    "Input": "StartImportInput",
+    "Output": "StartPage",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readStartPageSettings",
+    "Method": "GET",
+    "Path": "/api/start/settings",
+    "Title": "Read the Start page settings",
+    "Note": "landing is overview or start: the page people without a choice of their own open after signing in.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StartSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateStartPageSettings",
+    "Method": "PUT",
+    "Path": "/api/start/settings",
+    "Title": "Update the Start page settings",
+    "Note": "ownPages false stops new pages of people's own; the ones there are stay.",
+    "Access": "admin",
+    "Input": "StartSettings",
+    "Output": "StartSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createStartPage",
+    "Method": "POST",
+    "Path": "/api/start/pages",
+    "Title": "Create a Start page",
+    "Note": "shared needs an administrator; everyone, users and groups say who sees it. Tile addresses are http, https or a page of WeManageIt (#/…). Icons are a built-in name or an image of at most 32 KiB as a data: URI, never SVG.",
+    "Access": "user",
+    "Input": "StartPageInput",
+    "Output": "StartPage",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readStartPage",
+    "Method": "GET",
+    "Path": "/api/start/pages/{id}",
+    "Title": "Read a Start page",
+    "Note": "A page that does not apply to you is 404.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StartPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateStartPage",
+    "Method": "PUT",
+    "Path": "/api/start/pages/{id}",
+    "Title": "Update a Start page",
+    "Note": "Current version required; 409 when the page changed elsewhere. Shared pages need an administrator. shared cannot change.",
+    "Access": "user",
+    "Input": "StartPageInput",
+    "Output": "StartPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteStartPage",
+    "Method": "DELETE",
+    "Path": "/api/start/pages/{id}",
+    "Title": "Delete a Start page",
+    "Note": "Its wall links stop working.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readStartPageSStates",
+    "Method": "GET",
+    "Path": "/api/start/pages/{id}/live",
+    "Title": "Read a Start page's states",
+    "Note": "The state of each tile by id, tiles of installed apps when auto is on, and what the widgets show, read as you.",
+    "Access": "user",
+    "Input": "",
+    "Output": "StartLive",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkStartPageSLinks",
+    "Method": "POST",
+    "Path": "/api/start/pages/{id}/check",
+    "Title": "Check a Start page's links",
+    "Note": "Core opens every address once and says which do not answer or answer 404, 410 or a server error.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StartLinkCheck[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWallLinks",
+    "Method": "GET",
+    "Path": "/api/start/pages/{id}/links",
+    "Title": "List wall links",
+    "Note": "Links that show a shared page without signing in; the address is never shown again.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StartLink[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makeWallLink",
+    "Method": "POST",
+    "Path": "/api/start/pages/{id}/links",
+    "Title": "Make a wall link",
+    "Note": "Read-only, for 1 to 90 days. It shows what you may see and stops working when you are no longer an active administrator. addresses false leaves every tile's address out.",
+    "Access": "admin",
+    "Input": "StartLinkInput",
+    "Output": "StartLink",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeWallLink",
+    "Method": "DELETE",
+    "Path": "/api/start/links/{id}",
+    "Title": "Remove a wall link",
+    "Note": "Screens that use it stop at once.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {

@@ -227,7 +227,7 @@ export type Template = {
 
 export type Preferences = {
   defaultDashboardId: string;
-  startPage: "overview" | "dashboard";
+  startPage: "overview" | "dashboard" | "start";
 };
 
 // A read one or more widgets use, made by Core as the viewer.

@@ -755,6 +755,27 @@ func (m *Module) allow(user string) bool {
 	return true
 }
 
+// Look opens an address the way the page check does, for the person making
+// r: their embed policy and the address guard apply. The error says why
+// the policy refuses it. Callers limit how often they ask.
+func (m *Module) Look(r *http.Request, address string) (Probe, error) {
+	u, err := checkURL(address)
+	if err != nil {
+		return Probe{}, err
+	}
+	p, err := m.policyFor(r)
+	if err != nil {
+		return Probe{}, errors.New("Could not load the embed policy")
+	}
+	if why := p.allows(u); why != "" {
+		return Probe{}, errors.New(why)
+	}
+	if !p.Probe {
+		return Probe{}, errors.New("The embed policy turns Core's page checks off")
+	}
+	return m.probe(r.Context(), u, "https://"+r.Host, p), nil
+}
+
 func (m *Module) check(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		URL    string `json:"url"`

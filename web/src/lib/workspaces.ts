@@ -72,6 +72,7 @@ export const pageAreas = {
   Dashboard: "Dashboard",
   "Manage dashboards": "Dashboard",
   Overview: "Overview",
+  Start: "Overview",
   // Search everything: #Search?q=â€¦ (docs/design/search.md Â§8.3).
   Search: "Overview",
   Resources: "Overview",
@@ -416,6 +417,7 @@ export const adminPages: Page[] = [
 // these, with the page names, into the palette's static index.
 export const pageKeywords: Partial<Record<Page, string[]>> = {
   "App catalog": ["self-hosted", "install", "app store", "marketplace"],
+  Start: ["launcher", "home page", "bookmarks", "links", "wall screen"],
   Dashboard: ["home", "widgets", "kiosk", "tv mode"],
   "Manage dashboards": ["playlists", "library panels", "folders"],
   Profiles: ["pyroscope", "profiling", "flame graph", "pprof", "cpu"],

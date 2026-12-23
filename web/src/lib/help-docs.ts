@@ -28,6 +28,7 @@ export const helpTopics = {
   approvals: { file: "APPROVALS.md" },
   appcatalog: { file: "APP-CATALOG.md" },
   apps: { file: "APPS.md" },
+  startpage: { file: "START-PAGE.md" },
   auth: { file: "AUTHENTICATION.md" },
   backups: { file: "BACKUPS.md" },
   "backups.recovery": { file: "DISASTER-RECOVERY.md" },

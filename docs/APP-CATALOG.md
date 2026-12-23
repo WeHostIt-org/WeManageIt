@@ -1,6 +1,6 @@
 # App catalog
 
-**Infrastructure → App catalog** installs self-hosted apps on your Docker servers and sets up what belongs around them: a domain, a monitor, a backup policy and a tile on the Start page. It then keeps an eye on all of that, repairs what drifted, updates the app and takes it away again. The page is for administrators. Tenants can install the apps you choose for them from their own Stacks page.
+**Infrastructure → App catalog** installs self-hosted apps on your Docker servers and sets up what belongs around them: a domain, a monitor, a backup policy and a tile on the [Start page](START-PAGE.md). It then keeps an eye on all of that, repairs what drifted, updates the app and takes it away again. The page is for administrators. Tenants can install the apps you choose for them from their own Stacks page.
 
 An app runs as an ordinary [Stack](STACKS.md), so everything you can do with a Stack still works. The app catalog is part of the full WeManageIt.
 

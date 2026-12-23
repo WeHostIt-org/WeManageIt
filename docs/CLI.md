@@ -96,6 +96,17 @@ wmi catalog import casaos docker-compose.yml > app.yaml
 wmi catalog list                          # apps of this instance; also installed, show, add, sync
 ```
 
+[Start pages](START-PAGE.md):
+
+```sh
+wmi start list                            # the pages you may open
+wmi start show 3f6c...                    # its tiles with their states
+wmi start export 3f6c... > team.yaml      # and start import team.yaml --shared
+wmi start check 3f6c...                   # fails when an address does not answer
+wmi start link 3f6c... --name "Lobby" --days 30
+wmi start links 3f6c...                   # and start unlink <link id>
+```
+
 Your [Quick Access](QUICK-ACCESS.md#command-line) favourites (`wmi qa` for short):
 
 ```sh

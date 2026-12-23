@@ -15,7 +15,7 @@ A tenant's members see their tenant's overview, members, invitations, activity a
 | Platform staff with the **Tenant Plans and Quotas** right | Create and change plans, set each tenant's plan and limits, read every tenant's usage |
 | Platform staff with the **Tenant Billing Links** right | Link tenants to an outside billing system, export usage for billing, turn billing signals and automatic suspension on or off, and hold or clear a tenant's overdue status |
 | **Tenant Owner** | Everything about their tenant, including other owners and which sections each role sees |
-| **Tenant Admin** | Members, invitations, the security policy, sections, branding and domains of their tenant; not owners |
+| **Tenant Admin** | Members, invitations, the security policy, sections, links and announcements, branding and domains of their tenant; not owners |
 | **Operator** | Read their tenant's overview and members; their own notifications; API keys that read and change |
 | **Billing** | Read their tenant's overview, members, servers, logs, metrics, usage and billing status; their own notifications; read-only API keys |
 | **Viewer** | Read their tenant's overview and members; their own notifications; read-only API keys |
@@ -57,7 +57,7 @@ People can sign in two ways:
 - **At the tenant's own address**, `https://<your instance>/t/<slug>`. Signing in there takes the person straight into that tenant. Someone who is not a member gets the same message as for a wrong password, so the address says nothing about who belongs where. Platform staff can use `/t/platform`.
 - **At the tenant's own domain**, when it has one ([Your Own Domain](#your-own-domain)). The sign-in page shows the tenant's name, logo and sign-in text, and only the tenant's members can sign in, with a password and second factor. Single sign-on, passkey-only sign-in and creating an account stay at the usual address.
 
-Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers**, **Logs**, **Notifications**, **Members** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
+Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers**, **Logs**, **Notifications**, **Members** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. Overview also shows the links and announcements the tenant's Owners and Admins keep there with **Edit Links** ([Start page](START-PAGE.md#tenants)). **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
 
 ## Getting Started
 

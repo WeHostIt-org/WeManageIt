@@ -44,6 +44,7 @@ import {
   type Page,
   type WorkspaceArea,
 } from "../../lib/workspaces";
+import { hostOf, target } from "../start/types";
 import { api, message } from "../../lib/api";
 import { AIHelperButton } from "../ai/assistant/AIHelp";
 import { shownVisits } from "../../lib/recent";
@@ -113,6 +114,14 @@ type WorkHit = {
   typeName: string;
   statusName: string;
 };
+// TileHit is a tile of the person's Start pages (docs/START-PAGE.md).
+type TileHit = {
+  pageId: string;
+  page: string;
+  title: string;
+  url: string;
+  note: string;
+};
 type Group = {
   label: string;
   options: Option[];
@@ -155,7 +164,9 @@ export default function GlobalSearch({
     [confirm, setConfirm] = useState<Command | null>(null),
     [notice, setNotice] = useState(""),
     // Work issues by key or words (docs/WORK.md), when Work is offered.
-    [work, setWork] = useState<WorkHit[]>([]);
+    [work, setWork] = useState<WorkHit[]>([]),
+    // Apps and links on the person's Start pages.
+    [tiles, setTiles] = useState<TileHit[]>([]);
   const dialog = useRef<HTMLDialogElement>(null),
     input = useRef<HTMLInputElement>(null),
     trigger = useRef<HTMLButtonElement>(null),
@@ -287,6 +298,24 @@ export default function GlobalSearch({
       clearTimeout(timer);
     };
   }, [term, mode, open, workShown]);
+  const tilesShown = remote && pages.includes("Start");
+  useEffect(() => {
+    const text = term.trim();
+    if (!open || !tilesShown || mode !== "all" || text.length < 2) {
+      setTiles([]);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      void api<TileHit[]>("/start/search?q=" + encodeURIComponent(text))
+        .then((t) => live && setTiles(t))
+        .catch(() => live && setTiles([]));
+    }, 120);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [term, mode, open, tilesShown]);
 
   function openHit(h: Hit) {
     if (h.source !== "legacy") remember(h.type, h.id);
@@ -568,6 +597,27 @@ export default function GlobalSearch({
           },
         })),
       });
+    const links = tiles.flatMap((t) => {
+      const to = target(t.url);
+      return to ? [{ ...t, to }] : [];
+    });
+    if (links.length)
+      out.push({
+        label: "Start Page",
+        count: links.length,
+        options: links.map(({ to, ...t }) => ({
+          key: "tile-" + t.url,
+          label: t.title,
+          sub: to.outside ? `${hostOf(t.url)}, opens in a new tab` : t.page,
+          icon: "doc",
+          choose: () => {
+            close();
+            if (to.outside)
+              window.open(to.href, "_blank", "noopener,noreferrer");
+            else onOpen({ kind: "link", hash: to.href });
+          },
+        })),
+      });
     const cmds =
       mode === "commands"
         ? matchCommands(commands, term)
@@ -628,6 +678,7 @@ export default function GlobalSearch({
     quick,
     sectionView,
     work,
+    tiles,
   ]);
   const options = groups.flatMap((g) => g.options);
   const optionId = (i: number) => `${id}-option-${i}`;

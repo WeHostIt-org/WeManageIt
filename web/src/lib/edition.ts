@@ -60,6 +60,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Dashboard: "dashboards",
   "Manage dashboards": "dashboards",
   Overview: null,
+  Start: "startpage",
   Search: "search",
   Resources: "inventory",
   Activity: "audit",

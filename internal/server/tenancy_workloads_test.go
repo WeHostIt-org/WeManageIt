@@ -431,7 +431,7 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	db := f.app.Auth.DB
 	cover("POST /api/tenant/servers/{id}/containers", "POST /api/tenant/servers/{id}/containers/{container}/{action}", "DELETE /api/tenant/servers/{id}/containers/{container}",
 		"GET /api/tenant/stacks", "POST /api/tenant/stacks", "GET /api/tenant/stacks/{id}", "PUT /api/tenant/stacks/{id}", "POST /api/tenant/stacks/{id}/{action}", "DELETE /api/tenant/stacks/{id}",
-		"GET /api/tenant/apps", "POST /api/tenant/apps/{source}/{app}/install")
+		"GET /api/tenant/apps", "POST /api/tenant/apps/{source}/{app}/install", "GET /api/tenant/start", "PUT /api/tenant/start")
 	saved := agentprotocol.Tenancy
 	agentprotocol.Tenancy = strconv.Itoa(workload.Version)
 	t.Cleanup(func() { agentprotocol.Tenancy = saved })
@@ -641,6 +641,20 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	}
 	f.expect(ann, "POST", "/api/tenant/stacks", map[string]any{"serverId": server, "name": "shop", "definition": shop}, nil, 409, "")
 	f.expect(ann, "POST", "/api/tenant/stacks", map[string]any{"serverId": closed, "name": "elsewhere", "definition": shop}, nil, 404, "Server not found")
+	// The tenant's own Start page: its Admins keep it, its members read it,
+	// no other tenant sees it, and it never reaches the platform's.
+	start := map[string]any{"version": 0, "definition": map[string]any{"widgets": []any{map[string]any{"kind": "announcement", "text": "alpha-only notice"}},
+		"groups": []any{map[string]any{"name": "Team", "tiles": []any{map[string]any{"title": "Wiki", "url": "https://wiki.example.com"}}}}}}
+	f.expect(vera, "PUT", "/api/tenant/start", start, nil, 403, "Your role in this tenant does not allow this")
+	f.expect(ann, "PUT", "/api/tenant/start", start, nil, 200, "alpha-only notice")
+	f.expect(ann, "PUT", "/api/tenant/start", start, nil, 409, "changed since")
+	f.expect(ann, "PUT", "/api/tenant/start", map[string]any{"version": 1, "definition": map[string]any{"widgets": []any{map[string]any{"kind": "services"}}}}, nil, 400, "Choose a widget")
+	body = f.expect(vera, "GET", "/api/tenant/start", nil, nil, 200, "alpha-only notice")
+	clean("alpha", "GET /api/tenant/start", body)
+	if s := string(f.expect(ben, "GET", "/api/tenant/start", nil, nil, 200, "")); strings.Contains(s, "alpha-only") {
+		t.Fatalf("bravo reads alpha's Start page: %s", s)
+	}
+	f.expect(ann, "GET", "/api/start", nil, nil, 404, "")
 	// Catalog apps: none until the platform offers some, only the offered
 	// ones after, on the tenant's own servers, and as a Stack the policy
 	// checks like any other.

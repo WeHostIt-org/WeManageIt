@@ -19,12 +19,12 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
-| Dashboard | 3 | 0 |
+| Dashboard | 17 | 2 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 269 | 86 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1735** | **332** |
+| **Total** | **1749** | **334** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1942,6 +1942,25 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1275 — Widgets for every module and for plugins, read as the viewer, with one batched request per dashboard instead of one per widget.
 - [x] WMI-1276 — Sharing with people and teams, JSON import and export, templates, and import of Grafana dashboards (including from Grafana.com by ID).
 
+#### Start page
+
+[Start page](START-PAGE.md)
+
+- [x] WMI-3783 — Start pages of tiles in groups that open apps and links, with a built-in, uploaded or fetched icon and comfortable or compact density.
+- [x] WMI-3784 — Shared pages kept by administrators with Applies To for everyone, groups and people, and private pages of a person's own that administrators cannot read.
+- [x] WMI-3785 — Tiles found from installed apps, web interfaces of containers and proxy routes, web views and monitors, and installed apps added by themselves.
+- [x] WMI-3786 — The state of each tile from a monitor, chosen or matched by address, in words and an icon.
+- [x] WMI-3787 — Widgets for announcements, services, open alerts, upcoming changes and backups, read with the viewer's rights.
+- [x] WMI-3788 — Arranging tiles and groups by dragging and with the keyboard, with other people's changes never overwritten.
+- [x] WMI-3789 — Icons fetched by Core through the web view guard and checked by their bytes; SVG refused.
+- [x] WMI-3790 — Wall links that show a shared page without signing in: read-only, 1 to 90 days, addresses hidden unless allowed, removed at once.
+- [x] WMI-3791 — A link check that names addresses that do not answer.
+- [x] WMI-3792 — Start pages exported and imported as YAML.
+- [x] WMI-3793 — The Start page as the first page after signing in, chosen by a person or by an administrator for everyone else.
+- [x] WMI-3794 — Tiles in the global search.
+- [x] WMI-3795 — Links and announcements for a tenant's members, kept by its Owners and Admins.
+- [x] WMI-3796 — `wmi start` lists, shows, exports, imports and checks Start pages and makes wall links.
+
 ### Incidents
 
 #### Incidents and on-call
@@ -2689,6 +2708,13 @@ Lives in the plugins repository. Check first whether it already exists.
 [Design](design/status-monitoring.md)
 
 - [ ] WMI-1260 — Web Push notifications to people's own browsers (VAPID), chosen from the notification inbox.
+
+### Dashboard
+
+#### Start page
+
+- [ ] WMI-3797 — The Start page, wall links and its landing choice in the desktop app.
+- [ ] WMI-3798 — Start page widgets for gauges, a calendar and what is new in this version.
 
 ### Observe
 

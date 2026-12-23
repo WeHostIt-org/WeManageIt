@@ -11004,7 +11004,7 @@ impl Client {
 
     /// Read your dashboard preferences.
     ///
-    /// defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview or dashboard, the page WeManageIt opens after sign-in.
+    /// defaultDashboardId is the dashboard the Dashboard area opens; startPage is overview, dashboard or start, the page WeManageIt opens after sign-in; someone who never chose has the instance's.
     ///
     /// `GET /api/dashboards/preferences` · requires any role.
     pub async fn read_your_dashboard_preferences(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -11013,7 +11013,7 @@ impl Client {
 
     /// Update your dashboard preferences.
     ///
-    /// defaultDashboardId must be one of your dashboards, or empty; startPage overview or dashboard.
+    /// defaultDashboardId must be one of your dashboards, or empty; startPage overview, dashboard or start.
     ///
     /// `PUT /api/dashboards/preferences` · requires any role.
     ///
@@ -15808,6 +15808,162 @@ impl Client {
     /// Body schema: `CatalogTenantInput` in the OpenAPI contract.
     pub async fn set_what_tenants_may_install<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/app-catalog/tenants", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List your Start pages.
+    ///
+    /// Shared pages that apply to you, then your own. ownPages says whether people may keep their own.
+    ///
+    /// `GET /api/start` · requires any role.
+    pub async fn list_your_start_pages(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/start", query, None).await
+    }
+
+    /// List what tiles could open.
+    ///
+    /// Installed apps, web interfaces of containers and proxy routes, web views and monitors with an address, as far as you may see them.
+    ///
+    /// `GET /api/start/discover` · requires any role.
+    pub async fn list_what_tiles_could_open(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/start/discover", query, None).await
+    }
+
+    /// Search tiles.
+    ///
+    /// q matches titles and notes on your Start pages; at most 8.
+    ///
+    /// `GET /api/start/search` · requires any role.
+    pub async fn search_tiles(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/start/search", query, None).await
+    }
+
+    /// Read an address's title and icon.
+    ///
+    /// Core opens the address under the web views' embed policy and address guard, one at a time per person. An icon that is not a small PNG, JPEG, GIF, WebP or ICO image is left out.
+    ///
+    /// `POST /api/start/look` · requires any role.
+    ///
+    /// Body schema: `StartLookInput` in the OpenAPI contract.
+    pub async fn read_address_s_title_and_icon<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/start/look", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import a Start page.
+    ///
+    /// text is an exported YAML file. A shared page needs an administrator and starts with nobody else seeing it.
+    ///
+    /// `POST /api/start/import` · requires any role.
+    ///
+    /// Body schema: `StartImportInput` in the OpenAPI contract.
+    pub async fn import_start_page<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/start/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the Start page settings.
+    ///
+    /// landing is overview or start: the page people without a choice of their own open after signing in.
+    ///
+    /// `GET /api/start/settings` · requires administrator.
+    pub async fn read_start_page_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/start/settings", query, None).await
+    }
+
+    /// Update the Start page settings.
+    ///
+    /// ownPages false stops new pages of people's own; the ones there are stay.
+    ///
+    /// `PUT /api/start/settings` · requires administrator.
+    ///
+    /// Body schema: `StartSettings` in the OpenAPI contract.
+    pub async fn update_start_page_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/start/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Create a Start page.
+    ///
+    /// shared needs an administrator; everyone, users and groups say who sees it. Tile addresses are http, https or a page of WeManageIt (#/…). Icons are a built-in name or an image of at most 32 KiB as a data: URI, never SVG.
+    ///
+    /// `POST /api/start/pages` · requires any role.
+    ///
+    /// Body schema: `StartPageInput` in the OpenAPI contract.
+    pub async fn create_start_page<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/start/pages", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Start page.
+    ///
+    /// A page that does not apply to you is 404.
+    ///
+    /// `GET /api/start/pages/{id}` · requires any role.
+    pub async fn read_start_page(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/start/pages/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a Start page.
+    ///
+    /// Current version required; 409 when the page changed elsewhere. Shared pages need an administrator. shared cannot change.
+    ///
+    /// `PUT /api/start/pages/{id}` · requires any role.
+    ///
+    /// Body schema: `StartPageInput` in the OpenAPI contract.
+    pub async fn update_start_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/start/pages/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a Start page.
+    ///
+    /// Its wall links stop working.
+    ///
+    /// `DELETE /api/start/pages/{id}` · requires any role.
+    pub async fn delete_start_page(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/start/pages/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a Start page's states.
+    ///
+    /// The state of each tile by id, tiles of installed apps when auto is on, and what the widgets show, read as you.
+    ///
+    /// `GET /api/start/pages/{id}/live` · requires any role.
+    pub async fn read_start_page_s_states(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/start/pages/{id}/live", &[("id", id)]), query, None).await
+    }
+
+    /// Check a Start page's links.
+    ///
+    /// Core opens every address once and says which do not answer or answer 404, 410 or a server error.
+    ///
+    /// `POST /api/start/pages/{id}/check` · requires administrator.
+    pub async fn check_start_page_s_links(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/start/pages/{id}/check", &[("id", id)]), &[], None).await
+    }
+
+    /// List wall links.
+    ///
+    /// Links that show a shared page without signing in; the address is never shown again.
+    ///
+    /// `GET /api/start/pages/{id}/links` · requires administrator.
+    pub async fn list_wall_links(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/start/pages/{id}/links", &[("id", id)]), query, None).await
+    }
+
+    /// Make a wall link.
+    ///
+    /// Read-only, for 1 to 90 days. It shows what you may see and stops working when you are no longer an active administrator. addresses false leaves every tile's address out.
+    ///
+    /// `POST /api/start/pages/{id}/links` · requires administrator.
+    ///
+    /// Body schema: `StartLinkInput` in the OpenAPI contract.
+    pub async fn make_wall_link<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/start/pages/{id}/links", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a wall link.
+    ///
+    /// Screens that use it stop at once.
+    ///
+    /// `DELETE /api/start/links/{id}` · requires administrator.
+    pub async fn remove_wall_link(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/start/links/{id}", &[("id", id)]), &[], None).await
     }
 
     /// List Core add-ons.

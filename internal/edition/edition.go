@@ -59,7 +59,7 @@ var Modules = []string{
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "notify", "observability", "opentelemetry", "performance", "pipelines", "plugins", "procedures",
 	"proxmox", "recovery", "registries", "remote", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
-	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
+	"settings", "software", "stacks", "startpage", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
 	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webhooks", "websites", "webviews",
 	"work", "workers", "workspaces",
 }
@@ -83,7 +83,7 @@ var standalone = map[string]struct {
 	modules        []string
 }{
 	// Uptime monitors, status pages and vantage points (agents on Servers).
-	Status: {"WeMonitorIt", "wemonitorit", []string{"uptime", "agents", "environments"}},
+	Status: {"WeMonitorIt", "wemonitorit", []string{"uptime", "agents", "environments", "startpage"}},
 	// Metrics, logs and traces in PostgreSQL, dashboards, and agents'
 	// telemetry; storage engines, collectors and profiles come with Core
 	// add-ons, which only the full edition runs (docs/WEOBSERVEIT.md).

@@ -65,6 +65,7 @@ var editionData = map[string][2]string{
 	"routes":         {"http_routes", ""},
 	"runbooks":       {"runbooks", ""},
 	"stacks":         {"stacks", ""},
+	"startpage":      {"start_pages", ""},
 	"swarm":          {"swarms", ""},
 	"teleport":       {"teleport_connections", ""},
 	"templates":      {"app_deployments", "template_id NOT LIKE 'addon:%'"},

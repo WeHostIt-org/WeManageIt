@@ -115,6 +115,8 @@ var opened = []Opened{
 			{"GET /api/tenant/policy", "viewer"},
 			{"PUT /api/tenant/policy", "viewer"},
 			{"GET /api/tenant/sections", "viewer"},
+			{"GET /api/tenant/start", "viewer"},
+			{"PUT /api/tenant/start", "admin"},
 			{"PUT /api/tenant/sections", "admin"},
 			// Usage and the billing status (TN7), read-only: Owners, Admins
 			// and Billing members (roleAllows), as the handlers check again.

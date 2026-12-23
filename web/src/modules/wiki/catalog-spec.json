@@ -36,6 +36,11 @@
           "label": "Quick Access"
         },
         {
+          "file": "START-PAGE.md",
+          "label": "Start page",
+          "pages": ["Start"]
+        },
+        {
           "file": "ARCHITECTURE.md",
           "label": "Architecture"
         },

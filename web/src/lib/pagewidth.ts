@@ -30,6 +30,7 @@ export const pageWidths: Record<Page, PageWidth> = {
   Dashboard: "bounded",
   "Manage dashboards": "bounded",
   Overview: "bounded",
+  Start: "wide",
   Search: "wide",
   Resources: "wide",
   Activity: "wide",

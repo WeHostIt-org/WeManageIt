@@ -127,6 +127,13 @@ Resources:
   report <summary|vulnerabilities|sboms|backups|remediation> [--format md|csv|json] [--out FILE]
   report send <kind>          Send a vulnerability report to the Alerters
 
+Start pages (see docs/START-PAGE.md):
+  start list | show <page id> | export <page id>
+  start import <file.yaml> [--shared]    Add a page from an exported file
+  start check <page id>                  Say which addresses do not answer
+  start link <page id> --name NAME [--days N] [--addresses]   Make a wall link
+  start links <page id> | unlink <link id>
+
 App catalogs (see docs/APP-CATALOG.md):
   catalog lint [dir] [--json]            Check every app of a catalog; needs no instance
   catalog index [dir] [--name N]         Write catalog.yaml
@@ -425,6 +432,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.instance(ctx, args[1:])
 	case "operator":
 		err = c.operator(ctx, args[1:])
+	case "start":
+		err = c.startPages(ctx, args[1:])
 	case "catalog":
 		err = c.catalog(ctx, args[1:])
 	case "quick-access", "qa":
