@@ -138,8 +138,8 @@ func (r *Review) Uses(label, value, scope string) {
 // Effect adds a consequence.
 func (r *Review) Effect(text string) { r.Effects = append(r.Effects, text) }
 
-// SendReview answers with a review, its lists never null.
-func SendReview(w http.ResponseWriter, r Review) {
+// Fill makes the lists of a review never null.
+func (r *Review) Fill() {
 	if r.Target == nil {
 		r.Target = []ReviewFact{}
 	}
@@ -161,6 +161,11 @@ func SendReview(w http.ResponseWriter, r Review) {
 	if r.Evidence != nil && r.Evidence.Lines == nil {
 		r.Evidence.Lines = []ReviewLine{}
 	}
+}
+
+// SendReview answers with a review.
+func SendReview(w http.ResponseWriter, r Review) {
+	r.Fill()
 	w.Header().Set("Cache-Control", "no-store")
 	JSON(w, 200, r)
 }

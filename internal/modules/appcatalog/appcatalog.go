@@ -79,10 +79,14 @@ type Module struct {
 	Routers func(ctx context.Context) ([]Router, error)
 	Route   func(ctx context.Context, router, key, host, target string) (id, note string, err error)
 	Unroute func(ctx context.Context, router, key, host, id string) error
+	// HostUsed says what else Core knows of answers to a host name, or "".
+	// fresh is an environment whose containers were read already.
+	HostUsed func(ctx context.Context, host, fresh string) (string, error)
 	// Backup prepares a backup policy's run.
 	Backup func(ctx context.Context, policyID string) (jobs.Prepared, error)
-	// GitFiles reads a directory of a saved Git repository.
-	GitFiles func(ctx context.Context, repositoryID, dir string) (commit string, files map[string][]byte, err error)
+	// GitFiles reads a directory of a saved Git repository that holds at
+	// most so many files and bytes.
+	GitFiles func(ctx context.Context, repositoryID, dir string, maxFiles int, maxBytes int64) (commit string, files map[string][]byte, err error)
 	// Serves reports whether the edition has a module.
 	Serves func(module string) bool
 	// Compose replaces running Docker Compose in tests.
@@ -108,7 +112,12 @@ CREATE UNIQUE INDEX appcat_installs_name ON appcat_installs(environment_id,name)
 CREATE TABLE appcat_tenants(scope bigint PRIMARY KEY,mode text NOT NULL CHECK(mode IN ('none','listed','official')),apps text[] NOT NULL DEFAULT '{}',
  updated_by text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now());`
 
-var migrations = []string{schema}
+// schema2 (security review): the serial and digest of the last index read
+// from a catalog, and whether tenants may install apps nobody signed.
+const schema2 = `ALTER TABLE appcat_sources ADD COLUMN serial bigint NOT NULL DEFAULT 0,ADD COLUMN index_sha text NOT NULL DEFAULT '',ADD COLUMN published_at timestamptz;
+ALTER TABLE appcat_tenants ADD COLUMN unsigned boolean NOT NULL DEFAULT false;`
+
+var migrations = []string{schema, schema2}
 
 // New creates the catalog's tables and registers its executions.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jobs.Module, s *stacks.Module) (*Module, error) {

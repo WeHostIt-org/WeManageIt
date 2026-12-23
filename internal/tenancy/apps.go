@@ -2,6 +2,7 @@ package tenancy
 
 import (
 	"net/http"
+	"strings"
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/tenancy/workload"
@@ -14,6 +15,9 @@ type AppInput struct {
 	// Address is the server's address the app is opened at.
 	Address string            `json:"address"`
 	Values  map[string]string `json:"values"`
+	// SHA256 is the app's, as the list of apps gave it: the app is only
+	// installed when it still is the one that was chosen.
+	SHA256 string `json:"sha256"`
 }
 
 // OwnApps lists the catalog apps the platform lets the tenant install.
@@ -59,11 +63,14 @@ func (m *Module) InstallApp(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "App not found")
 		return
 	}
-	definition, err := m.AppDefinition(r.Context(), int64(a.Tenant), r.PathValue("source"), r.PathValue("app"), in.Name, in.Address, in.Values)
+	definition, err := m.AppDefinition(r.Context(), int64(a.Tenant), r.PathValue("source"), r.PathValue("app"), in.SHA256, in.Name, in.Address, in.Values)
 	if err != nil {
 		code := 400
-		if err.Error() == "App not found" {
+		switch {
+		case err.Error() == "App not found":
 			code = 404
+		case strings.Contains(err.Error(), "changed since you reviewed it"):
+			code = 409
 		}
 		platform.Error(w, code, err.Error())
 		return

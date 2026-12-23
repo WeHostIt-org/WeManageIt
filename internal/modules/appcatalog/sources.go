@@ -29,16 +29,21 @@ type Source struct {
 	Path         string `json:"path"`
 	// PublicKey, when set, refuses the catalog unless its index is signed
 	// with it.
-	PublicKey    string                `json:"publicKey"`
-	AllowPrivate bool                  `json:"allowPrivate"`
-	Enabled      bool                  `json:"enabled"`
-	Version      int                   `json:"version"`
-	Apps         int                   `json:"apps"`
-	SyncedAt     *time.Time            `json:"syncedAt"`
-	CheckedAt    *time.Time            `json:"checkedAt"`
-	Error        string                `json:"error"`
-	Revision     string                `json:"revision"`
-	Skipped      []appmanifest.Skipped `json:"skipped"`
+	PublicKey    string     `json:"publicKey"`
+	AllowPrivate bool       `json:"allowPrivate"`
+	Enabled      bool       `json:"enabled"`
+	Version      int        `json:"version"`
+	Apps         int        `json:"apps"`
+	SyncedAt     *time.Time `json:"syncedAt"`
+	CheckedAt    *time.Time `json:"checkedAt"`
+	Error        string     `json:"error"`
+	Revision     string     `json:"revision"`
+	// Serial and PublishedAt are the last accepted index's own. An index
+	// with a lower serial is refused.
+	Serial      int64      `json:"serial"`
+	PublishedAt *time.Time `json:"publishedAt"`
+	index       string
+	Skipped     []appmanifest.Skipped `json:"skipped"`
 }
 
 // SourceInput adds or changes a catalog.
@@ -58,7 +63,7 @@ const maxSources = 50
 
 func (m *Module) sources(ctx context.Context, id string) ([]Source, error) {
 	rows, err := m.DB.Query(ctx, `SELECT s.id::text,s.name,s.kind,s.url,COALESCE(s.repository_id::text,''),s.path,s.public_key,s.allow_private,s.enabled,s.version,
- (SELECT count(*) FROM appcat_apps a WHERE a.source=s.id::text),s.synced_at,s.checked_at,s.sync_error,s.revision,s.skipped FROM appcat_sources s WHERE $1='' OR s.id::text=$1 ORDER BY s.name`, id)
+ (SELECT count(*) FROM appcat_apps a WHERE a.source=s.id::text),s.synced_at,s.checked_at,s.sync_error,s.revision,s.skipped,s.serial,s.published_at,s.index_sha FROM appcat_sources s WHERE $1='' OR s.id::text=$1 ORDER BY s.name`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +72,7 @@ func (m *Module) sources(ctx context.Context, id string) ([]Source, error) {
 	for rows.Next() {
 		var s Source
 		var skipped []byte
-		if err := rows.Scan(&s.ID, &s.Name, &s.Kind, &s.URL, &s.RepositoryID, &s.Path, &s.PublicKey, &s.AllowPrivate, &s.Enabled, &s.Version, &s.Apps, &s.SyncedAt, &s.CheckedAt, &s.Error, &s.Revision, &skipped); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Kind, &s.URL, &s.RepositoryID, &s.Path, &s.PublicKey, &s.AllowPrivate, &s.Enabled, &s.Version, &s.Apps, &s.SyncedAt, &s.CheckedAt, &s.Error, &s.Revision, &skipped, &s.Serial, &s.PublishedAt, &s.index); err != nil {
 			return nil, err
 		}
 		if json.Unmarshal(skipped, &s.Skipped) != nil || s.Skipped == nil {
@@ -130,6 +135,22 @@ func (in *SourceInput) validate() error {
 	return nil
 }
 
+// same says a change of a catalog leaves where it is read from and what it
+// is checked with as they were.
+const same = `(kind=$3 AND url=$4 AND repository_id IS NOT DISTINCT FROM NULLIF($5,'')::uuid AND path=$6 AND public_key=$7)`
+
+// overHTTPS refuses a repository Git would reach another way.
+func (m *Module) overHTTPS(ctx context.Context, repository string) error {
+	var at string
+	if m.DB.QueryRow(ctx, `SELECT url FROM git_repositories WHERE id=$1`, repository).Scan(&at) != nil {
+		return errors.New("That Git repository is no longer there")
+	}
+	if u, err := url.Parse(at); err != nil || u.Scheme != "https" {
+		return errors.New("Catalogs are read over https; choose a repository with an https address")
+	}
+	return nil
+}
+
 func (m *Module) saveSource(w http.ResponseWriter, r *http.Request) {
 	var in SourceInput
 	if !platform.Decode(w, r, &in) {
@@ -146,9 +167,8 @@ func (m *Module) saveSource(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Git repositories are not available")
 			return
 		}
-		var ok bool
-		if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM git_repositories WHERE id=$1)`, in.RepositoryID).Scan(&ok); err != nil || !ok {
-			platform.Error(w, 400, "That Git repository is no longer there")
+		if err := m.overHTTPS(ctx, in.RepositoryID); err != nil {
+			platform.Error(w, 400, err.Error())
 			return
 		}
 	}
@@ -171,7 +191,8 @@ func (m *Module) saveSource(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 404, "Catalog not found")
 			return
 		}
-		tag, err := m.DB.Exec(ctx, `UPDATE appcat_sources SET name=$2,kind=$3,url=$4,repository_id=NULLIF($5,'')::uuid,path=$6,public_key=$7,allow_private=$8,enabled=$9,updated_by=$10,updated_at=now(),version=version+1 WHERE id=$1 AND version=$11`,
+		tag, err := m.DB.Exec(ctx, `UPDATE appcat_sources SET name=$2,kind=$3,url=$4,repository_id=NULLIF($5,'')::uuid,path=$6,public_key=$7,allow_private=$8,enabled=$9,updated_by=$10,updated_at=now(),version=version+1,
+ serial=CASE WHEN `+same+` THEN serial ELSE 0 END,published_at=CASE WHEN `+same+` THEN published_at END,index_sha=CASE WHEN `+same+` THEN index_sha ELSE '' END WHERE id=$1 AND version=$11`,
 			id, in.Name, in.Kind, in.URL, in.RepositoryID, in.Path, in.PublicKey, in.AllowPrivate, enabled, who, in.Version)
 		if err != nil {
 			platform.Error(w, 409, "A catalog with this name exists")
@@ -179,6 +200,12 @@ func (m *Module) saveSource(w http.ResponseWriter, r *http.Request) {
 		}
 		if tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "This catalog changed or was removed since you opened it")
+			return
+		}
+		// Apps read from another place, or checked with another key, are
+		// not signed with this one.
+		if _, err := m.DB.Exec(ctx, `UPDATE appcat_apps SET signed=false WHERE source=$1 AND EXISTS(SELECT 1 FROM appcat_sources WHERE id::text=$1 AND index_sha='')`, id); err != nil {
+			platform.Error(w, 500, "Could not save the catalog")
 			return
 		}
 	}
@@ -266,8 +293,23 @@ func (m *Module) Run(ctx context.Context) {
 	}
 }
 
-// maxCatalog bounds what one catalog may download in all.
-const maxCatalog = 32 << 20
+// maxCatalog and maxFiles bound what one catalog may download in all.
+const (
+	maxCatalog = 32 << 20
+	maxFiles   = 4 * appmanifest.MaxApps
+)
+
+// follows refuses an index that is older than the last one accepted, or
+// that changed under the same serial.
+func (s Source) follows(x *appmanifest.Index, sha string) error {
+	switch {
+	case x.Serial < s.Serial:
+		return fmt.Errorf("The catalog's serial is %d, but %d was read before. This is an old copy, or its serial was reset", x.Serial, s.Serial)
+	case x.Serial > 0 && x.Serial == s.Serial && s.index != "" && sha != s.index:
+		return errors.New("The catalog changed but its serial did not. Write its index again with wmi catalog index")
+	}
+	return nil
+}
 
 // sync reads a catalog and replaces what it offered. A catalog that cannot
 // be read, or whose signature does not match, keeps the apps it had.
@@ -283,13 +325,20 @@ func (m *Module) sync(ctx context.Context, id string) error {
 	}
 	s := list[0]
 	var get func(string, int64) ([]byte, error)
-	revision := ""
+	revision, indexed := "", ""
 	if s.Kind == "git" {
 		if m.GitFiles == nil {
 			err = errors.New("Git repositories are not available")
-		} else {
+		} else if err = m.overHTTPS(ctx, s.RepositoryID); err == nil {
 			var files map[string][]byte
-			revision, files, err = m.GitFiles(ctx, s.RepositoryID, s.Path)
+			revision, files, err = m.GitFiles(ctx, s.RepositoryID, s.Path, maxFiles, maxCatalog)
+			sum := 0
+			for _, b := range files {
+				sum += len(b)
+			}
+			if err == nil && (len(files) > maxFiles || sum > maxCatalog) {
+				err = fmt.Errorf("The catalog holds more than %d files or %d MiB", maxFiles, maxCatalog>>20)
+			}
 			get = func(name string, limit int64) ([]byte, error) {
 				b, ok := files[name]
 				if !ok {
@@ -316,8 +365,18 @@ func (m *Module) sync(ctx context.Context, id string) error {
 	}
 	var apps []appmanifest.Loaded
 	var skipped []appmanifest.Skipped
+	var x *appmanifest.Index
 	if err == nil {
-		_, apps, skipped, err = appmanifest.Load(get, s.PublicKey)
+		x, apps, skipped, err = appmanifest.Load(func(name string, limit int64) ([]byte, error) {
+			b, err := get(name, limit)
+			if name == appmanifest.IndexFile {
+				indexed = appmanifest.Digest(b)
+			}
+			return b, err
+		}, s.PublicKey)
+	}
+	if err == nil {
+		err = s.follows(x, indexed)
 	}
 	if err != nil {
 		msg := err.Error()
@@ -335,7 +394,8 @@ func (m *Module) sync(ctx context.Context, id string) error {
 	// Only the definition that was read may store its apps: the catalog
 	// may have been changed, or removed, meanwhile.
 	raw, _ := json.Marshal(skipped)
-	tag, err := tx.Exec(ctx, `UPDATE appcat_sources SET checked_at=now(),synced_at=now(),sync_error='',revision=$3,skipped=$4 WHERE id=$1 AND version=$2`, id, s.Version, revision, raw)
+	tag, err := tx.Exec(ctx, `UPDATE appcat_sources SET checked_at=now(),synced_at=now(),sync_error='',revision=$3,skipped=$4,serial=$5,published_at=NULLIF($6,'')::timestamptz,index_sha=$7 WHERE id=$1 AND version=$2 AND serial<=$5`,
+		id, s.Version, revision, raw, x.Serial, x.Date, indexed)
 	if err != nil || tag.RowsAffected() == 0 {
 		return errors.Join(errors.New("The catalog changed while it was read"), err)
 	}

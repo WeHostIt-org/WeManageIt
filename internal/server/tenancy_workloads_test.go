@@ -22,6 +22,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/appmanifest"
 	"wemanageit/internal/tenancy/workload"
 )
 
@@ -685,13 +686,37 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	f.expect(ann, "POST", "/api/tenant/apps/official/linkding/install", app, nil, 404, "App not found")
 	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": 0, "mode": "official"}, nil, 200, "")
 	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": alphaID, "mode": "listed", "apps": []string{"official/linkding"}}, nil, 200, "")
-	var offered []struct{ ID string }
+	// One nobody signed stays out until the platform allows those.
+	f.expect(f.admin, "PUT", "/api/app-catalog/apps", map[string]any{"text": notesApp("1.0.0", "")}, nil, 200, "")
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": alphaID, "mode": "listed", "apps": []string{"official/linkding", "imported/notes"}}, nil, 200, "")
+	var offered []struct {
+		ID, SHA256 string
+		Signed     bool
+	}
+	notes := map[string]any{"serverId": server, "name": "notes", "address": "apps.example.com", "values": map[string]string{}, "sha256": appmanifest.Digest([]byte(notesApp("1.0.0", "")))}
+	f.expect(ann, "POST", "/api/tenant/apps/imported/notes/install", notes, nil, 404, "App not found")
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": alphaID, "mode": "none", "allowUnsigned": true}, nil, 400, "Whether tenants may install unsigned apps is one choice for every tenant")
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": 0, "mode": "official", "allowUnsigned": true}, nil, 200, "")
+	f.decode(f.expect(ann, "GET", "/api/tenant/apps", nil, nil, 200, ""), &offered)
+	if len(offered) != 2 {
+		t.Fatalf("with unsigned apps allowed: %+v", offered)
+	}
+	// Left out, the choice stays; false takes it back.
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": 0, "mode": "official"}, nil, 200, "")
+	if f.decode(f.expect(ann, "GET", "/api/tenant/apps", nil, nil, 200, ""), &offered); len(offered) != 2 {
+		t.Fatalf("saving the default changed the choice: %+v", offered)
+	}
+	f.expect(f.admin, "PUT", "/api/app-catalog/tenants", map[string]any{"tenantId": 0, "mode": "official", "allowUnsigned": false}, nil, 200, "")
+	offered = nil
 	body = f.expect(vera, "GET", "/api/tenant/apps", nil, nil, 200, "")
 	clean("alpha", "GET /api/tenant/apps", body)
 	f.decode(body, &offered)
-	if len(offered) != 1 || offered[0].ID != "linkding" {
+	if len(offered) != 1 || offered[0].ID != "linkding" || !offered[0].Signed {
 		t.Fatalf("offered to alpha: %+v", offered)
 	}
+	app["sha256"] = strings.Repeat("0", 64)
+	f.expect(ann, "POST", "/api/tenant/apps/official/linkding/install", app, nil, 409, "The app changed since you reviewed it. Review it again")
+	app["sha256"] = offered[0].SHA256
 	f.decode(f.expect(ben, "GET", "/api/tenant/apps", nil, nil, 200, ""), &offered)
 	if len(offered) != 20 {
 		t.Fatalf("offered to bravo: %d apps", len(offered))

@@ -76,7 +76,7 @@ type Module struct {
 	// Apps lists the catalog apps a tenant may install, and AppDefinition
 	// renders one as a Compose file (apps.go); nil without the app catalog.
 	Apps          func(ctx context.Context, t int64) (any, error)
-	AppDefinition func(ctx context.Context, t int64, source, app, name, address string, values map[string]string) (string, error)
+	AppDefinition func(ctx context.Context, t int64, source, app, sha256, name, address string, values map[string]string) (string, error)
 	// StartPage reads a tenant's Start page and SaveStartPage changes it
 	// (startpage.go); failed says an error is not the person's mistake. Nil
 	// without the Start page.

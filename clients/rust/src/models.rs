@@ -12096,6 +12096,8 @@ pub struct CatalogAppInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CatalogAppInspection {
+    #[serde(rename = "hosts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hosts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "images", skip_serializing_if = "::std::option::Option::is_none")]
     pub images: ::std::option::Option<::std::vec::Vec<CatalogAppInspectionImagesItem>>,
     #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
@@ -12143,6 +12145,8 @@ pub struct CatalogAppInspectionRisksItem {
     pub detail: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "level")]
     pub level: ::std::string::String,
     #[serde(rename = "service")]
@@ -12401,6 +12405,8 @@ pub struct CatalogCheck {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CatalogCheckInspection {
+    #[serde(rename = "hosts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hosts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "images", skip_serializing_if = "::std::option::Option::is_none")]
     pub images: ::std::option::Option<::std::vec::Vec<CatalogCheckInspectionImagesItem>>,
     #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
@@ -12448,6 +12454,8 @@ pub struct CatalogCheckInspectionRisksItem {
     pub detail: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "level")]
     pub level: ::std::string::String,
     #[serde(rename = "service")]
@@ -12716,6 +12724,8 @@ pub struct CatalogInstall {
     pub name: ::std::string::String,
     #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
     pub options: ::std::option::Option<CatalogInstallOptions>,
+    #[serde(rename = "reviewed")]
+    pub reviewed: CatalogInstallReviewed,
     #[serde(rename = "values", skip_serializing_if = "::std::option::Option::is_none")]
     pub values: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
 }
@@ -12774,6 +12784,15 @@ pub struct CatalogInstallOptionsMonitor {
     pub enabled: ::std::option::Option<bool>,
 }
 
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogInstallReviewed {
+    #[serde(rename = "manifest", skip_serializing_if = "::std::option::Option::is_none")]
+    pub manifest: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "plan", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plan: ::std::option::Option<::std::string::String>,
+}
+
 /// `CatalogJob` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -12809,6 +12828,158 @@ pub struct CatalogOptionsRoutersItem {
     pub label: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+}
+
+/// `CatalogPlan` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogPlan {
+    #[serde(rename = "access", skip_serializing_if = "::std::option::Option::is_none")]
+    pub access: ::std::option::Option<::std::vec::Vec<CatalogPlanAccessItem>>,
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "approval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approval: ::std::option::Option<CatalogPlanApproval>,
+    #[serde(rename = "blocked")]
+    pub blocked: bool,
+    #[serde(rename = "changes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub changes: ::std::option::Option<::std::vec::Vec<CatalogPlanChangesItem>>,
+    #[serde(rename = "effects", skip_serializing_if = "::std::option::Option::is_none")]
+    pub effects: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "evidence", skip_serializing_if = "::std::option::Option::is_none")]
+    pub evidence: ::std::option::Option<CatalogPlanEvidence>,
+    #[serde(rename = "hidden")]
+    pub hidden: i64,
+    #[serde(rename = "notifies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notifies: ::std::option::Option<::std::vec::Vec<CatalogPlanNotifiesItem>>,
+    #[serde(rename = "prerequisites", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prerequisites: ::std::option::Option<::std::vec::Vec<CatalogPlanPrerequisitesItem>>,
+    #[serde(rename = "reviewed")]
+    pub reviewed: CatalogPlanReviewed,
+    #[serde(rename = "risks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub risks: ::std::option::Option<::std::vec::Vec<CatalogPlanRisksItem>>,
+    #[serde(rename = "runs")]
+    pub runs: ::std::string::String,
+    #[serde(rename = "target", skip_serializing_if = "::std::option::Option::is_none")]
+    pub target: ::std::option::Option<::std::vec::Vec<CatalogPlanTargetItem>>,
+    #[serde(rename = "total")]
+    pub total: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogPlanAccessItem {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "scope")]
+    pub scope: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogPlanApproval {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogPlanChangesItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "effect")]
+    pub effect: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "where")]
+    pub r#where: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogPlanEvidence {
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lines: ::std::option::Option<::std::vec::Vec<CatalogPlanEvidenceLinesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogPlanEvidenceLinesItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "ready")]
+    pub ready: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogPlanNotifiesItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "reach")]
+    pub reach: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogPlanPrerequisitesItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogPlanReviewed {
+    #[serde(rename = "manifest")]
+    pub manifest: ::std::string::String,
+    #[serde(rename = "plan")]
+    pub plan: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogPlanRisksItem {
+    #[serde(rename = "accepted")]
+    pub accepted: bool,
+    #[serde(rename = "code")]
+    pub code: ::std::string::String,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "service")]
+    pub service: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogPlanTargetItem {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
 }
 
 /// `CatalogRemove` in the OpenAPI contract.
@@ -12857,10 +13028,14 @@ pub struct CatalogSource {
     pub path: ::std::string::String,
     #[serde(rename = "publicKey")]
     pub public_key: ::std::string::String,
+    #[serde(rename = "publishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub published_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "repositoryId")]
     pub repository_id: ::std::string::String,
     #[serde(rename = "revision")]
     pub revision: ::std::string::String,
+    #[serde(rename = "serial")]
+    pub serial: i64,
     #[serde(rename = "skipped", skip_serializing_if = "::std::option::Option::is_none")]
     pub skipped: ::std::option::Option<::std::vec::Vec<CatalogSourceSkippedItem>>,
     #[serde(rename = "syncedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -12908,6 +13083,8 @@ pub struct CatalogSourceSkippedItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CatalogTenantInput {
+    #[serde(rename = "allowUnsigned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_unsigned: ::std::option::Option<bool>,
     #[serde(rename = "apps", skip_serializing_if = "::std::option::Option::is_none")]
     pub apps: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "mode")]
@@ -12920,6 +13097,8 @@ pub struct CatalogTenantInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct CatalogTenants {
+    #[serde(rename = "allowUnsigned")]
+    pub allow_unsigned: bool,
     #[serde(rename = "default")]
     pub default: CatalogTenantsDefault,
     #[serde(rename = "tenants", skip_serializing_if = "::std::option::Option::is_none")]
@@ -12968,8 +13147,19 @@ pub struct CatalogUpdate {
     pub accept: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "backupFirst", skip_serializing_if = "::std::option::Option::is_none")]
     pub backup_first: ::std::option::Option<bool>,
+    #[serde(rename = "reviewed")]
+    pub reviewed: CatalogUpdateReviewed,
     #[serde(rename = "values", skip_serializing_if = "::std::option::Option::is_none")]
     pub values: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CatalogUpdateReviewed {
+    #[serde(rename = "manifest", skip_serializing_if = "::std::option::Option::is_none")]
+    pub manifest: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "plan", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plan: ::std::option::Option<::std::string::String>,
 }
 
 /// `Challenge` in the OpenAPI contract.
@@ -46216,6 +46406,8 @@ pub struct InstalledAppDetailHealth {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct InstalledAppDetailInspection {
+    #[serde(rename = "hosts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hosts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "images", skip_serializing_if = "::std::option::Option::is_none")]
     pub images: ::std::option::Option<::std::vec::Vec<InstalledAppDetailInspectionImagesItem>>,
     #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
@@ -46263,6 +46455,8 @@ pub struct InstalledAppDetailInspectionRisksItem {
     pub detail: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "level")]
     pub level: ::std::string::String,
     #[serde(rename = "service")]
@@ -87866,6 +88060,8 @@ pub struct StartLiveWidgetsItemItemsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct StartLookInput {
+    #[serde(rename = "pageId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub page_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
     pub url: ::std::option::Option<::std::string::String>,
 }
@@ -91839,6 +92035,8 @@ pub struct TenantApp {
     pub name: ::std::string::String,
     #[serde(rename = "notes")]
     pub notes: ::std::string::String,
+    #[serde(rename = "sha256")]
+    pub sha256: ::std::string::String,
     #[serde(rename = "signed")]
     pub signed: bool,
     #[serde(rename = "source")]
@@ -91863,6 +92061,8 @@ pub struct TenantAppInput {
     pub name: ::std::string::String,
     #[serde(rename = "serverId")]
     pub server_id: ::std::string::String,
+    #[serde(rename = "sha256")]
+    pub sha256: ::std::string::String,
     #[serde(rename = "values", skip_serializing_if = "::std::option::Option::is_none")]
     pub values: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
 }

@@ -189,8 +189,7 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, u, id := r.Context(), platform.CurrentUser(r), platform.ID()
 	b, v := m.plan(ctx, id, f, &in, nil)
-	if v.Blocked {
-		platform.Error(w, 409, refused(v))
+	if !v.confirmed(w, in.Reviewed) {
 		return
 	}
 	dangers := b.inspection.Dangers()
@@ -370,6 +369,12 @@ func healthOf(list []container, project string) Health {
 
 func (m *Module) runInstall(ctx context.Context, x *run) error {
 	i := x.i
+	// The name was free when the install was asked for; it may not be now.
+	if err := m.owns(ctx, i); err != nil {
+		i.state, i.message = "failed", err.Error()
+		i.mark("deploy", "failed", err.Error(), "")
+		return errors.Join(err, m.save(ctx, i))
+	}
 	if err := m.up(ctx, x, i.sealed.Rendered); err != nil {
 		// Nothing half-made stays behind: the containers go, the volumes
 		// stay for a retry, and nothing has been wired yet.

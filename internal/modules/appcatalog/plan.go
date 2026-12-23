@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"regexp"
@@ -29,6 +30,71 @@ type InstallInput struct {
 	// Accept lists the risks accepted, by ID.
 	Accept  []string `json:"accept"`
 	Options Options  `json:"options"`
+	// Reviewed is what the review answered for this input. The app is only
+	// installed when it still is what was reviewed.
+	Reviewed Reviewed `json:"reviewed"`
+}
+
+// Reviewed names the manifest and the plan a review was made of, by their
+// SHA-256. The plan's covers the server, the options and the Compose file
+// with the settings in it; secrets count as set, not by their value.
+type Reviewed struct {
+	Manifest string `json:"manifest"`
+	Plan     string `json:"plan"`
+}
+
+// PlannedRisk is a risk of the app with the values entered.
+type PlannedRisk struct {
+	appmanifest.Risk
+	Accepted bool `json:"accepted"`
+}
+
+// Plan is the review of an install or an update. Risks that are not
+// accepted do not block the review: they are accepted on it.
+type Plan struct {
+	platform.Review
+	Risks    []PlannedRisk `json:"risks"`
+	Reviewed Reviewed      `json:"reviewed"`
+}
+
+func (v *Plan) send(w http.ResponseWriter) {
+	v.Fill()
+	if v.Risks == nil {
+		v.Risks = []PlannedRisk{}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	platform.JSON(w, 200, v)
+}
+
+// open is the first risk nobody accepted, or "".
+func (v *Plan) open() string {
+	for _, r := range v.Risks {
+		if !r.Accepted {
+			return r.Service + ": " + r.Detail
+		}
+	}
+	return ""
+}
+
+// ErrChanged refuses an app that is not the one reviewed.
+var ErrChanged = errors.New("The app changed since you reviewed it. Review it again")
+
+// confirmed answers itself unless the plan is the one that was reviewed,
+// can go ahead, and has every risk accepted.
+func (v *Plan) confirmed(w http.ResponseWriter, sent Reviewed) bool {
+	switch {
+	case sent != (Reviewed{}) && v.Reviewed != (Reviewed{}) && sent != v.Reviewed:
+		platform.Error(w, 409, ErrChanged.Error())
+	case v.Blocked:
+		platform.Error(w, 409, refused(v.Review))
+	case sent != v.Reviewed:
+		platform.Error(w, 400, "Review the app first, and send back what the review says was reviewed")
+	case v.open() != "":
+		platform.Error(w, 409, "Accept this risk to go on: "+v.open())
+	default:
+		return true
+	}
+	return false
 }
 
 // Options are what is wired to an app.
@@ -153,17 +219,43 @@ type built struct {
 	inspection appmanifest.Inspection
 	// url is where people open it; target where a proxy reaches it.
 	url, target string
+	// shape is rendered with every secret replaced, for the plan's digest.
+	shape string
 }
 
 // build renders an app. The definition is inspected with the values in it,
 // before WeManageIt adds its own labels, so nothing entered can add what
 // the manifest did not have without being reported.
 func build(id, name string, a *appmanifest.Manifest, entered map[string]string, o Options) (built, error) {
-	b := built{manifest: a}
-	var err error
-	if b.values, b.generated, err = a.Resolve(entered); err != nil {
+	values, generated, err := a.Resolve(entered)
+	if err != nil {
+		return built{manifest: a, values: values}, err
+	}
+	b, err := assemble(id, name, a, values, o)
+	b.generated = generated
+	if err != nil {
 		return b, err
 	}
+	hidden := maps.Clone(values)
+	for _, n := range a.Secrets() {
+		if hidden[n] != "" {
+			hidden[n] = strings.Repeat("0", 32)
+		}
+	}
+	s, err := assemble("", name, a, hidden, o)
+	b.shape = s.rendered
+	return b, err
+}
+
+// digest names what a plan does. extra is what an update adds.
+func (b built) digest(f found, in *InstallInput, extra ...any) Reviewed {
+	o, _ := json.Marshal([]any{f.key(), in.EnvironmentID, in.Name, in.Options, b.shape, b.url, b.target, b.generated, extra})
+	return Reviewed{appmanifest.Digest([]byte(f.raw)), appmanifest.Digest(o)}
+}
+
+func assemble(id, name string, a *appmanifest.Manifest, values map[string]string, o Options) (built, error) {
+	b := built{manifest: a, values: values}
+	var err error
 	host := o.Address
 	if host == "" {
 		host = "localhost"
@@ -195,7 +287,7 @@ func build(id, name string, a *appmanifest.Manifest, entered map[string]string, 
 			return b, err
 		}
 	}
-	if b.rendered, err = appmanifest.Label(b.rendered, "", map[string]string{"wemanageit.app": id}); err != nil || a.Web == nil {
+	if b.rendered, err = appmanifest.Label(b.rendered, "", map[string]string{ownLabel: id}); err != nil || a.Web == nil {
 		return b, err
 	}
 	labels := map[string]string{"wemanageit.web.url": b.url + strings.TrimSuffix(a.Web.Path, "/"), "wemanageit.web.name": a.Name}
@@ -255,11 +347,16 @@ func (c container) name() string {
 
 // plan checks an install, or a change of an installed app (own), and
 // describes it. Everything that would refuse it is an unmet check.
-func (m *Module) plan(ctx context.Context, id string, f found, in *InstallInput, own *install) (built, platform.Review) {
-	v := platform.Review{Action: "Install App", Runs: "Installs the app now, as an execution you can follow."}
+func (m *Module) plan(ctx context.Context, id string, f found, in *InstallInput, own *install) (built, Plan) {
+	v := Plan{Review: platform.Review{Action: "Install App", Runs: "Installs the app now, as an execution you can follow."}}
 	a := f.manifest
 	v.Fact("App", a.Name+" "+a.Version)
 	v.Fact("Catalog", f.name)
+	if f.signed {
+		v.Check("Signature", platform.CheckMet, map[bool]string{true: "Part of WeManageIt", false: "Signed with the key set for " + f.name}[f.source == OfficialSource])
+	} else {
+		v.Check("Signature", platform.CheckWarning, "This app is not signed, so nothing proves who wrote it or that it is what they published. Check its source before you go on")
+	}
 	var server, kind string
 	if !uuidPattern.MatchString(in.EnvironmentID) || m.DB.QueryRow(ctx, `SELECT name,kind FROM environments WHERE id=$1`, in.EnvironmentID).Scan(&server, &kind) != nil {
 		v.Check("Server", platform.CheckUnmet, "Choose a server")
@@ -297,8 +394,10 @@ func (m *Module) plan(ctx context.Context, id string, f found, in *InstallInput,
 		return b, v
 	}
 	v.Check("Settings", platform.CheckMet, "Every setting has a value the app accepts")
-	m.planRisks(&v, b, in.Accept)
-	m.planPorts(&v, b, in, server, running, readErr)
+	v.Reviewed = b.digest(f, in)
+	planRisks(&v, b, in.Accept)
+	m.planPorts(&v.Review, b, in, server, running, readErr)
+	m.planHosts(ctx, &v, id, b, in, own, server, running, readErr)
 	for _, need := range a.Requires {
 		var ok bool
 		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM appcat_installs WHERE environment_id=$1 AND app=$2 AND state='active')`, in.EnvironmentID, need).Scan(&ok)
@@ -323,34 +422,44 @@ func (m *Module) plan(ctx context.Context, id string, f found, in *InstallInput,
 			v.Check("Governance", platform.CheckMet, "Allowed by the server's policies")
 		}
 	}
-	m.planRoom(ctx, &v, a, in.EnvironmentID, server)
+	m.planRoom(ctx, &v.Review, a, in.EnvironmentID, server)
 	if own == nil {
-		m.planWiring(ctx, &v, b, in, server)
+		m.planWiring(ctx, &v.Review, b, in, server)
 	}
 	return b, v
 }
 
-func (m *Module) planRisks(v *platform.Review, b built, accept []string) {
+func planRisks(v *Plan, b built, accept []string) {
 	for _, i := range b.inspection.Images {
 		v.Change(platform.ReviewChange{Name: i.Service, Kind: "Service", Effect: "create", Detail: i.Image})
 	}
+	for _, h := range b.inspection.Hosts {
+		v.Change(platform.ReviewChange{Name: h, Kind: "Proxy Host Rule", Effect: "create", Detail: "Asked for by the app's own labels"})
+	}
+	open, taken := 0, 0
 	for _, r := range b.inspection.Risks {
-		label, state := r.Service+": "+r.Detail, platform.CheckWarning
-		if r.Level == "danger" {
-			if slices.Contains(accept, r.ID) {
-				v.Check("Accepted Risk", platform.CheckWarning, label)
-				continue
-			}
-			state = platform.CheckUnmet
-			label += ". Accept this risk to go on"
+		if r.Level != "danger" {
+			v.Check("Image", platform.CheckWarning, r.Service+": "+r.Detail)
+			continue
 		}
-		v.Check(map[string]string{"danger": "Risk", "notice": "Image"}[r.Level], state, label)
+		ok := slices.Contains(accept, r.ID)
+		v.Risks = append(v.Risks, PlannedRisk{r, ok})
+		if ok {
+			taken++
+		} else {
+			open++
+		}
+	}
+	if open > 0 {
+		v.Check("Risks", platform.CheckWarning, fmt.Sprintf("%d to accept before the app is deployed", open))
+	}
+	if taken > 0 {
+		v.Check("Accepted Risks", platform.CheckWarning, fmt.Sprintf("%d accepted", taken))
 	}
 	if !slices.ContainsFunc(b.inspection.Risks, func(r appmanifest.Risk) bool { return strings.HasPrefix(r.Code, "image-") }) {
 		v.Check("Images", platform.CheckMet, "Every image is pinned by its digest")
 	}
 }
-
 func (m *Module) planPorts(v *platform.Review, b built, in *InstallInput, server string, running []container, readErr error) {
 	if len(b.inspection.Ports) == 0 {
 		return
@@ -428,12 +537,6 @@ func (m *Module) planWiring(ctx context.Context, v *platform.Review, b built, in
 	case "labels":
 		v.Change(platform.ReviewChange{Name: o.Domain.Host, Kind: "Route", Effect: "create", Detail: "Labels for the proxy on the network " + o.Domain.Network, Where: server})
 	}
-	if o.Domain.Mode != "none" {
-		var other string
-		if m.DB.QueryRow(ctx, `SELECT name FROM appcat_installs WHERE state<>'removed' AND options->'domain'->>'host'=$1 LIMIT 1`, o.Domain.Host).Scan(&other) == nil {
-			v.Check("Domain", platform.CheckUnmet, other+" already uses "+o.Domain.Host)
-		}
-	}
 	if o.Monitor.Enabled {
 		if m.serves("uptime") {
 			v.Change(platform.ReviewChange{Name: monitorName(b.manifest, in.Name), Kind: "Monitor", Effect: "create", Detail: "Checks " + b.url + b.manifest.Web.HealthPath + " every minute"})
@@ -492,7 +595,7 @@ func (m *Module) review(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, v := m.plan(r.Context(), platform.ID(), f, &in, nil)
-	platform.SendReview(w, v)
+	v.send(w)
 }
 
 // refused is what an install that a check refuses answers.

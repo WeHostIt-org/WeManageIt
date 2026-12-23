@@ -24420,6 +24420,19 @@
           "inspection": {
             "additionalProperties": false,
             "properties": {
+              "hosts": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "images": {
                 "anyOf": [
                   {
@@ -24490,6 +24503,19 @@
                         },
                         "id": {
                           "type": "string"
+                        },
+                        "items": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "level": {
                           "type": "string"
@@ -25076,6 +25102,19 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "hosts": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "images": {
                     "anyOf": [
                       {
@@ -25146,6 +25185,19 @@
                             },
                             "id": {
                               "type": "string"
+                            },
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "level": {
                               "type": "string"
@@ -25795,6 +25847,18 @@
             },
             "type": "object"
           },
+          "reviewed": {
+            "additionalProperties": false,
+            "properties": {
+              "manifest": {
+                "type": "string"
+              },
+              "plan": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "values": {
             "anyOf": [
               {
@@ -25811,7 +25875,8 @@
         },
         "required": [
           "environmentId",
-          "name"
+          "name",
+          "reviewed"
         ],
         "type": "object"
       },
@@ -25866,6 +25931,298 @@
                 "type": "null"
               }
             ]
+          }
+        },
+        "type": "object"
+      },
+      "CatalogPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "detail": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "effect": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "where": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effects": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "lines": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "detail": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "ready": {
+                              "type": "boolean"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hidden": {
+            "type": "integer"
+          },
+          "notifies": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "reach": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prerequisites": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reviewed": {
+            "additionalProperties": false,
+            "properties": {
+              "manifest": {
+                "type": "string"
+              },
+              "plan": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "risks": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "level": {
+                      "type": "string"
+                    },
+                    "service": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runs": {
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -25941,11 +26298,25 @@
           "publicKey": {
             "type": "string"
           },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "repositoryId": {
             "type": "string"
           },
           "revision": {
             "type": "string"
+          },
+          "serial": {
+            "type": "integer"
           },
           "skipped": {
             "anyOf": [
@@ -26036,6 +26407,9 @@
       "CatalogTenantInput": {
         "additionalProperties": false,
         "properties": {
+          "allowUnsigned": {
+            "type": "boolean"
+          },
           "apps": {
             "items": {
               "type": "string"
@@ -26057,6 +26431,9 @@
       "CatalogTenants": {
         "additionalProperties": false,
         "properties": {
+          "allowUnsigned": {
+            "type": "boolean"
+          },
           "default": {
             "additionalProperties": false,
             "properties": {
@@ -26157,6 +26534,18 @@
           "backupFirst": {
             "type": "boolean"
           },
+          "reviewed": {
+            "additionalProperties": false,
+            "properties": {
+              "manifest": {
+                "type": "string"
+              },
+              "plan": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "values": {
             "anyOf": [
               {
@@ -26171,6 +26560,9 @@
             ]
           }
         },
+        "required": [
+          "reviewed"
+        ],
         "type": "object"
       },
       "Challenge": {
@@ -91617,6 +92009,19 @@
           "inspection": {
             "additionalProperties": false,
             "properties": {
+              "hosts": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "images": {
                 "anyOf": [
                   {
@@ -91687,6 +92092,19 @@
                         },
                         "id": {
                           "type": "string"
+                        },
+                        "items": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "level": {
                           "type": "string"
@@ -174867,6 +175285,9 @@
       "StartLookInput": {
         "additionalProperties": false,
         "properties": {
+          "pageId": {
+            "type": "string"
+          },
           "url": {
             "type": "string"
           }
@@ -182510,6 +182931,9 @@
           "notes": {
             "type": "string"
           },
+          "sha256": {
+            "type": "string"
+          },
           "signed": {
             "type": "boolean"
           },
@@ -182602,6 +183026,9 @@
           "serverId": {
             "type": "string"
           },
+          "sha256": {
+            "type": "string"
+          },
           "values": {
             "anyOf": [
               {
@@ -182618,7 +183045,8 @@
         },
         "required": [
           "serverId",
-          "name"
+          "name",
+          "sha256"
         ],
         "type": "object"
       },
@@ -233380,7 +233808,7 @@
     },
     "/api/app-catalog/apps/{source}/{app}/install": {
       "post": {
-        "description": "Runs the app as a Stack, then makes what options ask for: a host name, a monitor and a backup policy. Secrets left empty are generated and sealed; values are redacted in the audit trail. 409 names the first check that refuses it. Each risk to accept is named by id in accept, and accepting one needs a recent sign-in (step-up). When the app does not start it is taken down and nothing is wired.",
+        "description": "reviewed is what the review of the same input answered: 400 without it, 409 when the app or the plan changed since. accept holds the ids of the review's risks. Runs the app as a Stack, then makes what options ask for: a host name, a monitor and a backup policy. Secrets left empty are generated and sealed; values are redacted in the audit trail. 409 names the first check that refuses it. Each risk to accept is named by id in accept, and accepting one needs a recent sign-in (step-up). When the app does not start it is taken down and nothing is wired.",
         "operationId": "post_api_app_catalog_apps_source_app_install",
         "parameters": [
           {
@@ -233549,7 +233977,7 @@
     },
     "/api/app-catalog/apps/{source}/{app}/review": {
       "post": {
-        "description": "Checks an install without doing anything: the name, settings, risks to accept, ports in use, governance policies, free memory and disk, and what would be made.",
+        "description": "Checks an install without doing anything: the name, settings, signature, ports and host names in use, governance policies, free memory and disk, and what would be made. risks lists what has to be accepted, each with its items (every label, for labels). Send reviewed back when installing.",
         "operationId": "post_api_app_catalog_apps_source_app_review",
         "parameters": [
           {
@@ -233596,7 +234024,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Review"
+                  "$ref": "#/components/schemas/CatalogPlan"
                 }
               }
             },
@@ -234385,7 +234813,7 @@
     },
     "/api/app-catalog/installations/{id}/repair": {
       "post": {
-        "description": "Makes the named steps again (deploy, domain, monitor, backup), or everything that drifted. What is still there is left alone.",
+        "description": "Makes the named steps again (deploy, domain, monitor, backup), or everything that drifted. What is still there is left alone. 409 when the Stack or containers under its name do not carry this app's label.",
         "operationId": "post_api_app_catalog_installations_id_repair",
         "parameters": [
           {
@@ -234687,7 +235115,7 @@
     },
     "/api/app-catalog/installations/{id}/uninstall": {
       "post": {
-        "description": "Takes the app's Stack and route away, and its monitor and backup policy when asked. volumes deletes its data: it needs confirm to repeat the name and a recent sign-in (step-up).",
+        "description": "Takes the app's Stack and route away, and its monitor and backup policy when asked. 409 when the Stack or containers under its name do not carry this app's label. volumes deletes its data: it needs confirm to repeat the name and a recent sign-in (step-up).",
         "operationId": "post_api_app_catalog_installations_id_uninstall",
         "parameters": [
           {
@@ -234847,7 +235275,7 @@
     },
     "/api/app-catalog/installations/{id}/uninstall/review": {
       "post": {
-        "description": "What an uninstall removes and keeps.",
+        "description": "What an uninstall removes and keeps. Blocked when the Stack or containers under its name do not carry this app's label.",
         "operationId": "post_api_app_catalog_installations_id_uninstall_review",
         "parameters": [
           {
@@ -234999,7 +235427,7 @@
     },
     "/api/app-catalog/installations/{id}/update": {
       "post": {
-        "description": "Moves to the catalog's version when it is newer, with values changed on the way; left out ones, and empty secrets, keep what they are. backupFirst runs the app's backup policy and stops when it fails. When the app is not healthy afterwards the version before is deployed again; its data is not rolled back.",
+        "description": "reviewed is what the update's review answered for the same input: 400 without it, 409 when the app or the plan changed since. Moves to the catalog's version when it is newer, with values changed on the way; left out ones, and empty secrets, keep what they are. backupFirst runs the app's backup policy and stops when it fails. When the app is not healthy afterwards the version before is deployed again; its data is not rolled back.",
         "operationId": "post_api_app_catalog_installations_id_update",
         "parameters": [
           {
@@ -235159,7 +235587,7 @@
     },
     "/api/app-catalog/installations/{id}/update/review": {
       "post": {
-        "description": "What moving to the catalog's version, or changing settings, does, with the notes of every version passed.",
+        "description": "What moving to the catalog's version, or changing settings, does, with the notes of every version passed. A risk whose content changed since it was accepted asks again. Send reviewed back when updating.",
         "operationId": "post_api_app_catalog_installations_id_update_review",
         "parameters": [
           {
@@ -235197,7 +235625,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Review"
+                  "$ref": "#/components/schemas/CatalogPlan"
                 }
               }
             },
@@ -235556,7 +235984,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "kind git reads catalog.yaml from path of a saved Git repository; kind url reads an https address of a catalog.yaml. With publicKey (ed25519:…) the catalog is refused unless catalog.yaml.sig signs it. allowPrivate lets url be a private address. The catalog is read at once, then every six hours.",
+        "description": "kind git reads catalog.yaml from path of a saved Git repository; kind url reads an https address of a catalog.yaml. The repository needs an https address. With publicKey (ed25519:…) the catalog is refused unless catalog.yaml.sig signs it and its serial is not lower than the last one read. allowPrivate lets url be a private address. The catalog is read at once, then every six hours.",
         "operationId": "post_api_app_catalog_sources",
         "parameters": [
           {
@@ -236253,7 +236681,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "tenantId 0 sets the default; mode default takes a tenant's own away. An app that needs a risk accepted is never offered to a tenant, listed or not.",
+        "description": "tenantId 0 sets the default; mode default takes a tenant's own away. allowUnsigned, only with tenantId 0, lets tenants install listed apps that are not signed; left out, it stays (false at first). An app that needs a risk accepted is never offered to a tenant, listed or not.",
         "operationId": "put_api_app_catalog_tenants",
         "parameters": [
           {
@@ -540793,7 +541221,7 @@
     },
     "/api/start/look": {
       "post": {
-        "description": "Core opens the address under the web views' embed policy and address guard, one at a time per person. An icon that is not a small PNG, JPEG, GIF, WebP or ICO image is left out.",
+        "description": "For people who may edit the page pageId, or make one of their own when it is left out. Core opens the address under the web views' embed policy and address guard, one at a time per person and within the web views' 30 checks a minute (429). An icon that is not a small PNG, JPEG, GIF, WebP or ICO image is left out.",
         "operationId": "post_api_start_look",
         "parameters": [
           {
@@ -541501,7 +541929,7 @@
     },
     "/api/start/pages/{id}/check": {
       "post": {
-        "description": "Core opens every address once and says which do not answer or answer 404, 410 or a server error.",
+        "description": "Counts as one page check of the 30 a minute. Core opens every address once and says which do not answer or answer 404, 410 or a server error.",
         "operationId": "post_api_start_pages_id_check",
         "parameters": [
           {
@@ -558061,7 +558489,7 @@
     },
     "/api/tenant/apps": {
       "get": {
-        "description": "Catalog apps the platform offers this tenant, with their settings and the images its server must have. Tenants other than the platform only.",
+        "description": "Catalog apps the platform offers this tenant, with the sha256 of each manifest to send back, with their settings and the images its server must have. Tenants other than the platform only.",
         "operationId": "get_api_tenant_apps",
         "parameters": [],
         "responses": {
@@ -558183,7 +558611,7 @@
     },
     "/api/tenant/apps/{source}/{app}/install": {
       "post": {
-        "description": "Renders the app with a memory, processor and process limit on every service and creates it as one of the tenant's Stacks, checked like a Compose file the tenant wrote: the server offered, the workload policy and the tenant's limits. Operators and up. Secrets left empty are generated and kept in the Stack.",
+        "description": "sha256 is the app's from the list: 409 when it changed since. Renders the app with a memory, processor and process limit on every service and creates it as one of the tenant's Stacks, checked like a Compose file the tenant wrote: the server offered, the workload policy and the tenant's limits. Operators and up. Secrets left empty are generated and kept in the Stack.",
         "operationId": "post_api_tenant_apps_source_app_install",
         "parameters": [
           {

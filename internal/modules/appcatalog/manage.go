@@ -195,6 +195,8 @@ func (m *Module) drift(ctx context.Context, i *install, h Health) []Drift {
 	case err != nil:
 	case !saved:
 		add("deploy", "The app's Stack was removed from WeManageIt", true)
+	case !carries(definition, i.id):
+		add("deploy", errNotOurs{i.name, i.server}.Error(), false)
 	case definition != i.sealed.Rendered:
 		add("deploy", "The Stack's Compose file was changed since the app was installed. A repair puts the app's own back", true)
 	case h.State == "stopped":
@@ -259,6 +261,10 @@ func (m *Module) repair(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "This app is being uninstalled; uninstall it again to finish")
 		return
 	}
+	if err := m.owns(r.Context(), i); err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	if len(in.Steps) == 0 {
 		for _, d := range m.drift(r.Context(), i, m.health(r.Context(), i)) {
 			if d.Repairable {
@@ -283,6 +289,9 @@ func (m *Module) runRepair(ctx context.Context, x *run) error {
 	// An app that never came up, or whose update was cut short, is
 	// deployed as it was last known to work.
 	i.next = nil
+	if err := m.owns(ctx, i); err != nil {
+		return errors.Join(err, m.save(ctx, i))
+	}
 	if i.state != "active" || slices.Contains(x.in.Steps, "deploy") {
 		if err := m.up(ctx, x, i.sealed.Rendered); err != nil {
 			i.state, i.message = "failed", "The app did not start: "+err.Error()
@@ -328,9 +337,11 @@ type UpdateInput struct {
 	Values      map[string]string `json:"values"`
 	Accept      []string          `json:"accept"`
 	BackupFirst bool              `json:"backupFirst"`
+	// Reviewed is what the update's review answered for this input.
+	Reviewed Reviewed `json:"reviewed"`
 }
 
-func (m *Module) planUpdate(ctx context.Context, i *install, in UpdateInput) (found, built, platform.Review) {
+func (m *Module) planUpdate(ctx context.Context, i *install, in UpdateInput) (found, built, Plan) {
 	f, err := m.find(ctx, i.source, i.app)
 	if err != nil {
 		// The catalog may be gone; its settings can still change.
@@ -358,14 +369,14 @@ func (m *Module) planUpdate(ctx context.Context, i *install, in UpdateInput) (fo
 		}
 	}
 	accept := slices.Clone(in.Accept)
-	// What was accepted at install stays accepted; only new risks ask.
-	if b, err := appmanifest.Inspect(stripOwn(i)); err == nil {
-		for _, d := range b.Dangers() {
-			accept = append(accept, d.ID)
-		}
-	}
+	// What was accepted at install stays accepted. An ID holds the risk's
+	// content, so one that changed asks again.
+	accept = append(accept, ids(i.dangers())...)
 	p := InstallInput{EnvironmentID: i.env, Name: i.name, Values: values, Accept: accept, Options: i.options}
 	b, v := m.plan(ctx, i.id, f, &p, i)
+	if v.Reviewed != (Reviewed{}) {
+		v.Reviewed = b.digest(f, &p, i.id, appmanifest.Digest([]byte(i.raw)), in.BackupFirst)
+	}
 	v.Action, v.Runs = "Update App", "Redeploys the app now, as an execution you can follow. Its volumes stay."
 	from := i.manifest.Version
 	if f.manifest.Version == from && f.manifest.Revision == i.manifest.Revision {
@@ -385,6 +396,8 @@ func (m *Module) planUpdate(ctx context.Context, i *install, in UpdateInput) (fo
 	}
 	if i.state != "active" {
 		v.Check("State", platform.CheckUnmet, "Repair the app first")
+	} else if err := m.owns(ctx, i); err != nil {
+		v.Check("Stack", platform.CheckUnmet, err.Error())
 	}
 	policy := m.policyOf(i)
 	switch {
@@ -400,20 +413,17 @@ func (m *Module) planUpdate(ctx context.Context, i *install, in UpdateInput) (fo
 	return f, b, v
 }
 
-// stripOwn renders the installed app without WeManageIt's own labels, to
-// see which risks it was installed with.
-func stripOwn(i *install) string {
-	host := i.options.Address
-	if i.options.Domain.Mode != "none" {
-		host = i.options.Domain.Host
+// inspection is what the installed app does, with its values in it.
+func (i *install) inspection() appmanifest.Inspection {
+	b, err := build(i.id, i.name, i.manifest, i.sealed.Values, i.options)
+	if err != nil {
+		return appmanifest.Inspection{}
 	}
-	all := map[string]string{"APP_NAME": i.name, "APP_URL": i.url, "APP_HOST": host}
-	for k, v := range i.sealed.Values {
-		all[k] = v
-	}
-	s, _ := i.manifest.Render(all)
-	return s
+	return b.inspection
 }
+
+// dangers are the risks the app is installed with, as they were accepted.
+func (i *install) dangers() []appmanifest.Risk { return i.inspection().Dangers() }
 
 func (m *Module) policyOf(i *install) string {
 	for _, s := range i.steps {
@@ -434,7 +444,7 @@ func (m *Module) updateReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _, v := m.planUpdate(r.Context(), i, in)
-	platform.SendReview(w, v)
+	v.send(w)
 }
 
 func (m *Module) update(w http.ResponseWriter, r *http.Request) {
@@ -448,12 +458,10 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	f, b, v := m.planUpdate(ctx, i, in)
-	if v.Blocked {
-		platform.Error(w, 409, refused(v))
+	if !v.confirmed(w, in.Reviewed) {
 		return
 	}
-	before, _ := appmanifest.Inspect(stripOwn(i))
-	fresh := b.inspection.Unaccepted(ids(before.Dangers()))
+	fresh := b.inspection.Unaccepted(ids(i.dangers()))
 	if len(fresh) > 0 && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
@@ -493,6 +501,9 @@ func (m *Module) runUpdate(ctx context.Context, x *run) error {
 	n := *i.next
 	to, err := appmanifest.Parse([]byte(n.Manifest))
 	if err != nil {
+		return stop(err)
+	}
+	if err := m.owns(ctx, i); err != nil {
 		return stop(err)
 	}
 	if x.in.BackupFirst {
@@ -561,11 +572,17 @@ type Remove struct {
 	Backup  bool   `json:"backup"`
 }
 
-func (m *Module) planRemove(i *install, in Remove) platform.Review {
+func (m *Module) planRemove(ctx context.Context, i *install, in Remove) platform.Review {
 	v := platform.Review{Action: "Uninstall App", Runs: "Uninstalls the app now, as an execution you can follow."}
 	v.Fact("App", i.manifest.Name+" "+i.manifest.Version)
 	v.Fact("Server", i.server)
 	v.Fact("Name", i.name)
+	if err := m.owns(ctx, i); err != nil && onlyRecord(i, err) && !in.Volumes {
+		v.Effect("The app never came up, and another Stack has its name now. Only the app's entry here is removed.")
+		return v
+	} else if err != nil {
+		v.Check("Stack", platform.CheckUnmet, err.Error())
+	}
 	v.Change(platform.ReviewChange{Name: i.name, Kind: "Stack", Effect: "remove", Detail: fmt.Sprintf("%d services", len(serviceNames(i))), Where: i.server})
 	in2, _ := i.manifest.Preview()
 	for _, x := range in2.Volumes {
@@ -616,7 +633,7 @@ func (m *Module) uninstallReview(w http.ResponseWriter, r *http.Request) {
 	}
 	var in Remove
 	if platform.Decode(w, r, &in) {
-		platform.SendReview(w, m.planRemove(i, in))
+		platform.SendReview(w, m.planRemove(r.Context(), i, in))
 	}
 }
 
@@ -629,7 +646,7 @@ func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if v := m.planRemove(i, in); v.Blocked {
+	if v := m.planRemove(r.Context(), i, in); v.Blocked {
 		platform.Error(w, 409, refused(v))
 		return
 	}
@@ -651,6 +668,13 @@ func (m *Module) runRemove(ctx context.Context, x *run) error {
 	i, in := x.i, x.in.Remove
 	if in == nil {
 		return errors.New("Invalid uninstall")
+	}
+	if err := m.owns(ctx, i); err != nil && onlyRecord(i, err) && !in.Volumes {
+		i.state, i.next, i.message = "removed", nil, ""
+		return m.save(ctx, i)
+	} else if err != nil {
+		i.message = err.Error()
+		return errors.Join(err, m.save(ctx, i))
 	}
 	i.state, i.next = "removing", nil
 	if err := m.save(ctx, i); err != nil {

@@ -2549,6 +2549,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out, err
 	}
+	appCatalog.HostUsed = hostnameUser(db, certificateModule.CoreNames, actionModule.PublicURL)
 	appCatalog.Address = webViewModule.AddressOf
 	appCatalog.Routers = func(ctx context.Context) ([]appcatalog.Router, error) {
 		list, err := pluginModule.SiteRouters(ctx)
@@ -2561,12 +2562,12 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	appCatalog.Route = docsModule.RouteApply
 	appCatalog.Unroute = pluginModule.SiteRouteRemove
 	appCatalog.Backup = policyModule.PrepareProcedure
-	appCatalog.GitFiles = func(ctx context.Context, repository, dir string) (string, map[string][]byte, error) {
+	appCatalog.GitFiles = func(ctx context.Context, repository, dir string, files int, bytes int64) (string, map[string][]byte, error) {
 		repo, cred, err := gitModule.Credentials(ctx, repository)
 		if err != nil {
 			return "", nil, err
 		}
-		return gitmodule.Files(ctx, repo, cred, "", dir)
+		return gitmodule.FilesWithin(ctx, repo, cred, "", dir, files, bytes)
 	}
 	appCatalog.Register(route("appcatalog", private))
 	// The Start page reads what it shows through the API, authorized as
@@ -2587,8 +2588,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 	}
 	if has("webviews") {
-		startModule.Look = func(r *http.Request, address string) (startpage.Look, error) {
 		startModule.Allow = webViewModule.Allow
+		startModule.Look = func(r *http.Request, address string) (startpage.Look, error) {
 			p, err := webViewModule.Look(r, address)
 			return startpage.Look{Reachable: p.Reachable, Status: p.Status, Title: p.Title, Icon: p.Icon, Error: p.Error}, err
 		}

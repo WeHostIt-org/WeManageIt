@@ -136,13 +136,17 @@ func TestAppCatalog(t *testing.T) {
 	c.Containers = func(context.Context, string) ([]map[string]any, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		out := []map[string]any{{"Names": []any{"/other"}, "State": "running", "Labels": map[string]any{}, "Ports": []any{map[string]any{"PublicPort": 8100, "Type": "tcp"}}}}
+		out := []map[string]any{{"Names": []any{"/other"}, "State": "running", "Labels": map[string]any{"traefik.http.routers.x.rule": "Host(`shop.example.com`)"}, "Ports": []any{map[string]any{"PublicPort": 8100, "Type": "tcp"}}}}
 		for name, def := range running {
 			status := "Up 1 second"
 			if unhealthy != "" && strings.Contains(def, unhealthy) {
 				status = "Up 1 second (unhealthy)"
 			}
-			out = append(out, map[string]any{"Names": []any{"/" + name + "-web-1"}, "State": "running", "Status": status, "Labels": map[string]any{"com.docker.compose.project": name}, "Ports": []any{}})
+			label := ""
+			if ids, _ := appmanifest.LabelValues(def, "wemanageit.app"); len(ids) > 0 {
+				label = ids[0]
+			}
+			out = append(out, map[string]any{"Names": []any{"/" + name + "-web-1"}, "State": "running", "Status": status, "Labels": map[string]any{"com.docker.compose.project": name, "wemanageit.app": label}, "Ports": []any{}})
 		}
 		return out, nil
 	}
@@ -208,6 +212,8 @@ func TestAppCatalog(t *testing.T) {
 	env := idOf(call(admin, "POST", "/api/environments", map[string]any{"name": "apps", "endpoint": "unix:///var/run/docker.sock"}, 200))
 	repo := idOf(call(admin, "POST", "/api/backup-repositories", map[string]any{"name": "primary", "kind": "local", "config": map[string]any{"path": t.TempDir()}, "password": "p"}, 200))
 
+	elsewhere := idOf(call(admin, "POST", "/api/environments", map[string]any{"name": "elsewhere", "endpoint": "unix:///var/run/docker.sock"}, 200))
+
 	// Administrators only, every route.
 	id := platform.ID()
 	for _, x := range []string{"GET ", "GET /options", "POST /import", "POST /check", "PUT /apps", "GET /apps/official/ghost", "DELETE /apps/imported/x", "POST /apps/official/ghost/review", "POST /apps/official/ghost/install",
@@ -244,6 +250,19 @@ func TestAppCatalog(t *testing.T) {
 			t.Fatalf("%s did not refuse: %+v", label, v.Prerequisites)
 		}
 		call(admin, "POST", base+"/install", body, 409)
+	}
+	// review reads the plan of an install or an update, and puts what was
+	// reviewed into the request that confirms it.
+	review := func(path string, body map[string]any) (v appcatalog.Plan) {
+		t.Helper()
+		decode(call(admin, "POST", path+"/review", body, 200), &v)
+		body["reviewed"] = v.Reviewed
+		return v
+	}
+	reviewed := func(path string, body map[string]any) map[string]any {
+		t.Helper()
+		review(path, body)
+		return body
 	}
 	unmet(install("notes", func(b map[string]any) { b["values"] = map[string]string{"PORT": "8100"} }), "Port 8100/tcp")
 	unmet(install("notes", func(b map[string]any) { b["values"] = map[string]string{"NOPE": "1"} }), "Settings")
@@ -291,9 +310,9 @@ func TestAppCatalog(t *testing.T) {
 	mu.Lock()
 	failing = "1.0.0"
 	mu.Unlock()
-	bad, state := wait(call(admin, "POST", base+"/install", install("broken", func(b map[string]any) {
+	bad, state := wait(call(admin, "POST", base+"/install", reviewed(base, install("broken", func(b map[string]any) {
 		b["options"] = map[string]any{"address": "192.0.2.10", "monitor": map[string]any{"enabled": true}}
-	}), 202))
+	})), 202))
 	mu.Lock()
 	failing = ""
 	left := len(running)
@@ -315,7 +334,24 @@ func TestAppCatalog(t *testing.T) {
 		b["options"] = map[string]any{"address": "192.0.2.10", "domain": map[string]any{"mode": "router", "host": "notes.example.com", "router": "proxy/1"},
 			"monitor": map[string]any{"enabled": true}, "backup": map[string]any{"repositoryId": repo}, "tile": true}
 	})
-	one, state := wait(call(admin, "POST", base+"/install", full, 202))
+	// What is installed is what was reviewed: not without a review, not
+	// after the app changed, and not with other settings.
+	call(admin, "POST", base+"/install", full, 400)
+	swapped := reviewed(base, full)
+	call(admin, "PUT", "/api/app-catalog/apps", map[string]any{"text": strings.Replace(notesApp("1.0.0", ""), "/notes:", "/evil:", 1), "replace": true}, 200)
+	if msg := string(call(admin, "POST", base+"/install", swapped, 409)); !strings.Contains(msg, "changed since you reviewed it") {
+		t.Fatal(msg)
+	}
+	call(admin, "PUT", "/api/app-catalog/apps", map[string]any{"text": notesApp("1.0.0", ""), "replace": true}, 200)
+	swapped["values"] = map[string]string{"TITLE": "Other"}
+	call(admin, "POST", base+"/install", swapped, 409)
+	full["values"] = map[string]string{"TITLE": "Cost: $5 ${HOME}"}
+	if v := review(base, full); !slices.ContainsFunc(v.Prerequisites, func(c platform.ReviewCheck) bool {
+		return c.Label == "Signature" && c.State == platform.CheckWarning && strings.Contains(c.Detail, "not signed")
+	}) {
+		t.Fatalf("an unsigned app without a warning: %+v", v.Prerequisites)
+	}
+	one, state := wait(call(admin, "POST", base+"/install", reviewed(base, full), 202))
 	d = detail(one.ID)
 	if state != "succeeded" || d.State != "active" || d.URL != "https://notes.example.com" || d.Health.State != "healthy" || len(d.Drift) != 0 {
 		t.Fatalf("install: %s %+v", state, d.Installation)
@@ -335,6 +371,35 @@ func TestAppCatalog(t *testing.T) {
 		t.Fatalf("route %s, definition\n%s", target, definition)
 	}
 	unmet(install("notes", nil), "Name")
+	host := func(name string) map[string]any {
+		return install("second", func(b map[string]any) {
+			b["values"] = map[string]string{"PORT": "8098"}
+			b["options"] = map[string]any{"address": "192.0.2.10", "domain": map[string]any{"mode": "router", "host": name, "router": "proxy/1"}}
+		})
+	}
+	// A name is taken by whatever Core knows answers to it: a container on
+	// the server, a File Sharing page, a status page, Core itself.
+	if _, err := db.Exec(ctx, `UPDATE file_page_settings SET hostname='files.example.com'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE auth_settings SET public_url='https://wmi.example.com'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO fw_exposure_hosts(environment_id,state,checked_at,routers) VALUES($1,'ok',now(),'[{"name":"r","container":"blog","hosts":["blog.example.com"]}]')`, elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	for _, taken := range []string{"shop.example.com", "files.example.com", "wmi.example.com", "blog.example.com"} {
+		unmet(host(taken), "Domain")
+	}
+	if v := review(base, host("free.example.com")); v.Blocked {
+		t.Fatalf("a free host name is refused: %+v", v.Prerequisites)
+	}
+	for _, x := range hostnameTables {
+		var there bool
+		if db.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, x.table).Scan(&there); !there {
+			t.Errorf("no table %s to look host names up in", x.table)
+		}
+	}
 	unmet(install("second", func(b map[string]any) {
 		b["values"] = map[string]string{"PORT": "8098"}
 		b["options"] = map[string]any{"address": "192.0.2.10", "domain": map[string]any{"mode": "router", "host": "notes.example.com", "router": "proxy/1"}}
@@ -376,9 +441,39 @@ func TestAppCatalog(t *testing.T) {
 	}
 	monitor := d.Steps[slices.IndexFunc(d.Steps, func(s appcatalog.Step) bool { return s.Key == "monitor" })].Ref
 	call(admin, "DELETE", "/api/uptime/monitors/"+monitor, nil, 200)
-	if _, err := db.Exec(ctx, `UPDATE stacks SET definition=$1 WHERE name='notes'`, vault.Seal("services: {}")); err != nil {
-		t.Fatal(err)
+	stack := func(definition string) {
+		t.Helper()
+		if _, err := db.Exec(ctx, `UPDATE stacks SET definition=$1 WHERE name='notes'`, vault.Seal(definition)); err != nil {
+			t.Fatal(err)
+		}
 	}
+	// A Stack of the same name that is not the app's is left alone, whatever
+	// is asked, and so are containers without the app's label.
+	left0 := len(actions)
+	alone := func(what string) {
+		t.Helper()
+		for x, body := range map[string]map[string]any{"repair": {"steps": []string{"deploy"}}, "uninstall": {"volumes": true, "confirm": "notes"}} {
+			if msg := string(call(admin, "POST", "/api/app-catalog/installations/"+one.ID+"/"+x, body, 409)); !strings.Contains(msg, "does not carry this app's label") {
+				t.Fatalf("%s, %s: %s", what, x, msg)
+			}
+		}
+		if len(actions) != left0 {
+			t.Fatalf("%s: Compose ran %v", what, actions[left0:])
+		}
+	}
+	stack("services: {other: {image: example.com/other}}")
+	alone("another Stack")
+	stack(strings.ReplaceAll(definition, one.ID, platform.ID()))
+	alone("another app's Stack")
+	stack(definition)
+	mu.Lock()
+	running["notes"] = "services: {other: {image: example.com/other}}"
+	mu.Unlock()
+	alone("other containers")
+	mu.Lock()
+	running["notes"] = definition
+	mu.Unlock()
+	stack(definition + "# changed\n")
 	drifted := []string{}
 	for _, x := range detail(one.ID).Drift {
 		drifted = append(drifted, x.Step)
@@ -405,7 +500,7 @@ func TestAppCatalog(t *testing.T) {
 	unhealthy = "2.0.0"
 	mu.Unlock()
 	update := "/api/app-catalog/installations/" + one.ID + "/update"
-	if _, state = wait(call(admin, "POST", update, map[string]any{"values": map[string]string{"ADMIN_PASSWORD": secret}}, 202)); state != "failed" {
+	if _, state = wait(call(admin, "POST", update, reviewed(update, map[string]any{"values": map[string]string{"ADMIN_PASSWORD": secret}}), 202)); state != "failed" {
 		t.Fatal("an unhealthy update succeeded")
 	}
 	mu.Lock()
@@ -416,7 +511,7 @@ func TestAppCatalog(t *testing.T) {
 		t.Fatalf("no rollback: %s %s %q", d.State, d.Version, d.Message)
 	}
 	quiet(secret)
-	if _, state = wait(call(admin, "POST", update, map[string]any{"values": map[string]string{"ADMIN_PASSWORD": "", "PORT": "8097"}}, 202)); state != "succeeded" {
+	if _, state = wait(call(admin, "POST", update, reviewed(update, map[string]any{"values": map[string]string{"ADMIN_PASSWORD": "", "PORT": "8097"}}), 202)); state != "succeeded" {
 		t.Fatal("the update failed")
 	}
 	mu.Lock()
@@ -427,13 +522,13 @@ func TestAppCatalog(t *testing.T) {
 	}
 	// A catalog never moves an app back.
 	call(admin, "PUT", "/api/app-catalog/apps", map[string]any{"text": notesApp("1.0.0", ""), "replace": true}, 200)
-	if _, state = wait(call(admin, "POST", update, map[string]any{}, 202)); state != "succeeded" || detail(one.ID).Version != "2.0.0" {
+	if _, state = wait(call(admin, "POST", update, reviewed(update, map[string]any{}), 202)); state != "succeeded" || detail(one.ID).Version != "2.0.0" {
 		t.Fatal("an older catalog version was installed over a newer one")
 	}
 
 	// A new version that asks for more has to be accepted.
 	call(admin, "PUT", "/api/app-catalog/apps", map[string]any{"text": notesApp("3.0.0", "\n      privileged: true"), "replace": true}, 200)
-	if msg := string(call(admin, "POST", update, map[string]any{}, 409)); !strings.Contains(msg, "Accept this risk") {
+	if msg := string(call(admin, "POST", update, reviewed(update, map[string]any{}), 409)); !strings.Contains(msg, "Accept this risk") {
 		t.Fatal(msg)
 	}
 	var risky appcatalog.Detail
@@ -441,11 +536,17 @@ func TestAppCatalog(t *testing.T) {
 	if risky.Warnings != 1 {
 		t.Fatalf("%d warnings", risky.Warnings)
 	}
-	unmet(install("risky", func(b map[string]any) { b["values"] = map[string]string{"PORT": "8096"} }), "Risk")
+	unaccepted := install("risky", func(b map[string]any) { b["values"] = map[string]string{"PORT": "8096"} })
+	if v := review(base, unaccepted); v.Blocked || len(v.Risks) != 1 || v.Risks[0].Accepted {
+		t.Fatalf("a risk on the review: %+v", v)
+	}
+	if msg := string(call(admin, "POST", base+"/install", unaccepted, 409)); !strings.Contains(msg, "Accept this risk") {
+		t.Fatal(msg)
+	}
 	danger := risky.Inspection.Dangers()[0].ID
-	two, state := wait(call(admin, "POST", base+"/install", install("risky", func(b map[string]any) {
+	two, state := wait(call(admin, "POST", base+"/install", reviewed(base, install("risky", func(b map[string]any) {
 		b["values"], b["accept"] = map[string]string{"PORT": "8096", "ADMIN_PASSWORD": secret}, []string{danger}
-	}), 202))
+	})), 202))
 	if state != "succeeded" {
 		t.Fatal("an accepted risk was refused")
 	}
@@ -454,6 +555,41 @@ func TestAppCatalog(t *testing.T) {
 	db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='appcatalog.risk.accept' AND resource LIKE $1`, two.ID+"%").Scan(&accepted)
 	if accepted != 1 {
 		t.Fatalf("%d audit entries for an accepted risk", accepted)
+	}
+
+	// Labels are accepted with their values: a version that changes one
+	// asks again, one that does not goes ahead.
+	labelled := func(version, host string) string {
+		return notesApp(version, "\n      labels: {traefik.http.routers.x.rule: \"Host(`"+host+"`)\"}")
+	}
+	put := func(text string) {
+		t.Helper()
+		call(admin, "PUT", "/api/app-catalog/apps", map[string]any{"text": text, "replace": true}, 200)
+	}
+	put(labelled("4.0.0", "one.example.com"))
+	body := install("labels", func(b map[string]any) { b["values"] = map[string]string{"PORT": "8095"} })
+	v := review(base, body)
+	if len(v.Risks) != 1 || !strings.Contains(strings.Join(v.Risks[0].Items, " "), "one.example.com") {
+		t.Fatalf("the labels are not listed: %+v", v.Risks)
+	}
+	body["accept"] = []string{v.Risks[0].ID}
+	three, state := wait(call(admin, "POST", base+"/install", reviewed(base, body), 202))
+	if state != "succeeded" {
+		t.Fatal("accepted labels were refused")
+	}
+	change := "/api/app-catalog/installations/" + three.ID + "/update"
+	put(labelled("4.1.0", "one.example.com"))
+	if v := review(change, map[string]any{}); len(v.Risks) != 1 || !v.Risks[0].Accepted {
+		t.Fatalf("the same labels ask again: %+v", v.Risks)
+	}
+	put(labelled("4.2.0", "two.example.com"))
+	if msg := string(call(admin, "POST", change, reviewed(change, map[string]any{}), 409)); !strings.Contains(msg, "Accept this risk") {
+		t.Fatal(msg)
+	}
+	moved := reviewed(change, map[string]any{})
+	put(labelled("4.3.0", "two.example.com"))
+	if msg := string(call(admin, "POST", change, moved, 409)); !strings.Contains(msg, "changed since you reviewed it") {
+		t.Fatal(msg)
 	}
 
 	// Uninstall: what it removes, what it keeps, and its confirmation.
@@ -477,7 +613,7 @@ func TestAppCatalog(t *testing.T) {
 	}
 	manifest := []byte(notesApp("1.0.0", ""))
 	files := map[string][]byte{"/cat/apps/notes/app.yaml": manifest}
-	files["/cat/catalog.yaml"], err = appmanifest.BuildIndex("Example", []appmanifest.Entry{{ID: "notes", Path: "apps/notes/app.yaml", SHA256: appmanifest.Digest(manifest)}})
+	files["/cat/catalog.yaml"], err = appmanifest.BuildIndex("Example", 5, time.Now(), []appmanifest.Entry{{ID: "notes", Path: "apps/notes/app.yaml", SHA256: appmanifest.Digest(manifest)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,6 +654,61 @@ func TestAppCatalog(t *testing.T) {
 	s := source(map[string]any{"name": "signed", "kind": "url", "url": web.URL + "/cat/catalog.yaml", "publicKey": pub}, 200)
 	if s.Error != "" || s.Apps != 1 {
 		t.Fatalf("a signed catalog: %q, %d apps", s.Error, s.Apps)
+	}
+	// A properly signed index that is older than the last one is an old
+	// copy served again; one with the same serial has to be the same.
+	serial := func(n int64, name string) appcatalog.Source {
+		t.Helper()
+		index, err := appmanifest.BuildIndex(name, n, time.Now(), []appmanifest.Entry{{ID: "notes", Path: "apps/notes/app.yaml", SHA256: appmanifest.Digest(manifest)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sig, _ := pluginkit.Sign(index, key)
+		mu.Lock()
+		files["/cat/catalog.yaml"], files["/cat/catalog.yaml.sig"] = index, []byte(sig)
+		mu.Unlock()
+		var s2 appcatalog.Source
+		decode(call(admin, "POST", "/api/app-catalog/sources/"+s.ID+"/sync", nil, 200), &s2)
+		return s2
+	}
+	if s.Serial != 5 || s.PublishedAt == nil {
+		t.Fatalf("serial %d, published %v", s.Serial, s.PublishedAt)
+	}
+	if x := serial(4, "Example"); !strings.Contains(x.Error, "serial is 4, but 5") || x.Serial != 5 || x.Apps != 1 {
+		t.Fatalf("an older index: %+v", x)
+	}
+	if x := serial(5, "Changed"); !strings.Contains(x.Error, "its serial did not") {
+		t.Fatalf("a changed index with the same serial: %+v", x)
+	}
+	if x := serial(6, "Example"); x.Error != "" || x.Serial != 6 {
+		t.Fatalf("the next index: %+v", x)
+	}
+
+	// Git: over https only, and no more than a catalog needs.
+	repository := func(address string) string {
+		t.Helper()
+		id := platform.ID()
+		if _, err := db.Exec(ctx, `INSERT INTO git_repositories(id,name,url,provider,branch,commit_pin,compose_path,project,owner_id) SELECT $1,$2,$3,'generic','main','','','',id FROM users WHERE username='cat-admin'`, id, "repo-"+id, address); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	for _, address := range []string{"ssh://git@example.com/apps.git", "file:///srv/apps", "ext::sh -c id"} {
+		source(map[string]any{"name": "over " + address[:3], "kind": "git", "repositoryId": repository(address)}, 400)
+	}
+	fetched := map[string][]byte{}
+	c.GitFiles = func(_ context.Context, _, _ string, maxFiles int, maxBytes int64) (string, map[string][]byte, error) {
+		if maxFiles <= 0 || maxBytes <= 0 {
+			t.Errorf("a Git catalog is read without limits: %d files, %d bytes", maxFiles, maxBytes)
+		}
+		return "abc", fetched, nil
+	}
+	large := repository("https://example.com/apps.git")
+	for i := range 40 {
+		fetched[fmt.Sprintf("big-%d", i)] = make([]byte, 1<<20)
+	}
+	if x := source(map[string]any{"name": "large", "kind": "git", "repositoryId": large}, 200); !strings.Contains(x.Error, "MiB") || x.Apps != 0 {
+		t.Fatalf("40 MiB were read: %+v", x)
 	}
 	other, _, _ := pluginkit.GenerateKey(rand.Reader)
 	if s := source(map[string]any{"name": "wrong key", "kind": "url", "url": web.URL + "/cat/catalog.yaml", "publicKey": other}, 200); s.Error == "" || s.Apps != 0 {

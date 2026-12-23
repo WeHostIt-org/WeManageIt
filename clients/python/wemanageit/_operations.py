@@ -15072,7 +15072,7 @@ class Operations:
     def review_app_installation(self, source: str, app: str, body: Any) -> Any:
         """Review an app installation.
 
-        Checks an install without doing anything: the name, settings, risks to accept, ports in use, governance policies, free memory and disk, and what would be made.
+        Checks an install without doing anything: the name, settings, signature, ports and host names in use, governance policies, free memory and disk, and what would be made. risks lists what has to be accepted, each with its items (every label, for labels). Send reviewed back when installing.
 
         ``POST /api/app-catalog/apps/{source}/{app}/review`` · requires administrator.
         Body schema: ``CatalogInstall`` in the OpenAPI contract.
@@ -15082,7 +15082,7 @@ class Operations:
     def install_catalog_app(self, source: str, app: str, body: Any) -> Any:
         """Install a catalog app.
 
-        Runs the app as a Stack, then makes what options ask for: a host name, a monitor and a backup policy. Secrets left empty are generated and sealed; values are redacted in the audit trail. 409 names the first check that refuses it. Each risk to accept is named by id in accept, and accepting one needs a recent sign-in (step-up). When the app does not start it is taken down and nothing is wired.
+        reviewed is what the review of the same input answered: 400 without it, 409 when the app or the plan changed since. accept holds the ids of the review's risks. Runs the app as a Stack, then makes what options ask for: a host name, a monitor and a backup policy. Secrets left empty are generated and sealed; values are redacted in the audit trail. 409 names the first check that refuses it. Each risk to accept is named by id in accept, and accepting one needs a recent sign-in (step-up). When the app does not start it is taken down and nothing is wired.
 
         ``POST /api/app-catalog/apps/{source}/{app}/install`` · requires administrator.
         Body schema: ``CatalogInstall`` in the OpenAPI contract.
@@ -15102,7 +15102,7 @@ class Operations:
     def add_app_catalog(self, body: Any) -> Any:
         """Add an app catalog.
 
-        kind git reads catalog.yaml from path of a saved Git repository; kind url reads an https address of a catalog.yaml. With publicKey (ed25519:…) the catalog is refused unless catalog.yaml.sig signs it. allowPrivate lets url be a private address. The catalog is read at once, then every six hours.
+        kind git reads catalog.yaml from path of a saved Git repository; kind url reads an https address of a catalog.yaml. The repository needs an https address. With publicKey (ed25519:…) the catalog is refused unless catalog.yaml.sig signs it and its serial is not lower than the last one read. allowPrivate lets url be a private address. The catalog is read at once, then every six hours.
 
         ``POST /api/app-catalog/sources`` · requires administrator.
         Body schema: ``CatalogSourceInput`` in the OpenAPI contract.
@@ -15176,7 +15176,7 @@ class Operations:
     def repair_installed_app(self, id: str, body: Any) -> Any:
         """Repair an installed app.
 
-        Makes the named steps again (deploy, domain, monitor, backup), or everything that drifted. What is still there is left alone.
+        Makes the named steps again (deploy, domain, monitor, backup), or everything that drifted. What is still there is left alone. 409 when the Stack or containers under its name do not carry this app's label.
 
         ``POST /api/app-catalog/installations/{id}/repair`` · requires administrator.
         Body schema: ``CatalogRepair`` in the OpenAPI contract.
@@ -15187,7 +15187,7 @@ class Operations:
     def review_app_update(self, id: str, body: Any) -> Any:
         """Review an app update.
 
-        What moving to the catalog's version, or changing settings, does, with the notes of every version passed.
+        What moving to the catalog's version, or changing settings, does, with the notes of every version passed. A risk whose content changed since it was accepted asks again. Send reviewed back when updating.
 
         ``POST /api/app-catalog/installations/{id}/update/review`` · requires administrator.
         Body schema: ``CatalogUpdate`` in the OpenAPI contract.
@@ -15197,7 +15197,7 @@ class Operations:
     def update_installed_app(self, id: str, body: Any) -> Any:
         """Update an installed app.
 
-        Moves to the catalog's version when it is newer, with values changed on the way; left out ones, and empty secrets, keep what they are. backupFirst runs the app's backup policy and stops when it fails. When the app is not healthy afterwards the version before is deployed again; its data is not rolled back.
+        reviewed is what the update's review answered for the same input: 400 without it, 409 when the app or the plan changed since. Moves to the catalog's version when it is newer, with values changed on the way; left out ones, and empty secrets, keep what they are. backupFirst runs the app's backup policy and stops when it fails. When the app is not healthy afterwards the version before is deployed again; its data is not rolled back.
 
         ``POST /api/app-catalog/installations/{id}/update`` · requires administrator.
         Body schema: ``CatalogUpdate`` in the OpenAPI contract.
@@ -15208,7 +15208,7 @@ class Operations:
     def review_app_removal(self, id: str, body: Any) -> Any:
         """Review an app removal.
 
-        What an uninstall removes and keeps.
+        What an uninstall removes and keeps. Blocked when the Stack or containers under its name do not carry this app's label.
 
         ``POST /api/app-catalog/installations/{id}/uninstall/review`` · requires administrator.
         Body schema: ``CatalogRemove`` in the OpenAPI contract.
@@ -15218,7 +15218,7 @@ class Operations:
     def uninstall_app(self, id: str, body: Any) -> Any:
         """Uninstall an app.
 
-        Takes the app's Stack and route away, and its monitor and backup policy when asked. volumes deletes its data: it needs confirm to repeat the name and a recent sign-in (step-up).
+        Takes the app's Stack and route away, and its monitor and backup policy when asked. 409 when the Stack or containers under its name do not carry this app's label. volumes deletes its data: it needs confirm to repeat the name and a recent sign-in (step-up).
 
         ``POST /api/app-catalog/installations/{id}/uninstall`` · requires administrator.
         Body schema: ``CatalogRemove`` in the OpenAPI contract.
@@ -15238,7 +15238,7 @@ class Operations:
     def set_what_tenants_may_install(self, body: Any) -> Any:
         """Set what tenants may install.
 
-        tenantId 0 sets the default; mode default takes a tenant's own away. An app that needs a risk accepted is never offered to a tenant, listed or not.
+        tenantId 0 sets the default; mode default takes a tenant's own away. allowUnsigned, only with tenantId 0, lets tenants install listed apps that are not signed; left out, it stays (false at first). An app that needs a risk accepted is never offered to a tenant, listed or not.
 
         ``PUT /api/app-catalog/tenants`` · requires administrator.
         Body schema: ``CatalogTenantInput`` in the OpenAPI contract.
@@ -15275,7 +15275,7 @@ class Operations:
     def read_address_s_title_and_icon(self, body: Any) -> Any:
         """Read an address's title and icon.
 
-        Core opens the address under the web views' embed policy and address guard, one at a time per person. An icon that is not a small PNG, JPEG, GIF, WebP or ICO image is left out.
+        For people who may edit the page pageId, or make one of their own when it is left out. Core opens the address under the web views' embed policy and address guard, one at a time per person and within the web views' 30 checks a minute (429). An icon that is not a small PNG, JPEG, GIF, WebP or ICO image is left out.
 
         ``POST /api/start/look`` · requires any role.
         Body schema: ``StartLookInput`` in the OpenAPI contract.
@@ -15361,7 +15361,7 @@ class Operations:
     def check_start_page_s_links(self, id: str) -> Any:
         """Check a Start page's links.
 
-        Core opens every address once and says which do not answer or answer 404, 410 or a server error.
+        Counts as one page check of the 30 a minute. Core opens every address once and says which do not answer or answer 404, 410 or a server error.
 
         ``POST /api/start/pages/{id}/check`` · requires administrator.
         """
