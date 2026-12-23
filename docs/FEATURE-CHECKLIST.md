@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 429 | 33 |
-| Automation | 277 | 70 |
+| Automation | 278 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
 | Security & access | 252 | 29 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 272 | 86 |
+| Platform | 273 | 86 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1741** | **329** |
+| **Total** | **1743** | **329** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -657,9 +657,9 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-3610 — Opt-in import of a middleware from a hand-written Traefik file as a copy; files people wrote are never edited, and middlewares that may hold secrets are not imported.
 - [x] WMI-3611 — Traefik routers and services: load balancer, weighted, mirroring and failover, health checks, sticky sessions, host name passing, and server transports with a warning when any certificate is taken.
 - [x] WMI-3612 — Middlewares attached to a route kept elsewhere through an override that keeps every middleware it had, leaves the original alone, and is marked out of date when the original changes.
-- [x] WMI-3613 — Rule tester for Traefik 2 and 3 rules: which router answers a request and why the others do not, ties and answers that depend on the client's address said, and a new rule tried before it exists.
+- [x] WMI-3613 — Rule tester for Traefik 2 and 3 rules: which router answers a request and why the others do not, ties and answers that depend on the client's address said, a new rule tried before it exists, and patterns matched in time that grows only with their size.
 - [x] WMI-3614 — Traefik traffic from its metrics: request rate, server errors and answer times by router and service, with alerts on error rate and slow answers.
-- [x] WMI-3615 — Traefik alerts for an instance that does not answer, router errors, services with every server down, certificates and overrides, kept while Traefik is away and resolved after.
+- [x] WMI-3615 — Traefik alerts for an instance that does not answer, router errors, services with every server down, certificates, overrides, and a file changed outside or not put back, kept while Traefik is away and resolved after.
 - [x] WMI-3616 — Traefik plugins added, changed and removed in the static configuration at exact versions, from built-in entries or an operator's own list; only the changed lines move, and a file that cannot be changed safely is left alone.
 - [x] WMI-3617 — Static Traefik changes run only in a set maintenance window, with their own right, switch and approval; Traefik is restarted and checked, and the earlier file is put back when a route is lost.
 
@@ -850,6 +850,7 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0762 — Restrict approvals to specified groups.
 - [x] WMI-3040 — Rejecting an approval needs a person in the app with their own role, as approving does, for every kind (API keys, run and plugin tokens and AI clients refused wherever they could not approve); no recent sign-in, and the requester may still withdraw.
 - [x] WMI-3041 — Require Recent Sign-In on Flow approval nodes, off by default; Run Action, Run Procedure, Stack, Run Command on Server and Create Proxmox Guest force it on and show it locked.
+- [x] WMI-3626 — An installation's only administrator may approve their own plugin action or guarded change with a recent sign-in, a written reason, an audit entry and a notice; a second administrator's approval stays required as soon as there is one. A setting under Approvals turns it off, and changing it is held the same way.
 
 #### Change Calendar
 
@@ -2250,8 +2251,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Plugins](PLUGINS.md)
 
 - [x] WMI-3623 — Plugin API 20 folders: a connection names a folder or file on a server for a plugin to read and, in a guarded action by a person with the folder's right, write atomically with the expected digest, a backup and Core's own audit entry.
-- [x] WMI-3624 — Plugin API 20 tools: read-only handlers a plugin offers to the assistant, MCP clients and `wmi plugin tool`, with checked inputs.
+- [x] WMI-3624 — Plugin API 20 tools: read-only handlers a plugin offers to the assistant, MCP clients and `wmi plugin tool`, with checked inputs, held by Core to GET and HEAD requests and kept from servers' files, with a limit on runs a minute and on an answer's size.
 - [x] WMI-3625 — Guarded connection fields may name job handlers (plugin API 20), so a long action's settings need what the action needs.
+- [x] WMI-3627 — Consent for a plugin's folder names its extensions, prefix, right and settings, and that of a guarded setting its default, so an update that changes any asks again; the agent checks where a folder's path really leads, refuses key and credential stores, and follows no link swapped in later.
 
 ### Artificial intelligence
 

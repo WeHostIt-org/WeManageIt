@@ -295,7 +295,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4; `cloud`, `security` and `access` API 6; `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` API 9. `access` is deprecated: use `identity`. |
 | `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below); `18` for [Folders on a server and tools](#folders-on-a-server-and-tools-api-18). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below); `20` for [Folders on a server and tools](#folders-on-a-server-and-tools-api-20). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -1474,14 +1474,14 @@ An administrator types an absolute path and chooses its server; handlers use it 
 
 What Core checks:
 
-- **The path**: absolute, with no `.` or `..` segments, and never the root, the kernel's, a container engine's or a system folder (such as `/etc/ssh`, `/usr` or `/run`). It is checked when the connection is saved and on every call.
+- **The path**: absolute, with no `.` or `..` segments, and never the root, the kernel's, a container engine's or a system folder (such as `/etc/ssh`, `/usr` or `/run`), nor one that holds keys, credentials, a container runtime's socket or the agent's own files (such as `/etc/wireguard`, `/root/.docker`, `/etc/letsencrypt` or a `.ssh` folder). It is checked when the connection is saved and on every call, and the agent checks it again where the path really leads: a link to a folder is followed and what it leads to is checked, a link in place of a file is refused, and nothing swapped in between is followed. An agent from before API 20 refuses folder requests until it is updated.
 - **The server**: Host Management must be on for it, and **Allow File Changes** too for a write.
-- **Who reads**: an administrator calling the plugin, or background work of an instance connection. A workspace's connection or view, a person who is not an administrator, and public requests are refused.
-- **Who writes**: only a guarded action (a write or job handler with a `right`, `enabledBy` or `change`, or a guarded node operation), whose person also holds the folder's `write` right. The file's name must start with the folder's `prefix` (3 to 32 characters), so files people wrote are never touched.
+- **Who reads**: an administrator calling the plugin, or background work of an instance connection. Never a [tool](#tools). A workspace's connection or view, a person who is not an administrator, and public requests are refused.
+- **Who writes**: only a guarded action (a write or job handler with a `right`, `enabledBy` or `change`, or a guarded node operation), whose person is an administrator and also holds the folder's `write` right. The right alone is not enough, also after an approval, so say so in its description. The file's name must start with the folder's `prefix` (3 to 32 characters), so files people wrote are never touched.
 - **The fields**: the `server` and `path` fields of a written folder must be [guarded settings](#more-rights-console-ports-and-guarded-settings-api-15), since they decide what is written and where.
 - **The record**: Core writes `plugin.<id>.files.write` to the audit trail itself, with the server, the path and the SHA-256 before and after, and never the content.
 
-Consent lists `host:files`, `folder:<id>` and `folder:<id>:write`.
+Consent lists `host:files`, and for each folder everything that decides which files those are: `folder:<id>:<folder or file> at=<server field>/<path field> names=<extensions>` and `folder:<id>:write right=<right> prefix=<prefix>`. An update that changes any of it asks again. So does one that changes the default of a guarded field (`guarded-default:<field>=<value>`), since a new connection may keep a default without its guards.
 
 ### Tools
 
@@ -1497,7 +1497,15 @@ A tool is a read handler people reach by name outside the plugin's page:
 - the command line, with `wmi plugin tools` and `wmi plugin tool <plugin> <tool> name=value --connection <name>` ([CLI.md](CLI.md#plugins));
 - the API, with `GET /api/plugins/tools` and `POST /api/plugins/{id}/tools/{tool}`.
 
-Core runs it as the page would run the handler: for administrators, on the connection named, with only the declared `inputs` (`text`, `url`, `number`, `boolean`, or `select` with fixed options), each checked for its type. Up to 20 tools. A tool never changes anything. Consent lists `tool:<id>`.
+Core runs it as the page would run the handler: for administrators, on the connection named, with only the declared `inputs` (`text`, `url`, `number`, `boolean`, or `select` with fixed options), each checked for its type. Up to 20 tools. Consent lists `tool:<id>`.
+
+Core holds a tool's run to reading, whatever its handler tries, since an AI client may start it:
+
+- its requests to the connection's hosts all go through Core, which sends only `GET` and `HEAD`, with no body and no header that asks for another method, and opens no WebSocket. They trust public certificate authorities and a pinned certificate, not a certificate authority kept in the connection;
+- of `ctx.wmi` it gets only the declared operations that are `GET`;
+- of the host functions it gets `log`, `store.get`, `store.list`, `secrets.get`, `session.baseUrl`, `identity.users`, `identity.providers` and `backupState.read`. `ctx.files` is refused.
+
+A person runs up to 60 tools a minute, and an answer is at most 1 MiB. A service that changes something on a `GET` is beyond what Core can tell, so a tool must not ask for such an address.
 
 ## API| Route | Does |
 | --- | --- |
