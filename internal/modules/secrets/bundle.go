@@ -328,7 +328,9 @@ func (m *Module) importBundle(w http.ResponseWriter, r *http.Request) {
 			if item.Reference != "" {
 				do.Note = "Its value is kept in a backend. Create a reference to it under Shared Configuration."
 			}
-		} else if exists && in.Replace && item.Value != nil && !x.Reference {
+		} else if exists && !in.Replace {
+			do.Action, do.Note = "skip", "It exists already. Choose to replace existing secrets to take it from the file."
+		} else if exists && item.Value != nil && !x.Reference {
 			do.Action = "replace"
 		} else if exists {
 			do.Action = "details"
@@ -343,9 +345,29 @@ func (m *Module) importBundle(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
+func importedDetails(x UpdateInput) map[string]any {
+	return map[string]any{"owner": x.Owner, "purpose": x.Purpose, "sensitivity": x.Sensitivity, "expiresOn": x.ExpiresOn}
+}
+
+// importOne creates a secret, or replaces one that exists. The caller has
+// checked that the import may.
 func (m *Module) importOne(ctx context.Context, r *http.Request, item bundledItem, meta UpdateInput, x Secret, action, reason string) error {
 	u := platform.CurrentUser(r)
 	id := x.ID
+	details := map[string]any{"reason": reason, "action": action}
+	if action != "create" {
+		// What the file leaves out stays, and so does an owner who is a
+		// person, a group or a thing here unless the file names another.
+		if meta.Owner == "" || meta.Owner == x.Owner {
+			meta.Owner, meta.OwnerKind, meta.OwnerRef = x.Owner, x.OwnerKind, x.OwnerRef
+		}
+		meta.Purpose = or(meta.Purpose, x.Purpose)
+		if meta.ExpiresOn == nil {
+			meta.ExpiresOn = x.ExpiresOn
+		}
+		details["from"] = importedDetails(UpdateInput{Owner: x.Owner, Purpose: x.Purpose, Sensitivity: x.Sensitivity, ExpiresOn: x.ExpiresOn})
+		details["to"] = importedDetails(meta)
+	}
 	if action != "details" {
 		value, err := pick(*item.Value, false, 0)
 		if err != nil {
@@ -356,7 +378,7 @@ func (m *Module) importOne(ctx context.Context, r *http.Request, item bundledIte
 				return errors.New("It is being rotated")
 			}
 		}
-		if err = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.import", SourceShared+"/"+item.Name, "success", map[string]any{"reason": reason, "action": action})); err != nil {
+		if err = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.import", SourceShared+"/"+item.Name, "success", details)); err != nil {
 			return errors.New("The import could not be recorded")
 		}
 		if err = sharedvalues.StoreSecret(ctx, m.DB, m.Vault, item.Name, value, u.Username, action == "replace"); err != nil {
@@ -369,12 +391,12 @@ func (m *Module) importOne(ctx context.Context, r *http.Request, item bundledIte
 		if id, err = m.refresh(ctx, item.Name); err != nil {
 			return errors.New("It was stored, but the inventory was not updated. Scan again.")
 		}
-	} else if err := platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.import", SourceShared+"/"+item.Name, "success", map[string]any{"reason": reason, "action": action})); err != nil {
+	} else if err := platform.WriteAudit(ctx, m.DB, platform.Entry(r, "secret.import", SourceShared+"/"+item.Name, "success", details)); err != nil {
 		return errors.New("The import could not be recorded")
 	}
 	// The production mark is only ever set here: taking it off has rules.
-	if _, err := m.DB.Exec(ctx, `UPDATE secret_inventory SET owner=$2,owner_kind='',owner_ref='',purpose=$3,sensitivity=$4,expires_on=$5,production=production OR $6,version=version+1,updated_at=now(),updated_by=$7 WHERE id::text=$1`,
-		id, meta.Owner, meta.Purpose, meta.Sensitivity, meta.ExpiresOn, meta.Production, u.Username); err != nil {
+	if _, err := m.DB.Exec(ctx, `UPDATE secret_inventory SET owner=$2,owner_kind=$8,owner_ref=$9,purpose=$3,sensitivity=$4,expires_on=$5,production=production OR $6,version=version+1,updated_at=now(),updated_by=$7 WHERE id::text=$1`,
+		id, meta.Owner, meta.Purpose, meta.Sensitivity, meta.ExpiresOn, meta.Production, u.Username, meta.OwnerKind, meta.OwnerRef); err != nil {
 		return errors.New("Its details could not be stored")
 	}
 	return nil

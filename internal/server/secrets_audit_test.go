@@ -211,13 +211,13 @@ func TestSecretsExportImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.exec(`UPDATE stack_values SET value=$1 WHERE name='APP_DB_PASSWORD'`, f.vault.Seal("changed-since-then-9d"))
-	if got := actions(read(open.Bundle, nil, 200)); got != "APP_DB_PASSWORD:details OTHER:create" {
+	if got := actions(read(open.Bundle, nil, 200)); got != "APP_DB_PASSWORD:skip OTHER:create" {
 		t.Fatal(got)
 	}
 	if n := f.count(`SELECT count(*) FROM stack_values WHERE name='OTHER'`); n != 0 {
 		t.Fatal("the preview stored something")
 	}
-	if got := actions(read(meta.Bundle, nil, 200)); got != "APP_DB_PASSWORD:details OTHER:skip" {
+	if got := actions(read(meta.Bundle, nil, 200)); got != "APP_DB_PASSWORD:skip OTHER:skip" {
 		t.Fatal(got)
 	}
 	read(open.Bundle, map[string]any{"apply": true}, 400)
@@ -231,7 +231,25 @@ func TestSecretsExportImport(t *testing.T) {
 		v, _ := f.vault.Open(sealed)
 		return v
 	}
+	// The file has other details than the secret has here by now, and no
+	// purpose.
+	var admin string
+	if err := f.app.Auth.DB.QueryRow(f.ctx, `SELECT id::text FROM users WHERE username='infra-admin'`).Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`UPDATE secret_inventory SET owner='infra-admin',owner_kind='user',owner_ref=$1,purpose='The shop',sensitivity='critical',expires_on='2030-01-01' WHERE name='APP_DB_PASSWORD'`, admin)
+	details := func() (out string) {
+		t.Helper()
+		if err := f.app.Auth.DB.QueryRow(f.ctx, `SELECT concat_ws('|',owner,owner_kind,owner_ref<>'',purpose,sensitivity,expires_on) FROM secret_inventory WHERE name='APP_DB_PASSWORD'`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	before := details()
 	read(open.Bundle, apply, 200)
+	if details() != before {
+		t.Fatal("an import without replace changed the details of a secret: " + details())
+	}
 	if stored("OTHER") != second || stored("APP_DB_PASSWORD") != "changed-since-then-9d" {
 		t.Fatal("the import did not create one and leave the other")
 	}
@@ -239,6 +257,9 @@ func TestSecretsExportImport(t *testing.T) {
 	read(open.Bundle, apply, 200)
 	if stored("APP_DB_PASSWORD") != value {
 		t.Fatal("the value was not replaced")
+	}
+	if got := details(); got != strings.Replace(before, "critical", x.Sensitivity, 1) {
+		t.Fatal("replacing cleared what the file does not say: " + got)
 	}
 	raw, _ := json.Marshal(open.Bundle)
 	for _, name := range []string{"APP_DB_PASSWORD", "Moving"} {

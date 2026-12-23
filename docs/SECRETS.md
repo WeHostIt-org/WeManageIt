@@ -433,7 +433,8 @@ It needs an administrator in their own right, a recent sign-in and a reason.
   and owners are told as for a reveal. Values kept in a backend are left out.
 
 **Import** opens such a file and first shows what it would do: create, replace, take only the details over, or skip, each
-with the reason. Existing values are replaced only when you say so. An import never takes a production mark off.
+with the reason. A secret that exists already stays as it is, value and details, unless you choose to replace existing secrets.
+Even then what the file leaves out stays, the owner too, and a production mark is never taken off.
 
 This is for moving secrets between installations. It is not a [backup](BACKUPS.md).
 
