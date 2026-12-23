@@ -53,6 +53,7 @@ var rightScopes = map[string]Scope{
 	"workers.manage":        PlatformOnly,
 	"observability.admin":   PlatformOnly, // data sources, ingest tokens and storage are platform-wide
 	"observability.write":   TenantSafe,
+	"netmesh.manage":        PlatformOnly, // probes between the platform's servers
 	"settings.read":         PlatformOnly,
 	"servers.create":        PlatformOnly,
 	"builds.create":         TenantSafe,

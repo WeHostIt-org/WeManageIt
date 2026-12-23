@@ -3425,6 +3425,155 @@ class Operations:
         """
         return self.call("POST", "/api/databases", None, body)
 
+    def read_network_quality(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read network quality.
+
+        Links between servers by state, pairs only one direction of which answers, and the ten worst links. Counts only links whose servers, both, the caller may read.
+
+        ``GET /api/network-quality`` · requires any role.
+        """
+        return self.call("GET", "/api/network-quality", query, None)
+
+    def list_network_quality_groups(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List network quality groups.
+
+        Groups of servers that measure the network between them, with their links by state. Only servers the caller may read are named. possible is how many links the topology has without maxLinks.
+
+        ``GET /api/network-quality/groups`` · requires any role.
+        """
+        return self.call("GET", "/api/network-quality/groups", query, None)
+
+    def create_network_quality_group(self, body: Any) -> Any:
+        """Create a network quality group.
+
+        topology is full (every pair), hub (every member with each of hubs) or custom (pairs). members are server IDs; servers with one of tags join too. targets are external addresses every member measures (in a hub group, every hub). method is icmp, tcp (to port) or udp (to each server's echo port). Defaults: 5 packets of 56 bytes every 15 seconds, 1000 ms timeout, at most 200 links counting both directions (up to 2000; a full mesh past it is sampled), degraded at 5 percent loss, 250 ms p95 or 50 ms jitter for 3 rounds. Only agents started with -network-probes send probes. Loopback, link-local, multicast and cloud metadata addresses are refused, here and by the agents. Needs an administrator or the netmesh.manage right. Audited as netmesh.group.create.
+
+        ``POST /api/network-quality/groups`` · requires administrator.
+        Body schema: ``NetworkQualityGroupInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/network-quality/groups", None, body)
+
+    def preview_network_quality_group(self, body: Any) -> Any:
+        """Preview a network quality group.
+
+        Links, sampling and traffic a group would have. Saves and sends nothing.
+
+        ``POST /api/network-quality/preview`` · requires administrator.
+        Body schema: ``NetworkQualityGroupInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/network-quality/preview", None, body)
+
+    def change_network_quality_group(self, id: str, body: Any) -> Any:
+        """Change a network quality group.
+
+        Replaces the group; current revision required. Links that stay keep their history. Audited as netmesh.group.update.
+
+        ``PUT /api/network-quality/groups/{id}`` · requires administrator.
+        Body schema: ``NetworkQualityGroupInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/network-quality/groups/{id}", {"id": id}), None, body)
+
+    def remove_network_quality_group(self, id: str) -> Any:
+        """Remove a network quality group.
+
+        Its links, history and paths go with it. Audited as netmesh.group.delete.
+
+        ``DELETE /api/network-quality/groups/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/network-quality/groups/{id}", {"id": id}), None, None)
+
+    def list_network_links(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List network links.
+
+        Each direction is a link. group, server (source or target) and state (ok, degraded, down, unreachable, unknown) filter. problem says why a link is not measured, error why the source could not measure it.
+
+        ``GET /api/network-quality/links`` · requires any role.
+        """
+        return self.call("GET", "/api/network-quality/links", query, None)
+
+    def read_network_link(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a network link.
+
+        404 unless the caller may read both its servers.
+
+        ``GET /api/network-quality/links/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/network-quality/links/{id}", {"id": id}), query, None)
+
+    def read_network_link_s_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a network link's history.
+
+        from and to are RFC 3339 times (the last 6 hours by default); compare=true adds the same length before. Up to about 300 points, from minutes for up to 48 hours within the days they are kept, else from hours. Percentiles over several rounds are averages of the rounds' own, weighted by answers.
+
+        ``GET /api/network-quality/links/{id}/history`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/network-quality/links/{id}/history", {"id": id}), query, None)
+
+    def list_network_link_s_paths(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a network link's paths.
+
+        The 100 newest, newest first: baseline (healthy), degraded, recovered and manual. The way back is on the link of reverseId.
+
+        ``GET /api/network-quality/links/{id}/paths`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/network-quality/links/{id}/paths", {"id": id}), query, None)
+
+    def capture_network_link_s_path(self, id: str) -> Any:
+        """Capture a network link's path.
+
+        The source's agent takes the path to the link's target now, with ICMP; error says when it may not. 409 when it is not connected, 429 within 10 seconds of the last one. Needs an administrator or the netmesh.manage right. Audited as netmesh.trace.
+
+        ``POST /api/network-quality/links/{id}/trace`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/network-quality/links/{id}/trace", {"id": id}), None, None)
+
+    def read_network_quality_matrix(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a network quality matrix.
+
+        Every link of group over window (15m, 1h, 6h, 24h, 7d or 30d) and over the window before it.
+
+        ``GET /api/network-quality/matrix`` · requires any role.
+        """
+        return self.call("GET", "/api/network-quality/matrix", query, None)
+
+    def list_network_quality_servers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List network quality servers.
+
+        Servers in groups or with network probes: the addresses they report, where the others reach them, whether they run the current plan, and what they cannot do.
+
+        ``GET /api/network-quality/hosts`` · requires any role.
+        """
+        return self.call("GET", "/api/network-quality/hosts", query, None)
+
+    def set_server_s_network_quality_address(self, id: str, body: Any) -> Any:
+        """Set a server's network quality address.
+
+        override is the address or host name others measure it at, for servers behind address translation; empty uses what it reports. Audited as netmesh.host.update.
+
+        ``PUT /api/network-quality/hosts/{id}`` · requires administrator.
+        Body schema: ``NetworkQualityHostInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/network-quality/hosts/{id}", {"id": id}), None, body)
+
+    def read_network_quality_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Network Quality settings.
+
+        How long minutes and hours are kept, the packets each server may send a second and how often healthy paths are taken again.
+
+        ``GET /api/network-quality/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/network-quality/settings", query, None)
+
+    def change_network_quality_settings(self, body: Any) -> Any:
+        """Change Network Quality settings.
+
+        Current revision required. Audited as netmesh.settings.
+
+        ``PUT /api/network-quality/settings`` · requires administrator.
+        Body schema: ``NetworkQualitySettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/network-quality/settings", None, body)
+
     def read_databases_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Databases settings.
 
@@ -9481,7 +9630,7 @@ class Operations:
     def write_command_that_changes_server_s_agent_options(self, id: str, body: Any) -> Any:
         """Write the command that changes a server's agent options.
 
-        Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
+        Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, network-probes, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. With network-probes, networkEchoPort becomes --network-echo-port (0 leaves it as it is). method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
 
         ``POST /api/agents/{id}/options-command`` · requires administrator.
         Body schema: ``AgentOptionsCommandInput`` in the OpenAPI contract.
@@ -9528,7 +9677,7 @@ class Operations:
     def create_agent_install_command(self, body: Any) -> Any:
         """Create an agent install command.
 
-        Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
+        Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). networkProbes adds -network-probes (the agent measures the network for Network Quality) and networkEchoPort -network-echo-port. backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
 
         ``POST /api/agents/install`` · requires administrator.
         Body schema: ``AgentInstallInput`` in the OpenAPI contract.

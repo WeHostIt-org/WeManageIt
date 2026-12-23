@@ -50,6 +50,7 @@ export const helpTopics = {
   fail2ban: { file: "FAIL2BAN.md" },
   firewall: { file: "FIREWALL.md" },
   "network-paths": { file: "NETWORK-PATHS.md" },
+  "network-quality": { file: "NETWORK-QUALITY.md" },
   "security-analytics": { file: "SECURITY-ANALYTICS.md" },
   detections: { file: "DETECTIONS.md" },
   "security-behaviour": { file: "SECURITY-BEHAVIOUR.md" },

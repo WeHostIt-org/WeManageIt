@@ -248,6 +248,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Silences: "observability",
   "Notification policies": "observability",
   SLOs: "observability",
+  "Network quality": "netquality",
   "Data sources": "observability",
   Ingestion: "observability",
   "Telemetry storage": "observability",

@@ -135,6 +135,14 @@ export const agentOptions: AgentOption[] = [
     install: "uptime",
   },
   {
+    id: "network-probes",
+    name: "Network Probes",
+    about:
+      "Measure latency, loss and jitter to the other Servers and targets of Network Quality groups.",
+    plural: true,
+    install: "networkProbes",
+  },
+  {
     id: "tunnel",
     name: "SSH Logins",
     about:

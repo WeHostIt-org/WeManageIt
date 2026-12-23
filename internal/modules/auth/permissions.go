@@ -229,6 +229,8 @@ var Rights = []Right{
 			"GET /api/observe/cardinality", "* /api/observe/correlations*", "* /api/observe/migrations*", "* /api/observe/agent-logs*"}},
 	{Name: "observability.write", Label: "Alerting and SLOs", Description: "Alert and recording rules, silences, notification policies, time intervals, SLOs and organization-wide annotations in the Observe workspace.",
 		match: []string{"* /api/observe/rules*", "* /api/observe/silences*", "* /api/observe/slos*", "* /api/observe/annotations*", "* /api/observe/policies*", "* /api/observe/time-intervals*"}},
+	{Name: "netmesh.manage", Label: "Network quality", Description: "Create, change and remove Network Quality groups, set the address each server is reached at, capture network paths and change the page's settings. Applies to every server, whatever the person's other permissions.",
+		match: []string{"* /api/network-quality*"}},
 	{Name: "settings.read", Label: "Read instance settings", Description: "General, HTTPS, encryption status, telemetry, terminal, job and audit settings, read-only.",
 		match: []string{"GET /api/settings*", "GET /api/tls*", "GET /api/security*", "GET /api/telemetry*", "GET /api/terminals/settings", "GET /api/jobs/settings", "GET /api/audit/settings", "GET /api/audit/destinations", "GET /api/iam/settings"}},
 	{Name: "servers.create", Label: "Create servers", Description: "Add servers, enrollment keys, clusters and Docker Swarms.",

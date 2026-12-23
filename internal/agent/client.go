@@ -133,6 +133,12 @@ type Config struct {
 	// Uptime runs uptime checks from the plan Core sends (a vantage point
 	// for Status monitors), and lets Core make this server a watcher.
 	Uptime bool
+	// NetworkProbes measures the network to the links Core sends (Network
+	// Quality), within the agent's own bounds; NetworkEchoPort also answers
+	// other servers' signed UDP echoes on a port (0: it does not listen).
+	// Core cannot turn either on.
+	NetworkProbes   bool
+	NetworkEchoPort int
 	// HostScripts runs scripts Core sends on the host (Host Scripts), as
 	// one of HostScriptUsers (root when empty); Core cannot widen either.
 	HostScripts     bool
@@ -184,6 +190,8 @@ func (c Config) Options() []string {
 	add(c.ComplianceTools, "compliance-tools")
 	add(c.PluginRelay, "plugin-relay")
 	add(c.Uptime, "uptime")
+	add(c.NetworkProbes, "network-probes")
+	add(c.NetworkProbes && c.NetworkEchoPort > 0, "network-echo-port")
 	add(c.ExposureScanner, "exposure-scanner")
 	add(c.FirewallManage, "firewall-manage")
 	add(c.IDSManage, "ids-manage")
@@ -252,6 +260,8 @@ type Client struct {
 	pinnedCA string
 	// uptime runs uptime checks (-uptime); nil otherwise.
 	uptime *uptimeRunner
+	// mesh measures the network with -network-probes; nil otherwise.
+	mesh *meshRunner
 	// coreOK is when a request to Core last got an answer; coreErr is the
 	// last failure. Watchers read them.
 	coreMu  sync.Mutex
@@ -365,6 +375,9 @@ func New(config Config) (*Client, error) {
 	c.instance = newInstance()
 	if config.Uptime {
 		c.uptime = newUptime(c)
+	}
+	if config.NetworkProbes {
+		c.mesh = newMesh(c)
 	}
 	if config.Kubernetes {
 		if err = c.configureKubernetes(); err != nil {
@@ -945,6 +958,12 @@ func (c *Client) Run(ctx context.Context) error {
 		uctx, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() { defer close(done); c.uptime.run(uctx) }()
+		defer func() { stop(); <-done }()
+	}
+	if c.mesh != nil {
+		mctx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); c.mesh.run(mctx) }()
 		defer func() { stop(); <-done }()
 	}
 	defer c.stopObserving()
@@ -1628,6 +1647,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.previewHTTP(ctx, task, out)
 	case agentprotocol.UptimePlanTask, agentprotocol.UptimeProbeTask:
 		err = c.uptimeTask(ctx, task, out)
+	case agentprotocol.NetMeshPlanTask, agentprotocol.NetMeshTraceTask:
+		err = c.meshTask(ctx, task, out)
 	case agentprotocol.NativeUpgradeTask:
 		err = c.nativeUpgrade(ctx, task, out)
 	case agentprotocol.ObserveConfigTask:

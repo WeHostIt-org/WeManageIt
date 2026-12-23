@@ -75,6 +75,7 @@ import (
 	metricsmodule "wemanageit/internal/modules/metrics"
 	"wemanageit/internal/modules/monitoring"
 	"wemanageit/internal/modules/moves"
+	"wemanageit/internal/modules/netquality"
 	"wemanageit/internal/modules/notify"
 	"wemanageit/internal/modules/observability"
 	"wemanageit/internal/modules/opentelemetry"
@@ -3331,6 +3332,30 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	databaseModule.Register(route("databases", private))
 	lead("databases", func(ctx context.Context) error { databaseModule.Start(ctx); return nil })
+	// Network Quality: agents measure the network between servers
+	// (docs/NETWORK-QUALITY.md).
+	networkModule, err := netquality.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	networkModule.Agents = netquality.AgentLink{Online: agentModule.Online, Call: agentModule.Call, Peers: func(ctx context.Context) map[string]string {
+		out := map[string]string{}
+		peers, _ := agentModule.PeerAddresses(ctx, 24*time.Hour)
+		for id, p := range peers {
+			out[id] = p.Address
+		}
+		return out
+	}}
+	networkModule.History = func(ctx context.Context, env string, b ingest.Batch) error {
+		return obsModule.WriteOn(ctx, "network-quality", env, b)
+	}
+	networkModule.Raise, networkModule.Resolve, networkModule.OpenAlerts = alertModule.Raise, alertModule.Resolve, alertModule.OpenKeys
+	if has("netquality") {
+		agentModule.NetMesh = networkModule.AgentPost
+	}
+	networkModule.HasRight = a.HasRight
+	networkModule.Register(route("netquality", private))
+	lead("netquality", func(ctx context.Context) error { networkModule.Start(ctx); return nil })
 	// Recovery: objectives, coverage and readiness (docs/RECOVERY.md).
 	recoveryModule, err := recovery.New(migrationCtx, db)
 	if err != nil {

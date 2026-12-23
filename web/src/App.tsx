@@ -652,6 +652,9 @@ const ObserveMigration = lazy(
 const ObservePolicies = lazy(
   () => import("./modules/observe/pages/NotificationPolicies"),
 );
+const NetworkQuality = lazy(
+  () => import("./modules/netquality/NetworkQuality"),
+);
 const ObserveSLOs = lazy(() => import("./modules/observe/pages/SLOs"));
 const ObserveSources = lazy(
   () => import("./modules/observe/pages/DataSources"),
@@ -2301,6 +2304,7 @@ export default function App() {
     ["Silences", BellOff],
     ["Notification policies", Route],
     ["SLOs", Target],
+    ["Network quality", Cable],
     ["Data sources", Database],
     ...(admin
       ? ([
@@ -3669,6 +3673,9 @@ export default function App() {
                       <ObservePolicies user={user} />
                     )}
                     {page === "SLOs" && <ObserveSLOs user={user} />}
+                    {page === "Network quality" && (
+                      <NetworkQuality user={user} />
+                    )}
                     {page === "Data sources" && (
                       <ObserveSources user={user} environments={environments} />
                     )}

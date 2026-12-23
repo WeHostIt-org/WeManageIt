@@ -1,0 +1,159 @@
+/* Network Quality: the matrix, the map and the path comparison. Colours
+   repeat what the words and numbers in each place already say. */
+.nq-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+  margin-block-end: var(--space-12);
+}
+.nq-bar label {
+  display: grid;
+  gap: var(--space-4);
+}
+.nq-matrix {
+  border-collapse: separate;
+  border-spacing: 2px;
+  inline-size: auto;
+}
+.nq-matrix th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.nq-matrix thead th {
+  max-inline-size: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.nq-matrix tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--panel);
+  text-align: start;
+}
+.nq-matrix td {
+  padding: 0;
+  text-align: center;
+}
+.nq-cell {
+  display: grid;
+  align-content: center;
+  inline-size: 100%;
+  min-inline-size: 5.5rem;
+  min-block-size: 2.75rem;
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.nq-cell[data-heat="1"] {
+  background: color-mix(in srgb, var(--status-warn) 8%, var(--panel));
+}
+.nq-cell[data-heat="2"] {
+  background: color-mix(in srgb, var(--status-warn) 18%, var(--panel));
+}
+.nq-cell[data-heat="3"] {
+  border-color: var(--status-warn);
+  background: color-mix(in srgb, var(--status-warn) 28%, var(--panel));
+}
+.nq-cell[data-heat="4"] {
+  border-color: var(--status-bad);
+  background: color-mix(in srgb, var(--status-bad) 22%, var(--panel));
+}
+.nq-cell[data-state="unknown"] {
+  border-style: dashed;
+}
+.nq-cell small {
+  display: block;
+  margin: 0;
+  color: var(--secondary);
+}
+.nq-none {
+  color: var(--secondary);
+}
+.nq-map {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 40rem;
+}
+.nq-map line {
+  stroke: var(--secondary);
+  stroke-width: 1.5;
+}
+.nq-map line[data-state="ok"] {
+  stroke: var(--status-good);
+}
+.nq-map line[data-state="degraded"] {
+  stroke: var(--status-warn);
+  stroke-width: 2.5;
+  stroke-dasharray: 8 4;
+}
+.nq-map line[data-state="down"],
+.nq-map line[data-state="unreachable"] {
+  stroke: var(--status-bad);
+  stroke-width: 3;
+  stroke-dasharray: 2 4;
+}
+.nq-map line[data-state="unknown"] {
+  stroke-dasharray: 1 6;
+}
+.nq-map circle {
+  fill: var(--panel);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.nq-map rect {
+  fill: var(--panel);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.nq-map text {
+  fill: var(--ink);
+  font-size: 13px;
+}
+.nq-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+}
+.nq-charts {
+  display: grid;
+  gap: var(--space-16);
+}
+@media (min-width: 1100px) {
+  .nq-charts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.nq-hop[data-change="moved"],
+.nq-hop[data-change="added"],
+.nq-hop[data-change="gone"] {
+  background: color-mix(in srgb, var(--status-warn) 14%, transparent);
+}
+.nq-picks {
+  display: grid;
+  gap: var(--space-4);
+  max-block-size: 14rem;
+  overflow: auto;
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+}
+.nq-picks .check {
+  margin: 0;
+}
+.nq-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-8);
+}
+.nq-row > * {
+  flex: 1 1 10rem;
+}
+.nq-row > button {
+  flex: 0 0 auto;
+}

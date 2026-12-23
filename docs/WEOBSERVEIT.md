@@ -81,6 +81,10 @@ Keep agents at WeObserveIt's version; **Settings → Updates & Platform → Vers
 
 **Infrastructure → Databases** watches PostgreSQL, Valkey and Redis servers live, Core's own included. WeObserveIt does not read servers' containers, so add each database by address, directly or through a Server's agent ([Databases](DATABASES.md)).
 
+## Network Quality
+
+**Observe → Network Quality** measures latency, loss and jitter between the Servers whose agents run network probes, and to external targets ([Network Quality](NETWORK-QUALITY.md)). Start those agents with `-network-probes`.
+
 ## What WeObserveIt Leaves Out
 
 WeObserveIt has every part of the full WeManageIt's Observe and Dashboards except those that need Core add-ons or parts it does not run. Core refuses them through the API as well as in the app ([Editions](EDITIONS.md#enforced-by-core)):

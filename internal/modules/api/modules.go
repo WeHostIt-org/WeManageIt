@@ -188,6 +188,7 @@ var moduleRules = map[string]string{
 	"/api/promotions":                             "delivery",
 	"/api/proxmox":                                "proxmox",
 	"/api/databases":                              "databases",
+	"/api/network-quality":                        "netquality",
 	"/api/recovery":                               "recovery",
 	"/api/proxmox-guests":                         "proxmox",
 	"/api/proxmox-expose":                         "proxmox",

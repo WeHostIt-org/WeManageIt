@@ -119,12 +119,12 @@ export type AgentDockerRestriction = { restricted: number; servers: ({ asleep: b
 export type AgentDockerRestrictionCheck = { checkedAt: string; findings: { checkedContainers: number; checkedServices: number; checkedStacks: number; containers: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; services: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; stacks: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; } | null; server: { asleep: boolean; container: boolean; id: string; install: string; lastSeen: string; name: string; online: boolean; restricted: boolean | null; tags: string[] | null; version: string; }; unchecked: string; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentInstall = { command: string; core: string; expiresAt: string; ipxe: string; keyId: string; name: string; pinnedAuthority: boolean; };
-export type AgentInstallInput = { backupCommands?: boolean; backups?: boolean; builds?: boolean; complianceTools?: boolean; core?: string; dockerRestricted?: boolean; fileConnector?: boolean; hostManagement?: boolean; hostScripts?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; osUpdates?: boolean; pluginRelay?: boolean; projects?: boolean; sshCertificates?: boolean; tags?: string[]; terminal?: boolean; uptime?: boolean; };
+export type AgentInstallInput = { backupCommands?: boolean; backups?: boolean; builds?: boolean; complianceTools?: boolean; core?: string; dockerRestricted?: boolean; fileConnector?: boolean; hostManagement?: boolean; hostScripts?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; networkEchoPort?: number; networkProbes?: boolean; osUpdates?: boolean; pluginRelay?: boolean; projects?: boolean; sshCertificates?: boolean; tags?: string[]; terminal?: boolean; uptime?: boolean; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
 export type AgentMigration = { builtIn: number; requested: number; servers: number; stepCa: number; };
 export type AgentOptionsCommand = { command: string; flags: string[] | null; method: string; pinnedAuthority: boolean; unavailable: string[] | null; };
-export type AgentOptionsCommandInput = { core?: string; jumpNetworks?: string; jumpPorts?: string; options?: string[]; };
+export type AgentOptionsCommandInput = { core?: string; jumpNetworks?: string; jumpPorts?: string; networkEchoPort?: number; options?: string[]; };
 export type AgentRenewGrace = { days: number; };
 export type AgentRenewal = { servers: number; };
 export type AgentRenewalInput = { all?: boolean; ids?: string[]; tag?: string; };
@@ -134,7 +134,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "network_quality" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -1109,6 +1109,18 @@ export type NetworkConnection = { aliases?: string[] | null; container: string; 
 export type NetworkCreated = { id: string; warning: string; };
 export type NetworkInput = { attachable?: boolean; driver?: string; internal?: boolean; ipv6?: boolean; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; subnets?: ({ gateway?: string; ipRange?: string; subnet?: string; })[] | null; };
 export type NetworkPrune = { removed: string[]; };
+export type NetworkQuality = { groups: number; links: Record<string, number> | null; manage: boolean; oneWay: number; probing: number; servers: number; worst: ({ address: string; count: number; error: string; group: string; groupId: string; id: string; intervalSeconds: number; jitterMs: number | null; lastAt: string | null; loss: number | null; method: string; oneWay: boolean; p50Ms: number | null; p95Ms: number | null; port: number; problem: string; reverseId: string; reverseState: string; since: string; source: string; sourceId: string; state: string; target: string; targetId: string; })[] | null; };
+export type NetworkQualityGroup = { alerts: boolean; breaches: number; capturePaths: boolean; count: number; createdAt: string; description: string; enabled: boolean; hubs: string[] | null; id: string; intervalSeconds: number; links: Record<string, number> | null; maxLinks: number; memberCount: number; members: string[] | null; method: string; name: string; pairs: ({ a: string; b: string; })[] | null; port: number; possible: number; prefer: string; recoveries: number; revision: number; size: number; tags: string[] | null; targets: ({ address: string; name: string; })[] | null; timeoutMs: number; topology: string; updatedAt: string; warnJitterMs: number; warnLoss: number; warnRttMs: number; };
+export type NetworkQualityGroupInput = { alerts?: boolean | null; breaches?: number; capturePaths?: boolean | null; count?: number; description?: string; enabled?: boolean | null; hubs?: string[] | null; intervalSeconds?: number; maxLinks?: number; members?: string[] | null; method?: string; name: string; pairs?: ({ a?: string; b?: string; })[] | null; port?: number; prefer?: string; recoveries?: number; revision?: number; size?: number | null; tags?: string[] | null; targets?: ({ address?: string; name?: string; })[] | null; timeoutMs?: number; topology?: string; warnJitterMs?: number | null; warnLoss?: number | null; warnRttMs?: number | null; };
+export type NetworkQualityHistory = { before: { jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; } | null; from: string; points: ({ at: string; jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; })[] | null; previous: ({ at: string; jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; })[] | null; stepSeconds: number; summary: { jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; }; to: string; };
+export type NetworkQualityHost = { addresses: string[] | null; current: boolean; echoPort: number; groups: string[] | null; id: string; lastResults: string | null; name: string; override: string; packetsPerSecond: number; peer: string; planError: string; probes: boolean; problem: string; slowed: boolean; };
+export type NetworkQualityHostInput = { override?: string; };
+export type NetworkQualityLink = { address: string; count: number; error: string; group: string; groupId: string; id: string; intervalSeconds: number; jitterMs: number | null; lastAt: string | null; loss: number | null; method: string; oneWay: boolean; p50Ms: number | null; p95Ms: number | null; port: number; problem: string; reverseId: string; reverseState: string; since: string; source: string; sourceId: string; state: string; target: string; targetId: string; };
+export type NetworkQualityMatrix = { cells: ({ before: { jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; } | null; linkId: string; now: { jitterMs: number | null; loss: number | null; maxMs: number | null; minMs: number | null; p50Ms: number | null; p95Ms: number | null; received: number; sent: number; } | null; oneWay: boolean; sourceId: string; state: string; targetId: string; })[] | null; from: string; groupId: string; nodes: ({ external: boolean; id: string; name: string; })[] | null; to: string; window: string; };
+export type NetworkQualityPath = { address: string; at: string; error: string; hops: ({ address: string; avgUs: number; received: number; sent: number; ttl: number; })[] | null; id: string; reached: boolean; reason: string; };
+export type NetworkQualityPreview = { bitsPerSecond: number; links: number; packetsPerSecond: number; possible: number; sampled: boolean; servers: number; withoutProbes: number; };
+export type NetworkQualitySaved = { id: string; revision: number; };
+export type NetworkQualitySettings = { hourDays: number; packetsPerSecond: number; pathMinutes: number; rawDays: number; revision: number; updatedAt?: string; updatedBy?: string; };
 export type NeverBan = { neverBan: string[]; version: number; };
 export type NeverBanInput = { neverBan: string[]; version: number; };
 export type NewAPIKey = { days: number; name: string; role: "viewer" | "operator" | "admin"; };
@@ -4400,6 +4412,102 @@ export interface Operations {
    * `POST /api/databases` · requires administrator.
    */
   addDatabaseByAddress(body: DatabaseInput): Promise<DatabaseSaved>;
+  /**
+   * Read network quality.
+   * Links between servers by state, pairs only one direction of which answers, and the ten worst links. Counts only links whose servers, both, the caller may read.
+   * `GET /api/network-quality` · requires any role.
+   */
+  readNetworkQuality(query?: Query): Promise<NetworkQuality>;
+  /**
+   * List network quality groups.
+   * Groups of servers that measure the network between them, with their links by state. Only servers the caller may read are named. possible is how many links the topology has without maxLinks.
+   * `GET /api/network-quality/groups` · requires any role.
+   */
+  listNetworkQualityGroups(query?: Query): Promise<NetworkQualityGroup[]>;
+  /**
+   * Create a network quality group.
+   * topology is full (every pair), hub (every member with each of hubs) or custom (pairs). members are server IDs; servers with one of tags join too. targets are external addresses every member measures (in a hub group, every hub). method is icmp, tcp (to port) or udp (to each server's echo port). Defaults: 5 packets of 56 bytes every 15 seconds, 1000 ms timeout, at most 200 links counting both directions (up to 2000; a full mesh past it is sampled), degraded at 5 percent loss, 250 ms p95 or 50 ms jitter for 3 rounds. Only agents started with -network-probes send probes. Loopback, link-local, multicast and cloud metadata addresses are refused, here and by the agents. Needs an administrator or the netmesh.manage right. Audited as netmesh.group.create.
+   * `POST /api/network-quality/groups` · requires administrator.
+   */
+  createNetworkQualityGroup(body: NetworkQualityGroupInput): Promise<NetworkQualitySaved>;
+  /**
+   * Preview a network quality group.
+   * Links, sampling and traffic a group would have. Saves and sends nothing.
+   * `POST /api/network-quality/preview` · requires administrator.
+   */
+  previewNetworkQualityGroup(body: NetworkQualityGroupInput): Promise<NetworkQualityPreview>;
+  /**
+   * Change a network quality group.
+   * Replaces the group; current revision required. Links that stay keep their history. Audited as netmesh.group.update.
+   * `PUT /api/network-quality/groups/{id}` · requires administrator.
+   */
+  changeNetworkQualityGroup(id: string, body: NetworkQualityGroupInput): Promise<NetworkQualitySaved>;
+  /**
+   * Remove a network quality group.
+   * Its links, history and paths go with it. Audited as netmesh.group.delete.
+   * `DELETE /api/network-quality/groups/{id}` · requires administrator.
+   */
+  removeNetworkQualityGroup(id: string): Promise<OK>;
+  /**
+   * List network links.
+   * Each direction is a link. group, server (source or target) and state (ok, degraded, down, unreachable, unknown) filter. problem says why a link is not measured, error why the source could not measure it.
+   * `GET /api/network-quality/links` · requires any role.
+   */
+  listNetworkLinks(query?: Query): Promise<NetworkQualityLink[]>;
+  /**
+   * Read a network link.
+   * 404 unless the caller may read both its servers.
+   * `GET /api/network-quality/links/{id}` · requires any role.
+   */
+  readNetworkLink(id: string, query?: Query): Promise<NetworkQualityLink>;
+  /**
+   * Read a network link's history.
+   * from and to are RFC 3339 times (the last 6 hours by default); compare=true adds the same length before. Up to about 300 points, from minutes for up to 48 hours within the days they are kept, else from hours. Percentiles over several rounds are averages of the rounds' own, weighted by answers.
+   * `GET /api/network-quality/links/{id}/history` · requires any role.
+   */
+  readNetworkLinkSHistory(id: string, query?: Query): Promise<NetworkQualityHistory>;
+  /**
+   * List a network link's paths.
+   * The 100 newest, newest first: baseline (healthy), degraded, recovered and manual. The way back is on the link of reverseId.
+   * `GET /api/network-quality/links/{id}/paths` · requires any role.
+   */
+  listNetworkLinkSPaths(id: string, query?: Query): Promise<NetworkQualityPath[]>;
+  /**
+   * Capture a network link's path.
+   * The source's agent takes the path to the link's target now, with ICMP; error says when it may not. 409 when it is not connected, 429 within 10 seconds of the last one. Needs an administrator or the netmesh.manage right. Audited as netmesh.trace.
+   * `POST /api/network-quality/links/{id}/trace` · requires administrator.
+   */
+  captureNetworkLinkSPath(id: string): Promise<NetworkQualityPath>;
+  /**
+   * Read a network quality matrix.
+   * Every link of group over window (15m, 1h, 6h, 24h, 7d or 30d) and over the window before it.
+   * `GET /api/network-quality/matrix` · requires any role.
+   */
+  readNetworkQualityMatrix(query?: Query): Promise<NetworkQualityMatrix>;
+  /**
+   * List network quality servers.
+   * Servers in groups or with network probes: the addresses they report, where the others reach them, whether they run the current plan, and what they cannot do.
+   * `GET /api/network-quality/hosts` · requires any role.
+   */
+  listNetworkQualityServers(query?: Query): Promise<NetworkQualityHost[]>;
+  /**
+   * Set a server's network quality address.
+   * override is the address or host name others measure it at, for servers behind address translation; empty uses what it reports. Audited as netmesh.host.update.
+   * `PUT /api/network-quality/hosts/{id}` · requires administrator.
+   */
+  setServerSNetworkQualityAddress(id: string, body: NetworkQualityHostInput): Promise<NetworkQualityHostInput>;
+  /**
+   * Read Network Quality settings.
+   * How long minutes and hours are kept, the packets each server may send a second and how often healthy paths are taken again.
+   * `GET /api/network-quality/settings` · requires any role.
+   */
+  readNetworkQualitySettings(query?: Query): Promise<NetworkQualitySettings>;
+  /**
+   * Change Network Quality settings.
+   * Current revision required. Audited as netmesh.settings.
+   * `PUT /api/network-quality/settings` · requires administrator.
+   */
+  changeNetworkQualitySettings(body: NetworkQualitySettings): Promise<NetworkQualitySettings>;
   /**
    * Read Databases settings.
    * backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long. alertRules are the starter alert rules, each off until turned on, with their thresholds; they raise alerts of type database.
@@ -8224,7 +8332,7 @@ export interface Operations {
   approveServerWaitingForApproval(id: string, body: AgentApprove): Promise<OK>;
   /**
    * Write the command that changes a server's agent options.
-   * Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
+   * Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, network-probes, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. With network-probes, networkEchoPort becomes --network-echo-port (0 leaves it as it is). method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
    * `POST /api/agents/{id}/options-command` · requires administrator.
    */
   writeCommandThatChangesServerSAgentOptions(id: string, body: AgentOptionsCommandInput): Promise<AgentOptionsCommand>;
@@ -8254,7 +8362,7 @@ export interface Operations {
   revokeOnboardingKey(id: string): Promise<OK>;
   /**
    * Create an agent install command.
-   * Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
+   * Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). networkProbes adds -network-probes (the agent measures the network for Network Quality) and networkEchoPort -network-echo-port. backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
    * `POST /api/agents/install` · requires administrator.
    */
   createAgentInstallCommand(body: AgentInstallInput): Promise<AgentInstall>;
@@ -18887,6 +18995,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
+  captureNetworkLinkSPath: ["POST","/api/network-quality/links/{id}/trace",["id"],false],
   captureProxmoxNodeSConfigurationNow: ["POST","/api/proxmox/{id}/host-backups/{node}",["id","node"],false],
   carryProxmoxBackupServersOver: ["POST","/api/proxmox-pbs-migration",[],false],
   changeAIAccessSettings: ["PUT","/api/ai/access/settings",[],true],
@@ -18958,6 +19067,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeMemberSRole2: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeMyAISettings: ["PUT","/api/ai/me/settings",[],true],
   changeNetworkPathsSettings: ["PUT","/api/firewall/paths/settings",[],true],
+  changeNetworkQualityGroup: ["PUT","/api/network-quality/groups/{id}",["id"],true],
+  changeNetworkQualitySettings: ["PUT","/api/network-quality/settings",[],true],
   changeNotificationAudience: ["PUT","/api/notify/audiences/{id}",["id"],true],
   changeNotificationRoute: ["PUT","/api/notify/routes/{id}",["id"],true],
   changeNotificationTemplate: ["PUT","/api/notify/templates/{id}",["id"],true],
@@ -19182,6 +19293,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createLibraryPanel: ["POST","/api/dashboard-library-panels",[],true],
   createMaintenanceWindow: ["POST","/api/uptime/maintenance",[],true],
   createManualAsset: ["POST","/api/inventory/assets",[],true],
+  createNetworkQualityGroup: ["POST","/api/network-quality/groups",[],true],
   createNotificationAudience: ["POST","/api/notify/audiences",[],true],
   createNotificationRoute: ["POST","/api/notify/routes",[],true],
   createNotificationTemplate: ["POST","/api/notify/templates",[],true],
@@ -19804,6 +19916,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listMonitorSEvents: ["GET","/api/uptime/monitors/{id}/events",["id"],false],
   listMonitorTypes: ["GET","/api/uptime/types",[],false],
   listMySSHLoginsOnServer: ["GET","/api/ssh-logins/mine",[],false],
+  listNetworkLinkSPaths: ["GET","/api/network-quality/links/{id}/paths",["id"],false],
+  listNetworkLinks: ["GET","/api/network-quality/links",[],false],
+  listNetworkQualityGroups: ["GET","/api/network-quality/groups",[],false],
+  listNetworkQualityServers: ["GET","/api/network-quality/hosts",[],false],
   listNetworksAllowedForPlans: ["GET","/api/iac/networks",[],false],
   listNotificationAddOns: ["GET","/api/notify/add-ons",[],false],
   listNotificationAudiences: ["GET","/api/notify/audiences",[],false],
@@ -20158,6 +20274,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewKubernetesRoleBindings: ["GET","/api/environments/{id}/kubernetes/access/bindings",["id"],false],
   previewMetrics: ["GET","/api/metrics/preview",[],false],
   previewMovingPeopleToAnotherProvider: ["POST","/api/authentication/providers/{id}/migrations/preview",["id"],true],
+  previewNetworkQualityGroup: ["POST","/api/network-quality/preview",[],true],
   previewNotificationTemplate: ["POST","/api/notify/templates/preview",[],true],
   previewOffboarding: ["POST","/api/authentication/offboarding/preview",[],true],
   previewPolicySRetention: ["POST","/api/backup-policies/{id}/retention-preview",["id"],true],
@@ -20455,8 +20572,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readMonitorSVantagePoints: ["GET","/api/uptime/monitors/{id}/vantage",["id"],false],
   readMonitoringSettings: ["GET","/api/monitoring/settings",[],false],
   readMyAI: ["GET","/api/ai/me",[],false],
+  readNetworkLink: ["GET","/api/network-quality/links/{id}",["id"],false],
+  readNetworkLinkSHistory: ["GET","/api/network-quality/links/{id}/history",["id"],false],
   readNetworkPaths: ["GET","/api/firewall/paths",[],false],
   readNetworkPathsSettings: ["GET","/api/firewall/paths/settings",[],false],
+  readNetworkQuality: ["GET","/api/network-quality",[],false],
+  readNetworkQualityMatrix: ["GET","/api/network-quality/matrix",[],false],
+  readNetworkQualitySettings: ["GET","/api/network-quality/settings",[],false],
   readNodeSExpressionContext: ["GET","/api/flows/{id}/expressions/context",["id"],false],
   readNotificationAudience: ["GET","/api/notify/audiences/{id}",["id"],false],
   readNotificationEvent: ["GET","/api/notify/events/{id}",["id"],false],
@@ -20785,6 +20907,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeMember: ["DELETE","/api/tenants/{id}/members/{user}",["id","user"],false],
   removeModelFromOllamaServer: ["POST","/api/ai/model-servers/{id}/remove-model",["id"],true],
   removeMyAIKey: ["POST","/api/ai/me/keys/{provider}/remove",["provider"],false],
+  removeNetworkQualityGroup: ["DELETE","/api/network-quality/groups/{id}",["id"],false],
   removeOpsDigest: ["DELETE","/api/ai/digests/{id}",["id"],false],
   removeOverride: ["DELETE","/api/oncall/schedules/{id}/overrides/{override}",["id","override"],false],
   removePersonFromOrganisation: ["DELETE","/api/work/orgs/{id}/members/{user}",["id","user"],false],
@@ -21143,6 +21266,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setSectionsForInstanceGroupOrPerson: ["PUT","/api/sections/policies",[],true],
   setSecurityRestrictions: ["PUT","/api/environments/{id}/security",["id"],true],
   setServerSLogCollection: ["PUT","/api/observe/agent-logs/{environmentId}",["environmentId"],true],
+  setServerSNetworkQualityAddress: ["PUT","/api/network-quality/hosts/{id}",["id"],true],
   setServerSWebAddress: ["PUT","/api/environments/{id}/web-address",["id"],true],
   setShareUserSPassword: ["POST","/api/share-users/{id}/password",["id"],true],
   setSpaceSGitSync: ["PUT","/api/docs/spaces/{space}/git",["space"],true],

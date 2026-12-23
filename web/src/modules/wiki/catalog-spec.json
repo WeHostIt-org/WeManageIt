@@ -800,6 +800,11 @@
             "Snapshots",
             "Grafana migration"
           ]
+        },
+        {
+          "file": "NETWORK-QUALITY.md",
+          "label": "Network Quality",
+          "pages": ["Network quality"]
         }
       ]
     },

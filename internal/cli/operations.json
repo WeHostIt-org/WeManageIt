@@ -5097,6 +5097,212 @@
     "Status": 200
   },
   {
+    "Name": "readNetworkQuality",
+    "Method": "GET",
+    "Path": "/api/network-quality",
+    "Title": "Read network quality",
+    "Note": "Links between servers by state, pairs only one direction of which answers, and the ten worst links. Counts only links whose servers, both, the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkQuality",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listNetworkQualityGroups",
+    "Method": "GET",
+    "Path": "/api/network-quality/groups",
+    "Title": "List network quality groups",
+    "Note": "Groups of servers that measure the network between them, with their links by state. Only servers the caller may read are named. possible is how many links the topology has without maxLinks.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkQualityGroup[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createNetworkQualityGroup",
+    "Method": "POST",
+    "Path": "/api/network-quality/groups",
+    "Title": "Create a network quality group",
+    "Note": "topology is full (every pair), hub (every member with each of hubs) or custom (pairs). members are server IDs; servers with one of tags join too. targets are external addresses every member measures (in a hub group, every hub). method is icmp, tcp (to port) or udp (to each server's echo port). Defaults: 5 packets of 56 bytes every 15 seconds, 1000 ms timeout, at most 200 links counting both directions (up to 2000; a full mesh past it is sampled), degraded at 5 percent loss, 250 ms p95 or 50 ms jitter for 3 rounds. Only agents started with -network-probes send probes. Loopback, link-local, multicast and cloud metadata addresses are refused, here and by the agents. Needs an administrator or the netmesh.manage right. Audited as netmesh.group.create.",
+    "Access": "admin",
+    "Input": "NetworkQualityGroupInput",
+    "Output": "NetworkQualitySaved",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "previewNetworkQualityGroup",
+    "Method": "POST",
+    "Path": "/api/network-quality/preview",
+    "Title": "Preview a network quality group",
+    "Note": "Links, sampling and traffic a group would have. Saves and sends nothing.",
+    "Access": "admin",
+    "Input": "NetworkQualityGroupInput",
+    "Output": "NetworkQualityPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeNetworkQualityGroup",
+    "Method": "PUT",
+    "Path": "/api/network-quality/groups/{id}",
+    "Title": "Change a network quality group",
+    "Note": "Replaces the group; current revision required. Links that stay keep their history. Audited as netmesh.group.update.",
+    "Access": "admin",
+    "Input": "NetworkQualityGroupInput",
+    "Output": "NetworkQualitySaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeNetworkQualityGroup",
+    "Method": "DELETE",
+    "Path": "/api/network-quality/groups/{id}",
+    "Title": "Remove a network quality group",
+    "Note": "Its links, history and paths go with it. Audited as netmesh.group.delete.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listNetworkLinks",
+    "Method": "GET",
+    "Path": "/api/network-quality/links",
+    "Title": "List network links",
+    "Note": "Each direction is a link. group, server (source or target) and state (ok, degraded, down, unreachable, unknown) filter. problem says why a link is not measured, error why the source could not measure it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkQualityLink[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readNetworkLink",
+    "Method": "GET",
+    "Path": "/api/network-quality/links/{id}",
+    "Title": "Read a network link",
+    "Note": "404 unless the caller may read both its servers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkQualityLink",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readNetworkLinkSHistory",
+    "Method": "GET",
+    "Path": "/api/network-quality/links/{id}/history",
+    "Title": "Read a network link's history",
+    "Note": "from and to are RFC 3339 times (the last 6 hours by default); compare=true adds the same length before. Up to about 300 points, from minutes for up to 48 hours within the days they are kept, else from hours. Percentiles over several rounds are averages of the rounds' own, weighted by answers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkQualityHistory",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listNetworkLinkSPaths",
+    "Method": "GET",
+    "Path": "/api/network-quality/links/{id}/paths",
+    "Title": "List a network link's paths",
+    "Note": "The 100 newest, newest first: baseline (healthy), degraded, recovered and manual. The way back is on the link of reverseId.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkQualityPath[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "captureNetworkLinkSPath",
+    "Method": "POST",
+    "Path": "/api/network-quality/links/{id}/trace",
+    "Title": "Capture a network link's path",
+    "Note": "The source's agent takes the path to the link's target now, with ICMP; error says when it may not. 409 when it is not connected, 429 within 10 seconds of the last one. Needs an administrator or the netmesh.manage right. Audited as netmesh.trace.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "NetworkQualityPath",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readNetworkQualityMatrix",
+    "Method": "GET",
+    "Path": "/api/network-quality/matrix",
+    "Title": "Read a network quality matrix",
+    "Note": "Every link of group over window (15m, 1h, 6h, 24h, 7d or 30d) and over the window before it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkQualityMatrix",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listNetworkQualityServers",
+    "Method": "GET",
+    "Path": "/api/network-quality/hosts",
+    "Title": "List network quality servers",
+    "Note": "Servers in groups or with network probes: the addresses they report, where the others reach them, whether they run the current plan, and what they cannot do.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkQualityHost[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setServerSNetworkQualityAddress",
+    "Method": "PUT",
+    "Path": "/api/network-quality/hosts/{id}",
+    "Title": "Set a server's network quality address",
+    "Note": "override is the address or host name others measure it at, for servers behind address translation; empty uses what it reports. Audited as netmesh.host.update.",
+    "Access": "admin",
+    "Input": "NetworkQualityHostInput",
+    "Output": "NetworkQualityHostInput",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readNetworkQualitySettings",
+    "Method": "GET",
+    "Path": "/api/network-quality/settings",
+    "Title": "Read Network Quality settings",
+    "Note": "How long minutes and hours are kept, the packets each server may send a second and how often healthy paths are taken again.",
+    "Access": "user",
+    "Input": "",
+    "Output": "NetworkQualitySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeNetworkQualitySettings",
+    "Method": "PUT",
+    "Path": "/api/network-quality/settings",
+    "Title": "Change Network Quality settings",
+    "Note": "Current revision required. Audited as netmesh.settings.",
+    "Access": "admin",
+    "Input": "NetworkQualitySettings",
+    "Output": "NetworkQualitySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readDatabasesSettings",
     "Method": "GET",
     "Path": "/api/databases/settings",
@@ -13634,7 +13840,7 @@
     "Method": "POST",
     "Path": "/api/agents/{id}/options-command",
     "Title": "Write the command that changes a server's agent options",
-    "Note": "Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).",
+    "Note": "Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, network-probes, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. With network-probes, networkEchoPort becomes --network-echo-port (0 leaves it as it is). method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).",
     "Access": "admin",
     "Input": "AgentOptionsCommandInput",
     "Output": "AgentOptionsCommand",
@@ -13700,7 +13906,7 @@
     "Method": "POST",
     "Path": "/api/agents/install",
     "Title": "Create an agent install command",
-    "Note": "Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).",
+    "Note": "Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). networkProbes adds -network-probes (the agent measures the network for Network Quality) and networkEchoPort -network-echo-port. backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).",
     "Access": "admin",
     "Input": "AgentInstallInput",
     "Output": "AgentInstall",

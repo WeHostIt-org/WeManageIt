@@ -5449,6 +5449,10 @@ pub struct AgentInstallInput {
     pub method: ::std::string::String,
     #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "networkEchoPort", skip_serializing_if = "::std::option::Option::is_none")]
+    pub network_echo_port: ::std::option::Option<i64>,
+    #[serde(rename = "networkProbes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub network_probes: ::std::option::Option<bool>,
     #[serde(rename = "osUpdates", skip_serializing_if = "::std::option::Option::is_none")]
     pub os_updates: ::std::option::Option<bool>,
     #[serde(rename = "pluginRelay", skip_serializing_if = "::std::option::Option::is_none")]
@@ -5539,6 +5543,8 @@ pub struct AgentOptionsCommandInput {
     pub jump_networks: ::std::option::Option<::std::string::String>,
     #[serde(rename = "jumpPorts", skip_serializing_if = "::std::option::Option::is_none")]
     pub jump_ports: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "networkEchoPort", skip_serializing_if = "::std::option::Option::is_none")]
+    pub network_echo_port: ::std::option::Option<i64>,
     #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
     pub options: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
@@ -56442,6 +56448,618 @@ pub struct NetworkInputSubnetsItem {
 pub struct NetworkPrune {
     #[serde(rename = "removed")]
     pub removed: ::std::vec::Vec<::std::string::String>,
+}
+
+/// `NetworkQuality` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQuality {
+    #[serde(rename = "groups")]
+    pub groups: i64,
+    #[serde(rename = "links", skip_serializing_if = "::std::option::Option::is_none")]
+    pub links: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
+    #[serde(rename = "manage")]
+    pub manage: bool,
+    #[serde(rename = "oneWay")]
+    pub one_way: i64,
+    #[serde(rename = "probing")]
+    pub probing: i64,
+    #[serde(rename = "servers")]
+    pub servers: i64,
+    #[serde(rename = "worst", skip_serializing_if = "::std::option::Option::is_none")]
+    pub worst: ::std::option::Option<::std::vec::Vec<NetworkQualityWorstItem>>,
+}
+
+/// `NetworkQualityGroup` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityGroup {
+    #[serde(rename = "alerts")]
+    pub alerts: bool,
+    #[serde(rename = "breaches")]
+    pub breaches: i64,
+    #[serde(rename = "capturePaths")]
+    pub capture_paths: bool,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "hubs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hubs: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "intervalSeconds")]
+    pub interval_seconds: i64,
+    #[serde(rename = "links", skip_serializing_if = "::std::option::Option::is_none")]
+    pub links: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
+    #[serde(rename = "maxLinks")]
+    pub max_links: i64,
+    #[serde(rename = "memberCount")]
+    pub member_count: i64,
+    #[serde(rename = "members", skip_serializing_if = "::std::option::Option::is_none")]
+    pub members: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "pairs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pairs: ::std::option::Option<::std::vec::Vec<NetworkQualityGroupPairsItem>>,
+    #[serde(rename = "port")]
+    pub port: i64,
+    #[serde(rename = "possible")]
+    pub possible: i64,
+    #[serde(rename = "prefer")]
+    pub prefer: ::std::string::String,
+    #[serde(rename = "recoveries")]
+    pub recoveries: i64,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "size")]
+    pub size: i64,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "targets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub targets: ::std::option::Option<::std::vec::Vec<NetworkQualityGroupTargetsItem>>,
+    #[serde(rename = "timeoutMs")]
+    pub timeout_ms: i64,
+    #[serde(rename = "topology")]
+    pub topology: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "warnJitterMs")]
+    pub warn_jitter_ms: f64,
+    #[serde(rename = "warnLoss")]
+    pub warn_loss: f64,
+    #[serde(rename = "warnRttMs")]
+    pub warn_rtt_ms: f64,
+}
+
+/// `NetworkQualityGroupInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityGroupInput {
+    #[serde(rename = "alerts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alerts: ::std::option::Option<bool>,
+    #[serde(rename = "breaches", skip_serializing_if = "::std::option::Option::is_none")]
+    pub breaches: ::std::option::Option<i64>,
+    #[serde(rename = "capturePaths", skip_serializing_if = "::std::option::Option::is_none")]
+    pub capture_paths: ::std::option::Option<bool>,
+    #[serde(rename = "count", skip_serializing_if = "::std::option::Option::is_none")]
+    pub count: ::std::option::Option<i64>,
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "hubs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hubs: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "intervalSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub interval_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "maxLinks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_links: ::std::option::Option<i64>,
+    #[serde(rename = "members", skip_serializing_if = "::std::option::Option::is_none")]
+    pub members: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "method", skip_serializing_if = "::std::option::Option::is_none")]
+    pub method: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "pairs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pairs: ::std::option::Option<::std::vec::Vec<NetworkQualityGroupInputPairsItem>>,
+    #[serde(rename = "port", skip_serializing_if = "::std::option::Option::is_none")]
+    pub port: ::std::option::Option<i64>,
+    #[serde(rename = "prefer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prefer: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "recoveries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub recoveries: ::std::option::Option<i64>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "size", skip_serializing_if = "::std::option::Option::is_none")]
+    pub size: ::std::option::Option<i64>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "targets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub targets: ::std::option::Option<::std::vec::Vec<NetworkQualityGroupInputTargetsItem>>,
+    #[serde(rename = "timeoutMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub timeout_ms: ::std::option::Option<i64>,
+    #[serde(rename = "topology", skip_serializing_if = "::std::option::Option::is_none")]
+    pub topology: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "warnJitterMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub warn_jitter_ms: ::std::option::Option<f64>,
+    #[serde(rename = "warnLoss", skip_serializing_if = "::std::option::Option::is_none")]
+    pub warn_loss: ::std::option::Option<f64>,
+    #[serde(rename = "warnRttMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub warn_rtt_ms: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityGroupInputPairsItem {
+    #[serde(rename = "a", skip_serializing_if = "::std::option::Option::is_none")]
+    pub a: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "b", skip_serializing_if = "::std::option::Option::is_none")]
+    pub b: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityGroupInputTargetsItem {
+    #[serde(rename = "address", skip_serializing_if = "::std::option::Option::is_none")]
+    pub address: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityGroupPairsItem {
+    #[serde(rename = "a")]
+    pub a: ::std::string::String,
+    #[serde(rename = "b")]
+    pub b: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityGroupTargetsItem {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `NetworkQualityHistory` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityHistory {
+    #[serde(rename = "before", skip_serializing_if = "::std::option::Option::is_none")]
+    pub before: ::std::option::Option<NetworkQualityHistoryBefore>,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "points", skip_serializing_if = "::std::option::Option::is_none")]
+    pub points: ::std::option::Option<::std::vec::Vec<NetworkQualityHistoryPointsItem>>,
+    #[serde(rename = "previous", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous: ::std::option::Option<::std::vec::Vec<NetworkQualityHistoryPreviousItem>>,
+    #[serde(rename = "stepSeconds")]
+    pub step_seconds: i64,
+    #[serde(rename = "summary")]
+    pub summary: NetworkQualityHistorySummary,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityHistoryBefore {
+    #[serde(rename = "jitterMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jitter_ms: ::std::option::Option<f64>,
+    #[serde(rename = "loss", skip_serializing_if = "::std::option::Option::is_none")]
+    pub loss: ::std::option::Option<f64>,
+    #[serde(rename = "maxMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_ms: ::std::option::Option<f64>,
+    #[serde(rename = "minMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p50Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p50_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p95Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p95_ms: ::std::option::Option<f64>,
+    #[serde(rename = "received")]
+    pub received: i64,
+    #[serde(rename = "sent")]
+    pub sent: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityHistoryPointsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "jitterMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jitter_ms: ::std::option::Option<f64>,
+    #[serde(rename = "loss", skip_serializing_if = "::std::option::Option::is_none")]
+    pub loss: ::std::option::Option<f64>,
+    #[serde(rename = "maxMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_ms: ::std::option::Option<f64>,
+    #[serde(rename = "minMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p50Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p50_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p95Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p95_ms: ::std::option::Option<f64>,
+    #[serde(rename = "received")]
+    pub received: i64,
+    #[serde(rename = "sent")]
+    pub sent: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityHistoryPreviousItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "jitterMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jitter_ms: ::std::option::Option<f64>,
+    #[serde(rename = "loss", skip_serializing_if = "::std::option::Option::is_none")]
+    pub loss: ::std::option::Option<f64>,
+    #[serde(rename = "maxMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_ms: ::std::option::Option<f64>,
+    #[serde(rename = "minMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p50Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p50_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p95Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p95_ms: ::std::option::Option<f64>,
+    #[serde(rename = "received")]
+    pub received: i64,
+    #[serde(rename = "sent")]
+    pub sent: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityHistorySummary {
+    #[serde(rename = "jitterMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jitter_ms: ::std::option::Option<f64>,
+    #[serde(rename = "loss", skip_serializing_if = "::std::option::Option::is_none")]
+    pub loss: ::std::option::Option<f64>,
+    #[serde(rename = "maxMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_ms: ::std::option::Option<f64>,
+    #[serde(rename = "minMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p50Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p50_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p95Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p95_ms: ::std::option::Option<f64>,
+    #[serde(rename = "received")]
+    pub received: i64,
+    #[serde(rename = "sent")]
+    pub sent: i64,
+}
+
+/// `NetworkQualityHost` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityHost {
+    #[serde(rename = "addresses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub addresses: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "current")]
+    pub current: bool,
+    #[serde(rename = "echoPort")]
+    pub echo_port: i64,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastResults", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_results: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "override")]
+    pub r#override: ::std::string::String,
+    #[serde(rename = "packetsPerSecond")]
+    pub packets_per_second: f64,
+    #[serde(rename = "peer")]
+    pub peer: ::std::string::String,
+    #[serde(rename = "planError")]
+    pub plan_error: ::std::string::String,
+    #[serde(rename = "probes")]
+    pub probes: bool,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "slowed")]
+    pub slowed: bool,
+}
+
+/// `NetworkQualityHostInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityHostInput {
+    #[serde(rename = "override", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#override: ::std::option::Option<::std::string::String>,
+}
+
+/// `NetworkQualityLink` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityLink {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "group")]
+    pub group: ::std::string::String,
+    #[serde(rename = "groupId")]
+    pub group_id: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "intervalSeconds")]
+    pub interval_seconds: i64,
+    #[serde(rename = "jitterMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jitter_ms: ::std::option::Option<f64>,
+    #[serde(rename = "lastAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "loss", skip_serializing_if = "::std::option::Option::is_none")]
+    pub loss: ::std::option::Option<f64>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "oneWay")]
+    pub one_way: bool,
+    #[serde(rename = "p50Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p50_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p95Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p95_ms: ::std::option::Option<f64>,
+    #[serde(rename = "port")]
+    pub port: i64,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "reverseId")]
+    pub reverse_id: ::std::string::String,
+    #[serde(rename = "reverseState")]
+    pub reverse_state: ::std::string::String,
+    #[serde(rename = "since")]
+    pub since: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "sourceId")]
+    pub source_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "targetId")]
+    pub target_id: ::std::string::String,
+}
+
+/// `NetworkQualityMatrix` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityMatrix {
+    #[serde(rename = "cells", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cells: ::std::option::Option<::std::vec::Vec<NetworkQualityMatrixCellsItem>>,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "groupId")]
+    pub group_id: ::std::string::String,
+    #[serde(rename = "nodes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub nodes: ::std::option::Option<::std::vec::Vec<NetworkQualityMatrixNodesItem>>,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+    #[serde(rename = "window")]
+    pub window: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityMatrixCellsItem {
+    #[serde(rename = "before", skip_serializing_if = "::std::option::Option::is_none")]
+    pub before: ::std::option::Option<NetworkQualityMatrixCellsItemBefore>,
+    #[serde(rename = "linkId")]
+    pub link_id: ::std::string::String,
+    #[serde(rename = "now", skip_serializing_if = "::std::option::Option::is_none")]
+    pub now: ::std::option::Option<NetworkQualityMatrixCellsItemNow>,
+    #[serde(rename = "oneWay")]
+    pub one_way: bool,
+    #[serde(rename = "sourceId")]
+    pub source_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "targetId")]
+    pub target_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityMatrixCellsItemBefore {
+    #[serde(rename = "jitterMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jitter_ms: ::std::option::Option<f64>,
+    #[serde(rename = "loss", skip_serializing_if = "::std::option::Option::is_none")]
+    pub loss: ::std::option::Option<f64>,
+    #[serde(rename = "maxMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_ms: ::std::option::Option<f64>,
+    #[serde(rename = "minMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p50Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p50_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p95Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p95_ms: ::std::option::Option<f64>,
+    #[serde(rename = "received")]
+    pub received: i64,
+    #[serde(rename = "sent")]
+    pub sent: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityMatrixCellsItemNow {
+    #[serde(rename = "jitterMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jitter_ms: ::std::option::Option<f64>,
+    #[serde(rename = "loss", skip_serializing_if = "::std::option::Option::is_none")]
+    pub loss: ::std::option::Option<f64>,
+    #[serde(rename = "maxMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_ms: ::std::option::Option<f64>,
+    #[serde(rename = "minMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p50Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p50_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p95Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p95_ms: ::std::option::Option<f64>,
+    #[serde(rename = "received")]
+    pub received: i64,
+    #[serde(rename = "sent")]
+    pub sent: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityMatrixNodesItem {
+    #[serde(rename = "external")]
+    pub external: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `NetworkQualityPath` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityPath {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "hops", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hops: ::std::option::Option<::std::vec::Vec<NetworkQualityPathHopsItem>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "reached")]
+    pub reached: bool,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityPathHopsItem {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "avgUs")]
+    pub avg_us: i64,
+    #[serde(rename = "received")]
+    pub received: i64,
+    #[serde(rename = "sent")]
+    pub sent: i64,
+    #[serde(rename = "ttl")]
+    pub ttl: i64,
+}
+
+/// `NetworkQualityPreview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityPreview {
+    #[serde(rename = "bitsPerSecond")]
+    pub bits_per_second: f64,
+    #[serde(rename = "links")]
+    pub links: i64,
+    #[serde(rename = "packetsPerSecond")]
+    pub packets_per_second: f64,
+    #[serde(rename = "possible")]
+    pub possible: i64,
+    #[serde(rename = "sampled")]
+    pub sampled: bool,
+    #[serde(rename = "servers")]
+    pub servers: i64,
+    #[serde(rename = "withoutProbes")]
+    pub without_probes: i64,
+}
+
+/// `NetworkQualitySaved` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualitySaved {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+}
+
+/// `NetworkQualitySettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualitySettings {
+    #[serde(rename = "hourDays")]
+    pub hour_days: i64,
+    #[serde(rename = "packetsPerSecond")]
+    pub packets_per_second: i64,
+    #[serde(rename = "pathMinutes")]
+    pub path_minutes: i64,
+    #[serde(rename = "rawDays")]
+    pub raw_days: i64,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NetworkQualityWorstItem {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "group")]
+    pub group: ::std::string::String,
+    #[serde(rename = "groupId")]
+    pub group_id: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "intervalSeconds")]
+    pub interval_seconds: i64,
+    #[serde(rename = "jitterMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jitter_ms: ::std::option::Option<f64>,
+    #[serde(rename = "lastAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "loss", skip_serializing_if = "::std::option::Option::is_none")]
+    pub loss: ::std::option::Option<f64>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "oneWay")]
+    pub one_way: bool,
+    #[serde(rename = "p50Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p50_ms: ::std::option::Option<f64>,
+    #[serde(rename = "p95Ms", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p95_ms: ::std::option::Option<f64>,
+    #[serde(rename = "port")]
+    pub port: i64,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "reverseId")]
+    pub reverse_id: ::std::string::String,
+    #[serde(rename = "reverseState")]
+    pub reverse_state: ::std::string::String,
+    #[serde(rename = "since")]
+    pub since: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "sourceId")]
+    pub source_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "targetId")]
+    pub target_id: ::std::string::String,
 }
 
 /// `NeverBan` in the OpenAPI contract.

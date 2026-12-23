@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -186,6 +187,10 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		HostScripts bool
 		// Uptime runs uptime checks for Status (-uptime).
 		Uptime bool
+		// NetworkProbes measures the network for Network Quality
+		// (-network-probes); NetworkEchoPort also answers UDP echoes.
+		NetworkProbes   bool
+		NetworkEchoPort int
 		// SSHCertificates lets sshd trust the SSH Login certificates Core
 		// issues through step-ca (--ssh-certificates; systemd only).
 		SSHCertificates bool
@@ -219,6 +224,10 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Method != "systemd" && in.Method != "docker" && in.Method != "recovery" {
 		platform.Error(w, 400, "Choose the systemd, docker or recovery install method")
+		return
+	}
+	if in.NetworkEchoPort < 0 || in.NetworkEchoPort > 65535 || (in.NetworkEchoPort > 0 && !in.NetworkProbes) {
+		platform.Error(w, 400, "The network echo port is a port from 1 to 65535, with network probes on")
 		return
 	}
 	if in.Method == "docker" && in.OSUpdates {
@@ -323,7 +332,7 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		for _, f := range []struct {
 			flag string
 			on   bool
-		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--os-updates", in.OSUpdates}, {"--host-scripts", in.HostScripts}, {"--uptime", in.Uptime}, {"--ssh-certificates", in.SSHCertificates && in.Method == "systemd"},
+		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--os-updates", in.OSUpdates}, {"--host-scripts", in.HostScripts}, {"--uptime", in.Uptime}, {"--network-probes", in.NetworkProbes}, {"--network-echo-port " + strconv.Itoa(in.NetworkEchoPort), in.NetworkProbes && in.NetworkEchoPort > 0}, {"--ssh-certificates", in.SSHCertificates && in.Method == "systemd"},
 			{"--backup-commands", in.BackupCommands}, {"--plugin-relay", in.PluginRelay}, {"--projects", in.Projects && in.Method == "systemd"}, {"--compliance-tools", in.ComplianceTools && in.Method == "systemd"}, {"--file-connector nfs", in.FileConnector && in.Method == "systemd"}} {
 			if f.on {
 				args = append(args, f.flag)

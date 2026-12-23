@@ -61,7 +61,8 @@ export default function AgentOptionsDialog({
     [copied, setCopied] = useState(false),
     [reported, setReported] = useState<Server | null>(null),
     [jumpPorts, setJumpPorts] = useState(""),
-    [jumpNetworks, setJumpNetworks] = useState("");
+    [jumpNetworks, setJumpNetworks] = useState(""),
+    [echoPort, setEchoPort] = useState("");
   useEffect(() => {
     api<Server[]>("/agents")
       .then((list) => {
@@ -112,6 +113,9 @@ export default function AgentOptionsDialog({
         core: window.location.origin,
         jumpPorts: wanted.includes("jump") ? jumpPorts : "",
         jumpNetworks: wanted.includes("jump") ? jumpNetworks : "",
+        networkEchoPort: wanted.includes("network-probes")
+          ? Number(echoPort) || 0
+          : 0,
       })
         .then((r) => {
           if (id !== request.current) return;
@@ -121,7 +125,7 @@ export default function AgentOptionsDialog({
         .catch((e) => id === request.current && setError(message(e)));
     }, 400);
     return () => clearTimeout(timer);
-  }, [host?.id, wanted.join(","), jumpPorts, jumpNetworks]);
+  }, [host?.id, wanted.join(","), jumpPorts, jumpNetworks, echoPort]);
   // Wait for the agent to come back reporting the options asked for.
   const done =
     !!reported?.online &&
@@ -224,6 +228,24 @@ export default function AgentOptionsDialog({
                   enter them again whenever you change this Server&rsquo;s
                   options.
                 </p>
+              </div>
+            )}
+            {wanted.includes("network-probes") && (
+              <div className="agent-jump-fields">
+                <Field
+                  label="Network Echo Port"
+                  hint="UDP port on which this Server answers the signed echoes of its Network Quality groups. Only UDP links need it; empty keeps the port it has, or does not listen."
+                >
+                  <input
+                    type="number"
+                    min={1}
+                    max={65535}
+                    value={echoPort}
+                    onChange={(e) => setEchoPort(e.target.value)}
+                    placeholder="8621"
+                    autoComplete="off"
+                  />
+                </Field>
               </div>
             )}
             <HelpTip doc="agents" className="muted small">

@@ -643,6 +643,29 @@ func TestInstallFileConnector(t *testing.T) {
 	}
 }
 
+// --network-probes with its echo port is set and taken away like the other
+// options; the port must be one, and needs the probes.
+func TestInstallNetworkProbes(t *testing.T) {
+	h := newInstallHost(t)
+	for _, bad := range [][]string{{"--network-probes", "--network-echo-port", "70000"}, {"--network-probes", "--network-echo-port", "8 -terminal"}, {"--network-echo-port", "8472"}} {
+		if out, err := h.run(nil, append([]string{"--update-options"}, bad...)...); err == nil {
+			t.Fatalf("%v accepted: %s", bad, out)
+		}
+	}
+	if out, err := h.run(nil, "--update-options", "--network-probes", "--network-echo-port", "8472"); err != nil {
+		t.Fatal(out, err)
+	}
+	if install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); !strings.Contains(install, " -network-probes -network-echo-port 8472") {
+		t.Fatalf("install.conf:\n%s", install)
+	}
+	if out, err := h.run(nil, "--update-options", "--terminal"); err != nil {
+		t.Fatal(out, err)
+	}
+	if install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); strings.Contains(install, "network-") {
+		t.Fatalf("install.conf keeps the probes:\n%s", install)
+	}
+}
+
 // TestInstallUpdateOptionsJump: --jump with its ports and networks is set
 // exactly like the other options, is removed when not given again, and
 // values that are not ports or networks are refused before anything

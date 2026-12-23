@@ -189,6 +189,7 @@ var pages = []Node{
 	{"observe/silences", "Silences"},
 	{"observe/notification-policies", "Notification policies"},
 	{"observe/slos", "SLOs"},
+	{"observe/network-quality", "Network quality"},
 	{"observe/data-sources", "Data sources"},
 	{"observe/ingestion", "Ingestion"},
 	{"observe/telemetry-storage", "Telemetry storage"},

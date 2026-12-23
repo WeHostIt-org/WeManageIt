@@ -21,10 +21,10 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
-| Observe | 5 | 72 |
+| Observe | 17 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1712** | **332** |
+| **Total** | **1724** | **332** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1943,6 +1943,23 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Observability](OBSERVABILITY.md)
 
 - [x] WMI-1618 — Dashboard query cache never longer than the panel's refresh interval.
+
+#### Network quality
+
+[Network Quality](NETWORK-QUALITY.md)
+
+- [x] WMI-3660 — Agents measure latency, loss and jitter to each other with ICMP echo, TCP connect or a signed UDP echo, off until the agent's own option turns it on, with the interval, packets, size and timeout of each group.
+- [x] WMI-3661 — Limits the agent keeps whatever Core asks: 100 packets a second, 500 links, 1,400 bytes, and no loopback, link-local, multicast or cloud metadata address; it stops when Core no longer confirms its plan.
+- [x] WMI-3662 — Groups measured as a full mesh, hub and spoke or custom pairs, by Server or tag, with a preview of the links and traffic before saving.
+- [x] WMI-3663 — Large meshes are sampled to a limit, always the same way and with every Server in the sample.
+- [x] WMI-3664 — External targets by name or address, contacted only by agents.
+- [x] WMI-3665 — An address for each Server behind NAT, and links that answer in one direction only shown as that.
+- [x] WMI-3666 — Results from an agent are accepted only for its own links, limited in rate and size, and written to `wmi_netmesh_*` metrics and to a history by minute and hour with its own retention.
+- [x] WMI-3667 — Matrix, map and link list, each window compared with the one before it.
+- [x] WMI-3668 — Paths taken in both directions when a link degrades and recovers, compared hop by hop with a healthy path.
+- [x] WMI-3669 — Alerts with default limits, held back until several rounds agree, one for a Server when most of its links are in trouble.
+- [x] WMI-3670 — An SLO from a link in one step.
+- [x] WMI-3671 — Network quality right, links shown only between Servers the caller may read, audited changes, and the API, CLI, client library and read-only MCP operations.
 
 ### Platform
 
