@@ -1,7 +1,10 @@
 import { assert, test } from "../observe/lib/testing";
 import { renderToStaticMarkup } from "react-dom/server";
 import { pageAreas } from "../../lib/workspaces";
-import { TourPanel, stepsFor, tourSteps } from "./Tour";
+import { offerTour, tourOffered } from "../../lib/tour";
+import { DemoBanner } from "../demo/DemoBanner";
+import { stepsFor, tourSteps } from "./steps";
+import { TourPanel } from "./Tour";
 
 test("every step opens a page that exists, and only pages the person has", () => {
   for (const s of tourSteps) assert.ok(s.page in pageAreas, s.page);
@@ -24,4 +27,15 @@ test("a step names itself, says where it is and can always be left", () => {
   assert.doesNotMatch(at(0), />Back</);
   assert.match(at(2), /Finish/);
   assert.match(at(2), />Back</);
+});
+
+test("nothing offers the tour unless Core turned it on", () => {
+  const banner = () =>
+    renderToStaticMarkup(<DemoBanner demo={{ sandbox: true }} />);
+  assert.equal(tourOffered(), false);
+  assert.doesNotMatch(banner(), /Take The Tour/);
+  offerTour(true);
+  assert.match(banner(), /Take The Tour/);
+  offerTour(false);
+  assert.doesNotMatch(banner(), /Take The Tour/);
 });

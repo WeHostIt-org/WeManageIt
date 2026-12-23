@@ -384,10 +384,11 @@ func (m *Module) Wrap(next http.Handler) http.Handler {
 }
 
 // environment is everything the second process is told. Nothing of Core's
-// own environment is passed on but what a program needs to run at all.
+// own environment is passed on but what a program needs to run at all, and
+// whether to offer the guided tour.
 func environment(database, listen, webDir string) []string {
 	env := []string{"WMI_DEMO=on", "WMI_DEMO_SANDBOX=on", "WMI_DEMO_RESET_HOURS=0", "WMI_DEMO_RATE=6000", "DATABASE_URL=" + database, "LISTEN_ADDR=" + listen, "WEB_DIR=" + webDir}
-	for _, k := range []string{"TMPDIR", "TMP", "TEMP", "SYSTEMROOT", "SystemRoot", "TZ", "ZONEINFO"} {
+	for _, k := range []string{"WMI_GUIDED_TOUR", "TMPDIR", "TMP", "TEMP", "SYSTEMROOT", "SystemRoot", "TZ", "ZONEINFO"} {
 		if v := os.Getenv(k); v != "" {
 			env = append(env, k+"="+v)
 		}

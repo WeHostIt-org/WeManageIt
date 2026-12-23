@@ -1,3 +1,7 @@
+// To be replaced by the Onboarding tour engine when it merges: this panel
+// and lib/tour.ts go then, and steps.ts is what that engine takes over. Until
+// then it is off unless Core runs with WMI_GUIDED_TOUR=on.
+//
 // The guided tour (docs/TOUR.md): a small panel beside the pages it opens,
 // one after the other. It never starts by itself, can be left at any step,
 // and shows only pages the person has. It is not modal: the page behind
@@ -5,56 +9,8 @@
 import { useEffect, useRef, useState } from "react";
 import { tourEvent } from "../../lib/tour";
 import { pageTitle, type Page } from "../../lib/workspaces";
+import { stepsFor, type TourStep } from "./steps";
 import "./tour.css";
-
-export type TourStep = { page: Page; title: string; text: string };
-
-export const tourSteps: TourStep[] = [
-  {
-    page: "Overview",
-    title: "Start Here",
-    text: "The Overview shows what needs you first: open alerts, approvals and servers with a problem.",
-  },
-  {
-    page: "Servers",
-    title: "Your Servers",
-    text: "Each server runs an agent that connects out to WeManageIt. Open one for its usage, containers, logs and updates.",
-  },
-  {
-    page: "Compose stacks",
-    title: "Stacks",
-    text: "A Stack is a Compose file with its containers. Edit it here or keep it in Git, and deploy it with a review first.",
-  },
-  {
-    page: "Monitors",
-    title: "Monitors",
-    text: "Monitors check your sites and services from here and from your servers. Status pages show the results to others.",
-  },
-  {
-    page: "Explore",
-    title: "Metrics And Logs",
-    text: "Search logs, draw metrics and set alert rules. The agents send the data without extra software.",
-  },
-  {
-    page: "Backups",
-    title: "Backups",
-    text: "Policies say what to back up, when, and where to. A restore test shows that a backup really works.",
-  },
-  {
-    page: "Actions",
-    title: "Automation",
-    text: "Actions run your scripts, and Flows join them into steps with approvals. Both can run on a schedule.",
-  },
-  {
-    page: "Alerts",
-    title: "Alerts",
-    text: "Everything that goes wrong arrives here. Choose who hears about it, and how, in the notification routes.",
-  },
-];
-
-/** stepsFor are the steps whose pages the person has. */
-export const stepsFor = (pages: readonly string[]) =>
-  tourSteps.filter((s) => pages.includes(s.page));
 
 export default function Tour({
   pages,

@@ -4050,6 +4050,7 @@ func schemas() schema {
 	set("AuthStatus", "family", schema{"type": "string", "description": "The product family: WeManageIt for every edition."})
 	s["SampleData"] = schema{"type": "object", "properties": schema{"state": schema{"type": "string", "enum": []string{"off", "starting", "ready", "failed"}}, "error": schema{"type": "string"}, "unavailable": schema{"type": "string"}}}
 	set("AuthStatus", "demo", schema{"type": "object", "description": "Only in the read-only demo and the sample data view: when its data is made afresh (resetsAt, absent when never), a link for more about the product (link) and whether this is an installation's own sample data (sandbox).", "properties": schema{"resetsAt": schema{"type": "string", "format": "date-time"}, "link": schema{"type": "string"}, "sandbox": schema{"type": "boolean"}}})
+	set("AuthStatus", "tour", schema{"type": "boolean", "description": "Only when Core runs with WMI_GUIDED_TOUR=on: offer the guided tour."})
 	set("AuthStatus", "modules", schema{"type": "array", "items": schema{"type": "string"}, "description": "The IDs of the modules the edition serves, sorted."})
 	set("SecurityInfo", "passkeys", array(fields("id name")))
 	set("SecurityInfo", "identities", array(fields("id name kind")))
