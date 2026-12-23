@@ -182,7 +182,7 @@ export type AuditFacets = { actions: string[] | null; actors: string[] | null; c
 export type AuditSettings = { anchorSeq?: number; recordReads?: boolean; retentionDays?: number; version?: number; };
 export type AuditVerification = { anchor: number; at: string; head: string; headSeq: number; ok: boolean; problems: ({ id: number; reason: string; seq: number; })[] | null; signingKey: string; unsealed: number; verified: number; };
 export type AuthSettings = { approval?: boolean; environmentProxies?: string[] | null; proxyWarning?: string; publicURL?: string; registration?: boolean; signupMode?: string; trustedProxies?: string[] | null; };
-export type AuthStatus = { apiLevel: number; approval: boolean; desktop: Record<string, unknown>; edition: "full" | "status" | "observe" | "vulnerabilities" | "backup"; family: string; modules: string[]; passwordless: boolean; product: string; providers: ({ default: boolean; icon: string; id: string; kind: string; name: string; })[]; registration: boolean; setupRequired: boolean; };
+export type AuthStatus = { apiLevel: number; approval: boolean; demo: { link: string; resetsAt: string; sandbox: boolean; }; desktop: Record<string, unknown>; edition: "full" | "status" | "observe" | "vulnerabilities" | "backup"; family: string; modules: string[]; passwordless: boolean; product: string; providers: ({ default: boolean; icon: string; id: string; kind: string; name: string; })[]; registration: boolean; setupRequired: boolean; };
 export type AuthUser = { email: string; emergency: boolean; expiresAt: string | null; id: string; kind: string; lastSeen: string | null; mfa: boolean; offboarded: string | null; owner: string; ownerId: string; role: "viewer" | "operator" | "admin"; roleSource: string; status: string; statusReason: string; username: string; };
 export type AzureConnection = { clientId?: string; clientSecret?: string; hasSecret?: boolean; id?: string; location?: string; name?: string; resourceGroup?: string; subscriptionId?: string; tenantId?: string; updatedAt?: string; updatedBy?: string; version?: number; };
 export type AzureGroup = { containers: ({ cpu: number; detail: string; exitCode: number | null; image: string; memoryGb: number; name: string; ports: ({ port: number; protocol: string; })[] | null; restartCount: number; startTime: string; state: string; })[] | null; events: ({ count: number; lastTimestamp: string; message: string; name: string; type: string; })[] | null; fqdn: string; id: string; ip: string; location: string; managed: boolean; name: string; osType: string; ports: ({ port: number; protocol: string; })[] | null; provisioningState: string; resourceGroup: string; restartPolicy: string; state: string; };
@@ -1686,6 +1686,7 @@ export type SSHLoginRuleInput = { logins: string[]; serverTags?: string[]; stepU
 export type SSHLoginsMine = { enabled: boolean; logins: SSHLogin[]; ready: boolean; requireSsh: boolean; };
 export type SSHServer = { createdAt: string; createdBy: string; credential: string; credentialName: string; environment: string; host: string; id: string; name: string; port: number; startPath: string; updatedAt: string; workspace: string; };
 export type SSHServerInput = { credential: string; environment?: string; host: string; name: string; port?: number; startPath?: string; workspace: string; };
+export type SampleData = { error: string; state: "off" | "starting" | "ready" | "failed"; unavailable: string; };
 export type SavedSearch = { createdAt: string; id: string; mine: boolean; name: string; pinned: boolean; query: string; scope: string; sharedWith: string[] | null; updatedAt: string; version: number; };
 export type SavedSearchInput = { name?: string; pinned?: boolean; query?: string; scope?: string; sharedWith?: string[] | null; version?: number; };
 export type SavedSearchList = { items: ({ createdAt: string; id: string; mine: boolean; name: string; pinned: boolean; query: string; scope: string; sharedWith: string[] | null; updatedAt: string; version: number; })[] | null; };
@@ -1806,6 +1807,8 @@ export type StorageFile = { contentType: string; s3: string; size: number; };
 export type StorageListing = { next: string; objects: ({ contentType: string; key: string; modified: string; readAt: string | null; readJob: string | null; reads: number; size: number; writtenAt: string | null; writtenBy: string; writtenJob: string | null; })[] | null; };
 export type Summary = { alerts: { critical: number; open: number; }; automation: { failing: number; total: number; waiting: number; } | null; backups: { attention: number; failing: number; policies: number; } | null; certificates: { expiring: number; } | null; environments: { docker: number; kubernetes: number; total: number; }; executions: { failed: number; queued: number; running: number; succeeded: number; } | null; generatedAt: string; imageUpdates: { containers: number; images: number; }; schedules: { enabled: number; failed: number; } | null; servers: { asleep: number; offline: number; online: number; revoked: number; total: number; }; };
 export type SuperAdminInput = { superAdmin?: boolean; };
+export type Supporter = { addedAt: string | null; available: boolean; name: string; since: string; supporter: boolean; };
+export type SupporterInput = { key: string; };
 export type Swarm = { checkedAt: string | null; clusterId: string; createdAt: string; createdBy: string; description: string; health: string; healthSummary: string; id: string; managers: ({ environmentId: string; name: string; })[] | null; name: string; version: number; };
 export type SwarmConfig = { base: string; binary: boolean; createdAt: string; data: string | null; driver: string; id: string; labels: Record<string, string> | null; name: string; stack: string; templating: string; updatedAt: string; usedBy: string[] | null; version: number; };
 export type SwarmConfigInput = { data?: string; driver?: string; driverOptions?: Record<string, string> | null; labels?: Record<string, string> | null; name: string; templating?: string; };
@@ -14751,6 +14754,48 @@ export interface Operations {
    */
   cancelExecution(id: string): Promise<Job>;
   /**
+   * Read the sample data's state.
+   * state off, starting, ready or failed (with error). unavailable says why this Core cannot offer it, empty when it can.
+   * `GET /api/sample-data` · requires administrator.
+   */
+  readSampleDataSState(query?: Query): Promise<SampleData>;
+  /**
+   * Make the sample data.
+   * Starts a second, read-only WeManageIt over invented data in a database schema of its own; it never reads or changes this installation's data. Poll GET until state is ready. Audited.
+   * `POST /api/sample-data` · requires administrator.
+   */
+  makeSampleData(): Promise<Job>;
+  /**
+   * Remove the sample data.
+   * Ends it and drops its schema. It also ends after two hours without use and when Core restarts. Audited.
+   * `DELETE /api/sample-data` · requires administrator.
+   */
+  removeSampleData(): Promise<SampleData>;
+  /**
+   * Open the sample data.
+   * Sets a cookie that shows this browser the sample data instead of the installation, until Leave Sample Data (GET /sample-data/leave). 409 until it is ready.
+   * `POST /api/sample-data/enter` · requires administrator.
+   */
+  openSampleData(): Promise<OK>;
+  /**
+   * Read the supporter badge.
+   * Whether this installation has a supporter key, with its name and date. A key shows a badge and unlocks nothing; it is checked offline.
+   * `GET /api/supporter` · requires any role.
+   */
+  readSupporterBadge(query?: Query): Promise<Supporter>;
+  /**
+   * Add a supporter key.
+   * 400 when the key is not a valid one, 409 when this build cannot check keys. The key is never sent back. Audited.
+   * `PUT /api/supporter` · requires administrator.
+   */
+  addSupporterKey(body: SupporterInput): Promise<Supporter>;
+  /**
+   * Remove the supporter key.
+   * Takes the badge away. Audited.
+   * `DELETE /api/supporter` · requires administrator.
+   */
+  removeSupporterKey(): Promise<Supporter>;
+  /**
    * Read telemetry settings.
    * Whether anonymous telemetry is on (off by default), the collector, when it last sent and the last report.
    * `GET /api/telemetry` · requires administrator.
@@ -14758,7 +14803,7 @@ export interface Operations {
   readTelemetrySettings(query?: Query): Promise<Telemetry>;
   /**
    * Turn telemetry on or off.
-   * collector must be https. Turning it on makes a random installation ID; turning it off forgets it. Current version required.
+   * collector must be an https address of your own; there is no default, and it may be empty while telemetry is off. Turning it on makes a random installation ID; turning it off forgets it. Current version required.
    * `PUT /api/telemetry` · requires administrator.
    */
   turnTelemetryOnOrOff(body: TelemetryInput): Promise<Telemetry>;
@@ -18953,6 +18998,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addScenario: ["POST","/api/work/plans/{id}/scenarios",["id"],true],
   addStatus: ["POST","/api/work/statuses",[],true],
   addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
+  addSupporterKey: ["PUT","/api/supporter",[],true],
   addTLSEndpoint: ["POST","/api/compliance/endpoints",[],true],
   addTeam: ["POST","/api/work/teams",[],true],
   addThreatIntelFeed: ["POST","/api/firewall/threat-intel/feeds",[],true],
@@ -20263,6 +20309,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   makePublicChatSToken: ["POST","/api/flows/{id}/nodes/{node}/chat-token",["id","node"],false],
   makePublicDashboardLink: ["POST","/api/observe/public-dashboards",[],true],
   makePublicLink: ["POST","/api/file-shares/{id}/links",["id"],true],
+  makeSampleData: ["POST","/api/sample-data",[],false],
   makeStateToken: ["POST","/api/iac/environments/{id}/state-tokens",["id"],true],
   makeWebhookTriggerNodeSSecret: ["POST","/api/flows/{id}/nodes/{node}/hook/secret",["id","node"],false],
   makeYourCalendarAddress: ["POST","/api/work/ical-token",[],false],
@@ -20313,6 +20360,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   openIncident2: ["POST","/api/incidents",[],true],
   openProxmoxGuestConsole: ["POST","/api/proxmox/{id}/guests/{vmid}/console",["id","vmid"],true],
   openSSHServerFile: ["GET","/api/ssh-servers/{id}/files/content",["id"],false],
+  openSampleData: ["POST","/api/sample-data/enter",[],false],
   openSecurityCase: ["POST","/api/cases",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
   orderNotificationRoutes: ["POST","/api/notify/routes/order",[],true],
@@ -20765,6 +20813,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSLO: ["GET","/api/observe/slos/{id}",["id"],false],
   readSLOSReport: ["GET","/api/observe/slos/{id}/report",["id"],false],
   readSSHServer: ["GET","/api/ssh-servers/{id}",["id"],false],
+  readSampleDataSState: ["GET","/api/sample-data",[],false],
   readSavedFilter: ["GET","/api/work/filters/{id}",["id"],false],
   readScan: ["GET","/api/compliance/scans/{id}",["id"],false],
   readScheduleHistory: ["GET","/api/schedules/{id}/history",["id"],false],
@@ -20831,6 +20880,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readStepCaAddOn: ["GET","/api/addons/step-ca/status",[],false],
   readSubscriberSPreferences: ["GET","/api/notify/subscribers/{id}/preferences",["id"],false],
   readSupportedLanguageMatrix: ["GET","/api/actions/languages",[],false],
+  readSupporterBadge: ["GET","/api/supporter",[],false],
   readSwarmConfig: ["GET","/api/swarms/{id}/configs/{object}",["id","object"],false],
   readSwarmJoinCommands: ["GET","/api/swarms/{id}/join",["id"],false],
   readSwarmSecret: ["GET","/api/swarms/{id}/secrets/{object}",["id","object"],false],
@@ -21020,11 +21070,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeSSHCertificatesFromServer: ["DELETE","/api/servers/{id}/ssh",["id"],false],
   removeSSHLoginRule: ["DELETE","/api/ssh-logins/{id}",["id"],false],
   removeSSHServer: ["DELETE","/api/ssh-servers/{id}",["id"],false],
+  removeSampleData: ["DELETE","/api/sample-data",[],false],
   removeSavedFilter: ["DELETE","/api/work/filters/{id}",["id"],false],
   removeSessionRecording: ["DELETE","/api/remote/recordings/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
   removeStateToken: ["DELETE","/api/iac/state-tokens/{id}",["id"],false],
   removeStatusPageDomain: ["DELETE","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],false],
+  removeSupporterKey: ["DELETE","/api/supporter",[],false],
   removeSwarmConfig: ["DELETE","/api/swarms/{id}/configs/{object}",["id","object"],false],
   removeSwarmNetwork: ["DELETE","/api/swarms/{id}/networks/{network}",["id","network"],false],
   removeSwarmNode: ["DELETE","/api/swarms/{id}/nodes/{node}",["id","node"],false],

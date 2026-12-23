@@ -19721,6 +19721,71 @@ class Operations:
         """
         return self.call("POST", self._path("/api/jobs/{id}/cancel", {"id": id}), None, None)
 
+    def read_sample_data_s_state(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the sample data's state.
+
+        state off, starting, ready or failed (with error). unavailable says why this Core cannot offer it, empty when it can.
+
+        ``GET /api/sample-data`` · requires administrator.
+        """
+        return self.call("GET", "/api/sample-data", query, None)
+
+    def make_sample_data(self) -> Any:
+        """Make the sample data.
+
+        Starts a second, read-only WeManageIt over invented data in a database schema of its own; it never reads or changes this installation's data. Poll GET until state is ready. Audited.
+
+        ``POST /api/sample-data`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/sample-data", None, None)
+
+    def remove_sample_data(self) -> Any:
+        """Remove the sample data.
+
+        Ends it and drops its schema. It also ends after two hours without use and when Core restarts. Audited.
+
+        ``DELETE /api/sample-data`` · requires administrator.
+        """
+        return self.call("DELETE", "/api/sample-data", None, None)
+
+    def open_sample_data(self) -> Any:
+        """Open the sample data.
+
+        Sets a cookie that shows this browser the sample data instead of the installation, until Leave Sample Data (GET /sample-data/leave). 409 until it is ready.
+
+        ``POST /api/sample-data/enter`` · requires administrator.
+        """
+        return self.call("POST", "/api/sample-data/enter", None, None)
+
+    def read_supporter_badge(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the supporter badge.
+
+        Whether this installation has a supporter key, with its name and date. A key shows a badge and unlocks nothing; it is checked offline.
+
+        ``GET /api/supporter`` · requires any role.
+        """
+        return self.call("GET", "/api/supporter", query, None)
+
+    def add_supporter_key(self, body: Any) -> Any:
+        """Add a supporter key.
+
+        400 when the key is not a valid one, 409 when this build cannot check keys. The key is never sent back. Audited.
+
+        ``PUT /api/supporter`` · requires administrator.
+        Body schema: ``SupporterInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/supporter", None, body)
+
+    def remove_supporter_key(self) -> Any:
+        """Remove the supporter key.
+
+        Takes the badge away. Audited.
+
+        ``DELETE /api/supporter`` · requires administrator.
+        """
+        return self.call("DELETE", "/api/supporter", None, None)
+
     def read_telemetry_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read telemetry settings.
 
@@ -19733,7 +19798,7 @@ class Operations:
     def turn_telemetry_on_or_off(self, body: Any) -> Any:
         """Turn telemetry on or off.
 
-        collector must be https. Turning it on makes a random installation ID; turning it off forgets it. Current version required.
+        collector must be an https address of your own; there is no default, and it may be empty while telemetry is off. Turning it on makes a random installation ID; turning it off forgets it. Current version required.
 
         ``PUT /api/telemetry`` · requires administrator.
         Body schema: ``TelemetryInput`` in the OpenAPI contract.

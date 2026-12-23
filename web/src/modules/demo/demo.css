@@ -1,0 +1,13 @@
+.demo-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.demo-banner button {
+  margin-left: auto;
+}
+.demo-banner a {
+  font-weight: 600;
+}

@@ -166,6 +166,10 @@ type Market struct {
 // The serial it reached is kept across a key rotation, but not when the
 // address changes.
 func (m *Module) ensureOfficial(ctx context.Context) error {
+	// A demo's database is read-only (internal/demo): what is there stays.
+	if platform.DatabaseReadOnly(ctx) {
+		return nil
+	}
 	_, err := m.DB.Exec(ctx, `INSERT INTO plugin_catalogs(id,name,url,public_key,tier,official) VALUES($1,$2,$3,$4,'official',true)
 	 ON CONFLICT(id) DO UPDATE SET url=EXCLUDED.url,public_key=EXCLUDED.public_key,
 	  serial=CASE WHEN plugin_catalogs.url=EXCLUDED.url THEN plugin_catalogs.serial ELSE 0 END,

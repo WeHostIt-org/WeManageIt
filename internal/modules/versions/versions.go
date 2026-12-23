@@ -147,7 +147,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.versions.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+telemetrySchema+upgradeSchema+ownSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+telemetrySchema+supporterSchema+upgradeSchema+ownSchema); err != nil {
 		return nil, err
 	}
 	return &Module{DB: db, Current: version.Version}, tx.Commit(ctx)
@@ -166,6 +166,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/versions/check", m.checkNow)
 	mux.HandleFunc("GET /api/desktop/release", m.desktopRelease)
 	mux.HandleFunc("GET /api/desktop/release/file", m.desktopDownload)
+	mux.HandleFunc("GET /api/supporter", m.getSupporter)
+	mux.HandleFunc("PUT /api/supporter", m.saveSupporter)
+	mux.HandleFunc("DELETE /api/supporter", m.removeSupporter)
 	mux.HandleFunc("GET /api/telemetry", m.getTelemetry)
 	mux.HandleFunc("PUT /api/telemetry", m.saveTelemetry)
 	mux.HandleFunc("GET /api/telemetry/preview", m.previewTelemetry)

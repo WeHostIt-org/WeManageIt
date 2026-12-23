@@ -36,6 +36,12 @@ type Module struct {
 	// Edition is the edition Core runs, which GET /api/auth/status names
 	// before sign-in (the zero value is the full edition).
 	Edition edition.Edition
+	// Visitor, when set, says who every API request acts as, before any
+	// cookie or key is looked at: a demo's visitors all share one account
+	// and never sign in (internal/demo, the only one to set it). Demo is
+	// what GET /api/auth/status says about the demo.
+	Visitor func(r *http.Request) (platform.User, bool)
+	Demo    any
 	// RunTokens verifies short-lived "wmia_" bearer tokens issued to running Actions.
 	RunTokens func(ctx context.Context, token string) (platform.User, bool)
 	// RunTokenCaps are the people a run token's requests must also be
@@ -147,8 +153,12 @@ func (m *Module) status(w http.ResponseWriter, r *http.Request) {
 	// family and modules let the setup screen and clients show the right
 	// product before sign-in; they say nothing else about this server.
 	ed := m.Edition.Manifest()
-	platform.JSON(w, 200, map[string]any{"setupRequired": n == 0, "registration": settings.Registration && n > 0, "providers": providers, "passwordless": n > 0 && m.securityPolicy(r.Context()).Passwordless, "apiLevel": version.APILevel, "desktop": map[string]string{"minVersion": version.DesktopMinVersion},
-		"edition": ed.Edition, "product": ed.Product, "family": ed.Family, "modules": ed.Modules})
+	out := map[string]any{"setupRequired": n == 0, "registration": settings.Registration && n > 0, "providers": providers, "passwordless": n > 0 && m.securityPolicy(r.Context()).Passwordless, "apiLevel": version.APILevel, "desktop": map[string]string{"minVersion": version.DesktopMinVersion},
+		"edition": ed.Edition, "product": ed.Product, "family": ed.Family, "modules": ed.Modules}
+	if m.Demo != nil {
+		out["demo"] = m.Demo
+	}
+	platform.JSON(w, 200, out)
 }
 func (m *Module) setup(w http.ResponseWriter, r *http.Request) {
 	var c credentials
@@ -441,6 +451,15 @@ func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
 func (m *Module) Protect(next http.Handler) http.Handler {
 	next = m.tenantGated(m.Authorized(next))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if m.Visitor != nil {
+			u, ok := m.Visitor(r)
+			if !ok {
+				platform.Error(w, 401, "Please sign in")
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
+			return
+		}
 		if authorization := r.Header.Get("Authorization"); authorization != "" {
 			m.protectAPI(next, w, r)
 			return

@@ -36,7 +36,7 @@ func TestTelemetry(t *testing.T) {
 	}
 	var s settings
 	json.Unmarshal(f.call("GET", "/api/telemetry", nil, 200), &s)
-	if s.Enabled || s.Collector == "" {
+	if s.Enabled || s.Collector != "" {
 		t.Fatalf("defaults %+v", s)
 	}
 	// Off: sending does nothing.
@@ -50,6 +50,8 @@ func TestTelemetry(t *testing.T) {
 		t.Fatalf("preview %v", preview)
 	}
 	f.call("PUT", "/api/telemetry", map[string]any{"enabled": true, "collector": "http://collector.example.org", "version": s.Version}, 400)
+	// There is no collector until one is entered, and never the makers'.
+	f.call("PUT", "/api/telemetry", map[string]any{"enabled": true, "collector": "", "version": s.Version}, 400)
 	json.Unmarshal(f.call("PUT", "/api/telemetry", map[string]any{"enabled": true, "collector": collector.URL + "/v1", "version": s.Version}, 200), &s)
 	json.Unmarshal(f.call("POST", "/api/telemetry/send", nil, 200), &s)
 	if len(received) != 1 || s.SentAt == nil || s.Error != "" {

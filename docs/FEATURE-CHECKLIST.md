@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 274 | 88 |
+| Platform | 305 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1756** | **331** |
+| **Total** | **1787** | **331** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2267,6 +2267,67 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2811 — API key, incoming webhook and tenant domain rate limits counted for every Core in Valkey, each Core counting alone without it, set on the Performance card.
 - [x] WMI-2812 — Repeated alert events and webhook deliveries within a set window answered without being queued again, keeping only the latest delivery per key so a trigger after a resolve is always processed.
 - [x] WMI-2813 — Service log tails on every Core woken when any Core writes log lines, instead of reading every second.
+
+#### Read-only demo
+
+[Read-only demo](DEMO.md)
+
+- [x] WMI-3840 — Demo mode: one command starts Core on a database of its own with invented servers, containers, alerts, backups, flows, documents and work.
+- [x] WMI-3841 — Every write is refused by the server and again by the database, so a visitor's request cannot change the demo even past the web app.
+- [x] WMI-3842 — A demo makes no outbound connection: no agents, notifications, webhooks, plugins, registries, probes or AI; programs are not started either.
+- [x] WMI-3843 — The demo starts afresh on a schedule that visitors cannot trigger, limits requests by address and holds no real secret; its encryption key lives only in memory.
+- [x] WMI-3844 — A demo refuses a database with other data, and an ordinary Core refuses a demo's database.
+- [x] WMI-3845 — A banner says that the data is invented and when the demo starts afresh.
+- [x] WMI-3846 — Sample data: an administrator opens the same invented installation inside their own WeManageIt, apart from their data, and removes it again; it goes by itself when unused.
+
+#### Installer and upgrades
+
+[Installation](INSTALL.md)
+
+- [x] WMI-3847 — One installer script for Docker Compose, for everything or one standalone app, that names each image by digest and is checked by checksum and signature before use.
+- [x] WMI-3848 — Checks before installing (system, memory, disk, ports, Docker, time) that say what is wrong and how to put it right, also on their own.
+- [x] WMI-3849 — Generated secrets in files only their owner can read, no default passwords, and a run that can be repeated without changing them.
+- [x] WMI-3850 — Upgrade through the installer: checks, a trial on a copy of the database, a backup, and a `rollback` command that puts back the old version and its data.
+- [x] WMI-3851 — `check-upgrade` updates a copy of the database as the new version would, without starting a server or doing any work.
+- [x] WMI-3852 — `wmi admin self-check` looks at the database, key, disk, backups and Core and says what to do about each problem.
+- [x] WMI-3853 — Uninstall that keeps the data unless told otherwise, and then leaves no secret behind.
+- [x] WMI-3854 — Each release carries checksums and signatures for the installer and agent packages, and a bill of materials and build provenance for the images.
+- [x] WMI-3855 — Supported upgrade paths and how long versions are supported are documented.
+
+#### Packages
+
+[Distribution](DISTRIBUTION.md)
+
+- [x] WMI-3856 — Agent packages for apt and yum systems that install the service without starting it unenrolled, keep its identity on upgrade and remove it on purge.
+- [x] WMI-3857 — A script that makes a signed package repository of your own from the agent packages, with a stable and a testing channel.
+- [x] WMI-3858 — Unraid templates for Core, its database and cache, and the agent.
+- [x] WMI-3859 — A Proxmox script that makes an unprivileged container and runs the checked installer in it.
+- [x] WMI-3860 — Helm chart values for the standalone apps, more variables, node choice and tolerations; the pods get no Kubernetes API token.
+
+#### Moving to WeManageIt
+
+[Migrating](MIGRATING.md)
+
+- [x] WMI-3861 — Guides for moving from other tools, each with what maps to what, the steps, what differs and what does not come along.
+- [x] WMI-3862 — A comparison page that also names what WeManageIt does not do.
+
+#### Getting to know WeManageIt
+
+[Guided tour](TOUR.md) · [Starter kits](STARTER-KITS.md)
+
+- [x] WMI-3863 — A guided tour of the main pages that starts only when asked, can be left at any step, shows only pages the person has and works with a keyboard and a screen reader.
+- [x] WMI-3864 — Starter kits for a Docker host, a game host and a small business: a dashboard, alert rules and a template to begin with.
+- [x] WMI-3865 — Ready-made alert rules for containers that keep restarting or near their memory limit, busy CPU, full memory and disks, and late or failed backups.
+- [x] WMI-3866 — Built-in templates for a Minecraft Java server and for Nextcloud with its database.
+- [x] WMI-3867 — Questions and answers, support and version policy, roadmap summary, security policy, code of conduct, and issue and merge request templates.
+
+#### Editions and supporters
+
+[Supporter key](SUPPORTER-KEY.md)
+
+- [x] WMI-3868 — Install profiles for every standalone app, and an upgrade from one to everything on the same database.
+- [x] WMI-3869 — An optional supporter key, checked offline, that shows a badge and unlocks nothing.
+- [x] WMI-3870 — No default telemetry address: usage reports go only to a collector an administrator enters.
 
 ### Artificial intelligence
 

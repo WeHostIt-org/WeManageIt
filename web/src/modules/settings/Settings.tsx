@@ -38,6 +38,9 @@ import { DockerRestriction } from "./DockerRestriction";
 import { AgentCertificates } from "./AgentCertificates";
 import { Encryption } from "./Encryption";
 import { Replicas } from "./Replicas";
+import { SampleData } from "./SampleData";
+import { Supporter } from "./Supporter";
+import { StarterKits } from "./StarterKits";
 import { Performance } from "./Performance";
 import { FlowBinaryData, FlowPrivateHosts } from "./FlowSettings";
 import DashboardSharing from "./DashboardSharing";
@@ -221,6 +224,9 @@ export default function Settings({
     opentelemetry: <OpenTelemetry />,
     metrics: <Metrics />,
     telemetry: <Telemetry />,
+    "starter-kits": <StarterKits />,
+    "sample-data": <SampleData />,
+    supporter: <Supporter />,
     search: <SearchSettings />,
     "search-results": <SearchDetailSettings />,
     versions: <Versions />,

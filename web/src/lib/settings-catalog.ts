@@ -529,6 +529,15 @@ export const settingsCategories: SettingsCategory[] = [
         "agent upgrades",
       ]),
       card("replicas", "Core Replicas", ["high availability", "ha", "cluster"]),
+      card("starter-kits", "Starter Kits", [
+        "template",
+        "dashboard",
+        "alert rules",
+        "game",
+        "docker",
+      ]),
+      card("sample-data", "Sample Data", ["demo", "example", "try", "tour"]),
+      card("supporter", "Supporter Key", ["badge", "licence", "license"]),
       card("performance", "Performance", [
         "valkey",
         "cache",
@@ -624,6 +633,8 @@ export const settingsCategories: SettingsCategory[] = [
 // The module a card needs (an edition's module ID, docs/EDITIONS.md): a
 // standalone app that does not serve it leaves the card out.
 const cardModules: Record<string, string> = {
+  "starter-kits": "templates",
+  "sample-data": "sampledata",
   workspaces: "workspaces",
   config: "instanceconfig",
   containers: "containers",

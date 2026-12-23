@@ -206,6 +206,8 @@ import { takeSiteSignInReturn } from "./modules/docs/siteTicket";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { hostConnection } from "./lib/connection";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
+import { DemoBanner, type DemoStatus } from "./modules/demo/DemoBanner";
+import Tour from "./modules/tour/Tour";
 import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
 import { bindAssistantUser } from "./modules/ai/assistant/store";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
@@ -710,6 +712,8 @@ export default function App() {
     [plugins, setPlugins] = useState<InstalledPlugin[]>([]),
     [pluginRoute, setPluginRoute] = useState(pluginFromLocation),
     [setup, setSetup] = useState(false),
+    // Set only by a read-only demo or the sample data view (docs/DEMO.md).
+    [demo, setDemo] = useState<DemoStatus | null>(null),
     [ready, setReady] = useState(false),
     // maintenance is set while Core updates its database before starting.
     [maintenance, setMaintenance] = useState<Maintenance | null>(null),
@@ -1156,7 +1160,7 @@ export default function App() {
     for (let attempt = 1; ; attempt++) {
       try {
         const status = await bootRead<
-          { setupRequired: boolean } & EditionStatus
+          { setupRequired: boolean; demo?: DemoStatus } & EditionStatus
         >("/auth/status");
         if (!status.ok && status.maintenance) {
           setMaintenance((await readMaintenance()) ?? { active: true });
@@ -1168,6 +1172,7 @@ export default function App() {
           );
         // Before anyone signs in, Core names its edition (docs/EDITIONS.md).
         setEdition(editionFromStatus(status.data));
+        setDemo(status.data.demo ?? null);
         setSetup(status.data.setupRequired);
         if (!status.data.setupRequired) {
           const me = await bootRead<User>("/me");
@@ -2775,6 +2780,8 @@ export default function App() {
         </header>
         <TopProgress />
         <main id="main-content" tabIndex={-1}>
+          <DemoBanner demo={demo} />
+          <Tour pages={allNav.map(([p]) => p)} onOpen={go} />
           {user.role === "admin" && (
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}
