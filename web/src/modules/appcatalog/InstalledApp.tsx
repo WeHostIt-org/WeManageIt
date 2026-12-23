@@ -14,7 +14,7 @@ import { formatDateTime } from "../../lib/datetime";
 import { useList } from "../../lib/liststate";
 import { usePoll } from "../../lib/poll";
 import type { Review } from "../../lib/review";
-import { RiskList, VariableFields } from "./fields";
+import { allAccepted, RiskList, VariableFields } from "./fields";
 import { openApp } from "./Installed";
 import {
   busy as working,
@@ -23,6 +23,7 @@ import {
   stepStatus,
   type AppDetail,
   type InstallationDetail,
+  type Plan,
 } from "./types";
 
 type Started = { id: string; jobId: string };
@@ -84,11 +85,7 @@ export default function InstalledApp({
           where={[app.server]}
         />
       )}
-      <button
-        type="button"
-        className="text-button app-back"
-        onClick={onBack}
-      >
+      <button type="button" className="text-button app-back" onClick={onBack}>
         <ArrowLeft size={16} aria-hidden="true" /> Installed Apps
       </button>
       <div className="resource-head-row" ref={head}>
@@ -353,11 +350,10 @@ function UpdateDialog({
     [backupFirst, setBackupFirst] = useState(policy),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const review = useReview<{
-    values: Record<string, string>;
-    accept: string[];
-    backupFirst: boolean;
-  }>();
+  const review = useReview<
+    { values: Record<string, string>; backupFirst: boolean },
+    Plan
+  >();
   const shown = Object.fromEntries(
     (target?.manifest.variables ?? []).map((v) => [
       v.name,
@@ -369,9 +365,10 @@ function UpdateDialog({
     e.preventDefault();
     setBusy(true);
     setError("");
+    setAccept([]);
     try {
-      await review.open({ values: shown, accept, backupFirst }, (b) =>
-        api<Review>(path + "/update/review", "POST", b),
+      await review.open({ values: shown, backupFirst }, (b) =>
+        api<Plan>(path + "/update/review", "POST", b),
       );
     } catch (err) {
       setError(message(err));
@@ -380,10 +377,15 @@ function UpdateDialog({
     }
   }
   async function update() {
+    if (!review.step) return;
     setBusy(true);
     setError("");
     try {
-      const r = await api<Started>(path + "/update", "POST", review.step?.body);
+      const r = await api<Started>(path + "/update", "POST", {
+        ...review.step.body,
+        accept,
+        reviewed: review.step.review.reviewed,
+      });
       onStarted(r.jobId);
     } catch (err) {
       setError(message(err));
@@ -410,8 +412,15 @@ function UpdateDialog({
             setError("");
             review.close();
           }}
+          ready={allAccepted(review.step.review, accept)}
           onConfirm={() => void update()}
-        />
+        >
+          <RiskList
+            risks={review.step.review.risks}
+            accepted={accept}
+            onChange={setAccept}
+          />
+        </ReviewStep>
       )}
       <form onSubmit={ask} className="fleet-form" hidden={review.step !== null}>
         <ErrorBox error={error} />
@@ -425,26 +434,12 @@ function UpdateDialog({
           </p>
         ))}
         {target ? (
-          <>
-            <VariableFields
-              list={target.manifest.variables}
-              values={shown}
-              keep
-              onChange={setValues}
-            />
-            {app.latest && (
-              <RiskList
-                inspection={{
-                  ...target.inspection,
-                  risks: target.inspection.risks.filter(
-                    (r) => !app.inspection.risks.some((o) => o.id === r.id),
-                  ),
-                }}
-                accepted={accept}
-                onChange={setAccept}
-              />
-            )}
-          </>
+          <VariableFields
+            list={target.manifest.variables}
+            values={shown}
+            keep
+            onChange={setValues}
+          />
         ) : (
           <ListState
             read={next}

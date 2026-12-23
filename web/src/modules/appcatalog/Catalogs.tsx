@@ -6,6 +6,7 @@ import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { useList, type Read } from "../../lib/liststate";
+import { Signed } from "./fields";
 import type { Card, Format, ImportedApp, Source } from "./types";
 
 type Dialog =
@@ -117,13 +118,14 @@ export default function Catalogs({
                       )}
                     </td>
                     <td>
-                      <span
-                        className={
-                          "status-text " + (s.publicKey ? "good" : "neutral")
-                        }
-                      >
-                        {s.publicKey ? "Required" : "Not Checked"}
-                      </span>
+                      <Signed signed={!!s.publicKey} />
+                      {s.serial > 0 && (
+                        <span className="row-detail">
+                          Serial {s.serial}
+                          {s.publishedAt &&
+                            `, ${formatDateTime(s.publishedAt)}`}
+                        </span>
+                      )}
                     </td>
                     <td>
                       {s.syncedAt ? formatDateTime(s.syncedAt) : "Never"}

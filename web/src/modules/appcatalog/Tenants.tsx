@@ -2,8 +2,10 @@ import { useState, type FormEvent } from "react";
 import { HelpTip } from "../../components/HelpTip";
 import { ListState } from "../../components/ListState";
 import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
+import { Status } from "../../components/workspace";
 import { api, message } from "../../lib/api";
 import { useList } from "../../lib/liststate";
+import { Signed } from "./fields";
 import type { Card, Offer, Offers } from "./types";
 
 const words = (o: Offer) =>
@@ -52,7 +54,14 @@ export default function Tenants({ apps }: { apps: Card[] }) {
               <tbody>
                 <tr>
                   <th scope="row">Every Tenant</th>
-                  <td>{words(offers.default)}</td>
+                  <td>
+                    {words(offers.default)}
+                    {offers.allowUnsigned && (
+                      <span className="row-detail">
+                        <Status tone="warn">Unsigned Apps Allowed</Status>
+                      </span>
+                    )}
+                  </td>
                   <td>
                     <button
                       type="button"
@@ -102,6 +111,7 @@ export default function Tenants({ apps }: { apps: Card[] }) {
         <OfferDialog
           offer={editing}
           apps={apps}
+          allowUnsigned={!!offers?.allowUnsigned}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -116,16 +126,19 @@ export default function Tenants({ apps }: { apps: Card[] }) {
 function OfferDialog({
   offer,
   apps,
+  allowUnsigned,
   onClose,
   onSaved,
 }: {
   offer: Offer;
   apps: Card[];
+  allowUnsigned: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [mode, setMode] = useState<string>(offer.mode),
     [chosen, setChosen] = useState(offer.apps),
+    [unsigned, setUnsigned] = useState(allowUnsigned),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   async function save(e: FormEvent) {
@@ -136,6 +149,7 @@ function OfferDialog({
         tenantId: offer.tenantId,
         mode,
         apps: chosen,
+        ...(offer.tenantId === 0 ? { allowUnsigned: unsigned } : {}),
       });
       onSaved();
     } catch (err) {
@@ -164,7 +178,7 @@ function OfferDialog({
           <fieldset className="fleet-rules">
             <legend>Apps</legend>
             {apps
-              .filter((a) => a.warnings === 0)
+              .filter((a) => a.warnings === 0 && (a.signed || unsigned))
               .map((a) => {
                 const key = a.source + "/" + a.id;
                 return (
@@ -182,10 +196,27 @@ function OfferDialog({
                     />
                     {a.name}
                     {a.source !== "official" && ` (${a.catalog})`}
+                    {!a.signed && <Signed signed={false} />}
                   </label>
                 );
               })}
           </fieldset>
+        )}
+        {offer.tenantId === 0 && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={unsigned}
+                onChange={(e) => setUnsigned(e.target.checked)}
+              />
+              Allow apps that are not signed
+            </label>
+            <p className="help-text">
+              This counts for every tenant. Nothing proves who wrote an unsigned
+              app, or that it is what they published.
+            </p>
+          </>
         )}
         <div className="form-actions">
           <button type="button" onClick={onClose}>

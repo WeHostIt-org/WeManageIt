@@ -4,8 +4,14 @@ import { ReviewStep, useReview } from "../../components/ReviewStep";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { api, message, type Environment } from "../../lib/api";
 import { isEngine, useList } from "../../lib/liststate";
-import type { Review } from "../../lib/review";
-import { defaults, RiskList, VariableFields } from "./fields";
+import {
+  allAccepted,
+  defaults,
+  RiskList,
+  RisksAhead,
+  Signed,
+  VariableFields,
+} from "./fields";
 import {
   noOptions,
   stackName,
@@ -14,6 +20,7 @@ import {
   type Installation,
   type Manifest,
   type Options,
+  type Plan,
   type Wiring,
 } from "./types";
 
@@ -21,7 +28,6 @@ type Body = {
   environmentId: string;
   name: string;
   values: Record<string, string>;
-  accept: string[];
   options: Options;
 };
 
@@ -50,7 +56,7 @@ export default function InstallDialog({
     [wiring, setWiring] = useState<Wiring | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const review = useReview<Body>();
+  const review = useReview<Body, Plan>();
   const path = `/app-catalog/apps/${encodeURIComponent(card.source)}/${encodeURIComponent(card.id)}`;
   useEffect(() => {
     let live = true;
@@ -96,10 +102,10 @@ export default function InstallDialog({
     e.preventDefault();
     setBusy(true);
     setError("");
+    setAccept([]);
     try {
-      await review.open(
-        { environmentId: server, name, values, accept, options },
-        (b) => api<Review>(path + "/review", "POST", b),
+      await review.open({ environmentId: server, name, values, options }, (b) =>
+        api<Plan>(path + "/review", "POST", b),
       );
     } catch (err) {
       setError(message(err));
@@ -115,7 +121,7 @@ export default function InstallDialog({
       const r = await api<{ id: string; jobId: string }>(
         path + "/install",
         "POST",
-        review.step.body,
+        { ...review.step.body, accept, reviewed: review.step.review.reviewed },
       );
       onStarted(r.id, r.jobId, `Installing ${card.name}.`);
     } catch (err) {
@@ -136,8 +142,15 @@ export default function InstallDialog({
             setError("");
             review.close();
           }}
+          ready={allAccepted(review.step.review, accept)}
           onConfirm={() => void install()}
-        />
+        >
+          <RiskList
+            risks={review.step.review.risks}
+            accepted={accept}
+            onChange={setAccept}
+          />
+        </ReviewStep>
       )}
       {!app || !m ? (
         error ? (
@@ -153,6 +166,10 @@ export default function InstallDialog({
         >
           <ErrorBox error={error} />
           <p>{m.description || m.summary}</p>
+          <p className="help-text">
+            <Signed signed={app.signed} /> {app.catalog}, version {app.version}
+          </p>
+          <RisksAhead inspection={app.inspection} />
           {servers.length === 0 && <p>Add a Docker server first.</p>}
           <div className="form-grid">
             <Field label="Server">
@@ -194,11 +211,6 @@ export default function InstallDialog({
             wiring={wiring}
             options={options}
             onChange={setOptions}
-          />
-          <RiskList
-            inspection={app.inspection}
-            accepted={accept}
-            onChange={setAccept}
           />
           <div className="form-actions">
             <button type="button" onClick={onClose}>

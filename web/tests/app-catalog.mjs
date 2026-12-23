@@ -93,6 +93,8 @@ const review = (action, r) => ({
   notifies: [],
   runs: "An execution starts at once",
   blocked: false,
+  risks: [],
+  reviewed: { manifest: "a".repeat(64), plan: "b".repeat(64) },
   ...r,
   changes: r.changes.map((c) => ({ where: "apps-01", ...c })),
 });
@@ -111,11 +113,43 @@ const options = {
   tile: true,
   limits: true,
 };
+// An app nobody signed that asks for labels a proxy reads.
+const board = {
+  source: "c1",
+  catalog: "Team Apps",
+  id: "team-board",
+  name: "Team Board",
+  version: "1.4.0",
+  summary: "Cards and lists for a team",
+  icon: "box",
+  licence: "MIT",
+  maintainer: "Example Team",
+  signed: false,
+  warnings: 1,
+  installed: 0,
+  categories: ["tasks"],
+};
+const labels = {
+  id: "proxy-labels:web:1f0c",
+  code: "proxy-labels",
+  service: "web",
+  level: "danger",
+  detail: "Sets labels a proxy reads, so it can take over host names",
+  items: [
+    "traefik.enable=true",
+    "traefik.http.routers.board.rule=Host(`board.example.com`)",
+  ],
+};
 const answers = {
   "/app-catalog": {
-    apps: f.cards.map((c) =>
-      ["paperless-ngx", "freshrss"].includes(c.id) ? { ...c, installed: 1 } : c,
-    ),
+    apps: [
+      ...f.cards.map((c) =>
+        ["paperless-ngx", "freshrss"].includes(c.id)
+          ? { ...c, installed: 1 }
+          : c,
+      ),
+      board,
+    ],
     categories: f.categories,
     formats: f.formats,
   },
@@ -129,6 +163,8 @@ const answers = {
       repositoryId: "g1",
       path: "",
       publicKey: "key",
+      serial: 12,
+      publishedAt: at,
       allowPrivate: false,
       enabled: true,
       version: 1,
@@ -153,6 +189,47 @@ const answers = {
     backups: true,
   },
   "/app-catalog/apps/official/paperless-ngx": paperless,
+  "/app-catalog/apps/c1/team-board": {
+    ...board,
+    manifest: {
+      ...paperless.manifest,
+      ...board,
+      description: "",
+      variables: [],
+      backup: { volumes: [], dumps: [] },
+    },
+    inspection: { ...paperless.inspection, risks: [labels] },
+    origin: "",
+    sha256: "a".repeat(64),
+    text: "",
+  },
+  "/app-catalog/apps/c1/team-board/review": review("Install Team Board", {
+    changes: [
+      {
+        name: "team-board",
+        kind: "Stack",
+        effect: "create",
+        detail: "1 service",
+      },
+      {
+        name: "board.example.com",
+        kind: "Proxy Host Rule",
+        effect: "create",
+        detail: "",
+      },
+    ],
+    effects: [],
+    prerequisites: [
+      {
+        label: "Signature",
+        state: "warning",
+        detail:
+          "This app is not signed, so nothing proves who wrote it or that it is what they published. Check its source before you go on",
+      },
+    ],
+    risks: [{ ...labels, accepted: false }],
+  }),
+  "/app-catalog/apps/c1/team-board/install": { id: "i4", jobId: "j2" },
   "/backup-repositories": [{ id: "r1", name: "primary" }],
   "/app-catalog/apps/official/paperless-ngx/review": review(
     "Install Paperless-ngx",
@@ -218,6 +295,7 @@ const answers = {
     },
   ),
   "/app-catalog/tenants": {
+    allowUnsigned: false,
     default: { tenantId: 0, tenant: "", mode: "none", apps: [] },
     tenants: [
       {
@@ -265,8 +343,41 @@ await t.check("an install is reviewed before it starts", async () => {
     "POST /app-catalog/apps/official/paperless-ngx/install",
   );
   assert.equal(page.sent[0].body.environmentId, "s1");
+  // What was reviewed goes back, so Core can refuse a changed app.
+  assert.deepEqual(page.sent[0].body.reviewed, {
+    manifest: "a".repeat(64),
+    plan: "b".repeat(64),
+  });
   await page.close();
 });
+
+await t.check(
+  "an unsigned app says so, and each risk is accepted on the review",
+  async () => {
+    const page = await t.open("catalog", answers);
+    await page.getByLabel("Search apps").fill("board");
+    await page.getByText("Not Signed").waitFor();
+    await page.getByRole("button", { name: "Install Team Board" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Not Signed").waitFor();
+    await dialog.getByText(/lists the risk to accept/).waitFor();
+    await dialog.getByRole("button", { name: "Review", exact: true }).click();
+    await dialog.getByText(/nothing proves who wrote it/).waitFor();
+    // Every label is on the page, not only their number.
+    for (const item of labels.items) await dialog.getByText(item).waitFor();
+    const go = dialog.getByRole("button", { name: /^Install/ });
+    assert.equal(await go.isDisabled(), true);
+    await t.shot(page, "app-catalog-risks");
+    await dialog.getByRole("checkbox", { name: /Sets labels/ }).check();
+    await go.click();
+    await page
+      .getByText(/Installing/)
+      .first()
+      .waitFor();
+    assert.deepEqual(page.sent[0].body.accept, [labels.id]);
+    await page.close();
+  },
+);
 
 await t.check(
   "an installed app shows drift, and data stays by default",
@@ -303,10 +414,18 @@ await t.check(
     const page = await t.open("catalog", answers);
     await page.getByRole("tab", { name: /Catalogs/ }).click();
     await page.getByText("Team Apps").first().waitFor();
+    await page.getByText(/Serial 12/).waitFor();
     await t.shot(page, "app-catalog-catalogs");
     await page.getByRole("tab", { name: "Tenants" }).click();
     await page.getByText("Example Studio").first().waitFor();
     await t.shot(page, "app-catalog-tenants");
+    await page.getByRole("button", { name: "Edit every tenant" }).click();
+    const unsigned = page.getByLabel("Allow apps that are not signed");
+    assert.equal(await unsigned.isChecked(), false);
+    await unsigned.check();
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.equal(page.sent[0].body.allowUnsigned, true);
     await page.close();
   },
 );

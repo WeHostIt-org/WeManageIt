@@ -5,6 +5,7 @@ import { Empty } from "../../components/ui";
 import type { Environment } from "../../lib/api";
 import type { Read } from "../../lib/liststate";
 import { AppIcon } from "./icons";
+import { Signed } from "./fields";
 import InstallDialog from "./InstallDialog";
 import type { Card, Installation, Listing } from "./types";
 
@@ -77,6 +78,9 @@ export default function Browse({
                 <small>
                   {a.version} · {a.catalog} · {a.licence}
                   {a.installed > 0 && ` · ${a.installed} installed`}
+                </small>
+                <small>
+                  <Signed signed={a.signed} />
                 </small>
                 {a.warnings > 0 && (
                   <small className="status-text warn">

@@ -1,5 +1,6 @@
 import { Field } from "../../components/ui";
-import type { Inspection, Variable } from "./types";
+import { Status } from "../../components/workspace";
+import type { Inspection, Plan, Variable } from "./types";
 
 /** VariableFields are an app's own settings. keep marks a change of an
  * installed app, where a secret left empty stays as it is. */
@@ -90,18 +91,43 @@ export function VariableFields({
 export const defaults = (list: Variable[]) =>
   Object.fromEntries(list.map((v) => [v.name, v.default]));
 
-/** RiskList asks for each risk by itself. */
+/** Signed says whether an app came with a signature that was checked. */
+export function Signed({ signed }: { signed: boolean }) {
+  return (
+    <Status tone={signed ? "good" : "warn"}>
+      {signed ? "Signed" : "Not Signed"}
+    </Status>
+  );
+}
+
+/** RisksAhead says before the review that it will ask for risks. */
+export function RisksAhead({ inspection }: { inspection: Inspection }) {
+  const n = inspection.risks.filter((r) => r.level === "danger").length;
+  if (n === 0) return null;
+  return (
+    <p className="inline-note">
+      This app asks for more than containers of its own. The review lists{" "}
+      {n === 1 ? "the risk" : `the ${n} risks`} to accept.
+    </p>
+  );
+}
+
+/** allAccepted says whether every risk of a plan is. */
+export const allAccepted = (plan: Plan, ids: string[]) =>
+  plan.risks.every((r) => r.accepted || ids.includes(r.id));
+
+/** RiskList asks for each risk of a review by itself, with all it covers. */
 export function RiskList({
-  inspection,
+  risks,
   accepted,
   onChange,
 }: {
-  inspection: Inspection;
+  risks: Plan["risks"];
   accepted: string[];
   onChange: (ids: string[]) => void;
 }) {
-  const risks = inspection.risks.filter((r) => r.level === "danger");
-  if (risks.length === 0) return null;
+  const open = risks.filter((r) => !r.accepted);
+  if (open.length === 0) return null;
   return (
     <fieldset className="fleet-rules">
       <legend>Risks To Accept</legend>
@@ -109,21 +135,32 @@ export function RiskList({
         This app asks for more than containers of its own. Accept each risk only
         if you trust who made the app.
       </p>
-      {risks.map((r) => (
-        <label className="check" key={r.id}>
-          <input
-            type="checkbox"
-            checked={accepted.includes(r.id)}
-            onChange={(e) =>
-              onChange(
-                e.target.checked
-                  ? [...accepted, r.id]
-                  : accepted.filter((x) => x !== r.id),
-              )
-            }
-          />
-          {r.service}: {r.detail}
-        </label>
+      {open.map((r) => (
+        <div key={r.id}>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={accepted.includes(r.id)}
+              onChange={(e) =>
+                onChange(
+                  e.target.checked
+                    ? [...accepted, r.id]
+                    : accepted.filter((x) => x !== r.id),
+                )
+              }
+            />
+            {r.service}: {r.detail}
+          </label>
+          {(r.items ?? []).length > 0 && (
+            <ul className="risk-items">
+              {(r.items ?? []).map((x) => (
+                <li key={x}>
+                  <code>{x}</code>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       ))}
     </fieldset>
   );

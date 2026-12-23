@@ -1,5 +1,7 @@
 // What the app catalog's API answers (internal/modules/appcatalog,
 // docs/APP-CATALOG.md).
+import type { Review } from "../../lib/review";
+
 export type Card = {
   source: string;
   catalog: string;
@@ -58,6 +60,16 @@ export type Risk = {
   service: string;
   level: string;
   detail: string;
+  /** items lists all of what the risk covers, such as every label. */
+  items?: string[] | null;
+};
+/** Reviewed names what a review was made of. It goes back with the request
+ * that confirms it, which is refused when the app changed since. */
+export type Reviewed = { manifest: string; plan: string };
+/** Plan is the review of an install or an update. */
+export type Plan = Review & {
+  risks: (Risk & { accepted: boolean })[];
+  reviewed: Reviewed;
 };
 export type Inspection = {
   services: string[];
@@ -165,6 +177,9 @@ export type Source = {
   checkedAt: string | null;
   error: string;
   revision: string;
+  /** serial and publishedAt are the index's own; 0 and null without them. */
+  serial: number;
+  publishedAt: string | null;
   skipped: { id: string; reason: string }[];
 };
 export type ImportedApp = {
@@ -180,7 +195,12 @@ export type Offer = {
   mode: "none" | "official" | "listed";
   apps: string[];
 };
-export type Offers = { default: Offer; tenants: Offer[] };
+export type Offers = {
+  default: Offer;
+  tenants: Offer[];
+  /** allowUnsigned lets tenants install apps nobody signed. */
+  allowUnsigned: boolean;
+};
 
 export type Tone = "good" | "warn" | "bad" | "neutral";
 

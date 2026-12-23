@@ -4,7 +4,7 @@
 import { useState, type FormEvent } from "react";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { api, message } from "../../lib/api";
-import { defaults, VariableFields } from "../appcatalog/fields";
+import { defaults, Signed, VariableFields } from "../appcatalog/fields";
 import type { Card, Variable } from "../appcatalog/types";
 import type { TenantServer, WorkResult } from "./workloads";
 
@@ -13,6 +13,8 @@ export type TenantApp = Card & {
   notes: string;
   variables: Variable[];
   images: string[];
+  /** sha256 is the app's that is shown; an install of another is refused. */
+  sha256: string;
 };
 
 export function AppDialog({
@@ -43,7 +45,7 @@ export function AppDialog({
       const r = await api<WorkResult>(
         `/tenant/apps/${encodeURIComponent(app.source)}/${encodeURIComponent(app.id)}/install`,
         "POST",
-        { serverId: server, name, address, values },
+        { serverId: server, name, address, values, sha256: app.sha256 },
       );
       onDone(
         r.error
@@ -103,6 +105,9 @@ export function AppDialog({
           </Field>
         </div>
         <p>{app.description || app.summary}</p>
+        <p className="help-text">
+          <Signed signed={app.signed} />
+        </p>
         <p className="help-text">
           The server needs these images already: {app.images.join(", ")}
         </p>
