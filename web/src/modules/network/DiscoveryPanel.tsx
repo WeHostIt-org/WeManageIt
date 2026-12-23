@@ -355,7 +355,10 @@ const writeDown = (f: Finding) =>
             },
       description: "Found by discovery",
     },
-  ).then(() => api("/ipam/discovery/run", "POST"));
+  ).then(() =>
+    // It is written down; a look that is under way finds it too.
+    api("/ipam/discovery/run", "POST").catch(() => undefined),
+  );
 
 function IgnoreDialog({
   finding,

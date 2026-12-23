@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -428,7 +429,9 @@ func TestDiscovery(t *testing.T) {
 	f.m.Servers = func(context.Context) ([]Server, error) {
 		return []Server{{ID: env, Agent: env, Name: "web-1", Model: "X1"}}, nil
 	}
+	var asked atomic.Int32
 	f.m.Facts = func(context.Context, string) (agentprotocol.NetworkFacts, error) {
+		asked.Add(1)
 		return agentprotocol.NetworkFacts{State: agentprotocol.ExposureOK, Interfaces: []agentprotocol.NetworkInterface{
 			{Name: "eth0", MAC: "00:00:5e:00:53:01", MTU: 1500, SpeedMbps: 10000, Addresses: []string{"192.0.2.10/24", "fe80::1/64", "bogus"}},
 			{Name: "docker0", MAC: "00:00:5e:00:53:02", Virtual: true, Addresses: []string{"172.17.0.1/16"}},
@@ -456,6 +459,29 @@ func TestDiscovery(t *testing.T) {
 	f.call("PUT", "/api/ipam/settings", d.Settings, 409, nil)
 	f.call("PUT", "/api/ipam/sources", SourceInput{Kind: "dhcp", Ref: "p|c", Enabled: true}, 200, nil)
 	f.call("POST", "/api/ipam/discovery/run", nil, 200, &d)
+	// The sources are not read again at once, and never two at a time.
+	first := asked.Load()
+	if f.call("POST", "/api/ipam/discovery/run", nil, 200, &d); asked.Load() != first || first != 1 {
+		t.Fatalf("the agent was asked %d times", asked.Load())
+	}
+	later := func(by time.Duration) {
+		f.mu.Lock()
+		f.now = f.now.Add(by)
+		f.mu.Unlock()
+	}
+	later(2 * time.Minute)
+	conn, err := f.m.DB.Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(context.Background(), `SELECT pg_advisory_lock(hashtext(current_schema() || ':wmi.ipam.discovery'))`); err != nil {
+		t.Fatal(err)
+	}
+	f.call("POST", "/api/ipam/discovery/run", nil, 409, nil)
+	if _, err := conn.Exec(context.Background(), `SELECT pg_advisory_unlock_all()`); err != nil {
+		t.Fatal(err)
+	}
+	conn.Release()
 	f.call("POST", "/api/ipam/discovery/run", nil, 200, &d)
 	if f.call("GET", "/api/ipam/objects/devices", nil, 200, &page); page.Total != 1 || page.Items[0].Name != "web-1" || page.Items[0].Values["asset"] != "server:"+env || page.Items[0].Source != "agent" {
 		t.Fatalf("%+v", page)
@@ -484,6 +510,57 @@ func TestDiscovery(t *testing.T) {
 	f.call("POST", "/api/ipam/discovery/run", nil, 200, &d)
 	if f.call("GET", "/api/ipam/objects/addresses?q=192.0.2.200", nil, 200, &page); page.Total != 0 || len(d.Findings) != 1 || !d.Findings[0].Ignored {
 		t.Fatalf("%+v %+v", page, d.Findings)
+	}
+}
+
+// TestDiscoveryBounds: an agent writes only to addresses of its own Server,
+// and of networks a person put the Server in.
+func TestDiscoveryBounds(t *testing.T) {
+	f := setup(t)
+	env, ctx := platform.ID(), context.Background()
+	server := Server{ID: env, Agent: env, Name: "web-1"}
+	facts := agentprotocol.NetworkFacts{State: agentprotocol.ExposureOK, Interfaces: []agentprotocol.NetworkInterface{
+		{Name: "eth0", MAC: "00:00:5e:00:53:01", Addresses: []string{"192.0.2.10/24", "198.51.100.1/24", "203.0.113.5/24"}},
+	}, Neighbours: []agentprotocol.NetworkNeighbour{{Address: "198.51.100.2", MAC: "00:00:5e:00:53:02", Interface: "eth0"}, {Address: "192.0.2.2", MAC: "00:00:5e:00:53:03", Interface: "eth0"}}}
+	site := f.add("sites", map[string]any{"name": "Here"})
+	f.add("prefixes", map[string]any{"prefix": "192.0.2.0/24", "site": site.ID})
+	f.add("prefixes", map[string]any{"prefix": "198.51.100.0/24"})
+	for _, a := range []string{"192.0.2.10", "192.0.2.2", "198.51.100.1", "198.51.100.2"} {
+		f.add("addresses", map[string]any{"address": a})
+	}
+	touched := func(address string) (seen, mac, linked bool) {
+		t.Helper()
+		if err := f.m.DB.QueryRow(ctx, `SELECT last_seen IS NOT NULL,mac<>'',interface_id IS NOT NULL FROM ipam_addresses WHERE tenant_id=1 AND address=$1::inet`, address).Scan(&seen, &mac, &linked); err != nil {
+			t.Fatal(address, err)
+		}
+		return seen, mac, linked
+	}
+	if err := f.m.takeFacts(ctx, server, facts); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []string{"192.0.2.10", "192.0.2.2", "198.51.100.1", "198.51.100.2"} {
+		if seen, mac, linked := touched(a); seen || mac || linked {
+			t.Errorf("%s was written to by a Server nobody put in its network", a)
+		}
+	}
+	// One that nobody wrote down is new, and the Server's own.
+	if seen, mac, linked := touched("203.0.113.5"); !seen || !mac || !linked {
+		t.Error("the Server's own address was not written down")
+	}
+	if _, err := f.m.DB.Exec(ctx, `UPDATE ipam_devices SET site_id=$1::uuid WHERE environment_id=$2::uuid`, site.ID, env); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.m.takeFacts(ctx, server, facts); err != nil {
+		t.Fatal(err)
+	}
+	if seen, mac, linked := touched("192.0.2.10"); !seen || !mac || !linked {
+		t.Error("the Server's site did not let it fill in its address")
+	}
+	if seen, _, _ := touched("192.0.2.2"); !seen {
+		t.Error("a neighbour at the Server's site was not seen")
+	}
+	if seen, mac, linked := touched("198.51.100.1"); seen || mac || linked {
+		t.Error("the site opened another network")
 	}
 }
 

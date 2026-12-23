@@ -60,6 +60,10 @@ Discovery is off until an administrator turns it on under **Settings**.
 
 An agent from before this feature says that it needs an update. Discovery never changes what a person wrote down: it fills in what is empty and says what differs.
 
+What an agent reports is not taken on trust. It adds addresses nobody wrote down, and fills in the MAC address, interface and last sighting of an address that exists only when the address is on that server's own interfaces already, or in a network you put the server in: the prefix and the device have the same **Site**, or somebody wrote down another address of the server in that prefix. What it reports about any other address counts for the findings below and changes no record.
+
+One look runs at a time. **Look Now** within a minute of the last look asks nothing again and only compares with the plan.
+
 ### Findings
 
 | Finding | Meaning |

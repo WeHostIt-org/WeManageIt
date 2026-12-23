@@ -156,7 +156,7 @@ func (m *Module) Run(ctx context.Context) {
 			_, _ = m.DB.Exec(ctx, `UPDATE ipam_dns_changes SET state=CASE state WHEN 'running' THEN 'failed' ELSE 'rejected' END,finished_at=$1::timestamptz,message=CASE state WHEN 'running' THEN 'It was interrupted. Compare the records and ask again' ELSE 'Nobody answered in time' END
  WHERE state='running' AND at<$1::timestamptz-interval '7 days 1 hour' OR state='approval' AND at<$1::timestamptz-interval '7 days 1 hour'`, m.now())
 			if ran == nil || m.now().Sub(*ran) >= time.Duration(s.Minutes)*time.Minute {
-				if err := m.Discover(ctx); err != nil && ctx.Err() == nil {
+				if err := m.Discover(ctx); err != nil && err != errLooking && ctx.Err() == nil {
 					slog.ErrorContext(ctx, "Network inventory: discovery failed", "error", err)
 				}
 			}
@@ -169,12 +169,47 @@ func (m *Module) Run(ctx context.Context) {
 	}
 }
 
+// runPause is how long after a look a person can make the sources be read
+// again.
+const runPause = time.Minute
+
+var errLooking = clash("Discovery is looking already. Wait until it is done")
+
 // Discover reads every source that is on, writes down what they report and
 // compares it with the plan.
-func (m *Module) Discover(ctx context.Context) error {
-	s, _, err := m.settings(ctx)
+func (m *Module) Discover(ctx context.Context) error { return m.discover(ctx, 0) }
+
+// discover is one look around at a time on every Core together. Sooner than
+// pause after the last it asks no source again, and only compares.
+func (m *Module) discover(ctx context.Context, pause time.Duration) error {
+	conn, err := m.DB.Acquire(ctx)
 	if err != nil {
 		return err
+	}
+	defer conn.Release()
+	const key = `hashtext(current_schema() || ':wmi.ipam.discovery')`
+	var mine bool
+	if err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(`+key+`)`).Scan(&mine); err != nil {
+		return err
+	}
+	if !mine {
+		return errLooking
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(ctx, `SELECT pg_advisory_unlock(`+key+`)`); err != nil {
+			// The lock ends with its connection.
+			_ = conn.Conn().Close(ctx)
+		}
+	}()
+	s, ran, err := m.settings(ctx)
+	if err != nil {
+		return err
+	}
+	if ran != nil && m.now().Sub(*ran) < pause {
+		// Only what was written down meanwhile is new.
+		return m.compare(ctx, s)
 	}
 	var sources []Source
 	if sources, err = m.sources(ctx, s); err != nil {
@@ -320,14 +355,30 @@ func (m *Module) sight(ctx context.Context, tx pgx.Tx, vrf, address, mac, source
 	return err
 }
 
+// mayTouch reports whether discovery may write to the address record a for
+// the device in $3: one that is on the device's own interfaces already, or in
+// a network the device was put in by a person, through its site or through an
+// address somebody wrote down for it. What a Server says about any other
+// address is kept as a sighting only: an agent that lies must not change
+// records of networks it has nothing to do with. No device means a source
+// that is itself the authority, such as a DHCP server.
+const mayTouch = `($3::uuid IS NULL OR a.interface_id IN (SELECT id FROM ipam_interfaces WHERE device_id=$3::uuid) OR EXISTS(SELECT 1 FROM ipam_prefixes p JOIN ipam_devices d ON d.id=$3::uuid
+ WHERE p.tenant_id=1 AND p.vrf_id IS NOT DISTINCT FROM a.vrf_id AND p.prefix>>=a.address AND p.status<>'container'
+ AND NOT EXISTS(SELECT 1 FROM ipam_prefixes q WHERE q.tenant_id=1 AND q.vrf_id IS NOT DISTINCT FROM a.vrf_id AND q.prefix>>=a.address AND masklen(q.prefix)>masklen(p.prefix))
+ AND (p.site_id=d.site_id OR EXISTS(SELECT 1 FROM ipam_addresses o JOIN ipam_interfaces i ON i.id=o.interface_id WHERE i.device_id=d.id AND o.tenant_id=1 AND o.source<>'agent' AND o.vrf_id IS NOT DISTINCT FROM p.vrf_id AND p.prefix>>=o.address))))`
+
 // note writes down an address that was seen, or that it was seen again. What
 // a person wrote stays as it is.
-func (m *Module) note(ctx context.Context, tx pgx.Tx, source, vrf string, values map[string]any, fields map[string]string) (created bool, err error) {
+func (m *Module) note(ctx context.Context, tx pgx.Tx, source, vrf string, device any, values map[string]any, fields map[string]string) (created bool, err error) {
 	k, _ := kindOf(kindAddresses)
 	now := m.now()
-	tag, err := tx.Exec(ctx, `UPDATE ipam_addresses SET last_seen=$3,mac=CASE WHEN mac='' THEN $4 ELSE mac END,interface_id=COALESCE(interface_id,$5::uuid) WHERE tenant_id=1 AND COALESCE(vrf_id::text,'')=$1 AND address=$2::inet`,
-		vrf, values["address"], now, orEmpty(values["mac"]), values["interface"])
+	tag, err := tx.Exec(ctx, `UPDATE ipam_addresses a SET last_seen=$4,mac=CASE WHEN mac='' THEN $5 ELSE mac END,interface_id=COALESCE(interface_id,$6::uuid) WHERE tenant_id=1 AND COALESCE(vrf_id::text,'')=$1 AND address=$2::inet AND `+mayTouch,
+		vrf, values["address"], device, now, orEmpty(values["mac"]), values["interface"])
 	if err != nil || tag.RowsAffected() > 0 {
+		return false, err
+	}
+	var there bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM ipam_addresses WHERE tenant_id=1 AND COALESCE(vrf_id::text,'')=$1 AND address=$2::inet)`, vrf, values["address"]).Scan(&there); err != nil || there {
 		return false, err
 	}
 	if vrf != "" {
@@ -434,7 +485,7 @@ func (m *Module) takeFacts(ctx context.Context, s Server, f agentprotocol.Networ
 				continue
 			}
 			values := map[string]any{"address": p.Addr().String(), "interface": id, "mac": mac, "status": "assigned"}
-			created, err := m.note(ctx, tx, "agent", vrf, values, nil)
+			created, err := m.note(ctx, tx, "agent", vrf, device, values, nil)
 			if err != nil {
 				return err
 			}
@@ -457,7 +508,7 @@ func (m *Module) takeFacts(ctx context.Context, s Server, f agentprotocol.Networ
 		}
 		// A record that exists was seen; one that does not is a finding, not
 		// a new record.
-		if _, err := tx.Exec(ctx, `UPDATE ipam_addresses SET last_seen=$3 WHERE tenant_id=1 AND COALESCE(vrf_id::text,'')=$1 AND address=$2::inet`, vrf, a.String(), now); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE ipam_addresses a SET last_seen=$4 WHERE tenant_id=1 AND COALESCE(vrf_id::text,'')=$1 AND address=$2::inet AND `+mayTouch, vrf, a.String(), device, now); err != nil {
 			return err
 		}
 	}
@@ -534,7 +585,7 @@ func (m *Module) takeList(ctx context.Context, src Source, n int, item func(int)
 			continue
 		}
 		values["address"] = a.String()
-		created, err := m.note(ctx, tx, src.Kind, src.RoutingDomainID, values, fields)
+		created, err := m.note(ctx, tx, src.Kind, src.RoutingDomainID, nil, values, fields)
 		if err != nil {
 			return err
 		}
@@ -695,6 +746,12 @@ func judge(p plan, now time.Time, fresh, stale time.Duration) []Finding {
 	for _, a := range p.addresses {
 		if a.status == "reserved" || a.status == "deprecated" {
 			continue
+		}
+		// A Server that may not write to the record saw it all the same.
+		for _, s := range seen[place{a.vrf, a.address}] {
+			if a.lastSeen == nil || s.last.After(*a.lastSeen) {
+				a.lastSeen = &s.last
+			}
 		}
 		if a.lastSeen != nil {
 			if now.Sub(*a.lastSeen) > stale {

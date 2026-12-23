@@ -643,7 +643,7 @@ func (m *Module) serveRun(w http.ResponseWriter, r *http.Request) {
 	// It goes on when the browser leaves, and ends by itself.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Minute)
 	defer cancel()
-	if err := m.Discover(ctx); err != nil {
+	if err := m.discover(ctx, runPause); err != nil {
 		answer(w, err)
 		return
 	}

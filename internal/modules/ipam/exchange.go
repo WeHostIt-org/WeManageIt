@@ -138,7 +138,7 @@ func (m *Module) document(ctx context.Context, a *access, only string) (Document
 
 // safeCell keeps a spreadsheet from running a cell as a formula.
 func safeCell(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+	if s != "" && strings.ContainsRune("=+-@\t\r\n", rune(s[0])) {
 		return "'" + s
 	}
 	return s
@@ -255,7 +255,7 @@ func csvRows(content string) ([]Row, error) {
 		for i, v := range line {
 			if i < len(head) && strings.TrimSpace(v) != "" {
 				// Undo what an export did to a cell that looked like a formula.
-				if len(v) > 1 && v[0] == '\'' && strings.ContainsRune("=+-@", rune(v[1])) {
+				if len(v) > 1 && v[0] == '\'' && strings.ContainsRune("=+-@\t\r\n", rune(v[1])) {
 					v = v[1:]
 				}
 				row[strings.TrimSpace(head[i])] = v
