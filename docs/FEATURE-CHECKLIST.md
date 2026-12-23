@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 429 | 33 |
-| Automation | 278 | 70 |
+| Automation | 279 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
 | Security & access | 252 | 29 |
@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 273 | 86 |
+| Platform | 274 | 86 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1743** | **329** |
+| **Total** | **1745** | **329** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -850,7 +850,8 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0762 — Restrict approvals to specified groups.
 - [x] WMI-3040 — Rejecting an approval needs a person in the app with their own role, as approving does, for every kind (API keys, run and plugin tokens and AI clients refused wherever they could not approve); no recent sign-in, and the requester may still withdraw.
 - [x] WMI-3041 — Require Recent Sign-In on Flow approval nodes, off by default; Run Action, Run Procedure, Stack, Run Command on Server and Create Proxmox Guest force it on and show it locked.
-- [x] WMI-3626 — An installation's only administrator may approve their own plugin action or guarded change with a recent sign-in, a written reason, an audit entry and a notice; a second administrator's approval stays required as soon as there is one. A setting under Approvals turns it off, and changing it is held the same way.
+- [x] WMI-3626 — An installation's only administrator may approve their own plugin action or guarded change with a recent sign-in, a written reason, an audit entry and a notice, once that is turned on under Approvals (off by default, and changing it is held the same way); a second administrator's approval stays required as soon as there is one.
+- [x] WMI-3628 — The only administrator's own approval is refused for a set number of days (7 by default) after another administrator was suspended, demoted, deleted or otherwise removed by any means, needs an Alerter whose test notice arrived, and does not happen unless its audit entry and notice are kept first.
 
 #### Change Calendar
 
@@ -2254,6 +2255,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3624 — Plugin API 20 tools: read-only handlers a plugin offers to the assistant, MCP clients and `wmi plugin tool`, with checked inputs, held by Core to GET and HEAD requests and kept from servers' files, with a limit on runs a minute and on an answer's size.
 - [x] WMI-3625 — Guarded connection fields may name job handlers (plugin API 20), so a long action's settings need what the action needs.
 - [x] WMI-3627 — Consent for a plugin's folder names its extensions, prefix, right and settings, and that of a guarded setting its default, so an update that changes any asks again; the agent checks where a folder's path really leads, refuses key and credential stores, and follows no link swapped in later.
+- [x] WMI-3629 — Plugin tools: secrets masked in answers, errors and logs for every client, a limit of runs in any minute shared by every Core, and method overrides in headers or queries refused.
 
 ### Artificial intelligence
 

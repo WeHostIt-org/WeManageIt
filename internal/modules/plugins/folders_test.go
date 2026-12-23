@@ -10,7 +10,6 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/platform"
@@ -240,14 +239,16 @@ func TestToolsOnlyRead(t *testing.T) {
 	m.APIBase = func() string { return core.URL }
 	b, err := pluginkit.Load(fstest.MapFS{"main.ts": {Data: []byte(`export async function ask(a: any, ctx: any) {
   if (a.method === "big") return { said: "x".repeat(2 << 20) };
+  if (a.method === "token") return { said: "key " + a.key };
+  if (a.method === "fail") throw new Error("refused " + a.key);
   const headers: Record<string, string> = a.override ? { "X-HTTP-Method-Override": "DELETE" } : {};
-  try { const r = await fetch(ctx.connection.url + "/" + a.method, { method: a.method, headers }); return { said: r.status + " " + await r.text() } }
+  try { const r = await fetch(ctx.connection.url + "/" + a.method + (a.query ?? ""), { method: a.method, headers }); return { said: r.status + " " + await r.text() } }
   catch (e) { return { refused: String((e as Error).message) } }
 }`)}, "plugin.json": {Data: []byte(`{"id":"dev.example.ask","name":"Ask","version":"1.0.0","publisher":"Example","summary":"Asks","category":"other","license":"MIT","api":20,
  "connection":{"fields":[{"id":"url","label":"Address","type":"url","required":true}]},"egress":["{url}"],
  "handlers":{"ask":{"file":"main.ts","export":"ask","mode":"read"}},
  "page":{"title":"Ask","tabs":[{"id":"main","label":"Main","sections":[{"type":"facts","source":"ask","items":[{"key":"said","label":"Said"}]}]}]},
- "contributes":{"tools":[{"id":"ask","label":"Ask","description":"Asks the service.","handler":"ask","inputs":[{"id":"method","label":"Method","type":"text"},{"id":"override","label":"Override","type":"boolean"}]}]}}`)}})
+ "contributes":{"tools":[{"id":"ask","label":"Ask","description":"Asks the service.","handler":"ask","inputs":[{"id":"method","label":"Method","type":"text"},{"id":"override","label":"Override","type":"boolean"},{"id":"query","label":"Query","type":"text"},{"id":"key","label":"Key","type":"text"}]}]}}`)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +262,8 @@ func TestToolsOnlyRead(t *testing.T) {
 	if out := tool(map[string]any{"method": "GET"}); !strings.Contains(out, "200 pong") {
 		t.Fatalf("a read: %s", out)
 	}
-	for _, args := range []map[string]any{{"method": "POST"}, {"method": "PUT"}, {"method": "DELETE"}, {"method": "GET", "override": true}} {
+	for _, args := range []map[string]any{{"method": "POST"}, {"method": "PUT"}, {"method": "DELETE"}, {"method": "GET", "override": true}, {"method": "GET", "query": "?page=2&_method=DELETE"},
+		{"method": "GET", "query": "?%5FMETHOD[]=PUT"}, {"method": "GET", "query": "?X-HTTP-Method-Override=DELETE"}, {"method": "GET", "query": "?a=1;_method=PUT"}} {
 		if out := tool(args); !strings.Contains(out, "only reads") {
 			t.Errorf("%v: %s", args, out)
 		}
@@ -269,16 +271,89 @@ func TestToolsOnlyRead(t *testing.T) {
 	if out := tool(map[string]any{"method": "big"}); !strings.Contains(out, "more than 1 MiB") {
 		t.Errorf("a large answer: %.200s", out)
 	}
-	limit := toolLimit
-	defer func() { toolLimit = limit }()
-	toolLimit = newRateLimit(0, time.Minute, 10)
+	key := "ghp_" + strings.Repeat("a1B2", 9)
+	for method, says := range map[string]string{"token": "key ", "fail": "refused "} {
+		if out := tool(map[string]any{"method": method, "key": key}); strings.Contains(out, key) || !strings.Contains(out, says) {
+			t.Errorf("%s: a secret is not masked: %s", method, out)
+		}
+	}
+	// The runs any Core counted in the last minute hold here too, from the
+	// first of them and not from the turn of the minute.
+	if _, err := db.Exec(context.Background(), `DELETE FROM plugin_tool_runs; INSERT INTO plugin_tool_runs(user_id,at) SELECT '`+admin.ID+`',now()-interval '50 seconds' FROM generate_series(1,59)`); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := m.allowTool(context.Background(), admin.ID); err != nil || !ok {
+		t.Fatalf("the 60th run: %v %v", ok, err)
+	}
+	if ok, err := m.allowTool(context.Background(), "someone else"); err != nil || !ok {
+		t.Fatalf("another person's run: %v %v", ok, err)
+	}
 	if out := tool(map[string]any{"method": "GET"}); !strings.Contains(out, "60 tool runs") {
 		t.Errorf("past the limit: %s", out)
 	}
 	if len(got) != 1 || got[0] != "GET /GET" {
 		t.Fatalf("the service got %v", got)
 	}
+	if _, err := db.Exec(context.Background(), `UPDATE plugin_tool_runs SET at=at-interval '11 seconds'`); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := m.allowTool(context.Background(), admin.ID); err != nil || !ok {
+		t.Fatalf("once the first runs are a minute old: %v %v", ok, err)
+	}
 	if w := serve(t, m.call, "POST", "/", CallInput{Args: map[string]any{"method": "POST"}}, map[string]string{"id": p.ID, "handler": "ask"}); !strings.Contains(w.Body.String(), "200 pong") {
 		t.Fatalf("the page's own call: %s", w.Body)
+	}
+}
+
+// TestToolReads says which relayed requests are plain reads.
+func TestToolReads(t *testing.T) {
+	for in, want := range map[string]bool{
+		"https://a.example/x?method=GET&page=2": true,
+		"https://a.example/x":                   true,
+		"https://a.example/x?_method=put":       false,
+		"https://a.example/x?%zz":               false,
+	} {
+		if readsOnly(RelayInput{Method: "GET", URL: in}) != want {
+			t.Errorf("%s: %v", in, !want)
+		}
+	}
+	for _, h := range []string{"X-HTTP-Method-Override", "x_http_method_override", "X-Method-Override", "X-HTTP-Method", "X-Original-Method"} {
+		if readsOnly(RelayInput{Method: "GET", URL: "https://a.example", Headers: [][]string{{h, "DELETE"}}}) {
+			t.Errorf("%s passes", h)
+		}
+	}
+	if !readsOnly(RelayInput{Method: "GET", URL: "https://a.example", Headers: [][]string{{"Accept", "text/html"}}}) {
+		t.Error("an ordinary header is refused")
+	}
+}
+
+// TestToolPrivateNetwork: Core sends a tool's requests, and holds them to
+// the connection's private network switch: an address on this machine is
+// not reached while it is off.
+func TestToolPrivateNetwork(t *testing.T) {
+	reached := false
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true }))
+	defer service.Close()
+	address := strings.Replace(service.URL, "127.0.0.1", "localhost", 1)
+	m, _ := testModule(t)
+	b, err := pluginkit.Load(fstest.MapFS{"plugin.json": {Data: []byte(api10Manifest)}, "main.ts": {Data: []byte(api10Handlers)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := installBundle(t, m, b)
+	inst, _, err := m.Plugin(context.Background(), p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for internal, want := range map[string]bool{"false": false, "true": true} {
+		reached = false
+		e := &egressFor{Plugin: &inst, Private: true, Values: map[string]string{"url": address, "internal": internal}}
+		res, err := m.coreRequest(context.Background(), e, "", "GET", address+"/other", http.Header{}, nil)
+		if err == nil {
+			res.Body.Close()
+		}
+		if reached != want || (err == nil) != want {
+			t.Errorf("switch %s: reached %v, %v", internal, reached, err)
+		}
 	}
 }

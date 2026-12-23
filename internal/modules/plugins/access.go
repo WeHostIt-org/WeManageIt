@@ -420,7 +420,7 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if tool && !readsOnly(in) {
-		platform.Error(w, 403, "A plugin's tool only reads: it sends GET and HEAD requests without a body")
+		platform.Error(w, 403, "A plugin's tool only reads: it sends GET and HEAD requests without a body or a method override")
 		return
 	}
 	target, err := url.Parse(in.URL)
@@ -470,20 +470,48 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 }
 
 // readsOnly says a relayed request is a plain read: GET or HEAD, with no
-// body and no header that asks the service for another method.
+// body and no header or query parameter that asks the service for another
+// method.
 func readsOnly(in RelayInput) bool {
 	if (in.Method != http.MethodGet && in.Method != http.MethodHead) || in.Body != "" {
 		return false
 	}
 	for _, kv := range in.Headers {
-		if len(kv) > 0 && methodOverride[strings.ToLower(strings.TrimSpace(kv[0]))] {
+		if len(kv) > 0 && overridesMethod(kv[0]) {
+			return false
+		}
+	}
+	u, err := url.Parse(in.URL)
+	if err != nil {
+		return false
+	}
+	// A query that does not parse may still mean something to the service.
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return false
+	}
+	for k := range query {
+		if overridesMethod(k) {
 			return false
 		}
 	}
 	return true
 }
 
-var methodOverride = map[string]bool{"x-http-method-override": true, "x-http-method": true, "x-method-override": true}
+// overridesMethod says a header or a query parameter is one frameworks read
+// a request's real method from, however it is written: X-HTTP-Method-Override,
+// x_http_method_override, _method, _method[].
+func overridesMethod(name string) bool {
+	name, _, _ = strings.Cut(strings.ToLower(strings.TrimSpace(name)), "[")
+	switch strings.Trim(strings.ReplaceAll(name, "_", "-"), "-") {
+	case "http-method-override", "x-http-method-override", "x-http-method", "x-method-override", "x-original-method", "x-forwarded-method", "http-method", "method-override":
+		return true
+	case "method":
+		// Only as _method: a plain "method" is an ordinary filter.
+		return strings.HasPrefix(name, "_")
+	}
+	return false
+}
 
 // defaultPort says a URL names no port or its scheme's own.
 func defaultPort(u *url.URL) bool {

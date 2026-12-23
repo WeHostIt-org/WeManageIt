@@ -14,12 +14,13 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
+	"wemanageit/internal/secretscan"
 )
 
 // ServerFiles reads and writes a server's files for the folders an API 20
@@ -241,12 +242,56 @@ func (m *Module) listTools(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-// toolLimit is how many tools one person may run in a minute, by whatever
-// client (AI clients have their own limit as well), and toolAnswer how much
-// one may answer: each run starts a plugin and asks its service.
-var toolLimit = newRateLimit(60, time.Minute, 10000)
+// toolLimit is how many tools one person may run in any minute, by whatever
+// client and on whichever Core (AI clients have their own limit as well),
+// and toolAnswer how much one may answer: each run starts a plugin and asks
+// its service.
+const (
+	toolLimit  = 60
+	toolAnswer = 1 << 20
+)
 
-const toolAnswer = 1 << 20
+const toolSchema = `CREATE TABLE IF NOT EXISTS plugin_tool_runs(user_id text NOT NULL,at timestamptz NOT NULL DEFAULT clock_timestamp());
+CREATE INDEX IF NOT EXISTS plugin_tool_runs_user ON plugin_tool_runs(user_id,at);`
+
+// allowTool counts a person's run and says whether it is within the limit.
+// The runs of the last minute are kept in the database, which every Core
+// shares.
+func (m *Module) allowTool(ctx context.Context, user string) (ok bool, err error) {
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.plugins.tools:' || $1))`, user); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM plugin_tool_runs WHERE user_id=$1 AND at<=clock_timestamp()-interval '1 minute'`, user); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO plugin_tool_runs(user_id) SELECT $1::text WHERE (SELECT count(*) FROM plugin_tool_runs WHERE user_id=$1)<$2`, user, toolLimit)
+		ok = err == nil && tag.RowsAffected() == 1
+		return err
+	})
+	return ok, err
+}
+
+// maskTool hides secrets in a tool's answer, its error and its logs: its
+// readers may be AI clients, and an error may repeat what a service said.
+// A tool hands out no files or revealed secrets.
+func maskTool(res Result) Result {
+	if res.File != nil || res.Secret != "" {
+		return Result{Error: "A tool cannot hand out files or secrets"}
+	}
+	if len(res.Result) > toolAnswer {
+		return Result{Error: "The tool answered more than 1 MiB; ask for less"}
+	}
+	res.Error, res.Logs = secretscan.Mask(res.Error, true), secretscan.Mask(res.Logs, true)
+	if len(res.Result) > 0 {
+		clean := json.RawMessage(secretscan.Mask(string(res.Result), true))
+		if !json.Valid(clean) {
+			return Result{Error: "The tool's answer could not be read safely"}
+		}
+		res.Result = clean
+	}
+	return res
+}
 
 // toolKey marks a request call serves for runTool.
 type toolKey struct{}
@@ -260,7 +305,10 @@ func (m *Module) runTool(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	if !toolLimit.allow(platform.CurrentUser(r).ID) {
+	if ok, err := m.allowTool(r.Context(), platform.CurrentUser(r).ID); err != nil {
+		platform.Error(w, 503, "Could not check how many tools you ran; try again")
+		return
+	} else if !ok {
 		platform.Error(w, http.StatusTooManyRequests, "That is more than 60 tool runs in a minute; try again shortly")
 		return
 	}

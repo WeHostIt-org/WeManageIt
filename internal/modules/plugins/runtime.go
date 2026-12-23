@@ -18,6 +18,7 @@ import (
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
+	"wemanageit/internal/secretscan"
 )
 
 // wrapper runs one handler: it reads the call from stdin's first line,
@@ -695,11 +696,15 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := m.Run(ctx, id, handler, in.Args)
 	if err != nil {
-		platform.Error(w, 409, err.Error())
+		msg := err.Error()
+		if inv.Tool {
+			msg = secretscan.Mask(msg, true)
+		}
+		platform.Error(w, 409, msg)
 		return
 	}
-	if inv.Tool && len(res.Result) > toolAnswer {
-		res = Result{Error: "The tool answered more than 1 MiB; ask for less"}
+	if inv.Tool {
+		res = maskTool(res)
 	}
 	if !g.Admin {
 		// The handler's logs are for administrators.

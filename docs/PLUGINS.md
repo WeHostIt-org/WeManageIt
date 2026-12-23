@@ -1501,13 +1501,16 @@ Core runs it as the page would run the handler: for administrators, on the conne
 
 Core holds a tool's run to reading, whatever its handler tries, since an AI client may start it:
 
-- its requests to the connection's hosts all go through Core, which sends only `GET` and `HEAD`, with no body and no header that asks for another method, and opens no WebSocket. They trust public certificate authorities and a pinned certificate, not a certificate authority kept in the connection;
+- its requests to the connection's hosts all go through Core, which sends only `GET` and `HEAD`, with no body and no header or query parameter that asks for another method (such as `X-HTTP-Method-Override` or `_method`), and opens no WebSocket. An address on a private network is reached only while the connection's switch for it is on. They trust public certificate authorities and a pinned certificate, not a certificate authority kept in the connection;
 - of `ctx.wmi` it gets only the declared operations that are `GET`;
-- of the host functions it gets `log`, `store.get`, `store.list`, `secrets.get`, `session.baseUrl`, `identity.users`, `identity.providers` and `backupState.read`. `ctx.files` is refused.
+- of the host functions it gets `log`, `store.get`, `store.list`, `secrets.get`, `session.baseUrl` and `backupState.read`. `ctx.files` is refused.
+- secrets are masked in its answer, its error and its logs, whoever asks: an AI client, the API or the command line. It hands out no files and reveals no secrets.
 
-A person runs up to 60 tools a minute, and an answer is at most 1 MiB. A service that changes something on a `GET` is beyond what Core can tell, so a tool must not ask for such an address.
+A person runs up to 60 tools in any minute, counted over every Core of the installation, and an answer is at most 1 MiB. A service that changes something on a `GET` is beyond what Core can tell, so a tool must not ask for such an address.
 
-## API| Route | Does |
+## API
+
+| Route | Does |
 | --- | --- |
 | `GET /api/marketplace` | Offers, installed plugins, catalogs, notes, and categories with their labels, definitions and headings |
 | `GET/POST /api/marketplace/catalogs`, `DELETE /api/marketplace/catalogs/{id}`, `POST …/{id}/refresh`, `PUT …/{id}/token` | Catalogs and their access tokens |
