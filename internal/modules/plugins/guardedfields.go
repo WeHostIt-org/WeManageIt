@@ -227,7 +227,7 @@ func (m *Module) guardFields(w http.ResponseWriter, r *http.Request, p *Installe
 	}
 	id := platform.ID()
 	q := approvals.Request{WorkspaceID: ws, Kind: "plugin", RunID: id, Key: "connection", SourceID: p.ID, SourceName: p.Manifest.Name,
-		Title: truncate(p.Manifest.Name+": change "+what+" of "+confirmName, 200), RequireAuth: true, DisallowSelf: true, StartedBy: u,
+		Title: truncate(p.Manifest.Name+": change "+what+" of "+confirmName, 200), RequireAuth: true, DisallowSelf: true, SoleAdmin: true, StartedBy: u,
 		Roles: a.Roles, Groups: a.Groups, Timeout: a.Timeout}
 	var desc strings.Builder
 	fmt.Fprintf(&desc, "%s asks to change **%s** of the %s connection %s. These settings decide what guarded actions send, so the change waits for an approval.\n\n", u.Username, what, p.Manifest.Name, confirmName)
@@ -281,8 +281,12 @@ func (m *Module) guardFields(w http.ResponseWriter, r *http.Request, p *Installe
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE plugin_approval_requests SET approval_id=$2 WHERE id=$1`, id, approval.ID)
 	platform.Audit(m.DB, r, "plugin.connection.request", p.ID+"/"+held.ID, "waiting; approval "+approval.ID+"; fields "+what)
+	msg := "Waiting for another administrator's approval"
+	if m.Approvals.BySelf(ctx, approval) {
+		msg = soleMessage
+	}
 	platform.JSON(w, 202, map[string]any{"approval": map[string]any{"id": approval.ID, "request": id, "state": approval.State, "expiresAt": approval.ExpiresAt},
-		"result": map[string]any{"message": "Waiting for another administrator's approval"}})
+		"result": map[string]any{"message": msg}})
 	return true
 }
 

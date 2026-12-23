@@ -158,7 +158,7 @@ func (m *Module) requestApproval(w http.ResponseWriter, r *http.Request, p *Inst
 	id := platform.ID()
 	digest := inputDigest(handler, in.Args)
 	q := approvals.Request{WorkspaceID: ws, Kind: "plugin", RunID: id, Key: "call", SourceID: p.ID, SourceName: p.Manifest.Name,
-		Title: truncate(p.Manifest.Name+": "+label, 200), RequireAuth: true, DisallowSelf: true, Timeout: a.Timeout(), StartedBy: platform.ContextUser(ctx)}
+		Title: truncate(p.Manifest.Name+": "+label, 200), RequireAuth: true, DisallowSelf: true, SoleAdmin: true, Timeout: a.Timeout(), StartedBy: platform.ContextUser(ctx)}
 	q.StartedBy.Role = u.Role
 	switch {
 	case a.Approvers == "admins":
@@ -204,10 +204,16 @@ func (m *Module) requestApproval(w http.ResponseWriter, r *http.Request, p *Inst
 	case len(q.Groups) > 0:
 		msg = "Waiting for approval by a member of " + q.Groups[0]
 	}
+	if m.Approvals.BySelf(ctx, approval) {
+		msg = soleMessage
+	}
 	platform.JSON(w, 202, map[string]any{"approval": map[string]any{"id": approval.ID, "request": id, "state": approval.State, "expiresAt": approval.ExpiresAt},
 		"result": map[string]any{"message": msg}})
 	return true
 }
+
+// soleMessage tells the only administrator what comes next.
+const soleMessage = "You are the only administrator: approve this yourself under Approvals, with a recent sign-in and a reason"
 
 func truncate(s string, n int) string {
 	if len(s) > n {
@@ -245,7 +251,8 @@ func (m *Module) permitApproval(ctx context.Context, a approvals.Approval, u pla
 	if err != nil {
 		return false, "This plugin request no longer exists"
 	}
-	if q.requesterID == u.ID {
+	// a.SoleAdmin: the approvals module found them the only administrator.
+	if q.requesterID == u.ID && !a.SoleAdmin {
 		return false, "You asked for this; someone else must approve it"
 	}
 	if q.Approvers == "workspace-admins" {

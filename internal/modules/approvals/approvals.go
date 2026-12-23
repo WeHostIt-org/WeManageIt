@@ -74,9 +74,15 @@ type Approval struct {
 	CanRespond bool `json:"canRespond"`
 	// Why says why the caller may not respond.
 	Why string `json:"why,omitempty"`
+	// SoleAdmin: the caller asked for it and may approve it only as the
+	// installation's only administrator, with a written reason (sole.go).
+	SoleAdmin bool `json:"soleAdmin,omitempty"`
 	// URLs are its links, for those who can see it.
 	URLs      *URLs `json:"urls,omitempty"`
 	startedID string
+	// soleOpened: the kind allows the only administrator to answer their
+	// own request, and nobody else could answer it when it opened.
+	soleOpened bool
 	// approvers are who belonged to Groups when it opened (snapshot is
 	// false for approvals from before they were kept).
 	approvers []string
@@ -131,6 +137,11 @@ type Request struct {
 	// StepUp asks the approver for a recent sign-in whatever the kind: for
 	// a Flow step whose Approval stands in for the person's own sign-in.
 	StepUp bool
+	// SoleAdmin lets whoever asked approve it when they are the
+	// installation's only administrator and nobody else could, despite
+	// DisallowSelf: with a recent sign-in, a written reason, an audit entry
+	// and a notice, while the approval settings allow it (sole.go).
+	SoleAdmin bool
 }
 
 type Module struct {
@@ -158,7 +169,10 @@ type Module struct {
 	// plugin token, a service account's token or an AI client. Nil checks
 	// only for AI clients and an Authorization header.
 	Session func(ctx context.Context) bool
-	kinds   map[string]Kind
+	// Notify announces what the only administrator approved for themselves
+	// and changes to the approval settings.
+	Notify func(ctx context.Context, key, level, title, message string, details map[string]string) error
+	kinds  map[string]Kind
 }
 
 // Kind is what a module that opens approvals of its own kind adds: who
@@ -275,10 +289,15 @@ INSERT INTO module_migrations VALUES('approvals',4);`); err != nil {
 	if _, err = tx.Exec(ctx, `ALTER TABLE approvals ADD COLUMN IF NOT EXISTS step_up boolean NOT NULL DEFAULT false`); err != nil {
 		return nil, err
 	}
+	if _, err = tx.Exec(ctx, soleSchema); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault}, nil
+	m := &Module{DB: db, Vault: vault}
+	m.RegisterKind(SettingsKind, Kind{StepUp: true, Resolved: m.settingsResolved})
+	return m, nil
 }
 
 // separatedRight is the right a kind of approval needs under separation of
@@ -302,14 +321,14 @@ func separatedRight(a Approval) (string, string) {
 // expired.
 const columns = `id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,
  COALESCE(started_by::text,''),started_by_name,CASE WHEN state='waiting' AND expires_at<now() THEN 'expired' ELSE state END,
- response,message,responder,created_at,expires_at,resolved_at,roles,approvers IS NOT NULL,COALESCE(approvers::text[],'{}'),responder_id,step_up`
+ response,message,responder,created_at,expires_at,resolved_at,roles,approvers IS NOT NULL,COALESCE(approvers::text[],'{}'),responder_id,step_up,sole_admin`
 
 func scan(row pgx.Row) (Approval, error) {
 	var a Approval
 	var form, resp []byte
 	err := row.Scan(&a.ID, &a.WorkspaceID, &a.Kind, &a.RunID, &a.Key, &a.SourceID, &a.SourceName, &a.Title, &a.Description, &form, &a.RequireAuth,
 		&a.DisallowSelf, &a.Groups, &a.startedID, &a.StartedBy, &a.State, &resp, &a.Message, &a.Responder, &a.CreatedAt, &a.ExpiresAt, &a.ResolvedAt, &a.Roles,
-		&a.snapshot, &a.approvers, &a.ResponderID, &a.StepUp)
+		&a.snapshot, &a.approvers, &a.ResponderID, &a.StepUp, &a.soleOpened)
 	if len(form) > 0 && string(form) != "null" {
 		a.Form = form
 	}
@@ -376,7 +395,7 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	}
 	// Who may answer is decided now: joining a group later does not make
 	// someone an approver of an approval already waiting.
-	_, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles,step_up,approvers)
+	tag, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles,step_up,approvers)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,now()+make_interval(secs => $16),$17,$18,
  ARRAY(SELECT DISTINCT unnest(g.members) FROM workspace_groups g WHERE g.workspace_id=$2 AND lower(g.name)=ANY(SELECT lower(x) FROM unnest($13::text[]) x)))
  ON CONFLICT (kind,run_id,key) DO NOTHING`,
@@ -385,7 +404,18 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	if err != nil {
 		return Approval{}, err
 	}
-	return m.Get(ctx, q.Kind, q.RunID, q.Key)
+	a, err := m.Get(ctx, q.Kind, q.RunID, q.Key)
+	if err != nil || tag.RowsAffected() == 0 || !q.SoleAdmin || !q.DisallowSelf || q.StartedBy.ID == "" {
+		return a, err
+	}
+	if n, err := m.others(ctx, a, a.startedID); err != nil || n > 0 {
+		// When it cannot be told, someone else must answer.
+		return a, nil
+	}
+	if _, err = m.DB.Exec(ctx, `UPDATE approvals SET sole_admin=true WHERE id=$1`, a.ID); err == nil {
+		a.soleOpened = true
+	}
+	return a, nil
 }
 
 // Get reads an approval by its run and key.
@@ -549,9 +579,13 @@ func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool,
 		return false, "This needs " + label + ", which is separated from administration"
 	}
 	if a.DisallowSelf && u.ID == a.startedID {
-		return false, "You started this run; someone else must approve it"
+		ok, why := m.soleMay(ctx, a, u)
+		if !ok {
+			return false, why
+		}
+		a.SoleAdmin = true
 	}
-	if len(a.Groups) > 0 {
+	if len(a.Groups) > 0 && !a.SoleAdmin {
 		member := slices.Contains(a.approvers, u.ID)
 		if !a.snapshot {
 			member = workspaces.InGroups(ctx, m.DB, a.WorkspaceID, u.ID, a.Groups)

@@ -16,6 +16,8 @@ import (
 
 func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/approvals", m.list)
+	private.HandleFunc("GET /api/approvals/settings", m.getSettings)
+	private.HandleFunc("PUT /api/approvals/settings", m.saveSettings)
 	private.HandleFunc("GET /api/approvals/{id}", m.get)
 	private.HandleFunc("POST /api/approvals/{id}/approve", m.approve)
 	private.HandleFunc("POST /api/approvals/{id}/reject", m.reject)
@@ -69,6 +71,7 @@ func (m *Module) Visible(ctx context.Context, u platform.User, workspace, state,
 		if why := m.machineRefusal(ctx, a, person); a.CanRespond && why != "" {
 			a.CanRespond, a.Why = false, why
 		}
+		a.SoleAdmin = a.byStarter(u)
 		kept = append(kept, a)
 	}
 	return kept, nil
@@ -138,7 +141,14 @@ func (m *Module) load(w http.ResponseWriter, r *http.Request) (Approval, bool) {
 	if why := m.machineRefusal(r.Context(), a, m.isPerson(r.Context(), notBrowser(r))); a.CanRespond && why != "" {
 		a.CanRespond, a.Why = false, why
 	}
+	a.SoleAdmin = a.byStarter(u)
 	return a, true
+}
+
+// byStarter reports that u may answer a although they asked for it, which
+// only the only administrator may (soleMay).
+func (a Approval) byStarter(u platform.User) bool {
+	return a.CanRespond && a.DisallowSelf && a.startedID != "" && a.startedID == u.ID
 }
 
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
@@ -156,6 +166,9 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 
 type ApproveInput struct {
 	Payload map[string]any `json:"payload"`
+	// Reason is why the only administrator approves their own request
+	// (soleAdmin on the approval); it is kept and audited.
+	Reason string `json:"reason,omitempty"`
 }
 
 type RejectInput struct {
@@ -185,9 +198,23 @@ func (m *Module) approve(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, why)
 		return
 	}
+	// The only administrator answers their own request in person, with a
+	// reason and a recent sign-in, whatever the kind allows otherwise.
+	reason := ""
+	if a.SoleAdmin {
+		if !m.isPerson(r.Context(), notBrowser(r)) {
+			platform.Error(w, 403, "Approve in the app, signed in as yourself: API keys and tokens cannot approve this")
+			return
+		}
+		var ok bool
+		if reason, ok = goodReason(in.Reason); !ok {
+			platform.Error(w, 400, reasonNeeded)
+			return
+		}
+	}
 	// Every kind but workflow and Flow approvals needs a recent sign-in to
 	// approve, unless it says why not.
-	if m.needsStepUp(a) {
+	if m.needsStepUp(a) || a.SoleAdmin {
 		if m.StepUp == nil {
 			platform.Error(w, 503, "Step-up is unavailable, so this approval cannot be given")
 			return
@@ -195,6 +222,10 @@ func (m *Module) approve(w http.ResponseWriter, r *http.Request) {
 		if !m.StepUp(w, r) {
 			return
 		}
+	}
+	if a.SoleAdmin {
+		m.answer(w, r, a, true, in.Payload, "Approved by the only administrator, who asked for it: "+reason)
+		return
 	}
 	m.answer(w, r, a, true, in.Payload, "")
 }
@@ -241,7 +272,14 @@ func (m *Module) answer(w http.ResponseWriter, r *http.Request, a Approval, appr
 	if !m.written(w, err) {
 		return
 	}
-	platform.Audit(m.DB, r, "approval."+out.State, out.ID, "success")
+	if a.SoleAdmin && approve {
+		_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "approval.approved", out.ID, "success; approved their own request as the only administrator",
+			map[string]any{"onlyAdministrator": true, "message": message, "title": out.Title, "kind": out.Kind}))
+		m.announce(r.Context(), "approvals.sole:"+out.ID, "An administrator approved their own request",
+			u.Username+" is the only administrator and approved what they asked for: "+out.Title+". "+message, map[string]string{"user": u.Username, "approval": out.ID})
+	} else {
+		platform.Audit(m.DB, r, "approval."+out.State, out.ID, "success")
+	}
 	out.CanRespond = false
 	platform.JSON(w, 200, out)
 }

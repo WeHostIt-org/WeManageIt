@@ -1883,6 +1883,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	approvalModule.Base = actionModule.PublicURL
+	approvalModule.Notify = a.Notify
 	// Remote Access's access requests are answered here (RA3), and a
 	// break-glass use raises a critical alert.
 	remoteModule.RegisterApprovals(approvalModule)
