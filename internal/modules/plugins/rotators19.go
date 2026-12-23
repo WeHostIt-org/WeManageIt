@@ -8,7 +8,7 @@ import (
 	"wemanageit/internal/pluginkit"
 )
 
-// Plugin API 18: ways to rotate a provider's token (pluginkit/api18.go).
+// Plugin API 19: ways to rotate a provider's token (pluginkit/api19.go).
 // Secrets Management runs the handlers itself, for nobody, without a
 // connection, and only where the rotator says.
 
@@ -46,5 +46,5 @@ func (m *Module) RunSecretRotator(ctx context.Context, plugin, digest, handler s
 	if installed != digest {
 		return nil, errors.New("The plugin changed since this rotation began")
 	}
-	return m.runForCore(ctx, NotifyRun{Plugin: plugin, Handler: handler, Args: args, Hosts: hosts, Secrets: secrets}, "secretRotator", 18)
+	return m.runForCore(ctx, NotifyRun{Plugin: plugin, Handler: handler, Args: args, Hosts: hosts, Secrets: secrets}, "secretRotator", 19)
 }

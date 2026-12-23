@@ -36,28 +36,17 @@
     "summary": "Every kind of grant Core and the web both list.",
     "category": "cloud",
     "license": "MIT",
-    "api": 18,
+    "api": 19,
     "permissions": {
-      "operations": [
-        "servers.read"
-      ]
+      "operations": ["servers.read"]
     },
-    "host": [
-      "alerts",
-      "audit",
-      "backups.read"
-    ],
-    "egress": [
-      "{url}",
-      "api.example.com"
-    ],
+    "host": ["alerts", "audit", "backups.read"],
+    "egress": ["{url}", "api.example.com"],
     "hooks": [
       {
         "id": "inbound",
         "authorization": true,
-        "host": [
-          "alerts"
-        ]
+        "host": ["alerts"]
       }
     ],
     "rights": [
@@ -178,9 +167,7 @@
         "id": "shell",
         "label": "Shell",
         "open": "view",
-        "ports": [
-          22
-        ]
+        "ports": [22]
       }
     ]
   }

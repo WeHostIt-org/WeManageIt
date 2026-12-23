@@ -136,7 +136,8 @@ place, the variable or file and the line, never the value. Remove it there, then
 [rotate the secret](#rotate-a-secret): what was once in a repository stays in its history.
 
 Containers that get a secret as an environment variable on purpose are listed apart, because everybody who may inspect
-the container can read it. [Config files](CONFIG-FILES.md) keep a value out of the environment.
+the container can read it. [Bound values as files](STACKS.md#bound-values-as-files) and
+[config files](CONFIG-FILES.md) keep a value out of the environment.
 
 Core searches every 24 hours; **Search Now** does it at once. Change the hours under **Settings**, or set 0 to never
 search. Very short and very common values are not searched for. Places Core could not read are named. Core looks at the
@@ -359,7 +360,7 @@ before Core does, so a webhook that arrives in between is refused; most senders 
 
 A plugin can add more, for tokens its provider issues: it makes a new token, and the old one is ended after the grace
 period. The plugin and the provider get the value, so such a rotation needs a second administrator wherever a reveal
-does. For plugin authors: [Rotating provider tokens](PLUGINS.md#rotating-provider-tokens-api-18).
+does. For plugin authors: [Rotating provider tokens](PLUGINS.md#rotating-provider-tokens-api-19).
 
 To check a PostgreSQL password, Core signs in as the role. So that the password cannot reach another server:
 

@@ -305,7 +305,7 @@ export type Contributes = {
   cutover?: { label: string } | null;
   /** API 17: routes for Docs public sites' own host names. */
   siteRoute?: { label: string; apply: string; remove: string } | null;
-  /** API 18: ways to rotate a provider's token. */
+  /** API 19: ways to rotate a provider's token. */
   secretRotators?: { id: string; label: string }[] | null;
   containment?: {
     label: string;

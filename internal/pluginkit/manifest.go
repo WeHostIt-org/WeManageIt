@@ -45,9 +45,10 @@ import (
 // API 17 adds Flow templates a plugin ships, backup state a plugin reads,
 // a form-login credential type and wider tables searched per connection
 // (see api17.go).
-// API 18 adds ways to rotate a provider's token for Secrets Management
-// (see api18.go).
-const API = 18
+// API 18 is kept for Operations Intelligence.
+// API 19 adds ways to rotate a provider's token for Secrets Management
+// (see api19.go).
+const API = 19
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -652,7 +653,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	}
 	m.api16Problems(handler, fields, bad)
 	m.api17Problems(files, bad)
-	m.api18Problems(handler, bad)
+	m.api19Problems(handler, bad)
 	m.siteRouteProblems(handler, bad)
 	m.searchProblems17(bad)
 	sort.Strings(out)

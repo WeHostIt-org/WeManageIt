@@ -11,7 +11,7 @@ import (
 )
 
 // PluginRotator is a way to rotate that an installed plugin adds (plugin
-// API 18): the provider makes the new value.
+// API 19): the provider makes the new value.
 type PluginRotator struct {
 	Plugin, Name, Digest string
 	pluginkit.SecretRotator

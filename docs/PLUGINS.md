@@ -1444,14 +1444,14 @@ For a plugin with several connections (`connection.multiple`):
 
 Only Core runs them: the plugin's page, nodes, Flows and the call route cannot (`only WeManageIt runs it`), so they may not need step-up or approval. Core calls them only on instance connections, never a workspace's own, only for a site whose space is Public and online and whose host name is verified, and only when an instance administrator who administers the space chose the connection. Core removes the old route before it makes a new one, records the host name and connection before each `apply`, gives each call 30 seconds, asks the Change Calendar first (kind `docs.site.route`) and audits each call. The plugin is listed for consent with `site-route`.
 
-## Rotating provider tokens (API 18)
+## Rotating provider tokens (API 19)
 
 `contributes.secretRotators` adds ways to rotate a secret that a provider issues, such as an API token, to
 [Secrets](SECRETS.md#rotate-a-secret). An administrator picks one under **Rotation** on a secret, next to Core's own.
 
 ```json
 {
-  "api": 18,
+  "api": 19,
   "egress": ["api.example.com"],
   "contributes": {
     "secretRotators": [{

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Plugin API 18 adds contributes.secretRotators: ways to rotate a secret of
+// Plugin API 19 adds contributes.secretRotators: ways to rotate a secret of
 // Secrets Management that a provider issues, such as an API token
 // (docs/PLUGINS.md, "Rotating provider tokens"). The provider makes the
 // value, so the old and the new one both work until Core revokes one.
@@ -48,7 +48,7 @@ type SecretRotatorSetting struct {
 
 // SecretRotators are the plugin's, none for an older API.
 func (m *Manifest) SecretRotators() []SecretRotator {
-	if m.API < 18 || m.Contributes == nil {
+	if m.API < 19 || m.Contributes == nil {
 		return nil
 	}
 	return m.Contributes.SecretRotators
@@ -58,12 +58,12 @@ func (m *Manifest) secretRotatorHandler(h string) bool {
 	return h != "" && slices.ContainsFunc(m.SecretRotators(), func(r SecretRotator) bool { return h == r.Check || h == r.Create || h == r.Revoke })
 }
 
-func (m *Manifest) api18Problems(handler func(where, name, mode string), bad func(string, ...any)) {
+func (m *Manifest) api19Problems(handler func(where, name, mode string), bad func(string, ...any)) {
 	if m.Contributes == nil || len(m.Contributes.SecretRotators) == 0 {
 		return
 	}
-	if m.API < 18 {
-		bad("contributes.secretRotators needs api 18")
+	if m.API < 19 {
+		bad("contributes.secretRotators needs api 19")
 	}
 	if len(m.Contributes.SecretRotators) > 20 {
 		bad("contributes.secretRotators: up to 20")
@@ -110,9 +110,9 @@ func (m *Manifest) api18Problems(handler func(where, name, mode string), bad fun
 	}
 }
 
-// grants18 names what API 18 asks consent for: each rotator, which gets
+// grants19 names what API 19 asks consent for: each rotator, which gets
 // the secrets it rotates.
-func (m *Manifest) grants18() []string {
+func (m *Manifest) grants19() []string {
 	out := []string{}
 	for _, r := range m.SecretRotators() {
 		out = append(out, "secret-rotator:"+r.ID)
