@@ -1729,6 +1729,262 @@ impl Client {
         self.call("POST", "/api/ipam/dns/changes", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List devices.
+    ///
+    /// Every computer behind an agent that the caller may see, servers and workstations: who uses it, whether it is connected, its system and hardware, disk encryption, pending updates, and how many policies it breaks. updates and security are null until its updates were checked.
+    ///
+    /// `GET /api/devices` · requires any role.
+    pub async fn list_devices(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/devices", query, None).await
+    }
+
+    /// Read a device.
+    ///
+    /// Its last inventory, what its agent can do, how it stands with each policy and, for people who manage it, who is signed in and its assistance sessions. inventory.withheld names what the device keeps to itself.
+    ///
+    /// `GET /api/devices/{id}` · requires any role.
+    pub async fn read_device(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/devices/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Say who uses a device.
+    ///
+    /// Needs write on the device. ownership is company or personal: for a personal device Core keeps no sessions, services or addresses, runs no scripts and starts no updates. Only administrators make a personal device the company's. version is the one that was read, 0 for the first time.
+    ///
+    /// `PUT /api/devices/{id}` · requires any role.
+    ///
+    /// Body schema: `DeviceInput` in the OpenAPI contract.
+    pub async fn say_who_uses_device<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/devices/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a device's inventory now.
+    ///
+    /// Needs write on the device. One that is away is read when it next connects (wanted).
+    ///
+    /// `POST /api/devices/{id}/refresh` · requires any role.
+    pub async fn read_device_s_inventory_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/devices/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// Read the device settings.
+    ///
+    /// gatewayProblem, for administrators, is why a shared screen cannot open yet.
+    ///
+    /// `GET /api/devices/settings` · requires any role.
+    pub async fn read_device_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/devices/settings", query, None).await
+    }
+
+    /// Save the device settings.
+    ///
+    /// Current version required. Self-service and remote assistance are off until turned on. Turning off approval of patch runs, or allowing control in remote assistance, needs a recent sign-in. Turning assistance off ends open sessions.
+    ///
+    /// `PUT /api/devices/settings` · requires administrator.
+    ///
+    /// Body schema: `DeviceSettingsInput` in the OpenAPI contract.
+    pub async fn save_device_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/devices/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List unused install codes.
+    ///
+    /// All of them for administrators, the caller's own for others. The codes themselves are never shown again.
+    ///
+    /// `GET /api/devices/codes` · requires any role.
+    pub async fn list_unused_install_codes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/devices/codes", query, None).await
+    }
+
+    /// Make a device's install code.
+    ///
+    /// A command that enrols one device once, within the hours of the settings. The device waits for an administrator's approval before it receives work. With self-service on, other people make codes for their own workstation, without scripts and terminals; at most 5 unused ones. The command is shown once.
+    ///
+    /// `POST /api/devices/codes` · requires any role.
+    ///
+    /// Body schema: `DeviceCodeInput` in the OpenAPI contract.
+    pub async fn make_device_s_install_code<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/devices/codes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an unused install code.
+    ///
+    /// The caller's own, or any for administrators.
+    ///
+    /// `DELETE /api/devices/codes/{id}` · requires any role.
+    pub async fn remove_unused_install_code(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/devices/codes/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List device groups.
+    ///
+    /// Edge Groups with the devices the caller may see, their waiting updates, broken policies and maintenance windows.
+    ///
+    /// `GET /api/devices/groups` · requires any role.
+    pub async fn list_device_groups(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/devices/groups", query, None).await
+    }
+
+    /// Set a group's maintenance windows.
+    ///
+    /// Patch runs update the group's devices only inside a window. Without windows, any time is fine.
+    ///
+    /// `PUT /api/devices/groups/{id}` · requires administrator.
+    ///
+    /// Body schema: `DeviceGroupInput` in the OpenAPI contract.
+    pub async fn set_group_s_maintenance_windows<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/devices/groups/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List device policies.
+    ///
+    /// With how many devices keep to each, break it, or did not say, among those the caller may see.
+    ///
+    /// `GET /api/devices/policies` · requires any role.
+    pub async fn list_device_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/devices/policies", query, None).await
+    }
+
+    /// Add a device policy.
+    ///
+    /// kind software (packages that must or must not be installed; a name may end in *), security (disk encryption, secure boot, security updates, restarts), baseline (the approved compliance baseline) or script (an Action placed on Server hosts). A policy reports; it changes nothing on a device.
+    ///
+    /// `POST /api/devices/policies` · requires administrator.
+    ///
+    /// Body schema: `DevicePolicyInput` in the OpenAPI contract.
+    pub async fn add_device_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/devices/policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a device policy.
+    ///
+    /// With each device's result and what was found.
+    ///
+    /// `GET /api/devices/policies/{id}` · requires any role.
+    pub async fn read_device_policy(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/devices/policies/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a device policy.
+    ///
+    /// Current version required.
+    ///
+    /// `PUT /api/devices/policies/{id}` · requires administrator.
+    ///
+    /// Body schema: `DevicePolicyInput` in the OpenAPI contract.
+    pub async fn change_device_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/devices/policies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a device policy.
+    ///
+    /// Its results go with it. Nothing changes on the devices.
+    ///
+    /// `DELETE /api/devices/policies/{id}` · requires administrator.
+    pub async fn delete_device_policy(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/devices/policies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Run a script policy's Action.
+    ///
+    /// On the devices that have not run its deployed version, or all of them. The host run waits for its Approval like any other.
+    ///
+    /// `POST /api/devices/policies/{id}/run` · requires administrator.
+    ///
+    /// Body schema: `DevicePolicyRunInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn run_script_policy_s_action<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/devices/policies/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List patch runs.
+    ///
+    /// The last 100.
+    ///
+    /// `GET /api/devices/patch-runs` · requires administrator.
+    pub async fn list_patch_runs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/devices/patch-runs", query, None).await
+    }
+
+    /// Preview a patch run.
+    ///
+    /// Every device in order, with why some are left out, and the digest that starting the run needs.
+    ///
+    /// `POST /api/devices/patch-runs/preview` · requires administrator.
+    ///
+    /// Body schema: `DevicePatchOptions` in the OpenAPI contract.
+    pub async fn preview_patch_run<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/devices/patch-runs/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Start a patch run.
+    ///
+    /// Needs a recent sign-in, and the digest of a preview that still holds. It waits for somebody else's Approval unless the settings say otherwise. Groups are updated one after another, inside their windows; failures stop it.
+    ///
+    /// `POST /api/devices/patch-runs` · requires administrator.
+    ///
+    /// Body schema: `DevicePatchRunInput` in the OpenAPI contract.
+    pub async fn start_patch_run<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/devices/patch-runs", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a patch run.
+    ///
+    /// With each device's state.
+    ///
+    /// `GET /api/devices/patch-runs/{id}` · requires administrator.
+    pub async fn read_patch_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/devices/patch-runs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Stop a patch run.
+    ///
+    /// No more devices start. Updates that run now go on, so that no package is left half installed.
+    ///
+    /// `POST /api/devices/patch-runs/{id}/stop` · requires administrator.
+    pub async fn stop_patch_run(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/devices/patch-runs/{id}/stop", &[("id", id)]), &[], None).await
+    }
+
+    /// Report on devices as assets.
+    ///
+    /// Owner, status, cost centre, purchase, warranty and end of life from the Inventory for each device the caller may see. warranty is ended, ending (within warrantyDays), covered or unknown.
+    ///
+    /// `GET /api/devices/assets` · requires any role.
+    pub async fn report_on_devices_as_assets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/devices/assets", query, None).await
+    }
+
+    /// Ask to see a device's screen.
+    ///
+    /// Needs write and terminal access on the device, and a recent sign-in. The person at the device is asked on their screen, with the reason, and nothing starts without their yes.
+    ///
+    /// `POST /api/devices/{id}/assist` · requires any role.
+    ///
+    /// Body schema: `DeviceAssistInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn ask_to_see_device_s_screen<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/devices/{id}/assist", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read an assistance session.
+    ///
+    /// status asking, active, declined, ended or failed. While it is active, connection opens the screen through Remote Access, for whoever asked.
+    ///
+    /// `GET /api/devices/assist/{session}` · requires any role.
+    pub async fn read_assistance_session(&self, session: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/devices/assist/{session}", &[("session", session)]), query, None).await
+    }
+
+    /// End an assistance session.
+    ///
+    /// Whoever asked, or an administrator. The person at the device ends it there.
+    ///
+    /// `POST /api/devices/assist/{session}/end` · requires any role.
+    pub async fn end_assistance_session(&self, session: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/devices/assist/{session}/end", &[("session", session)]), &[], None).await
+    }
+
     /// Read the supply chain's numbers and settings.
     ///
     /// For the Servers in the caller's vulnerability scope: images by what their signatures showed, with a component list, on an outdated or retired base; components with denied or unlisted licences; and how many keys, rules and VEX statements there are.

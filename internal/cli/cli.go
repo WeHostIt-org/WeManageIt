@@ -126,6 +126,8 @@ Resources:
   supply-chain sbom <image@digest> <file> [--stack <id>] | vex <file>
   network search <address|MAC|name> | prefixes | reserve <prefix> --key <key> | release <key>
   network import <file> --format <format> | export [--kind <kind> --format csv]
+  devices list | show <id> | refresh <id> | policies | assets [--expiring]
+  devices code <name> [--personal] | patch-runs | stop-patch-run <id>
   recovery overview | plans    Recovery readiness and plans (read only)
   recovery runs [--plan ID] [--kind live|drill] [--active] | run <id>
   recovery drills [--plan ID]  Measured RTO and RPO of drills
@@ -390,6 +392,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.backups(ctx, args[1:])
 	case "recovery":
 		err = c.recovery(ctx, args[1:])
+	case "devices":
+		err = c.devices(ctx, args[1:])
 	case "network":
 		err = c.network(ctx, args[1:])
 	case "supply-chain":

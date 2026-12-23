@@ -1658,6 +1658,252 @@ class Operations:
         """
         return self.call("POST", "/api/ipam/dns/changes", None, body)
 
+    def list_devices(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List devices.
+
+        Every computer behind an agent that the caller may see, servers and workstations: who uses it, whether it is connected, its system and hardware, disk encryption, pending updates, and how many policies it breaks. updates and security are null until its updates were checked.
+
+        ``GET /api/devices`` · requires any role.
+        """
+        return self.call("GET", "/api/devices", query, None)
+
+    def read_device(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a device.
+
+        Its last inventory, what its agent can do, how it stands with each policy and, for people who manage it, who is signed in and its assistance sessions. inventory.withheld names what the device keeps to itself.
+
+        ``GET /api/devices/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/devices/{id}", {"id": id}), query, None)
+
+    def say_who_uses_device(self, id: str, body: Any) -> Any:
+        """Say who uses a device.
+
+        Needs write on the device. ownership is company or personal: for a personal device Core keeps no sessions, services or addresses, runs no scripts and starts no updates. Only administrators make a personal device the company's. version is the one that was read, 0 for the first time.
+
+        ``PUT /api/devices/{id}`` · requires any role.
+        Body schema: ``DeviceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/devices/{id}", {"id": id}), None, body)
+
+    def read_device_s_inventory_now(self, id: str) -> Any:
+        """Read a device's inventory now.
+
+        Needs write on the device. One that is away is read when it next connects (wanted).
+
+        ``POST /api/devices/{id}/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/devices/{id}/refresh", {"id": id}), None, None)
+
+    def read_device_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the device settings.
+
+        gatewayProblem, for administrators, is why a shared screen cannot open yet.
+
+        ``GET /api/devices/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/devices/settings", query, None)
+
+    def save_device_settings(self, body: Any) -> Any:
+        """Save the device settings.
+
+        Current version required. Self-service and remote assistance are off until turned on. Turning off approval of patch runs, or allowing control in remote assistance, needs a recent sign-in. Turning assistance off ends open sessions.
+
+        ``PUT /api/devices/settings`` · requires administrator.
+        Body schema: ``DeviceSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/devices/settings", None, body)
+
+    def list_unused_install_codes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List unused install codes.
+
+        All of them for administrators, the caller's own for others. The codes themselves are never shown again.
+
+        ``GET /api/devices/codes`` · requires any role.
+        """
+        return self.call("GET", "/api/devices/codes", query, None)
+
+    def make_device_s_install_code(self, body: Any) -> Any:
+        """Make a device's install code.
+
+        A command that enrols one device once, within the hours of the settings. The device waits for an administrator's approval before it receives work. With self-service on, other people make codes for their own workstation, without scripts and terminals; at most 5 unused ones. The command is shown once.
+
+        ``POST /api/devices/codes`` · requires any role.
+        Body schema: ``DeviceCodeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/devices/codes", None, body)
+
+    def remove_unused_install_code(self, id: str) -> Any:
+        """Remove an unused install code.
+
+        The caller's own, or any for administrators.
+
+        ``DELETE /api/devices/codes/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/devices/codes/{id}", {"id": id}), None, None)
+
+    def list_device_groups(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List device groups.
+
+        Edge Groups with the devices the caller may see, their waiting updates, broken policies and maintenance windows.
+
+        ``GET /api/devices/groups`` · requires any role.
+        """
+        return self.call("GET", "/api/devices/groups", query, None)
+
+    def set_group_s_maintenance_windows(self, id: str, body: Any) -> Any:
+        """Set a group's maintenance windows.
+
+        Patch runs update the group's devices only inside a window. Without windows, any time is fine.
+
+        ``PUT /api/devices/groups/{id}`` · requires administrator.
+        Body schema: ``DeviceGroupInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/devices/groups/{id}", {"id": id}), None, body)
+
+    def list_device_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List device policies.
+
+        With how many devices keep to each, break it, or did not say, among those the caller may see.
+
+        ``GET /api/devices/policies`` · requires any role.
+        """
+        return self.call("GET", "/api/devices/policies", query, None)
+
+    def add_device_policy(self, body: Any) -> Any:
+        """Add a device policy.
+
+        kind software (packages that must or must not be installed; a name may end in *), security (disk encryption, secure boot, security updates, restarts), baseline (the approved compliance baseline) or script (an Action placed on Server hosts). A policy reports; it changes nothing on a device.
+
+        ``POST /api/devices/policies`` · requires administrator.
+        Body schema: ``DevicePolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/devices/policies", None, body)
+
+    def read_device_policy(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a device policy.
+
+        With each device's result and what was found.
+
+        ``GET /api/devices/policies/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/devices/policies/{id}", {"id": id}), query, None)
+
+    def change_device_policy(self, id: str, body: Any) -> Any:
+        """Change a device policy.
+
+        Current version required.
+
+        ``PUT /api/devices/policies/{id}`` · requires administrator.
+        Body schema: ``DevicePolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/devices/policies/{id}", {"id": id}), None, body)
+
+    def delete_device_policy(self, id: str) -> Any:
+        """Delete a device policy.
+
+        Its results go with it. Nothing changes on the devices.
+
+        ``DELETE /api/devices/policies/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/devices/policies/{id}", {"id": id}), None, None)
+
+    def run_script_policy_s_action(self, id: str, body: Any) -> Any:
+        """Run a script policy's Action.
+
+        On the devices that have not run its deployed version, or all of them. The host run waits for its Approval like any other.
+
+        ``POST /api/devices/policies/{id}/run`` · requires administrator.
+        Body schema: ``DevicePolicyRunInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/devices/policies/{id}/run", {"id": id}), None, body)
+
+    def list_patch_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List patch runs.
+
+        The last 100.
+
+        ``GET /api/devices/patch-runs`` · requires administrator.
+        """
+        return self.call("GET", "/api/devices/patch-runs", query, None)
+
+    def preview_patch_run(self, body: Any) -> Any:
+        """Preview a patch run.
+
+        Every device in order, with why some are left out, and the digest that starting the run needs.
+
+        ``POST /api/devices/patch-runs/preview`` · requires administrator.
+        Body schema: ``DevicePatchOptions`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/devices/patch-runs/preview", None, body)
+
+    def start_patch_run(self, body: Any) -> Any:
+        """Start a patch run.
+
+        Needs a recent sign-in, and the digest of a preview that still holds. It waits for somebody else's Approval unless the settings say otherwise. Groups are updated one after another, inside their windows; failures stop it.
+
+        ``POST /api/devices/patch-runs`` · requires administrator.
+        Body schema: ``DevicePatchRunInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/devices/patch-runs", None, body)
+
+    def read_patch_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a patch run.
+
+        With each device's state.
+
+        ``GET /api/devices/patch-runs/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/devices/patch-runs/{id}", {"id": id}), query, None)
+
+    def stop_patch_run(self, id: str) -> Any:
+        """Stop a patch run.
+
+        No more devices start. Updates that run now go on, so that no package is left half installed.
+
+        ``POST /api/devices/patch-runs/{id}/stop`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/devices/patch-runs/{id}/stop", {"id": id}), None, None)
+
+    def report_on_devices_as_assets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Report on devices as assets.
+
+        Owner, status, cost centre, purchase, warranty and end of life from the Inventory for each device the caller may see. warranty is ended, ending (within warrantyDays), covered or unknown.
+
+        ``GET /api/devices/assets`` · requires any role.
+        """
+        return self.call("GET", "/api/devices/assets", query, None)
+
+    def ask_to_see_device_s_screen(self, id: str, body: Any) -> Any:
+        """Ask to see a device's screen.
+
+        Needs write and terminal access on the device, and a recent sign-in. The person at the device is asked on their screen, with the reason, and nothing starts without their yes.
+
+        ``POST /api/devices/{id}/assist`` · requires any role.
+        Body schema: ``DeviceAssistInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/devices/{id}/assist", {"id": id}), None, body)
+
+    def read_assistance_session(self, session: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an assistance session.
+
+        status asking, active, declined, ended or failed. While it is active, connection opens the screen through Remote Access, for whoever asked.
+
+        ``GET /api/devices/assist/{session}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/devices/assist/{session}", {"session": session}), query, None)
+
+    def end_assistance_session(self, session: str) -> Any:
+        """End an assistance session.
+
+        Whoever asked, or an administrator. The person at the device ends it there.
+
+        ``POST /api/devices/assist/{session}/end`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/devices/assist/{session}/end", {"session": session}), None, None)
+
     def read_supply_chain_s_numbers_and_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the supply chain's numbers and settings.
 

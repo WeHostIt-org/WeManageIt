@@ -2356,6 +2356,346 @@
     "Status": 200
   },
   {
+    "Name": "listDevices",
+    "Method": "GET",
+    "Path": "/api/devices",
+    "Title": "List devices",
+    "Note": "Every computer behind an agent that the caller may see, servers and workstations: who uses it, whether it is connected, its system and hardware, disk encryption, pending updates, and how many policies it breaks. updates and security are null until its updates were checked.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Device[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDevice",
+    "Method": "GET",
+    "Path": "/api/devices/{id}",
+    "Title": "Read a device",
+    "Note": "Its last inventory, what its agent can do, how it stands with each policy and, for people who manage it, who is signed in and its assistance sessions. inventory.withheld names what the device keeps to itself.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sayWhoUsesDevice",
+    "Method": "PUT",
+    "Path": "/api/devices/{id}",
+    "Title": "Say who uses a device",
+    "Note": "Needs write on the device. ownership is company or personal: for a personal device Core keeps no sessions, services or addresses, runs no scripts and starts no updates. Only administrators make a personal device the company's. version is the one that was read, 0 for the first time.",
+    "Access": "user",
+    "Input": "DeviceInput",
+    "Output": "DeviceDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDeviceSInventoryNow",
+    "Method": "POST",
+    "Path": "/api/devices/{id}/refresh",
+    "Title": "Read a device's inventory now",
+    "Note": "Needs write on the device. One that is away is read when it next connects (wanted).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDeviceSettings",
+    "Method": "GET",
+    "Path": "/api/devices/settings",
+    "Title": "Read the device settings",
+    "Note": "gatewayProblem, for administrators, is why a shared screen cannot open yet.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveDeviceSettings",
+    "Method": "PUT",
+    "Path": "/api/devices/settings",
+    "Title": "Save the device settings",
+    "Note": "Current version required. Self-service and remote assistance are off until turned on. Turning off approval of patch runs, or allowing control in remote assistance, needs a recent sign-in. Turning assistance off ends open sessions.",
+    "Access": "admin",
+    "Input": "DeviceSettingsInput",
+    "Output": "DeviceSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listUnusedInstallCodes",
+    "Method": "GET",
+    "Path": "/api/devices/codes",
+    "Title": "List unused install codes",
+    "Note": "All of them for administrators, the caller's own for others. The codes themselves are never shown again.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceCode[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makeDeviceSInstallCode",
+    "Method": "POST",
+    "Path": "/api/devices/codes",
+    "Title": "Make a device's install code",
+    "Note": "A command that enrols one device once, within the hours of the settings. The device waits for an administrator's approval before it receives work. With self-service on, other people make codes for their own workstation, without scripts and terminals; at most 5 unused ones. The command is shown once.",
+    "Access": "user",
+    "Input": "DeviceCodeInput",
+    "Output": "DeviceInstall",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "removeUnusedInstallCode",
+    "Method": "DELETE",
+    "Path": "/api/devices/codes/{id}",
+    "Title": "Remove an unused install code",
+    "Note": "The caller's own, or any for administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDeviceGroups",
+    "Method": "GET",
+    "Path": "/api/devices/groups",
+    "Title": "List device groups",
+    "Note": "Edge Groups with the devices the caller may see, their waiting updates, broken policies and maintenance windows.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceGroup[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setGroupSMaintenanceWindows",
+    "Method": "PUT",
+    "Path": "/api/devices/groups/{id}",
+    "Title": "Set a group's maintenance windows",
+    "Note": "Patch runs update the group's devices only inside a window. Without windows, any time is fine.",
+    "Access": "admin",
+    "Input": "DeviceGroupInput",
+    "Output": "DeviceGroup",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDevicePolicies",
+    "Method": "GET",
+    "Path": "/api/devices/policies",
+    "Title": "List device policies",
+    "Note": "With how many devices keep to each, break it, or did not say, among those the caller may see.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DevicePolicy[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addDevicePolicy",
+    "Method": "POST",
+    "Path": "/api/devices/policies",
+    "Title": "Add a device policy",
+    "Note": "kind software (packages that must or must not be installed; a name may end in *), security (disk encryption, secure boot, security updates, restarts), baseline (the approved compliance baseline) or script (an Action placed on Server hosts). A policy reports; it changes nothing on a device.",
+    "Access": "admin",
+    "Input": "DevicePolicyInput",
+    "Output": "DevicePolicyDetail",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDevicePolicy",
+    "Method": "GET",
+    "Path": "/api/devices/policies/{id}",
+    "Title": "Read a device policy",
+    "Note": "With each device's result and what was found.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DevicePolicyDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDevicePolicy",
+    "Method": "PUT",
+    "Path": "/api/devices/policies/{id}",
+    "Title": "Change a device policy",
+    "Note": "Current version required.",
+    "Access": "admin",
+    "Input": "DevicePolicyInput",
+    "Output": "DevicePolicyDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteDevicePolicy",
+    "Method": "DELETE",
+    "Path": "/api/devices/policies/{id}",
+    "Title": "Delete a device policy",
+    "Note": "Its results go with it. Nothing changes on the devices.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runScriptPolicySAction",
+    "Method": "POST",
+    "Path": "/api/devices/policies/{id}/run",
+    "Title": "Run a script policy's Action",
+    "Note": "On the devices that have not run its deployed version, or all of them. The host run waits for its Approval like any other.",
+    "Access": "admin",
+    "Input": "DevicePolicyRunInput",
+    "Output": "DevicePolicyRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listPatchRuns",
+    "Method": "GET",
+    "Path": "/api/devices/patch-runs",
+    "Title": "List patch runs",
+    "Note": "The last 100.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DevicePatchRun[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "previewPatchRun",
+    "Method": "POST",
+    "Path": "/api/devices/patch-runs/preview",
+    "Title": "Preview a patch run",
+    "Note": "Every device in order, with why some are left out, and the digest that starting the run needs.",
+    "Access": "admin",
+    "Input": "DevicePatchOptions",
+    "Output": "DevicePatchPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "startPatchRun",
+    "Method": "POST",
+    "Path": "/api/devices/patch-runs",
+    "Title": "Start a patch run",
+    "Note": "Needs a recent sign-in, and the digest of a preview that still holds. It waits for somebody else's Approval unless the settings say otherwise. Groups are updated one after another, inside their windows; failures stop it.",
+    "Access": "admin",
+    "Input": "DevicePatchRunInput",
+    "Output": "DevicePatchRunDetail",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readPatchRun",
+    "Method": "GET",
+    "Path": "/api/devices/patch-runs/{id}",
+    "Title": "Read a patch run",
+    "Note": "With each device's state.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DevicePatchRunDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopPatchRun",
+    "Method": "POST",
+    "Path": "/api/devices/patch-runs/{id}/stop",
+    "Title": "Stop a patch run",
+    "Note": "No more devices start. Updates that run now go on, so that no package is left half installed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DevicePatchRunDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reportOnDevicesAsAssets",
+    "Method": "GET",
+    "Path": "/api/devices/assets",
+    "Title": "Report on devices as assets",
+    "Note": "Owner, status, cost centre, purchase, warranty and end of life from the Inventory for each device the caller may see. warranty is ended, ending (within warrantyDays), covered or unknown.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceAssets",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askToSeeDeviceSScreen",
+    "Method": "POST",
+    "Path": "/api/devices/{id}/assist",
+    "Title": "Ask to see a device's screen",
+    "Note": "Needs write and terminal access on the device, and a recent sign-in. The person at the device is asked on their screen, with the reason, and nothing starts without their yes.",
+    "Access": "user",
+    "Input": "DeviceAssistInput",
+    "Output": "DeviceAssist",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readAssistanceSession",
+    "Method": "GET",
+    "Path": "/api/devices/assist/{session}",
+    "Title": "Read an assistance session",
+    "Note": "status asking, active, declined, ended or failed. While it is active, connection opens the screen through Remote Access, for whoever asked.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceAssist",
+    "Params": [
+      "session"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "endAssistanceSession",
+    "Method": "POST",
+    "Path": "/api/devices/assist/{session}/end",
+    "Title": "End an assistance session",
+    "Note": "Whoever asked, or an administrator. The person at the device ends it there.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceAssist",
+    "Params": [
+      "session"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readSupplyChainSNumbersAndSettings",
     "Method": "GET",
     "Path": "/api/supply-chain",

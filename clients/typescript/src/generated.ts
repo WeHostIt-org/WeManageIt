@@ -478,6 +478,29 @@ export type DetectionTestInput = { definition: { baselineDays?: number; groupBy?
 export type DetectionTestResult = { from: string; hits: ({ count: number; environmentId: string; first: string; group: Record<string, string> | null; last: string; samples: (Record<string, string> | null)[] | null; server: string; })[] | null; matched: number; note: string; scanned: number; suppressed: number; to: string; tookMs: number; totalHits: number; truncated: boolean; };
 export type DetectionsOverview = { bySeverity: ({ hits: number; severity: string; })[] | null; canAudit: boolean; canManage: boolean; engine: { enabled: boolean; intervalSeconds: number; lastRunAt: string | null; rules: number; sources: ({ available: boolean; name: string; note: string; records: number; })[] | null; tookMs: number; }; falsePositives7d: number; generatedAt: string; hits24h: number; hourly: ({ at: string; hits: number; })[] | null; open: number; recent: ({ count: number; detectedAt: string; environmentId: string; falsePositive: boolean; falsePositiveAt: string | null; falsePositiveBy: string; falsePositiveNote: string; firstAt: string; group: Record<string, string> | null; id: number; lastAt: string; mitre: string[] | null; open: boolean; ruleId: string; ruleName: string; ruleVersion: number; samples: (Record<string, string> | null)[] | null; server: string; severity: string; source: string; truncated: boolean; })[] | null; rules: { disabled: number; draft: number; enabled: number; failing: number; tuned: number; }; topRules: ({ hits: number; id: string; name: string; severity: string; })[] | null; };
 export type DevOpsInput = { devops?: boolean; };
+export type Device = { canManage: boolean; checkedAt: string | null; diskEncryption: string; form: string; groups: ({ id: string; name: string; })[] | null; id: string; inventoryAt: string | null; lastSeen: string; location: string; model: string; name: string; osFamily: string; ownership: string; problem: string; profile: string; restartNeeded: boolean; secureBoot: string; security: number | null; serial: string; state: string; system: string; tags: string[] | null; unknowns: number; updates: number | null; user: string; userId: string; vendor: string; version: number; violations: number; wanted: boolean; };
+export type DeviceAssets = { items: ({ assetId: string; assetTag: string; cost: number | null; costCentre: string; currency: string; device: string; deviceId: string; endOfLife: string; lifecycle: string; links: number; owner: string; ownership: string; purchaseDate: string; supplier: string; supportEnd: string; user: string; warranty: string; warrantyEnd: string; })[] | null; warrantyDays: number; };
+export type DeviceAssist = { answeredAt: string | null; connection: string; control: boolean; createdAt: string; deviceId: string; endedAt: string | null; endsAt: string | null; id: string; message: string; person: string; reason: string; recorded: boolean; requestedBy: string; status: string; };
+export type DeviceAssistInput = { control?: boolean; reason: string; record?: boolean; };
+export type DeviceCode = { createdBy: string; expiresAt: string; id: string; name: string; ownership: string; profile: string; user: string; };
+export type DeviceCodeInput = { assist?: boolean; core?: string; location?: string; name: string; ownership?: string; profile?: string; scripts?: boolean; shares?: string[] | null; tags?: string[] | null; terminal?: boolean; updates?: boolean; userId?: string; };
+export type DeviceDetail = { assistProblem: string; assists: ({ answeredAt: string | null; connection: string; control: boolean; createdAt: string; deviceId: string; endedAt: string | null; endsAt: string | null; id: string; message: string; person: string; reason: string; recorded: boolean; requestedBy: string; status: string; })[] | null; canManage: boolean; capabilities: { architecture: string; commands: ({ command: string; enabled: boolean; reason: string; version: number; })[] | null; osFamily: string; packaging: string; profile: string; schema: number; shares: string[] | null; } | null; checkedAt: string | null; diskEncryption: string; form: string; groups: ({ id: string; name: string; })[] | null; id: string; inventory: { attributes: Record<string, string> | null; collectedAt: string; errors: Record<string, string> | null; hardware: { battery: { healthPercent: number; percent: number; state: string; } | null; cpu: string; cpus: number; disks: ({ model: string; name: string; removable: boolean; sizeBytes: number; })[] | null; form: string; memoryBytes: number; model: string; serial: string; vendor: string; }; interfaces: ({ addresses: string[] | null; mac: string; name: string; up: boolean; })[] | null; osFamily: string; packages: ({ name: string; version: string; })[] | null; profile: string; schema: number; security: { diskEncryption: string; secureBoot: string; }; services: ({ active: boolean; enabled: boolean; name: string; })[] | null; sessions: ({ active: boolean; kind: string; since: string | null; user: string; })[] | null; system: { architecture: string; bootTime: string; distribution: string; kernel: string; name: string; restartNeeded: boolean; restartWhy: string[] | null; uptimeSeconds: number; version: string; }; truncated: boolean; withheld: string[] | null; } | null; inventoryAt: string | null; lastSeen: string; location: string; model: string; name: string; osFamily: string; ownership: string; policies: ({ checkedAt: string; device: string; deviceId: string; findings: ({ have: string; want: string; what: string; })[] | null; kind: string; policy: string; policyId: string; since: string; state: string; })[] | null; problem: string; profile: string; restartNeeded: boolean; secureBoot: string; security: number | null; serial: string; state: string; system: string; tags: string[] | null; unknowns: number; updates: number | null; user: string; userId: string; vendor: string; version: number; violations: number; wanted: boolean; };
+export type DeviceGroup = { devices: number; id: string; name: string; next: string | null; open: boolean; pending: number; version: number; violation: number; windows: ({ days: number[] | null; end: string; name: string; start: string; timezone: string; })[] | null; };
+export type DeviceGroupInput = { version: number; windows: ({ days?: number[] | null; end?: string; name?: string; start?: string; timezone?: string; })[] | null; };
+export type DeviceInput = { location?: string; ownership: string; userId?: string; version: number; };
+export type DeviceInstall = { command: string; expiresAt: string; keyId: string; };
+export type DevicePatchOptions = { atOnce?: number; days?: number; groupIds: string[] | null; override?: string; procedureId?: string; restart?: string; securityOnly?: boolean; stopAfter?: number; };
+export type DevicePatchPreview = { approval: boolean; digest: string; stages: ({ groupId: string; name: string; next: string | null; open: boolean; })[] | null; targets: ({ changedAt: string; deviceId: string; group: string; groupId: string; message: string; name: string; online: boolean; packages: number; run: string; security: number | null; stage: number; status: string; updates: number | null; })[] | null; };
+export type DevicePatchRun = { approvalId: string; counts: Record<string, number> | null; createdAt: string; endsAt: string; finishedAt: string | null; id: string; message: string; name: string; options: { atOnce: number; days: number; groupIds: string[] | null; override: string; procedureId: string; restart: string; securityOnly: boolean; stopAfter: number; }; requestedBy: string; status: string; };
+export type DevicePatchRunDetail = { approvalId: string; counts: Record<string, number> | null; createdAt: string; endsAt: string; finishedAt: string | null; id: string; message: string; name: string; options: { atOnce: number; days: number; groupIds: string[] | null; override: string; procedureId: string; restart: string; securityOnly: boolean; stopAfter: number; }; requestedBy: string; stages: ({ groupId: string; name: string; next: string | null; open: boolean; })[] | null; status: string; targets: ({ changedAt: string; deviceId: string; group: string; groupId: string; message: string; name: string; online: boolean; packages: number; run: string; security: number | null; stage: number; status: string; updates: number | null; })[] | null; };
+export type DevicePatchRunInput = { digest: string; name: string; options: { atOnce?: number; days?: number; groupIds?: string[] | null; override?: string; procedureId?: string; restart?: string; securityOnly?: boolean; stopAfter?: number; }; };
+export type DevicePolicy = { counts: Record<string, number> | null; description: string; enabled: boolean; groupIds: string[] | null; id: string; kind: string; name: string; script: string; spec: { actionId: string; catchUp: boolean; diskEncryption: boolean; forbidden: ({ name: string; version: string; })[] | null; reportDays: number; required: ({ name: string; version: string; })[] | null; restarted: boolean; secureBoot: boolean; securityUpdates: boolean; }; updatedAt: string; updatedBy: string; version: number; };
+export type DevicePolicyDetail = { counts: Record<string, number> | null; description: string; enabled: boolean; groupIds: string[] | null; id: string; kind: string; name: string; results: ({ checkedAt: string; device: string; deviceId: string; findings: ({ have: string; want: string; what: string; })[] | null; kind: string; policy: string; policyId: string; since: string; state: string; })[] | null; script: string; spec: { actionId: string; catchUp: boolean; diskEncryption: boolean; forbidden: ({ name: string; version: string; })[] | null; reportDays: number; required: ({ name: string; version: string; })[] | null; restarted: boolean; secureBoot: boolean; securityUpdates: boolean; }; updatedAt: string; updatedBy: string; version: number; };
+export type DevicePolicyInput = { description?: string; enabled?: boolean; groupIds?: string[] | null; kind: string; name: string; spec: { actionId?: string; catchUp?: boolean; diskEncryption?: boolean; forbidden?: ({ name?: string; version?: string; })[] | null; reportDays?: number; required?: ({ name?: string; version?: string; })[] | null; restarted?: boolean; secureBoot?: boolean; securityUpdates?: boolean; }; version?: number; };
+export type DevicePolicyRun = { devices: number; run: string; };
+export type DevicePolicyRunInput = { all?: boolean; };
+export type DeviceSettings = { approvals: boolean; approvePatches: boolean; assist: boolean; assistControl: boolean; assistMinutes: number; assistRecording: string; codeHours: number; consentSeconds: number; gatewayProblem: string; inventoryHours: number; selfService: boolean; version: number; warrantyDays: number; };
+export type DeviceSettingsInput = { approvePatches?: boolean; assist?: boolean; assistControl?: boolean; assistMinutes?: number; assistRecording?: string; codeHours?: number; consentSeconds?: number; inventoryHours?: number; selfService?: boolean; version: number; warrantyDays?: number; };
 export type DirectoryAccount = { disabled: boolean; dn: string; name: string; provider: string; providerId: string; };
 export type DirectorySync = { accounts: number; };
 export type Disk = { model: string; name: string; partitions: ({ name: string; sizeBytes: number; })[] | null; path: string; removable: boolean; rotational: boolean; serial: string; sizeBytes: number; transport: string; vendor: string; };
@@ -932,8 +955,8 @@ export type InstanceWorkspacesChanged = { changed: number; instance: { defaults:
 export type IntelFile = string;
 export type IntelLoaded = { loaded: string; };
 export type IntrusionOverview = { blocked: ({ engines: string[] | null; places: ({ connectionId: string; engine: string; environmentId: string; origin: string; place: string; reason: string; type: string; until: string | null; })[] | null; since: string; value: string; })[] | null; both: number; crowdsecBlocked: number; fail2ban: boolean; fail2banBlocked: number; history: ({ actor: string; at: string; engine: string; id: number; kind: string; origin: string; place: string; scenario: string; scope: string; truncated: boolean; type: string; value: string; })[] | null; more: boolean; neverBan: string[] | null; neverBanVersion: number; };
-export type InventoryAsset = { atRisk: boolean; attributes: { assetTag: string; cost: number | null; criticality: number; currency: string; description: string; discovered: Record<string, string> | null; endOfLife: string; lifecycle: string; links: ({ title: string; url: string; })[] | null; location: string; manufacturer: string; model: string; notes: string; orderRef: string; overrides: string[] | null; ownerGroup: string; ownerUser: string; projectId: string; purchaseDate: string; rack: string; rackUnit: number; serial: string; site: string; stage: string; supplier: string; supportEnd: string; tags: string[] | null; updatedAt: string | null; updatedBy: string; version: number; warrantyEnd: string; }; canEdit: boolean; criticality: number; criticalityFrom: { id: string; name: string; } | null; description: string; effectiveCriticality: number; facets: ({ facts: Record<string, unknown> | null; id: string; key: string; kind: string; name: string; source: string; })[] | null; facts: Record<string, unknown> | null; findings: { critical: number; drift: number; high: number; low: number; medium: number; } | null; firstSeen: string; health: string; healthDetail: { atRisk: boolean; id: string; reasons: ({ level: string; signal: string; text: string; })[] | null; state: string; unprotected: boolean; unwatched: boolean; }; id: string; identifiers: ({ scheme: string; strength: number; trusted: boolean; value: string; })[] | null; incidents: ({ id: string; number: string; severity: string; title: string; })[] | null; key: string; kind: string; lastSeen: string; links: ({ title: string; url: string; })[] | null; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; source: string; stage: string; state: string; tags: string[] | null; workspace: { id: string; name: string; } | null; };
-export type InventoryAttributes = { assetTag?: string; cost?: number | null; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; };
+export type InventoryAsset = { atRisk: boolean; attributes: { assetTag: string; cost: number | null; costCentre: string; criticality: number; currency: string; description: string; discovered: Record<string, string> | null; endOfLife: string; lifecycle: string; links: ({ title: string; url: string; })[] | null; location: string; manufacturer: string; model: string; notes: string; orderRef: string; overrides: string[] | null; ownerGroup: string; ownerUser: string; projectId: string; purchaseDate: string; rack: string; rackUnit: number; serial: string; site: string; stage: string; supplier: string; supportEnd: string; tags: string[] | null; updatedAt: string | null; updatedBy: string; version: number; warrantyEnd: string; }; canEdit: boolean; criticality: number; criticalityFrom: { id: string; name: string; } | null; description: string; effectiveCriticality: number; facets: ({ facts: Record<string, unknown> | null; id: string; key: string; kind: string; name: string; source: string; })[] | null; facts: Record<string, unknown> | null; findings: { critical: number; drift: number; high: number; low: number; medium: number; } | null; firstSeen: string; health: string; healthDetail: { atRisk: boolean; id: string; reasons: ({ level: string; signal: string; text: string; })[] | null; state: string; unprotected: boolean; unwatched: boolean; }; id: string; identifiers: ({ scheme: string; strength: number; trusted: boolean; value: string; })[] | null; incidents: ({ id: string; number: string; severity: string; title: string; })[] | null; key: string; kind: string; lastSeen: string; links: ({ title: string; url: string; })[] | null; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; source: string; stage: string; state: string; tags: string[] | null; workspace: { id: string; name: string; } | null; };
+export type InventoryAttributes = { assetTag?: string; cost?: number | null; costCentre?: string; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; };
 export type InventoryBackstage = { repositories?: ({ entities?: number; errors?: string[] | null; paths?: string[] | null; repositoryId?: string; })[] | null; };
 export type InventoryBulkInput = { addTags?: string[] | null; criticality?: number | null; ids?: string[] | null; ownerGroup?: string | null; projectId?: string | null; removeTags?: string[] | null; stage?: string | null; };
 export type InventoryBulkResult = { changed: number; refused: Record<string, string> | null; };
@@ -949,7 +972,7 @@ export type InventoryImpactInput = { operation?: string; route?: { method?: stri
 export type InventoryImportInput = { csv?: string; dryRun?: boolean; };
 export type InventoryImportResult = { created: number; dryRun: boolean; errors: ({ message: string; row: number; })[] | null; updated: number; };
 export type InventoryKinds = { edgeTypes: string[] | null; kinds: ({ category: string; facts: ({ key: string; label: string; tracked: boolean; })[] | null; hardware: boolean; hidden: boolean; icon: string; kind: string; label: string; manual: boolean; plugin: string; })[] | null; };
-export type InventoryManualInput = { attributes?: { assetTag?: string; cost?: number | null; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; }; kind?: string; name?: string; };
+export type InventoryManualInput = { attributes?: { assetTag?: string; cost?: number | null; costCentre?: string; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; }; kind?: string; name?: string; };
 export type InventoryMatch = { a: { id: string; name: string; }; aKind: string; b: { id: string; name: string; }; bKind: string; conflict: boolean; createdAt: string; decidedBy: string; id: string; identifiers: (Record<string, string> | null)[] | null; state: string; };
 export type InventoryNoteInput = { kind?: string; text?: string; };
 export type InventoryPage = { attention: { conflicts: number; matches: number; noOwner: number; staleEdges: number; suggestedEdges: number; unprotected: number; unwatched: number; warrantyEnding: number; }; groups: ({ count: number; health: Record<string, number> | null; key: string; label: string; })[] | null; items: ({ atRisk: boolean; criticality: number; effectiveCriticality: number; facets: number; health: string; id: string; key: string; kind: string; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; source: string; stage: string; state: string; tags: string[] | null; })[] | null; kinds: Record<string, number> | null; limit: number; offset: number; total: number; };
@@ -3334,6 +3357,162 @@ export interface Operations {
    * `POST /api/ipam/dns/changes` · requires administrator.
    */
   askToBringDNSRecordsInStep(body: NetworkDNSChangeInput): Promise<NetworkDNSChange>;
+  /**
+   * List devices.
+   * Every computer behind an agent that the caller may see, servers and workstations: who uses it, whether it is connected, its system and hardware, disk encryption, pending updates, and how many policies it breaks. updates and security are null until its updates were checked.
+   * `GET /api/devices` · requires any role.
+   */
+  listDevices(query?: Query): Promise<Device[]>;
+  /**
+   * Read a device.
+   * Its last inventory, what its agent can do, how it stands with each policy and, for people who manage it, who is signed in and its assistance sessions. inventory.withheld names what the device keeps to itself.
+   * `GET /api/devices/{id}` · requires any role.
+   */
+  readDevice(id: string, query?: Query): Promise<DeviceDetail>;
+  /**
+   * Say who uses a device.
+   * Needs write on the device. ownership is company or personal: for a personal device Core keeps no sessions, services or addresses, runs no scripts and starts no updates. Only administrators make a personal device the company's. version is the one that was read, 0 for the first time.
+   * `PUT /api/devices/{id}` · requires any role.
+   */
+  sayWhoUsesDevice(id: string, body: DeviceInput): Promise<DeviceDetail>;
+  /**
+   * Read a device's inventory now.
+   * Needs write on the device. One that is away is read when it next connects (wanted).
+   * `POST /api/devices/{id}/refresh` · requires any role.
+   */
+  readDeviceSInventoryNow(id: string): Promise<DeviceDetail>;
+  /**
+   * Read the device settings.
+   * gatewayProblem, for administrators, is why a shared screen cannot open yet.
+   * `GET /api/devices/settings` · requires any role.
+   */
+  readDeviceSettings(query?: Query): Promise<DeviceSettings>;
+  /**
+   * Save the device settings.
+   * Current version required. Self-service and remote assistance are off until turned on. Turning off approval of patch runs, or allowing control in remote assistance, needs a recent sign-in. Turning assistance off ends open sessions.
+   * `PUT /api/devices/settings` · requires administrator.
+   */
+  saveDeviceSettings(body: DeviceSettingsInput): Promise<DeviceSettings>;
+  /**
+   * List unused install codes.
+   * All of them for administrators, the caller's own for others. The codes themselves are never shown again.
+   * `GET /api/devices/codes` · requires any role.
+   */
+  listUnusedInstallCodes(query?: Query): Promise<DeviceCode[]>;
+  /**
+   * Make a device's install code.
+   * A command that enrols one device once, within the hours of the settings. The device waits for an administrator's approval before it receives work. With self-service on, other people make codes for their own workstation, without scripts and terminals; at most 5 unused ones. The command is shown once.
+   * `POST /api/devices/codes` · requires any role.
+   */
+  makeDeviceSInstallCode(body: DeviceCodeInput): Promise<DeviceInstall>;
+  /**
+   * Remove an unused install code.
+   * The caller's own, or any for administrators.
+   * `DELETE /api/devices/codes/{id}` · requires any role.
+   */
+  removeUnusedInstallCode(id: string): Promise<OK>;
+  /**
+   * List device groups.
+   * Edge Groups with the devices the caller may see, their waiting updates, broken policies and maintenance windows.
+   * `GET /api/devices/groups` · requires any role.
+   */
+  listDeviceGroups(query?: Query): Promise<DeviceGroup[]>;
+  /**
+   * Set a group's maintenance windows.
+   * Patch runs update the group's devices only inside a window. Without windows, any time is fine.
+   * `PUT /api/devices/groups/{id}` · requires administrator.
+   */
+  setGroupSMaintenanceWindows(id: string, body: DeviceGroupInput): Promise<DeviceGroup>;
+  /**
+   * List device policies.
+   * With how many devices keep to each, break it, or did not say, among those the caller may see.
+   * `GET /api/devices/policies` · requires any role.
+   */
+  listDevicePolicies(query?: Query): Promise<DevicePolicy[]>;
+  /**
+   * Add a device policy.
+   * kind software (packages that must or must not be installed; a name may end in *), security (disk encryption, secure boot, security updates, restarts), baseline (the approved compliance baseline) or script (an Action placed on Server hosts). A policy reports; it changes nothing on a device.
+   * `POST /api/devices/policies` · requires administrator.
+   */
+  addDevicePolicy(body: DevicePolicyInput): Promise<DevicePolicyDetail>;
+  /**
+   * Read a device policy.
+   * With each device's result and what was found.
+   * `GET /api/devices/policies/{id}` · requires any role.
+   */
+  readDevicePolicy(id: string, query?: Query): Promise<DevicePolicyDetail>;
+  /**
+   * Change a device policy.
+   * Current version required.
+   * `PUT /api/devices/policies/{id}` · requires administrator.
+   */
+  changeDevicePolicy(id: string, body: DevicePolicyInput): Promise<DevicePolicyDetail>;
+  /**
+   * Delete a device policy.
+   * Its results go with it. Nothing changes on the devices.
+   * `DELETE /api/devices/policies/{id}` · requires administrator.
+   */
+  deleteDevicePolicy(id: string): Promise<OK>;
+  /**
+   * Run a script policy's Action.
+   * On the devices that have not run its deployed version, or all of them. The host run waits for its Approval like any other.
+   * `POST /api/devices/policies/{id}/run` · requires administrator.
+   */
+  runScriptPolicySAction(id: string, body: DevicePolicyRunInput): Promise<Job>;
+  /**
+   * List patch runs.
+   * The last 100.
+   * `GET /api/devices/patch-runs` · requires administrator.
+   */
+  listPatchRuns(query?: Query): Promise<DevicePatchRun[]>;
+  /**
+   * Preview a patch run.
+   * Every device in order, with why some are left out, and the digest that starting the run needs.
+   * `POST /api/devices/patch-runs/preview` · requires administrator.
+   */
+  previewPatchRun(body: DevicePatchOptions): Promise<DevicePatchPreview>;
+  /**
+   * Start a patch run.
+   * Needs a recent sign-in, and the digest of a preview that still holds. It waits for somebody else's Approval unless the settings say otherwise. Groups are updated one after another, inside their windows; failures stop it.
+   * `POST /api/devices/patch-runs` · requires administrator.
+   */
+  startPatchRun(body: DevicePatchRunInput): Promise<DevicePatchRunDetail>;
+  /**
+   * Read a patch run.
+   * With each device's state.
+   * `GET /api/devices/patch-runs/{id}` · requires administrator.
+   */
+  readPatchRun(id: string, query?: Query): Promise<DevicePatchRunDetail>;
+  /**
+   * Stop a patch run.
+   * No more devices start. Updates that run now go on, so that no package is left half installed.
+   * `POST /api/devices/patch-runs/{id}/stop` · requires administrator.
+   */
+  stopPatchRun(id: string): Promise<DevicePatchRunDetail>;
+  /**
+   * Report on devices as assets.
+   * Owner, status, cost centre, purchase, warranty and end of life from the Inventory for each device the caller may see. warranty is ended, ending (within warrantyDays), covered or unknown.
+   * `GET /api/devices/assets` · requires any role.
+   */
+  reportOnDevicesAsAssets(query?: Query): Promise<DeviceAssets>;
+  /**
+   * Ask to see a device's screen.
+   * Needs write and terminal access on the device, and a recent sign-in. The person at the device is asked on their screen, with the reason, and nothing starts without their yes.
+   * `POST /api/devices/{id}/assist` · requires any role.
+   */
+  askToSeeDeviceSScreen(id: string, body: DeviceAssistInput): Promise<Job>;
+  /**
+   * Read an assistance session.
+   * status asking, active, declined, ended or failed. While it is active, connection opens the screen through Remote Access, for whoever asked.
+   * `GET /api/devices/assist/{session}` · requires any role.
+   */
+  readAssistanceSession(session: string, query?: Query): Promise<DeviceAssist>;
+  /**
+   * End an assistance session.
+   * Whoever asked, or an administrator. The person at the device ends it there.
+   * `POST /api/devices/assist/{session}/end` · requires any role.
+   */
+  endAssistanceSession(session: string): Promise<DeviceAssist>;
   /**
    * Read the supply chain's numbers and settings.
    * For the Servers in the caller's vulnerability scope: images by what their signatures showed, with a component list, on an outdated or retired base; components with denied or unlisted licences; and how many keys, rules and VEX statements there are.
@@ -19164,6 +19343,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addDataSource: ["POST","/api/observe/datasources",[],true],
   addDatabaseByAddress: ["POST","/api/databases",[],true],
   addDefaultFavourite: ["POST","/api/quick-access/defaults",[],true],
+  addDevicePolicy: ["POST","/api/devices/policies",[],true],
   addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
   addEnvironmentToProject: ["POST","/api/iac/projects/{id}/environments",["id"],true],
   addExternalSubscriber: ["POST","/api/notify/subscribers",[],true],
@@ -19304,6 +19484,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   askServersToRenewTheirAgentCertificates: ["POST","/api/agents/renewals",[],true],
   askToBringDNSRecordsInStep: ["POST","/api/ipam/dns/changes",[],true],
   askToMakeChangeDuringFreeze: ["POST","/api/changes/requests",[],true],
+  askToSeeDeviceSScreen: ["POST","/api/devices/{id}/assist",["id"],true],
   assessServerNow: ["POST","/api/environments/{id}/assessment/run",["id"],false],
   assignBenchmark: ["POST","/api/compliance/assignments",[],true],
   assignUnattachedCostToServer: ["POST","/api/costs/assignments",[],true],
@@ -19384,6 +19565,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDatabasesSettings: ["PUT","/api/databases/settings",[],true],
   changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
   changeDetectionRule: ["PUT","/api/detections/rules/{id}",["id"],true],
+  changeDevicePolicy: ["PUT","/api/devices/policies/{id}",["id"],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeDocsSettings: ["PUT","/api/docs/settings",[],true],
   changeDocsSpace: ["PUT","/api/docs/spaces/{space}",["space"],true],
@@ -19748,6 +19930,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteDataSource: ["DELETE","/api/observe/datasources/{uid}",["uid"],false],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
+  deleteDevicePolicy: ["DELETE","/api/devices/policies/{id}",["id"],false],
   deleteDockerSocketHost: ["DELETE","/api/uptime/docker-hosts/{id}",["id"],false],
   deleteEdgeJob: ["DELETE","/api/fleets/edge-jobs/{id}",["id"],false],
   deleteEnvironmentGroup: ["DELETE","/api/fleets/groups/{id}",["id"],false],
@@ -19886,6 +20069,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enableDisableOrDraftRule: ["POST","/api/detections/rules/{id}/status",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
+  endAssistanceSession: ["POST","/api/devices/assist/{session}/end",["session"],false],
   endLicenceException: ["DELETE","/api/supply-chain/licence-exceptions/{id}",["id"],false],
   endMajorIncident: ["POST","/api/work/issues/{issue}/major/end",["issue"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
@@ -20144,6 +20328,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDeskSSLAs: ["GET","/api/work/projects/{project}/slas",["project"],false],
   listDetectionHits: ["GET","/api/detections/hits",[],false],
   listDetectionRules: ["GET","/api/detections/rules",[],false],
+  listDeviceGroups: ["GET","/api/devices/groups",[],false],
+  listDevicePolicies: ["GET","/api/devices/policies",[],false],
+  listDevices: ["GET","/api/devices",[],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
   listDockerSocketHostSContainers: ["GET","/api/uptime/docker-hosts/{id}/containers",["id"],false],
@@ -20310,6 +20497,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPageSVersions: ["GET","/api/docs/pages/{id}/versions",["id"],false],
   listPagesThatLinkToPage: ["GET","/api/docs/pages/{id}/backlinks",["id"],false],
   listPagingProviders: ["GET","/api/incident-providers",[],false],
+  listPatchRuns: ["GET","/api/devices/patch-runs",[],false],
   listPeopleAndGroupsForWorkPickers: ["GET","/api/work/principals",[],false],
   listPeopleCaseMayBeAssignedOrSharedTo: ["GET","/api/cases/people",[],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
@@ -20489,6 +20677,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
   listTrustedKeysAndAuthorities: ["GET","/api/supply-chain/roots",[],false],
   listUnmanagedProxmoxGuests: ["GET","/api/proxmox/{id}/unmanaged",["id"],false],
+  listUnusedInstallCodes: ["GET","/api/devices/codes",[],false],
   listUpdateProposals: ["GET","/api/update-bot/proposals",[],false],
   listUpdateRules: ["GET","/api/update-bot/rules",[],false],
   listUpdateSources: ["GET","/api/update-bot/sources",[],false],
@@ -20553,6 +20742,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   makeBootstrapScriptForServer: ["POST","/api/proxmox-provisioning/bootstrap",[],true],
   makeCloudflareChange: ["POST","/api/firewall/cloudflare/changes",[],true],
   makeCrowdSecPlan: ["POST","/api/environments/{id}/crowdsec/plans",["id"],true],
+  makeDeviceSInstallCode: ["POST","/api/devices/codes",[],true],
   makeFolderInFilesSession: ["POST","/api/remote/files/{terminal}/folders",["terminal"],true],
   makeOrRotateSigningSecret: ["POST","/api/tenancy/billing/secret",[],false],
   makeOrRotateWebhookSecret: ["POST","/api/tenancy/billing/webhook/secret",[],false],
@@ -20657,6 +20847,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewMovingPeopleToAnotherProvider: ["POST","/api/authentication/providers/{id}/migrations/preview",["id"],true],
   previewNotificationTemplate: ["POST","/api/notify/templates/preview",[],true],
   previewOffboarding: ["POST","/api/authentication/offboarding/preview",[],true],
+  previewPatchRun: ["POST","/api/devices/patch-runs/preview",[],true],
   previewPolicySRetention: ["POST","/api/backup-policies/{id}/retention-preview",["id"],true],
   previewPromotion: ["POST","/api/promotions/preview",[],true],
   previewRecoveryDrill: ["GET","/api/recovery/plans/{id}/drill-preview",["id"],false],
@@ -20749,6 +20940,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readAssetSChangeHistory: ["GET","/api/inventory/assets/{id}/history",["id"],false],
   readAssetSIncidentSettings: ["GET","/api/incident-assets/{asset}",["asset"],false],
   readAssetSTimeline: ["GET","/api/inventory/assets/{id}/timeline",["id"],false],
+  readAssistanceSession: ["GET","/api/devices/assist/{session}",["session"],false],
   readAssistantState: ["GET","/api/ai/assistant",[],false],
   readAuditSettings: ["GET","/api/audit/settings",[],false],
   readBackstageImportSettings: ["GET","/api/inventory/backstage",[],false],
@@ -20827,6 +21019,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDetectionRule: ["GET","/api/detections/rules/{id}",["id"],false],
   readDetectionSettings: ["GET","/api/detections/settings",[],false],
   readDetectionsOverview: ["GET","/api/detections",[],false],
+  readDevice: ["GET","/api/devices/{id}",["id"],false],
+  readDevicePolicy: ["GET","/api/devices/policies/{id}",["id"],false],
+  readDeviceSInventoryNow: ["POST","/api/devices/{id}/refresh",["id"],false],
+  readDeviceSettings: ["GET","/api/devices/settings",[],false],
   readDeviceVariables: ["GET","/api/fleets/devices/{id}/variables",["id"],false],
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
   readDockerSwarm: ["GET","/api/swarms/{id}",["id"],false],
@@ -20979,6 +21175,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readPageSRights: ["GET","/api/docs/pages/{id}/permissions",["id"],false],
   readPageVersion: ["GET","/api/docs/pages/{id}/versions/{revision}",["id","revision"],false],
   readPangolinAndProxyView: ["GET","/api/firewall/proxy",[],false],
+  readPatchRun: ["GET","/api/devices/patch-runs/{id}",["id"],false],
   readPerformanceSettings: ["GET","/api/performance/settings",[],false],
   readPerformanceStatus: ["GET","/api/performance/status",[],false],
   readPersonSSections: ["GET","/api/sections/people/{id}",["id"],false],
@@ -21343,6 +21540,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeThreatIntelFeed: ["DELETE","/api/firewall/threat-intel/feeds/{id}",["id"],false],
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
+  removeUnusedInstallCode: ["DELETE","/api/devices/codes/{id}",["id"],false],
   removeUpdateSource: ["DELETE","/api/update-bot/sources/{id}",["id"],false],
   removeVEXStatement: ["DELETE","/api/supply-chain/vex/{id}",["id"],false],
   removeVariable: ["DELETE","/api/iac/variables/{id}",["id"],false],
@@ -21372,6 +21570,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   replayServerSFlows: ["GET","/api/hunt/flow-replay",[],false],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
   reportDeskSSLAs: ["GET","/api/work/projects/{project}/sla-report",["project"],false],
+  reportOnDevicesAsAssets: ["GET","/api/devices/assets",[],false],
   reportOnLicences: ["GET","/api/supply-chain/licences",[],false],
   reportSpaceSPageHealth: ["GET","/api/docs/spaces/{space}/health",["space"],false],
   requestApprovalForPlan: ["POST","/api/compliance/plans/{id}/approval",["id"],false],
@@ -21515,6 +21714,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runRestoreDrillNow: ["POST","/api/proxmox/{id}/host-backups/{backup}/drill",["id","backup"],false],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
   runReviewedContainerOrMachineRestore: ["POST","/api/backup-recovery/plans/{id}/run",["id"],true],
+  runScriptPolicySAction: ["POST","/api/devices/policies/{id}/run",["id"],true],
   runTransferJob: ["POST","/api/transfer-jobs/{id}/run",["id"],true],
   saveAccessRequestSettings: ["PUT","/api/remote/access-settings",[],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
@@ -21530,6 +21730,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveDateAndTimeDefaults: ["PUT","/api/settings/datetime",[],true],
   saveDeploymentRules: ["PUT","/api/supply-chain/rules",[],true],
   saveDetectionSettings: ["PUT","/api/detections/settings",[],true],
+  saveDeviceSettings: ["PUT","/api/devices/settings",[],true],
   saveDocsPage: ["PUT","/api/docs/pages/{id}",["id"],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveEvaluation: ["PUT","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],true],
@@ -21594,6 +21795,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveYourSections: ["PUT","/api/me/sections",[],true],
   sayWhetherActionMakesChanges: ["PUT","/api/changes/actions/{id}",["id"],true],
   sayWhetherConversationMayBecomeIssueDraft: ["GET","/api/work/ai/thread",[],false],
+  sayWhoUsesDevice: ["PUT","/api/devices/{id}",["id"],true],
   scaleSwarmService: ["POST","/api/swarms/{id}/services/{service}/scale",["id","service"],true],
   scanAnotherSystemThroughPlugin: ["POST","/api/plugins/{id}/imports/{imp}",["id","imp"],true],
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
@@ -21643,6 +21845,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setFlowSTimeSaved: ["PUT","/api/flows/{id}/insights",["id"],true],
   setGitStackSWebhookSecret: ["POST","/api/stacks/{id}/webhook/secret",["id"],true],
   setGroupOrInstanceAILimit: ["PUT","/api/ai/limits/groups",[],true],
+  setGroupSMaintenanceWindows: ["PUT","/api/devices/groups/{id}",["id"],true],
   setGroupWideAccess: ["PUT","/api/fleets/groups/{id}/access",["id"],true],
   setNamespaceQuotaAndContainerDefaults: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/limits",["id","ns"],true],
   setOrTurnOffInfrastructureAsCodeWebhook: ["POST","/api/iac/projects/{id}/webhook",["id"],true],
@@ -21699,6 +21902,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
   startOAuth2SignIn: ["POST","/api/credentials/{id}/oauth/start",["id"],false],
   startOrResumeHostUpload: ["POST","/api/environments/{id}/host/files/uploads",["id"],true],
+  startPatchRun: ["POST","/api/devices/patch-runs",[],true],
   startPlan: ["POST","/api/iac/environments/{id}/plan",["id"],true],
   startRecoveryDrill: ["POST","/api/recovery/plans/{id}/drills",["id"],true],
   startRecoveryRun: ["POST","/api/recovery/plans/{id}/runs",["id"],true],
@@ -21713,6 +21917,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   stopExternalScan: ["POST","/api/firewall/exposure/scans/{id}/stop",["id"],false],
   stopFollowingDNSZone: ["DELETE","/api/ipam/dns/zones/{id}",["id"],false],
   stopIgnoringImage: ["DELETE","/api/update-bot/ignores/{id}",["id"],false],
+  stopPatchRun: ["POST","/api/devices/patch-runs/{id}/stop",["id"],false],
   stopPlanRun: ["POST","/api/iac/runs/{id}/cancel",["id"],false],
   stopSharingSessionRecording: ["DELETE","/api/remote/recordings/{id}/shares/{share}",["id","share"],false],
   stopTrustingKeyOrAuthority: ["DELETE","/api/supply-chain/roots/{id}",["id"],false],
