@@ -132,6 +132,8 @@ export default function AssistPanel({
                     ? ` until ${formatDateTime(current.endsAt)}.`
                     : ".")}
               {current.recorded && " The session is recorded."}
+              {current.connection &&
+                " The screen opens once. Leaving it ends the session."}
             </p>
           </div>
         )}
