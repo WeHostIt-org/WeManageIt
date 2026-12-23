@@ -180,6 +180,27 @@ var opened = []Opened{
 		},
 	},
 	{
+		// ChatOps: the tenant's own chat connections and its people's
+		// linked chat accounts. Owners and Admins manage connections (the
+		// handlers check); commands from chat call the tenant's own routes
+		// as the person who sent them.
+		Key: "chatops", Section: "tenant/chatops", Confined: true,
+		Tables: []string{"chatops_activity", "chatops_channels", "chatops_codes", "chatops_connections", "chatops_links", "chatops_posts", "chatops_rate", "chatops_requests", "chatops_seen"},
+		Routes: []Route{
+			{"GET /api/chatops", "viewer"},
+			{"GET /api/chatops/activity", "admin"},
+			{"POST /api/chatops/connections", "admin"},
+			{"PUT /api/chatops/connections/{id}", "admin"},
+			{"DELETE /api/chatops/connections/{id}", "admin"},
+			{"POST /api/chatops/connections/{id}/register", "admin"},
+			{"POST /api/chatops/connections/{id}/test", "admin"},
+			{"POST /api/chatops/links/code", "viewer"},
+			{"DELETE /api/chatops/links/{id}", "viewer"},
+			{"POST /api/chatops/requests/{id}/confirm", "viewer"},
+			{"POST /api/chatops/requests/{id}/cancel", "viewer"},
+		},
+	},
+	{
 		// Live updates (TN5). Every event names its tenant (the request's,
 		// or the row's for trigger events); a stream inside a tenant hears
 		// only its own tenant's events, and of those only paths the person

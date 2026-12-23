@@ -278,7 +278,7 @@ After you sign in, and once a day, the app asks the server for the newest WeMana
 - on Windows and with an AppImage, it installs when you quit the app;
 - otherwise the installer opens for you to finish.
 
-The server only knows of a release once it has checked its release feed (**Settings › Versions** in the web app). About shows the app's version and the last update check.
+The server only knows of a release once it has checked its release feed (**Settings → Updates & Platform → Versions** in the web app). About shows the app's version and the last update check.
 
 ## Settings file
 

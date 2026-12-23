@@ -31,6 +31,8 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { OpenView } from "../../lib/pagewidth";
+import { currentEdition, serves } from "../../lib/edition";
+import { HostHealthPanel } from "../hosthealth/HostHealth";
 
 type Tab = "files" | "devices" | "disks";
 const tabs: [Tab, string][] = [
@@ -278,6 +280,13 @@ export default function Hosts({
                     </details>
                   )}
                 </div>
+              )}
+              {selected && serves(currentEdition(), "observability") && (
+                <HostHealthPanel
+                  key={selected}
+                  server={selected}
+                  admin={admin}
+                />
               )}
               {admin && details.management.enabled && selected && (
                 <PackageUpdates environment={selected} />

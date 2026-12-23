@@ -506,18 +506,15 @@ try {
   await page.getByRole("heading", { name: plan.name, level: 1 }).waitFor();
   await page.getByRole("button", { name: "Start Run" }).click();
   const start = page.getByRole("dialog");
-  await expect(
-    start.getByRole("region", { name: "Steps that replace data" }),
-  ).toContainText("The orders data on db-01");
-  const go = start.getByRole("button", { name: "Start Run" });
   await start.getByLabel(fieldLabel("Reason")).fill("Site A lost power");
+  await start.getByRole("button", { name: "Review Run" }).click();
+  const review = start.getByRole("region", { name: "Review", exact: true });
+  await expect(review).toContainText("The orders data on db-01");
+  const go = start.getByRole("button", { name: "Start Run" });
   await expect(go).toBeDisabled();
   await start
     .getByLabel(fieldLabel(`Type ${plan.name} to Confirm`))
     .fill(plan.name);
-  await expect(
-    start.getByRole("region", { name: "Backups to restore" }),
-  ).toContainText("Nightly files, 16 December 02:00");
   await shot("start-run-desktop");
   await go.click();
 

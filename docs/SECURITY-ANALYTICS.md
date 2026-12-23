@@ -57,7 +57,7 @@ for those with the **Security cases** right, and the digest to download.
 
 Everyone sees only the Servers they can read. Hits, file changes, findings, check results, hunts and the digest are
 filtered by that, on the pages, in the [API](openapi.json), in the [`wmi security` commands](CLI.md) and in the
-[MCP tools](MCP.md#security-analytics). Rules over the audit trail, the settings and the retention are for
+[MCP tools](MCP.md#read-tools). Rules over the audit trail, the settings and the retention are for
 administrators. The rights involved are:
 
 | Right | Lets you |
@@ -78,7 +78,7 @@ reports: a year). Open hits and open findings are never removed. Closed Cases fo
 
 - `wmi security` reads the overview, hits, rules, Cases, coverage, secret findings, the digest and the retention. See
   [CLI](CLI.md).
-- The MCP endpoint offers the same reads as tools for AI assistants. See [MCP](MCP.md#security-analytics).
+- The MCP endpoint offers the same reads as tools for AI assistants. See [MCP](MCP.md#read-tools).
 
 Both are read-only and use the rights of the key's owner.
 

@@ -155,6 +155,24 @@ func TestConnectionMethods(t *testing.T) {
 		t.Fatal(msg)
 	}
 	call(admin, "POST", "/api/kubeconfig/import", map[string]any{"kubeconfig": kubeconfig, "context": "eks"}, 400)
+	// Its review reads the cluster, says what would be stored and saves
+	// nothing.
+	call(viewer, "POST", "/api/kubeconfig/review", map[string]any{"kubeconfig": kubeconfig, "name": "production"}, 403)
+	call(admin, "POST", "/api/kubeconfig/review", map[string]any{"kubeconfig": kubeconfig, "context": "eks"}, 400)
+	var review platform.Review
+	json.Unmarshal(call(admin, "POST", "/api/kubeconfig/review", map[string]any{"kubeconfig": kubeconfig, "context": "stale"}, 200), &review)
+	if !review.Blocked {
+		t.Fatalf("a cluster that refuses the credentials is not blocked: %+v", review)
+	}
+	reviewed := call(admin, "POST", "/api/kubeconfig/review", map[string]any{"kubeconfig": kubeconfig, "name": "production"}, 200)
+	review = platform.Review{}
+	json.Unmarshal(reviewed, &review)
+	if review.Blocked || len(review.Changes) == 0 || review.Changes[0].Name != "production" || review.Changes[0].Effect != "create" || bytes.Contains(reviewed, []byte("cluster-token")) {
+		t.Fatalf("kubeconfig review %s", reviewed)
+	}
+	if listed := call(admin, "GET", "/api/environments", nil, 200); bytes.Contains(listed, []byte("production")) {
+		t.Fatalf("the review saved the cluster: %s", listed)
+	}
 	var cluster struct{ ID, Name, Kind string }
 	json.Unmarshal(call(admin, "POST", "/api/kubeconfig/import", map[string]any{"kubeconfig": kubeconfig, "name": "production", "tags": []string{"k8s"}}, 200), &cluster)
 	if cluster.Kind != "kubernetes" || cluster.Name != "production" {

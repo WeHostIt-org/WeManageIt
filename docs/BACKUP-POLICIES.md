@@ -338,6 +338,8 @@ A policy names:
 | A container | A container's volumes and bind mounts, its configuration (`docker inspect`) and Compose files as one recovery point, and optionally its image; made consistent by a pause, a stop, or commands run inside it. See [Containers and whole machines](#containers-and-whole-machines) |
 | The whole machine | Every local file system with the disk layout, or whole disks as images, for bare-metal restores. See [Containers and whole machines](#containers-and-whole-machines) |
 
+**Review Policy** ends the editor. The review names the Server, the next run and the repositories; asks the Server which sources it can read now and whether each repository opens; and lists the hooks and containers that stop or pause on every run and what retention forgets. A repository that does not open, or a name in use, stops it. Nothing is saved or backed up until **Save Policy**.
+
 **Check sources** in the editor asks the server what it can back up now: each path, volume and command, protected or skipped, with the reason. For example:
 
 - a path that does not exist, or is not mounted into the agent's container
@@ -372,7 +374,7 @@ A run is:
 - **Prune** also removes the data only forgotten snapshots used (`restic prune`). It takes longer and locks the repository meanwhile. Without it, forgotten snapshots' data stays until a later prune.
 - The run's output and history show, for each repository, how many snapshots were kept and forgotten. Forgotten snapshots leave WeManageIt's snapshot catalog. A retention failure makes the run partial, with the reason.
 
-**Preview retention** (in the policy editor's Review section, for a saved policy) asks the server's agent what the retention being edited would keep and forget in each repository now (`restic forget --dry-run`), changing nothing. It lists the snapshots each repository would forget, says whether their data would be pruned in the same run or stay until a prune, and shows held snapshots as kept. `POST /api/backup-policies/{id}/retention-preview` takes an optional `retention` to preview before saving.
+**Preview retention** (in the policy editor's Summary section, for a saved policy) asks the server's agent what the retention being edited would keep and forget in each repository now (`restic forget --dry-run`), changing nothing. It lists the snapshots each repository would forget, says whether their data would be pruned in the same run or stay until a prune, and shows held snapshots as kept. `POST /api/backup-policies/{id}/retention-preview` takes an optional `retention` to preview before saving.
 
 #### Holds
 

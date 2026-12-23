@@ -101,6 +101,11 @@ Rights grant features rather than resources:
 | Compliance approval | Approving changes compliance policies hold, waivers and host baselines |
 | Compliance remediation | Running approved compliance remediation plans |
 | Backup operations | Backup policies, repositories, snapshots, holds, checks and restore tests; not destructive restores, deletion or recovery material |
+| Recovery view | Recovery readiness, coverage and objectives of the services its holder may see, and the [recovery plans](RECOVERY.md) that refer only to those |
+| Recovery runs | Starting runs of published recovery plans and working through their steps, each with its holder's own rights |
+| Recovery drills | Starting and scheduling drills of published recovery plans on drill targets |
+| Recovery management | Recovery objectives, coverage checks, and building, importing, publishing and archiving recovery plans; not the Recovery settings or drill targets |
+| Recovery plan approval | Approving that a plan is published, a run starts or a step continues; never a run its holder started |
 | Database sensitive data | Query text and client addresses on the Databases pages you may read, unmasked; without it they are masked and hidden before they leave Core ([Databases](DATABASES.md#who-sees-what)) |
 | Inventory management | Manual assets, hardware, lifecycle and warranty fields, ownership, projects, relationships, identity matches and CSV imports in the [inventory](INVENTORY.md), and the whole plan of the [Network Inventory](NETWORK-INVENTORY.md); no power over the resources themselves |
 | Block and unblock addresses | Ban and unban addresses and ranges with [CrowdSec](CROWDSEC.md) on the Servers its holder may run things on and through CrowdSec connections; protected addresses are always refused and the approval policy still applies |

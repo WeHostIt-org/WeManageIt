@@ -260,7 +260,7 @@ func (m *Module) oauthToken(ctx context.Context, endpoint string, form url.Value
 // providerToken returns a token for the cluster (api false) or for the
 // provider's management API (api true; AKS and GKE).
 func (m *Module) providerToken(ctx context.Context, env string, a environments.CloudAuth, api bool) (string, error) {
-	key := env + "/" + a.Provider + "/" + strconv.FormatBool(api) + "/" + sha256Hex([]byte(a.AccessKeyID + a.ClientID + a.ServiceAccountJSON))[:16]
+	key := env + "/" + a.Provider + "/" + strconv.FormatBool(api) + "/" + sha256Hex([]byte(a.AccessKeyID + a.SecretAccessKey + a.ClientID + a.ClientSecret + a.ServiceAccountJSON))[:16]
 	if v, ok := m.cloudTokens.Load(key); ok {
 		if t := v.(cloudToken); t.expires.After(m.now().Add(time.Minute)) {
 			return t.token, nil

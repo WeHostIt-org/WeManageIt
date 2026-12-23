@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"wemanageit/internal/modules/iac"
 	"wemanageit/internal/modules/iac/iactest"
 )
 
@@ -58,6 +59,9 @@ func TestInfrastructurePolicies(t *testing.T) {
 	engine := iactest.NewTLS()
 	defer engine.Close()
 	engine.Tool = iactest.FakeProvider
+	// A busy machine takes longer than Core's two seconds to start and run
+	// a policy's process. TestRegoPolicy covers the limit itself.
+	t.Cleanup(iac.SetPolicyTimeout(30 * time.Second))
 	f := newIacFixture(t)
 	f.app.Jobs.PollInterval = 50 * time.Millisecond
 	workerCtx, stopWorker := context.WithCancel(context.Background())
@@ -119,7 +123,7 @@ func TestInfrastructurePolicies(t *testing.T) {
 	}
 	wait := func(run string) runView {
 		t.Helper()
-		for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		for deadline := time.Now().Add(5 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 			if r := read(run); r.State != "queued" && r.State != "running" && r.State != "waiting" {
 				return r
 			}
@@ -140,10 +144,9 @@ func TestInfrastructurePolicies(t *testing.T) {
 		}
 		return out
 	}
-	// plan plans staging. Each policy runs in a child process with 2
-	// seconds to compile and evaluate; a busy runner can take longer, or
-	// stop the process, which fails the policy closed. No plan here
-	// expects an error, so one with an error plans again.
+	// plan plans staging. Each policy runs in a child process, which a busy
+	// runner can stop; that fails the policy closed. No plan here expects an
+	// error, so one with an error plans again.
 	plan := func() runView {
 		t.Helper()
 		for attempt := 1; ; attempt++ {

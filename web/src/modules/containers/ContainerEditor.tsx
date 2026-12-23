@@ -3,6 +3,8 @@ import { api, message } from "../../lib/api";
 import { Modal, Field, ErrorBox } from "../../components/ui";
 import { serves, useEdition } from "../../lib/edition";
 import type { Job } from "../jobs/Executions";
+import type { Review } from "../../lib/review";
+import { ReviewStep, useReview } from "../../components/ReviewStep";
 import { PullHint } from "./PullHint";
 import { HelpTip } from "../../components/HelpTip";
 
@@ -88,6 +90,13 @@ export default function ContainerEditor({
   const [busy, setBusy] = useState(false);
   const [builds, setBuilds] = useState<Build[]>([]);
   const [build, setBuild] = useState(initial?.build ?? "");
+  const [understood, setUnderstood] = useState(false);
+  const review = useReview<ContainerInput & { revision?: string }>();
+  const path =
+    "/environments/" +
+    environment +
+    "/containers" +
+    (containerId ? "/" + containerId + "/replace" : "");
   // Saved builds are offered only where the edition runs Image builds.
   const withBuilds = serves(useEdition(), "builds");
   useEffect(() => {
@@ -167,22 +176,29 @@ export default function ContainerEditor({
       input.mounts = null;
     setBusy(true);
     try {
-      const job = await api<Job>(
-        "/environments/" +
-          environment +
-          "/containers" +
-          (containerId ? "/" + containerId + "/replace" : ""),
-        "POST",
+      await review.open(
         {
           ...input,
-          ...(definition
-            ? {
-                revision: definition.revision,
-                confirm: form.get("confirm") === "on",
-              }
-            : {}),
+          ...(definition ? { revision: definition.revision } : {}),
         },
+        (body) => api<Review>(path + "/review", "POST", body),
       );
+      setUnderstood(false);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function apply() {
+    if (!review.step) return;
+    setBusy(true);
+    setError("");
+    try {
+      const job = await api<Job>(path, "POST", {
+        ...review.step.body,
+        ...(definition ? { confirm: understood } : {}),
+      });
       onQueued(job.id);
     } catch (e) {
       setError(message(e));
@@ -196,8 +212,12 @@ export default function ContainerEditor({
       onClose={onClose}
       wide
     >
-      <form onSubmit={submit} className="container-editor">
-        <ErrorBox error={error} />
+      <form
+        onSubmit={submit}
+        className="container-editor"
+        hidden={!!review.step}
+      >
+        <ErrorBox error={review.step ? "" : error} />
         <div className="notice">
           {definition
             ? "Replacement creates a new container. The old container is retained as a stopped backup. Its writable layer is not copied; attached volumes are preserved. Unchanged advanced settings are carried forward."
@@ -553,26 +573,47 @@ export default function ContainerEditor({
             />
           </Field>
         </fieldset>
-        {definition && (
-          <label className="check-row replacement-confirm">
-            <input type="checkbox" name="confirm" required />I understand this
-            replaces the container and may interrupt service. I will verify the
-            application before removing the backup.
-          </label>
-        )}
         <div className="form-actions">
           <button type="button" disabled={busy} onClick={onClose}>
             Cancel
           </button>
           <button className="primary" disabled={busy}>
             {busy
-              ? "Queueing…"
+              ? "Checking…"
               : definition
-                ? "Queue Replacement"
-                : "Create Container"}
+                ? "Review Replacement"
+                : "Review Container"}
           </button>
         </div>
       </form>
+      {review.step && (
+        <ReviewStep
+          review={review.step.review}
+          confirmLabel={definition ? "Queue Replacement" : "Create Container"}
+          busyLabel="Queueing…"
+          busy={busy}
+          ready={!definition || understood}
+          error={error}
+          onBack={() => {
+            setError("");
+            review.close();
+          }}
+          onConfirm={() => void apply()}
+        >
+          {definition && (
+            <label className="check replacement-confirm">
+              <input
+                type="checkbox"
+                name="confirm"
+                checked={understood}
+                onChange={(e) => setUnderstood(e.target.checked)}
+              />
+              I understand this replaces the container and may interrupt
+              service. I will verify the application before removing the backup.
+            </label>
+          )}
+        </ReviewStep>
+      )}
     </Modal>
   );
 }

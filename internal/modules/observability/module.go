@@ -481,6 +481,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	m.registerCollectors(private, public)
 	m.registerProfiles(private, public)
 	m.registerRules(private)
+	m.registerHosts(private)
 	m.registerExtras(private)
 	m.registerCompat(private)
 	m.registerPublic(private, public)

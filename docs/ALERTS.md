@@ -103,6 +103,7 @@ Alerters are the **Channels** of the [Notifications](NOTIFICATIONS.md) workspace
 | Gotify | Server URL and application token |
 | Apprise | Apprise API notify URL (`/notify/<key>`, optionally with a tag), or `/notify` with Apprise URLs. Put credentials in the address (`http://user:password@host/notify/<key>`). The type follows the level (info, warning, failure) and resolutions are sent as success. The [Apprise add-on](ADDONS.md#apprise) runs an Apprise API for you. |
 | Email | SMTP host, port, STARTTLS, TLS or none (local relays), optional user name and password, sender and up to 20 recipients |
+| ChatOps Channel | A channel of a [ChatOps](CHATOPS.md) connection. The connection's bot posts the alert with Acknowledge, Silence and Resolve buttons, keeps updates in its thread and edits it when it resolves. |
 | Custom webhook | URL, optional headers, and optional signing secret |
 
 Every notification ends with an **Open** link to Alerts once the instance's public address is set. ntfy shows it as a button.

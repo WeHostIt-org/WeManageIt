@@ -3,12 +3,13 @@
 // steps that replace data, an Approval or a Change Calendar freeze that
 // holds it, and anything that stops it from starting.
 import { useEffect, useState } from "react";
-import { Play } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import type { CutoverPreview, Run, RunPreview } from "./runModel";
 import { runsLink, ttlText } from "./runModel";
+import { ReviewStep, useReview } from "../../components/ReviewStep";
+import { runReview } from "./startReview";
 
 export default function StartRun({
   planID,
@@ -26,6 +27,7 @@ export default function StartRun({
     [breakGlass, setBreakGlass] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const review = useReview<null>();
   useEffect(() => {
     let live = true;
     api<RunPreview>(
@@ -41,6 +43,7 @@ export default function StartRun({
   async function start() {
     if (!preview) return;
     setBusy(true);
+    setError("");
     try {
       const run = await api<Run>(
         `/recovery/plans/${encodeURIComponent(planID)}/runs`,
@@ -72,17 +75,52 @@ export default function StartRun({
     preview.problems.length === 0 &&
     !preview.activeRun &&
     reason.trim() !== "" &&
-    (!preview.confirm || confirm === preview.confirm) &&
     (!preview.frozen || breakGlass);
   return (
     <Modal title={`Start Run of ${planName}`} onClose={onClose} medium>
+      {review.step && preview && (
+        <ReviewStep
+          review={review.step.review}
+          busyLabel="Starting…"
+          danger={!!preview.confirm}
+          busy={busy}
+          ready={!preview.confirm || confirm === preview.confirm}
+          error={error}
+          onBack={() => {
+            setError("");
+            review.close();
+          }}
+          onConfirm={() => void start()}
+        >
+          {(preview.cutovers ?? []).length > 0 && (
+            <CutoverChanges cutovers={preview.cutovers ?? []} />
+          )}
+          {preview.confirm && (
+            <Field label={`Type ${preview.confirm} to Confirm`} required>
+              <input
+                autoComplete="off"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+              />
+            </Field>
+          )}
+        </ReviewStep>
+      )}
       <form
+        hidden={!!review.step}
         onSubmit={(e) => {
           e.preventDefault();
-          if (ready) void start();
+          if (ready)
+            void review.open(null, async () =>
+              runReview(preview, {
+                plan: planName,
+                environment: env,
+                breakGlass,
+              }),
+            );
         }}
       >
-        <ErrorBox error={error} stay />
+        <ErrorBox error={review.step ? "" : error} stay />
         {!preview && !error && <LoadingPlaceholder label="Loading…" />}
         {preview && (
           <>
@@ -115,42 +153,6 @@ export default function StartRun({
                 ))}
               </ul>
             )}
-            {preview.destructive.length > 0 && (
-              <section
-                className="notice warning"
-                aria-label="Steps that replace data"
-              >
-                <p>These steps replace data and cannot be undone:</p>
-                <ul className="plain-list">
-                  {preview.destructive.map((d) => (
-                    <li key={d.stepId}>
-                      <strong>{d.title}</strong>
-                      {d.rollback && " (rollback)"}: {d.replaces}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {preview.restores.some((r) => r.label) && (
-              <section aria-label="Backups to restore">
-                <p>
-                  Restore steps use these backups, chosen now and kept for every
-                  attempt:
-                </p>
-                <ul className="plain-list">
-                  {preview.restores
-                    .filter((r) => r.label)
-                    .map((r) => (
-                      <li key={r.stepId}>
-                        <strong>{r.title}</strong>: {r.label}
-                      </li>
-                    ))}
-                </ul>
-              </section>
-            )}
-            {(preview.cutovers ?? []).length > 0 && (
-              <CutoverChanges cutovers={preview.cutovers ?? []} />
-            )}
             {preview.frozen && (
               <p className="notice warning" role="status">
                 The Change Calendar freezes this run: {preview.frozenReason}.
@@ -174,15 +176,6 @@ export default function StartRun({
                 onChange={(e) => setReason(e.target.value)}
               />
             </Field>
-            {preview.confirm && (
-              <Field label={`Type ${preview.confirm} to Confirm`} required>
-                <input
-                  autoComplete="off"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                />
-              </Field>
-            )}
             {held && preview.canBreakGlass && (
               <label className="check">
                 <input
@@ -197,19 +190,14 @@ export default function StartRun({
                 </small>
               </label>
             )}
-            <p className="muted">Starting needs a recent sign-in.</p>
           </>
         )}
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Close
           </button>
-          <button
-            type="submit"
-            className={preview?.confirm ? "danger" : "primary"}
-            disabled={busy || !ready}
-          >
-            <Play size={16} aria-hidden="true" /> Start Run
+          <button type="submit" className="primary" disabled={busy || !ready}>
+            Review Run
           </button>
         </div>
       </form>

@@ -107,7 +107,8 @@ What runs is exactly the content that was checked: a container is created from i
 > - commands typed in a terminal, and anything else done outside WeManageIt
 > - deployments an edge agent repeats on its own while Core is away (Core checked the first one)
 > - starting or restarting a container or Kubernetes workload that exists already
-> - rollbacks: putting back what ran before is always possible, so a rule cannot stand in the way
+> - rollbacks and restores from a backup: putting back what ran before is always possible, so a rule cannot stand in the way
+> - jobs a [fleet](FLEETS.md) runs on edge servers
 > - images inside custom Kubernetes resources that an operator starts
 > - images a Stack's own deployment script starts beyond those its Compose file lists
 > - the tool containers of Actions, infrastructure code, backup checks and security scans, and WeManageIt's own upgrade
