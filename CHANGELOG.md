@@ -2,6 +2,34 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.42.0 — 2026-12-23
+
+### Features
+
+- Add Relocate Stack to the web app ([`1b193a3e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1b193a3eea9e88f6e95136e19779102766cf52a1))
+- Add Relocate Stack to the API contract ([`ec9ba3de`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ec9ba3ded421c769fdccd476f892fbc5e75fb6e5))
+- Add Relocate Stack ([`05d2c60b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/05d2c60b10d91827b5b80d161c6592a35a27b10e))
+
+### Fixes and improvements
+
+- Test the page width classes, the splitters and Scripts at three window sizes ([`49ae9d11`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/49ae9d1176c76bbbf45370b221d4aedc6ff03e55))
+- Give every page a width class and let working pages fill the window ([`2f4408a0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2f4408a02f66bb2bc363f8c76ff237b3e6f25736))
+- Keep each person's pane sizes with their sections ([`6d53ac67`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6d53ac678f5033243c3ed324fa6feb57516eb7b9))
+- Open Compose Stacks on the list of saved Stacks ([`f80c05c3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f80c05c36b929e61addccb558780461b8a8af8f2))
+- Fix the template gallery's cards and make New Script always open ([`9b4aa746`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9b4aa7463faffa7acf43d43fd008c161c5987a56))
+- Document freshness labels and regenerate the API contract ([`c4c6257b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c4c6257b8100e4293cc35ade383841d85dda0433))
+- Show reachability, identity and approval on remote connections ([`49734944`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4973494434afbfce5c5389a3302ef7f8b08786af))
+- Keep a plugin connection's test and live reads apart ([`3557a0ae`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3557a0ae242d3d8679e55558694c81548dfefebb))
+- Show connection and last known state apart on resource pages ([`71097531`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/71097531baa15dc284b9322f11f35cafc56939be))
+- Show the last check on status pages and mark old results ([`aca6f16a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aca6f16ab2d929ee11f9ae6b59ce6b2ecd200766))
+- Read the health banner from the instance health report ([`420e3dcf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/420e3dcf7c26eb06b398a1171b96da25abb6ff79))
+
+### Documentation, tests and tooling
+
+- Document resizable Scripts panes and tick UX-P20 in the feature checklist ([`6d0b8e34`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6d0b8e340941f41e26e2a67843f080db1cc25253))
+- Make the instance health test independent of database speed ([`d07a87dd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d07a87ddba58c01d7019fff9d241a8d0fb9acc8a))
+- Document Relocate Stack ([`4dcb0d8a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4dcb0d8a2f718f865cd98d46a009b11f2b0d555c))
+
 ## 1.41.0 — 2026-12-22
 
 ### Features
