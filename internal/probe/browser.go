@@ -83,8 +83,9 @@ func checkBrowser(ctx context.Context, s *Spec, env *Env) Result {
 }
 
 // browserConnect connects to the remote browser over WebSocket, or starts
-// a local one and speaks to it over pipes.
-func browserConnect(ctx context.Context, s *Spec, env *Env) (*cdpConn, error) {
+// a local one, with the given flags besides its usual ones, and speaks to it
+// over pipes.
+func browserConnect(ctx context.Context, s *Spec, env *Env, flags ...string) (*cdpConn, error) {
 	if s.RemoteBrowser != "" {
 		u, err := url.Parse(s.RemoteBrowser)
 		if err != nil {
@@ -120,7 +121,7 @@ func browserConnect(ctx context.Context, s *Spec, env *Env) (*cdpConn, error) {
 		// unsandboxed as root could take over the server.
 		return nil, errors.New("local Chromium does not run as root: run WeManageIt as an unprivileged user, or use a remote browser")
 	}
-	return launchChromium(ctx, env.Chromium)
+	return launchChromium(ctx, env.Chromium, flags...)
 }
 
 // browserAsRoot says whether this process runs as root (tests replace it).
@@ -217,7 +218,7 @@ func browserErrText(err error) string {
 // connects to it over --remote-debugging-pipe: no DevTools port is opened,
 // so no other local user can drive the browser. Closing the connection
 // kills the browser with all its child processes and removes the profile.
-func launchChromium(ctx context.Context, exe string) (*cdpConn, error) {
+func launchChromium(ctx context.Context, exe string, flags ...string) (*cdpConn, error) {
 	dir, err := os.MkdirTemp("", "wemanageit-chromium-")
 	if err != nil {
 		return nil, fmt.Errorf("browser profile: %v", err)
@@ -225,7 +226,8 @@ func launchChromium(ctx context.Context, exe string) (*cdpConn, error) {
 	// The sandbox stays on: there is no --no-sandbox, which is why a root
 	// service may not start a local browser at all (browserConnect).
 	args := []string{"--headless=new", "--remote-debugging-pipe", "--user-data-dir=" + dir,
-		"--no-first-run", "--no-default-browser-check", "--disable-gpu", "about:blank"}
+		"--no-first-run", "--no-default-browser-check", "--disable-gpu"}
+	args = append(append(args, flags...), "about:blank")
 
 	// Chromium reads commands on fd 3 and writes replies and events on
 	// fd 4.

@@ -123,7 +123,8 @@ Choose agents under **Vantage Points** as for other monitors. **Vantage Points C
 
 ## Safety
 
-- **Hosts.** A run reaches only the hosts on its list, or, with an empty list, those written in its steps. This holds for redirects, for addresses made from saved values and for everything a page loads. Addresses of cloud metadata services are always refused.
+- **Hosts.** A run reaches only the hosts on its list, or, with an empty list, those written in its steps. This holds for redirects, for addresses made from saved values and for everything a page loads. Addresses of cloud metadata services are always refused, and so is a public host whose name suddenly leads to a private address.
+- **Pages.** A page has no way of its own to the network: WeManageIt makes or carries every connection and checks where it really goes. Service workers, shared workers, peer connections and new windows are not available to pages.
 - **Cookies.** Every run starts empty, and no two journeys share anything.
 - **Secrets.** They are encrypted and never returned. In messages, addresses, console lines and headers they show as `***`. Values saved from cookies and tokens are masked as well.
 - **Other hosts.** When a change lets a journey reach a new host, use HTTP instead of HTTPS or another browser runner, its stored secrets must be entered again.
@@ -134,7 +135,7 @@ Use an account made for checks, with test data only.
 
 ### Screenshots
 
-A browser journey can keep a screenshot of the page when a step fails. This is **off** until you turn it on. Secrets of the journey are covered, but other personal data on the page is not. Screenshots are encrypted, kept for 7 days (1 to 30), and shown only to people who may change the monitor. Each view is recorded in Activity.
+A browser journey can keep a screenshot of the page when a step fails. This is **off** until you turn it on. Password fields, fields filled from a secret and the secrets' values elsewhere on the page are covered, and frames, canvases and videos are left out, but other personal data on the page is not. Screenshots are encrypted, kept for 7 days (1 to 30), and shown only to people who may change the monitor. Each view is recorded in Activity.
 
 ## Browser runner
 
@@ -162,7 +163,8 @@ networks:
 - Pin the image to a digest, and update it with Chromium's security releases.
 - Never publish its port. Whoever reaches it controls the browser, so only WeManageIt or the agent should share its network.
 - Enter `ws://browser:9222` as the **Remote Browser**.
-- WeManageIt checks every address before the browser may load it. The browser looks the name up again itself, so on a network with sensitive services also limit the container's outgoing traffic with a [firewall rule](FIREWALL.md).
+- With a remote browser, WeManageIt makes the page's requests itself and hands the answers over; the browser's window has no way out. The container therefore needs no outgoing traffic for journeys, and a [firewall rule](FIREWALL.md) can forbid it. WebSockets and event streams do not work there; use the Chromium under **Status Settings** for pages that need them.
+- The browser has to allow private windows with their own proxy, as Chromium does. If it does not, the check fails and says so.
 
 The **Renderer** [add-on](ADDONS.md) is the same kind of browser and can serve as the runner on WeManageIt's own server.
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -19,7 +18,9 @@ import (
 // Browser journeys: a list of plain actions in a headless Chromium, never a
 // script. Each run has a browser context of its own (cookies and storage
 // end with it), and every request the page makes is held until its host is
-// found on the journey's list.
+// found on the journey's list. What the page may connect to at all is decided
+// outside the browser (journeynet.go); the rest here explains a refusal and
+// stops it early.
 
 func init() {
 	Register(TypeBrowserJourney, checkBrowserJourney)
@@ -103,13 +104,18 @@ func checkBrowserJourney(ctx context.Context, s *Spec, env *Env) Result {
 	case <-ctx.Done():
 		return fail("timed out waiting for a free browser")
 	}
-	c, err := browserConnect(ctx, s, env)
+	run := newJourneyRun(s)
+	way, err := newPageNet(ctx, s, env, run.hosts, journeyLocal(s))
+	if err != nil {
+		return fail("%s", err)
+	}
+	defer way.close()
+	c, err := browserConnect(ctx, s, env, journeyBrowserFlags(way.proxy)...)
 	if err != nil {
 		return fail("%s", err)
 	}
 	defer c.close(ctx)
-	run := newJourneyRun(s)
-	p, err := openJourneyPage(ctx, c, s, env, run)
+	p, err := openJourneyPage(ctx, c, s, way, run)
 	if err != nil {
 		return fail("browser: %s", run.mask(err.Error()))
 	}
@@ -121,19 +127,22 @@ func checkBrowserJourney(ctx context.Context, s *Spec, env *Env) Result {
 	return r
 }
 
+// journeyLocal says whether the browser is this process's own and can use its
+// proxy (tests replace it).
+var journeyLocal = func(s *Spec) bool { return s.RemoteBrowser == "" }
+
 // journeyPage is a journey's page and what it did.
 type journeyPage struct {
 	c       *cdpConn
-	env     *Env
+	net     *pageNet
 	run     *journeyRun
 	spec    *Spec
 	context string
 	target  string
 	sess    string
-	guard   *dialGuard
 
 	mu       sync.Mutex
-	ips      map[string]bool // host → may be reached
+	cert     *Cert
 	loading  bool
 	loads    int
 	status   int
@@ -148,13 +157,13 @@ type journeyPage struct {
 	t0       float64
 }
 
-func openJourneyPage(ctx context.Context, c *cdpConn, s *Spec, env *Env, run *journeyRun) (*journeyPage, error) {
-	p := &journeyPage{c: c, env: env, run: run, spec: s, guard: &dialGuard{allowMetadata: s.AllowMetadata},
-		ips: map[string]bool{}, open: map[string]*PageRequest{}, began: map[string]float64{}}
+func openJourneyPage(ctx context.Context, c *cdpConn, s *Spec, way *pageNet, run *journeyRun) (*journeyPage, error) {
+	p := &journeyPage{c: c, net: way, run: run, spec: s, open: map[string]*PageRequest{}, began: map[string]float64{}}
+	way.refused = func(host string) { p.block(clipText(host, 100)) }
 	var made struct {
 		BrowserContextID string `json:"browserContextId"`
 	}
-	if err := c.call(ctx, "", "Target.createBrowserContext", map[string]any{"disposeOnDetach": true}, &made); err != nil {
+	if err := c.call(ctx, "", "Target.createBrowserContext", map[string]any{"disposeOnDetach": true, "proxyServer": way.proxy, "proxyBypassList": "<-loopback>"}, &made); err != nil {
 		return nil, fmt.Errorf("open a private window: %w", err)
 	}
 	p.context = made.BrowserContextID
@@ -174,10 +183,11 @@ func openJourneyPage(ctx context.Context, c *cdpConn, s *Spec, env *Env, run *jo
 		return nil, fmt.Errorf("attach to the page: %w", err)
 	}
 	p.sess = att.SessionID
-	// A window the page opens would not be held: it is closed at once.
+	// A window or worker the page starts would not be held: it is closed at
+	// once.
 	c.watch("", func(method string, params json.RawMessage) {
 		if method == "Target.targetCreated" {
-			go p.window(ctx, params)
+			go p.other(ctx, params)
 		}
 	})
 	if err := p.prepare(ctx, p.sess); err != nil {
@@ -190,16 +200,20 @@ func openJourneyPage(ctx context.Context, c *cdpConn, s *Spec, env *Env, run *jo
 	return p, nil
 }
 
-// journeyShield runs in every frame before the page's own scripts: Fetch
-// cannot hold WebSockets, so they are checked against the list here, peer
-// connections are off, and what would open in a new window opens in place.
+// journeyShield runs in every frame before the page's own scripts. It is a
+// courtesy, not the guard (that is pageNet): WebSockets to other hosts fail
+// at once, peer connections and shared and service workers look unsupported,
+// what would open in a new window opens in place, and shadow roots stay open
+// so that a picture can be masked.
 const journeyShield = `(()=>{const hosts=%s;
 const ok=u=>{try{const a=new URL(u,location.href);if(a.username||a.password)return false;const p=a.port||(/^(wss|https):$/.test(a.protocol)?'443':'80');
 return hosts.some(h=>{const i=h.lastIndexOf(':');const port=i>0&&/^\d+$/.test(h.slice(i+1))?h.slice(i+1):'';const n=port?h.slice(0,i):h;
 if(port&&port!==p)return false;return n.startsWith('*.')?a.hostname.endsWith(n.slice(1))&&a.hostname.length>n.length-1:a.hostname===n})}catch{return false}};
 const W=window.WebSocket;if(W){const S=function(u,q){if(!ok(u))throw new DOMException('This journey may not reach that host','SecurityError');return q===undefined?new W(u):new W(u,q)};
-S.prototype=W.prototype;for(const k of['CONNECTING','OPEN','CLOSING','CLOSED'])S[k]=W[k];try{Object.defineProperty(window,'WebSocket',{value:S})}catch{}}
+S.prototype=W.prototype;try{Object.defineProperty(W.prototype,'constructor',{value:S})}catch{}for(const k of['CONNECTING','OPEN','CLOSING','CLOSED'])S[k]=W[k];try{Object.defineProperty(window,'WebSocket',{value:S})}catch{}}
 for(const k of['RTCPeerConnection','webkitRTCPeerConnection','WebTransport'])try{Object.defineProperty(window,k,{value:undefined})}catch{}
+try{delete Navigator.prototype.serviceWorker;delete window.SharedWorker}catch{}
+const as=Element.prototype.attachShadow;if(as)Element.prototype.attachShadow=function(o){return as.call(this,{...o,mode:'open'})};
 try{Object.defineProperty(window,'open',{value:u=>{if(u&&ok(u))location.assign(u);return null}})}catch{}
 const here=e=>{for(const n of e.composedPath())if(typeof n.target==='string'&&n.target&&n.setAttribute)n.setAttribute('target','_self')};
 addEventListener('click',here,true);addEventListener('auxclick',e=>e.preventDefault(),true);addEventListener('submit',here,true);
@@ -271,7 +285,9 @@ func (p *journeyPage) attached(ctx context.Context, parent string, params json.R
 	}
 }
 
-func (p *journeyPage) window(ctx context.Context, params json.RawMessage) {
+// other closes what else the page started in its window: other pages, and
+// shared and service workers.
+func (p *journeyPage) other(ctx context.Context, params json.RawMessage) {
 	var ev struct {
 		TargetInfo struct {
 			TargetID         string `json:"targetId"`
@@ -279,10 +295,19 @@ func (p *journeyPage) window(ctx context.Context, params json.RawMessage) {
 			BrowserContextID string `json:"browserContextId"`
 		} `json:"targetInfo"`
 	}
-	if json.Unmarshal(params, &ev) != nil || ev.TargetInfo.Type != "page" || ev.TargetInfo.BrowserContextID != p.context || ev.TargetInfo.TargetID == p.target {
+	if json.Unmarshal(params, &ev) != nil || ev.TargetInfo.BrowserContextID != p.context || ev.TargetInfo.TargetID == p.target {
 		return
 	}
-	p.block("a new window")
+	switch ev.TargetInfo.Type {
+	case "iframe", "tab", "worker", "browser":
+		// Frames and dedicated workers are attached to with the page.
+		return
+	case "page":
+		p.block("a new window")
+	case "service_worker", "shared_worker":
+		p.block("a " + ev.TargetInfo.Type + " the page tried to start")
+	}
+	// The browser's own parts go too, without a word in the report.
 	_ = p.c.call(ctx, "", "Target.closeTarget", map[string]any{"targetId": ev.TargetInfo.TargetID}, nil)
 }
 
@@ -305,26 +330,8 @@ func (p *journeyPage) dispose(ctx context.Context) {
 	_ = p.c.call(cctx, "", "Target.disposeBrowserContext", map[string]any{"browserContextId": p.context}, nil)
 }
 
-func (p *journeyPage) paused(ctx context.Context, sess string, params json.RawMessage) {
-	var ev struct {
-		RequestID string `json:"requestId"`
-		Request   struct {
-			URL string `json:"url"`
-		} `json:"request"`
-	}
-	if json.Unmarshal(params, &ev) != nil || ev.RequestID == "" {
-		return
-	}
-	if p.allowed(ctx, ev.Request.URL) {
-		_ = p.c.call(ctx, sess, "Fetch.continueRequest", map[string]any{"requestId": ev.RequestID}, nil)
-		return
-	}
-	_ = p.c.call(ctx, sess, "Fetch.failRequest", map[string]any{"requestId": ev.RequestID, "errorReason": "BlockedByClient"}, nil)
-}
-
-// allowed says whether the page may load raw: its host is on the list, and
-// does not lead to a cloud metadata address.
-func (p *journeyPage) allowed(ctx context.Context, raw string) bool {
+// allowed says whether the page may ask for raw: its host is on the list.
+func (p *journeyPage) allowed(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return false
@@ -345,35 +352,10 @@ func (p *journeyPage) allowed(ctx context.Context, raw string) bool {
 		return false
 	}
 	if !addressAllowed(p.run.hosts, u) {
-		p.block(clipText(p.run.mask(strings.ToLower(u.Host)), 100))
+		p.block(strings.ToLower(u.Host))
 		return false
 	}
-	host := strings.Trim(u.Hostname(), "[]")
-	p.mu.Lock()
-	may, seen := p.ips[host]
-	p.mu.Unlock()
-	if seen {
-		return may
-	}
-	may = true
-	var ips []netip.Addr
-	if ip, err := netip.ParseAddr(host); err == nil {
-		ips = []netip.Addr{ip}
-	} else {
-		ips, _ = p.env.resolver().LookupNetIP(ctx, "ip", host)
-	}
-	for _, ip := range ips {
-		if IsMetadata(ip.Unmap()) && !p.guard.allowMetadata {
-			may = false
-		}
-	}
-	p.mu.Lock()
-	p.ips[host] = may
-	p.mu.Unlock()
-	if !may {
-		p.block(clipText(host, 100))
-	}
-	return may
+	return true
 }
 
 // event keeps what the report shows of the page's life.
@@ -406,6 +388,11 @@ func (p *journeyPage) event(method string, params json.RawMessage) {
 		} `json:"exceptionDetails"`
 	}
 	switch method {
+	case "Network.webSocketCreated":
+		if !p.net.local {
+			p.block("a WebSocket, which a remote browser cannot open")
+		}
+		return
 	case "Page.frameStartedLoading", "Page.frameStoppedLoading", "Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFinished",
 		"Network.loadingFailed", "Runtime.consoleAPICalled", "Runtime.exceptionThrown":
 	default:
@@ -528,7 +515,12 @@ func (p *journeyPage) detail(out *JourneyResult) {
 	for _, line := range p.console {
 		out.Console = append(out.Console, clipText(p.run.mask(line), 300))
 	}
-	out.Blocked = slices.Clone(p.blocked)
+	for _, what := range p.blocked {
+		out.Blocked = append(out.Blocked, clipText(p.run.mask(what), 100))
+	}
+	if p.run.cert == nil {
+		p.run.cert = p.cert
+	}
 }
 
 // eval runs one of this file's own functions in the page with args.
@@ -558,7 +550,7 @@ func (p *journeyPage) eval(ctx context.Context, fn string, out any, args ...any)
 // while the element is not there or not shown, or why it cannot be done.
 const (
 	jsClick = `(s)=>{const e=document.querySelector(s);if(!e||!e.getClientRects().length)return'wait';if(e.disabled)return'wait';e.scrollIntoView({block:'center'});e.click();return''}`
-	jsFill  = `(s,v)=>{const e=document.querySelector(s);if(!e||!e.getClientRects().length||e.disabled)return'wait';e.focus();
+	jsFill  = `(s,v,secret)=>{const e=document.querySelector(s);if(!e||!e.getClientRects().length||e.disabled)return'wait';if(secret)e.__wmiSecret=true;e.focus();
 if(e.isContentEditable){e.textContent=v}else{const t=e instanceof HTMLTextAreaElement?HTMLTextAreaElement:HTMLInputElement;if(!(e instanceof t))return'not a field to fill';
 if(e.type==='file')return'files cannot be chosen';Object.getOwnPropertyDescriptor(t.prototype,'value').set.call(e,v)}
 e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return''}`
@@ -568,12 +560,25 @@ const o=[...e.options].find(o=>o.value===v||o.text.trim()===v);if(!o)return'wait
 	jsRead = `(s,a)=>{const e=document.querySelector(s);if(!e)return null;if(!a)return(e.innerText??e.textContent??'').trim();if(a==='value')return String(e.value??'');return e.getAttribute(a)}`
 	jsHTML = `()=>document.documentElement.outerHTML.slice(0,1048576)`
 	jsPage = `()=>({url:location.href,title:document.title})`
-	// jsMask hides values before a picture: in fields, in text, and every
-	// password field.
-	jsMask = `(vals)=>{const has=t=>vals.some(v=>t.includes(v));const cut=t=>vals.reduce((x,v)=>x.split(v).join('***'),t);
-for(const e of document.querySelectorAll('input,textarea'))if(e.type==='password'||has(e.value||''))e.value='***';
-const w=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_TEXT);const l=[];while(w.nextNode())l.push(w.currentNode);
-for(const n of l)if(has(n.data))n.data=cut(n.data);for(const f of document.querySelectorAll('iframe,canvas'))f.style.visibility='hidden';return true}`
+	// jsMask hides what a picture must not show: password fields and the
+	// fields a step filled from a secret (by element, and by the steps'
+	// selectors in case the page made them anew), then the values wherever
+	// else they stand, shadow roots included. What still shows one, such as
+	// a value split over several elements, and what cannot be looked into
+	// is hidden.
+	jsMask = `(vals,fields)=>{const has=t=>!!t&&vals.some(v=>t.includes(v));const cut=t=>vals.reduce((x,v)=>x.split(v).join('***'),t);
+const keep=['src','srcset','href','style','class','id','action'];
+const root=r=>{for(const s of fields)try{for(const e of r.querySelectorAll(s))e.__wmiSecret=true}catch{}
+const all=[...r.querySelectorAll('*')];
+for(const e of all){if(e.shadowRoot)root(e.shadowRoot);
+if(/^(IFRAME|FRAME|OBJECT|EMBED|CANVAS|VIDEO)$/.test(e.tagName))e.style.visibility='hidden';
+for(const a of [...e.attributes])if(!keep.includes(a.name)&&has(a.value))e.setAttribute(a.name,cut(a.value));
+if(e instanceof HTMLInputElement||e instanceof HTMLTextAreaElement){if(e.type==='password'||e.__wmiSecret||has(e.value))try{e.value='***'}catch{e.style.visibility='hidden'}}
+else if(e.__wmiSecret)e.style.visibility='hidden'}
+const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT);const l=[];while(w.nextNode())l.push(w.currentNode);
+for(const n of l)if(has(n.data))n.data=cut(n.data);
+for(const e of all)if(!/^(HTML|HEAD|SCRIPT|STYLE)$/.test(e.tagName)&&has(e.textContent)&&![...e.children].some(c=>has(c.textContent)))e.style.visibility='hidden'};
+root(document);return true}`
 )
 
 // do runs one step.
@@ -596,6 +601,7 @@ func (p *journeyPage) do(ctx context.Context, st *JourneyStep, out *StepResult) 
 		if err != nil {
 			return err
 		}
+		p.net.open(u.Hostname())
 		p.mu.Lock()
 		p.status = 0
 		p.mu.Unlock()
@@ -607,6 +613,9 @@ func (p *journeyPage) do(ctx context.Context, st *JourneyStep, out *StepResult) 
 			return err
 		}
 		if nav.ErrorText != "" {
+			if why := p.net.reason(u.Hostname()); why != "" {
+				return errors.New(why)
+			}
 			return errors.New(nav.ErrorText)
 		}
 		// Without a loader the address is on the page that is open.
@@ -616,7 +625,7 @@ func (p *journeyPage) do(ctx context.Context, st *JourneyStep, out *StepResult) 
 	case "click":
 		err = p.act(ctx, st, jsClick, st.Selector)
 	case "fill":
-		err = p.act(ctx, st, jsFill, st.Selector, value)
+		err = p.act(ctx, st, jsFill, st.Selector, value, journeyVar.MatchString(st.Value))
 	case "select":
 		err = p.act(ctx, st, jsSelect, st.Selector, value)
 	case "wait":
@@ -780,8 +789,15 @@ func (p *journeyPage) picture(ctx context.Context) []byte {
 		}
 	}
 	slices.SortFunc(vals, func(a, b string) int { return len(b) - len(a) })
+	// Values too short to look for are hidden with the field they are in.
+	fields := []string{}
+	for _, st := range p.spec.Journey.Steps {
+		if (st.Action == "fill" || st.Action == "select") && journeyVar.MatchString(st.Value) {
+			fields = append(fields, st.Selector)
+		}
+	}
 	var done bool
-	if err := p.eval(ctx, jsMask, &done, vals); err != nil || !done {
+	if err := p.eval(ctx, jsMask, &done, vals, fields); err != nil || !done {
 		return nil
 	}
 	return browserScreenshot(ctx, p.c, p.sess, 0)

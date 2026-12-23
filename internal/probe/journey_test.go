@@ -231,6 +231,9 @@ type pageCDP struct {
 	// load are the addresses the page asks for when it opens.
 	load []string
 	sent []map[string]any
+	// window is what the private window was made with.
+	window map[string]any
+	closed []any
 }
 
 func (f *pageCDP) called(method string) bool {
@@ -277,6 +280,13 @@ func (f *pageCDP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch m.Method {
 		case "Target.createBrowserContext":
 			result = map[string]any{"browserContextId": "C1"}
+			f.mu.Lock()
+			f.window = m.Params
+			f.mu.Unlock()
+		case "Target.closeTarget":
+			f.mu.Lock()
+			f.closed = append(f.closed, m.Params["targetId"])
+			f.mu.Unlock()
 		case "Target.createTarget":
 			if m.Params["browserContextId"] != "C1" {
 				continue
@@ -292,13 +302,17 @@ func (f *pageCDP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					id := fmt.Sprint("R", i)
 					waiting[id] = u
 					event("S1", "Network.requestWillBeSent", map[string]any{"requestId": id, "timestamp": 1.0, "type": "Script", "request": map[string]any{"method": "GET", "url": u}})
-					event("S1", "Fetch.requestPaused", map[string]any{"requestId": id, "request": map[string]any{"url": u}})
+					event("S1", "Fetch.requestPaused", map[string]any{"requestId": id, "request": map[string]any{"url": u, "method": "GET"}})
 				}
+				for _, kind := range []string{"service_worker", "shared_worker", "iframe"} {
+					send(map[string]any{"method": "Target.targetCreated", "params": map[string]any{"targetInfo": map[string]any{"targetId": kind, "type": kind, "browserContextId": "C1"}}})
+				}
+				send(map[string]any{"method": "Target.targetCreated", "params": map[string]any{"targetInfo": map[string]any{"targetId": "else", "type": "service_worker", "browserContextId": "C2"}}})
 				event("S1", "Target.attachedToTarget", map[string]any{"sessionId": "W1", "targetInfo": map[string]any{"targetId": "TW", "type": "worker"}})
 				event("S1", "Runtime.consoleAPICalled", map[string]any{"type": "error", "args": []any{map[string]any{"value": "bad login for hunter-22"}}})
 				event("S1", "Runtime.consoleAPICalled", map[string]any{"type": "log", "args": []any{map[string]any{"value": "chatter"}}})
 			}
-		case "Fetch.continueRequest", "Fetch.failRequest":
+		case "Fetch.continueRequest", "Fetch.failRequest", "Fetch.fulfillRequest":
 			id := m.Params["requestId"].(string)
 			f.mu.Lock()
 			f.fetched[waiting[id]] = strings.TrimSuffix(strings.TrimPrefix(m.Method, "Fetch."), "Request")
@@ -334,7 +348,9 @@ func TestBrowserJourney(t *testing.T) {
 	var mu sync.Mutex
 	filled, masked := []any{}, []any{}
 	tries := 0
-	f := &pageCDP{fetched: map[string]string{}, load: []string{"http://127.0.0.1/app.js?key=abc", "http://tracker.example.net/t.js", "http://169.254.169.254/latest"},
+	shop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") }))
+	defer shop.Close()
+	f := &pageCDP{fetched: map[string]string{}, load: []string{shop.URL + "/app.js?key=abc", "http://tracker.example.net/t.js", "http://169.254.169.254/latest"},
 		eval: func(fn string, args []any) any {
 			mu.Lock()
 			defer mu.Unlock()
@@ -363,7 +379,7 @@ func TestBrowserJourney(t *testing.T) {
 	s := &Spec{Type: TypeBrowserJourney, RemoteBrowser: "ws" + strings.TrimPrefix(srv.URL, "http"), Journey: &Journey{
 		Hosts: []string{"127.0.0.1", "169.254.169.254"}, Secrets: map[string]string{"PASSWORD": "hunter-22"}, Screenshot: true,
 		Steps: []JourneyStep{
-			{Name: "Open the shop", Action: "open", URL: "http://127.0.0.1/", Expects: []JourneyExpect{{From: "title", Operator: "==", Value: "Shop"}}},
+			{Name: "Open the shop", Action: "open", URL: shop.URL + "/", Expects: []JourneyExpect{{From: "title", Operator: "==", Value: "Shop"}}},
 			{Name: "Password", Action: "fill", Selector: "#password", Value: "{{PASSWORD}}"},
 			{Name: "Sign in", Action: "click", Selector: "button"},
 			{Name: "Greeting", Action: "check", TimeoutMs: 500, Expects: []JourneyExpect{{From: "css", Expr: "h1", Operator: "==", Value: "Goodbye"}}},
@@ -381,18 +397,23 @@ func TestBrowserJourney(t *testing.T) {
 		t.Fatal(states)
 	}
 	mu.Lock()
-	seen := len(filled) == 2 && filled[1] == "hunter-22" && fmt.Sprint(masked) == "[[hunter-22]]"
+	seen := len(filled) == 3 && filled[1] == "hunter-22" && filled[2] == true && fmt.Sprint(masked) == "[[hunter-22] [#password]]"
 	mu.Unlock()
 	if !seen {
 		t.Fatalf("filled %v, masked %v", filled, masked)
 	}
 	f.mu.Lock()
-	want := map[string]string{"http://127.0.0.1/": "continue", "http://127.0.0.1/app.js?key=abc": "continue", "http://tracker.example.net/t.js": "fail", "http://169.254.169.254/latest": "fail"}
+	want := map[string]string{shop.URL + "/": "fulfill", shop.URL + "/app.js?key=abc": "fulfill", "http://tracker.example.net/t.js": "fail", "http://169.254.169.254/latest": "fail"}
 	if fmt.Sprint(f.fetched) != fmt.Sprint(want) {
 		t.Fatalf("%v", f.fetched)
 	}
+	// The window has no way of its own to the network, and workers that
+	// outlive the page are closed, but not another window's.
+	if f.window["proxyServer"] != journeyNowhere || f.window["proxyBypassList"] != "<-loopback>" || !slices.Contains(f.closed, any("service_worker")) || !slices.Contains(f.closed, any("shared_worker")) || len(f.closed) != 2 {
+		t.Errorf("window %v, closed %v", f.window, f.closed)
+	}
 	f.mu.Unlock()
-	if !slices.Contains(r.Journey.Blocked, "tracker.example.net") || !slices.Contains(r.Journey.Blocked, "169.254.169.254") || len(r.Journey.Blocked) != 3 {
+	if !slices.Contains(r.Journey.Blocked, "tracker.example.net") || !slices.Contains(r.Journey.Blocked, "169.254.169.254") || len(r.Journey.Blocked) != 5 {
 		t.Fatalf("%q", r.Journey.Blocked)
 	}
 	if fmt.Sprint(r.Journey.Console) != "[bad login for ***]" {
@@ -428,6 +449,18 @@ func TestBrowserJourneyChromium(t *testing.T) {
 	if remote == "" {
 		t.Skip("WMI_TEST_BROWSER is not set")
 	}
+	// A browser on this machine can use the proxy a local one gets, too.
+	for name, local := range map[string]bool{"remote": false, "local": true} {
+		t.Run(name, func(t *testing.T) {
+			was := journeyLocal
+			journeyLocal = func(*Spec) bool { return local }
+			defer func() { journeyLocal = was }()
+			browserJourneyIn(t, remote, local)
+		})
+	}
+}
+
+func browserJourneyIn(t *testing.T, remote string, local bool) {
 	outside := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Errorf("the page reached %s", r.URL.Path) }))
 	defer outside.Close()
 	mux := http.NewServeMux()
@@ -438,14 +471,27 @@ func TestBrowserJourneyChromium(t *testing.T) {
 		http.SetCookie(w, &http.Cookie{Name: "seen", Value: "seen-1"})
 		fmt.Fprintf(w, `<title>Shop</title><img src="%[1]s/pixel"><iframe src="%[1]s/frame"></iframe>
 <form action="/home" target="_blank"><input name="user"><input type="password" name="password"><select name="lang"><option>English<option>Deutsch</select><button>Sign In</button></form>
-<script>for(const f of [()=>new WebSocket("%[2]s/ws"),()=>new Worker(URL.createObjectURL(new Blob(["fetch('%[1]s/worker')"]))),()=>fetch("%[1]s/fetch").catch(()=>{}),()=>window.open("%[1]s/window")&&0,()=>navigator.sendBeacon("%[1]s/beacon")])try{f()}catch(e){console.error(e.message)}</script>`,
+<script>for(const f of [()=>new WebSocket("%[2]s/ws"),()=>new Worker(URL.createObjectURL(new Blob(["fetch('%[1]s/worker')"]))),()=>fetch("%[1]s/fetch").catch(()=>{}),()=>window.open("%[1]s/window")&&0,()=>new WebSocket.prototype.constructor("%[2]s/ws2"),()=>new (document.body.appendChild(document.createElement("iframe")).contentWindow.WebSocket)("%[2]s/ws3"),()=>new SharedWorker("/shared.js"),()=>navigator.serviceWorker.register("/sw.js"),()=>{const l=document.createElement("link");l.rel="preconnect";l.href="%[1]s";document.head.append(l)},()=>navigator.sendBeacon("%[1]s/beacon")])try{f()}catch(e){console.error(e.message)}</script>`,
 			outside.URL, "ws"+strings.TrimPrefix(outside.URL, "http"))
 	})
+	var sockets atomic.Int32
+	mux.HandleFunc("GET /ws", func(w http.ResponseWriter, r *http.Request) {
+		if c, err := websocket.Accept(w, r, nil); err == nil {
+			sockets.Add(1)
+			c.CloseNow()
+		}
+	})
+	for _, name := range []string{"/shared.js", "/sw.js"} {
+		mux.HandleFunc("GET "+name, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/javascript")
+			fmt.Fprintf(w, "fetch('%[1]s/from-worker').catch(()=>{});new WebSocket('%[2]s/from-worker')", outside.URL, "ws"+strings.TrimPrefix(outside.URL, "http"))
+		})
+	}
 	mux.HandleFunc("GET /home", func(w http.ResponseWriter, r *http.Request) {
 		if r.FormValue("password") != "hunter-22" || r.FormValue("lang") != "Deutsch" {
 			w.WriteHeader(403)
 		}
-		fmt.Fprint(w, `<h1></h1><p id="pw">hunter-22</p><script>setTimeout(()=>document.querySelector("h1").textContent="Hello ada",400)</script>`)
+		fmt.Fprint(w, `<h1></h1><p id="pw" title="hunter-22">hunter-22</p><p id="cut"><b>hunt</b>er-22</p><div id="shade"></div><input id="pin" value="7"><script>new WebSocket("ws://"+location.host+"/ws");const s=document.querySelector("#shade").attachShadow({mode:"closed"});s.innerHTML="<p>hunter-22</p><input type=password value=hidden-1>"</script><script>setTimeout(()=>document.querySelector("h1").textContent="Hello ada",400)</script>`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -470,9 +516,14 @@ func TestBrowserJourneyChromium(t *testing.T) {
 			t.Logf("%s in %s", r.Message, r.Latency)
 		}
 	}
-	s.Journey.Steps = append(s.Journey.Steps, JourneyStep{Name: "Cart", Action: "click", Selector: "#cart", TimeoutMs: 500})
+	// A local browser opens WebSockets to listed hosts, a remote one none.
+	if got := sockets.Load() > 0; got != local {
+		t.Errorf("opened a WebSocket: %v", got)
+	}
+	s.Journey.Secrets["PIN"] = "42"
+	s.Journey.Steps = append(s.Journey.Steps, JourneyStep{Name: "PIN", Action: "fill", Selector: "#pin", Value: "{{PIN}}"}, JourneyStep{Name: "Cart", Action: "click", Selector: "#cart", TimeoutMs: 500})
 	r := runJourney(t, s)
-	if r.Up || r.Message != "step 6 (Cart): the element #cart did not show" || len(r.Screenshot) == 0 {
+	if r.Up || r.Message != "step 7 (Cart): the element #cart did not show" || len(r.Screenshot) == 0 {
 		t.Fatalf("%q, picture %d", r.Message, len(r.Screenshot))
 	}
 	if out := os.Getenv("WMI_TEST_BROWSER_SHOT"); out != "" {
