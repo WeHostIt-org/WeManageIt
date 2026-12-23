@@ -52,6 +52,7 @@ const secret: Secret = {
   servers: 1,
   tracked: true,
   canReveal: true,
+  canRotate: true,
   canDelete: true,
   findings: [{ kind: "weak", level: "warning", text: "Short value" }],
 };
@@ -67,6 +68,7 @@ const key: Secret = {
   servers: 0,
   tracked: false,
   canReveal: false,
+  canRotate: false,
   canDelete: false,
   findings: [{ kind: "unused", level: "info", text: "Nothing used it" }],
 };

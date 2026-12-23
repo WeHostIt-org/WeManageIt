@@ -64,7 +64,7 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema, approverSchema, targetsSchema, boundSchema, mentionsSchema}
+var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema, approverSchema, targetsSchema, boundSchema, mentionsSchema, fieldSchema}
 
 // Container is a container that names Shared Configuration values in its
 // bindings label, as its Server last reported it.
@@ -107,6 +107,11 @@ type Module struct {
 	// Connect opens a Credential of the default workspace as a connection
 	// string, as whoever started the execution job.
 	Connect func(ctx context.Context, job, credential, dialect string) (string, error)
+	// SignIn opens an HTTP API Credential of the default workspace the same
+	// way: its address and its Authorization header.
+	SignIn func(ctx context.Context, job, credential string) (base, authorization string, err error)
+	// Fields reads and replaces what Credentials keep.
+	Fields CredentialFields
 	// Frozen refuses a rotation the Change Calendar does not allow now. An
 	// allowed one is written to its ledger by record, once it is queued.
 	Frozen func(ctx context.Context, tx pgx.Tx, c Change) (record func(job string) error, err error)

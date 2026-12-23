@@ -33,17 +33,19 @@ type PlanStep struct {
 // Rotation is one secret's policy, what a rotation would do and its past
 // runs.
 type Rotation struct {
-	CanRotate bool       `json:"canRotate"`
-	Policy    *Policy    `json:"policy"`
-	Plan      []PlanStep `json:"plan"`
+	CanRotate bool `json:"canRotate"`
+	// Fields are a Credential's fields to choose from.
+	Fields []string   `json:"fields"`
+	Policy *Policy    `json:"policy"`
+	Plan   []PlanStep `json:"plan"`
 	// Overlap: the old and the new value both work for a while.
 	Overlap bool  `json:"overlap"`
 	Runs    []Run `json:"runs"`
 }
 
 // plan lists the steps without taking any.
-func (m *Module) plan(p Policy, r Rotator, usages []Usage) []PlanStep {
-	out := []PlanStep{{"Check what uses it", ""}, {"Check the current value", ""}, {"Create the new value", ""}, {"Apply it at its source", r.Info().Label}, {"Verify the new value", ""}, {"Update Shared Configuration", ""}}
+func (m *Module) plan(x Secret, p Policy, r Rotator, usages []Usage) []PlanStep {
+	out := []PlanStep{{"Check what uses it", ""}, {"Check the current value", ""}, {"Create the new value", ""}, {"Apply it at its source", r.Info().Label}, {"Verify the new value", ""}, {"Update " + x.SourceLabel, p.Field}}
 	for _, u := range usages {
 		if u.Redeploy {
 			name := u.Name
@@ -65,10 +67,13 @@ func (m *Module) getRotation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	out := Rotation{CanRotate: x.CanReveal, Plan: []PlanStep{}}
+	out := Rotation{CanRotate: x.CanRotate, Plan: []PlanStep{}}
 	var usages []Usage
 	var err error
-	if out.Policy, err = m.policy(ctx, m.DB, x.ID); err == nil {
+	if out.Fields, err = m.rotationFields(ctx, x); err == nil {
+		out.Policy, err = m.policy(ctx, m.DB, x.ID)
+	}
+	if err == nil {
 		out.Runs, err = m.runs(ctx, x.ID, 20)
 	}
 	if err == nil {
@@ -80,7 +85,7 @@ func (m *Module) getRotation(w http.ResponseWriter, r *http.Request) {
 	}
 	if out.Policy != nil {
 		if how, ok := m.rotator(ctx, out.Policy.Rotator); ok {
-			out.Plan, out.Overlap = m.plan(*out.Policy, how, usages), how.Info().Overlap
+			out.Plan, out.Overlap = m.plan(x, *out.Policy, how, usages), how.Info().Overlap
 		}
 	}
 	platform.JSON(w, 200, out)
@@ -115,7 +120,7 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	err := in.validate()
 	switch {
-	case !x.CanReveal:
+	case !x.CanRotate:
 		err = errGone
 	case err != nil:
 	case !known:
@@ -123,7 +128,9 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 	case how.Info().Supplied && (in.Enabled || in.OnOffboarding):
 		err = errors.New("A value a person supplies cannot be rotated on a schedule")
 	default:
-		err = checkConfig(how, in.Config)
+		if err = m.checkField(r.Context(), x, in.Field, how); err == nil {
+			err = checkConfig(how, in.Config)
+		}
 	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
@@ -149,12 +156,12 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	u := platform.CurrentUser(r)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO secret_rotation_policies(secret_id,enabled,every_days,rotator,config,approval,grace_minutes,batch,pause_seconds,on_offboarding,next_at,updated_by,updated_by_name)
- SELECT $1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13 WHERE $14::int=0
- ON CONFLICT(secret_id) DO NOTHING`, x.ID, in.Enabled, in.EveryDays, in.Rotator, in.Config, in.Approval, in.GraceMinutes, in.Batch, in.PauseSeconds, in.OnOffboarding, in.NextAt, u.ID, u.Username, in.Version)
+		tag, err := tx.Exec(ctx, `INSERT INTO secret_rotation_policies(secret_id,enabled,every_days,rotator,config,approval,grace_minutes,batch,pause_seconds,on_offboarding,next_at,updated_by,updated_by_name,field)
+ SELECT $1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$15 WHERE $14::int=0
+ ON CONFLICT(secret_id) DO NOTHING`, x.ID, in.Enabled, in.EveryDays, in.Rotator, in.Config, in.Approval, in.GraceMinutes, in.Batch, in.PauseSeconds, in.OnOffboarding, in.NextAt, u.ID, u.Username, in.Version, in.Field)
 		if err == nil && tag.RowsAffected() == 0 {
 			tag, err = tx.Exec(ctx, `UPDATE secret_rotation_policies SET enabled=$2,every_days=$3,rotator=$4,config=$5,approval=$6,grace_minutes=$7,batch=$8,pause_seconds=$9,on_offboarding=$10,next_at=$11,
- updated_by=$12,updated_by_name=$13,updated_at=now(),version=version+1 WHERE secret_id=$1::uuid AND version=$14`, x.ID, in.Enabled, in.EveryDays, in.Rotator, in.Config, in.Approval, in.GraceMinutes, in.Batch, in.PauseSeconds, in.OnOffboarding, in.NextAt, u.ID, u.Username, in.Version)
+ updated_by=$12,updated_by_name=$13,field=$15,updated_at=now(),version=version+1 WHERE secret_id=$1::uuid AND version=$14`, x.ID, in.Enabled, in.EveryDays, in.Rotator, in.Config, in.Approval, in.GraceMinutes, in.Batch, in.PauseSeconds, in.OnOffboarding, in.NextAt, u.ID, u.Username, in.Version, in.Field)
 			if err == nil && tag.RowsAffected() == 0 {
 				return errConflict
 			}
@@ -162,7 +169,7 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "secret.rotation.policy", SourceShared+"/"+x.Name, "success", before, in)
+		return platform.AuditTx(ctx, tx, r, "secret.rotation.policy", x.Source+"/"+x.Name, "success", before, in)
 	})
 	if errors.Is(err, errConflict) {
 		platform.Error(w, 409, "The rotation policy changed since you opened it. Reload it and try again.")
@@ -241,7 +248,7 @@ func (m *Module) rotateNow(w http.ResponseWriter, r *http.Request) {
 // requested audits a rotation someone started, with its run.
 func (m *Module) requested(ctx context.Context, r *http.Request, x Secret, trigger, reason string) func(tx pgx.Tx) error {
 	return func(tx pgx.Tx) error {
-		return platform.AuditTx(ctx, tx, r, "secret.rotate.request", SourceShared+"/"+x.Name, "success", nil, map[string]any{"trigger": trigger, "reason": reason})
+		return platform.AuditTx(ctx, tx, r, "secret.rotate.request", x.Source+"/"+x.Name, "success", nil, map[string]any{"trigger": trigger, "reason": reason})
 	}
 }
 
@@ -338,7 +345,7 @@ func (m *Module) resolveRun(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "secret.rotate."+in.Action, SourceShared+"/"+run.SecretName, "success", nil, map[string]any{"run": run.ID, "reason": reason})
+		return platform.AuditTx(ctx, tx, r, "secret.rotate."+in.Action, run.Source+"/"+run.SecretName, "success", nil, map[string]any{"run": run.ID, "reason": reason})
 	})
 	switch {
 	case errors.Is(err, errConflict):
@@ -443,7 +450,7 @@ func (m *Module) incident(w http.ResponseWriter, r *http.Request) {
 		}
 		item := IncidentItem{SecretID: id, Name: x.Name, Source: x.SourceLabel}
 		switch {
-		case !x.CanReveal:
+		case !x.CanRotate:
 			item.Note = "Change it where it is kept"
 		case p == nil:
 			item.Note = "It has no rotation policy"

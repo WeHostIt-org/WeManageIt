@@ -18,6 +18,7 @@ import {
   decisions,
   emptyPolicy,
   moving,
+  newPolicy,
   policyProblems,
   policyText,
   runState,
@@ -85,7 +86,12 @@ export function RunsTable({
                 <td>
                   <Ago at={r.createdAt} />
                 </td>
-                {named && <td>{r.secretName}</td>}
+                {named && (
+                  <td>
+                    {r.secretName}
+                    {r.field && <div className="muted">{r.field}</div>}
+                  </td>
+                )}
                 <td>
                   {triggers[r.trigger]}
                   {r.requestedBy && (
@@ -300,10 +306,13 @@ export function RunDialog({
 export function PolicyFields({
   policy,
   rotators,
+  fields = [],
   onChange,
 }: {
   policy: Policy;
   rotators: Rotator[];
+  /** fields: a Credential's, one of which the policy rotates. */
+  fields?: string[];
   onChange: (p: Policy) => void;
 }) {
   const how = rotators.find((r) => r.id === policy.rotator);
@@ -326,6 +335,21 @@ export function PolicyFields({
   );
   return (
     <>
+      {fields.length > 0 && (
+        <Field label="Field" hint="The one field of the Credential to rotate.">
+          <select
+            value={policy.field}
+            onChange={(e) => onChange({ ...policy, field: e.target.value })}
+          >
+            {!fields.includes(policy.field) && (
+              <option value={policy.field}>Choose…</option>
+            )}
+            {fields.map((f) => (
+              <option key={f}>{f}</option>
+            ))}
+          </select>
+        </Field>
+      )}
       <Field label="How It Is Rotated" hint={how?.description}>
         <select
           value={policy.rotator}
@@ -433,11 +457,13 @@ export function PolicyFields({
 export function PolicyDialog({
   secret,
   policy,
+  fields,
   onClose,
   onSaved,
 }: {
   secret: Secret;
   policy: Policy | null;
+  fields: string[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -447,13 +473,21 @@ export function PolicyDialog({
     [busy, setBusy] = useState(false);
   useEffect(() => {
     api<Rotator[]>("/secret-rotations/rotators")
-      .then(setRotators)
+      .then((all) => {
+        const fit = all.filter(
+          (r) => !r.sharedOnly || secret.source === "shared",
+        );
+        setRotators(fit);
+        if (!policy) setP(newPolicy(fit, fields));
+      })
       .catch((e) => setError(message(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const problems = rotators
     ? policyProblems(
         p,
         rotators.find((r) => r.id === p.rotator),
+        fields,
       )
     : [];
   async function save() {
@@ -477,7 +511,12 @@ export function PolicyDialog({
       >
         <ErrorBox error={error} />
         {rotators ? (
-          <PolicyFields policy={p} rotators={rotators} onChange={setP} />
+          <PolicyFields
+            policy={p}
+            rotators={rotators}
+            fields={fields}
+            onChange={setP}
+          />
         ) : (
           !error && (
             <LoadingPlaceholder label="Loading the policy…" kind="card" />
@@ -579,7 +618,7 @@ export function RotateDialog({
           target={{
             kind: "Secret",
             names: [secret.name],
-            within: "Shared Configuration",
+            within: secret.sourceLabel,
           }}
         />
         <PlanView rotation={rotation} />
@@ -633,7 +672,7 @@ export function RotationPanel({
     void read.reload();
     onChanged();
   };
-  if (!secret.canReveal) return null;
+  if (!secret.canRotate) return null;
   return (
     <>
       <Panel
@@ -696,6 +735,7 @@ export function RotationPanel({
         <PolicyDialog
           secret={secret}
           policy={x.policy}
+          fields={x.fields ?? []}
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);

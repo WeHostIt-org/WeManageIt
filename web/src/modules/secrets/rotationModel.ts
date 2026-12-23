@@ -15,12 +15,17 @@ export type Rotator = {
   overlap: boolean;
   supplied: boolean;
   fields: RotatorField[];
+  sentTo?: string[];
+  /** sharedOnly: not for a secret whose other end Core cannot tell. */
+  sharedOnly: boolean;
 };
 
 export type Policy = {
   enabled: boolean;
   everyDays: number;
   rotator: string;
+  /** field: which field of a Credential it rotates. */
+  field: string;
   config: Record<string, string>;
   approval: boolean;
   graceMinutes: number;
@@ -63,6 +68,8 @@ export type Run = {
   approver: string;
   jobId: string;
   rotator: string;
+  source: string;
+  field: string;
   message: string;
   createdAt: string;
   startedAt: string | null;
@@ -75,6 +82,8 @@ export type Run = {
 
 export type Rotation = {
   canRotate: boolean;
+  /** fields: a Credential's fields to choose from. */
+  fields: string[] | null;
   policy: Policy | null;
   plan: { name: string; target: string }[];
   overlap: boolean;
@@ -97,6 +106,7 @@ export const emptyPolicy: Policy = {
   enabled: false,
   everyDays: 90,
   rotator: "generated",
+  field: "",
   config: {},
   approval: true,
   graceMinutes: 0,
@@ -152,7 +162,7 @@ export function decisions(
   const rollback = {
     action: "rollback" as const,
     label: "Roll Back",
-    what: "Puts the old value back at its source and in Shared Configuration, and deploys what uses it again.",
+    what: "Puts the old value back at its source and in Core, and deploys what uses it again.",
     danger: true,
   };
   const revoke = {
@@ -168,7 +178,7 @@ export function decisions(
       label: "Close Without Changes",
       what: r.keepsValues
         ? "Changes nothing and forgets both values this rotation kept. Choose it after you repaired it by hand."
-        : "Core no longer has the values of this rotation. Choose it once the value in Shared Configuration works.",
+        : "Core no longer has the values of this rotation. Choose it once the value Core has now works.",
       danger: true,
     };
     return r.keepsValues ? [rollback, revoke, close] : [close];
@@ -176,7 +186,20 @@ export function decisions(
   return [];
 }
 
-export function policyProblems(p: Policy, how?: Rotator) {
+/** newPolicy is what the form starts with for a secret that has none. */
+export function newPolicy(rotators: Rotator[], fields: string[]): Policy {
+  return {
+    ...emptyPolicy,
+    rotator: rotators[0]?.id ?? "",
+    field: fields[0] ?? "",
+  };
+}
+
+export function policyProblems(
+  p: Policy,
+  how?: Rotator,
+  fields: string[] = [],
+) {
   const out: string[] = [];
   const whole = (v: number, lo: number, hi: number, text: string) => {
     if (!Number.isInteger(v) || v < lo || v > hi) out.push(text);
@@ -186,6 +209,8 @@ export function policyProblems(p: Policy, how?: Rotator) {
   whole(p.batch, 1, 50, "Deploy 1 to 50 at a time.");
   whole(p.pauseSeconds, 0, 600, "Pause 0 to 600 seconds.");
   if (!how) out.push("Choose how the secret is rotated.");
+  if (fields.length && !fields.includes(p.field))
+    out.push("Choose which field is rotated.");
   for (const f of how?.fields ?? [])
     if (f.required && !(p.config[f.key] ?? "").trim())
       out.push(`${f.label} is required.`);

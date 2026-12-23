@@ -334,7 +334,7 @@ Files with references to secrets, kept in trees and delivered into the memory of
 ## Rotate a secret
 
 Rotating replaces a secret's value with a new one, everywhere it is used, without anybody seeing it. It works for
-secrets kept in Shared Configuration. Open the secret and choose **Set Up Rotation**, then **Rotate Now**.
+secrets kept in Shared Configuration, for one field of a Credential, and for the signing secrets of webhooks and HTTP routes. Open the secret and choose **Set Up Rotation**, then **Rotate Now**.
 
 ### How it is rotated
 
@@ -346,6 +346,16 @@ secrets kept in Shared Configuration. Open the secret and choose **Set Up Rotati
 | MySQL or MariaDB Password | Changes an account's password through a second account, named as a Credential in the default workspace. The server is sent only a hash, and Core checks a password by comparing hashes. Needs TLS and the right to alter the account and read `mysql.user` | No |
 | Redis or Valkey Password | Adds the new password to an access control (ACL) user through a second user, and removes the old one at the end. Only hashes are sent. Needs TLS | Yes |
 | SSH Key | Makes a new Ed25519 key, adds it to the account's `authorized_keys` and removes the old one at the end. Options in front of the old key, such as `from=` or `restrict`, are kept for the new one. Needs the host key's fingerprint | Yes |
+| Generated Value, Set Through an API | Makes a random value and sends it with one HTTPS request to whoever has to know it, such as the sender of a webhook | No |
+
+A Credential has a policy for one of its fields. It cannot be rotated by **Generated Value**, and neither can a webhook's
+secret, because nobody at the other end would learn the new value. Flows and Actions read a Credential each time they run, so
+nothing is deployed again.
+
+**Set Through an API** sends the new value to the address in the policy, in the JSON field you name. The address needs
+`https` and a certificate Core can verify, and a redirect is not followed. A Credential of the type HTTP API gives the
+`Authorization` header, only for its own host. Who approves a rotation sees the address. The receiver has the new value a moment
+before Core does, so a webhook that arrives in between is refused; most senders try again.
 
 A plugin can add more, for tokens its provider issues: it makes a new token, and the old one is ended after the grace
 period. The plugin and the provider get the value, so such a rotation needs a second administrator wherever a reveal
@@ -378,12 +388,12 @@ it is deployed.
 
 1. Core scans again for what uses the secret, and checks that the current value works. Nothing has changed yet.
 2. It creates the new value, sets it at its source and verifies it.
-3. It saves it in Shared Configuration.
+3. It saves it where Core keeps the secret.
 4. It deploys the Stacks and containers that hold a copy again, a few at a time, and waits until each runs and is
    healthy. What is stopped stays stopped and gets the new value when you start it by a deployment.
 5. It verifies again. After the grace period it revokes the old value.
 
-**If any step fails, everything goes back**: the source, Shared Configuration and whatever was already deployed get the
+**If any step fails, everything goes back**: the source, the value in Core and whatever was already deployed get the
 old value again. **Rotate Now** lists the steps before anything starts, and the history keeps each step with its outcome,
 never a value.
 
@@ -423,14 +433,14 @@ until you decide. Open the secret, choose **Decide** on the rotation and look at
 3. **The old value could not be revoked.** The new one is in use everywhere. Repair the source and choose **Revoke Old
    Value**.
 4. **Someone else changed the value in the meantime.** Decide which value is right, put it in place at the source and in
-   Shared Configuration yourself, and choose **Close Without Changes**.
+   Core yourself, and choose **Close Without Changes**.
 5. **It was interrupted.** Choose **Roll Back** when in doubt: it is safe to repeat.
 
 **Close Without Changes** forgets both kept values and touches nothing else.
 
 Core repeats the alert every day. After 14 days without a decision it destroys both kept values, so that a replaced
-secret does not stay readable for ever; the value in Shared Configuration is not touched. Then only **Close Without
-Changes** is left: check first that the value in Shared Configuration works at its source, and set a new password there
+secret does not stay readable for ever; the value in use is not touched. Then only **Close Without
+Changes** is left: check first that the value Core has now works at its source, and set a new password there
 if it does not. Change the number of days (1 to 90) under **Settings**, **Keep a Stuck Rotation's Values For**.
 
 ### In a Flow

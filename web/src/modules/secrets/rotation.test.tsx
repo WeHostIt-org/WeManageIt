@@ -11,6 +11,7 @@ import {
   active,
   decisions,
   emptyPolicy,
+  newPolicy,
   policyProblems,
   policyText,
   withRotator,
@@ -25,11 +26,13 @@ const generated: Rotator = {
   description: "",
   overlap: false,
   supplied: false,
+  sharedOnly: true,
   fields: [{ key: "length", label: "Length", hint: "", required: false }],
 };
 const database: Rotator = {
   ...generated,
   id: "postgresql",
+  sharedOnly: false,
   label: "PostgreSQL Password",
   fields: [
     { key: "connection", label: "Admin Credential", hint: "", required: true },
@@ -54,6 +57,8 @@ const run: Run = {
   approver: "",
   jobId: "",
   rotator: "generated",
+  source: "shared",
+  field: "",
   message: "The old value could not be restored.",
   createdAt: "2026-01-01T00:00:00Z",
   startedAt: null,
@@ -133,6 +138,28 @@ test("the policy form waits for approval by default and warns without overlap", 
   );
 });
 
+test("a Credential's policy names one of its fields", () => {
+  const fresh = newPolicy([database], ["password", "token"]);
+  assert.equal(fresh.rotator, "postgresql");
+  assert.equal(fresh.field, "password");
+  assert.ok(
+    policyProblems({ ...fresh, field: "" }, database, ["password"]).includes(
+      "Choose which field is rotated.",
+    ),
+  );
+  const draw = (fields?: string[]) =>
+    renderToStaticMarkup(
+      <PolicyFields
+        policy={fresh}
+        rotators={[database]}
+        fields={fields}
+        onChange={nothing}
+      />,
+    );
+  assert.ok(draw(["password", "token"]).includes("<option>token</option>"));
+  assert.ok(!draw().includes("The one field of the Credential"));
+});
+
 test("only a stuck run and one in its grace period can be decided", () => {
   assert.deepEqual(
     decisions({ state: "stuck", keepsValues: true }).map((d) => d.action),
@@ -178,6 +205,7 @@ test("the plan and an incident say what happens and what is left", () => {
     <PlanView
       rotation={{
         canRotate: true,
+        fields: null,
         policy: { ...emptyPolicy, graceMinutes: 60 },
         plan: [{ name: "Deploy again", target: "shop on edge" }],
         overlap: true,

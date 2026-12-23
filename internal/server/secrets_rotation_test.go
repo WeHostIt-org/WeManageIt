@@ -25,6 +25,8 @@ type scripted struct {
 	fail  map[string]bool
 	calls []string
 	made  int
+	// later counts down to the one call of a step that fails.
+	later map[string]int
 	saw   func(value string)
 }
 
@@ -44,7 +46,7 @@ func (s *scripted) do(step string, value string, f func()) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls = append(s.calls, step)
-	if s.fail[step] {
+	if s.later[step]--; s.fail[step] || s.later[step] == 0 {
 		// A careless rotator quotes the value; the engine must hide it.
 		return errors.New("refused " + value)
 	}
@@ -79,10 +81,17 @@ func (s *scripted) Revoke(_ context.Context, t secrets.Target) error {
 func (s *scripted) set(steps ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.calls, s.fail = nil, map[string]bool{}
+	s.calls, s.fail, s.later = nil, map[string]bool{}, map[string]int{}
 	for _, x := range steps {
 		s.fail[x] = true
 	}
+}
+
+// failAt lets a step fail the nth time only.
+func (s *scripted) failAt(step string, n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.later[step] = n
 }
 func (s *scripted) accepts(value string) bool {
 	s.mu.Lock()
@@ -106,7 +115,7 @@ type rotationFixture struct {
 
 func newRotationFixture(t *testing.T, name string) *rotationFixture {
 	f := &rotationFixture{secretsFixture: newSecretsFixture(t, name), holds: map[string]string{}, broken: map[string]bool{}, stopped: map[string]bool{}}
-	f.source = &scripted{valid: map[string]bool{}, fail: map[string]bool{}, saw: func(v string) { f.planted = append(f.planted, v) }}
+	f.source = &scripted{valid: map[string]bool{}, fail: map[string]bool{}, later: map[string]int{}, saw: func(v string) { f.planted = append(f.planted, v) }}
 	f.app.Secrets.AddRotator(f.source)
 	f.app.Secrets.Redeploy = func(ctx context.Context, u secrets.Usage, out io.Writer) (bool, error) {
 		f.mu.Lock()

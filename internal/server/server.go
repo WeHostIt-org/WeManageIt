@@ -3149,6 +3149,14 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		dsn, _, err := connModule.Connection(ctx, workspaces.DefaultID, actor, job, credential, dialect)
 		return dsn, err
 	}
+	secretsModule.SignIn = func(ctx context.Context, job, credential string) (string, string, error) {
+		var actor string
+		if err := db.QueryRow(ctx, `SELECT COALESCE(actor_id::text,'') FROM jobs WHERE id::text=$1`, job).Scan(&actor); err != nil {
+			return "", "", err
+		}
+		return connModule.HTTPSignIn(ctx, workspaces.DefaultID, actor, job, credential)
+	}
+	secretsModule.Fields = connModule
 	if has("changes") {
 		secretsModule.Frozen = func(ctx context.Context, tx pgx.Tx, c secrets.Change) (func(job string) error, error) {
 			origin := "manual"

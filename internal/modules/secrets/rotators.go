@@ -51,7 +51,10 @@ type RotatorInfo struct {
 	Fields   []RotatorField `json:"fields"`
 	// SentTo are fixed hosts the value itself goes to.
 	SentTo []string `json:"sentTo,omitempty"`
-	pin    string
+	// SharedOnly: only for Shared Configuration, whose uses Core gives the
+	// new value itself.
+	SharedOnly bool `json:"sharedOnly"`
+	pin        string
 }
 
 // Target is one rotation a rotator works on. A rotator must not put Old or
@@ -61,6 +64,8 @@ type Target struct {
 	Old, New string
 	// Connect opens a Credential as a database connection string.
 	Connect func(ctx context.Context, credential, dialect string) (string, error)
+	// SignIn opens an HTTP API Credential: its address and header.
+	SignIn func(ctx context.Context, credential string) (base, authorization string, err error)
 }
 
 // Rotator changes a value where it is accepted. The engine calls Current,
@@ -87,7 +92,7 @@ type Rotator interface {
 
 // rotators are the built-in ones. AddRotator extends them.
 func rotators() []Rotator {
-	return []Rotator{generated{}, supplied{}, postgresPassword{}, mysqlPassword{}, redisPassword{}, sshKey{}}
+	return []Rotator{generated{}, supplied{}, postgresPassword{}, mysqlPassword{}, redisPassword{}, sshKey{}, throughAPI{}}
 }
 
 // AddRotator registers one more way to rotate, before the module runs.
@@ -151,7 +156,7 @@ func length(config map[string]string) (int, error) {
 type generated struct{ nowhere }
 
 func (generated) Info() RotatorInfo {
-	return RotatorInfo{ID: "generated", Label: "Generated Value", Description: "A new random value that only the things using it need to agree on.", Fields: []RotatorField{lengthField}}
+	return RotatorInfo{ID: "generated", Label: "Generated Value", Description: "A new random value that only the things using it need to agree on.", SharedOnly: true, Fields: []RotatorField{lengthField}}
 }
 func (generated) Validate(c map[string]string) error { _, err := length(c); return err }
 func (generated) Generate(c map[string]string, old string) (string, error) {

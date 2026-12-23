@@ -48,6 +48,7 @@ export type Secret = {
   servers: number;
   tracked: boolean;
   canReveal: boolean;
+  canRotate: boolean;
   canDelete: boolean;
   findings: Finding[];
 };

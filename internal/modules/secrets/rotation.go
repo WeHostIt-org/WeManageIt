@@ -58,10 +58,12 @@ const (
 type Policy struct {
 	// Enabled rotates it every EveryDays days; without it the policy only
 	// says how a rotation someone starts is done.
-	Enabled   bool              `json:"enabled"`
-	EveryDays int               `json:"everyDays"`
-	Rotator   string            `json:"rotator"`
-	Config    map[string]string `json:"config"`
+	Enabled   bool   `json:"enabled"`
+	EveryDays int    `json:"everyDays"`
+	Rotator   string `json:"rotator"`
+	// Field is the one field of a Credential this rotates.
+	Field  string            `json:"field"`
+	Config map[string]string `json:"config"`
 	// Approval makes rotations nobody started wait for an administrator.
 	Approval bool `json:"approval"`
 	// GraceMinutes is how long the old value is kept, and with a rotator
@@ -111,6 +113,8 @@ type Run struct {
 	Approver    string     `json:"approver"`
 	JobID       string     `json:"jobId"`
 	Rotator     string     `json:"rotator"`
+	Source      string     `json:"source"`
+	Field       string     `json:"field"`
 	Message     string     `json:"message"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	StartedAt   *time.Time `json:"startedAt"`
@@ -127,12 +131,12 @@ type Run struct {
 	ref, newValue, oldValue string
 }
 
-const runColumns = `r.id::text,r.secret_id::text,s.name,s.ref,r.trigger,r.state,r.reason,r.requested_by,r.approver,r.job_id,r.rotator,r.config,r.grace_minutes,r.batch,r.pause_seconds,
+const runColumns = `r.id::text,r.secret_id::text,s.name,s.source,s.ref,r.field,r.trigger,r.state,r.reason,r.requested_by,r.approver,r.job_id,r.rotator,r.config,r.grace_minutes,r.batch,r.pause_seconds,
  r.changed,r.new_value,r.old_value,r.message,r.created_at,r.started_at,r.grace_until,r.finished_at`
 
 func scanRun(row pgx.Row, more ...any) (Run, error) {
 	var r Run
-	err := row.Scan(append([]any{&r.ID, &r.SecretID, &r.SecretName, &r.ref, &r.Trigger, &r.State, &r.Reason, &r.RequestedBy, &r.Approver, &r.JobID, &r.Rotator, &r.config, &r.grace, &r.batch, &r.pause,
+	err := row.Scan(append([]any{&r.ID, &r.SecretID, &r.SecretName, &r.Source, &r.ref, &r.Field, &r.Trigger, &r.State, &r.Reason, &r.RequestedBy, &r.Approver, &r.JobID, &r.Rotator, &r.config, &r.grace, &r.batch, &r.pause,
 		&r.changed, &r.newValue, &r.oldValue, &r.Message, &r.CreatedAt, &r.StartedAt, &r.GraceUntil, &r.FinishedAt}, more...)...)
 	r.KeepsValues = r.newValue != "" || r.oldValue != ""
 	return r, err
@@ -173,8 +177,8 @@ func (m *Module) steps(ctx context.Context, run string) ([]Step, error) {
 
 func (m *Module) policy(ctx context.Context, q querier, secret string) (*Policy, error) {
 	var p Policy
-	err := q.QueryRow(ctx, `SELECT enabled,every_days,rotator,config,approval,grace_minutes,batch,pause_seconds,on_offboarding,next_at,version,updated_by_name FROM secret_rotation_policies WHERE secret_id::text=$1`, secret).
-		Scan(&p.Enabled, &p.EveryDays, &p.Rotator, &p.Config, &p.Approval, &p.GraceMinutes, &p.Batch, &p.PauseSeconds, &p.OnOffboarding, &p.NextAt, &p.Version, &p.UpdatedBy)
+	err := q.QueryRow(ctx, `SELECT enabled,every_days,rotator,field,config,approval,grace_minutes,batch,pause_seconds,on_offboarding,next_at,version,updated_by_name FROM secret_rotation_policies WHERE secret_id::text=$1`, secret).
+		Scan(&p.Enabled, &p.EveryDays, &p.Rotator, &p.Field, &p.Config, &p.Approval, &p.GraceMinutes, &p.Batch, &p.PauseSeconds, &p.OnOffboarding, &p.NextAt, &p.Version, &p.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -183,7 +187,7 @@ func (m *Module) policy(ctx context.Context, q querier, secret string) (*Policy,
 
 var (
 	errActive  = errors.New("A rotation of this secret is not finished yet")
-	errGone    = errors.New("Only secrets kept in Shared Configuration can be rotated here")
+	errGone    = errors.New("Core does not keep this secret where it can rotate it")
 	errChanged = errors.New("The secret changed while it was being rotated")
 )
 
@@ -209,7 +213,7 @@ func (m *Module) start(ctx context.Context, x Secret, p Policy, in startInput) (
 		return Run{}, errors.New("This way to rotate is not available")
 	}
 	switch {
-	case !x.CanReveal:
+	case !x.CanRotate:
 		return Run{}, errGone
 	case r.Info().Supplied && in.value == "":
 		return Run{}, errors.New("Give the new value")
@@ -231,8 +235,8 @@ func (m *Module) start(ctx context.Context, x Secret, p Policy, in startInput) (
 		sealed = m.Vault.SealFor(sealPurpose, id, in.value)
 	}
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO secret_rotation_runs(id,secret_id,trigger,state,reason,requested_by,rotator,config,grace_minutes,batch,pause_seconds,new_value)
- VALUES($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, id, x.ID, in.trigger, state, in.reason, in.user.Username, p.Rotator, config, p.GraceMinutes, p.Batch, p.PauseSeconds, sealed)
+		tag, err := tx.Exec(ctx, `INSERT INTO secret_rotation_runs(id,secret_id,trigger,state,reason,requested_by,rotator,config,grace_minutes,batch,pause_seconds,new_value,field)
+ VALUES($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT DO NOTHING`, id, x.ID, in.trigger, state, in.reason, in.user.Username, p.Rotator, config, p.GraceMinutes, p.Batch, p.PauseSeconds, sealed, p.Field)
 		if err != nil {
 			return err
 		}
@@ -247,7 +251,7 @@ func (m *Module) start(ctx context.Context, x Secret, p Policy, in startInput) (
 		if in.waits {
 			return nil
 		}
-		return m.enqueue(ctx, tx, Run{ID: id, SecretID: x.ID, SecretName: x.Name, Trigger: in.trigger}, "rotate", in.user)
+		return m.enqueue(ctx, tx, Run{ID: id, SecretID: x.ID, SecretName: x.Name, Source: x.Source, Field: p.Field, Trigger: in.trigger}, "rotate", in.user)
 	})
 	if err != nil {
 		return Run{}, err
@@ -269,6 +273,9 @@ func (m *Module) start(ctx context.Context, x Secret, p Policy, in startInput) (
 func (m *Module) describe(ctx context.Context, x Secret, p Policy, r Rotator, in startInput) string {
 	out := map[string]string{"scheduled": "Its rotation is due.", "offboarding": "Its owner's account is no longer active.", "incident": "Rotation after an incident.", "manual": "Asked for by " + in.user.Username + "."}[in.trigger]
 	// Where the value goes decides who can read it, so the approver sees it.
+	if p.Field != "" {
+		out += " Its field " + p.Field + "."
+	}
 	out += " " + r.Info().Label
 	for i, f := range r.Info().Fields {
 		if v := p.Config[f.Key]; v != "" {
@@ -402,7 +409,7 @@ type rotation struct {
 	seq    int
 	// done are the consumers that were deployed with the new value.
 	done []Usage
-	// saved: Shared Configuration got the new value in this execution.
+	// saved: where Core keeps it got the new value in this execution.
 	// whole: a rollback in an execution of its own, where any consumer may
 	// have the new value.
 	saved, whole bool
@@ -473,8 +480,8 @@ func (x *rotation) audit(ctx context.Context, outcome, state, message string) {
 	if actor == "" {
 		actor = "system"
 	}
-	_ = platform.WriteAudit(ctx, x.DB, platform.AuditEntry{Actor: actor, Action: "secret.rotate", Resource: SourceShared + "/" + x.r.SecretName, Outcome: outcome, Category: "change",
-		Details: map[string]any{"run": x.r.ID, "trigger": x.r.Trigger, "rotator": x.r.Rotator, "state": state, "message": message, "approver": x.r.Approver}})
+	_ = platform.WriteAudit(ctx, x.DB, platform.AuditEntry{Actor: actor, Action: "secret.rotate", Resource: x.r.Source + "/" + x.r.SecretName, Outcome: outcome, Category: "change",
+		Details: map[string]any{"run": x.r.ID, "trigger": x.r.Trigger, "rotator": x.r.Rotator, "field": x.r.Field, "state": state, "message": message, "approver": x.r.Approver}})
 }
 
 // stuck keeps both values, so that a person can finish or undo it.
@@ -512,7 +519,7 @@ func (m *Module) HandleJob(ctx context.Context, raw json.RawMessage, out io.Writ
 			return "", errors.New("Credentials are unavailable")
 		}
 		return m.Connect(ctx, job, credential, dialect)
-	}}
+	}, SignIn: m.signIn(job)}
 	open := func(sealed string) (v string) {
 		if sealed != "" && err == nil {
 			v, err = m.Vault.OpenBound(sealPurpose, r.ID, sealed)
@@ -539,6 +546,16 @@ func (m *Module) HandleJob(ctx context.Context, raw json.RawMessage, out io.Writ
 	return x.rotate(ctx, job)
 }
 
+// signIn opens HTTP API Credentials for an execution.
+func (m *Module) signIn(job string) func(ctx context.Context, credential string) (string, string, error) {
+	return func(ctx context.Context, credential string) (string, string, error) {
+		if m.SignIn == nil {
+			return "", "", errors.New("Credentials are unavailable")
+		}
+		return m.SignIn(ctx, job, credential)
+	}
+}
+
 func (x *rotation) hide(ctx context.Context, job string) {
 	forms := []string{}
 	for _, v := range []string{x.target.New, x.target.Old, passwordOf(x.target.New), passwordOf(x.target.Old)} {
@@ -552,7 +569,6 @@ func (x *rotation) hide(ctx context.Context, job string) {
 // Before "changed" is set nothing outside this run was touched.
 func (x *rotation) rotate(ctx context.Context, job string) error {
 	var impact Impact
-	var version int
 	err := x.step(ctx, "Check what uses it", "", func() (err error) {
 		if impact, err = x.Impact(ctx, x.r.SecretID); err == nil && !impact.Fresh {
 			err = errors.New("the scan did not finish, so what uses it is not known for certain")
@@ -561,7 +577,7 @@ func (x *rotation) rotate(ctx context.Context, job string) error {
 	})
 	if err == nil {
 		err = x.step(ctx, "Check the current value", "", func() (err error) {
-			if x.target.Old, version, err = x.stored(ctx); err != nil {
+			if x.target.Old, err = x.stored(ctx); err != nil {
 				return err
 			}
 			x.hide(ctx, job)
@@ -602,8 +618,8 @@ func (x *rotation) rotate(ctx context.Context, job string) error {
 		err = x.step(ctx, "Verify the new value", "", func() error { return x.how.Verify(ctx, x.target) })
 	}
 	if err == nil {
-		err = x.step(ctx, "Update Shared Configuration", x.r.ref, func() error {
-			err := x.save(ctx, x.target.New, version)
+		err = x.step(ctx, "Update "+x.r.home(), x.r.place(), func() error {
+			err := x.save(ctx, x.target.New, x.target.Old)
 			x.saved = err == nil
 			return err
 		})
@@ -660,30 +676,6 @@ func (x *rotation) revoke(ctx context.Context) error {
 	return nil
 }
 
-// stored reads the value and its version.
-func (x *rotation) stored(ctx context.Context) (string, int, error) {
-	var sealed string
-	var version int
-	if err := x.DB.QueryRow(ctx, `SELECT value,version FROM stack_values WHERE name=$1 AND secret AND NOT reference`, x.r.ref).Scan(&sealed, &version); err != nil {
-		return "", 0, errors.New("the secret is gone from Shared Configuration")
-	}
-	v, err := x.Vault.Open(sealed)
-	return v, version, err
-}
-
-// save replaces the value if nobody changed it since version was read.
-func (x *rotation) save(ctx context.Context, value string, version int) error {
-	tag, err := x.DB.Exec(ctx, `UPDATE stack_values SET value=$2,version=version+1 WHERE name=$1 AND version=$3 AND secret AND NOT reference`, x.r.ref, x.Vault.Seal(value), version)
-	if err != nil {
-		return errors.New("Shared Configuration could not be saved")
-	}
-	if tag.RowsAffected() != 1 {
-		return errChanged
-	}
-	_, _ = x.DB.Exec(ctx, `UPDATE secret_inventory SET changed_at=now() WHERE id::text=$1`, x.r.SecretID)
-	return nil
-}
-
 // deploy gives the consumers that hold a copy the value now in Shared
 // Configuration, a batch at a time. The first that fails stops it.
 func (x *rotation) deploy(ctx context.Context, usages []Usage) error {
@@ -735,8 +727,8 @@ func (x *rotation) deploy(ctx context.Context, usages []Usage) error {
 	return nil
 }
 
-// rollback puts the old value back everywhere: at its source, in Shared
-// Configuration and in the consumers that already had the new one. Where
+// rollback puts the old value back everywhere: at its source, where Core
+// keeps it and in the consumers that already had the new one. Where
 // both values work, the source comes last, so that no consumer is left with
 // a value that stopped working.
 func (x *rotation) rollback(ctx context.Context, why string) error {
@@ -753,8 +745,8 @@ func (x *rotation) rollback(ctx context.Context, why string) error {
 		}
 	}
 	if x.saved || x.whole {
-		if err := x.step(ctx, "Restore Shared Configuration", x.r.ref, func() error {
-			current, version, err := x.stored(ctx)
+		if err := x.step(ctx, "Restore "+x.r.home(), x.r.place(), func() error {
+			current, err := x.stored(ctx)
 			if err != nil {
 				return err
 			}
@@ -762,7 +754,7 @@ func (x *rotation) rollback(ctx context.Context, why string) error {
 			case x.target.Old:
 				return nil
 			case x.target.New:
-				return x.save(ctx, x.target.Old, version)
+				return x.save(ctx, x.target.Old, x.target.New)
 			}
 			return errors.New("someone else changed the value in the meantime")
 		}); err != nil {
@@ -843,6 +835,7 @@ func (m *Module) endGrace(ctx context.Context) error {
 			continue
 		}
 		x.how, x.target.Config = how, r.config
+		x.target.SignIn = m.signIn(r.JobID)
 		x.target.Connect = func(ctx context.Context, credential, dialect string) (string, error) {
 			return m.Connect(ctx, r.JobID, credential, dialect)
 		}
@@ -899,11 +892,11 @@ func (m *Module) stale(ctx context.Context) error {
 		case destroy:
 			x := &rotation{Module: m, r: r.Run}
 			x.audit(ctx, "success", "values_destroyed", fmt.Sprintf("Not settled within %d days", s.StuckDays))
-			message += "Core destroyed the old and the new value it kept for it. Check that the value in Shared Configuration works, then close the rotation."
+			message += "Core destroyed the old and the new value it kept for it. Check that the value Core has now works, then close the rotation."
 		case r.KeepsValues:
 			message += fmt.Sprintf("Core destroys the old and the new value it keeps for it after %d days. Open the secret and follow the runbook in Secrets.", s.StuckDays)
 		default:
-			message += "Check that the value in Shared Configuration works, then close the rotation."
+			message += "Check that the value Core has now works, then close the rotation."
 		}
 		if m.Remind != nil {
 			_ = m.Remind(ctx, rotationAlert(r.Run, "critical", "is still stuck", message))

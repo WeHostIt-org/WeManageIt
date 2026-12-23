@@ -96,6 +96,7 @@ type Secret struct {
 	// Tracked: the usage map covers this source, so no uses means none.
 	Tracked   bool      `json:"tracked"`
 	CanReveal bool      `json:"canReveal"`
+	CanRotate bool      `json:"canRotate"`
 	CanDelete bool      `json:"canDelete"`
 	Findings  []Finding `json:"findings"`
 
@@ -136,6 +137,7 @@ func scanSecret(row pgx.Row, s Settings, now time.Time) (Secret, error) {
 	}
 	plain := x.Source == SourceShared && !x.Reference && !x.Gone
 	x.CanReveal, x.CanDelete = plain, x.Source == SourceShared && !x.Gone
+	x.CanRotate = canRotate(x)
 	x.Findings = findings(x, s, now)
 	return x, nil
 }
