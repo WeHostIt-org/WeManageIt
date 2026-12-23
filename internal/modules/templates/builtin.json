@@ -440,5 +440,87 @@
         "required": true
       }
     ]
+  },
+  {
+    "name": "minecraft-java",
+    "title": "Minecraft Java Server",
+    "description": "A Minecraft Java Edition server with its world in a named volume.",
+    "categories": [
+      "games"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  minecraft:\n    image: itzg/minecraft-server:java21\n    restart: unless-stopped\n    stop_grace_period: 1m\n    ports:\n      - \"${PORT}:25565\"\n    environment:\n      EULA: \"${EULA}\"\n      MEMORY: ${MEMORY}\n      MOTD: ${MOTD}\n      ONLINE_MODE: \"TRUE\"\n      ENFORCE_WHITELIST: \"TRUE\"\n      ENABLE_WHITELIST: \"TRUE\"\n      ENABLE_RCON: \"FALSE\"\n    volumes:\n      - world:/data\nvolumes:\n  world:\n",
+    "parameters": [
+      {
+        "name": "EULA",
+        "label": "I accept the Minecraft EULA (minecraft.net/eula)",
+        "type": "select",
+        "options": [
+          {
+            "value": "FALSE",
+            "label": "No"
+          },
+          {
+            "value": "TRUE",
+            "label": "Yes, I accept it"
+          }
+        ],
+        "default": "FALSE",
+        "required": true
+      },
+      {
+        "name": "PORT",
+        "label": "Host port",
+        "type": "number",
+        "default": "25565",
+        "required": true
+      },
+      {
+        "name": "MEMORY",
+        "label": "Memory for the game",
+        "default": "4G",
+        "required": true
+      },
+      {
+        "name": "MOTD",
+        "label": "Name in the server list",
+        "default": "A Minecraft Server",
+        "required": true
+      }
+    ],
+    "note": "The server stops at once until the EULA is accepted. It starts with a whitelist: add players with the whitelist command in the container's console."
+  },
+  {
+    "name": "nextcloud",
+    "title": "Nextcloud",
+    "description": "Files, calendar and contacts for an office, with PostgreSQL and Redis, each with a named volume.",
+    "categories": [
+      "office",
+      "web"
+    ],
+    "kind": "compose",
+    "definition": "services:\n  nextcloud:\n    image: nextcloud:32-apache\n    restart: unless-stopped\n    ports:\n      - \"${PORT}:80\"\n    environment: &nextcloud\n      POSTGRES_HOST: db\n      POSTGRES_DB: nextcloud\n      POSTGRES_USER: nextcloud\n      POSTGRES_PASSWORD: ${DB_PASSWORD}\n      REDIS_HOST: redis\n      NEXTCLOUD_TRUSTED_DOMAINS: ${DOMAIN}\n    volumes:\n      - files:/var/www/html\n    depends_on: [db, redis]\n  cron:\n    image: nextcloud:32-apache\n    restart: unless-stopped\n    entrypoint: /cron.sh\n    environment: *nextcloud\n    volumes:\n      - files:/var/www/html\n    depends_on: [db, redis]\n  db:\n    image: postgres:18-alpine\n    restart: unless-stopped\n    environment:\n      POSTGRES_DB: nextcloud\n      POSTGRES_USER: nextcloud\n      POSTGRES_PASSWORD: ${DB_PASSWORD}\n    volumes:\n      - db:/var/lib/postgresql\n  redis:\n    image: redis:8-alpine\n    restart: unless-stopped\nvolumes:\n  files:\n  db:\n",
+    "parameters": [
+      {
+        "name": "DOMAIN",
+        "label": "Name people open it with",
+        "default": "cloud.example.com",
+        "required": true
+      },
+      {
+        "name": "PORT",
+        "label": "Host port",
+        "type": "number",
+        "default": "8081",
+        "required": true
+      },
+      {
+        "name": "DB_PASSWORD",
+        "label": "Database password",
+        "type": "password",
+        "required": true
+      }
+    ],
+    "note": "Put an HTTPS reverse proxy in front, then make the first account in the browser at once. Back up the files and db volumes together with a backup policy."
   }
 ]

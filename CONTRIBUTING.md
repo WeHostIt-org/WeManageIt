@@ -7,7 +7,9 @@ Thank you for helping. WeManageIt is maintained by [WeHostIt Software House](htt
 | | |
 |---|---|
 | **Issues** | [Report a bug or ask for a feature](https://git.wehostit.org/wehostit_staff/WeManageIt/-/issues). Search first; one problem per issue. |
-| **Security** | Report a vulnerability as a [confidential issue](https://git.wehostit.org/wehostit_staff/WeManageIt/-/issues/new?issue[confidential]=true), never as a public one. |
+| **Conduct** | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) applies everywhere the project meets. |
+| **Support** | [What gets fixes, and where to ask](docs/SUPPORT.md) |
+| **Security** | [The security policy](SECURITY.md). Report a vulnerability as a [confidential issue](https://git.wehostit.org/wehostit_staff/WeManageIt/-/issues/new?issue[confidential]=true), never as a public one. |
 | **Merge Requests** | [Open merge requests](https://git.wehostit.org/wehostit_staff/WeManageIt/-/merge_requests), against `staging` |
 | **Changelog** | [CHANGELOG.md](CHANGELOG.md), updated by each release |
 | **Guides** | [docs/](docs), which is also the in-app Wiki and the website's documentation |
