@@ -506,7 +506,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                 <Field
                   helpDoc="updates"
                   label="Health window (seconds)"
-                  hint="Updated containers must stay healthy this long, or the update is rolled back. 0 checks once."
+                  hint="Updated containers must stay healthy this long, or the update is rolled back. 0 turns the health check off, so nothing is rolled back."
                 >
                   <input
                     type="number"

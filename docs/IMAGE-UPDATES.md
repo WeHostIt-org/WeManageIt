@@ -75,6 +75,8 @@ Every update, on request or automatic, records which image each affected contain
 - none may report *unhealthy* from its Docker health check, or still be *starting* when the window ends;
 - containers whose health checks all report *healthy* end the window early.
 
+0 seconds turns the health check off: the update is kept as it is, the activity says that its health was not checked, and [update proposals](UPDATE-PROPOSALS.md) are not applied automatically.
+
 When that fails, or the redeploy fails after replacing containers, the update is **rolled back once**: each previous image is tagged with its reference again (images pinned by digest or run by ID are already exact), the container or services are redeployed without pulling, and the update checks that the previous images run again. The activity shows *updated*, *rolled-back* or *rollback-failed* with why, and the execution's output has every step. A redeploy that fails without changing anything is recorded as *failed*.
 
 ## Data decisions after a rollback

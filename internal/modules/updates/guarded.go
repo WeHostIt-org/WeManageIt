@@ -128,10 +128,19 @@ func (m *Module) runGuarded(ctx context.Context, raw json.RawMessage, out io.Wri
 	updateErr := m.Jobs.RunNow(ctx, g.Update, out)
 	s, _, _ := m.settings(ctx)
 	wait := time.Duration(s.HealthSeconds) * time.Second
-	if updateErr == nil {
-		fmt.Fprintf(out, "Watching health for %s.\n", wait)
+	var after []ContainerState
+	var problem string
+	if wait <= 0 {
+		// 0 seconds turns the health check off; only what runs is read.
+		if after, err = m.States(ctx, g.EnvironmentID, names); err != nil {
+			after = before
+		}
+	} else {
+		if updateErr == nil {
+			fmt.Fprintf(out, "Watching health for %s.\n", wait)
+		}
+		after, problem = m.healthy(ctx, g.EnvironmentID, before, wait)
 	}
-	after, problem := m.healthy(ctx, g.EnvironmentID, before, wait)
 	changed := false
 	for i, a := range after {
 		if a.ImageID != before[i].ImageID {
@@ -141,6 +150,11 @@ func (m *Module) runGuarded(ctx context.Context, raw json.RawMessage, out io.Wri
 	if updateErr != nil && !changed && problem == "" {
 		m.event(ctx, g.EnvironmentID, g.Kind, g.Target, "", "", "failed", "The update failed and left the containers as they were: "+updateErr.Error(), job)
 		return updateErr
+	}
+	if updateErr == nil && wait <= 0 {
+		m.event(ctx, g.EnvironmentID, g.Kind, g.Target, "", "", "updated", "Updated "+g.Name+"; its health was not checked", job)
+		fmt.Fprintln(out, "The health check is off (0 seconds), so the update is kept as it is.")
+		return nil
 	}
 	if updateErr == nil && problem == "" {
 		m.event(ctx, g.EnvironmentID, g.Kind, g.Target, "", "", "updated", fmt.Sprintf("Updated %s; healthy for %s", g.Name, wait), job)
@@ -177,7 +191,8 @@ func (m *Module) Pending(ctx context.Context, env, kind, target string) bool {
 	return m.pending(ctx, env, kind, target)
 }
 
-// HealthWindow is how long updated containers must stay healthy.
+// HealthWindow is how long updated containers must stay healthy; 0 means
+// their health is not checked.
 func (m *Module) HealthWindow(ctx context.Context) time.Duration {
 	s, _, _ := m.settings(ctx)
 	return time.Duration(s.HealthSeconds) * time.Second
