@@ -51,6 +51,12 @@ type Bao struct {
 	// and not revoked, by lease ID.
 	Roles  []string
 	Leases map[string]string
+	// Children lets a token make tokens below it, which its policy must
+	// allow; under is whose each lease is. LoseLease lends an account and
+	// then breaks, so nobody hears of it.
+	Children  bool
+	LoseLease bool
+	under     map[string]string
 	// LeaseTTL is how long an account lasts; an hour when 0.
 	LeaseTTL time.Duration
 	// Transit is the newest version of each transit key, <mount>/<key>.
@@ -61,7 +67,7 @@ type Bao struct {
 
 // New starts a fake that is not initialised.
 func New() *Bao {
-	b := &Bao{sealed: true, Tokens: map[string][]string{}, Secrets: map[string]map[string]any{}, versions: map[string]int{}, Policies: map[string]string{}, Requests: map[string]int{}, Leases: map[string]string{}, Transit: map[string]int{}}
+	b := &Bao{sealed: true, Tokens: map[string][]string{}, Secrets: map[string]map[string]any{}, versions: map[string]int{}, Policies: map[string]string{}, Requests: map[string]int{}, Leases: map[string]string{}, under: map[string]string{}, Transit: map[string]int{}}
 	b.Server = httptest.NewServer(http.HandlerFunc(b.serve))
 	return b
 }
@@ -176,6 +182,12 @@ func (b *Bao) more(w http.ResponseWriter, r *http.Request, path string, str func
 			data["expire_time"] = time.Now().Add(b.TokenTTL).Format(time.RFC3339)
 		}
 		reply(w, 200, map[string]any{"data": data})
+	case path == "auth/token/create" && b.Children:
+		id := "s.child-" + random()
+		b.Tokens[id] = b.Tokens[r.Header.Get("X-Vault-Token")]
+		reply(w, 200, map[string]any{"auth": map[string]any{"client_token": id}})
+	case path == "auth/token/create":
+		reply(w, 403, errorsOf("1 error occurred:\n\t* permission denied"))
 	case path == "auth/token/renew-self":
 		b.Renewals++
 		reply(w, 200, map[string]any{"auth": map[string]any{}})
@@ -185,7 +197,12 @@ func (b *Bao) more(w http.ResponseWriter, r *http.Request, path string, str func
 			ttl = time.Hour
 		}
 		user := "v-" + random()[:8]
-		b.Leases[id] = user
+		b.Leases[id], b.under[id] = user, r.Header.Get("X-Vault-Token")
+		if b.LoseLease {
+			b.Down = true
+			reply(w, 502, errorsOf("gateway"))
+			return true
+		}
 		b.Requests["creds:"+mount+"/"+name]++
 		reply(w, 200, map[string]any{"lease_id": id, "lease_duration": int(ttl.Seconds()), "renewable": true, "data": map[string]string{"username": user, "password": "lent-" + random()}})
 	case path == "sys/leases/renew" || path == "sys/leases/revoke":
@@ -376,6 +393,12 @@ func (b *Bao) serve(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]any{"auth": map[string]any{"client_token": id}})
 	case path == "auth/token/revoke-self":
 		delete(b.Tokens, token)
+		for id, t := range b.under {
+			if t == token {
+				delete(b.Leases, id)
+				delete(b.under, id)
+			}
+		}
 		reply(w, 204, nil)
 	case path == "sys/storage/raft/snapshot":
 		if !root && !slices.Contains(policies, "wmi-snapshot") {

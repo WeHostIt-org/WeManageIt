@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -396,6 +397,75 @@ func TestSecretsBackendUse(t *testing.T) {
 	f.call(f.admin, "POST", "/api/secret-leases/"+leases()[0].ID+"/revoke", nil, 200)
 	if lent() != 0 {
 		t.Fatal("a revoked account still exists")
+	}
+
+	// The backend lends an account and breaks before it says so: nothing is
+	// left behind, with a token of the account's own or later by its record.
+	third := job()
+	f.bao.Set(func(b *baotest.Bao) { b.Children, b.LoseLease = true, true })
+	if _, err = resolve(third); err == nil || lent() != 1 {
+		t.Fatalf("lent %d: %v", lent(), err)
+	}
+	state := func(job string) (l connresources.Lease) {
+		t.Helper()
+		for _, x := range leases() {
+			if x.JobID == job {
+				return x
+			}
+		}
+		t.Fatal("there is no record of the account")
+		return l
+	}
+	tend := func() {
+		t.Helper()
+		if err := conn.TendLeases(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l := state(third); l.State != "pending" {
+		t.Fatalf("%+v", l)
+	}
+	old3 := func() { f.exec(`UPDATE secret_leases SET issued_at=now()-interval '3 minutes' WHERE state='pending'`) }
+	for range 4 {
+		old3()
+		tend()
+	}
+	if open("secret_backend_lease") != 1 {
+		t.Fatal("nobody hears of an account that cannot be revoked")
+	}
+	f.bao.Set(func(b *baotest.Bao) { b.Down, b.LoseLease = false, false })
+	if tend(); lent() != 0 || state(third).State != "revoked" || open("secret_backend_lease") != 0 {
+		t.Fatalf("lent %d: %+v", lent(), state(third))
+	}
+	// Without the right to make tokens Core says what it does not know.
+	fourth := job()
+	f.bao.Set(func(b *baotest.Bao) { b.Children, b.LoseLease = false, true })
+	_, _ = resolve(fourth)
+	f.bao.Set(func(b *baotest.Bao) { b.Down, b.LoseLease = false, false; clear(b.Leases) })
+	old3()
+	if tend(); state(fourth).State != "unknown" || open("secret_backend_lease") != 1 {
+		t.Fatalf("%+v", state(fourth))
+	}
+	f.exec(`UPDATE secret_leases SET ended_at=now()-interval '2 days' WHERE state='unknown'`)
+	// A refusal leaves no record, and renewing ends some time.
+	fifth := job()
+	f.bao.Set(func(b *baotest.Bao) { b.Children, b.Roles = true, nil })
+	if _, err = resolve(fifth); err == nil || slices.ContainsFunc(leases(), func(l connresources.Lease) bool { return l.JobID == fifth }) {
+		t.Fatalf("a refused account: %v", err)
+	}
+	f.bao.Set(func(b *baotest.Bao) { b.Roles = []string{"database/app"} })
+	if v, err := resolve(fifth); err != nil {
+		t.Fatal(err)
+	} else {
+		f.planted = append(f.planted, fmt.Sprint(v["password"]))
+	}
+	f.exec(`UPDATE secret_leases SET issued_at=now()-interval '25 hours',expires_at=now()+interval '5 minutes' WHERE state='active'`)
+	if tend(); state(fifth).Renewals != 0 || !strings.Contains(state(fifth).Error, "24 hours") || open("secret_backend_lease") != 0 {
+		t.Fatalf("%+v", state(fifth))
+	}
+	f.exec(fmt.Sprintf(`UPDATE jobs SET state='succeeded',finished_at=now() WHERE id='%s'`, fifth))
+	if tend(); lent() != 0 || state(fifth).State != "revoked" {
+		t.Fatal("the account outlives its run")
 	}
 
 	// Transit: the workspace key is wrapped, rotated and unwrapped, and

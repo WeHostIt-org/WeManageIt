@@ -255,6 +255,7 @@ path "secret/metadata/*"  { capabilities = ["list", "read"] }
 path "database/creds/app" { capabilities = ["read"] }
 path "sys/leases/renew"   { capabilities = ["update"] }
 path "sys/leases/revoke"  { capabilities = ["update"] }
+path "auth/token/create"  { capabilities = ["update"] }
 path "transit/encrypt/wemanageit"     { capabilities = ["update"] }
 path "transit/decrypt/wemanageit"     { capabilities = ["update"] }
 path "transit/rewrap/wemanageit"      { capabilities = ["update"] }
@@ -289,7 +290,15 @@ plugin that uses the resource:
 All steps of one run share one account. Core renews its lease while the run lasts and revokes it when the run ends. An
 account borrowed by a test or a page has no run and ends with its lease. **Lent Database Accounts** lists them, never with
 the user or the password, and **Revoke** ends one at once. Passwords are hidden in output. If the backend does not answer
-when an account should end, Core tries again until the lease ends by itself.
+when an account should end, Core tries again until the lease ends by itself, and after about a minute the **Secrets backend
+needs attention** alert opens.
+
+Core notes an account before it asks for it, and has it lent to a token of its own that lasts no longer than needed. If Core
+stops at the wrong moment, it takes the account back by that token when it runs again. This needs `auth/token/create` in the policy.
+Without it such an account is shown as **Not Known**, raises the alert, and ends with its lease.
+
+An account is renewed for at most 24 hours, however long the run takes. Change that under **Secrets → Settings → Renew a
+Lent Database Account For (Hours)**.
 
 ### Workspace keys wrapped by transit
 

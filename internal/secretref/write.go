@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -173,6 +174,46 @@ type Lease struct {
 	Password  string
 	Duration  time.Duration
 	Renewable bool
+}
+
+// Child makes a token below Core's own that lasts for ttl. Whatever is lent
+// to it ends with it, so Core can take back an account whose lease it never
+// heard of.
+func (c *Client) Child(ctx context.Context, ttl time.Duration) (string, error) {
+	var out struct {
+		Auth struct {
+			ClientToken string `json:"client_token"`
+		} `json:"auth"`
+	}
+	err := c.call(ctx, "POST", "auth/token/create", map[string]any{"ttl": strconv.Itoa(int(ttl.Seconds())) + "s", "renewable": false, "display_name": "wemanageit-lease"}, &out)
+	if err == nil && out.Auth.ClientToken == "" {
+		err = c.fail("made no token", false)
+	}
+	return out.Auth.ClientToken, err
+}
+
+// With is the same client with another token.
+func (c *Client) With(token string) *Client {
+	with := *c
+	with.B.ID, with.B.RoleID, with.B.Credential = "", "", token
+	return &with
+}
+
+// RevokeSelf ends the client's token and everything lent to it. One that
+// ended already is fine.
+func (c *Client) RevokeSelf(ctx context.Context) error {
+	err := c.call(ctx, "POST", "auth/token/revoke-self", nil, nil)
+	if e := (*Error)(nil); errors.As(err, &e) && strings.HasPrefix(e.Reason, "permission denied") {
+		return nil
+	}
+	return err
+}
+
+// Refused says whether the backend answered no, rather than nothing or that
+// it is broken.
+func Refused(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && !e.Temporary && !e.Sealed && e.Reason != cancelled
 }
 
 // NewLease asks a database secrets engine for an account: mount/creds/role.

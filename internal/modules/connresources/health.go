@@ -309,7 +309,7 @@ func (m *Module) forgetBackend(ctx context.Context, id string) {
 	if m.Alert == nil {
 		return
 	}
-	for _, k := range []string{"secret_backend:", "secret_backend_token:"} {
+	for _, k := range []string{"secret_backend:", "secret_backend_token:", "secret_backend_lease:"} {
 		_ = m.Alert(ctx, false, k+id, id, "", "", "", "The backend was removed")
 	}
 }
@@ -366,7 +366,7 @@ func (m *Module) Run(ctx context.Context) {
 // inUse says why a backend cannot be removed or pointed elsewhere.
 func (m *Module) inUse(ctx context.Context, id string) (string, error) {
 	var wrapped, leased bool
-	err := m.DB.QueryRow(ctx, `SELECT transit_key<>'' OR EXISTS(SELECT 1 FROM workspace_keys WHERE key LIKE $2),EXISTS(SELECT 1 FROM secret_leases WHERE backend_id::text=$1 AND state='active')
+	err := m.DB.QueryRow(ctx, `SELECT transit_key<>'' OR EXISTS(SELECT 1 FROM workspace_keys WHERE key LIKE $2),EXISTS(SELECT 1 FROM secret_leases WHERE backend_id::text=$1 AND state IN ('active','pending'))
  FROM secret_backends WHERE id::text=$1`, id, transitPrefix+id+":%").Scan(&wrapped, &leased)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):

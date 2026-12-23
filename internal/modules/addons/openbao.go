@@ -290,7 +290,7 @@ func (m *Module) baoInUse(ctx context.Context, deployment string) error {
 	}
 	var used bool
 	if err = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM secret_backends b WHERE b.managed=$1 AND (b.transit_key<>''
- OR EXISTS(SELECT 1 FROM workspace_keys k WHERE k.key LIKE 'transit:'||b.id||':%') OR EXISTS(SELECT 1 FROM secret_leases l WHERE l.backend_id=b.id AND l.state='active')))`, b.key()).Scan(&used); err != nil {
+ OR EXISTS(SELECT 1 FROM workspace_keys k WHERE k.key LIKE 'transit:'||b.id||':%') OR EXISTS(SELECT 1 FROM secret_leases l WHERE l.backend_id=b.id AND l.state IN ('active','pending'))))`, b.key()).Scan(&used); err != nil {
 		return errors.New("Could not check what uses this OpenBao")
 	}
 	if used {

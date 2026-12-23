@@ -30,7 +30,7 @@ export type Lease = {
   role: string;
   resourceName: string;
   jobId: string;
-  state: "active" | "revoked" | "expired";
+  state: "pending" | "active" | "revoked" | "expired" | "unknown";
   renewals: number;
   issuedAt: string;
   expiresAt: string;
@@ -201,9 +201,11 @@ export function TransitDialog({
 }
 
 const leaseStates: Record<Lease["state"], { text: string; tone: Tone }> = {
+  pending: { text: "Being Lent", tone: "neutral" },
   active: { text: "Active", tone: "good" },
   revoked: { text: "Revoked", tone: "neutral" },
   expired: { text: "Expired", tone: "neutral" },
+  unknown: { text: "Not Known", tone: "warn" },
 };
 
 export function LeasesTable({
