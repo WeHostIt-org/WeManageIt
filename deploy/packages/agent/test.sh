@@ -15,21 +15,26 @@ says() { grep -qF -- "$1" "$work/out"; }
 mode() { [ "$(stat -c %a "$1")" = "$2" ]; }
 
 root=$work/root
-export WMI_INSTALL_ROOT="$root" WMI_SETTLE=0 WMI_SETUP_WAIT=1 STUB_STATE="$work/state"
+export STUB_ROOT="$root" STUB_STATE="$work/state"
+# The shipped scripts take no paths from the environment: the tests run copies.
+for f in agent-files.sh wemanageit-agent-setup; do
+	sed -e "s#^root=''\$#root='$root'#" -e 's#^settle=5$#settle=0#' -e 's#^tries=60$#tries=1#' -e "s#^admin=0\$#admin=$(id -u)#" "$here/deploy/packages/agent/$f" >"$work/$f"
+	grep -qx "root='$root'" "$work/$f" || { echo "$f has no root to replace" >&2; exit 1; }
+done
 mkdir -p "$work/bin" "$work/state" "$root/usr/lib/wemanageit-agent" "$root/var/lib/wemanageit-agent"
 cat >"$work/bin/systemctl" <<'STUB'
 #!/bin/sh
 echo "$*" >>"$STUB_STATE/calls"
 case $1 in
-is-active) [ -f "$STUB_STATE/active" ] && ! grep -q broken "$WMI_INSTALL_ROOT/usr/local/bin/wemanageit-agent" ;;
-restart) [ ! -f "$STUB_STATE/enrols" ] || echo '{}' >"$WMI_INSTALL_ROOT/var/lib/wemanageit-agent/identity.json" ;;
+is-active) [ -f "$STUB_STATE/active" ] && ! grep -q broken "$STUB_ROOT/usr/local/bin/wemanageit-agent" ;;
+restart) [ ! -f "$STUB_STATE/enrols" ] || echo '{}' >"$STUB_ROOT/var/lib/wemanageit-agent/identity.json" ;;
 esac
 STUB
 chmod +x "$work/bin/systemctl"
 PATH=$work/bin:$PATH
 agent() { printf '#!/bin/sh\n# %s\necho %s\n' "${3:-}" "$2" >"$1"; chmod +x "$1"; }
-files() { sh "$here/deploy/packages/agent/agent-files.sh" "$@" >"$work/out" 2>&1; }
-setup() { sh "$here/deploy/packages/agent/wemanageit-agent-setup" "$@" >"$work/out" 2>&1; }
+files() { sh "$work/agent-files.sh" "$@" >"$work/out" 2>&1; }
+setup() { sh "$work/wemanageit-agent-setup" "$@" >"$work/out" 2>&1; }
 runs() { [ "$("$root/usr/local/bin/wemanageit-agent" -version)" = "$1" ]; }
 package=$root/usr/lib/wemanageit-agent/wemanageit-agent
 

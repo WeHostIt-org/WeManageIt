@@ -19,8 +19,11 @@
 set -eu
 umask 077
 
-# WMI_INSTALL_ROOT puts every file under another directory, for tests.
-root=${WMI_INSTALL_ROOT:-}
+# Fixed: root runs this, so the environment gives it the key and nothing else.
+# The tests run a copy with other values (test.sh).
+root=''
+admin=0
+tries=60
 etc=$root/etc/wemanageit
 state=$root/var/lib/wemanageit-agent
 key=${WMI_ONBOARDING_KEY:-}
@@ -41,7 +44,7 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-[ "$(id -u)" = 0 ] || [ -n "$root" ] || fail "run this as root"
+[ "$(id -u)" = "$admin" ] || fail "run this as root"
 
 if [ -n "$forget" ]; then
 	systemctl disable --now wemanageit-agent >/dev/null 2>&1 || true
@@ -89,7 +92,7 @@ systemctl daemon-reload
 systemctl enable wemanageit-agent >/dev/null 2>&1
 systemctl restart wemanageit-agent
 i=0
-while [ "$i" -lt "${WMI_SETUP_WAIT:-60}" ]; do
+while [ "$i" -lt "$tries" ]; do
 	if [ -s "$state/identity.json" ]; then
 		rm -f "$etc/enrollment.key"
 		echo "$name is connected to $core. Approve it in Core, under Servers, if it waits for approval."

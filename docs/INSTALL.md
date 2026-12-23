@@ -27,7 +27,7 @@ Several Cores for one installation are in [High availability](HIGH-AVAILABILITY.
 
 ## Check what you downloaded
 
-A release brings `wemanageit-install.sh`, its checksum `wemanageit-install.sh.sha256` and its signature `wemanageit-install.sh.sig`. The installer names every image by digest and holds the Compose files, so checking this one file covers all of it. Read it, then check it:
+A release's pipeline makes `wemanageit-install.sh`, its checksum `wemanageit-install.sh.sha256` and its signature `wemanageit-install.sh.sig`. They are not attached to releases yet ([Releases](RELEASES.md#check-a-release)), so ask whoever gives you the installer for all three. The installer names every image by digest and holds the Compose files, so checking this one file covers all of it. Read it, then check it:
 
 ```sh
 sha256sum -c wemanageit-install.sh.sha256
@@ -43,7 +43,7 @@ sudo sh wemanageit-install.sh check
 sudo sh wemanageit-install.sh install --hostnames wmi.example.com,192.0.2.10
 ```
 
-`check` looks at the host and changes nothing. `install` runs the same checks first and stops when one fails.
+`check` looks at the host and changes nothing. `install` runs the same checks first and stops when one fails. It then asks who may reach WeManageIt. The default is this host only, for a proxy on it. `--listen` answers without being asked.
 
 | Check | It is a problem when | It warns when |
 |---|---|---|
@@ -54,24 +54,30 @@ sudo sh wemanageit-install.sh install --hostnames wmi.example.com,192.0.2.10
 | Port | Something else listens on it | |
 | Names | | A name does not resolve yet, or none was given |
 | Time | | The clock is not synchronised |
+| Listening address | | Every address (`0.0.0.0`), or this host only with a Let's Encrypt name |
 
 What it does, all of it in `/opt/wemanageit` (`--dir` changes that) and Docker:
 
 1. Makes two random passwords in `.secrets`, readable by root only. There are no default passwords.
 2. Writes `.env` with the choices you made, and `compose.yaml`.
 3. Pulls the images by digest and starts them. For a private registry, run `docker login` first.
-4. Waits until Core is ready and prints the address and the setup token.
+4. Waits until Core is ready and prints the address. The setup token appears once, on your terminal only: it is never in the output you may keep as a log. Without a terminal the installer says how to read it from Core's own log.
 
-Running it again finishes an interrupted install and never replaces a password. It sends nothing anywhere.
+Running it again finishes an interrupted install and never replaces a password. It sends nothing anywhere, and no environment variable changes what it does.
+
+It runs as root and reads its settings from `--dir`, so it refuses a directory, or a file of its own in it, that is a link, belongs to somebody other than root, or can be written by others.
 
 | Option | What it does |
 |---|---|
 | `--edition NAME` | `full`, or a standalone app: `status`, `observe`, `vulnerabilities` or `backup` ([Editions](EDITIONS.md)) |
 | `--hostnames NAMES` | Names and addresses for Core's own certificate |
 | `--acme-domain NAME` | A certificate from Let's Encrypt, with `--acme-email` ([TLS](TLS.md)) |
+| `--listen ADDRESS` | The address of this host other machines and agents reach WeManageIt at, or `0.0.0.0` for all of them. Without it only this host can. To change it later, run `install` again |
 | `--port PORT` | Another HTTPS port |
 | `--sftp-port PORT` | Another port for [File Sharing](FILE-SHARING.md) over SFTP, 2222 by default. Nothing answers on it until SFTP is turned on. The full edition only |
-| `--no-docker-socket` | Core gets no access to this host's Docker engine. Manage the host with an agent instead, or not at all. In-app upgrades then do not work; use the installer's |
+| `--docker-socket` | Core may use this host's Docker engine, to manage its containers and for in-app upgrades. **That is as much as root on this host**, for everyone who administers WeManageIt. Off by default: manage the host with an agent, or not at all, and upgrade with the installer |
+| `--no-docker-socket` | Takes that access away again |
+| `--keep-backups N` | How many backups from before upgrades stay in `before-upgrade`, 5 by default |
 | `--registry ADDRESS` | Images from your own copy of the registry. Their digests are not checked then, unless the address is the release's |
 
 ## First run
@@ -102,7 +108,7 @@ Get the new release's installer, check it as above, and run:
 sudo sh wemanageit-install.sh upgrade
 ```
 
-It pulls the new images, tries the database migrations on a copy of your database, saves a backup in `before-upgrade`, and only then starts the new version. When the trial or the backup fails, nothing has changed. `--skip-trial` leaves out the trial, for a database too large to copy.
+It pulls the new images, tries the database migrations on a copy of your database, saves a backup in `before-upgrade`, and only then starts the new version. When the trial or the backup fails, nothing has changed. The copy is removed again however the trial ends, also when you stop it. `--skip-trial` leaves out the trial, for a database too large to copy. After a successful upgrade the oldest backups go, so that five stay (`--keep-backups`).
 
 ```sh
 sudo sh wemanageit-install.sh rollback
@@ -151,7 +157,7 @@ An Ansible collection, a Terraform provider and a GitLab CI component come with 
 
 ### Agent packages
 
-A release brings `wemanageit-agent_<version>_<arch>.deb` (amd64, arm64, armhf) and `wemanageit-agent-<version>-1.<arch>.rpm` (x86_64, aarch64, armv7hl), listed in its signed `SHA256SUMS`.
+A release's pipeline makes `wemanageit-agent_<version>_<arch>.deb` (amd64, arm64, armhf) and `wemanageit-agent-<version>-1.<arch>.rpm` (x86_64, aarch64, armv7hl), listed in its signed `SHA256SUMS`.
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
@@ -198,7 +204,7 @@ sh wemanageit-lxc.sh --installer ./wemanageit-install.sh --hostnames wmi.example
 sh wemanageit-lxc.sh --installer ./wemanageit-install.sh --hostnames wmi.example.com
 ```
 
-It asks before it makes anything, never touches a container that exists, and sets no password: open the container from the node with `pct enter`. `--help` lists the options for the disk, memory, network and storage.
+It asks before it makes anything, and says that WeManageIt will answer on every address of the container; `--listen` narrows that. The container's Docker engine stays out of WeManageIt's reach unless you give `--docker-socket`. The script never touches a container that exists, and sets no password: open the container from the node with `pct enter`. `--help` lists the options for the disk, memory, network and storage.
 
 Docker in a container shares the node's kernel. For stronger separation, make a virtual machine and use the installer in it. Connecting the node itself to WeManageIt is in [Proxmox](PROXMOX.md).
 
@@ -208,15 +214,25 @@ Docker in a container shares the node's kernel. For stronger separation, make a 
 
 1. Copy the `.xml` files to `/boot/config/plugins/dockerMan/templates-user`.
 2. Make a network once: `docker network create wemanageit`.
-3. In the templates of Core and the agent, put the registry and version of your release in place of `registry.example.com/wemanageit/...:1`.
-4. On the **Docker** page choose **Add Container** and take the templates in this order: `wemanageit-postgres`, `wemanageit-valkey`, `wemanageit`. Each asks for its password and has none of its own. Make long ones, such as with `openssl rand -hex 32`, and enter the same ones in Core's template.
-5. Open the log of `wemanageit` for the setup token.
+3. Make the two passwords as files that only root can read. They are never in a template or in a container's settings:
 
-Unraid keeps the passwords in the template files on its USB stick and shows them in the container's details, so whoever administers the server can read them. The database has no network: Core reaches it through a socket in a Docker volume. The templates leave out the bundled runner; scripts then run on a Docker server you choose.
+   ```sh
+   umask 077
+   mkdir -p /mnt/user/appdata/wemanageit/secrets
+   for name in db_password valkey_password; do
+     [ -s "/mnt/user/appdata/wemanageit/secrets/$name" ] || openssl rand -hex 32 > "/mnt/user/appdata/wemanageit/secrets/$name"
+   done
+   ```
 
-Data goes to `/mnt/user/appdata/wemanageit`. To manage the Unraid server's own containers, keep the Docker socket in Core's template, or remove it there and use the agent's template.
+4. In the templates of Core and the agent, replace `registry.example.com/wemanageit`, `VERSION` and `DIGEST` in the repository with those in your release's notes.
+5. On the **Docker** page choose **Add Container** and take the templates in this order: `wemanageit-postgres`, `wemanageit-valkey`, `wemanageit`. Core's template asks for the port. Everyone who can reach the Unraid server can reach that port.
+6. Open the log of `wemanageit` for the setup token.
 
-Upgrade by changing the version in the template's repository field, after a backup. Unraid's own update button only follows a tag such as `:1`.
+The database has no network: Core reaches it through a socket in a Docker volume. The templates leave out the bundled runner; scripts then run on a Docker server you choose.
+
+Data goes to `/mnt/user/appdata/wemanageit`. Core's template does not give it the Unraid server's Docker engine. To manage the server's own containers, use the agent's template. Or add a path to Core's template with `/var/run/docker.sock` on both sides. **Either is as much as root on the Unraid server.**
+
+Upgrade by changing the version and the digest in the template's repository field, after a backup.
 
 The templates are checked against the Compose file by a test and were not tried on an Unraid server.
 

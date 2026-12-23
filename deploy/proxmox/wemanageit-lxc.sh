@@ -19,6 +19,10 @@
 #   --cores N           (default 2)
 #   --edition NAME      full (default), status, observe, vulnerabilities or backup
 #   --hostnames NAMES   names and addresses people will use, for the certificate
+#   --listen ADDRESS    the container's address people reach it at (default
+#                       0.0.0.0: every address the container has)
+#   --docker-socket     let WeManageIt control the container's Docker engine,
+#                       which is as much as root in the container
 #   --dry-run           print what would run and change nothing
 #   --yes               do not ask
 #
@@ -29,6 +33,7 @@ set -eu
 
 INSTALLER='' ID='' NAME=wemanageit STORAGE=local-lvm TEMPLATES=local BRIDGE=vmbr0 IP=dhcp GATEWAY=''
 DISK=32 MEMORY=4096 CORES=2 EDITION=full HOSTNAMES='' DRY='' YES=''
+LISTEN=0.0.0.0 SOCKET=''
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -48,6 +53,8 @@ while [ $# -gt 0 ]; do
 	--cores) need "$@"; CORES=$2; shift ;;
 	--edition) need "$@"; EDITION=$2; shift ;;
 	--hostnames) need "$@"; HOSTNAMES=$2; shift ;;
+	--listen) need "$@"; LISTEN=$2; shift ;;
+	--docker-socket) SOCKET=1 ;;
 	--dry-run) DRY=1 ;;
 	--yes | -y) YES=1 ;;
 	--help | -h) sed -n '2,/^set -eu/p' "$0" | sed -e '/^set -eu/d' -e 's/^# \{0,1\}//'; exit 0 ;;
@@ -74,6 +81,7 @@ word --bridge "$BRIDGE"
 case $IP$GATEWAY in *[!A-Fa-f0-9.:/dhcp]*) fail "--ip or --gateway is not an address" ;; esac
 case $IP in dhcp) ;; */*) ;; *) fail "--ip needs its network's bits, such as 192.0.2.10/24" ;; esac
 case $HOSTNAMES in *[!A-Za-z0-9.,:-]*) fail "--hostnames has a character that is not allowed" ;; esac
+case $LISTEN in *[!0-9A-Fa-f.:]*) case $LISTEN in \[*[!0-9A-Fa-f:]*\]) fail "--listen is not an address" ;; \[*\]) ;; *) fail "--listen is not an address" ;; esac ;; esac
 case $EDITION in full | status | observe | vulnerabilities | backup) ;; *) fail "--edition must be full, status, observe, vulnerabilities or backup" ;; esac
 
 [ -n "$INSTALLER" ] || fail "--installer is needed: the release's wemanageit-install.sh"
@@ -86,7 +94,7 @@ got=$(sha256sum "$INSTALLER" | cut -d' ' -f1)
 for tool in pct pveam pvesh pvesm; do
 	command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing: run this on a Proxmox VE node"
 done
-[ "$(id -u)" = 0 ] || [ -n "${WMI_INSTALL_TEST:-}" ] || fail "run this as root"
+[ "$(id -u)" = 0 ] || fail "run this as root"
 pvesm status --storage "$STORAGE" >/dev/null 2>&1 || fail "there is no storage called $STORAGE; choose one with --storage"
 ID=${ID:-$(pvesh get /cluster/nextid)}
 number --id "$ID" 100
@@ -109,6 +117,8 @@ fi
 net=name=eth0,bridge=$BRIDGE,ip=$IP
 [ -z "$GATEWAY" ] || net=$net,gw=$GATEWAY
 say "Container $ID ($NAME): $CORES cores, $MEMORY MB of memory, $DISK GB on $STORAGE, $net"
+say "WeManageIt answers on $LISTEN port 9387 of the container: whoever can reach that can open it."
+[ -z "$SOCKET" ] || say "WARNING: it will control the container's Docker engine, which is as much as root in the container."
 if [ -z "$YES$DRY" ]; then
 	[ -t 0 ] || fail "run again with --yes to agree without being asked"
 	printf 'Make it? [y/N] '
@@ -130,7 +140,8 @@ while [ -z "$DRY" ] && ! pct exec "$ID" -- getent hosts deb.debian.org >/dev/nul
 done
 run pct exec "$ID" -- sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get upgrade -y -qq && apt-get install -y -qq --no-install-recommends docker.io docker-cli docker-compose ca-certificates iptables'
 run pct push "$ID" "$INSTALLER" /root/wemanageit-install.sh --perms 0700
-set -- --yes --edition "$EDITION"
+set -- --yes --edition "$EDITION" --listen "$LISTEN"
+[ -z "$SOCKET" ] || set -- "$@" --docker-socket
 [ -z "$HOSTNAMES" ] || set -- "$@" --hostnames "$HOSTNAMES"
 if ! run pct exec "$ID" -- sh /root/wemanageit-install.sh install "$@"; then
 	fail "the installer stopped. Container $ID is kept: open it with pct enter $ID and run sh /root/wemanageit-install.sh install again"

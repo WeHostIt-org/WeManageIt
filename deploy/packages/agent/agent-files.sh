@@ -10,7 +10,10 @@
 #   agent-files.sh remove    after it is removed
 #   agent-files.sh purge     also the identity and the settings
 set -eu
-root=${WMI_INSTALL_ROOT:-}
+# Fixed: root runs this, so no environment variable changes it. The tests run
+# a copy with other values (test.sh).
+root=''
+settle=5
 from=$root/usr/lib/wemanageit-agent/wemanageit-agent
 to=$root/usr/local/bin/wemanageit-agent
 systemd() { [ -n "$root" ] || [ -d /run/systemd/system ]; }
@@ -47,7 +50,7 @@ install)
 	fi
 	[ -n "$running" ] || exit 0
 	systemctl restart wemanageit-agent || true
-	sleep "${WMI_SETTLE:-5}"
+	sleep "$settle"
 	if ! systemctl is-active --quiet wemanageit-agent; then
 		put "$to.previous"
 		systemctl restart wemanageit-agent || true
