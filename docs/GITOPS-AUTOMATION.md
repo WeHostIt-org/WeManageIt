@@ -43,6 +43,10 @@ Add weekly windows (days, start and end time) in an IANA time zone. A window who
 
 [Freeze windows](CHANGE-CALENDAR.md) also hold automatic GitOps changes: they wait (status **waiting**) or are skipped, as the freeze says, and run once it ends. The Change Calendar shows each automation's windows.
 
+## Deploy policies
+
+A Resource Sync's plan checks each Stack it would change against the [deploy policies](DEPLOY-POLICIES.md) and shows what it breaks. A policy that blocks stops the whole sync before its first change, automatic runs included, and the run's output names the policy. A policy that needs an approval stops it the same way until someone approves that exact change.
+
 ## Git-only resources
 
 With **Git-only**, resources the source manages can only change through Git. The API and UI refuse manual changes (HTTP 409 naming the source):

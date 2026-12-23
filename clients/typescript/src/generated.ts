@@ -313,7 +313,7 @@ export type CloudflareInput = { name: string; revision?: number; token?: string;
 export type CloudflareSaved = { id: string; revision: number; };
 export type Code = { code: string; };
 export type CodebaseArchive = string;
-export type ComplianceAdmission = { actor: string; approvalId: string; approvedUntil: string | null; at: string; breaches: ({ error: string; message: string; mode: string; name: string; policyId: string; severity: string; version: number; })[] | null; environmentId: string; hook: string; id: string; jobId: string; outcome: string; subject: string; subjectDigest: string; waivers: string[] | null; };
+export type ComplianceAdmission = { actor: string; approvalId: string; approvedUntil: string | null; at: string; breaches: ({ error: string; fix: string; item: string; message: string; mode: string; name: string; policyId: string; rule: string; severity: string; version: number; })[] | null; environmentId: string; hook: string; id: string; jobId: string; outcome: string; reason: string; subject: string; subjectDigest: string; waivers: string[] | null; };
 export type ComplianceAsset = { asset: { criticality: number; environmentId: string; groups: string[] | null; key: string; kind: string; name: string; owner: string; project: string; relations: string[] | null; stage: string; tags: string[] | null; }; benchmarks: ({ asset: string; assignmentId: string; benchmarkId: string; environmentId: string; error: string; factsDigest: string; failed: number; finishedAt: string | null; hasRaw: boolean; id: string; jobId: string; other: number; passed: number; results: ({ checkId: string; evidence: unknown; key: string; severity: string; status: string; title: string; })[] | null; source: string; startedAt: string; status: string; tool: string; toolVersion: string; })[] | null; drift: ({ actual: string; asset: string; assetName: string; desired: string; detector: string; diff: string; environmentId: string; firstSeen: string; fixes: string[] | null; id: string; key: string; kind: string; lastSeen: string; resolvedAt: string | null; })[] | null; findings: ({ alertKey: string; asset: string; assetName: string; checkId: string; environmentId: string; evidence: unknown; firstSeen: string; id: string; key: string; lastSeen: string; resolvedAt: string | null; severity: string; source: string; state: string; title: string; waiverId: string; workspaceId: string; })[] | null; score: { assets: number; effective: number | null; errors: number; failed: number; na: number; passed: number; raw: number | null; waived: number; }; waivers: ({ admissionId: string; approvalId: string; covered: number; createdAt: string; createdBy: string; decidedAt: string | null; decidedBy: string; expiresAt: string; id: string; kind: string; ownerActive: boolean; ownerId: string; ownerName: string; reason: string; renews: string; scope: { admission: { digest: string; environments: string[] | null; policies: string[] | null; subjects: string[] | null; } | null; checks: string[] | null; items: ({ asset: string; checkId: string; key: string; })[] | null; keys: string[] | null; selector: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; }; }; severity: string; source: string; status: string; workspaceId: string; })[] | null; };
 export type ComplianceAssignment = { benchmarkId: string; enabled: boolean; id: string; lastRun: string | null; params: Record<string, unknown> | null; schedule: string; selector: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; }; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
 export type ComplianceAssignmentInput = { benchmarkId: string; enabled?: boolean | null; params?: Record<string, unknown> | null; schedule?: string; selector?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; }; version?: number; };
@@ -454,6 +454,15 @@ export type DefinitionImport = { bundle?: { items?: ({ folder?: string; kind?: s
 export type Delivery = { commit: string; delivery: string; detail: string; jobId: string; jobState: string; outcome: string; receivedAt: string; ref: string; sequence: number; };
 export type DeliveryPage = { items: Delivery[]; nextCursor: number; };
 export type DeliveryRules = { bypassGroups?: string[] | null; bypassUsers?: string[] | null; git?: { commit?: string; error?: string; intervalSeconds?: number; path?: string; prune?: boolean; pull?: boolean; push?: boolean; repositoryId?: string | null; status?: string; syncedAt?: string | null; webhook?: string; }; pathPrefix?: string; promotesFrom?: string; promotesTo?: string | null; protected?: boolean; requireApprovals?: number; requireCi?: boolean; restrictForks?: boolean; restrictPublicApps?: boolean; restrictPublicLinks?: boolean; version?: number; workspaceId?: string; };
+export type DeployCheckInput = { draft?: { description?: string; name?: string; rules?: ({ max?: number; mode?: string; rule?: string; values?: string[] | null; })[] | null; } | null; envFile?: string; environmentId?: string; files: string[] | null; name?: string; policyId?: string; };
+export type DeployCheckResult = { notChecked: string[] | null; outcome: string; policies: string[] | null; violations: ({ error: string; fix: string; item: string; message: string; mode: string; name: string; policyId: string; rule: string; severity: string; version: number; })[] | null; };
+export type DeployException = { createdAt: string; createdBy: string; environmentIds: string[] | null; expiresAt: string; id: string; ownerId: string; ownerName: string; policy: string; policyId: string; reason: string; rule: string; ruleName: string; status: string; subjects: string[] | null; };
+export type DeployExceptionInput = { environmentIds?: string[] | null; expiresAt: string; ownerId?: string; policyId: string; reason: string; rule?: string; subjects: string[] | null; };
+export type DeployOverride = { reason: string; };
+export type DeployPolicy = { description: string; enabled: boolean; id: string; name: string; openViolations: number; pack: string; rules: ({ max: number; mode: string; rule: string; values: string[] | null; })[] | null; scope: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; labels: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; tenantIds: number[] | null; tenants: string; }; updatedAt: string; updatedBy: string; version: number; };
+export type DeployPolicyInput = { description?: string; enabled?: boolean | null; name: string; pack?: string; rules: ({ max?: number; mode?: string; rule?: string; values?: string[] | null; })[] | null; scope?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; labels?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; tenantIds?: number[] | null; tenants?: string; }; version?: number; };
+export type DeployPolicyRules = { manage: boolean; override: boolean; packs: ({ description: string; id: string; name: string; rules: ({ max: number; mode: string; rule: string; values: string[] | null; })[] | null; })[] | null; rules: ({ defaultMax: number; defaults: string[] | null; description: string; fix: string; id: string; max: string; name: string; required: boolean; running: boolean; severity: string; values: string; })[] | null; };
+export type DeployViolation = { container: string; environmentId: string; environmentName: string; firstSeen: string; fix: string; id: string; lastSeen: string; message: string; mode: string; policy: string; policyId: string; rule: string; ruleName: string; severity: string; stack: string; stackId: string; state: string; };
 export type DesktopApproval = { codeChallenge?: string; codeChallengeMethod?: string; device?: string; os?: string; redirectUri?: string; state?: string; };
 export type DesktopHandoff = { handoff: string; path: string; };
 export type DesktopHandoffApproval = { handoff?: string; };
@@ -1646,7 +1655,7 @@ export type ResourceDetails = { description?: string; links?: ({ title?: string;
 export type ResourceExport = { toml: string; };
 export type ResourceHolders = { holders: ({ level: string; role: string; sources: string[] | null; specific: string[] | null; userId: string; username: string; })[] | null; id: string; kind: string; mode: string; name: string; notes: string[] | null; };
 export type ResourcePage = { items: ({ context: string; description: string; id: string; kind: string; links: ({ title: string; url: string; })[] | null; name: string; tags: string[] | null; })[] | null; kinds: Record<string, number> | null; limit: number; offset: number; tags: string[] | null; total: number; };
-export type ResourcePlan = { commit: string; digest: string; files: string[] | null; sources: ({ commit: string; repository: string; })[] | null; steps: ({ action: string; adopt: boolean; after: string[] | null; current: string; deploy: boolean; desired: string; diff: string; environment: string; kind: string; name: string; notes: string[] | null; })[] | null; summary: Record<string, number> | null; };
+export type ResourcePlan = { commit: string; digest: string; files: string[] | null; sources: ({ commit: string; repository: string; })[] | null; steps: ({ action: string; adopt: boolean; after: string[] | null; current: string; deploy: boolean; desired: string; diff: string; environment: string; kind: string; name: string; notes: string[] | null; policy: ({ message: string; mode: string; })[] | null; })[] | null; summary: Record<string, number> | null; };
 export type ResourceSync = { appliedAt: string; appliedCommit: string; appliedDigest: string; id: string; name: string; path: string; planCommit: string; planDigest: string; plannedAt: string; prune: boolean; repositoryId: string; summary: Record<string, number> | null; version: number; };
 export type ResourceSyncInput = { name: string; path?: string; prune?: boolean; repositoryId: string; version?: number; };
 export type ResourceType = { builtin: boolean; credential: boolean; description: string; id: string; kind: string; name: string; plugin: string; schema: Record<string, unknown> | null; testable: boolean; title: string; updatedAt: string | null; updatedBy: string; version: number; workspaceId: string; };
@@ -16650,6 +16659,89 @@ export interface Operations {
    */
   readFinding2(id: string, query?: Query): Promise<ComplianceFinding>;
   /**
+   * List deploy policies.
+   * Rule sets stacks and containers are checked against before they are deployed, with the open violations the caller may see. Rules only ever refuse more: the tenant workload policy and a server's own restrictions stay as they are. Closed to tenants.
+   * `GET /api/deploy-policies` · requires any role.
+   */
+  listDeployPolicies(query?: Query): Promise<DeployPolicy[]>;
+  /**
+   * Create a deploy policy.
+   * rules name a rule (see /api/deploy-policies/rules), its mode (off, warn, approve or block), and values or max where the rule takes them. scope narrows it by server, server group, tag, project, asset or service label (name or name=value); tenants is empty (the platform's own work), all, or chosen with tenantIds. Needs the deploypolicy.manage right. Audited.
+   * `POST /api/deploy-policies` · requires administrator.
+   */
+  createDeployPolicy(body: DeployPolicyInput): Promise<DeployPolicy>;
+  /**
+   * List deploy policy rules and packs.
+   * Every rule with what it asks, its fix and what it takes, and the ready-made packs: baseline, production and game-servers. A pack's rules start as warnings.
+   * `GET /api/deploy-policies/rules` · requires any role.
+   */
+  listDeployPolicyRulesAndPacks(query?: Query): Promise<DeployPolicyRules>;
+  /**
+   * Check a Compose file.
+   * Checks 1 to 16 Compose files (later ones over earlier ones) against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
+   * `POST /api/deploy-policies/check` · requires any role.
+   */
+  checkComposeFile(body: DeployCheckInput): Promise<DeployCheckResult>;
+  /**
+   * Check what runs.
+   * Queues a check of the containers on every server with an agent. It only reports. Also runs every six hours and after a stack is deployed.
+   * `POST /api/deploy-policies/run` · requires operator or administrator.
+   */
+  checkWhatRuns(): Promise<Job>;
+  /**
+   * List deploy policy violations.
+   * What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. policy, rule and environment filter.
+   * `GET /api/deploy-policies/violations` · requires any role.
+   */
+  listDeployPolicyViolations(query?: Query): Promise<DeployViolation[]>;
+  /**
+   * List deploy policy decisions.
+   * The last 200 deployments that broke a policy: warned, held for an approval, approved, blocked or overridden, with what they broke.
+   * `GET /api/deploy-policies/decisions` · requires any role.
+   */
+  listDeployPolicyDecisions(query?: Query): Promise<ComplianceAdmission[]>;
+  /**
+   * Override a held deployment.
+   * For emergencies: lets exactly the change that was held in the last 24 hours through, on that server, for an hour. Administrators only, with a recent sign-in and a reason of 10 to 1000 characters. Audited, and always raises an alert. It covers deploy policies only.
+   * `POST /api/deploy-policies/decisions/{id}/override` · requires administrator.
+   */
+  overrideHeldDeployment(id: string, body: DeployOverride): Promise<ComplianceAdmission>;
+  /**
+   * List deploy policy exceptions.
+   * Exceptions on servers the caller may read, ended and expired ones included.
+   * `GET /api/deploy-policies/exceptions` · requires any role.
+   */
+  listDeployPolicyExceptions(query?: Query): Promise<DeployException[]>;
+  /**
+   * Create a deploy policy exception.
+   * Lets subjects (stack NAME or container NAME) break a policy, or one rule of it, until expiresAt, on environmentIds or everywhere. Needs a reason and an owner; how long it may last follows the Compliance settings. The owner is reminded before it ends. Needs the deploypolicy.manage right. Audited.
+   * `POST /api/deploy-policies/exceptions` · requires administrator.
+   */
+  createDeployPolicyException(body: DeployExceptionInput): Promise<DeployException>;
+  /**
+   * End a deploy policy exception.
+   * The policy counts again at once. Audited.
+   * `DELETE /api/deploy-policies/exceptions/{id}` · requires administrator.
+   */
+  endDeployPolicyException(id: string): Promise<OK>;
+  /**
+   * Read a deploy policy.
+   * `GET /api/deploy-policies/{id}` · requires any role.
+   */
+  readDeployPolicy(id: string, query?: Query): Promise<DeployPolicy>;
+  /**
+   * Change a deploy policy.
+   * version is the one read; a newer one answers 409. Audited.
+   * `PUT /api/deploy-policies/{id}` · requires administrator.
+   */
+  changeDeployPolicy(id: string, body: DeployPolicyInput): Promise<DeployPolicy>;
+  /**
+   * Delete a deploy policy.
+   * Its violations resolve. Audited.
+   * `DELETE /api/deploy-policies/{id}` · requires administrator.
+   */
+  deleteDeployPolicy(id: string): Promise<OK>;
+  /**
    * List policies.
    * Compliance policies and, read-only, Fleets governance policies as sources (origin fleets), with open finding counts.
    * `GET /api/compliance/policies` · requires any role.
@@ -19215,6 +19307,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDatabase: ["PUT","/api/databases/{id}",["id"],true],
   changeDatabasesSettings: ["PUT","/api/databases/settings",[],true],
   changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
+  changeDeployPolicy: ["PUT","/api/deploy-policies/{id}",["id"],true],
   changeDetectionRule: ["PUT","/api/detections/rules/{id}",["id"],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeDocsSettings: ["PUT","/api/docs/settings",[],true],
@@ -19330,6 +19423,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkBuilder: ["POST","/api/builders/{id}/check",["id"],false],
   checkChangeAgainstFreezeWindows: ["POST","/api/changes/check",[],true],
+  checkComposeFile: ["POST","/api/deploy-policies/check",[],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkForDriftNow: ["POST","/api/compliance/drift/check",[],true],
   checkForFixes: ["POST","/api/vulnerabilities/candidates/check",[],true],
@@ -19352,6 +19446,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
+  checkWhatRuns: ["POST","/api/deploy-policies/run",[],false],
   checkWhereProxmoxGuestCanMove: ["GET","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],false],
   checkWhetherGuestFitsOnNode: ["GET","/api/proxmox/{id}/fit",["id"],false],
   checkWhetherProxySTunnelPickedUpExposure: ["POST","/api/proxmox/{id}/guests/{vmid}/expose/{exposure}/check",["id","vmid","exposure"],false],
@@ -19443,6 +19538,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createDashboardFolder: ["POST","/api/dashboard-folders",[],true],
   createDashboardPlaylist: ["POST","/api/dashboard-playlists",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
+  createDeployPolicy: ["POST","/api/deploy-policies",[],true],
+  createDeployPolicyException: ["POST","/api/deploy-policies/exceptions",[],true],
   createDetectionRule: ["POST","/api/detections/rules",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
@@ -19579,6 +19676,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteDataSource: ["DELETE","/api/observe/datasources/{uid}",["uid"],false],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
+  deleteDeployPolicy: ["DELETE","/api/deploy-policies/{id}",["id"],false],
   deleteDockerSocketHost: ["DELETE","/api/uptime/docker-hosts/{id}",["id"],false],
   deleteEdgeJob: ["DELETE","/api/fleets/edge-jobs/{id}",["id"],false],
   deleteEnvironmentGroup: ["DELETE","/api/fleets/groups/{id}",["id"],false],
@@ -19717,6 +19815,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enableDisableOrDraftRule: ["POST","/api/detections/rules/{id}/status",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
+  endDeployPolicyException: ["DELETE","/api/deploy-policies/exceptions/{id}",["id"],false],
   endMajorIncident: ["POST","/api/work/issues/{issue}/major/end",["issue"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
   endReadinessExemption: ["DELETE","/api/readiness/exemptions/{id}",["id"],false],
@@ -19963,6 +20062,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDefaultFavourites: ["GET","/api/quick-access/defaults",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
+  listDeployPolicies: ["GET","/api/deploy-policies",[],false],
+  listDeployPolicyDecisions: ["GET","/api/deploy-policies/decisions",[],false],
+  listDeployPolicyExceptions: ["GET","/api/deploy-policies/exceptions",[],false],
+  listDeployPolicyRulesAndPacks: ["GET","/api/deploy-policies/rules",[],false],
+  listDeployPolicyViolations: ["GET","/api/deploy-policies/violations",[],false],
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
   listDeskSQueues: ["GET","/api/work/projects/{project}/queues",["project"],false],
   listDeskSRequestTypes: ["GET","/api/work/projects/{project}/request-types",["project"],false],
@@ -20440,6 +20544,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   orderProxmoxNodeCertificateWithACME: ["POST","/api/proxmox/{id}/nodes/{node}/certificates/acme",["id","node"],false],
   overrideBillingForTenant: ["POST","/api/tenants/{id}/billing/override",["id"],true],
   overrideFreezeWindows: ["POST","/api/changes/overrides",[],true],
+  overrideHeldDeployment: ["POST","/api/deploy-policies/decisions/{id}/override",["id"],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   pageOnCall: ["POST","/api/oncall/page",[],true],
   patchThroughKubernetesAPIProxy: ["PATCH","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
@@ -20644,6 +20749,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDateAndTimeDefaults: ["GET","/api/settings/datetime",[],false],
   readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
   readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
+  readDeployPolicy: ["GET","/api/deploy-policies/{id}",["id"],false],
   readDeployedVersion: ["GET","/api/actions/{id}/versions/{version}",["id","version"],false],
   readDetectionHit: ["GET","/api/detections/hits/{id}",["id"],false],
   readDetectionRule: ["GET","/api/detections/rules/{id}",["id"],false],

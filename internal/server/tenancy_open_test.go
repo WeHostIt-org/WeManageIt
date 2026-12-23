@@ -289,6 +289,16 @@ func TestTenancyOpenModules(t *testing.T) {
 	}
 	f.expect(ann, "PUT", ready+"settings", map[string]any{}, nil, 404, "")
 	f.expect(ann, "DELETE", ready+"exemptions/"+platform.ID(), nil, nil, 404, "")
+	// Deploy policies are the operator's, tenants' work included: closed.
+	rules := "/api/deploy-policies"
+	for _, path := range []string{"", "/rules", "/violations", "/decisions", "/exceptions", "/" + platform.ID()} {
+		f.expect(ann, "GET", rules+path, nil, nil, 404, "")
+	}
+	for _, path := range []string{"", "/check", "/run", "/exceptions", "/decisions/" + platform.ID() + "/override"} {
+		f.expect(ann, "POST", rules+path, map[string]any{"name": "x"}, nil, 404, "")
+	}
+	f.expect(ann, "PUT", rules+"/"+platform.ID(), map[string]any{"name": "x"}, nil, 404, "")
+	f.expect(ann, "DELETE", rules+"/exceptions/"+platform.ID(), nil, nil, 404, "")
 	// SLOs measure the platform's telemetry, monitors, Flows and backups:
 	// closed.
 	slo := "/api/observe/slos/" + platform.ID()

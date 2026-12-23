@@ -105,6 +105,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Domain | Tools |
 | --- | --- |
 | Inventory and Service Map | `wmi_inventory_list_assets`, `wmi_inventory_get_asset`, `wmi_inventory_service_map`; [readiness](READINESS.md): `wmi_readiness_overview`, `wmi_readiness_list`, `wmi_readiness_get` |
+| Deploy Policies | [`wmi_deploy_policies_list`, `wmi_deploy_policies_violations`, `wmi_deploy_policies_decisions`](DEPLOY-POLICIES.md) |
 | Servers | `wmi_servers_list`, `wmi_servers_host_status` |
 | Containers | `wmi_containers_list`, `wmi_containers_summary` |
 | Logs | `wmi_containers_logs` (decided by the container read, by name, and its Server; at most the AI policy's lines and window; counted against the person's hourly AI log reads; audited as `ai.logs.read`; secrets masked) |

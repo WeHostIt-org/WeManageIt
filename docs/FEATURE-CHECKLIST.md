@@ -13,7 +13,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 418 | 34 |
 | Automation | 276 | 70 |
-| Git, GitOps and integrations | 225 | 48 |
+| Git, GitOps and integrations | 233 | 40 |
 | Backup & recovery | 142 | 2 |
 | Security & access | 248 | 29 |
 | Websites | 22 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 18 | 72 |
 | Platform | 267 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1751** | **354** |
+| **Total** | **1759** | **346** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2590,14 +2590,14 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Deploy policies
 
-- [ ] WMI-3234 — Deploy policy sets on one engine shared with the tenant workload policy, which operator policies can add to and never loosen.
-- [ ] WMI-3235 — Deploy policy rules for privileges, host namespaces, image tags and registries, limits, health checks, labels, mounts, capabilities, restart policy, ports and networks.
-- [ ] WMI-3236 — Modes per rule (off, warn, require approval, block), scopes by tenant, server group, label and Applies To, and exceptions with an owner and an expiry.
-- [ ] WMI-3237 — Deploy policies checked before stack deployments, container creation, GitOps syncs, imports, templates and Flow deployments, with a **Check Policy** dry run.
-- [ ] WMI-3238 — `wmi policy check` on a Compose file, for pipelines to fail early.
-- [ ] WMI-3239 — Violations page with links to the fix, notifications on new violations, and a report on what is already running.
-- [ ] WMI-3240 — Audited break-glass override of a deploy policy with a recent sign-in.
-- [ ] WMI-3241 — Generic policy packs for hardening, production and game servers, with rights, API, CLI and MCP.
+- [x] WMI-3234 — Deploy policy sets on one engine shared with the tenant workload policy, which operator policies can add to and never loosen.
+- [x] WMI-3235 — Deploy policy rules for privileges, host namespaces, image tags and registries, limits, health checks, labels, mounts, capabilities, restart policy, ports and networks.
+- [x] WMI-3236 — Modes per rule (off, warn, require approval, block), scopes by tenant, server group, label and Applies To, and exceptions with an owner and an expiry.
+- [x] WMI-3237 — Deploy policies checked before stack deployments, container creation, GitOps syncs, imports, templates and Flow deployments, with a **Check Policy** dry run.
+- [x] WMI-3238 — `wmi policy check` on a Compose file, for pipelines to fail early.
+- [x] WMI-3239 — Violations page with links to the fix, notifications on new violations, and a report on what is already running.
+- [x] WMI-3240 — Audited break-glass override of a deploy policy with a recent sign-in.
+- [x] WMI-3241 — Generic policy packs for hardening, production and game servers, with rights, API, CLI and MCP.
 
 #### WeManageIt as a deployment target
 

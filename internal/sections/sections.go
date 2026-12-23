@@ -576,6 +576,7 @@ var pageSections = map[string]string{
 	"Approvals":             "automation/approvals",
 	"Vulnerabilities":       "security-access/vulnerabilities",
 	"Compliance":            "security-access/compliance",
+	"Deploy Policies":       "security-access/deploy-policies",
 	"Fail2ban":              "security-access/fail2ban",
 	"Firewall":              "security-access/firewall",
 	"Detections":            "security-access/detections",

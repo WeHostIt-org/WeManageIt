@@ -2376,6 +2376,12 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// same API as the UI.
 	(&instanceconfig.Module{DB: db, API: private}).Register(route("instanceconfig", private))
 	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Guard: automationModule.Locked}
+	moveModule.Rules = func(ctx context.Context, e environments.Environment, name string, config map[string]any, out io.Writer) error {
+		if containerModule.Rules == nil {
+			return nil
+		}
+		return containerModule.Rules(ctx, e, name, config, out)
+	}
 	moveModule.StackCompose = func(ctx context.Context, id, action string, out io.Writer) error {
 		p, err := stackModule.PrepareProcedure(ctx, id, action)
 		if err != nil {
@@ -2563,6 +2569,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	complianceSources{db: db, queue: queue, env: env, agents: agentModule, kubernetes: kubernetesModule, stacks: stackModule, containers: containerModule, builds: buildModule,
 		gitops: syncModule, git: gitModule, fleets: fleetModule, alerts: alertModule, approvals: approvalModule, procedures: procedureModule, policies: &policyModule,
 		certificates: certificateModule, delivery: deliveryModule}.wire(complianceModule)
+	complianceModule.HasRight, complianceModule.StepUp = a.HasRight, a.Recent
 	complianceModule.Register(route("compliance", private))
 	lead("compliance", func(ctx context.Context) error { complianceModule.Start(ctx); return nil })
 	uptimeSources{db: db, env: env, agents: agentModule, containers: containerModule, stacks: stackModule, kubernetes: kubernetesModule, swarm: swarmModule, alerts: alertModule, certs: certificateModule}.wire(uptimeModule)

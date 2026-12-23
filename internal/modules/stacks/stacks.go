@@ -43,6 +43,9 @@ type Module struct {
 	// Policy, when set, checks a deployment's Compose files against the
 	// governance policies of the environment's groups before deploying.
 	Policy func(ctx context.Context, env environments.Environment, project string, files []string, out io.Writer) error
+	// Rules checks everything known about a deployment, with the values its
+	// variables will have, before Compose creates anything (deploy policies).
+	Rules func(ctx context.Context, env environments.Environment, d Deployment, out io.Writer) error
 	// GitFetch fetches Git Stacks' commits on Core; GitRepository checks a
 	// Git Stack's repository when it is saved. The git module sets both.
 	GitFetch      GitFetch

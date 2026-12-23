@@ -23699,6 +23699,141 @@ impl Client {
         self.call("GET", &crate::path("/api/compliance/findings/{id}", &[("id", id)]), query, None).await
     }
 
+    /// List deploy policies.
+    ///
+    /// Rule sets stacks and containers are checked against before they are deployed, with the open violations the caller may see. Rules only ever refuse more: the tenant workload policy and a server's own restrictions stay as they are. Closed to tenants.
+    ///
+    /// `GET /api/deploy-policies` · requires any role.
+    pub async fn list_deploy_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/deploy-policies", query, None).await
+    }
+
+    /// Create a deploy policy.
+    ///
+    /// rules name a rule (see /api/deploy-policies/rules), its mode (off, warn, approve or block), and values or max where the rule takes them. scope narrows it by server, server group, tag, project, asset or service label (name or name=value); tenants is empty (the platform's own work), all, or chosen with tenantIds. Needs the deploypolicy.manage right. Audited.
+    ///
+    /// `POST /api/deploy-policies` · requires administrator.
+    ///
+    /// Body schema: `DeployPolicyInput` in the OpenAPI contract.
+    pub async fn create_deploy_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/deploy-policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List deploy policy rules and packs.
+    ///
+    /// Every rule with what it asks, its fix and what it takes, and the ready-made packs: baseline, production and game-servers. A pack's rules start as warnings.
+    ///
+    /// `GET /api/deploy-policies/rules` · requires any role.
+    pub async fn list_deploy_policy_rules_and_packs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/deploy-policies/rules", query, None).await
+    }
+
+    /// Check a Compose file.
+    ///
+    /// Checks 1 to 16 Compose files (later ones over earlier ones) against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
+    ///
+    /// `POST /api/deploy-policies/check` · requires any role.
+    ///
+    /// Body schema: `DeployCheckInput` in the OpenAPI contract.
+    pub async fn check_compose_file<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/deploy-policies/check", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Check what runs.
+    ///
+    /// Queues a check of the containers on every server with an agent. It only reports. Also runs every six hours and after a stack is deployed.
+    ///
+    /// `POST /api/deploy-policies/run` · requires operator or administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn check_what_runs(&self) -> Result<Value> {
+        self.call("POST", "/api/deploy-policies/run", &[], None).await
+    }
+
+    /// List deploy policy violations.
+    ///
+    /// What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. policy, rule and environment filter.
+    ///
+    /// `GET /api/deploy-policies/violations` · requires any role.
+    pub async fn list_deploy_policy_violations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/deploy-policies/violations", query, None).await
+    }
+
+    /// List deploy policy decisions.
+    ///
+    /// The last 200 deployments that broke a policy: warned, held for an approval, approved, blocked or overridden, with what they broke.
+    ///
+    /// `GET /api/deploy-policies/decisions` · requires any role.
+    pub async fn list_deploy_policy_decisions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/deploy-policies/decisions", query, None).await
+    }
+
+    /// Override a held deployment.
+    ///
+    /// For emergencies: lets exactly the change that was held in the last 24 hours through, on that server, for an hour. Administrators only, with a recent sign-in and a reason of 10 to 1000 characters. Audited, and always raises an alert. It covers deploy policies only.
+    ///
+    /// `POST /api/deploy-policies/decisions/{id}/override` · requires administrator.
+    ///
+    /// Body schema: `DeployOverride` in the OpenAPI contract.
+    pub async fn override_held_deployment<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/deploy-policies/decisions/{id}/override", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List deploy policy exceptions.
+    ///
+    /// Exceptions on servers the caller may read, ended and expired ones included.
+    ///
+    /// `GET /api/deploy-policies/exceptions` · requires any role.
+    pub async fn list_deploy_policy_exceptions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/deploy-policies/exceptions", query, None).await
+    }
+
+    /// Create a deploy policy exception.
+    ///
+    /// Lets subjects (stack NAME or container NAME) break a policy, or one rule of it, until expiresAt, on environmentIds or everywhere. Needs a reason and an owner; how long it may last follows the Compliance settings. The owner is reminded before it ends. Needs the deploypolicy.manage right. Audited.
+    ///
+    /// `POST /api/deploy-policies/exceptions` · requires administrator.
+    ///
+    /// Body schema: `DeployExceptionInput` in the OpenAPI contract.
+    pub async fn create_deploy_policy_exception<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/deploy-policies/exceptions", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End a deploy policy exception.
+    ///
+    /// The policy counts again at once. Audited.
+    ///
+    /// `DELETE /api/deploy-policies/exceptions/{id}` · requires administrator.
+    pub async fn end_deploy_policy_exception(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/deploy-policies/exceptions/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a deploy policy.
+    ///
+    /// `GET /api/deploy-policies/{id}` · requires any role.
+    pub async fn read_deploy_policy(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/deploy-policies/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a deploy policy.
+    ///
+    /// version is the one read; a newer one answers 409. Audited.
+    ///
+    /// `PUT /api/deploy-policies/{id}` · requires administrator.
+    ///
+    /// Body schema: `DeployPolicyInput` in the OpenAPI contract.
+    pub async fn change_deploy_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/deploy-policies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a deploy policy.
+    ///
+    /// Its violations resolve. Audited.
+    ///
+    /// `DELETE /api/deploy-policies/{id}` · requires administrator.
+    pub async fn delete_deploy_policy(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/deploy-policies/{id}", &[("id", id)]), &[], None).await
+    }
+
     /// List policies.
     ///
     /// Compliance policies and, read-only, Fleets governance policies as sources (origin fleets), with open finding counts.

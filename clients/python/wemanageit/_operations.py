@@ -22696,6 +22696,136 @@ class Operations:
         """
         return self.call("GET", self._path("/api/compliance/findings/{id}", {"id": id}), query, None)
 
+    def list_deploy_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deploy policies.
+
+        Rule sets stacks and containers are checked against before they are deployed, with the open violations the caller may see. Rules only ever refuse more: the tenant workload policy and a server's own restrictions stay as they are. Closed to tenants.
+
+        ``GET /api/deploy-policies`` · requires any role.
+        """
+        return self.call("GET", "/api/deploy-policies", query, None)
+
+    def create_deploy_policy(self, body: Any) -> Any:
+        """Create a deploy policy.
+
+        rules name a rule (see /api/deploy-policies/rules), its mode (off, warn, approve or block), and values or max where the rule takes them. scope narrows it by server, server group, tag, project, asset or service label (name or name=value); tenants is empty (the platform's own work), all, or chosen with tenantIds. Needs the deploypolicy.manage right. Audited.
+
+        ``POST /api/deploy-policies`` · requires administrator.
+        Body schema: ``DeployPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/deploy-policies", None, body)
+
+    def list_deploy_policy_rules_and_packs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deploy policy rules and packs.
+
+        Every rule with what it asks, its fix and what it takes, and the ready-made packs: baseline, production and game-servers. A pack's rules start as warnings.
+
+        ``GET /api/deploy-policies/rules`` · requires any role.
+        """
+        return self.call("GET", "/api/deploy-policies/rules", query, None)
+
+    def check_compose_file(self, body: Any) -> Any:
+        """Check a Compose file.
+
+        Checks 1 to 16 Compose files (later ones over earlier ones) against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
+
+        ``POST /api/deploy-policies/check`` · requires any role.
+        Body schema: ``DeployCheckInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/deploy-policies/check", None, body)
+
+    def check_what_runs(self) -> Any:
+        """Check what runs.
+
+        Queues a check of the containers on every server with an agent. It only reports. Also runs every six hours and after a stack is deployed.
+
+        ``POST /api/deploy-policies/run`` · requires operator or administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/deploy-policies/run", None, None)
+
+    def list_deploy_policy_violations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deploy policy violations.
+
+        What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. policy, rule and environment filter.
+
+        ``GET /api/deploy-policies/violations`` · requires any role.
+        """
+        return self.call("GET", "/api/deploy-policies/violations", query, None)
+
+    def list_deploy_policy_decisions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deploy policy decisions.
+
+        The last 200 deployments that broke a policy: warned, held for an approval, approved, blocked or overridden, with what they broke.
+
+        ``GET /api/deploy-policies/decisions`` · requires any role.
+        """
+        return self.call("GET", "/api/deploy-policies/decisions", query, None)
+
+    def override_held_deployment(self, id: str, body: Any) -> Any:
+        """Override a held deployment.
+
+        For emergencies: lets exactly the change that was held in the last 24 hours through, on that server, for an hour. Administrators only, with a recent sign-in and a reason of 10 to 1000 characters. Audited, and always raises an alert. It covers deploy policies only.
+
+        ``POST /api/deploy-policies/decisions/{id}/override`` · requires administrator.
+        Body schema: ``DeployOverride`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/deploy-policies/decisions/{id}/override", {"id": id}), None, body)
+
+    def list_deploy_policy_exceptions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deploy policy exceptions.
+
+        Exceptions on servers the caller may read, ended and expired ones included.
+
+        ``GET /api/deploy-policies/exceptions`` · requires any role.
+        """
+        return self.call("GET", "/api/deploy-policies/exceptions", query, None)
+
+    def create_deploy_policy_exception(self, body: Any) -> Any:
+        """Create a deploy policy exception.
+
+        Lets subjects (stack NAME or container NAME) break a policy, or one rule of it, until expiresAt, on environmentIds or everywhere. Needs a reason and an owner; how long it may last follows the Compliance settings. The owner is reminded before it ends. Needs the deploypolicy.manage right. Audited.
+
+        ``POST /api/deploy-policies/exceptions`` · requires administrator.
+        Body schema: ``DeployExceptionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/deploy-policies/exceptions", None, body)
+
+    def end_deploy_policy_exception(self, id: str) -> Any:
+        """End a deploy policy exception.
+
+        The policy counts again at once. Audited.
+
+        ``DELETE /api/deploy-policies/exceptions/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/deploy-policies/exceptions/{id}", {"id": id}), None, None)
+
+    def read_deploy_policy(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a deploy policy.
+
+        ``GET /api/deploy-policies/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/deploy-policies/{id}", {"id": id}), query, None)
+
+    def change_deploy_policy(self, id: str, body: Any) -> Any:
+        """Change a deploy policy.
+
+        version is the one read; a newer one answers 409. Audited.
+
+        ``PUT /api/deploy-policies/{id}`` · requires administrator.
+        Body schema: ``DeployPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/deploy-policies/{id}", {"id": id}), None, body)
+
+    def delete_deploy_policy(self, id: str) -> Any:
+        """Delete a deploy policy.
+
+        Its violations resolve. Audited.
+
+        ``DELETE /api/deploy-policies/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/deploy-policies/{id}", {"id": id}), None, None)
+
     def list_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List policies.
 

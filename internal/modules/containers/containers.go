@@ -42,6 +42,9 @@ type Module struct {
 	// Gate, when set, checks an image against the vulnerability policy
 	// before a container is created from it.
 	Gate func(ctx context.Context, env environments.Environment, container, image string, out io.Writer) error
+	// Rules checks a container's whole configuration before it is created
+	// (deploy policies).
+	Rules func(ctx context.Context, env environments.Environment, name string, config map[string]any, out io.Writer) error
 	// State is the cache of Servers' last known state (RegisterState); nil
 	// reads every Server live.
 	State *statecache.Cache

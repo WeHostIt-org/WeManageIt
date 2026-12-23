@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/environments"
 )
 
 func decodeBase64(s string) ([]byte, error) { return base64.StdEncoding.DecodeString(s) }
@@ -564,6 +565,11 @@ func (r *mover) container() error {
 	name := strings.TrimPrefix(c.in.Name, "/")
 	var created struct {
 		ID string `json:"Id"`
+	}
+	if r.m.Rules != nil {
+		if err := r.m.Rules(r.ctx, environments.Environment{ID: r.in.Destination, Name: p.Destination.Name}, name, config, r.out); err != nil {
+			return err
+		}
 	}
 	r.step("Creating %s on %s.", name, p.Destination.Name)
 	if err := call(r.ctx, r.dst, "POST", "/containers/create?name="+url.QueryEscape(name), config, &created); err != nil {
