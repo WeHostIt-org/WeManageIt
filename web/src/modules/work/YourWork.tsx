@@ -3,13 +3,22 @@ import { api, message } from "../../lib/api";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Empty, ErrorBox, SectionTitle } from "../../components/ui";
 import { Tabs } from "../../components/workspace";
-import type { MyWork } from "./model";
+import { workHash } from "../../lib/workroute";
+import type { Mark, MyWork } from "./model";
+import { ItemStar } from "./ProjectBadge";
 import { ProjectCards } from "./Projects";
-import { useWorkProjects } from "./store";
+import { useMarks, useWorkProjects } from "./store";
 import { IssueTable, TabHead } from "./ui";
 import "./work.css";
 
-/** YourWork is the person's recent projects, then the open issues assigned
+const markLabels = { board: "Board", filter: "Filter", dashboard: "Dashboard" };
+const markHash = (m: Mark) =>
+  m.kind === "board"
+    ? workHash(m.projectKey, "board", { board: m.id })
+    : `#Work ${m.kind}s?${m.kind}=${encodeURIComponent(m.id)}`;
+
+/** YourWork is the person's recent projects, the boards, filters and
+ * dashboards they starred or opened lately, then the open issues assigned
  * to them, the ones they watch and the ones they opened lately. */
 export default function YourWork() {
   const [work, setWork] = useState<MyWork | null>(null);
@@ -19,6 +28,12 @@ export default function YourWork() {
     .filter((p) => p.viewedAt)
     .sort((a, b) => Date.parse(b.viewedAt!) - Date.parse(a.viewedAt!))
     .slice(0, 4);
+  // Starred ones come first and all show; the rest fill up to six.
+  const marks = useMarks();
+  const saved = marks.filter(
+    (m, i) =>
+      m.starred || i < Math.max(6, marks.filter((x) => x.starred).length),
+  );
   useEffect(() => {
     api<MyWork>("/work/my-work")
       .then(setWork)
@@ -49,6 +64,25 @@ export default function YourWork() {
               <ProjectCards projects={recent} />
             )}
           </section>
+          {saved.length > 0 && (
+            <section className="work-page" aria-label="Starred and Recent">
+              <TabHead title="Starred and Recent" />
+              <ul className="work-rows">
+                {saved.map((m) => (
+                  <li key={m.kind + m.id}>
+                    <ItemStar kind={m.kind} id={m.id} name={m.name} />
+                    <a className="work-rows-main" href={markHash(m)}>
+                      {m.name}
+                    </a>
+                    <span className="work-muted">
+                      {markLabels[m.kind]}
+                      {m.projectKey && " · " + m.projectKey}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <Tabs
             label="Your Issues"
             active={tab}

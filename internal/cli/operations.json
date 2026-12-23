@@ -23739,7 +23739,7 @@
     "Method": "GET",
     "Path": "/api/work/issues",
     "Title": "List and search issues",
-    "Note": "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.",
+    "Note": "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.",
     "Access": "user",
     "Input": "",
     "Output": "WorkIssuePage",
@@ -23819,6 +23819,90 @@
     "Method": "POST",
     "Path": "/api/work/issues/{issue}/restore",
     "Title": "Restore an issue from the trash",
+    "Note": "Delete permission. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cloneIssue",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/clone",
+    "Title": "Clone an issue",
+    "Note": "Create permission. Copies the fields the caller sees into a new issue of the same project, in its workflow's first status, reported by the caller and linked to the original; on request its files, its links (to issues the caller may see) and its child issues, at most 100. Comments, votes, work logs and history stay with the original. 20 a minute per person (429).",
+    "Access": "user",
+    "Input": "WorkCloneInput",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "seeWhatMovingIssueToProjectWouldDo",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/move",
+    "Title": "See what moving an issue to a project would do",
+    "Note": "project (key or ID) and type. Changes nothing. Answers the types and statuses to choose from, what the issue would lose there, the fields it needs and the security levels the caller may choose.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkMovePlan",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveIssueToAnotherProject",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/move",
+    "Title": "Move an issue to another project",
+    "Note": "Delete Issues in its project and Create Issues in the other. The issue takes the project's next number, its sub-tasks move with it, and its old keys keep opening it. It keeps its status when the new workflow has it, and starts in the first one otherwise. Components and versions follow by name. An issue with a security level needs securityId: a level of the new project, or none. 409 for portal requests, sub-tasks, issues with child issues or a waiting approval, and when the revision is not current. Audited.",
+    "Access": "user",
+    "Input": "WorkIssueMoveInput",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "flagIssueAsStuckOrTakeFlagOff",
+    "Method": "PUT",
+    "Path": "/api/work/issues/{issue}/flag",
+    "Title": "Flag an issue as stuck, or take the flag off",
+    "Note": "Edit permission. note says why. The status does not change. Audited.",
+    "Access": "user",
+    "Input": "WorkFlagInput",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveIssue",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/archive",
+    "Title": "Archive an issue",
+    "Note": "Delete permission. Only issues in a done status without open child issues. An archived issue is read-only and left out of lists, boards and searches; its key still opens it and reports still count it. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkIssue",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "bringArchivedIssueBack",
+    "Method": "DELETE",
+    "Path": "/api/work/issues/{issue}/archive",
+    "Title": "Bring an archived issue back",
     "Note": "Delete permission. Audited.",
     "Access": "user",
     "Input": "",
@@ -24916,7 +25000,7 @@
     "Method": "POST",
     "Path": "/api/work/bulk",
     "Title": "Change issues in bulk",
-    "Note": "keys, or wql (its results). Priority, assignee and labels. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).",
+    "Note": "keys, or wql (its results). Fields, dates, estimates, parent, components, fix versions, security level, status (through each issue's workflow), flag, watch or unwatch, moveTo another project, and end: archive or trash. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).",
     "Access": "user",
     "Input": "WorkBulkInput",
     "Output": "WorkBulkResult",
@@ -26180,6 +26264,63 @@
       "project"
     ],
     "Status": 200
+  },
+  {
+    "Name": "listBoardsFiltersAndDashboardsYouStarredOrOpened",
+    "Method": "GET",
+    "Path": "/api/work/marks",
+    "Title": "List the boards, filters and dashboards you starred or opened",
+    "Note": "The caller's own marks, starred ones first, then the last opened; at most 100. What the caller may no longer open is left out.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkMark[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "starBoardFilterOrDashboard",
+    "Method": "POST",
+    "Path": "/api/work/marks/{kind}/{id}/star",
+    "Title": "Star a board, filter or dashboard",
+    "Note": "kind is board, filter or dashboard; one the caller may open. Theirs alone. At most 50 of each kind (409).",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "unstarBoardFilterOrDashboard",
+    "Method": "DELETE",
+    "Path": "/api/work/marks/{kind}/{id}/star",
+    "Title": "Unstar a board, filter or dashboard",
+    "Note": "The caller's own mark.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "recordThatYouOpenedBoardFilterOrDashboard",
+    "Method": "POST",
+    "Path": "/api/work/marks/{kind}/{id}/visit",
+    "Title": "Record that you opened a board, filter or dashboard",
+    "Note": "The caller's own mark, for the recent list on Your Work.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "kind",
+      "id"
+    ],
+    "Status": 204
   },
   {
     "Name": "listSavedFilters",

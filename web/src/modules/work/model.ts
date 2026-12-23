@@ -364,6 +364,7 @@ export type IssueRow = {
   size?: string;
   sprintId?: string;
   rank?: string;
+  flagged?: boolean;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;
@@ -393,11 +394,40 @@ export type Issue = IssueRow & {
   watching: boolean;
   voted: boolean;
   archived: boolean;
+  /** Why a flagged issue is stuck. */
+  flagNote?: string;
+  /** archivedAt is set when the issue itself is archived; archived is true
+   * in an archived project too. */
+  archivedAt?: string | null;
   /** The issue's security level, empty for none. */
   securityId?: string;
   securityName?: string;
   /** hidden: a change took the issue out of the person's sight. */
   hidden?: boolean;
+};
+
+/** Mark is a board, filter or dashboard the person starred or opened. */
+export type Mark = {
+  kind: "board" | "filter" | "dashboard";
+  id: string;
+  name: string;
+  projectKey: string;
+  starred: boolean;
+  viewedAt: string | null;
+};
+
+/** MovePlan is what moving an issue to another project would do. */
+export type MovePlan = {
+  projectId: string;
+  typeId: string;
+  statusId: string;
+  types: IssueType[];
+  statuses: Status[];
+  lost: string[];
+  required: Field[];
+  securityNeeded: boolean;
+  levels: SecurityLevel[];
+  subTasks: number;
 };
 
 export type SecurityMember = {
@@ -889,6 +919,7 @@ export type Card = {
   rank: string;
   revision: number;
   updatedAt: string;
+  flagged?: boolean;
 };
 
 export type ColumnView = BoardColumn & {
@@ -1194,6 +1225,19 @@ export const searchApi = {
     assigneeId?: string;
     addLabels?: string[];
     removeLabels?: string[];
+    startDate?: string;
+    dueDate?: string;
+    storyPoints?: number;
+    parentId?: string;
+    componentIds?: string[];
+    fixVersionIds?: string[];
+    fields?: Record<string, unknown>;
+    statusId?: string;
+    resolution?: string;
+    flagged?: boolean;
+    watch?: "watch" | "unwatch";
+    moveTo?: string;
+    end?: "archive" | "trash";
   }) => api<BulkResult>("/work/bulk", "POST", body),
   filters: () => api<SavedFilter[]>("/work/filters"),
   saveFilter: (

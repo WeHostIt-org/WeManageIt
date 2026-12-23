@@ -148,6 +148,7 @@ export function IssueTable({
               </td>
               <td>
                 <StatusBadge row={r} />
+                {r.flagged && <Badge tone="warn">Flagged</Badge>}
               </td>
               <td>{priorityLabels[r.priority] ?? r.priority}</td>
               <td>{r.assigneeName || "Unassigned"}</td>

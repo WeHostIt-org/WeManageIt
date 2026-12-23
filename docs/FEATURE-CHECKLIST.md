@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 291 | 88 |
+| Platform | 297 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1798** | **331** |
+| **Total** | **1804** | **331** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2300,6 +2300,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3929 — A Teams page in Work with the teams, their members' hours and capacity, and absences.
 - [x] WMI-3930 — Project icons one fixed size in the sidebar, headers and cards.
 - [x] WMI-3931 — Security levels: a project's named lists of people and groups; an issue with one is seen only by them, its reporter and assignee, the project lead and administrators, in every list, search, board, count, link, calendar, portal page and notice, with a default level for new issues.
+- [x] WMI-3932 — Bulk Change sets status, any field, dates, estimates, component, version, flag, watching, project, archive and trash, issue by issue with the person's rights.
+- [x] WMI-3933 — Clone an issue, with its files, links and child issues on request; links to issues the person may not see are not copied.
+- [x] WMI-3934 — Move an issue to another project with a plan first: new key, types and statuses mapped, what stays behind listed, old keys keep working, security levels never opened unasked.
+- [x] WMI-3935 — Flag an issue as stuck with a note, shown on its page, in lists and on its card, and searchable.
+- [x] WMI-3936 — Archive done issues: read-only, out of lists, boards and searches, still in reports, and brought back at any time.
+- [x] WMI-3937 — Star boards, filters and dashboards: starred ones lead their pickers and show on Your Work with the ones opened lately; each person's own, and only what they may still open.
 
 #### Performance
 

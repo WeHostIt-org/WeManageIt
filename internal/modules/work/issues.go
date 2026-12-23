@@ -48,6 +48,7 @@ type IssueRow struct {
 	Size           string     `json:"size"`
 	SprintID       string     `json:"sprintId"`
 	Rank           string     `json:"rank"`
+	Flagged        bool       `json:"flagged"`
 	CreatedAt      time.Time  `json:"createdAt"`
 	UpdatedAt      time.Time  `json:"updatedAt"`
 	DeletedAt      *time.Time `json:"deletedAt,omitempty"`
@@ -84,6 +85,11 @@ type Issue struct {
 	Watching           bool                       `json:"watching"`
 	Voted              bool                       `json:"voted"`
 	Archived           bool                       `json:"archived"`
+	// FlagNote says why a flagged issue is stuck.
+	FlagNote string `json:"flagNote"`
+	// ArchivedAt is when the issue itself was archived; archived is true for
+	// an issue of an archived project too.
+	ArchivedAt *time.Time `json:"archivedAt"`
 	// SecurityID is the issue's security level, empty for none.
 	SecurityID   string `json:"securityId"`
 	SecurityName string `json:"securityName"`
@@ -180,14 +186,14 @@ type MyWork struct {
 
 const rowColumns = `i.id::text,i.key,i.project_id::text,i.summary,i.type_id::text,t.name,t.icon,t.level,i.status_id::text,s.name,s.category,i.resolution,i.priority,
  i.assignee_id,i.assignee_name,i.labels,to_char(i.due_date,'YYYY-MM-DD'),COALESCE(i.parent_id::text,''),i.story_points::float8,i.size,COALESCE(i.sprint_id::text,''),i.rank,
- i.created_at,i.updated_at,i.deleted_at`
+ i.flagged_at IS NOT NULL,i.created_at,i.updated_at,i.deleted_at`
 
 const rowJoins = ` FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id`
 
 func scanRow(row pgx.Row) (IssueRow, error) {
 	var x IssueRow
 	err := row.Scan(&x.ID, &x.Key, &x.ProjectID, &x.Summary, &x.TypeID, &x.TypeName, &x.TypeIcon, &x.TypeLevel, &x.StatusID, &x.StatusName, &x.StatusCategory,
-		&x.Resolution, &x.Priority, &x.AssigneeID, &x.AssigneeName, &x.Labels, &x.DueDate, &x.ParentID, &x.StoryPoints, &x.Size, &x.SprintID, &x.Rank, &x.CreatedAt, &x.UpdatedAt, &x.DeletedAt)
+		&x.Resolution, &x.Priority, &x.AssigneeID, &x.AssigneeName, &x.Labels, &x.DueDate, &x.ParentID, &x.StoryPoints, &x.Size, &x.SprintID, &x.Rank, &x.Flagged, &x.CreatedAt, &x.UpdatedAt, &x.DeletedAt)
 	if x.Labels == nil {
 		x.Labels = []string{}
 	}
@@ -209,7 +215,7 @@ func collectRows(rows pgx.Rows, err error) ([]IssueRow, error) {
 type issueRef struct {
 	id, key, projectID, typeID, statusID, assigneeID, reporterID, securityID string
 	revision                                                                 int
-	deleted                                                                  bool
+	deleted, archived                                                        bool
 }
 
 // issue finds an issue by ID or key and decides the caller's permissions
@@ -224,13 +230,14 @@ func (m *Module) issue(ctx context.Context, v Viewer, ref string) (issueRef, pro
 	case uuidPattern.MatchString(ref):
 		where = "id::text=$2"
 	case issueKeyPat.MatchString(strings.ToUpper(ref)):
-		where, ref = "key=$2", strings.ToUpper(ref)
+		// A moved issue keeps answering to the keys it had.
+		where, ref = "(key=$2 OR id IN (SELECT issue_id FROM work_issue_keys WHERE tenant_id=$1 AND old_key=$2))", strings.ToUpper(ref)
 	default:
 		return x, projectRow{}, nil, errNotFound
 	}
 	var deletedAt *time.Time
-	if err := m.DB.QueryRow(ctx, `SELECT id::text,key,project_id::text,type_id::text,status_id::text,assignee_id,reporter_id,COALESCE(security_id::text,''),revision,deleted_at FROM work_issues WHERE tenant_id=$1 AND `+where,
-		t, ref).Scan(&x.id, &x.key, &x.projectID, &x.typeID, &x.statusID, &x.assigneeID, &x.reporterID, &x.securityID, &x.revision, &deletedAt); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT id::text,key,project_id::text,type_id::text,status_id::text,assignee_id,reporter_id,COALESCE(security_id::text,''),revision,deleted_at,archived_at IS NOT NULL FROM work_issues WHERE tenant_id=$1 AND `+where,
+		t, ref).Scan(&x.id, &x.key, &x.projectID, &x.typeID, &x.statusID, &x.assigneeID, &x.reporterID, &x.securityID, &x.revision, &deletedAt, &x.archived); err != nil {
 		return x, projectRow{}, nil, errNotFound
 	}
 	x.deleted = deletedAt != nil
@@ -254,6 +261,9 @@ func writable(x issueRef, p projectRow) error {
 	}
 	if p.ArchivedAt != nil {
 		return refuse(409, "The project is archived; restore it first")
+	}
+	if x.archived {
+		return refuse(409, "The issue is archived; bring it back first")
 	}
 	return nil
 }
@@ -310,6 +320,15 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 		cond = append(cond, "i.deleted_at IS NOT NULL")
 	} else {
 		cond = append(cond, "i.deleted_at IS NULL")
+		// Archived issues are listed only when asked for.
+		if q.Get("archived") == "true" {
+			cond = append(cond, "i.archived_at IS NOT NULL")
+		} else {
+			cond = append(cond, "i.archived_at IS NULL")
+		}
+	}
+	if q.Get("flagged") == "true" {
+		cond = append(cond, "i.flagged_at IS NOT NULL")
 	}
 	if text := strings.TrimSpace(q.Get("q")); text != "" {
 		text = Cut(text, 200)
@@ -417,13 +436,13 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
 	row := m.DB.QueryRow(ctx, `SELECT `+rowColumns+`,i.description,i.reporter_id,i.reporter_name,
  COALESCE((SELECT array_agg(c::text) FROM unnest(i.component_ids) c),'{}'),COALESCE((SELECT array_agg(c::text) FROM unnest(i.fix_version_ids) c),'{}'),
  COALESCE((SELECT array_agg(c::text) FROM unnest(i.affected_version_ids) c),'{}'),i.original_estimate,i.remaining_estimate,i.time_spent,i.votes,i.revision,i.resolved_at,COALESCE(i.request_type_id::text,''),COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),
- COALESCE(i.security_id::text,''),COALESCE((SELECT l.name FROM work_security_levels l WHERE l.id=i.security_id AND l.tenant_id=i.tenant_id),''),
+ COALESCE(i.security_id::text,''),COALESCE((SELECT l.name FROM work_security_levels l WHERE l.id=i.security_id AND l.tenant_id=i.tenant_id),''),i.flag_note,i.archived_at,
  EXISTS(SELECT 1 FROM users u WHERE u.id::text=i.reporter_id AND to_jsonb(u)->>'kind'='customer')`+
 		rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2`, t, x.id)
 	err := row.Scan(&is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel, &is.StatusID, &is.StatusName, &is.StatusCategory,
-		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
+		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.Flagged, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
 		&is.Description, &is.ReporterID, &is.ReporterName, &is.ComponentIDs, &is.FixVersionIDs, &is.AffectedVersionIDs, &is.OriginalEstimate, &is.RemainingEstimate,
-		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt, &is.RequestTypeID, &is.StartDate, &is.SecurityID, &is.SecurityName, &is.ReporterCustomer)
+		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt, &is.RequestTypeID, &is.StartDate, &is.SecurityID, &is.SecurityName, &is.FlagNote, &is.ArchivedAt, &is.ReporterCustomer)
 	if err != nil {
 		return is, err
 	}
@@ -431,7 +450,7 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
 		is.Labels = []string{}
 	}
 	is.ProjectKey = p.Key
-	is.Archived = p.ArchivedAt != nil
+	is.Archived = p.ArchivedAt != nil || is.ArchivedAt != nil
 	is.Can = can.List()
 	is.Fields = map[string]json.RawMessage{}
 	fields, err := m.fields(ctx)
@@ -1508,7 +1527,7 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 		return k
 	}
 	for _, c := range list {
-		if c.Field == "link" {
+		if c.Field == "link" || c.Field == "clone" {
 			c.From, c.To = keyOf(c.From), keyOf(c.To)
 		}
 		// Values of fields the caller may not see are left out.
@@ -1541,7 +1560,7 @@ func (m *Module) myWork(w http.ResponseWriter, r *http.Request) {
 	}
 	t := tenantOf(ctx)
 	var out MyWork
-	base := `SELECT ` + rowColumns + rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND ` + v.sees("i")
+	base := `SELECT ` + rowColumns + rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND i.archived_at IS NULL AND ` + v.sees("i")
 	if out.Assigned, err = collectRows(m.DB.Query(ctx, base+` AND i.assignee_id=$3 AND s.category<>'done' ORDER BY array_position(ARRAY['highest','high','medium','low','lowest'],i.priority),i.updated_at DESC LIMIT 50`, t, ids, v.UserID)); err != nil {
 		fail(w, err, "Your work")
 		return

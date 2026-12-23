@@ -11,15 +11,17 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { BulkChange } from "./Bulk";
 import {
   priorityLabels,
   searchApi,
-  type BulkResult,
   type IssuePage,
   type SavedFilter,
   type WQLSuggestion,
 } from "./model";
 import { IssueList } from "./Issues";
+import { ItemStar, MarkedOptions } from "./ProjectBadge";
+import { useVisit } from "./store";
 import { IssueTable } from "./ui";
 import { ShareEditor, shareSummary } from "./share";
 import { applySuggestion, basicToWQL, byteOffset, charIndex } from "./wql";
@@ -68,6 +70,7 @@ export default function WorkFilters() {
   const [bulk, setBulk] = useState(false);
   const [notice, setNotice] = useState("");
 
+  useVisit("filter", current?.id);
   const loadFilters = () =>
     searchApi
       .filters()
@@ -168,14 +171,18 @@ export default function WorkFilters() {
           >
             <option value="">New Search</option>
             <option value="all">All Issues</option>
-            {(filters ?? []).map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-                {f.mine ? "" : ` (${f.ownerName})`}
-              </option>
-            ))}
+            <MarkedOptions
+              kind="filter"
+              items={(filters ?? []).map((f) => ({
+                id: f.id,
+                label: f.name + (f.mine ? "" : ` (${f.ownerName})`),
+              }))}
+            />
           </select>
         </Field>
+        {current && !every && (
+          <ItemStar kind="filter" id={current.id} name={current.name} />
+        )}
         {!every && (
           <div
             className="work-radios"
@@ -331,7 +338,7 @@ export default function WorkFilters() {
       {bulk && page && (
         <BulkChange
           wql={ran}
-          total={page.total}
+          page={page}
           onClose={() => setBulk(false)}
           onDone={(r) => {
             setBulk(false);
@@ -720,104 +727,6 @@ function Subscribe({
             }}
           >
             Subscribe
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function BulkChange({
-  wql,
-  total,
-  onClose,
-  onDone,
-}: {
-  wql: string;
-  total: number;
-  onClose: () => void;
-  onDone: (r: BulkResult) => void;
-}) {
-  const [priority, setPriority] = useState("");
-  const [assignee, setAssignee] = useState<"" | "none">("");
-  const [add, setAdd] = useState("");
-  const [remove, setRemove] = useState("");
-  const [error, setError] = useState("");
-  const labels = (s: string) =>
-    s
-      .split(/[\s,]+/)
-      .map((x) => x.trim())
-      .filter(Boolean);
-  return (
-    <Modal title="Bulk Change" onClose={onClose}>
-      <div className="work-form">
-        <p className="help-text">
-          Changes the {Math.min(total, 200)} issues this search finds
-          {total > 200 ? " (narrow it: at most 200 at once)" : ""}, one by one
-          with your rights. Issues you may not edit are listed, not changed.
-        </p>
-        <Field label="Priority">
-          <select
-            value={priority}
-            onChange={(e) => setPriority(e.target.value)}
-          >
-            <option value="">Keep</option>
-            {Object.entries(priorityLabels).map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Assignee">
-          <select
-            value={assignee}
-            onChange={(e) => setAssignee(e.target.value as "" | "none")}
-          >
-            <option value="">Keep</option>
-            <option value="none">Unassign</option>
-          </select>
-        </Field>
-        <Field label="Add Labels" hint="Separated by spaces or commas.">
-          <input
-            value={add}
-            maxLength={500}
-            onChange={(e) => setAdd(e.target.value)}
-          />
-        </Field>
-        <Field label="Remove Labels">
-          <input
-            value={remove}
-            maxLength={500}
-            onChange={(e) => setRemove(e.target.value)}
-          />
-        </Field>
-        <ErrorBox error={error} />
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <Button
-            className="primary"
-            disabled={total > 200}
-            onClick={async () => {
-              setError("");
-              try {
-                onDone(
-                  await searchApi.bulk({
-                    wql,
-                    priority: priority || undefined,
-                    assigneeId: assignee === "none" ? "" : undefined,
-                    addLabels: labels(add),
-                    removeLabels: labels(remove),
-                  }),
-                );
-              } catch (e) {
-                setError(message(e));
-              }
-            }}
-          >
-            Change Issues
           </Button>
         </div>
       </div>

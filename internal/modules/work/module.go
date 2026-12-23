@@ -52,7 +52,7 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
 	"work_canned", "work_csat", "work_kb_feedback",
 	"work_teams", "work_team_members", "work_absences", "work_plans", "work_plan_scenarios", "work_plan_changes", "work_plan_risks", "work_goals", "work_goal_issues", "work_import_jobs", "work_import_refs",
-	"work_project_marks", "work_security_levels"}
+	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -1055,6 +1055,24 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV21 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=21)`).Scan(&appliedV21); err != nil {
+		return nil, err
+	}
+	if !appliedV21 {
+		if _, err = tx.Exec(ctx, schemaV21); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV22 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=22)`).Scan(&appliedV22); err != nil {
+		return nil, err
+	}
+	if !appliedV22 {
+		if _, err = tx.Exec(ctx, schemaV22); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1210,6 +1228,12 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/issues/{issue}/transition", m.transitionIssue)
 	mux.HandleFunc("DELETE /api/work/issues/{issue}", m.deleteIssue)
 	mux.HandleFunc("POST /api/work/issues/{issue}/restore", m.restoreIssue)
+	mux.HandleFunc("POST /api/work/issues/{issue}/clone", m.cloneIssue)
+	mux.HandleFunc("GET /api/work/issues/{issue}/move", m.movePlan)
+	mux.HandleFunc("POST /api/work/issues/{issue}/move", m.moveIssue)
+	mux.HandleFunc("PUT /api/work/issues/{issue}/flag", m.flagIssue)
+	mux.HandleFunc("POST /api/work/issues/{issue}/archive", m.archiveIssue)
+	mux.HandleFunc("DELETE /api/work/issues/{issue}/archive", m.unarchiveIssue)
 	mux.HandleFunc("GET /api/work/issues/{issue}/history", m.history)
 	mux.HandleFunc("GET /api/work/issues/{issue}/comments", m.listComments)
 	mux.HandleFunc("POST /api/work/issues/{issue}/comments", m.addComment)
@@ -1367,6 +1391,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/versions/{id}/notes", m.releaseNotes)
 	mux.HandleFunc("GET /api/work/projects/{project}/alert-intake", m.getIntake)
 	mux.HandleFunc("PUT /api/work/projects/{project}/alert-intake", m.putIntake)
+	mux.HandleFunc("GET /api/work/marks", m.listMarks)
+	mux.HandleFunc("POST /api/work/marks/{kind}/{id}/star", m.starItem)
+	mux.HandleFunc("DELETE /api/work/marks/{kind}/{id}/star", m.unstarItem)
+	mux.HandleFunc("POST /api/work/marks/{kind}/{id}/visit", m.visitItem)
 	mux.HandleFunc("GET /api/work/filters", m.listFilters)
 	mux.HandleFunc("POST /api/work/filters", m.createFilter)
 	mux.HandleFunc("GET /api/work/filters/{id}", m.getFilter)

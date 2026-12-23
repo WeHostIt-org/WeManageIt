@@ -35,6 +35,8 @@ import { workHash } from "../../lib/workroute";
 import { workPaneLeast } from "../../lib/workpane";
 import { Panel } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
+import { ItemStar, MarkedOptions } from "./ProjectBadge";
+import { useVisit } from "./store";
 import { TabHead } from "./ui";
 import "./work.css";
 
@@ -157,6 +159,7 @@ export default function WorkBoards({ project }: { project: Project }) {
   }, [badgeKeys, view?.board.projectKey]);
 
   const board = view?.board;
+  useVisit("board", board?.id);
   const shown = useMemo(() => {
     if (!view) return [];
     const active = view.board.config.quickFilters.filter((f) =>
@@ -314,13 +317,13 @@ export default function WorkBoards({ project }: { project: Project }) {
           <div className="work-toolbar">
             <Field label="Board">
               <select value={id} onChange={(e) => setId(e.target.value)}>
-                {boards.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
+                <MarkedOptions
+                  kind="board"
+                  items={boards.map((b) => ({ id: b.id, label: b.name }))}
+                />
               </select>
             </Field>
+            {board && <ItemStar kind="board" id={board.id} name={board.name} />}
             <Field label="Filter Cards">
               <input
                 type="search"
@@ -845,6 +848,7 @@ function CardBody({
           {c.key}
         </a>
         {show("type") && <span className="work-muted">{c.typeName}</span>}
+        {c.flagged && <Badge tone="warn">Flagged</Badge>}
       </div>
       <p className="work-board-card-summary">{c.summary}</p>
       <div className="work-board-card-facts">

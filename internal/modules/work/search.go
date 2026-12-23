@@ -254,7 +254,7 @@ func (m *Module) quick(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Search")
 		return
 	}
-	cond := "(i.key=upper($3) OR i.search @@ plainto_tsquery('simple',$3) OR i.summary ILIKE $4)"
+	cond := "(i.key=upper($3) OR i.id IN (SELECT issue_id FROM work_issue_keys WHERE tenant_id=$1 AND old_key=upper($3)) OR (i.archived_at IS NULL AND (i.search @@ plainto_tsquery('simple',$3) OR i.summary ILIKE $4)))"
 	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+s.sees("i")+` AND `+cond+`
  ORDER BY (i.key=upper($3)) DESC,i.updated_at DESC LIMIT 8`, s.tenant, s.projects, text, "%"+likeEscape(text)+"%"))
 	if err != nil {
@@ -378,6 +378,9 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 		for _, p := range []string{"done", "wont_do", "duplicate", "cannot_reproduce", "EMPTY"} {
 			add(p, titleish(strings.ReplaceAll(p, "_", " ")))
 		}
+	case "flagged", "archived":
+		add("true", "Yes")
+		add("false", "No")
 	case "size":
 		for _, p := range Sizes {
 			add(p, strings.ToUpper(p))
@@ -408,14 +411,168 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 	return nil
 }
 
-// BulkInput changes many issues at once: keys, or a query's results.
+// BulkInput changes many issues at once: keys, or a query's results. The
+// fields, dates and estimates follow the same rules as a single change.
+// statusId moves issues through their workflows, moveTo to another project;
+// watch is watch or unwatch; end is archive or trash, done last.
 type BulkInput struct {
-	Keys         []string `json:"keys"`
-	WQL          string   `json:"wql"`
-	Priority     string   `json:"priority"`
-	AssigneeID   *string  `json:"assigneeId"`
-	AddLabels    []string `json:"addLabels"`
-	RemoveLabels []string `json:"removeLabels"`
+	Keys          []string                   `json:"keys"`
+	WQL           string                     `json:"wql"`
+	Priority      string                     `json:"priority"`
+	AssigneeID    *string                    `json:"assigneeId"`
+	AddLabels     []string                   `json:"addLabels"`
+	RemoveLabels  []string                   `json:"removeLabels"`
+	StartDate     *string                    `json:"startDate"`
+	DueDate       *string                    `json:"dueDate"`
+	StoryPoints   *float64                   `json:"storyPoints"`
+	ParentID      *string                    `json:"parentId"`
+	ComponentIDs  *[]string                  `json:"componentIds"`
+	FixVersionIDs *[]string                  `json:"fixVersionIds"`
+	SecurityID    *string                    `json:"securityId"`
+	Fields        map[string]json.RawMessage `json:"fields"`
+	StatusID      string                     `json:"statusId"`
+	Resolution    string                     `json:"resolution"`
+	Flagged       *bool                      `json:"flagged"`
+	Watch         string                     `json:"watch"`
+	MoveTo        string                     `json:"moveTo"`
+	End           string                     `json:"end"`
+}
+
+// edits says whether the change edits fields of the issue itself.
+func (in BulkInput) edits() bool {
+	return in.Priority != "" || in.AssigneeID != nil || len(in.AddLabels) > 0 || len(in.RemoveLabels) > 0 || in.StartDate != nil || in.DueDate != nil || in.StoryPoints != nil ||
+		in.ParentID != nil || in.ComponentIDs != nil || in.FixVersionIDs != nil || in.SecurityID != nil || len(in.Fields) > 0
+}
+
+func (in BulkInput) check() error {
+	if !in.edits() && in.StatusID == "" && in.Flagged == nil && in.Watch == "" && in.MoveTo == "" && in.End == "" {
+		return refuse(400, "Choose a change")
+	}
+	if in.Watch != "" && in.Watch != "watch" && in.Watch != "unwatch" {
+		return refuse(400, "watch is watch or unwatch")
+	}
+	if in.End != "" && in.End != "archive" && in.End != "trash" {
+		return refuse(400, "end is archive or trash")
+	}
+	return nil
+}
+
+// bulkOne makes a bulk change to one issue, step by step through the issue
+// API as the caller. It stops at the first step refused.
+func (m *Module) bulkOne(ctx context.Context, r *http.Request, v Viewer, in BulkInput, key string) (string, error) {
+	x, _, _, err := m.issue(ctx, v, key)
+	if err != nil {
+		return Cut(key, 30), refuse(404, "Not found")
+	}
+	base := "/api/work/issues/" + x.id
+	done := 0
+	call := func(method, path string, body map[string]any) error {
+		var payload any
+		if body != nil {
+			payload = body
+		}
+		status, raw, err := m.callJSON(ctx, r, method, base+path, payload)
+		if err == nil && status < 300 {
+			done++
+			return nil
+		}
+		var e struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(raw, &e)
+		if e.Error == "" {
+			e.Error = "Not changed"
+		}
+		if done > 0 {
+			e.Error = "Partly changed. " + e.Error
+		}
+		return refuse(409, Cut(e.Error, 200))
+	}
+	// Each step names the revision the step before left.
+	revision := func() int {
+		n := 0
+		_ = m.DB.QueryRow(ctx, `SELECT revision FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id).Scan(&n)
+		return n
+	}
+	if in.edits() {
+		body := map[string]any{"revision": x.revision}
+		if in.Priority != "" {
+			body["priority"] = in.Priority
+		}
+		if in.AssigneeID != nil {
+			body["assigneeId"] = *in.AssigneeID
+		}
+		if in.StartDate != nil {
+			body["startDate"] = *in.StartDate
+		}
+		if in.DueDate != nil {
+			body["dueDate"] = *in.DueDate
+		}
+		if in.StoryPoints != nil {
+			body["storyPoints"] = *in.StoryPoints
+		}
+		if in.ParentID != nil {
+			body["parentId"] = *in.ParentID
+		}
+		if in.ComponentIDs != nil {
+			body["componentIds"] = *in.ComponentIDs
+		}
+		if in.FixVersionIDs != nil {
+			body["fixVersionIds"] = *in.FixVersionIDs
+		}
+		if in.SecurityID != nil {
+			body["securityId"] = *in.SecurityID
+		}
+		if len(in.Fields) > 0 {
+			body["fields"] = in.Fields
+		}
+		if len(in.AddLabels) > 0 || len(in.RemoveLabels) > 0 {
+			var labels []string
+			_ = m.DB.QueryRow(ctx, `SELECT labels FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id).Scan(&labels)
+			next := []string{}
+			for _, l := range labels {
+				if !containsFold(in.RemoveLabels, l) {
+					next = append(next, l)
+				}
+			}
+			for _, l := range in.AddLabels {
+				if !containsFold(next, l) {
+					next = append(next, l)
+				}
+			}
+			body["labels"] = next
+		}
+		if err := call("PUT", "", body); err != nil {
+			return x.key, err
+		}
+	}
+	if in.Flagged != nil {
+		if err := call("PUT", "/flag", map[string]any{"flagged": *in.Flagged}); err != nil {
+			return x.key, err
+		}
+	}
+	if in.StatusID != "" && in.StatusID != x.statusID {
+		if err := call("POST", "/transition", map[string]any{"statusId": in.StatusID, "resolution": in.Resolution, "revision": revision()}); err != nil {
+			return x.key, err
+		}
+	}
+	if in.Watch != "" {
+		if err := call(map[string]string{"watch": "POST", "unwatch": "DELETE"}[in.Watch], "/watchers", nil); err != nil {
+			return x.key, err
+		}
+	}
+	if in.MoveTo != "" {
+		if err := call("POST", "/move", map[string]any{"projectId": in.MoveTo, "revision": revision()}); err != nil {
+			return x.key, err
+		}
+	}
+	switch in.End {
+	case "archive":
+		err = call("POST", "/archive", nil)
+	case "trash":
+		err = call("DELETE", "", nil)
+	}
+	return x.key, err
 }
 
 // BulkResult says what changed and what did not, issue by issue.
@@ -446,8 +603,8 @@ func (m *Module) bulk(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "AI clients may not change issues in bulk")
 		return
 	}
-	if in.Priority == "" && in.AssigneeID == nil && len(in.AddLabels) == 0 && len(in.RemoveLabels) == 0 {
-		platform.Error(w, 400, "Choose a change: priority, assignee or labels")
+	if err := in.check(); err != nil {
+		fail(w, err, "Bulk")
 		return
 	}
 	v := m.viewer(r)
@@ -487,47 +644,12 @@ func (m *Module) bulk(w http.ResponseWriter, r *http.Request) {
 	}
 	out := BulkResult{Changed: []string{}, Failed: []BulkFailure{}}
 	for _, key := range keys {
-		x, _, _, err := m.issue(ctx, v, key)
+		name, err := m.bulkOne(ctx, r, v, in, key)
 		if err != nil {
-			out.Failed = append(out.Failed, BulkFailure{Cut(key, 30), "Not found"})
+			out.Failed = append(out.Failed, BulkFailure{name, err.Error()})
 			continue
 		}
-		body := map[string]any{"revision": x.revision}
-		if in.Priority != "" {
-			body["priority"] = in.Priority
-		}
-		if in.AssigneeID != nil {
-			body["assigneeId"] = *in.AssigneeID
-		}
-		if len(in.AddLabels) > 0 || len(in.RemoveLabels) > 0 {
-			var labels []string
-			_ = m.DB.QueryRow(ctx, `SELECT labels FROM work_issues WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id).Scan(&labels)
-			next := []string{}
-			for _, l := range labels {
-				if !containsFold(in.RemoveLabels, l) {
-					next = append(next, l)
-				}
-			}
-			for _, l := range in.AddLabels {
-				if !containsFold(next, l) {
-					next = append(next, l)
-				}
-			}
-			body["labels"] = next
-		}
-		status, raw, err := m.callJSON(ctx, r, "PUT", "/api/work/issues/"+url.PathEscape(x.key), body)
-		if err != nil || status >= 300 {
-			var e struct {
-				Error string `json:"error"`
-			}
-			_ = json.Unmarshal(raw, &e)
-			if e.Error == "" {
-				e.Error = "Not changed"
-			}
-			out.Failed = append(out.Failed, BulkFailure{x.key, Cut(e.Error, 200)})
-			continue
-		}
-		out.Changed = append(out.Changed, x.key)
+		out.Changed = append(out.Changed, name)
 	}
 	platform.Audit(m.DB, r, "work.bulk", fmt.Sprintf("%d changed, %d not", len(out.Changed), len(out.Failed)), "success")
 	platform.JSON(w, 200, out)

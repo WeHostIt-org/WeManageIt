@@ -96773,6 +96773,8 @@ pub struct WorkBacklogBacklogItemsItem {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -96886,6 +96888,8 @@ pub struct WorkBacklogSprintsItemItemsItem {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -97259,6 +97263,8 @@ pub struct WorkBoardViewCardsItem {
     pub epic_key: ::std::string::String,
     #[serde(rename = "epicSummary")]
     pub epic_summary: ::std::string::String,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -97414,12 +97420,40 @@ pub struct WorkBulkInput {
     pub add_labels: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "assigneeId", skip_serializing_if = "::std::option::Option::is_none")]
     pub assignee_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "componentIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub component_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "end", skip_serializing_if = "::std::option::Option::is_none")]
+    pub end: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(rename = "fixVersionIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fix_version_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "flagged", skip_serializing_if = "::std::option::Option::is_none")]
+    pub flagged: ::std::option::Option<bool>,
     #[serde(rename = "keys", skip_serializing_if = "::std::option::Option::is_none")]
     pub keys: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "moveTo", skip_serializing_if = "::std::option::Option::is_none")]
+    pub move_to: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "parentId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub parent_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "priority", skip_serializing_if = "::std::option::Option::is_none")]
     pub priority: ::std::option::Option<::std::string::String>,
     #[serde(rename = "removeLabels", skip_serializing_if = "::std::option::Option::is_none")]
     pub remove_labels: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "resolution", skip_serializing_if = "::std::option::Option::is_none")]
+    pub resolution: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "securityId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub security_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "startDate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub start_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "statusId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "storyPoints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub story_points: ::std::option::Option<f64>,
+    #[serde(rename = "watch", skip_serializing_if = "::std::option::Option::is_none")]
+    pub watch: ::std::option::Option<::std::string::String>,
     #[serde(rename = "wql", skip_serializing_if = "::std::option::Option::is_none")]
     pub wql: ::std::option::Option<::std::string::String>,
 }
@@ -97586,6 +97620,20 @@ pub struct WorkChat {
     pub alerter_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "events", skip_serializing_if = "::std::option::Option::is_none")]
     pub events: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `WorkCloneInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkCloneInput {
+    #[serde(rename = "attachments", skip_serializing_if = "::std::option::Option::is_none")]
+    pub attachments: ::std::option::Option<bool>,
+    #[serde(rename = "children", skip_serializing_if = "::std::option::Option::is_none")]
+    pub children: ::std::option::Option<bool>,
+    #[serde(rename = "links", skip_serializing_if = "::std::option::Option::is_none")]
+    pub links: ::std::option::Option<bool>,
+    #[serde(rename = "summary", skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<::std::string::String>,
 }
 
 /// `WorkComment` in the OpenAPI contract.
@@ -98442,6 +98490,16 @@ pub struct WorkFilterSubscription {
     pub only_changes: bool,
 }
 
+/// `WorkFlagInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkFlagInput {
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+}
+
 /// `WorkGadgetData` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -98538,6 +98596,8 @@ pub struct WorkGadgetDataItemsItem {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -99183,6 +99243,8 @@ pub struct WorkIssue {
     pub affected_version_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "archived")]
     pub archived: bool,
+    #[serde(rename = "archivedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub archived_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "assigneeId")]
     pub assignee_id: ::std::string::String,
     #[serde(rename = "assigneeName")]
@@ -99205,6 +99267,10 @@ pub struct WorkIssue {
     pub fields: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "fixVersionIds", skip_serializing_if = "::std::option::Option::is_none")]
     pub fix_version_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "flagNote")]
+    pub flag_note: ::std::string::String,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "hidden")]
     pub hidden: bool,
     #[serde(rename = "id")]
@@ -99296,6 +99362,8 @@ pub struct WorkIssueChildrenItem {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -99374,6 +99442,24 @@ pub struct WorkIssueInput {
     pub type_id: ::std::string::String,
 }
 
+/// `WorkIssueMoveInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkIssueMoveInput {
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(rename = "projectId")]
+    pub project_id: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "securityId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub security_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "statusId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "typeId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_id: ::std::option::Option<::std::string::String>,
+}
+
 /// `WorkIssuePage` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -99401,6 +99487,8 @@ pub struct WorkIssuePageItemsItem {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -99472,6 +99560,8 @@ pub struct WorkIssueParent {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -99528,6 +99618,8 @@ pub struct WorkIssueRow {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -99709,6 +99801,8 @@ pub struct WorkLinkIssue {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -99903,6 +99997,24 @@ pub struct WorkMajorViewMajorTimelineItem {
     pub text: ::std::string::String,
 }
 
+/// `WorkMark` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMark {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "projectKey")]
+    pub project_key: ::std::string::String,
+    #[serde(rename = "starred")]
+    pub starred: bool,
+    #[serde(rename = "viewedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub viewed_at: ::std::option::Option<::std::string::String>,
+}
+
 /// `WorkMoveInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -99917,6 +100029,174 @@ pub struct WorkMoveInput {
     pub issue: ::std::string::String,
     #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
     pub revision: ::std::option::Option<i64>,
+}
+
+/// `WorkMovePlan` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMovePlan {
+    #[serde(rename = "levels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub levels: ::std::option::Option<::std::vec::Vec<WorkMovePlanLevelsItem>>,
+    #[serde(rename = "lost", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lost: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "projectId")]
+    pub project_id: ::std::string::String,
+    #[serde(rename = "required", skip_serializing_if = "::std::option::Option::is_none")]
+    pub required: ::std::option::Option<::std::vec::Vec<WorkMovePlanRequiredItem>>,
+    #[serde(rename = "securityNeeded")]
+    pub security_needed: bool,
+    #[serde(rename = "statusId")]
+    pub status_id: ::std::string::String,
+    #[serde(rename = "statuses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub statuses: ::std::option::Option<::std::vec::Vec<WorkMovePlanStatusesItem>>,
+    #[serde(rename = "subTasks")]
+    pub sub_tasks: i64,
+    #[serde(rename = "typeId")]
+    pub type_id: ::std::string::String,
+    #[serde(rename = "types", skip_serializing_if = "::std::option::Option::is_none")]
+    pub types: ::std::option::Option<::std::vec::Vec<WorkMovePlanTypesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMovePlanLevelsItem {
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "default")]
+    pub default: bool,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "issues")]
+    pub issues: i64,
+    #[serde(rename = "members", skip_serializing_if = "::std::option::Option::is_none")]
+    pub members: ::std::option::Option<::std::vec::Vec<WorkMovePlanLevelsItemMembersItem>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "projectId")]
+    pub project_id: ::std::string::String,
+    #[serde(rename = "usable")]
+    pub usable: bool,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMovePlanLevelsItemMembersItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMovePlanRequiredItem {
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "default")]
+    pub default: ::serde_json::Value,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "editAccess")]
+    pub edit_access: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
+    pub options: ::std::option::Option<::std::vec::Vec<WorkMovePlanRequiredItemOptionsItem>>,
+    #[serde(rename = "pluginType")]
+    pub plugin_type: ::std::string::String,
+    #[serde(rename = "position")]
+    pub position: i64,
+    #[serde(rename = "projectIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub project_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "required")]
+    pub required: bool,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "typeIds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "validation")]
+    pub validation: WorkMovePlanRequiredItemValidation,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "viewAccess")]
+    pub view_access: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMovePlanRequiredItemOptionsItem {
+    #[serde(rename = "children")]
+    pub children: ::std::vec::Vec<WorkMovePlanRequiredItemOptionsItemChildrenItem>,
+    #[serde(rename = "disabled")]
+    pub disabled: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMovePlanRequiredItemOptionsItemChildrenItem {
+    #[serde(rename = "disabled")]
+    pub disabled: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMovePlanRequiredItemValidation {
+    #[serde(rename = "max", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<f64>,
+    #[serde(rename = "maxLength")]
+    pub max_length: i64,
+    #[serde(rename = "min", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMovePlanStatusesItem {
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "category")]
+    pub category: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "position")]
+    pub position: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkMovePlanTypesItem {
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "level")]
+    pub level: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "position")]
+    pub position: i64,
 }
 
 /// `WorkMuteInput` in the OpenAPI contract.
@@ -99952,6 +100232,8 @@ pub struct WorkMyWorkAssignedItem {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -100007,6 +100289,8 @@ pub struct WorkMyWorkRecentItem {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -100062,6 +100346,8 @@ pub struct WorkMyWorkWatchingItem {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -100660,6 +100946,8 @@ pub struct WorkProjectOverviewDueItem {
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "flagged")]
+    pub flagged: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]

@@ -457,6 +457,8 @@ var wqlFields = map[string]wqlField{
 	"due":            {"date", "Due"},
 	"storyPoints":    {"number", "Story Points"},
 	"size":           {"enum", "Size"},
+	"flagged":        {"enum", "Flagged"},
+	"archived":       {"enum", "Archived"},
 }
 
 var fieldAliases = map[string]string{
@@ -589,6 +591,10 @@ func (m *Module) compileWQL(ctx context.Context, q *WQLQuery, s wqlScope) (compi
 	c := &compiler{ctx: ctx, m: m, s: s}
 	c.args = []any{s.tenant, s.projects}
 	where := "i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND " + s.sees("i")
+	// Archived issues match only a query that names archived.
+	if !q.where.names("archived") {
+		where += " AND i.archived_at IS NULL"
+	}
 	if q.where != nil {
 		cond, err := c.node(q.where)
 		if err != nil {
@@ -625,6 +631,14 @@ func (m *Module) compileWQL(ctx context.Context, q *WQLQuery, s wqlScope) (compi
 	}
 	order = append(order, "i.updated_at DESC", "i.id")
 	return compiled{where: where, args: c.args, order: strings.Join(order, ",")}, nil
+}
+
+// names says whether a query has a clause on a field.
+func (n *wqlNode) names(field string) bool {
+	if n == nil {
+		return false
+	}
+	return (n.op == "clause" && !n.custom && n.field == field) || slices.ContainsFunc(n.kids, func(k *wqlNode) bool { return k.names(field) })
 }
 
 func (c *compiler) node(n *wqlNode) (string, error) {
@@ -719,7 +733,18 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 	case "project":
 		return c.set(n, byName("", "i.project_id IN (SELECT p.id FROM work_projects p WHERE p.tenant_id=$1 AND (p.key=upper(%[1]s) OR lower(p.name)=lower(%[1]s)))"), "false")
 	case "key":
-		return c.set(n, byName("", "i.key=upper(%s)"), "false")
+		return c.set(n, byName("", "(i.key=upper(%[1]s) OR i.id IN (SELECT k.issue_id FROM work_issue_keys k WHERE k.tenant_id=$1 AND k.old_key=upper(%[1]s)))"), "false")
+	case "flagged", "archived":
+		col := "i." + n.field + "_at"
+		return c.set(n, func(v wqlValue) (string, error) {
+			switch strings.ToLower(v.text) {
+			case "true", "yes":
+				return col + " IS NOT NULL", nil
+			case "false", "no":
+				return col + " IS NULL", nil
+			}
+			return "", wqlErr(v.pos, n.field+" is true or false", "true", "false")
+		}, col+" IS NULL")
 	case "type":
 		return c.set(n, byName("", "i.type_id IN (SELECT t.id FROM work_issue_types t WHERE t.tenant_id=$1 AND lower(t.name)=lower(%s))"), "false")
 	case "status":

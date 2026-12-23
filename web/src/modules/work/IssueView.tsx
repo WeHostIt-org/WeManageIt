@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
+import ActionGroup from "../../components/ActionGroup";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
@@ -62,6 +63,7 @@ import {
 import { allIssuesHash, workHash } from "../../lib/workroute";
 import { CreateIssue } from "./Issues";
 import { CannedPicker, RequestPanel } from "./ServiceDesk";
+import { CloneIssue, FlagIssue, MoveIssue } from "./Lifecycle";
 import { SecurityField } from "./Security";
 import { ChangeReviewPanel } from "./ChangeReview";
 import { MajorIncidentPanel } from "./MajorIncident";
@@ -88,6 +90,7 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [editing, setEditing] = useState(false);
   const [child, setChild] = useState(false);
+  const [dialog, setDialog] = useState<"" | "clone" | "move" | "flag">("");
   const [tab, setTab] = useState("comments");
   // draft is an AI reply draft for the comment box, with a counter so the
   // same text can be placed twice.
@@ -98,6 +101,9 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
       .then((i) => {
         setIssue(i);
         setNotFound(false);
+        // A key the issue had in another project opens it under its new one.
+        if (i.key !== issueKey.toUpperCase())
+          location.replace(issueHash(i.key));
       })
       .catch((e) => {
         if ((e as { status?: number })?.status === 404) setNotFound(true);
@@ -198,44 +204,103 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
                 onError={setError}
               />
             )}
-            {writable && can(issue, "edit") && (
-              <button type="button" onClick={() => setEditing(true)}>
-                Edit
-              </button>
-            )}
-            <Button
-              onClick={() =>
-                act(() =>
-                  api(path + "/watchers", issue.watching ? "DELETE" : "POST"),
-                )
-              }
-            >
-              {issue.watching ? "Stop Watching" : "Watch"}
-            </Button>
-            {writable && (
-              <Button
-                aria-pressed={issue.voted}
-                onClick={() =>
-                  act(() =>
-                    api(path + "/vote", issue.voted ? "DELETE" : "POST"),
-                  )
-                }
-              >
-                {issue.voted ? "Take Back Vote" : "Vote"} ({issue.votes})
-              </Button>
-            )}
-            {can(issue, "delete") &&
-              (issue.deletedAt ? (
-                <Button
-                  onClick={() => act(() => api(path + "/restore", "POST"))}
-                >
-                  Restore
-                </Button>
-              ) : (
-                <Button onClick={() => act(() => api(path, "DELETE"))}>
-                  Move to Trash
-                </Button>
-              ))}
+            <ActionGroup
+              target={issue.key}
+              variant="header"
+              main={[
+                ...(issue.deletedAt && can(issue, "delete")
+                  ? [
+                      {
+                        label: "Restore",
+                        onSelect: () =>
+                          act(() => api(path + "/restore", "POST")),
+                      },
+                    ]
+                  : issue.archivedAt && can(issue, "delete")
+                    ? [
+                        {
+                          label: "Bring Back",
+                          onSelect: () =>
+                            act(() => api(path + "/archive", "DELETE")),
+                        },
+                      ]
+                    : []),
+                ...(writable && can(issue, "edit")
+                  ? [{ label: "Edit", onSelect: () => setEditing(true) }]
+                  : []),
+                {
+                  label: issue.watching ? "Stop Watching" : "Watch",
+                  onSelect: () =>
+                    act(() =>
+                      api(
+                        path + "/watchers",
+                        issue.watching ? "DELETE" : "POST",
+                      ),
+                    ),
+                },
+              ]}
+              more={[
+                ...(writable
+                  ? [
+                      {
+                        label: `${issue.voted ? "Take Back Vote" : "Vote"} (${issue.votes})`,
+                        onSelect: () =>
+                          act(() =>
+                            api(
+                              path + "/vote",
+                              issue.voted ? "DELETE" : "POST",
+                            ),
+                          ),
+                      },
+                    ]
+                  : []),
+                ...(writable && can(issue, "edit")
+                  ? [
+                      issue.flagged
+                        ? {
+                            label: "Remove Flag",
+                            onSelect: () =>
+                              act(() =>
+                                api(path + "/flag", "PUT", { flagged: false }),
+                              ),
+                          }
+                        : {
+                            label: "Add Flag",
+                            onSelect: () => setDialog("flag"),
+                          },
+                    ]
+                  : []),
+                ...(writable && can(issue, "create")
+                  ? [{ label: "Clone", onSelect: () => setDialog("clone") }]
+                  : []),
+                ...(writable && can(issue, "delete")
+                  ? [
+                      {
+                        label: "Move to Project",
+                        onSelect: () => setDialog("move"),
+                      },
+                      ...(issue.statusCategory === "done"
+                        ? [
+                            {
+                              label: "Archive",
+                              onSelect: () =>
+                                act(() => api(path + "/archive", "POST")),
+                            },
+                          ]
+                        : []),
+                    ]
+                  : []),
+                ...(can(issue, "delete") && !issue.deletedAt
+                  ? [
+                      {
+                        label: "Move to Trash",
+                        danger: true,
+                        onSelect: () => act(() => api(path, "DELETE")),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </div>
         }
       />
@@ -247,7 +312,14 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
       )}
       {issue.archived && (
         <p className="help-text">
-          Its project is archived, so the issue is read-only.
+          {issue.archivedAt
+            ? "This issue is archived: it is read-only and left out of lists, boards and searches."
+            : "Its project is archived, so the issue is read-only."}
+        </p>
+      )}
+      {issue.flagged && (
+        <p className="work-flagged">
+          <Badge tone="warn">Flagged</Badge> {issue.flagNote}
         </p>
       )}
       <div className="work-issue">
@@ -397,6 +469,37 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
             setEditing(false);
             if (i.hidden) setNotFound(true);
             else setIssue(i);
+          }}
+        />
+      )}
+      {dialog === "clone" && (
+        <CloneIssue
+          issue={issue}
+          onClose={() => setDialog("")}
+          onDone={(i) => {
+            setDialog("");
+            openIssue(i.key);
+          }}
+        />
+      )}
+      {dialog === "move" && (
+        <MoveIssue
+          issue={issue}
+          onClose={() => setDialog("")}
+          onDone={(i) => {
+            setDialog("");
+            if (i.hidden) setNotFound(true);
+            else openIssue(i.key);
+          }}
+        />
+      )}
+      {dialog === "flag" && (
+        <FlagIssue
+          issue={issue}
+          onClose={() => setDialog("")}
+          onDone={() => {
+            setDialog("");
+            void load();
           }}
         />
       )}
@@ -1113,6 +1216,9 @@ const fieldNames: Record<string, string> = {
   attachment: "File",
   link: "Link",
   trash: "Trash",
+  flag: "Flag",
+  project: "Project",
+  moveLost: "Values left behind by the move",
   asset: "Asset",
   alert: "Alert",
   runbook: "Runbook",
@@ -1128,7 +1234,7 @@ function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
   }, [issue.key, issue.revision]);
   const name = (f: string) =>
     f.startsWith("cf:")
-      ? (fields.find((x) => x.id === f.slice(3))?.name ?? "A field")
+      ? (fields.find((x) => x.id === f.split(":")[1])?.name ?? "A field")
       : (fieldNames[f] ?? f);
   if (error) return <ErrorBox error={error} />;
   if (!list) return <LoadingPlaceholder label="Loading the history" />;
@@ -1141,6 +1247,18 @@ function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
             "moved the issue to the trash"
           ) : c.field === "restored" ? (
             "restored the issue"
+          ) : c.field === "archived" ? (
+            "archived the issue"
+          ) : c.field === "unarchived" ? (
+            "brought the issue back from the archive"
+          ) : c.field === "clone" ? (
+            <>cloned it from {c.to}</>
+          ) : c.field === "flag" ? (
+            c.to ? (
+              <>flagged the issue{c.to.replace(/^Flagged/, "")}</>
+            ) : (
+              "took the flag off"
+            )
           ) : c.field === "created" ? (
             "created the issue"
           ) : c.field === "worklog" ? (

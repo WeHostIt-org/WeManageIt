@@ -13,7 +13,7 @@ Work has two levels. The sidebar holds what spans projects; everything about one
 | Page | What it shows |
 |---|---|
 | Create Issue | Creates an issue in the project that is open, or the one you opened last |
-| Your Work | The projects you opened last, open issues assigned to you, issues you watch and issues you viewed |
+| Your Work | The projects you opened last, the boards, filters and dashboards you starred or opened lately, open issues assigned to you, issues you watch and issues you viewed |
 | Projects | Projects you may browse, and **Create Project** |
 | Starred Projects | The projects you starred, one click away |
 | Filters | Search with WQL or the basic builder; the built-in **All Issues** filter; saved, shared and subscribed filters; export and bulk changes |
@@ -25,7 +25,7 @@ Work has two levels. The sidebar holds what spans projects; everything about one
 
 ### A Project
 
-A project opens with its name and key over these tabs. Star it with the star beside its name; stars are your own.
+A project opens with its name and key over these tabs. Star it with the star beside its name; stars are your own. Boards, filters and dashboards have a star beside their picker, which lists the starred ones first.
 
 | Tab | What it shows |
 |---|---|
@@ -104,6 +104,14 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 **History.** Every change, by whom and when, is kept on the issue's **History** tab. Changes to fields you may not see are left out.
 
 **Trash.** Moving an issue to the trash hides it; nothing is deleted. People with Delete Issues see it on the project's **List** tab, or under **Filters**, **All Issues**, with the status filter **In the Trash** and can restore it. An issue with child issues cannot be moved to the trash.
+
+**Cloning.** **More**, **Clone** on an issue copies its fields into a new issue of the project, linked to the original; choose whether its files, links and child issues (at most 100) come too. Comments, votes, work logs and history stay with the original. You need Create Issues.
+
+**Moving to another project.** **More**, **Move to Project** needs Delete Issues in the issue's project and Create Issues in the other. Before anything changes it shows the types to choose from, the fields the other project requires and what stays behind: components and versions follow only when the other project has them by name, and the sprint, the parent and fields the project does not use are left. The issue gets the project's next key and its sub-tasks move with it; its old key keeps opening it. It keeps its status when the new workflow has it, and otherwise starts in the first one. An issue with a security level asks for a level of the new project, or none. Portal requests stay on their desk, and an issue with child issues or a waiting approval cannot move.
+
+**Flags.** **More**, **Add Flag** marks an issue as stuck, with a note saying why. It shows on the issue, in lists and on its card, and changes no status. Find them with `flagged = true`.
+
+**Archiving issues.** **More**, **Archive** takes an issue in a done status out of lists, boards, the calendar and searches. It stays in reports, its key still opens it, read-only, and **Bring Back** undoes it. List them with the status filter **Archived**, or search with `archived = true`. Archiving needs Delete Issues.
 
 **Archived projects** keep their issues, read-only. Restore the project to work on them again.
 
@@ -251,7 +259,7 @@ project = OPS AND assignee = currentUser() AND statusCategory != Done ORDER BY p
 
 | Part | What there is |
 |---|---|
-| Fields | `project`, `key`, `summary`, `description`, `text` (words anywhere in the issue's text), `type`, `status`, `statusCategory`, `priority`, `resolution`, `assignee`, `reporter`, `watcher`, `labels`, `component`, `fixVersion`, `sprint`, `parent`, `epic`, `asset`, `created`, `updated`, `resolved`, `due`, `storyPoints`, `size`, and custom fields by their name in quotes |
+| Fields | `project`, `key`, `summary`, `description`, `text` (words anywhere in the issue's text), `type`, `status`, `statusCategory`, `priority`, `resolution`, `assignee`, `reporter`, `watcher`, `labels`, `component`, `fixVersion`, `sprint`, `parent`, `epic`, `asset`, `created`, `updated`, `resolved`, `due`, `storyPoints`, `size`, `flagged`, `archived` (`true` or `false`; without it, archived issues are left out), and custom fields by their name in quotes |
 | Operators | `=`, `!=`, `~` (contains words), `!~`, `IN (…)`, `NOT IN (…)`, `IS EMPTY`, `IS NOT EMPTY`, `>`, `>=`, `<`, `<=` |
 | Functions | `currentUser()`, `openSprints()`, `closedSprints()`, `now()`, `startOfDay()`, `startOfWeek()`, `startOfMonth()`, `startOfYear()`, `endOfDay()`, `endOfWeek()`, `endOfMonth()`, `assetsOf("search")` |
 | Dates | `2026-12-01`, or relative: `-7d`, `-2w`, `-1h`, `-30m`, at most about ten years either way. Dates are in UTC; days and weeks are whole calendar days. |
@@ -268,7 +276,7 @@ Values with spaces go in double quotes. As you type, the editor suggests fields,
 
 **Export CSV** and **Export JSON** download the results, at most 10,000 issues. Cells that a spreadsheet would read as a formula, even after leading spaces, start with an apostrophe. Each export is audited, and each person may export 10 times a minute.
 
-**Bulk Change** sets the priority, unassigns, or adds and removes labels on a search's issues, at most 200 at once. Each issue changes as if you had edited it, with its own rights check, history and audit entry; issues you may not edit are listed and left alone. AI clients may not change issues in bulk.
+**Bulk Change** makes one change to a search's issues, at most 200 at once: status (through each issue's workflow), priority, assignee, labels, dates, story points, component, fix version, a custom field, the flag, watching, moving to another project, archiving or the trash. People, components and versions are offered when the issues shown are all of one project. Each issue changes as if you had done it yourself, with its own rights check, history and audit entry; issues that cannot change are listed with the reason. When one part of the change is refused, the parts before it stay and the list says **Partly changed**. AI clients may not change issues in bulk.
 
 **Ctrl+K** also finds issues by key or words, under **Work**.
 

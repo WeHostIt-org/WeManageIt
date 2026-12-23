@@ -108,6 +108,7 @@ type Card struct {
 	Rank             string    `json:"rank"`
 	Revision         int       `json:"revision"`
 	UpdatedAt        time.Time `json:"updatedAt"`
+	Flagged          bool      `json:"flagged"`
 	// Lane is the query swimlane the card is in (len(lanes) for
 	// Everything Else); 0 on other swimlanes.
 	Lane int `json:"lane" db:"-"`
@@ -558,7 +559,7 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		statusIDs = append(statusIDs, c.StatusIDs...)
 	}
 	args := []any{t, p.ID, statusIDs}
-	cond := `i.tenant_id=$1 AND i.project_id=$2::uuid AND i.deleted_at IS NULL AND i.status_id=ANY($3::uuid[]) AND t.level>=-1 AND ` + v.sees("i")
+	cond := `i.tenant_id=$1 AND i.project_id=$2::uuid AND i.deleted_at IS NULL AND i.archived_at IS NULL AND i.status_id=ANY($3::uuid[]) AND t.level>=-1 AND ` + v.sees("i")
 	if len(b.Config.TypeIDs) > 0 {
 		args = append(args, b.Config.TypeIDs)
 		cond += ` AND i.type_id=ANY($4::uuid[])`
@@ -584,7 +585,7 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 	args = append(args, maxCards+1)
 	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.key,i.summary,i.type_id::text,t.name,t.icon,i.status_id::text,s.category,i.priority,i.assignee_id,i.assignee_name,i.labels,
  COALESCE((SELECT array_agg(x::text) FROM unnest(i.component_ids) x),'{}'),to_char(i.due_date,'YYYY-MM-DD'),i.story_points::float8,i.size,i.original_estimate,
- COALESCE(e.id::text,''),COALESCE(e.key,''),COALESCE(e.summary,''),i.rank,i.revision,i.updated_at`+rowJoins+`
+ COALESCE(e.id::text,''),COALESCE(e.key,''),COALESCE(e.summary,''),i.rank,i.revision,i.updated_at,i.flagged_at IS NOT NULL`+rowJoins+`
  LEFT JOIN work_issues e ON e.id=i.parent_id AND e.tenant_id=i.tenant_id AND e.deleted_at IS NULL AND `+v.sees("e")+`
  WHERE `+cond+` ORDER BY i.rank COLLATE "C",i.number LIMIT $`+itoa(len(args)), args...)
 	if err != nil {

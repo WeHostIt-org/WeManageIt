@@ -17381,7 +17381,7 @@ impl Client {
 
     /// List and search issues.
     ///
-    /// Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.
+    /// Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.
     ///
     /// `GET /api/work/issues` · requires any role.
     pub async fn list_and_search_issues(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -17446,6 +17446,66 @@ impl Client {
     /// `POST /api/work/issues/{issue}/restore` · requires any role.
     pub async fn restore_issue_from_trash(&self, issue: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/work/issues/{issue}/restore", &[("issue", issue)]), &[], None).await
+    }
+
+    /// Clone an issue.
+    ///
+    /// Create permission. Copies the fields the caller sees into a new issue of the same project, in its workflow's first status, reported by the caller and linked to the original; on request its files, its links (to issues the caller may see) and its child issues, at most 100. Comments, votes, work logs and history stay with the original. 20 a minute per person (429).
+    ///
+    /// `POST /api/work/issues/{issue}/clone` · requires any role.
+    ///
+    /// Body schema: `WorkCloneInput` in the OpenAPI contract.
+    pub async fn clone_issue<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/clone", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// See what moving an issue to a project would do.
+    ///
+    /// project (key or ID) and type. Changes nothing. Answers the types and statuses to choose from, what the issue would lose there, the fields it needs and the security levels the caller may choose.
+    ///
+    /// `GET /api/work/issues/{issue}/move` · requires any role.
+    pub async fn see_what_moving_issue_to_project_would_do(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/move", &[("issue", issue)]), query, None).await
+    }
+
+    /// Move an issue to another project.
+    ///
+    /// Delete Issues in its project and Create Issues in the other. The issue takes the project's next number, its sub-tasks move with it, and its old keys keep opening it. It keeps its status when the new workflow has it, and starts in the first one otherwise. Components and versions follow by name. An issue with a security level needs securityId: a level of the new project, or none. 409 for portal requests, sub-tasks, issues with child issues or a waiting approval, and when the revision is not current. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/move` · requires any role.
+    ///
+    /// Body schema: `WorkIssueMoveInput` in the OpenAPI contract.
+    pub async fn move_issue_to_another_project<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/move", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Flag an issue as stuck, or take the flag off.
+    ///
+    /// Edit permission. note says why. The status does not change. Audited.
+    ///
+    /// `PUT /api/work/issues/{issue}/flag` · requires any role.
+    ///
+    /// Body schema: `WorkFlagInput` in the OpenAPI contract.
+    pub async fn flag_issue_as_stuck_or_take_flag_off<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/issues/{issue}/flag", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive an issue.
+    ///
+    /// Delete permission. Only issues in a done status without open child issues. An archived issue is read-only and left out of lists, boards and searches; its key still opens it and reports still count it. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/archive` · requires any role.
+    pub async fn archive_issue(&self, issue: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/archive", &[("issue", issue)]), &[], None).await
+    }
+
+    /// Bring an archived issue back.
+    ///
+    /// Delete permission. Audited.
+    ///
+    /// `DELETE /api/work/issues/{issue}/archive` · requires any role.
+    pub async fn bring_archived_issue_back(&self, issue: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/issues/{issue}/archive", &[("issue", issue)]), &[], None).await
     }
 
     /// Read an issue's history.
@@ -18229,7 +18289,7 @@ impl Client {
 
     /// Change issues in bulk.
     ///
-    /// keys, or wql (its results). Priority, assignee and labels. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).
+    /// keys, or wql (its results). Fields, dates, estimates, parent, components, fix versions, security level, status (through each issue's workflow), flag, watch or unwatch, moveTo another project, and end: archive or trash. At most 200 issues; each is changed as the caller through the issue API, with its own rights check, history and audit entry, and failures are listed issue by issue. Not for AI clients. 10 a minute per person (429).
     ///
     /// `POST /api/work/bulk` · requires any role.
     ///
@@ -19155,6 +19215,42 @@ impl Client {
     /// Body schema: `WorkMuteInput` in the OpenAPI contract.
     pub async fn mute_or_unmute_project<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/work/projects/{project}/mute", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List the boards, filters and dashboards you starred or opened.
+    ///
+    /// The caller's own marks, starred ones first, then the last opened; at most 100. What the caller may no longer open is left out.
+    ///
+    /// `GET /api/work/marks` · requires any role.
+    pub async fn list_boards_filters_and_dashboards_you_starred_or_opened(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/marks", query, None).await
+    }
+
+    /// Star a board, filter or dashboard.
+    ///
+    /// kind is board, filter or dashboard; one the caller may open. Theirs alone. At most 50 of each kind (409).
+    ///
+    /// `POST /api/work/marks/{kind}/{id}/star` · requires any role.
+    pub async fn star_board_filter_or_dashboard(&self, kind: &str, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/marks/{kind}/{id}/star", &[("kind", kind), ("id", id)]), &[], None).await
+    }
+
+    /// Unstar a board, filter or dashboard.
+    ///
+    /// The caller's own mark.
+    ///
+    /// `DELETE /api/work/marks/{kind}/{id}/star` · requires any role.
+    pub async fn unstar_board_filter_or_dashboard(&self, kind: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/marks/{kind}/{id}/star", &[("kind", kind), ("id", id)]), &[], None).await
+    }
+
+    /// Record that you opened a board, filter or dashboard.
+    ///
+    /// The caller's own mark, for the recent list on Your Work.
+    ///
+    /// `POST /api/work/marks/{kind}/{id}/visit` · requires any role.
+    pub async fn record_that_you_opened_board_filter_or_dashboard(&self, kind: &str, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/marks/{kind}/{id}/visit", &[("kind", kind), ("id", id)]), &[], None).await
     }
 
     /// List saved filters.

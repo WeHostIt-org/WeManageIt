@@ -37,6 +37,7 @@ function hashFilters(key: string) {
     category: category === "any" ? "" : category,
     type: q.get("type") ?? "",
     trash: q.get("trash") === "true",
+    archived: q.get("archived") === "true",
   };
 }
 
@@ -53,7 +54,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
   const people = usePeople(key);
   const [filters, setFilters] = useState(() => hashFilters(key));
   useEffect(() => {
-    const { project, q, assignee, type, trash } = filters;
+    const { project, q, assignee, type, trash, archived } = filters;
     const base = key ? "open" : "";
     const query = {
       q,
@@ -61,6 +62,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
       type,
       category: filters.category === base ? "" : filters.category || "any",
       trash: trash ? "true" : "",
+      archived: archived ? "true" : "",
     };
     history.replaceState(
       null,
@@ -81,7 +83,9 @@ export function IssueList({ project: key = "" }: { project?: string }) {
     if (filters.project) p.set("project", filters.project);
     if (filters.q) p.set("q", filters.q);
     if (filters.assignee) p.set("assignee", filters.assignee);
-    if (filters.category && !filters.trash) p.set("category", filters.category);
+    if (filters.category && !filters.trash && !filters.archived)
+      p.set("category", filters.category);
+    if (filters.archived) p.set("archived", "true");
     if (filters.type) p.set("type", filters.type);
     if (filters.trash) p.set("trash", "true");
     const t = setTimeout(
@@ -108,6 +112,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
     filters.assignee ||
     filters.type ||
     filters.trash ||
+    filters.archived ||
     (!key && filters.project) ||
     filters.category !== (key ? "open" : "");
   return (
@@ -166,12 +171,21 @@ export function IssueList({ project: key = "" }: { project?: string }) {
         </Field>
         <Field label="Status">
           <select
-            value={filters.trash ? "trash" : filters.category}
-            onChange={(e) =>
-              e.target.value === "trash"
-                ? set({ trash: true })
-                : set({ trash: false, category: e.target.value })
+            value={
+              filters.trash
+                ? "trash"
+                : filters.archived
+                  ? "archived"
+                  : filters.category
             }
+            onChange={(e) => {
+              const v = e.target.value;
+              set({
+                trash: v === "trash",
+                archived: v === "archived",
+                ...(v === "trash" || v === "archived" ? {} : { category: v }),
+              });
+            }}
           >
             <option value="open">Not Done</option>
             <option value="">Any Status</option>
@@ -180,6 +194,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
                 {l}
               </option>
             ))}
+            <option value="archived">Archived</option>
             <option value="trash">In the Trash</option>
           </select>
         </Field>
@@ -201,7 +216,13 @@ export function IssueList({ project: key = "" }: { project?: string }) {
         !error && <LoadingPlaceholder label="Loading issues" />
       ) : (
         <Panel
-          title={filters.trash ? "Issues in the Trash" : "Issues"}
+          title={
+            filters.trash
+              ? "Issues in the Trash"
+              : filters.archived
+                ? "Archived Issues"
+                : "Issues"
+          }
           meta={`${page.total}`}
           flush
         >
@@ -221,6 +242,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
                           assignee: "",
                           type: "",
                           trash: false,
+                          archived: false,
                           category: key ? "open" : "",
                           project: key,
                         })

@@ -278,7 +278,7 @@ func (m *Module) timeline(ctx context.Context, v Viewer, cans map[string]Can, pr
 		ids = append(ids, p.ID)
 		keys[p.ID] = p.Key
 	}
-	cond := `i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL AND t.level>=$3 AND ` + v.sees("i")
+	cond := `i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL AND i.archived_at IS NULL AND t.level>=$3 AND ` + v.sees("i")
 	args := []any{t, ids, minLevel}
 	if q = strings.TrimSpace(q); q != "" {
 		args = append(args, "%"+strings.ReplaceAll(strings.ReplaceAll(Cut(q, 200), `\`, `\\`), "%", `\%`)+"%")
@@ -2392,7 +2392,7 @@ func (m *Module) calendar(ctx context.Context, v Viewer, cans map[string]Can, se
 	if want("due") {
 		rows, err := m.rq(ctx).Query(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.summary,to_char(i.due_date,'YYYY-MM-DD'),s.category='done'
  FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL AND i.due_date BETWEEN $3 AND $4 AND `+v.sees("i")+` ORDER BY i.due_date,i.key LIMIT $5`, t, ids, from, to, maxCalendarItems+1)
+ WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL AND i.archived_at IS NULL AND i.due_date BETWEEN $3 AND $4 AND `+v.sees("i")+` ORDER BY i.due_date,i.key LIMIT $5`, t, ids, from, to, maxCalendarItems+1)
 		if err != nil {
 			return nil, false, err
 		}

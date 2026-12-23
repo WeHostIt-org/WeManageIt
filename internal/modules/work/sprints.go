@@ -1061,7 +1061,7 @@ func (m *Module) backlog(w http.ResponseWriter, r *http.Request) {
 	}
 	out := Backlog{Sprints: []SprintIssueList{}, Epics: []Epic{}, Unit: b.Config.Estimation}
 	args := []any{t, p.ID}
-	cond := []string{"i.tenant_id=$1", "i.project_id=$2::uuid", "i.deleted_at IS NULL", "t.level=0", v.sees("i")}
+	cond := []string{"i.tenant_id=$1", "i.project_id=$2::uuid", "i.deleted_at IS NULL", "i.archived_at IS NULL", "t.level=0", v.sees("i")}
 	if len(b.Config.TypeIDs) > 0 {
 		args = append(args, b.Config.TypeIDs)
 		cond = append(cond, fmt.Sprintf("i.type_id::text=ANY($%d)", len(args)))
