@@ -770,9 +770,8 @@ func (m *Module) importSBOM(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 48<<20)
 	var in SBOMImport
-	if !platform.Decode(w, r, &in) {
+	if !platform.DecodeLimit(w, r, &in, 48<<20) {
 		return
 	}
 	in.Name = strings.TrimSpace(in.Name)
