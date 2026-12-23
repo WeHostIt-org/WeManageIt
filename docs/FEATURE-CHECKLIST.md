@@ -1646,6 +1646,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3555 — Licence rules with allow and deny lists, exceptions that end, and reports.
 - [x] WMI-3556 — Import and export VEX statements that mark a vulnerability as not affecting a product, with the reason.
 - [x] WMI-3557 — Services on an old or retired base image, linked to an update proposal.
+- [x] WMI-3525 — Deploy rules checked for Stacks, containers, Swarm and Kubernetes against the content that then runs, with a decision for images no rule covers.
 - [x] WMI-3559 — Supply Chain pages under Security & Access and Sections, with API, CLI and MCP.
 
 #### Docker security controls
@@ -2758,6 +2759,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Supply chain: SC4**
 
+- [ ] WMI-3524 — Deploy rules on the agent, for edge deployments it repeats while Core is away and for restarts of what exists already.
 - [ ] WMI-3558 — Retention and scanning for the registry add-on.
 - [ ] WMI-3560 — A native Supply Chain page in the desktop app.
 

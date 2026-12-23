@@ -37,6 +37,9 @@ const texts = (s: Settings) => ({
   allow: s.allowLicences.join("\n"),
   deny: s.denyLicences.join("\n"),
   releases: releaseLines(s.releases),
+  other: s.otherImages,
+  limit: s.sbomLimitMib,
+  perHour: s.sbomPerHour,
 });
 
 function Form({
@@ -69,6 +72,9 @@ function Form({
         allowLicences: lines(t.allow),
         denyLicences: lines(t.deny),
         releases,
+        otherImages: t.other,
+        sbomLimitMib: t.limit,
+        sbomPerHour: t.perHour,
         version: settings.version,
       });
       setSaved(true);
@@ -88,6 +94,21 @@ function Form({
           Settings saved.
         </div>
       )}
+      <Field
+        label="Images Without a Rule"
+        hint="What happens when an image that no deployment rule covers is deployed. Every one is listed under Decisions once there is a rule."
+      >
+        <select
+          value={t.other}
+          onChange={(e) =>
+            set({ other: e.target.value as Settings["otherImages"] })
+          }
+        >
+          <option value="allow">Deploy</option>
+          <option value="warn">Warn and Deploy</option>
+          <option value="block">Block the Deployment</option>
+        </select>
+      </Field>
       <Field
         label="Denied Licences"
         hint="One per line. * stands for anything. Denied wins over allowed."
@@ -131,6 +152,32 @@ function Form({
           max={720}
           value={t.hours}
           onChange={(e) => set({ hours: Number(e.target.value) })}
+        />
+      </Field>
+      <Field
+        label="Largest Component List (MiB)"
+        hint="For lists that pipelines hand in, up to 64."
+      >
+        <input
+          type="number"
+          required
+          min={1}
+          max={64}
+          value={t.limit}
+          onChange={(e) => set({ limit: Number(e.target.value) })}
+        />
+      </Field>
+      <Field
+        label="Component Lists per Hour"
+        hint="For each person or API key."
+      >
+        <input
+          type="number"
+          required
+          min={1}
+          max={10000}
+          value={t.perHour}
+          onChange={(e) => set({ perHour: Number(e.target.value) })}
         />
       </Field>
       <Field

@@ -201,6 +201,11 @@ export default function VexPanel({
                     {v.pending > 0 && (
                       <small>{v.pending} waiting for approval</small>
                     )}
+                    {v.lapsed && (
+                      <small>
+                        not applied: {v.createdBy} is no longer an administrator
+                      </small>
+                    )}
                     <small>until {formatDate(v.expiresAt)}</small>
                   </td>
                   <td>

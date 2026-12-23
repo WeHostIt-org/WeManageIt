@@ -105,7 +105,7 @@ test("rules read as a sentence", () => {
     repositories: [],
   };
   const roots = [{ id: "r1", name: "Release Key" }] as Root[];
-  assert.equal(ruleText(rule, roots), "Signed by anyone trusted");
+  assert.equal(ruleText(rule, roots), "Signed by any trusted key");
   assert.equal(
     ruleText(
       {

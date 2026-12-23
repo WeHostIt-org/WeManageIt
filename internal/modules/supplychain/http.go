@@ -13,7 +13,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"wemanageit/internal/imageref"
 	"wemanageit/internal/modules/software"
 	"wemanageit/internal/platform"
 )
@@ -188,18 +187,28 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if err := in.validate(); err != nil {
-		platform.Error(w, 400, err.Error())
-		return
-	}
 	ctx := r.Context()
 	before, err := m.settings(ctx)
 	if err != nil {
 		fail(w, "save the settings")
 		return
 	}
+	// A client that does not know a setting must not change it.
+	if in.OtherImages == "" {
+		in.OtherImages = before.OtherImages
+	}
+	if in.SBOMLimitMiB == 0 {
+		in.SBOMLimitMiB = before.SBOMLimitMiB
+	}
+	if in.SBOMPerHour == 0 {
+		in.SBOMPerHour = before.SBOMPerHour
+	}
+	if err := in.validate(); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	if !m.change(w, r, "supply-chain.settings", "supply-chain", before, in, func(tx pgx.Tx) (int64, error) {
-		tag, err := tx.Exec(ctx, `UPDATE supply_settings SET public_hosts=$1,recheck_hours=$2,allow_licences=$3,deny_licences=$4,releases=$5,version=version+1 WHERE version=$6`, in.PublicHosts, in.RecheckHours, in.AllowLicences, in.DenyLicences, jsonOf(in.Releases), in.Version)
+		tag, err := tx.Exec(ctx, `UPDATE supply_settings SET public_hosts=$1,recheck_hours=$2,allow_licences=$3,deny_licences=$4,releases=$5,other_images=$7,sbom_limit_mib=$8,sbom_per_hour=$9,version=version+1 WHERE version=$6`, in.PublicHosts, in.RecheckHours, in.AllowLicences, in.DenyLicences, jsonOf(in.Releases), in.Version, in.OtherImages, in.SBOMLimitMiB, in.SBOMPerHour)
 		return tag.RowsAffected(), err
 	}) {
 		return
@@ -343,63 +352,6 @@ func (m *Module) listDocuments(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, list)
 }
 
-func (m *Module) addDocument(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "operator", "admin") {
-		return
-	}
-	var in SBOMInput
-	if !platform.DecodeLimit(w, r, &in, 48<<20) {
-		return
-	}
-	in.Image = strings.TrimSpace(in.Image)
-	name, _, digest := imageref.Split(in.Image)
-	if !imageref.Valid(in.Image) || !imageref.ValidDigest(digest) {
-		platform.Error(w, 400, "Name the image with its digest, such as registry.example.com/team/web@sha256:…")
-		return
-	}
-	if len(in.Content) > 32<<20 {
-		platform.Error(w, 400, "Component lists are limited to 32 MiB")
-		return
-	}
-	ctx, u := r.Context(), platform.CurrentUser(r)
-	if in.StackID != "" {
-		all, envs, ok := m.everywhere(w, r)
-		if !ok {
-			return
-		}
-		var found bool
-		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM stacks WHERE id::text=$1 AND ($2 OR environment_id::text=ANY($3)))`, in.StackID, all, envs).Scan(&found) != nil || !found {
-			platform.Error(w, 400, "The Stack was not found")
-			return
-		}
-	}
-	if _, err := software.Parse([]byte(in.Content)); err != nil {
-		platform.Error(w, 400, err.Error())
-		return
-	}
-	repository := imageref.Full(name)
-	artifact, format, err := m.SaveSBOM(ctx, u, repository, []string{repository + "@" + digest}, []byte(in.Content))
-	if err != nil {
-		platform.Error(w, 400, err.Error())
-		return
-	}
-	d := Document{ID: platform.ID(), SBOMID: artifact, Repository: repository, Digest: digest, StackID: in.StackID, Format: format, CreatedAt: m.now(), CreatedBy: u.Username}
-	if !m.change(w, r, "supply-chain.sbom.add", repository+"@"+digest, nil, map[string]any{"format": format, "sbom": artifact}, func(tx pgx.Tx) (int64, error) {
-		var stack any
-		if in.StackID != "" {
-			stack = in.StackID
-		}
-		err := tx.QueryRow(ctx, `INSERT INTO supply_documents(id,artifact_id,repository,digest,stack_id,format,created_at,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
- ON CONFLICT(repository,digest,format) DO UPDATE SET artifact_id=EXCLUDED.artifact_id,stack_id=EXCLUDED.stack_id,created_at=EXCLUDED.created_at,created_by=EXCLUDED.created_by RETURNING id::text`,
-			d.ID, artifact, repository, digest, stack, format, d.CreatedAt, d.CreatedBy).Scan(&d.ID)
-		return 1, err
-	}) {
-		return
-	}
-	_ = m.DB.QueryRow(ctx, `SELECT components FROM vuln_artifacts WHERE id::text=$1`, artifact).Scan(&d.Components)
-	platform.JSON(w, 201, d)
-}
-
 // ---- trust and rules -----------------------------------------------------------------
 
 func (m *Module) listRoots(w http.ResponseWriter, r *http.Request) {
@@ -505,25 +457,33 @@ func (m *Module) saveRules(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "At most 100 rules")
 		return
 	}
-	for i := range in.Rules {
-		if err = in.Rules[i].validate(roots); err != nil {
-			platform.Error(w, 400, err.Error())
-			return
-		}
-		in.Rules[i].ID = platform.ID()
-	}
 	before, err := m.rules(ctx)
 	if err != nil {
 		fail(w, "save the rules")
 		return
+	}
+	for i := range in.Rules {
+		x := &in.Rules[i]
+		// One that still waits for its signers stays as it is, unenforced, so
+		// that the other rules can be saved.
+		waiting := len(x.Signers) == 0 && slices.ContainsFunc(before, func(b Rule) bool { return b.ID == x.ID && b.NeedsSigners })
+		if err = x.validate(roots); err != nil && !waiting {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		x.NeedsSigners = waiting && err != nil
+		if x.NeedsSigners {
+			*x = before[slices.IndexFunc(before, func(b Rule) bool { return b.ID == x.ID })]
+		}
+		x.ID = platform.ID()
 	}
 	if !m.change(w, r, "supply-chain.rules", "supply-chain", before, in.Rules, func(tx pgx.Tx) (int64, error) {
 		if _, err := tx.Exec(ctx, `DELETE FROM supply_rules`); err != nil {
 			return 0, err
 		}
 		for i, x := range in.Rules {
-			if _, err := tx.Exec(ctx, `INSERT INTO supply_rules(id,position,name,enabled,mode,images,environment_ids,signers,repositories) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-				x.ID, i, x.Name, x.Enabled, x.Mode, x.Images, x.EnvironmentIDs, jsonOf(x.Signers), x.Repositories); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO supply_rules(id,position,name,enabled,mode,images,environment_ids,signers,repositories,needs_signers) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+				x.ID, i, x.Name, x.Enabled, x.Mode, x.Images, x.EnvironmentIDs, jsonOf(x.Signers), x.Repositories, x.NeedsSigners); err != nil {
 				return 0, err
 			}
 		}
@@ -680,11 +640,12 @@ func (m *Module) listVEX(w http.ResponseWriter, r *http.Request) {
 // keep saves statements; those that are there already are left alone.
 func (m *Module) keep(w http.ResponseWriter, r *http.Request, action, resource string, list []VEX) (int64, bool) {
 	ctx, u := r.Context(), platform.CurrentUser(r)
+	d, _ := platform.DelegationFrom(ctx)
 	var added int64
 	ok := m.change(w, r, action, resource, nil, map[string]int{"statements": len(list)}, func(tx pgx.Tx) (int64, error) {
 		for _, v := range list {
-			tag, err := tx.Exec(ctx, `INSERT INTO supply_vex(id,vulnerability,product,package,status,justification,detail,author,stated_at,expires_at,created_at,created_by,created_by_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
- ON CONFLICT(vulnerability,product,package,status,stated_at) DO NOTHING`, v.ID, v.Vulnerability, v.Product, v.Package, v.Status, v.Justification, v.Detail, v.Author, v.StatedAt, v.ExpiresAt, m.now(), u.Username, u.ID)
+			tag, err := tx.Exec(ctx, `INSERT INTO supply_vex(id,vulnerability,product,package,status,justification,detail,author,stated_at,expires_at,created_at,created_by,created_by_id,created_grant) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+ ON CONFLICT(vulnerability,product,package,status,stated_at) DO NOTHING`, v.ID, v.Vulnerability, v.Product, v.Package, v.Status, v.Justification, v.Detail, v.Author, v.StatedAt, v.ExpiresAt, m.now(), u.Username, u.ID, d.Grant)
 			if err != nil {
 				return 0, err
 			}

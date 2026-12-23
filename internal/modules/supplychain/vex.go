@@ -47,7 +47,11 @@ type VEX struct {
 	Applied int `json:"applied"`
 	Pending int `json:"pending"`
 
-	createdByID string
+	// Lapsed is a statement whose author may not make it any more: it stays
+	// listed and suppresses nothing.
+	Lapsed bool `json:"lapsed"`
+
+	createdByID, grant string
 	// exceptions are the vulnerability exceptions made of it, by SBOM.
 	exceptions map[string]string
 }
@@ -324,7 +328,7 @@ func readVEX(raw []byte) (list []VEX, skipped int, err error) {
 }
 
 func (m *Module) vex(ctx context.Context) ([]VEX, error) {
-	rows, err := m.DB.Query(ctx, `SELECT v.id::text,v.vulnerability,v.product,v.package,v.status,v.justification,v.detail,v.author,v.stated_at,v.expires_at,v.created_at,v.created_by,v.created_by_id,v.exceptions,
+	rows, err := m.DB.Query(ctx, `SELECT v.id::text,v.vulnerability,v.product,v.package,v.status,v.justification,v.detail,v.author,v.stated_at,v.expires_at,v.created_at,v.created_by,v.created_by_id,v.created_grant,v.exceptions,
  (SELECT count(*) FROM vuln_exceptions x WHERE x.status='approved' AND x.id::text IN (SELECT value FROM jsonb_each_text(v.exceptions))),
  (SELECT count(*) FROM vuln_exceptions x WHERE x.status='pending' AND x.id::text IN (SELECT value FROM jsonb_each_text(v.exceptions)))
  FROM supply_vex v ORDER BY v.stated_at DESC,v.created_at DESC,v.id`)
@@ -333,11 +337,26 @@ func (m *Module) vex(ctx context.Context) ([]VEX, error) {
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (VEX, error) {
 		var v VEX
-		err := r.Scan(&v.ID, &v.Vulnerability, &v.Product, &v.Package, &v.Status, &v.Justification, &v.Detail, &v.Author, &v.StatedAt, &v.ExpiresAt, &v.CreatedAt, &v.CreatedBy, &v.createdByID, &v.exceptions, &v.Applied, &v.Pending)
+		err := r.Scan(&v.ID, &v.Vulnerability, &v.Product, &v.Package, &v.Status, &v.Justification, &v.Detail, &v.Author, &v.StatedAt, &v.ExpiresAt, &v.CreatedAt, &v.CreatedBy, &v.createdByID, &v.grant, &v.exceptions, &v.Applied, &v.Pending)
 		return v, err
 	})
+	if err != nil {
+		return nil, err
+	}
 	current(list)
-	return list, err
+	// A statement counts as long as its author could still make it: someone
+	// who lost the role, was suspended or is gone suppresses nothing.
+	allowed := map[[2]string]bool{}
+	for i := range list {
+		who := [2]string{list[i].createdByID, list[i].grant}
+		ok, known := allowed[who]
+		if !known {
+			ok = m.Permits != nil && m.Permits(ctx, who[0], who[1])
+			allowed[who] = ok
+		}
+		list[i].Lapsed = !ok
+	}
+	return list, nil
 }
 
 // current marks the newest statement about each vulnerability and product:
@@ -368,9 +387,10 @@ func (m *Module) settle(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	applies := func(v VEX) bool { return v.Current && v.suppresses() && !v.Lapsed && v.ExpiresAt.After(m.now()) }
 	var failed error
 	for _, v := range list {
-		if v.Current && v.suppresses() && v.ExpiresAt.After(m.now()) {
+		if applies(v) {
 			continue
 		}
 		for artifact, id := range v.exceptions {
@@ -383,7 +403,7 @@ func (m *Module) settle(ctx context.Context) error {
 		}
 	}
 	for _, v := range list {
-		if !v.Current || !v.suppresses() || !v.ExpiresAt.After(m.now()) {
+		if !applies(v) {
 			continue
 		}
 		name, _, digest := imageref.Split(v.Product)
@@ -420,7 +440,7 @@ func (m *Module) settle(ctx context.Context) error {
 				reason += " by " + v.Author
 			}
 			reason += ": " + strings.Trim(why+". "+v.Detail, ". ") + "."
-			id, err := m.Suppress(ctx, Suppression{Advisory: v.Vulnerability, Package: pkg, Version: version, Artifact: a.ID, Reason: reason, Until: v.ExpiresAt, Actor: platform.User{ID: v.createdByID, Username: v.CreatedBy, Role: "admin"}})
+			id, err := m.Suppress(ctx, Suppression{Advisory: v.Vulnerability, Package: pkg, Version: version, Artifact: a.ID, Reason: reason, Until: v.ExpiresAt, Actor: platform.User{ID: v.createdByID, Username: v.CreatedBy}})
 			if err != nil {
 				failed = err
 				continue

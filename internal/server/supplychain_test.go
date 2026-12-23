@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/software"
 	"wemanageit/internal/modules/supplychain"
 	"wemanageit/internal/signing/signtest"
@@ -28,6 +30,8 @@ type supplyEngine struct {
 	fakeImages
 	labels  map[string]string
 	created []string
+	// content is what a created container was made from.
+	content string
 }
 
 func (e *supplyEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -40,6 +44,12 @@ func (e *supplyEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"Id": strings.Repeat("9", 64)})
 	case strings.HasSuffix(r.URL.Path, "/start"):
 		w.WriteHeader(204)
+	case r.Method == "DELETE" && strings.HasSuffix(r.URL.Path, strings.Repeat("9", 64)):
+		w.WriteHeader(204)
+	case strings.HasSuffix(r.URL.Path, strings.Repeat("9", 64)+"/json"):
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"Id": strings.Repeat("9", 64), "Name": "/x", "Image": e.content, "Config": map[string]any{}, "HostConfig": map[string]any{}})
 	case strings.Contains(r.URL.Path, "/images/") && strings.HasSuffix(r.URL.Path, "/json") && r.URL.Path[len(r.URL.Path)-len("/images/json"):] != "/images/json":
 		inner := httptest.NewRecorder()
 		e.fakeImages.ServeHTTP(inner, r)
@@ -85,7 +95,7 @@ func TestSupplyChain(t *testing.T) {
 	registry.Push("team/base", "12", supplytest.Digest("2"))
 	image := "sha256:" + strings.Repeat("a", 64)
 	engine := &supplyEngine{fakeImages: fakeImages{exports: map[string]int{}, images: map[string][]string{image: {"openssl@3.0.9", "bash@5.2"}}, names: map[string]string{image: web + ":1"}},
-		labels: map[string]string{"org.opencontainers.image.base.name": registry.Host + "/team/base:12", "org.opencontainers.image.base.digest": supplytest.Digest("1")}}
+		content: image, labels: map[string]string{"org.opencontainers.image.base.name": registry.Host + "/team/base:12", "org.opencontainers.image.base.digest": supplytest.Digest("1")}}
 	engine.containers = []map[string]any{{"Id": strings.Repeat("1", 64), "Names": []string{"/shop-web-1"}, "Image": web + ":1", "ImageID": image, "Labels": map[string]string{"com.docker.compose.project": "shop"}}}
 	host := httptest.NewTLSServer(engine)
 	defer host.Close()
@@ -158,6 +168,23 @@ func TestSupplyChain(t *testing.T) {
 	large := strings.Replace(sbom, `"components":[`, `"metadata":{"properties":[{"name":"padding","value":"`+strings.Repeat("x", 3<<20)+`"}]},"components":[`, 1)
 	call(operator, "POST", "/api/supply-chain/sboms", map[string]any{"image": built, "content": large}, 201)
 	call(admin, "POST", "/api/vulnerabilities/sboms", map[string]any{"name": "large", "content": large}, 202)
+	var before supplychain.Overview
+	read("/api/supply-chain", &before)
+	limits := func(size, perHour int) {
+		t.Helper()
+		before.Settings.SBOMLimitMiB, before.Settings.SBOMPerHour = size, perHour
+		if err := json.Unmarshal(call(admin, "PUT", "/api/supply-chain/settings", before.Settings, 200), &before.Settings); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if before.Settings.SBOMLimitMiB != 16 {
+		t.Fatalf("%+v", before.Settings)
+	}
+	limits(1, 1000)
+	call(operator, "POST", "/api/supply-chain/sboms", map[string]any{"image": built, "content": large}, 400)
+	limits(16, 1)
+	call(operator, "POST", "/api/supply-chain/sboms", map[string]any{"image": built, "content": sbom}, 429)
+	limits(16, 1000)
 	var documents []supplychain.Document
 	if read("/api/supply-chain/sboms", &documents); len(documents) != 1 || documents[0].Repository != registry.Host+"/team/worker" || documents[0].Components != 1 {
 		t.Fatalf("documents %+v", documents)
@@ -276,6 +303,13 @@ func TestSupplyChain(t *testing.T) {
 	if state, out := deploy("signed"); !engine.made("signed") || !strings.Contains(out, "Supply chain rules: passed") {
 		t.Fatalf("signed %s\n%s", state, out)
 	}
+	// The tag moved between the check and the start: nothing starts.
+	engine.mu.Lock()
+	engine.content = "sha256:" + strings.Repeat("7", 64)
+	engine.mu.Unlock()
+	if state, out := deploy("moved"); state != "failed" || !strings.Contains(out, "changed while it was checked") {
+		t.Fatalf("moved %s\n%s", state, out)
+	}
 	if row = running(); row.Check.State != supplychain.Verified || row.Check.Signers[0].Root != root.ID {
 		t.Fatalf("verified %+v", row.Check)
 	}
@@ -285,8 +319,86 @@ func TestSupplyChain(t *testing.T) {
 	for _, d := range decisions {
 		outcomes[d.Outcome]++
 	}
-	if outcomes["blocked"] != 3 || outcomes["warned"] != 1 || outcomes["passed"] != 1 {
+	if outcomes["blocked"] != 3 || outcomes["warned"] != 1 || outcomes["passed"] != 2 {
 		t.Fatalf("decisions %+v", decisions)
+	}
+
+	// An image no rule names is recorded, and refused when everything else is
+	// blocked. The content's own ID does not dodge the rule for its name.
+	last := func(outcome, reason string) {
+		t.Helper()
+		read("/api/supply-chain/decisions", &decisions)
+		if d := decisions[0]; d.Outcome != outcome || len(d.Reasons) != 1 || !strings.Contains(d.Reasons[0], reason) {
+			t.Fatalf("not %s, %s: %+v", outcome, reason, d)
+		}
+	}
+	server := environments.Environment{ID: env, Name: "production"}
+	gate := func(ref string) error {
+		t.Helper()
+		_, err := supply.Gate(ctx, server, "container x", func() ([]supplychain.Candidate, error) { return []supplychain.Candidate{{Reference: ref}}, nil }, io.Discard)
+		return err
+	}
+	other := "registry.example.com/unknown:1"
+	if err := gate(other); err != nil {
+		t.Fatal(err)
+	}
+	last("passed", "no rule covers it")
+	read("/api/supply-chain", &overview)
+	overview.Settings.OtherImages = "ask"
+	call(admin, "PUT", "/api/supply-chain/settings", overview.Settings, 400)
+	overview.Settings.OtherImages = "block"
+	call(admin, "PUT", "/api/supply-chain/settings", overview.Settings, 200)
+	overview.Settings.Version++
+	// A client that does not know the setting leaves it alone.
+	overview.Settings.OtherImages = ""
+	call(admin, "PUT", "/api/supply-chain/settings", overview.Settings, 200)
+	if err := gate(other); err == nil {
+		t.Fatal("an image without a rule was let through")
+	}
+	last("blocked", "no rule covers it")
+	if err := gate(web + ":1"); err != nil {
+		t.Fatalf("a signed image: %v", err)
+	}
+	if err := gate(image); err != nil {
+		t.Fatalf("a signed image by its ID: %v", err)
+	}
+	// A cluster has to name the digest; a tag would be pulled again later.
+	remote := func(ref string) error {
+		_, err := supply.GateRemote(ctx, server, nil, "shop/deployment/web", []string{ref}, true, io.Discard)
+		return err
+	}
+	if err := remote(web + ":1"); err == nil || !strings.Contains(err.Error(), "name it with the digest") {
+		t.Fatalf("a tag in a cluster: %v", err)
+	}
+	if err := remote(web + "@" + digest); err != nil {
+		t.Fatalf("a digest in a cluster: %v", err)
+	}
+	read("/api/supply-chain", &overview)
+	overview.Settings.OtherImages = "allow"
+	call(admin, "PUT", "/api/supply-chain/settings", overview.Settings, 200)
+
+	// Next to an authority a rule names its signers. One from before that
+	// warns and is not enforced.
+	authority := signtest.NewAuthority(t)
+	call(admin, "POST", "/api/supply-chain/roots", map[string]any{"kind": "authority", "name": "Pipelines", "content": authority.Certificates, "logs": authority.Logs}, 200)
+	bare := map[string]any{"name": "Anyone", "enabled": true, "mode": "block", "images": []string{registry.Host + "/team/*"}, "signers": []any{}}
+	call(admin, "PUT", "/api/supply-chain/rules", map[string]any{"rules": []any{bare}}, 400)
+	if _, err := db.Exec(ctx, `UPDATE supply_rules SET signers='[]',needs_signers=true`); err != nil {
+		t.Fatal(err)
+	}
+	if err := gate(web + ":1"); err != nil {
+		t.Fatal(err)
+	}
+	last("warned", "not enforced until it names its signers")
+	var kept []supplychain.Rule
+	read("/api/supply-chain/rules", &kept)
+	call(admin, "PUT", "/api/supply-chain/rules", map[string]any{"rules": kept}, 200)
+	if read("/api/supply-chain/rules", &kept); !kept[0].NeedsSigners {
+		t.Fatalf("%+v", kept)
+	}
+	rule("block")
+	if read("/api/supply-chain/rules", &kept); kept[0].NeedsSigners {
+		t.Fatalf("%+v", kept)
 	}
 
 	// --- Licences ------------------------------------------------------------
@@ -337,6 +449,44 @@ func TestSupplyChain(t *testing.T) {
 	if first.Applied != 1 || first.Pending != 0 || suppressed() != 1 {
 		t.Fatalf("statement %+v, %d suppressed", first, suppressed())
 	}
+	// Its author's rights are asked again each time: without them nothing is
+	// suppressed, and with them it is again.
+	setRole := func(id, role string) {
+		t.Helper()
+		if _, err := db.Exec(ctx, `UPDATE users SET role=$2 WHERE id::text=$1`, id, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var people []struct{ ID, Username string }
+	read("/api/users", &people)
+	second := people[slices.IndexFunc(people, func(u struct{ ID, Username string }) bool { return u.Username == "operator" })].ID
+	if _, err := db.Exec(ctx, `UPDATE supply_vex SET created_by_id=$2 WHERE id::text=$1`, first.ID, second); err != nil {
+		t.Fatal(err)
+	}
+	if supply.Tick(ctx); suppressed() != 0 {
+		t.Fatal("a statement by someone who is no administrator any more still suppresses")
+	}
+	var stated []supplychain.VEX
+	if read("/api/supply-chain/vex", &stated); !stated[slices.IndexFunc(stated, func(v supplychain.VEX) bool { return v.ID == first.ID })].Lapsed {
+		t.Fatalf("%+v", stated)
+	}
+	setRole(second, "admin")
+	if supply.Tick(ctx); suppressed() != 1 {
+		t.Fatal("the statement does not count again")
+	}
+	setRole(second, "operator")
+	if _, err := db.Exec(ctx, `UPDATE supply_vex SET created_by_id=(SELECT id::text FROM users WHERE username='owner'),expires_at=now()-interval '1 minute' WHERE id::text=$1`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if supply.Tick(ctx); suppressed() != 0 {
+		t.Fatal("an expired statement still suppresses")
+	}
+	if _, err := db.Exec(ctx, `UPDATE supply_vex SET expires_at=now()+interval '1 day' WHERE id::text=$1`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if supply.Tick(ctx); suppressed() != 1 {
+		t.Fatal("not suppressed again")
+	}
 	// A newer statement replaces it, and removing that one brings it back.
 	newer := state("affected", nil)
 	if suppressed() != 0 {
@@ -378,6 +528,15 @@ func TestSupplyChain(t *testing.T) {
 	read("/api/vulnerabilities/policy", &governance)
 	governance["access"] = map[string][]string{who: {}}
 	call(admin, "PUT", "/api/vulnerabilities/policy", governance, 200)
+	// Someone limited to some Servers cannot say what other images are made of.
+	limited := users[slices.IndexFunc(users, func(u struct{ ID, Username string }) bool { return u.Username == "operator" })].ID
+	governance["access"] = map[string][]string{who: {}, limited: {env}}
+	var fresh map[string]any
+	read("/api/vulnerabilities/policy", &fresh)
+	fresh["access"] = governance["access"]
+	call(admin, "PUT", "/api/vulnerabilities/policy", fresh, 200)
+	call(operator, "POST", "/api/supply-chain/sboms", map[string]any{"image": built, "content": sbom}, 403)
+	call(operator, "POST", "/api/supply-chain/sboms", map[string]any{"image": web + "@" + digest, "content": sbom}, 201)
 	if p := search(viewer, "q=openssl"); p.Total != 0 {
 		t.Fatalf("out of scope: %+v", p)
 	}

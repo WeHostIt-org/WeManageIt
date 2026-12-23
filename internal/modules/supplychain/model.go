@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -45,7 +46,12 @@ type Module struct {
 	Software *software.Module
 	// SaveSBOM keeps an SBOM taken in from a pipeline, to be indexed and
 	// matched against advisories like any other.
-	SaveSBOM func(ctx context.Context, u platform.User, name string, digests []string, content []byte) (artifact, format string, err error)
+	SaveSBOM func(ctx context.Context, u platform.User, name string, digests []string, content []byte, format string, components int) (artifact string, err error)
+	// StackNames reports whether a Stack's definition names a repository.
+	StackNames func(ctx context.Context, stackID, repository string) (bool, error)
+	// Permits reports whether a person is still there and an administrator,
+	// or still holds the grant that let them act as one.
+	Permits func(ctx context.Context, userID, grant string) bool
 	// Content reads a registry; Configured and Digest are the registries
 	// module's.
 	Content    func(ctx context.Context, environmentID, image, kind, ref string, limit int64) ([]byte, error)
@@ -66,6 +72,7 @@ type Module struct {
 	Bypassed func(ctx context.Context) bool
 	// Audit writes what a check decided to the audit log.
 	Audit func(ctx context.Context, e platform.AuditEntry) error
+	hand  handedIn
 }
 
 func (m *Module) now() time.Time {
@@ -101,6 +108,15 @@ CREATE TABLE supply_vex(id uuid PRIMARY KEY,vulnerability text NOT NULL,product 
  detail text NOT NULL DEFAULT '',author text NOT NULL DEFAULT '',stated_at timestamptz NOT NULL,expires_at timestamptz NOT NULL,created_at timestamptz NOT NULL,created_by text NOT NULL,
  created_by_id text NOT NULL DEFAULT '',exceptions jsonb NOT NULL DEFAULT '{}',UNIQUE(vulnerability,product,package,status,stated_at));`
 
+// Version 2: what happens to images no rule covers, and rules from before
+// signers were required next to an authority, which anyone the authority
+// vouched for could meet: they are not enforced until they name signers.
+const schemaV2 = `ALTER TABLE supply_settings ADD COLUMN other_images text NOT NULL DEFAULT 'allow' CHECK(other_images IN ('allow','warn','block')),
+ ADD COLUMN sbom_limit_mib integer NOT NULL DEFAULT 16 CHECK(sbom_limit_mib BETWEEN 1 AND 64),ADD COLUMN sbom_per_hour integer NOT NULL DEFAULT 120 CHECK(sbom_per_hour BETWEEN 1 AND 10000);
+ALTER TABLE supply_vex ADD COLUMN created_grant text NOT NULL DEFAULT '';
+ALTER TABLE supply_rules ADD COLUMN needs_signers boolean NOT NULL DEFAULT false;
+UPDATE supply_rules SET needs_signers=true WHERE signers='[]' AND EXISTS(SELECT 1 FROM supply_roots WHERE kind='authority');`
+
 // New applies the schema. Call it after the vulnerabilities, stacks and
 // software modules'.
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
@@ -112,12 +128,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.supplychain.schema'))`); err != nil {
 		return nil, err
 	}
-	var applied bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='supplychain' AND version=1)`).Scan(&applied); err != nil {
+	var applied int
+	if err = tx.QueryRow(ctx, `SELECT COALESCE(max(version),0) FROM module_migrations WHERE module='supplychain'`).Scan(&applied); err != nil {
 		return nil, err
 	}
-	if !applied {
-		if _, err = tx.Exec(ctx, schema+`INSERT INTO module_migrations VALUES('supplychain',1);`); err != nil {
+	for i, step := range []string{schema, schemaV2} {
+		if i < applied {
+			continue
+		}
+		if _, err = tx.Exec(ctx, step+fmt.Sprintf(`INSERT INTO module_migrations VALUES('supplychain',%d);`, i+1)); err != nil {
 			return nil, err
 		}
 	}
@@ -142,13 +161,20 @@ type Settings struct {
 	AllowLicences []string  `json:"allowLicences"`
 	DenyLicences  []string  `json:"denyLicences"`
 	Releases      []Release `json:"releases"`
-	Version       int       `json:"version"`
+	// OtherImages is what happens to an image no rule covers: allow, warn or
+	// block. Each is recorded under Decisions.
+	OtherImages string `json:"otherImages"`
+	// SBOMLimitMiB is the largest component list taken in, and SBOMPerHour
+	// how many one person or API key's owner may hand in.
+	SBOMLimitMiB int `json:"sbomLimitMib"`
+	SBOMPerHour  int `json:"sbomPerHour"`
+	Version      int `json:"version"`
 }
 
 func (m *Module) settings(ctx context.Context) (Settings, error) {
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT public_hosts,recheck_hours,allow_licences,deny_licences,releases,version FROM supply_settings`).
-		Scan(&s.PublicHosts, &s.RecheckHours, &s.AllowLicences, &s.DenyLicences, &s.Releases, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT public_hosts,recheck_hours,allow_licences,deny_licences,releases,other_images,sbom_limit_mib,sbom_per_hour,version FROM supply_settings`).
+		Scan(&s.PublicHosts, &s.RecheckHours, &s.AllowLicences, &s.DenyLicences, &s.Releases, &s.OtherImages, &s.SBOMLimitMiB, &s.SBOMPerHour, &s.Version)
 	return s, err
 }
 
@@ -182,6 +208,15 @@ func (s *Settings) validate() error {
 		if s.PublicHosts[i] = strings.ToLower(h); !hostPattern.MatchString(s.PublicHosts[i]) {
 			return errors.New("Public registries are host names, such as ghcr.io")
 		}
+	}
+	if s.OtherImages == "" {
+		s.OtherImages = "allow"
+	}
+	if s.OtherImages != "allow" && s.OtherImages != "warn" && s.OtherImages != "block" {
+		return errors.New("Allow, warn about or block images without a rule")
+	}
+	if s.SBOMLimitMiB < 1 || s.SBOMLimitMiB > 64 || s.SBOMPerHour < 1 || s.SBOMPerHour > 10000 {
+		return errors.New("Take component lists of 1 to 64 MiB, and 1 to 10000 an hour")
 	}
 	if s.RecheckHours < 1 || s.RecheckHours > 720 {
 		return errors.New("Check signatures again every 1 to 720 hours")

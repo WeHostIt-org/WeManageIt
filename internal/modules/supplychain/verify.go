@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -255,8 +256,12 @@ type Rule struct {
 	// every one when empty.
 	Images         []string `json:"images"`
 	EnvironmentIDs []string `json:"environmentIds"`
-	// Signers are accepted; anyone trusted when empty.
+	// Signers are accepted; any trusted key when empty, which is possible
+	// only while no authority is trusted.
 	Signers []Signer `json:"signers"`
+	// NeedsSigners marks a rule from before signers were required next to
+	// an authority. It warns and is not enforced until it names them.
+	NeedsSigners bool `json:"needsSigners"`
 	// Repositories are patterns of source repositories. The build
 	// provenance, or the signer's certificate, must name one.
 	Repositories []string `json:"repositories"`
@@ -288,6 +293,12 @@ func (r *Rule) validate(roots []Root) error {
 	if len(r.Signers) > 50 || len(r.EnvironmentIDs) > 500 {
 		return errors.New("The rule lists too much")
 	}
+	// An authority vouches for anyone who asks it, so "anyone trusted" would
+	// be anyone at all.
+	if len(r.Signers) == 0 && slices.ContainsFunc(roots, func(x Root) bool { return x.Kind == "authority" }) {
+		return errors.New("Say who must have signed: an authority is trusted, and it vouches for anyone. Name keys, or identities with their issuer")
+	}
+	r.NeedsSigners = false
 	for i := range r.Signers {
 		s := &r.Signers[i]
 		s.Subject, s.Issuer = strings.TrimSpace(s.Subject), strings.TrimSpace(s.Issuer)
@@ -318,7 +329,10 @@ func (s Signer) is(who signing.Signer) bool {
 }
 
 func (r Rule) accepts(who signing.Signer) bool {
-	return len(r.Signers) == 0 || slices.ContainsFunc(r.Signers, func(s Signer) bool { return s.is(who) })
+	if len(r.Signers) == 0 {
+		return who.Kind == "key"
+	}
+	return slices.ContainsFunc(r.Signers, func(s Signer) bool { return s.is(who) })
 }
 
 func (r Rule) covers(env, repository string) bool {
@@ -368,90 +382,185 @@ func (r Rule) refuses(c Check) string {
 }
 
 func (m *Module) rules(ctx context.Context) ([]Rule, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,enabled,mode,images,environment_ids,signers,repositories FROM supply_rules ORDER BY position,id`)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,enabled,mode,images,environment_ids,signers,repositories,needs_signers FROM supply_rules ORDER BY position,id`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Rule, error) {
 		var x Rule
-		err := r.Scan(&x.ID, &x.Name, &x.Enabled, &x.Mode, &x.Images, &x.EnvironmentIDs, &x.Signers, &x.Repositories)
+		err := r.Scan(&x.ID, &x.Name, &x.Enabled, &x.Mode, &x.Images, &x.EnvironmentIDs, &x.Signers, &x.Repositories, &x.NeedsSigners)
 		return x, err
 	})
 }
 
+// Candidate is an image a deployment is about to run. ID is its content on
+// the Server, when it is known already; the name is looked up otherwise.
+type Candidate struct{ Reference, ID string }
+
+// Contents are the images that met a blocking rule: what each name stood
+// for when it was checked, as the image's ID on the Server or its digest in
+// the registry. The caller must run exactly that. Names that only a warning
+// or no rule was about are left out.
+type Contents map[string]string
+
+// Hold reports whether there is anything to hold a deployment to.
+func (c Contents) Hold() bool { return len(c) > 0 }
+
+// source is one place an image's content comes from.
+type source struct{ repository, digest string }
+
 // Gate checks the images a deployment is about to run, which are on the
 // Server by now, against the rules. What cannot be checked does not meet a
-// rule.
-func (m *Module) Gate(ctx context.Context, env environments.Environment, subject string, refs func() ([]string, error), out io.Writer) error {
+// rule. The caller must then run exactly what was verified.
+func (m *Module) Gate(ctx context.Context, env environments.Environment, subject string, refs func() ([]Candidate, error), out io.Writer) (Contents, error) {
+	return m.judge(ctx, env, subject, refs, gate{resolve: m.onServer, ids: []string{env.ID}}, out)
+}
+
+// GateRemote checks images that Core does not see arrive, such as a
+// cluster's: what each name's registry serves now is what is checked, and
+// the caller pins it, or with pinned accepts only names that have their
+// digest. A rule for one of the Servers in ids counts too.
+func (m *Module) GateRemote(ctx context.Context, env environments.Environment, ids []string, subject string, refs []string, pinned bool, out io.Writer) (Contents, error) {
+	g := gate{resolve: m.inRegistry, ids: append([]string{env.ID}, ids...), pinned: pinned, quiet: true}
+	return m.judge(ctx, env, subject, func() ([]Candidate, error) {
+		list := []Candidate{}
+		for _, ref := range refs {
+			list = append(list, Candidate{Reference: ref})
+		}
+		return list, nil
+	}, g, out)
+}
+
+// gate is how a kind of deployment is checked.
+type gate struct {
+	resolve func(context.Context, environments.Environment, Candidate) ([]source, string, error)
+	// ids are the Servers a rule may name; pinned refuses names without a
+	// digest under a blocking rule.
+	ids    []string
+	pinned bool
+	// quiet leaves out a decision that repeats the last one: a repository
+	// that is applied again and again would fill the list.
+	quiet bool
+}
+
+// Enforced reports whether deployments to a Server or cluster are checked at
+// all.
+func (m *Module) Enforced(ctx context.Context) (bool, error) {
+	rules, other, err := m.enforced(ctx)
+	return len(rules) > 0 || other != "allow", err
+}
+
+func (m *Module) enforced(ctx context.Context) ([]Rule, string, error) {
 	rules, err := m.rules(ctx)
 	if err != nil {
-		return errors.New("the supply chain rules could not be read")
+		return nil, "", errors.New("the supply chain rules could not be read")
 	}
-	rules = slices.DeleteFunc(rules, func(r Rule) bool {
-		return !r.Enabled || (len(r.EnvironmentIDs) > 0 && !slices.Contains(r.EnvironmentIDs, env.ID))
-	})
-	if len(rules) == 0 {
-		return nil
+	settings, err := m.settings(ctx)
+	if err != nil {
+		return nil, "", errors.New("the supply chain rules could not be read")
+	}
+	return slices.DeleteFunc(rules, func(r Rule) bool { return !r.Enabled }), settings.OtherImages, nil
+}
+
+func (m *Module) judge(ctx context.Context, env environments.Environment, subject string, refs func() ([]Candidate, error), g gate, out io.Writer) (Contents, error) {
+	rules, other, err := m.enforced(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(rules) == 0 && other == "allow" {
+		return nil, nil
 	}
 	if m.Bypassed != nil && m.Bypassed(ctx) {
 		fmt.Fprintln(out, "Supply chain rules: skipped for a rollback to the images that ran before.")
-		return nil
+		return nil, nil
 	}
-	reasons := []string{}
-	blocked, asked := false, false
-	refuse := func(r Rule, image, why string) {
-		reasons = append(reasons, image+": "+why+" (rule "+r.Name+")")
-		blocked = blocked || r.Mode == "block"
+	reasons, verified := []string{}, Contents{}
+	blocked, warned := false, false
+	refuse := func(mode, text string) {
+		reasons = append(reasons, text)
+		blocked, warned = blocked || mode == "block", true
 	}
 	images, err := refs()
 	if err != nil {
-		asked = true
 		for _, r := range rules {
-			refuse(r, "the images", "they could not be listed: "+err.Error())
-		}
-	}
-	for _, ref := range images {
-		repository := repositoryOf(ref)
-		covering := []Rule{}
-		for _, r := range rules {
-			if r.covers(env.ID, repository) {
-				covering = append(covering, r)
+			if len(r.EnvironmentIDs) == 0 || slices.ContainsFunc(g.ids, func(id string) bool { return slices.Contains(r.EnvironmentIDs, id) }) {
+				refuse(r.Mode, "the images: they could not be listed: "+err.Error()+" (rule "+r.Name+")")
 			}
 		}
-		if len(covering) == 0 {
+		if other != "allow" || len(reasons) == 0 {
+			refuse(other, "the images: they could not be listed: "+err.Error())
+		}
+	}
+	for _, image := range images {
+		ref := image.Reference
+		sources, content, missing := g.resolve(ctx, env, image)
+		covered, held := false, false
+		for _, r := range rules {
+			at := slices.DeleteFunc(slices.Clone(sources), func(s source) bool {
+				return !slices.ContainsFunc(g.ids, func(id string) bool { return r.covers(id, s.repository) })
+			})
+			if len(at) == 0 {
+				continue
+			}
+			covered, held = true, held || r.Mode == "block" && !r.NeedsSigners
+			if r.NeedsSigners {
+				refuse("warn", ref+": the rule "+r.Name+" is not enforced until it names its signers")
+				continue
+			}
+			why := ""
+			if missing != nil {
+				why = "it could not be checked: " + missing.Error()
+			}
+			for _, s := range at {
+				if missing != nil {
+					break
+				}
+				if why = m.meets(ctx, env.ID, r, s); why == "" {
+					break
+				}
+			}
+			if why == "" && g.pinned && r.Mode == "block" && !strings.Contains(ref, "@") {
+				why = "name it with the digest that was checked, " + ref + "@" + content + ", because a cluster pulls it again by itself"
+			}
+			if why != "" {
+				refuse(r.Mode, ref+": "+why+" (rule "+r.Name+")")
+			}
+		}
+		if held && content != "" {
+			verified[ref] = content
+		}
+		if covered {
 			continue
 		}
-		asked = true
-		c, err := m.deployed(ctx, env, ref, repository, false)
-		if err == nil && slices.ContainsFunc(covering, func(r Rule) bool { return r.refuses(c) != "" }) && c.CheckedAt.Before(m.now().Add(-time.Minute)) {
-			// It may have been signed since the check that was kept.
-			c, err = m.deployed(ctx, env, ref, repository, true)
+		if text := ref + ": no rule covers it"; other == "allow" {
+			reasons = append(reasons, text)
+		} else {
+			refuse(other, text)
 		}
-		for _, r := range covering {
-			if err != nil {
-				refuse(r, ref, "it could not be checked: "+err.Error())
-			} else if why := r.refuses(c); why != "" {
-				refuse(r, ref, why)
-			}
-		}
-	}
-	if !asked {
-		return nil
 	}
 	outcome := "passed"
 	switch {
 	case blocked:
 		outcome = "blocked"
-	case len(reasons) > 0:
+	case warned:
 		outcome = "warned"
 	}
 	keep := context.WithoutCancel(ctx)
-	if _, err = m.DB.Exec(keep, `INSERT INTO supply_decisions(id,at,environment_id,environment,subject,outcome,reasons) VALUES($1,$2,$3::uuid,$4,$5,$6,$7)`, platform.ID(), m.now(), env.ID, env.Name, subject, outcome, reasons); err != nil {
-		return errors.New("the supply chain decision could not be recorded")
+	if g.quiet {
+		var same bool
+		if err = m.DB.QueryRow(keep, `SELECT COALESCE((SELECT outcome=$3 AND reasons=$4 AND at>$5 FROM supply_decisions WHERE environment=$1 AND subject=$2 ORDER BY at DESC LIMIT 1),false)`, env.Name, subject, outcome, reasons, m.now().Add(-time.Hour)).Scan(&same); err != nil {
+			return nil, errors.New("the supply chain decision could not be recorded")
+		}
+		if same && outcome == "passed" {
+			return verified, nil
+		}
+	}
+	if _, err = m.DB.Exec(keep, `INSERT INTO supply_decisions(id,at,environment_id,environment,subject,outcome,reasons) VALUES($1,$2,(SELECT id FROM environments WHERE id::text=$3),$4,$5,$6,$7)`, platform.ID(), m.now(), env.ID, env.Name, subject, outcome, reasons); err != nil {
+		return nil, errors.New("the supply chain decision could not be recorded")
 	}
 	if m.Audit != nil {
 		if err = m.Audit(keep, platform.AuditEntry{Actor: "system", Action: "supply-chain.gate", Resource: env.Name + " " + subject, Outcome: outcome, Category: "change", Details: map[string]any{"reasons": reasons}}); err != nil {
-			return errors.New("the supply chain decision could not be recorded")
+			return nil, errors.New("the supply chain decision could not be recorded")
 		}
 	}
 	for _, r := range reasons {
@@ -459,27 +568,88 @@ func (m *Module) Gate(ctx context.Context, env environments.Environment, subject
 	}
 	switch outcome {
 	case "blocked":
-		return errors.New("Blocked by the supply chain rules: " + strings.Join(reasons[:min(3, len(reasons))], "; "))
+		return nil, errors.New("Blocked by the supply chain rules: " + strings.Join(reasons[:min(3, len(reasons))], "; "))
 	case "warned":
 		fmt.Fprintln(out, "Supply chain rules: warnings only; continuing.")
 	default:
 		fmt.Fprintln(out, "Supply chain rules: passed.")
 	}
-	return nil
+	return verified, nil
 }
 
-// deployed checks exactly the content a Server is about to run: the digest
-// it pulled under this name.
-func (m *Module) deployed(ctx context.Context, env environments.Environment, ref, repository string, again bool) (Check, error) {
-	image, err := m.Inspect(ctx, env, ref)
+// meets says why one place's content does not meet a rule, or returns an
+// empty string.
+func (m *Module) meets(ctx context.Context, env string, r Rule, s source) string {
+	if s.digest == "" {
+		return "it could not be checked: it was not pulled from a registry, so nothing shows who made it"
+	}
+	c, err := m.checked(ctx, env, s.repository, s.digest, false)
+	if err == nil && r.refuses(c) != "" && c.CheckedAt.Before(m.now().Add(-time.Minute)) {
+		// It may have been signed since the check that was kept.
+		c, err = m.checked(ctx, env, s.repository, s.digest, true)
+	}
 	if err != nil {
-		return Check{}, errors.New("it is not on the Server")
+		return "it could not be checked: " + err.Error()
 	}
-	digest := digestIn(image.Digests, repository)
+	return r.refuses(c)
+}
+
+// imageID is an image named by its content instead of a repository.
+var imageID = regexp.MustCompile(`^(?:sha256:)?[0-9a-f]{12,64}$`)
+
+// onServer finds exactly the content a Server is about to run: the digest it
+// pulled under this name. Content that has no digest under it (a name given
+// on the Server, or the content's own ID) is judged by the names it was
+// pulled under, so that renaming an image does not dodge a rule.
+func (m *Module) onServer(ctx context.Context, env environments.Environment, c Candidate) ([]source, string, error) {
+	own := source{repository: repositoryOf(c.Reference)}
+	at := c.ID
+	if at == "" {
+		at = c.Reference
+	}
+	image, err := m.Inspect(ctx, env, at)
+	if err != nil {
+		return []source{own}, "", errors.New("it is not on the Server")
+	}
+	if own.digest = digestIn(image.Digests, own.repository); own.digest != "" {
+		return []source{own}, image.ID, nil
+	}
+	list := []source{}
+	if !imageID.MatchString(c.Reference) || !strings.HasPrefix(strings.TrimPrefix(image.ID, "sha256:"), strings.TrimPrefix(c.Reference, "sha256:")) {
+		list = append(list, own)
+	}
+	for _, d := range image.Digests {
+		if _, _, digest := imageref.Split(d); imageref.ValidDigest(digest) {
+			list = append(list, source{repositoryOf(d), digest})
+		}
+	}
+	return list, image.ID, nil
+}
+
+// inRegistry finds what a registry serves for an image now.
+func (m *Module) inRegistry(ctx context.Context, env environments.Environment, c Candidate) ([]source, string, error) {
+	own := source{repository: repositoryOf(c.Reference)}
+	if !imageref.Valid(c.Reference) {
+		return []source{own}, "", errors.New("it is not an image reference")
+	}
+	_, tag, digest := imageref.Split(c.Reference)
 	if digest == "" {
-		return Check{}, errors.New("it was not pulled from a registry, so nothing shows who made it")
+		settings, err := m.settings(ctx)
+		if err == nil {
+			err = m.asks(ctx, env.ID, own.repository, settings.PublicHosts)
+		}
+		if err == nil {
+			digest, err = m.Digest(ctx, env.ID, imageref.Join(own.repository, tag, ""))
+		}
+		if err == nil && !imageref.ValidDigest(digest) {
+			err = errors.New("its registry gave no digest")
+		}
+		if err != nil {
+			return []source{own}, "", err
+		}
 	}
-	return m.checked(ctx, env.ID, repository, digest, again)
+	own.digest = digest
+	return []source{own}, digest, nil
 }
 
 // digestIn finds the digest a Server pulled for a repository.

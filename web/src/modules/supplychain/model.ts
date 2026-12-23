@@ -74,6 +74,12 @@ export type Settings = {
   allowLicences: string[];
   denyLicences: string[];
   releases: Release[];
+  // What happens to an image no rule covers.
+  otherImages: "allow" | "warn" | "block";
+  // The largest component list taken in, and how many a person or key may
+  // hand in per hour.
+  sbomLimitMib: number;
+  sbomPerHour: number;
   version: number;
 };
 
@@ -114,6 +120,9 @@ export type Rule = {
   images: string[];
   environmentIds: string[];
   signers: RuleSigner[];
+  // A rule from before signers were required: it warns only until it names
+  // them.
+  needsSigners?: boolean;
   repositories: string[];
 };
 
@@ -171,6 +180,8 @@ export type VEX = {
   current: boolean;
   applied: number;
   pending: number;
+  // The author may not make statements any more, so it suppresses nothing.
+  lapsed?: boolean;
 };
 
 export type VEXStatus =
@@ -290,7 +301,7 @@ export function ruleText(r: Rule, roots: Root[]) {
   const names = r.signers.map(
     (s) => s.subject || roots.find((x) => x.id === s.root)?.name || "a key",
   );
-  const by = names.length ? names.join(" or ") : "anyone trusted";
+  const by = names.length ? names.join(" or ") : "any trusted key";
   const from = r.repositories.length
     ? `, built from ${r.repositories.join(" or ")}`
     : "";

@@ -139,6 +139,9 @@ const settings = {
     { system: "alpine 3.18", ends: "2025-05-09" },
     { system: "debian 12", ends: "2028-06-30" },
   ],
+  otherImages: "allow",
+  sbomLimitMib: 16,
+  sbomPerHour: 120,
   version: 3,
 };
 const roots = [
@@ -250,6 +253,17 @@ const answers = {
         },
       ],
       repositories: ["https://git.example.com/team/*"],
+    },
+    {
+      id: "u2",
+      name: "Base Images",
+      enabled: true,
+      mode: "block",
+      needsSigners: true,
+      images: ["registry.example.com/base/*"],
+      environmentIds: [],
+      signers: [],
+      repositories: [],
     },
   ],
   "/supply-chain/decisions": [
@@ -470,12 +484,19 @@ try {
   // A new rule warns unless someone chooses to block.
   await tab(page, "Rules");
   await row("Decisions", "container worker").getByText("not signed").waitFor();
+  // A rule from before signers were required says that it is not enforced.
+  await page.getByRole("alert").getByText("Base Images").waitFor();
+  await row("Deployment rules", "Base Images")
+    .getByText("Needs Signers")
+    .waitFor();
   await shoot(page, "rules");
   await page.getByRole("button", { name: "Add Rule" }).click();
   let form = page.getByRole("dialog", { name: "Add Rule" });
   assert.equal(await field(form, "If Not Met").inputValue(), "warn");
   await field(form, "Name").fill("Vendors");
   await field(form, "Images").fill("registry.example.com/vendor/*\n");
+  await form.getByRole("button", { name: "Save Rule" }).click();
+  await form.getByText("Choose who must have signed the images.").waitFor();
   await field(form, "Pipelines").check();
   await field(form, "Identity").fill("https://git.example.com/vendor/*");
   await field(form, "Issuer").fill("https://git.example.com");
@@ -484,9 +505,9 @@ try {
   await form.waitFor({ state: "hidden" });
   const saved = sent.pop();
   assert.deepEqual(saved.slice(0, 2), ["PUT", "/supply-chain/rules"]);
-  assert.equal(saved[2].rules.length, 2);
-  assert.deepEqual(saved[2].rules[1].images, ["registry.example.com/vendor/*"]);
-  assert.equal(saved[2].rules[1].signers[0].root, "r2");
+  assert.equal(saved[2].rules.length, 3);
+  assert.deepEqual(saved[2].rules[2].images, ["registry.example.com/vendor/*"]);
+  assert.equal(saved[2].rules[2].signers[0].root, "r2");
   await page.getByRole("button", { name: "Trust Signer" }).click();
   form = page.getByRole("dialog", { name: "Trust Signer" });
   await field(form, "Name").fill("Vendor");
@@ -538,11 +559,14 @@ try {
   await page.getByRole("button", { name: "Save Settings" }).click();
   await page.getByText("needs a release and a date").waitFor();
   await field(page, "Operating Systems").fill("debian 12 2028-06-30");
+  await field(page, "Images Without a Rule").selectOption("block");
   await page.getByRole("button", { name: "Save Settings" }).click();
   await page.getByText("Settings saved.").waitFor();
-  assert.deepEqual(sent.pop()[2].releases, [
+  const settings = sent.pop()[2];
+  assert.deepEqual(settings.releases, [
     { system: "debian 12", ends: "2028-06-30" },
   ]);
+  assert.equal(settings.otherImages, "block");
   await shoot(page, "settings");
   assert.ok((await over(page)) <= 0);
   await context.close();

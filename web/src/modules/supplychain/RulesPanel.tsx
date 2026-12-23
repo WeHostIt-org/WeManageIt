@@ -79,6 +79,7 @@ export default function RulesPanel({
     }
   }
   const list = rules.data ?? [];
+  const waiting = list.filter((r) => r.needsSigners && r.enabled);
   const save = (next: Rule[]) =>
     act(() => api("/supply-chain/rules", "PUT", { rules: next }));
   const addRoot = admin && (
@@ -251,6 +252,14 @@ export default function RulesPanel({
           Every rule that covers an image must be met. An image that cannot be
           checked does not meet a rule.
         </HelpTip>
+        {waiting.length > 0 && (
+          <p className="notice" role="alert">
+            <strong>Not enforced:</strong>{" "}
+            {waiting.map((r) => r.name).join(", ")}. An authority vouches for
+            anyone, so these rules must say who may sign. Edit them and choose
+            the signers.
+          </p>
+        )}
         <ListState
           read={rules}
           loading="Loading rules"
@@ -292,7 +301,9 @@ export default function RulesPanel({
                       </small>
                     </td>
                     <td>
-                      {r.enabled ? (
+                      {r.enabled && r.needsSigners ? (
+                        <Badge tone="warn">Needs Signers</Badge>
+                      ) : r.enabled ? (
                         <Badge tone={r.mode === "block" ? "bad" : "warn"}>
                           {r.mode === "block" ? "Block" : "Warn"}
                         </Badge>
@@ -363,7 +374,7 @@ export default function RulesPanel({
           loading="Loading decisions"
           empty={
             <Empty title="Nothing Decided Yet">
-              Deployments that a rule covers are listed here, with why.
+              Once there are rules, every deployment is listed here, with why.
             </Empty>
           }
         >
@@ -523,6 +534,9 @@ function RuleDialog({
     [images, setImages] = useState(rule.images.join("\n")),
     [repositories, setRepositories] = useState(rule.repositories.join("\n"));
   const set = (p: Partial<Rule>) => setRule((old) => ({ ...old, ...p }));
+  // An authority alone would accept anyone it vouches for.
+  const mustName = roots.some((x) => x.kind === "authority");
+  const [unnamed, setUnnamed] = useState(false);
   const signer = (id: string) => r.signers.find((s) => s.root === id);
   const change = (
     id: string,
@@ -536,6 +550,8 @@ function RuleDialog({
       <form
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
+          setUnnamed(mustName && !r.signers.length);
+          if (mustName && !r.signers.length) return;
           onSave({
             ...r,
             images: lines(images),
@@ -574,7 +590,14 @@ function RuleDialog({
         </Field>
         <fieldset>
           <legend>Signed By</legend>
-          <p className="muted">Anyone trusted, when none is chosen.</p>
+          <p className="muted">
+            {mustName
+              ? "Choose at least one. An authority vouches for anyone, so name the identity too."
+              : "Any trusted key, when none is chosen."}
+          </p>
+          {unnamed && (
+            <ErrorBox error="Choose who must have signed the images." />
+          )}
           {roots.map((x) => {
             const s = signer(x.id);
             return (

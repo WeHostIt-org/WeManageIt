@@ -160,7 +160,7 @@ func TestReleases(t *testing.T) {
 
 func TestSettings(t *testing.T) {
 	good := func() Settings {
-		return Settings{PublicHosts: []string{" GHCR.io "}, RecheckHours: 24, Releases: []Release{{"Debian 12", "2028-06-30"}}}
+		return Settings{PublicHosts: []string{" GHCR.io "}, RecheckHours: 24, SBOMLimitMiB: 16, SBOMPerHour: 120, Releases: []Release{{"Debian 12", "2028-06-30"}}}
 	}
 	if s := good(); s.validate() != nil || s.PublicHosts[0] != "ghcr.io" || s.Releases[0].System != "debian 12" || s.AllowLicences == nil {
 		t.Fatalf("%+v", s)
@@ -169,12 +169,28 @@ func TestSettings(t *testing.T) {
 		"address": func(s *Settings) { s.PublicHosts = []string{"https://ghcr.io/x"} },
 		"never":   func(s *Settings) { s.RecheckHours = 0 },
 		"date":    func(s *Settings) { s.Releases[0].Ends = "soon" },
+		"large":   func(s *Settings) { s.SBOMLimitMiB = 65 },
+		"often":   func(s *Settings) { s.SBOMPerHour = 0 },
 		"control": func(s *Settings) { s.DenyLicences = []string{"a\nb"} },
 	} {
 		s := good()
 		if change(&s); s.validate() == nil {
 			t.Errorf("%s was taken", name)
 		}
+	}
+}
+
+// TestHandedIn: a person hands in so many lists an hour, whoever else does.
+func TestHandedIn(t *testing.T) {
+	var h handedIn
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for i, want := range []bool{false, false, true} {
+		if h.over("ana", 2, now.Add(time.Duration(i)*time.Minute)) != want {
+			t.Errorf("list %d", i+1)
+		}
+	}
+	if h.over("ben", 2, now) || h.over("ana", 2, now.Add(61*time.Minute)) {
+		t.Error("someone else, or an hour later, was refused")
 	}
 }
 
@@ -314,7 +330,15 @@ func TestCheck(t *testing.T) {
 		}
 		return r
 	}
-	anyone := rule(func(*Rule) {})
+	// Without signers, any trusted key will do; an authority never does.
+	keysOnly := []Root{{ID: "key", Kind: "key"}}
+	anyone := Rule{Name: "Signed", Enabled: true, Mode: "block", Images: []string{"registry.example.com/team/*"}}
+	if err := anyone.validate(keysOnly); err != nil {
+		t.Fatal(err)
+	}
+	if again := anyone; again.validate(roots) == nil {
+		t.Fatal("a rule without signers was taken next to an authority")
+	}
 	keyOnly := rule(func(r *Rule) { r.Signers = []Signer{{Root: "key"}} })
 	team := rule(func(r *Rule) {
 		r.Signers = []Signer{{Root: "ca", Subject: "https://git.example.com/team/*", Issuer: "https://git.example.com"}}
@@ -325,15 +349,16 @@ func TestCheck(t *testing.T) {
 	otherIssuer := rule(func(r *Rule) {
 		r.Signers = []Signer{{Root: "ca", Subject: "https://git.example.com/team/*", Issuer: "https://login.example.com"}}
 	})
-	from := rule(func(r *Rule) { r.Repositories = []string{"https://git.example.com/team/*"} })
-	elsewhere := rule(func(r *Rule) { r.Repositories = []string{"https://git.example.com/other/*"} })
+	either := []Signer{{Root: "key"}, {Root: "ca", Subject: "https://git.example.com/team/*", Issuer: "https://git.example.com"}}
+	from := rule(func(r *Rule) { r.Signers, r.Repositories = either, []string{"https://git.example.com/team/*"} })
+	elsewhere := rule(func(r *Rule) { r.Signers, r.Repositories = either, []string{"https://git.example.com/other/*"} })
 	for _, x := range []struct {
 		name string
 		r    Rule
 		c    Check
 		want string
 	}{
-		{"anyone trusted", anyone, byKey, ""}, {"unsigned", anyone, Check{State: Unsigned}, "not signed"},
+		{"any key", anyone, byKey, ""}, {"an authority without an identity", anyone, byPipeline, "anyone the rule accepts"}, {"unsigned", anyone, Check{State: Unsigned}, "not signed"},
 		{"untrusted", anyone, Check{State: Unverified, Problems: []string{"No."}}, "none of its signatures"},
 		{"the key", keyOnly, byKey, ""}, {"a pipeline, not the key", keyOnly, byPipeline, "anyone the rule accepts"},
 		{"the team", team, byPipeline, ""}, {"another team", otherTeam, byPipeline, "anyone the rule accepts"}, {"another issuer", otherIssuer, byPipeline, "anyone the rule accepts"},
@@ -346,20 +371,23 @@ func TestCheck(t *testing.T) {
 	if !anyone.covers("e1", "registry.example.com/team/web") || anyone.covers("e1", "registry.example.com/other/web") {
 		t.Error("images")
 	}
-	if r := rule(func(r *Rule) { r.EnvironmentIDs = []string{"e1"} }); r.covers("e2", "registry.example.com/team/web") {
+	if r := rule(func(r *Rule) { r.Signers, r.EnvironmentIDs = either, []string{"e1"} }); r.covers("e2", "registry.example.com/team/web") {
 		t.Error("Servers")
 	}
 	for name, change := range map[string]func(*Rule){
 		"any identity":    func(r *Rule) { r.Signers = []Signer{{Root: "ca", Subject: "*", Issuer: "https://git.example.com"}} },
 		"any issuer":      func(r *Rule) { r.Signers = []Signer{{Root: "ca", Subject: "https://git.example.com/*", Issuer: "*"}} },
 		"unknown root":    func(r *Rule) { r.Signers = []Signer{{Root: "gone"}} },
+		"no signers":      func(r *Rule) { r.Signers = nil },
+		"no identity":     func(r *Rule) { r.Signers = []Signer{{Root: "ca"}} },
+		"no issuer":       func(r *Rule) { r.Signers = []Signer{{Root: "ca", Subject: "https://git.example.com/team/*"}} },
 		"no images":       func(r *Rule) { r.Images = nil },
 		"any host":        func(r *Rule) { r.Repositories = []string{"https://*/team/web"} },
 		"unknown mode":    func(r *Rule) { r.Mode = "ask" },
 		"nameless":        func(r *Rule) { r.Name = " " },
 		"plain addresses": func(r *Rule) { r.Repositories = []string{"http://git.example.com/a"} },
 	} {
-		r := Rule{Name: "x", Mode: "warn", Images: []string{"*"}}
+		r := Rule{Name: "x", Mode: "warn", Images: []string{"*"}, Signers: []Signer{{Root: "key"}}}
 		if change(&r); r.validate(roots) == nil {
 			t.Errorf("%s was taken", name)
 		}

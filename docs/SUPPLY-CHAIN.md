@@ -11,7 +11,7 @@ It builds on what is already there: component lists come from [vulnerability sca
 | Rules | Who you trust, what must be signed before it is deployed, and what the rules decided |
 | Licences | The licences your components bring, against your lists |
 | VEX | Statements about vulnerabilities that do not matter for an image |
-| Settings | Licence lists, operating system end dates and public registries |
+| Settings | Licence lists, operating system end dates, public registries, images without a rule and limits |
 
 Images are read every 15 minutes. **Check Signatures** in an image's menu asks its registry at once.
 
@@ -23,7 +23,7 @@ Images without a component list are not covered. **Images → No Component List*
 
 ## Component Lists from Your Pipeline
 
-A build pipeline can hand in the component list (SBOM) of each image it builds, as CycloneDX or SPDX JSON of at most 32 MiB. Name the image with its digest, so that the list belongs to exactly that content:
+A build pipeline can hand in the component list (SBOM) of each image it builds, as CycloneDX or SPDX JSON. Name the image with its digest, so that the list belongs to exactly that content:
 
 ```sh
 wmi supply-chain sbom registry.example.com/team/web@sha256:… sbom.json --stack STACK_ID
@@ -37,7 +37,11 @@ jq -n --arg image "$IMAGE@$DIGEST" --rawfile content sbom.json '{image: $image, 
   https://wemanageit.example.com/api/supply-chain/sboms
 ```
 
-The API key needs the operator role. `--stack` is optional and names the Stack the image is for. Handing in the same image and format again replaces the list.
+The API key needs the operator role. If its owner is limited to some Servers or Stacks, it can hand in lists only for images that one of those Servers runs or that the Stack named with `--stack` uses. `--stack` is optional otherwise.
+
+A list has at most 16 MiB, and one person's keys can hand in 120 an hour. An administrator changes both under **Settings**, up to 64 MiB.
+
+Handing in the same image and format again replaces the list.
 
 The list can be searched at once. It is matched against vulnerability data at once when an administrator hands it in, otherwise with the next refresh of that data. This also covers images that run nowhere yet. Those are marked **Built Only**.
 
@@ -67,17 +71,48 @@ Without rules, any image may be deployed. A rule says who must have signed the i
 
 1. **Images**: name patterns, such as `registry.example.com/team/*`.
 2. **If Not Met**: **Warn and Deploy**, or **Block the Deployment**.
-3. **Signed By**: the keys and authorities it accepts. With an authority, also name the identity, such as `https://git.example.com/team/*`, and its exact issuer: an authority vouches for anyone, so its name alone proves little.
+3. **Signed By**: the keys and authorities it accepts. With an authority, also name the identity, such as `https://git.example.com/team/*`, and its exact issuer.
 4. **Built From** (optional): the source repositories the image may be built from. The build provenance or the signer's certificate must name one.
 5. **Servers** (optional): leave empty for every Server.
 
 Start with **Warn**, look at **Decisions** for a while, then switch to **Block**.
 
-Rules are checked when a Stack is deployed and when a container is created or replaced, after the images are pulled and before anything restarts. This includes [Update Proposals](UPDATE-PROPOSALS.md) and deployments from Git. Every rule that covers an image must be met. What cannot be checked does not meet a rule: a registry that is down blocks a deployment that a blocking rule covers.
+Every rule that covers an image must be met. What cannot be checked does not meet a rule: a registry that is down blocks a deployment that a blocking rule covers.
 
-Putting back the images that ran before is always possible, so a rule cannot stand in the way of a rollback.
+An image is matched by its full name in one spelling: `docker.io/library/nginx`, `index.docker.io/nginx`, `nginx` and `Registry.Example.com:443/…` against `registry.example.com/…` are the same to a rule. An image given by its ID or a local tag is matched by the registry names its content has on the Server.
 
-Kubernetes, Docker Swarm and changes made outside WeManageIt are not covered.
+### Signers Are Required
+
+A rule that is next to an authority must name its signers, because an authority vouches for anyone. A rule without signers is met only by a trusted **key**, and cannot be saved while an authority is trusted.
+
+Rules from before this requirement that named no signers show **Needs Signers**. They are not enforced: they only warn, with a notice at the top of **Rules**, until an administrator names who must sign.
+
+### Images Without a Rule
+
+**Settings → Images Without a Rule** decides about every image that no rule covers: **Allow** (the default), **Warn** or **Block**. Each is listed under **Decisions** in any case, so you can see what your rules miss.
+
+### What Is Checked
+
+| Deployment | How |
+|---|---|
+| Stacks: deploy, create and start, also from Git, [Update Proposals](UPDATE-PROPOSALS.md) and website previews | After the pull, before anything restarts |
+| Containers: create, replace, move and relocate | The same |
+| Swarm: services and stacks | The service is pinned to the digest that was checked |
+| Kubernetes: manifests, Helm charts, image changes and the API proxy | Under a blocking rule the image must be written with its digest, because the cluster pulls it itself |
+
+What runs is exactly the content that was checked: a container is created from its ID, and a Stack is compared after it starts. A tag that moves in between stops the deployment.
+
+> **Not checked.** These paths can start an image without a decision, so do not rely on a rule for them:
+>
+> - commands typed in a terminal, and anything else done outside WeManageIt
+> - deployments an edge agent repeats on its own while Core is away (Core checked the first one)
+> - starting or restarting a container or Kubernetes workload that exists already
+> - rollbacks: putting back what ran before is always possible, so a rule cannot stand in the way
+> - images inside custom Kubernetes resources that an operator starts
+> - images a Stack's own deployment script starts beyond those its Compose file lists
+> - the tool containers of Actions, infrastructure code, backup checks and security scans, and WeManageIt's own upgrade
+>
+> A built image has no signature at a registry yet. It is checked when it is deployed, not when it is built.
 
 Each decision is listed under **Decisions** for a year and written to the audit log.
 
@@ -108,7 +143,8 @@ A VEX statement says whether a vulnerability matters for an image. Add one, or i
 - **Not Affected** and **Fixed** suppress the findings. They do so as an exception under **Vulnerabilities**: if exceptions need a second administrator, these do too, and **Covers** shows how many wait.
 - **Affected** and **Under Investigation** suppress nothing.
 - The newest statement about the same vulnerability, image and package counts. Removing it brings the one before back.
-- Each statement ends within a year, so someone looks at it again.
+- Each statement ends within a year, so someone looks at it again. Its findings then show again.
+- A statement counts only while the person who added it is still an administrator. Otherwise it stays in the list, marked, and suppresses nothing. Add it again to keep it.
 
 **Export** writes the current statements as one OpenVEX document.
 

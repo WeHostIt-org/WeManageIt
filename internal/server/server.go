@@ -2353,7 +2353,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// The instance and worker configuration as YAML, applied through the
 	// same API as the UI.
 	(&instanceconfig.Module{DB: db, API: private}).Register(route("instanceconfig", private))
-	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Guard: automationModule.Locked}
+	moveModule := &moves.Module{DB: db, Vault: vault, Jobs: queue, Environments: env, Upload: agentModule.Upload, Pull: containerModule.Pull, Check: containerModule.Check, Guard: automationModule.Locked}
 	moveModule.StackCompose = func(ctx context.Context, id, action string, out io.Writer) error {
 		p, err := stackModule.PrepareProcedure(ctx, id, action)
 		if err != nil {
@@ -2626,7 +2626,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	supplySources := supplyChainSources{db: db, registries: registryModule, containers: containerModule, stacks: stackModule, vulns: vulnModule, software: softwareModule}
+	supplySources := supplyChainSources{permits: a.Permits, db: db, environments: env, swarm: swarmModule, kubernetes: kubernetesModule, registries: registryModule, containers: containerModule, stacks: stackModule, vulns: vulnModule, software: softwareModule}
 	if has("supplychain") {
 		supplySources.wire(supplyModule)
 	}
