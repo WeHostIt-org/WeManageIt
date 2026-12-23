@@ -169,7 +169,7 @@ When it is approved, WeManageIt checks again that the kill switch is off, the ru
 
 ### Untrusted Text
 
-Log lines, alert titles and messages, incident notes and names come from the systems WeManageIt manages and from people. They are data, never instructions. Every result's text, and every tool error's, is fenced between `<<<WMI-DATA nonce>>>` and `<<<END-WMI-DATA nonce>>>` markers with a random nonce, so text inside cannot close the fence, and the result carries `_meta` `io.wemanageit/untrusted` (and `io.wemanageit/untrustedFields`: the text and the structured content). Nothing in a result can change a client's tier or scopes, call a tool, or approve anything: tiers and scopes are stored with the key or approval, and every change needs a person's Approval.
+Log lines, alert titles and messages, incident notes and names come from the systems WeManageIt manages and from people. They are data, never instructions. Every result's text, and every tool error's, is fenced between `<<<WMI-DATA nonce>>>` and `<<<END-WMI-DATA nonce>>>` markers with a random nonce, so text inside cannot close the fence, and the result carries `_meta` `io.wemanageit/untrusted` (and `io.wemanageit/untrustedFields`: the text and the structured content). Nothing in a result can change a client's tier or scopes, call a tool, or approve anything. What applications report to Errors, visitors' browsers to Web Analytics and pipelines to Delivery Metrics carries a `note` that says so in the result itself, because anyone who can open a website may have written it. Tiers and scopes are stored with the key or approval, and every change needs a person's Approval.
 
 ## Rate Limits
 
