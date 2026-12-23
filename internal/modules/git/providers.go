@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -60,6 +61,82 @@ func apiClient(c Credential) *http.Client {
 	return &http.Client{Transport: tracing.Wrap(tr), Timeout: 30 * time.Second, CheckRedirect: sameHostRedirect}
 }
 
+// LimitedError is a provider that asked to be left alone until a time.
+type LimitedError struct {
+	Host  string
+	Until time.Time
+}
+
+func (e *LimitedError) Error() string {
+	return e.Host + " takes no more requests from this account until " + e.Until.UTC().Format("15:04 MST")
+}
+
+// maxHold bounds how long a provider's answer holds back an account.
+const maxHold = time.Hour
+
+// holds are the accounts that used up their requests, by host and a hash of
+// their credentials. Every call waits for that, not only the one refused.
+var holds = struct {
+	sync.Mutex
+	m map[string]time.Time
+}{m: map[string]time.Time{}}
+
+func holdKey(host string, header map[string]string) string {
+	h := sha256.New()
+	for _, k := range []string{"PRIVATE-TOKEN", "Authorization"} {
+		io.WriteString(h, header[k]+"\x00")
+	}
+	return host + " " + string(h.Sum(nil))
+}
+
+// held is until when an account is held back, or the zero time.
+func held(key string, now time.Time) time.Time {
+	holds.Lock()
+	defer holds.Unlock()
+	until := holds.m[key]
+	if !until.After(now) {
+		delete(holds.m, key)
+		return time.Time{}
+	}
+	return until
+}
+
+// limitedUntil reads a provider's rate limit headers: Retry-After, and the
+// reset of GitLab (RateLimit-*) and GitHub (X-RateLimit-*) once none
+// remain. The zero time means the account may go on.
+func limitedUntil(status int, h http.Header, now time.Time) time.Time {
+	number := func(names ...string) (int64, bool) {
+		for _, n := range names {
+			if v, err := strconv.ParseInt(strings.TrimSpace(h.Get(n)), 10, 64); err == nil && v >= 0 {
+				return v, true
+			}
+		}
+		return 0, false
+	}
+	remaining, counted := number("RateLimit-Remaining", "X-RateLimit-Remaining")
+	refused := status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable && h.Get("Retry-After") != "" ||
+		status == http.StatusForbidden && (h.Get("Retry-After") != "" || counted && remaining == 0)
+	if !refused && !(counted && remaining == 0) {
+		return time.Time{}
+	}
+	until := now.Add(time.Minute)
+	if s, ok := number("Retry-After"); ok {
+		until = now.Add(time.Duration(min(s, int64(maxHold/time.Second))) * time.Second)
+	} else if at, err := http.ParseTime(h.Get("Retry-After")); err == nil {
+		until = at
+	} else if s, ok := number("RateLimit-Reset", "X-RateLimit-Reset"); ok {
+		if s < 1e9 { // Seconds from now, not a time.
+			until = now.Add(time.Duration(min(s, int64(maxHold/time.Second))) * time.Second)
+		} else {
+			until = time.Unix(s, 0)
+		}
+	}
+	if most := now.Add(maxHold); until.After(most) {
+		until = most
+	}
+	return until
+}
+
 func apiCall(ctx context.Context, c Credential, method, address string, header map[string]string, body, out any) error {
 	var r io.Reader
 	if body != nil {
@@ -74,12 +151,24 @@ func apiCall(ctx context.Context, c Credential, method, address string, header m
 	for k, v := range header {
 		req.Header.Set(k, v)
 	}
+	key := holdKey(req.URL.Host, header)
+	if until := held(key, time.Now()); !until.IsZero() {
+		return &LimitedError{req.URL.Host, until}
+	}
 	res, err := apiClient(c).Do(req)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if until := limitedUntil(res.StatusCode, res.Header, time.Now()); until.After(time.Now()) {
+		holds.Lock()
+		holds.m[key] = until
+		holds.Unlock()
+		if res.StatusCode >= 300 {
+			return &LimitedError{req.URL.Host, until}
+		}
+	}
 	if res.StatusCode >= 300 {
 		return fmt.Errorf("%s answered %d", req.URL.Host, res.StatusCode)
 	}

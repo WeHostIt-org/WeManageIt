@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -202,5 +203,61 @@ func TestRetargetedRequest(t *testing.T) {
 		if merged, err := a.merge(ctx, was, sha); !errors.Is(err, ErrRequestChanged) || !merged {
 			t.Errorf("%s: retargeted during the merge: %v %v", provider, merged, err)
 		}
+	}
+}
+
+// TestRateLimits: an account that used up its requests is held back until
+// the provider's time, for every call, and other accounts are not.
+func TestRateLimits(t *testing.T) {
+	now := time.Now()
+	for _, c := range []struct {
+		name   string
+		status int
+		header map[string]string
+		want   time.Duration
+	}{
+		{"fine", 200, map[string]string{"RateLimit-Remaining": "12", "RateLimit-Reset": "9999999999"}, 0},
+		{"not found", 404, nil, 0},
+		{"forbidden", 403, map[string]string{"X-RateLimit-Remaining": "5"}, 0},
+		{"retry after", 429, map[string]string{"Retry-After": "90"}, 90 * time.Second},
+		{"no time given", 429, nil, time.Minute},
+		{"GitHub", 403, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": strconv.FormatInt(now.Add(5*time.Minute).Unix(), 10)}, 5 * time.Minute},
+		{"the last one", 200, map[string]string{"RateLimit-Remaining": "0", "RateLimit-Reset": "30"}, 30 * time.Second},
+		{"far too long", 429, map[string]string{"Retry-After": "999999999999"}, maxHold},
+	} {
+		h := http.Header{}
+		for k, v := range c.header {
+			h.Set(k, v)
+		}
+		got := time.Duration(0)
+		if until := limitedUntil(c.status, h, now); !until.IsZero() {
+			got = until.Sub(now)
+		}
+		if d := got - c.want; d < -time.Second || d > time.Second {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+	asked := 0
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if asked++; r.Header.Get("PRIVATE-TOKEN") == "busy" {
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(429)
+			return
+		}
+		w.Write([]byte("{}"))
+	}))
+	defer api.Close()
+	c := Credential{CA: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.TLS.Certificates[0].Certificate[0]}))}
+	for range 3 {
+		var limited *LimitedError
+		if err := apiCall(context.Background(), c, "GET", api.URL, map[string]string{"PRIVATE-TOKEN": "busy"}, nil, nil); !errors.As(err, &limited) || strings.Contains(err.Error(), "busy") {
+			t.Fatal(err)
+		}
+	}
+	if asked != 1 {
+		t.Errorf("asked %d times while held back", asked)
+	}
+	if err := apiCall(context.Background(), c, "GET", api.URL, map[string]string{"PRIVATE-TOKEN": "other"}, nil, nil); err != nil {
+		t.Error(err)
 	}
 }
