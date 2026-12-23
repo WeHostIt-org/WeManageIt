@@ -112,6 +112,7 @@ export const pageAreas = {
   Procedures: "Automation",
   Runbooks: "Automation",
   "Change calendar": "Automation",
+  "Delivery metrics": "Automation",
   Actions: "Automation",
   Flows: "Automation",
   Apps: "Automation",
@@ -962,6 +963,15 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Incidents: ["outages", "status"],
   Runbooks: ["playbooks", "checklists", "how to"],
   Spaces: ["docs", "pages", "knowledge base", "documentation", "handbook"],
+  "Delivery metrics": [
+    "deployment frequency",
+    "lead time",
+    "change failure rate",
+    "time to restore",
+    "mean time to recovery",
+    "dora",
+    "engineering metrics",
+  ],
   "Change calendar": [
     "freeze",
     "change freeze",

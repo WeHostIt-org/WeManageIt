@@ -3726,6 +3726,131 @@ impl Client {
         self.call("PUT", "/api/network-quality/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read delivery metrics.
+    ///
+    /// Deployment frequency (a day), lead time and time to restore (median seconds) and change failure rate (0 to 1) over days (30 by default, up to 730) or from and to (RFC 3339), the same length before, a trend by day, week or month and each service. service, team and environment filter; without environment only production ones count. Only stacks and servers the caller may read. band is reference guidance, empty for fewer than 5 events.
+    ///
+    /// `GET /api/delivery-metrics` · requires any role.
+    pub async fn read_delivery_metrics(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics", query, None).await
+    }
+
+    /// List measured deployments.
+    ///
+    /// The deployments behind a number, newest first: metric is frequency, lead or failed, all when left out; the filters are those of the metrics. total counts all, items holds up to 500. failures says why one counts as a failed change: failed, rollback, hotfix, incident or unhealthy.
+    ///
+    /// `GET /api/delivery-metrics/deployments` · requires any role.
+    pub async fn list_measured_deployments(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics/deployments", query, None).await
+    }
+
+    /// List measured incidents.
+    ///
+    /// The incidents behind time to restore; open=true adds those not restored yet. One the caller may not open has no ID, number or title.
+    ///
+    /// `GET /api/delivery-metrics/incidents` · requires any role.
+    pub async fn list_measured_incidents(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics/incidents", query, None).await
+    }
+
+    /// List delivery services.
+    ///
+    /// Stacks, GitOps syncs and projects of webhook sources with deployments.
+    ///
+    /// `GET /api/delivery-metrics/services` · requires any role.
+    pub async fn list_delivery_services(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics/services", query, None).await
+    }
+
+    /// Change a delivery service.
+    ///
+    /// Name, team and environment (empty uses what its deployments name). mergedInto counts its deployments as another service's. Current revision required. Audited as deliverymetrics.service.update.
+    ///
+    /// `PUT /api/delivery-metrics/services/{id}` · requires administrator.
+    ///
+    /// Body schema: `DeliveryServiceInput` in the OpenAPI contract.
+    pub async fn change_delivery_service<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/delivery-metrics/services/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Delivery Metrics settings.
+    ///
+    /// What counts as a deployment, a failure and a restored service, how long deployments are kept and the weekly report.
+    ///
+    /// `GET /api/delivery-metrics/settings` · requires any role.
+    pub async fn read_delivery_metrics_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics/settings", query, None).await
+    }
+
+    /// Change Delivery Metrics settings.
+    ///
+    /// Current revision required. Definitions apply when numbers are read, so they change the past too. Audited as deliverymetrics.settings.
+    ///
+    /// `PUT /api/delivery-metrics/settings` · requires administrator.
+    ///
+    /// Body schema: `DeliveryMetricSettings` in the OpenAPI contract.
+    pub async fn change_delivery_metrics_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/delivery-metrics/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List delivery sources.
+    ///
+    /// Other pipelines that report deployments to a webhook. Secrets are never shown again.
+    ///
+    /// `GET /api/delivery-metrics/sources` · requires administrator.
+    pub async fn list_delivery_sources(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/delivery-metrics/sources", query, None).await
+    }
+
+    /// Create a delivery source.
+    ///
+    /// kind is gitlab, github or generic. secret is shown once. Audited as deliverymetrics.source.create.
+    ///
+    /// `POST /api/delivery-metrics/sources` · requires administrator.
+    ///
+    /// Body schema: `DeliverySourceInput` in the OpenAPI contract.
+    pub async fn create_delivery_source<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/delivery-metrics/sources", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a delivery source.
+    ///
+    /// Name and enabled; the kind stays. Current revision required. Audited as deliverymetrics.source.update.
+    ///
+    /// `PUT /api/delivery-metrics/sources/{id}` · requires administrator.
+    ///
+    /// Body schema: `DeliverySourceInput` in the OpenAPI contract.
+    pub async fn change_delivery_source<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/delivery-metrics/sources/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rotate a delivery source's secret.
+    ///
+    /// The old secret stops working at once. Audited as deliverymetrics.source.rotate.
+    ///
+    /// `POST /api/delivery-metrics/sources/{id}/rotate` · requires administrator.
+    pub async fn rotate_delivery_source_s_secret(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/delivery-metrics/sources/{id}/rotate", &[("id", id)]), &[], None).await
+    }
+
+    /// Remove a delivery source.
+    ///
+    /// Its deployments are removed with it. Audited as deliverymetrics.source.delete.
+    ///
+    /// `DELETE /api/delivery-metrics/sources/{id}` · requires administrator.
+    pub async fn remove_delivery_source(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/delivery-metrics/sources/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Send the delivery report.
+    ///
+    /// Sends the last 7 days of every service to the Alerters as a delivery_report alert, at most once a minute. Audited as deliverymetrics.report.send.
+    ///
+    /// `POST /api/delivery-metrics/report` · requires administrator.
+    pub async fn send_delivery_report(&self) -> Result<Value> {
+        self.call("POST", "/api/delivery-metrics/report", &[], None).await
+    }
+
     /// Read Databases settings.
     ///
     /// backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long. alertRules are the starter alert rules, each off until turned on, with their thresholds; they raise alerts of type database.

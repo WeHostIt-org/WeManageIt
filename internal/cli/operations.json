@@ -5303,6 +5303,170 @@
     "Status": 200
   },
   {
+    "Name": "readDeliveryMetrics",
+    "Method": "GET",
+    "Path": "/api/delivery-metrics",
+    "Title": "Read delivery metrics",
+    "Note": "Deployment frequency (a day), lead time and time to restore (median seconds) and change failure rate (0 to 1) over days (30 by default, up to 730) or from and to (RFC 3339), the same length before, a trend by day, week or month and each service. service, team and environment filter; without environment only production ones count. Only stacks and servers the caller may read. band is reference guidance, empty for fewer than 5 events.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeliveryMetrics",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listMeasuredDeployments",
+    "Method": "GET",
+    "Path": "/api/delivery-metrics/deployments",
+    "Title": "List measured deployments",
+    "Note": "The deployments behind a number, newest first: metric is frequency, lead or failed, all when left out; the filters are those of the metrics. total counts all, items holds up to 500. failures says why one counts as a failed change: failed, rollback, hotfix, incident or unhealthy.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeliveryDeployments",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listMeasuredIncidents",
+    "Method": "GET",
+    "Path": "/api/delivery-metrics/incidents",
+    "Title": "List measured incidents",
+    "Note": "The incidents behind time to restore; open=true adds those not restored yet. One the caller may not open has no ID, number or title.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeliveryIncidents",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDeliveryServices",
+    "Method": "GET",
+    "Path": "/api/delivery-metrics/services",
+    "Title": "List delivery services",
+    "Note": "Stacks, GitOps syncs and projects of webhook sources with deployments.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeliveryService[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeDeliveryService",
+    "Method": "PUT",
+    "Path": "/api/delivery-metrics/services/{id}",
+    "Title": "Change a delivery service",
+    "Note": "Name, team and environment (empty uses what its deployments name). mergedInto counts its deployments as another service's. Current revision required. Audited as deliverymetrics.service.update.",
+    "Access": "admin",
+    "Input": "DeliveryServiceInput",
+    "Output": "DeliveryServiceInput",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDeliveryMetricsSettings",
+    "Method": "GET",
+    "Path": "/api/delivery-metrics/settings",
+    "Title": "Read Delivery Metrics settings",
+    "Note": "What counts as a deployment, a failure and a restored service, how long deployments are kept and the weekly report.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeliverySettingsView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeDeliveryMetricsSettings",
+    "Method": "PUT",
+    "Path": "/api/delivery-metrics/settings",
+    "Title": "Change Delivery Metrics settings",
+    "Note": "Current revision required. Definitions apply when numbers are read, so they change the past too. Audited as deliverymetrics.settings.",
+    "Access": "admin",
+    "Input": "DeliveryMetricSettings",
+    "Output": "DeliverySettingsView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDeliverySources",
+    "Method": "GET",
+    "Path": "/api/delivery-metrics/sources",
+    "Title": "List delivery sources",
+    "Note": "Other pipelines that report deployments to a webhook. Secrets are never shown again.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DeliverySource[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDeliverySource",
+    "Method": "POST",
+    "Path": "/api/delivery-metrics/sources",
+    "Title": "Create a delivery source",
+    "Note": "kind is gitlab, github or generic. secret is shown once. Audited as deliverymetrics.source.create.",
+    "Access": "admin",
+    "Input": "DeliverySourceInput",
+    "Output": "DeliverySourceSecret",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeDeliverySource",
+    "Method": "PUT",
+    "Path": "/api/delivery-metrics/sources/{id}",
+    "Title": "Change a delivery source",
+    "Note": "Name and enabled; the kind stays. Current revision required. Audited as deliverymetrics.source.update.",
+    "Access": "admin",
+    "Input": "DeliverySourceInput",
+    "Output": "DeliverySource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rotateDeliverySourceSSecret",
+    "Method": "POST",
+    "Path": "/api/delivery-metrics/sources/{id}/rotate",
+    "Title": "Rotate a delivery source's secret",
+    "Note": "The old secret stops working at once. Audited as deliverymetrics.source.rotate.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DeliverySourceSecret",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeDeliverySource",
+    "Method": "DELETE",
+    "Path": "/api/delivery-metrics/sources/{id}",
+    "Title": "Remove a delivery source",
+    "Note": "Its deployments are removed with it. Audited as deliverymetrics.source.delete.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "sendDeliveryReport",
+    "Method": "POST",
+    "Path": "/api/delivery-metrics/report",
+    "Title": "Send the delivery report",
+    "Note": "Sends the last 7 days of every service to the Alerters as a delivery_report alert, at most once a minute. Audited as deliverymetrics.report.send.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readDatabasesSettings",
     "Method": "GET",
     "Path": "/api/databases/settings",

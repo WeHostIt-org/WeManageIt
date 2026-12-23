@@ -134,7 +134,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "network_quality" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "remote_break_glass" | "recovery_drill_failed" | "ai_model_server_down" | "ai_model_gpu_memory" | "iac_drift_detected" | "proxmox_guest_stopped" | "proxmox_backup_missing" | "proxmox_node_updates" | "proxmox_disk_health" | "proxmox_certificate" | "proxmox_template_age" | "proxmox_capacity" | "proxmox_snapshots" | "proxmox_drift" | "network_path" | "crowdsec_backup_failed" | "crowdsec_held_updates" | "network_path_private_exposed" | "network_path_public_not_proxied" | "network_path_public_no_route" | "network_path_docker_bypass" | "network_path_class_mismatch" | "network_path_no_outbound" | "network_path_proxy_target_public" | "network_path_mesh_no_rules" | "network_path_mesh_route_unused" | "network_path_egress_mismatch" | "network_path_mesh_range_refused" | "network_quality" | "delivery_report" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -450,8 +450,20 @@ export type DefinitionBundle = { items: ({ folder: string; kind: string; name: s
 export type DefinitionChanges = { changes: Record<string, unknown>; };
 export type DefinitionImport = { bundle?: { items?: ({ folder?: string; kind?: string; name?: string; spec?: Record<string, unknown> | null; })[] | null; variables?: ({ name?: string; secret?: boolean; value?: string | null; })[] | null; } | null; dryRun?: boolean; env?: string; files?: Record<string, string> | null; kinds?: string[] | null; message?: string; prune?: boolean; };
 export type Delivery = { commit: string; delivery: string; detail: string; jobId: string; jobState: string; outcome: string; receivedAt: string; ref: string; sequence: number; };
+export type DeliveryDeployments = { items: ({ at: string; commit: string; committedAt: string | null; environment: string; failures: string[] | null; hotfix: boolean; id: string; jobId: string; kind: string; label: string; leadSeconds: number | null; repeat: boolean; rollback: boolean; service: string; serviceId: string; source: string; state: string; team: string; url: string; })[] | null; total: number; };
+export type DeliveryHookResult = { result: string; };
+export type DeliveryIncidents = { items: ({ deploymentId: string; environment: string; id: string; number: number; openedAt: string; restoreSeconds: number | null; restoredAt: string | null; service: string; serviceId: string; severity: number; team: string; title: string; })[] | null; total: number; };
+export type DeliveryMetricSettings = { definitions: { failedDeploys?: boolean; hotfixWords?: string[] | null; hotfixes?: boolean; incidentHours?: number; kinds?: string[] | null; onlyAfterDeploy?: boolean; production?: string[] | null; restored?: string; rollbackWords?: string[] | null; rollbacks?: boolean; severity?: number; timezone?: string; unhealthyMinutes?: number; untagged?: string; }; keepDays: number; report?: { day?: number; hour?: number; weekly?: boolean; }; revision: number; updatedAt?: string; updatedBy?: string; };
+export type DeliveryMetrics = { environments: string[] | null; from: string; lead: { buckets: ({ count: number; label: string; seconds: number; })[] | null; count: number; max: number | null; p50: number | null; p75: number | null; p90: number | null; }; manage: boolean; restore: { buckets: ({ count: number; label: string; seconds: number; })[] | null; count: number; max: number | null; p50: number | null; p75: number | null; p90: number | null; }; services: ({ environment: string; id: string; name: string; summary: { deployments: number; failed: number; failure: { band: string; count: number; previous: number | null; value: number | null; }; frequency: { band: string; count: number; previous: number | null; value: number | null; }; incidents: number; lead: { band: string; count: number; previous: number | null; value: number | null; }; restore: { band: string; count: number; previous: number | null; value: number | null; }; }; team: string; })[] | null; summary: { deployments: number; failed: number; failure: { band: string; count: number; previous: number | null; value: number | null; }; frequency: { band: string; count: number; previous: number | null; value: number | null; }; incidents: number; lead: { band: string; count: number; previous: number | null; value: number | null; }; restore: { band: string; count: number; previous: number | null; value: number | null; }; }; teams: string[] | null; timezone: string; to: string; trend: ({ changes: number; deployments: number; end: string; failed: number; incidents: number; leadP50: number | null; restoreP50: number | null; start: string; })[] | null; unit: string; };
 export type DeliveryPage = { items: Delivery[]; nextCursor: number; };
+export type DeliveryReportInput = { at?: string; commit?: string; committedAt?: string; environment?: string; hotfix?: boolean; id: string; label?: string; rollback?: boolean; service: string; state: string; url?: string; };
 export type DeliveryRules = { bypassGroups?: string[] | null; bypassUsers?: string[] | null; git?: { commit?: string; error?: string; intervalSeconds?: number; path?: string; prune?: boolean; pull?: boolean; push?: boolean; repositoryId?: string | null; status?: string; syncedAt?: string | null; webhook?: string; }; pathPrefix?: string; promotesFrom?: string; promotesTo?: string | null; protected?: boolean; requireApprovals?: number; requireCi?: boolean; restrictForks?: boolean; restrictPublicApps?: boolean; restrictPublicLinks?: boolean; version?: number; workspaceId?: string; };
+export type DeliveryService = { deployments: number; environment: string; id: string; lastAt: string | null; mergedInto: string; name: string; origin: string; revision: number; stackId: string; team: string; };
+export type DeliveryServiceInput = { environment?: string; mergedInto?: string; name?: string; revision: number; team?: string; };
+export type DeliverySettingsView = { definitions: { failedDeploys: boolean; hotfixWords: string[] | null; hotfixes: boolean; incidentHours: number; kinds: string[] | null; onlyAfterDeploy: boolean; production: string[] | null; restored: string; rollbackWords: string[] | null; rollbacks: boolean; severity: number; timezone: string; unhealthyMinutes: number; untagged: string; }; keepDays: number; kinds: string[] | null; report: { day: number; hour: number; weekly: boolean; }; revision: number; updatedAt: string; updatedBy: string; };
+export type DeliverySource = { createdAt: string; deployments: number; enabled: boolean; id: string; kind: string; lastAt: string | null; lastResult: string; name: string; path: string; revision: number; };
+export type DeliverySourceInput = { enabled?: boolean; kind: string; name: string; revision?: number; };
+export type DeliverySourceSecret = { id: string; path: string; secret: string; };
 export type DesktopApproval = { codeChallenge?: string; codeChallengeMethod?: string; device?: string; os?: string; redirectUri?: string; state?: string; };
 export type DesktopHandoff = { handoff: string; path: string; };
 export type DesktopHandoffApproval = { handoff?: string; };
@@ -4508,6 +4520,84 @@ export interface Operations {
    * `PUT /api/network-quality/settings` · requires administrator.
    */
   changeNetworkQualitySettings(body: NetworkQualitySettings): Promise<NetworkQualitySettings>;
+  /**
+   * Read delivery metrics.
+   * Deployment frequency (a day), lead time and time to restore (median seconds) and change failure rate (0 to 1) over days (30 by default, up to 730) or from and to (RFC 3339), the same length before, a trend by day, week or month and each service. service, team and environment filter; without environment only production ones count. Only stacks and servers the caller may read. band is reference guidance, empty for fewer than 5 events.
+   * `GET /api/delivery-metrics` · requires any role.
+   */
+  readDeliveryMetrics(query?: Query): Promise<DeliveryMetrics>;
+  /**
+   * List measured deployments.
+   * The deployments behind a number, newest first: metric is frequency, lead or failed, all when left out; the filters are those of the metrics. total counts all, items holds up to 500. failures says why one counts as a failed change: failed, rollback, hotfix, incident or unhealthy.
+   * `GET /api/delivery-metrics/deployments` · requires any role.
+   */
+  listMeasuredDeployments(query?: Query): Promise<DeliveryDeployments>;
+  /**
+   * List measured incidents.
+   * The incidents behind time to restore; open=true adds those not restored yet. One the caller may not open has no ID, number or title.
+   * `GET /api/delivery-metrics/incidents` · requires any role.
+   */
+  listMeasuredIncidents(query?: Query): Promise<DeliveryIncidents>;
+  /**
+   * List delivery services.
+   * Stacks, GitOps syncs and projects of webhook sources with deployments.
+   * `GET /api/delivery-metrics/services` · requires any role.
+   */
+  listDeliveryServices(query?: Query): Promise<DeliveryService[]>;
+  /**
+   * Change a delivery service.
+   * Name, team and environment (empty uses what its deployments name). mergedInto counts its deployments as another service's. Current revision required. Audited as deliverymetrics.service.update.
+   * `PUT /api/delivery-metrics/services/{id}` · requires administrator.
+   */
+  changeDeliveryService(id: string, body: DeliveryServiceInput): Promise<DeliveryServiceInput>;
+  /**
+   * Read Delivery Metrics settings.
+   * What counts as a deployment, a failure and a restored service, how long deployments are kept and the weekly report.
+   * `GET /api/delivery-metrics/settings` · requires any role.
+   */
+  readDeliveryMetricsSettings(query?: Query): Promise<DeliverySettingsView>;
+  /**
+   * Change Delivery Metrics settings.
+   * Current revision required. Definitions apply when numbers are read, so they change the past too. Audited as deliverymetrics.settings.
+   * `PUT /api/delivery-metrics/settings` · requires administrator.
+   */
+  changeDeliveryMetricsSettings(body: DeliveryMetricSettings): Promise<DeliverySettingsView>;
+  /**
+   * List delivery sources.
+   * Other pipelines that report deployments to a webhook. Secrets are never shown again.
+   * `GET /api/delivery-metrics/sources` · requires administrator.
+   */
+  listDeliverySources(query?: Query): Promise<DeliverySource[]>;
+  /**
+   * Create a delivery source.
+   * kind is gitlab, github or generic. secret is shown once. Audited as deliverymetrics.source.create.
+   * `POST /api/delivery-metrics/sources` · requires administrator.
+   */
+  createDeliverySource(body: DeliverySourceInput): Promise<DeliverySourceSecret>;
+  /**
+   * Change a delivery source.
+   * Name and enabled; the kind stays. Current revision required. Audited as deliverymetrics.source.update.
+   * `PUT /api/delivery-metrics/sources/{id}` · requires administrator.
+   */
+  changeDeliverySource(id: string, body: DeliverySourceInput): Promise<DeliverySource>;
+  /**
+   * Rotate a delivery source's secret.
+   * The old secret stops working at once. Audited as deliverymetrics.source.rotate.
+   * `POST /api/delivery-metrics/sources/{id}/rotate` · requires administrator.
+   */
+  rotateDeliverySourceSSecret(id: string): Promise<DeliverySourceSecret>;
+  /**
+   * Remove a delivery source.
+   * Its deployments are removed with it. Audited as deliverymetrics.source.delete.
+   * `DELETE /api/delivery-metrics/sources/{id}` · requires administrator.
+   */
+  removeDeliverySource(id: string): Promise<OK>;
+  /**
+   * Send the delivery report.
+   * Sends the last 7 days of every service to the Alerters as a delivery_report alert, at most once a minute. Audited as deliverymetrics.report.send.
+   * `POST /api/delivery-metrics/report` · requires administrator.
+   */
+  sendDeliveryReport(): Promise<OK>;
   /**
    * Read Databases settings.
    * backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long. alertRules are the starter alert rules, each off until turned on, with their thresholds; they raise alerts of type database.
@@ -19027,6 +19117,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDatabase: ["PUT","/api/databases/{id}",["id"],true],
   changeDatabasesSettings: ["PUT","/api/databases/settings",[],true],
   changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
+  changeDeliveryMetricsSettings: ["PUT","/api/delivery-metrics/settings",[],true],
+  changeDeliveryService: ["PUT","/api/delivery-metrics/services/{id}",["id"],true],
+  changeDeliverySource: ["PUT","/api/delivery-metrics/sources/{id}",["id"],true],
   changeDetectionRule: ["PUT","/api/detections/rules/{id}",["id"],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeDocsSettings: ["PUT","/api/docs/settings",[],true],
@@ -19253,6 +19346,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createDashboard2: ["POST","/api/work/dashboards",[],true],
   createDashboardFolder: ["POST","/api/dashboard-folders",[],true],
   createDashboardPlaylist: ["POST","/api/dashboard-playlists",[],true],
+  createDeliverySource: ["POST","/api/delivery-metrics/sources",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
   createDetectionRule: ["POST","/api/detections/rules",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
@@ -19765,6 +19859,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDatabaseBackups: ["GET","/api/backups",[],false],
   listDatabases: ["GET","/api/databases",[],false],
   listDefaultFavourites: ["GET","/api/quick-access/defaults",[],false],
+  listDeliveryServices: ["GET","/api/delivery-metrics/services",[],false],
+  listDeliverySources: ["GET","/api/delivery-metrics/sources",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
@@ -19912,6 +20008,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listMaintenanceWindows: ["GET","/api/uptime/maintenance",[],false],
   listManagedServers: ["GET","/api/agents",[],false],
   listManualCosts: ["GET","/api/costs/manual",[],false],
+  listMeasuredDeployments: ["GET","/api/delivery-metrics/deployments",[],false],
+  listMeasuredIncidents: ["GET","/api/delivery-metrics/incidents",[],false],
   listMonitorSBeats: ["GET","/api/uptime/monitors/{id}/beats",["id"],false],
   listMonitorSEvents: ["GET","/api/uptime/monitors/{id}/events",["id"],false],
   listMonitorTypes: ["GET","/api/uptime/types",[],false],
@@ -20438,6 +20536,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDatabaseSLatestSample: ["GET","/api/databases/{id}/sample",["id"],false],
   readDatabasesSettings: ["GET","/api/databases/settings",[],false],
   readDateAndTimeDefaults: ["GET","/api/settings/datetime",[],false],
+  readDeliveryMetrics: ["GET","/api/delivery-metrics",[],false],
+  readDeliveryMetricsSettings: ["GET","/api/delivery-metrics/settings",[],false],
   readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
   readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
   readDeployedVersion: ["GET","/api/actions/{id}/versions/{version}",["id","version"],false],
@@ -20879,6 +20979,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeDatabase: ["DELETE","/api/databases/{id}",["id"],false],
   removeDeclaredIntent: ["DELETE","/api/firewall/paths/intents/{id}",["id"],false],
   removeDefaultFavourite: ["DELETE","/api/quick-access/defaults/{id}",["id"],false],
+  removeDeliverySource: ["DELETE","/api/delivery-metrics/sources/{id}",["id"],false],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDeskSPortalLogo: ["POST","/api/work/projects/{project}/desk/logo/clear",["project"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
@@ -21077,6 +21178,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   rollBackSwarmService: ["POST","/api/swarms/{id}/services/{service}/rollback",["id","service"],false],
   rollProxmoxGuestBackToSnapshot: ["POST","/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback",["id","vmid","snapshot"],true],
   rollTableBack: ["POST","/api/pipelines/{id}/rollback",["id"],true],
+  rotateDeliverySourceSSecret: ["POST","/api/delivery-metrics/sources/{id}/rotate",["id"],false],
   rotateEventTriggerSToken: ["POST","/api/triggers/{id}/token",["id"],false],
   rotateGitWebhookSecret: ["POST","/api/git/repositories/{id}/webhook-secret",["id"],false],
   rotateIntegrationToken: ["POST","/api/incident-integrations/{id}/token",["id"],false],
@@ -21219,6 +21321,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchStoredRecordsToAddToCase: ["POST","/api/cases/evidence/search",[],true],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendCustomerNewSetUpLink: ["POST","/api/work/customers/{id}/setup",["id"],false],
+  sendDeliveryReport: ["POST","/api/delivery-metrics/report",[],false],
   sendFlowAlert: ["POST","/api/alerts/send",[],true],
   sendOpsDigestNow: ["POST","/api/ai/digests/{id}/run",["id"],false],
   sendPieceOfHostUpload: ["PATCH","/api/environments/{id}/host/files/uploads/{upload}",["id","upload"],true],

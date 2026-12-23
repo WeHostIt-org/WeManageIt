@@ -33,7 +33,7 @@ If the dashboard was saved in another window while you were editing, saving fail
 
 ## Widgets
 
-A standalone app offers only the widgets whose data it runs: WeObserveIt has no Monitor list, Verdict, My approvals or Servers widget. A dashboard brought from the full WeManageIt keeps them, marked as not included ([Editions](EDITIONS.md)).
+A standalone app offers only the widgets whose data it runs: WeObserveIt has no Monitor list, Verdict, My approvals, Delivery metrics or Servers widget. A dashboard brought from the full WeManageIt keeps them, marked as not included ([Editions](EDITIONS.md)).
 
 | Widget | Shows |
 |---|---|
@@ -42,6 +42,7 @@ A standalone app offers only the widgets whose data it runs: WeObserveIt has no 
 | Verdict | One sentence: "All systems normal", or what is wrong. |
 | Continue working | Pages and resources you opened recently in this browser. |
 | My approvals | Approvals waiting for an answer, and whether you may answer them. |
+| Delivery metrics | Deployment frequency, lead time, change failure rate and time to restore over the days you choose ([Delivery Metrics](DELIVERY-METRICS.md)). |
 | Servers | Servers with their state, CPU, memory, disk and last check-in, optionally by tag or only those with a problem. |
 | Open alerts | Open alerts by level. |
 | Monitor list | Uptime monitors with their state, recent checks, 24-hour uptime and response time. |

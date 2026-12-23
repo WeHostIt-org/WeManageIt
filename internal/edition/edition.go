@@ -53,7 +53,7 @@ type Edition struct {
 var Modules = []string{
 	"aci", "actions", "addons", "agents", "ai", "alerts", "api", "approvals", "apps", "audit", "auth", "automation",
 	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "checkouts", "clienterrors", "cloud",
-	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery", "docs",
+	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery", "deliverymetrics", "docs",
 	"encryption", "environments", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
 	"hosts", "iac",
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",

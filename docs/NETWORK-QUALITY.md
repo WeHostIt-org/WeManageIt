@@ -19,7 +19,7 @@ A Server without network probes can still be in a group: the others measure it, 
 | Full Mesh | Every Server measures every other |
 | Hub And Spoke | Every Server and each hub measure each other; the spokes do not measure one another |
 | Custom Pairs | Only the pairs you name, in both directions |
-| External Targets | Up to 20 hosts outside your Servers, by name or address. Every Server of the group measures them, or only the hubs in a hub and spoke group |
+| External Targets | Up to 50 hosts outside your Servers, by name or address. Every Server of the group measures them, or only the hubs in a hub and spoke group |
 | Method | **ICMP Echo** (a ping), **TCP Connect** (the time a connection to a port takes; a refused connection counts as an answer) or **UDP Echo** (between agents started with `-network-echo-port`; external targets are measured with ICMP instead) |
 | Seconds Between Rounds | 5 to 60 |
 | Packets A Round | 1 to 20 |

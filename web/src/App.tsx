@@ -652,6 +652,9 @@ const ObserveMigration = lazy(
 const ObservePolicies = lazy(
   () => import("./modules/observe/pages/NotificationPolicies"),
 );
+const DeliveryMetrics = lazy(
+  () => import("./modules/deliverymetrics/DeliveryMetrics"),
+);
 const NetworkQuality = lazy(
   () => import("./modules/netquality/NetworkQuality"),
 );
@@ -2366,6 +2369,7 @@ export default function App() {
       : []),
     // After the workspace pages, so Automation still opens on Workspace home.
     ["Change calendar", CalendarRange],
+    ["Delivery metrics", Gauge],
     ...(admin || automation.length > 0
       ? ([
           ["Approvals", BadgeCheck],
@@ -3089,6 +3093,15 @@ export default function App() {
                 )}
                 {page === "Procedures" && admin && (
                   <Procedures workspace={workspaceId || undefined} />
+                )}
+                {page === "Delivery metrics" && (
+                  <Suspense
+                    fallback={
+                      <RouteLoading label="Loading Delivery Metrics…" />
+                    }
+                  >
+                    <DeliveryMetrics user={user} />
+                  </Suspense>
                 )}
                 {page === "Change calendar" && (
                   <Suspense

@@ -231,6 +231,8 @@ var Rights = []Right{
 		match: []string{"* /api/observe/rules*", "* /api/observe/silences*", "* /api/observe/slos*", "* /api/observe/annotations*", "* /api/observe/policies*", "* /api/observe/time-intervals*"}},
 	{Name: "netmesh.manage", Label: "Network quality", Description: "Create, change and remove Network Quality groups, set the address each server is reached at, capture network paths and change the page's settings. Applies to every server, whatever the person's other permissions.",
 		match: []string{"* /api/network-quality*"}},
+	{Name: "deliverymetrics.manage", Label: "Delivery metrics", Description: "See the Delivery Metrics of every service, change what counts as a deployment or a failure, rename and merge services, add webhook sources with their secrets, and send the report.",
+		match: []string{"* /api/delivery-metrics*"}},
 	{Name: "settings.read", Label: "Read instance settings", Description: "General, HTTPS, encryption status, telemetry, terminal, job and audit settings, read-only.",
 		match: []string{"GET /api/settings*", "GET /api/tls*", "GET /api/security*", "GET /api/telemetry*", "GET /api/terminals/settings", "GET /api/jobs/settings", "GET /api/audit/settings", "GET /api/audit/destinations", "GET /api/iam/settings"}},
 	{Name: "servers.create", Label: "Create servers", Description: "Add servers, enrollment keys, clusters and Docker Swarms.",

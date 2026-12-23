@@ -12,7 +12,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
 | Infrastructure | 411 | 33 |
-| Automation | 276 | 70 |
+| Automation | 287 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
 | Security & access | 248 | 29 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 17 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1724** | **332** |
+| **Total** | **1735** | **332** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -827,6 +827,22 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-0762 — Restrict approvals to specified groups.
 - [x] WMI-3040 — Rejecting an approval needs a person in the app with their own role, as approving does, for every kind (API keys, run and plugin tokens and AI clients refused wherever they could not approve); no recent sign-in, and the requester may still withdraw.
 - [x] WMI-3041 — Require Recent Sign-In on Flow approval nodes, off by default; Run Action, Run Procedure, Stack, Run Command on Server and Create Proxmox Guest force it on and show it locked.
+
+#### Delivery metrics
+
+[Delivery Metrics](DELIVERY-METRICS.md)
+
+- [x] WMI-3672 — Finished deployments of Stacks, GitOps syncs and containers taken from the change ledger, once each, with history from before the feature.
+- [x] WMI-3673 — Webhook sources for GitLab, GitHub and any other pipeline, each with a sealed secret shown once and rotated in one step, checked in constant time, with limits on size and rate.
+- [x] WMI-3674 — Deployment frequency, lead time for changes, change failure rate and time to restore, each against the same length of time before, by service, team and environment.
+- [x] WMI-3675 — Definitions in the settings: kinds of execution, production environments, what makes a failed change, the time window for incidents and unhealthy Stacks, severity and time zone. They apply to the past too.
+- [x] WMI-3676 — Rollbacks, hotfixes, incidents and unhealthy Stacks matched to the deployment before them, with late and repeated events counted correctly.
+- [x] WMI-3677 — Trends by day, week or month in the chosen time zone, and the spread of lead and restore times.
+- [x] WMI-3678 — Every number opens the deployments or incidents it is made of, with a CSV export.
+- [x] WMI-3679 — Services renamed, given a team and an environment, and counted as one when a pipeline and a Stack deploy the same thing.
+- [x] WMI-3680 — Reference ranges shown as guidance, only from five events on.
+- [x] WMI-3681 — A Delivery metrics dashboard widget and a weekly report to the Alerters.
+- [x] WMI-3682 — No person is stored or shown; numbers cover only services the caller may read, with a right to manage, audited changes, and the API, CLI, client library and read-only MCP operations.
 
 #### Change Calendar
 

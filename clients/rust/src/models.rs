@@ -21132,6 +21132,432 @@ pub struct Delivery {
     pub sequence: i64,
 }
 
+/// `DeliveryDeployments` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryDeployments {
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<DeliveryDeploymentsItemsItem>>,
+    #[serde(rename = "total")]
+    pub total: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryDeploymentsItemsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "commit")]
+    pub commit: ::std::string::String,
+    #[serde(rename = "committedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub committed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "failures", skip_serializing_if = "::std::option::Option::is_none")]
+    pub failures: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hotfix")]
+    pub hotfix: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "jobId")]
+    pub job_id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "leadSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lead_seconds: ::std::option::Option<f64>,
+    #[serde(rename = "repeat")]
+    pub repeat: bool,
+    #[serde(rename = "rollback")]
+    pub rollback: bool,
+    #[serde(rename = "service")]
+    pub service: ::std::string::String,
+    #[serde(rename = "serviceId")]
+    pub service_id: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "team")]
+    pub team: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+/// `DeliveryHookResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryHookResult {
+    #[serde(rename = "result")]
+    pub result: ::std::string::String,
+}
+
+/// `DeliveryIncidents` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryIncidents {
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<DeliveryIncidentsItemsItem>>,
+    #[serde(rename = "total")]
+    pub total: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryIncidentsItemsItem {
+    #[serde(rename = "deploymentId")]
+    pub deployment_id: ::std::string::String,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "number")]
+    pub number: i64,
+    #[serde(rename = "openedAt")]
+    pub opened_at: ::std::string::String,
+    #[serde(rename = "restoreSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub restore_seconds: ::std::option::Option<f64>,
+    #[serde(rename = "restoredAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub restored_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "service")]
+    pub service: ::std::string::String,
+    #[serde(rename = "serviceId")]
+    pub service_id: ::std::string::String,
+    #[serde(rename = "severity")]
+    pub severity: i64,
+    #[serde(rename = "team")]
+    pub team: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `DeliveryMetricSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricSettings {
+    #[serde(rename = "definitions")]
+    pub definitions: DeliveryMetricSettingsDefinitions,
+    #[serde(rename = "keepDays")]
+    pub keep_days: i64,
+    #[serde(rename = "report", skip_serializing_if = "::std::option::Option::is_none")]
+    pub report: ::std::option::Option<DeliveryMetricSettingsReport>,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricSettingsDefinitions {
+    #[serde(rename = "failedDeploys", skip_serializing_if = "::std::option::Option::is_none")]
+    pub failed_deploys: ::std::option::Option<bool>,
+    #[serde(rename = "hotfixWords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hotfix_words: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hotfixes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hotfixes: ::std::option::Option<bool>,
+    #[serde(rename = "incidentHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub incident_hours: ::std::option::Option<i64>,
+    #[serde(rename = "kinds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kinds: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "onlyAfterDeploy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub only_after_deploy: ::std::option::Option<bool>,
+    #[serde(rename = "production", skip_serializing_if = "::std::option::Option::is_none")]
+    pub production: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "restored", skip_serializing_if = "::std::option::Option::is_none")]
+    pub restored: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "rollbackWords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rollback_words: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "rollbacks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rollbacks: ::std::option::Option<bool>,
+    #[serde(rename = "severity", skip_serializing_if = "::std::option::Option::is_none")]
+    pub severity: ::std::option::Option<i64>,
+    #[serde(rename = "timezone", skip_serializing_if = "::std::option::Option::is_none")]
+    pub timezone: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "unhealthyMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unhealthy_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "untagged", skip_serializing_if = "::std::option::Option::is_none")]
+    pub untagged: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricSettingsReport {
+    #[serde(rename = "day", skip_serializing_if = "::std::option::Option::is_none")]
+    pub day: ::std::option::Option<i64>,
+    #[serde(rename = "hour", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hour: ::std::option::Option<i64>,
+    #[serde(rename = "weekly", skip_serializing_if = "::std::option::Option::is_none")]
+    pub weekly: ::std::option::Option<bool>,
+}
+
+/// `DeliveryMetrics` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetrics {
+    #[serde(rename = "environments", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environments: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "lead")]
+    pub lead: DeliveryMetricsLead,
+    #[serde(rename = "manage")]
+    pub manage: bool,
+    #[serde(rename = "restore")]
+    pub restore: DeliveryMetricsRestore,
+    #[serde(rename = "services", skip_serializing_if = "::std::option::Option::is_none")]
+    pub services: ::std::option::Option<::std::vec::Vec<DeliveryMetricsServicesItem>>,
+    #[serde(rename = "summary")]
+    pub summary: DeliveryMetricsSummary,
+    #[serde(rename = "teams", skip_serializing_if = "::std::option::Option::is_none")]
+    pub teams: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "timezone")]
+    pub timezone: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+    #[serde(rename = "trend", skip_serializing_if = "::std::option::Option::is_none")]
+    pub trend: ::std::option::Option<::std::vec::Vec<DeliveryMetricsTrendItem>>,
+    #[serde(rename = "unit")]
+    pub unit: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsLead {
+    #[serde(rename = "buckets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub buckets: ::std::option::Option<::std::vec::Vec<DeliveryMetricsLeadBucketsItem>>,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "max", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<f64>,
+    #[serde(rename = "p50", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p50: ::std::option::Option<f64>,
+    #[serde(rename = "p75", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p75: ::std::option::Option<f64>,
+    #[serde(rename = "p90", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p90: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsLeadBucketsItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "seconds")]
+    pub seconds: f64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsRestore {
+    #[serde(rename = "buckets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub buckets: ::std::option::Option<::std::vec::Vec<DeliveryMetricsRestoreBucketsItem>>,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "max", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<f64>,
+    #[serde(rename = "p50", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p50: ::std::option::Option<f64>,
+    #[serde(rename = "p75", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p75: ::std::option::Option<f64>,
+    #[serde(rename = "p90", skip_serializing_if = "::std::option::Option::is_none")]
+    pub p90: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsRestoreBucketsItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "seconds")]
+    pub seconds: f64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsServicesItem {
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: DeliveryMetricsServicesItemSummary,
+    #[serde(rename = "team")]
+    pub team: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsServicesItemSummary {
+    #[serde(rename = "deployments")]
+    pub deployments: i64,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "failure")]
+    pub failure: DeliveryMetricsServicesItemSummaryFailure,
+    #[serde(rename = "frequency")]
+    pub frequency: DeliveryMetricsServicesItemSummaryFrequency,
+    #[serde(rename = "incidents")]
+    pub incidents: i64,
+    #[serde(rename = "lead")]
+    pub lead: DeliveryMetricsServicesItemSummaryLead,
+    #[serde(rename = "restore")]
+    pub restore: DeliveryMetricsServicesItemSummaryRestore,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsServicesItemSummaryFailure {
+    #[serde(rename = "band")]
+    pub band: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "previous", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous: ::std::option::Option<f64>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsServicesItemSummaryFrequency {
+    #[serde(rename = "band")]
+    pub band: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "previous", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous: ::std::option::Option<f64>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsServicesItemSummaryLead {
+    #[serde(rename = "band")]
+    pub band: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "previous", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous: ::std::option::Option<f64>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsServicesItemSummaryRestore {
+    #[serde(rename = "band")]
+    pub band: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "previous", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous: ::std::option::Option<f64>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsSummary {
+    #[serde(rename = "deployments")]
+    pub deployments: i64,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "failure")]
+    pub failure: DeliveryMetricsSummaryFailure,
+    #[serde(rename = "frequency")]
+    pub frequency: DeliveryMetricsSummaryFrequency,
+    #[serde(rename = "incidents")]
+    pub incidents: i64,
+    #[serde(rename = "lead")]
+    pub lead: DeliveryMetricsSummaryLead,
+    #[serde(rename = "restore")]
+    pub restore: DeliveryMetricsSummaryRestore,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsSummaryFailure {
+    #[serde(rename = "band")]
+    pub band: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "previous", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous: ::std::option::Option<f64>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsSummaryFrequency {
+    #[serde(rename = "band")]
+    pub band: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "previous", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous: ::std::option::Option<f64>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsSummaryLead {
+    #[serde(rename = "band")]
+    pub band: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "previous", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous: ::std::option::Option<f64>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsSummaryRestore {
+    #[serde(rename = "band")]
+    pub band: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "previous", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous: ::std::option::Option<f64>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryMetricsTrendItem {
+    #[serde(rename = "changes")]
+    pub changes: i64,
+    #[serde(rename = "deployments")]
+    pub deployments: i64,
+    #[serde(rename = "end")]
+    pub end: ::std::string::String,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "incidents")]
+    pub incidents: i64,
+    #[serde(rename = "leadP50", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lead_p50: ::std::option::Option<f64>,
+    #[serde(rename = "restoreP50", skip_serializing_if = "::std::option::Option::is_none")]
+    pub restore_p50: ::std::option::Option<f64>,
+    #[serde(rename = "start")]
+    pub start: ::std::string::String,
+}
+
 /// `DeliveryPage` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -21140,6 +21566,34 @@ pub struct DeliveryPage {
     pub items: ::std::vec::Vec<Delivery>,
     #[serde(rename = "nextCursor")]
     pub next_cursor: i64,
+}
+
+/// `DeliveryReportInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryReportInput {
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "commit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commit: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "committedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub committed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "environment", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hotfix", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hotfix: ::std::option::Option<bool>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label", skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "rollback", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rollback: ::std::option::Option<bool>,
+    #[serde(rename = "service")]
+    pub service: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
+    pub url: ::std::option::Option<::std::string::String>,
 }
 
 /// `DeliveryRules` in the OpenAPI contract.
@@ -21201,6 +21655,164 @@ pub struct DeliveryRulesGit {
     pub synced_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "webhook", skip_serializing_if = "::std::option::Option::is_none")]
     pub webhook: ::std::option::Option<::std::string::String>,
+}
+
+/// `DeliveryService` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryService {
+    #[serde(rename = "deployments")]
+    pub deployments: i64,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "mergedInto")]
+    pub merged_into: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "origin")]
+    pub origin: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "stackId")]
+    pub stack_id: ::std::string::String,
+    #[serde(rename = "team")]
+    pub team: ::std::string::String,
+}
+
+/// `DeliveryServiceInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliveryServiceInput {
+    #[serde(rename = "environment", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "mergedInto", skip_serializing_if = "::std::option::Option::is_none")]
+    pub merged_into: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "team", skip_serializing_if = "::std::option::Option::is_none")]
+    pub team: ::std::option::Option<::std::string::String>,
+}
+
+/// `DeliverySettingsView` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliverySettingsView {
+    #[serde(rename = "definitions")]
+    pub definitions: DeliverySettingsViewDefinitions,
+    #[serde(rename = "keepDays")]
+    pub keep_days: i64,
+    #[serde(rename = "kinds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kinds: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "report")]
+    pub report: DeliverySettingsViewReport,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliverySettingsViewDefinitions {
+    #[serde(rename = "failedDeploys")]
+    pub failed_deploys: bool,
+    #[serde(rename = "hotfixWords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hotfix_words: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hotfixes")]
+    pub hotfixes: bool,
+    #[serde(rename = "incidentHours")]
+    pub incident_hours: i64,
+    #[serde(rename = "kinds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kinds: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "onlyAfterDeploy")]
+    pub only_after_deploy: bool,
+    #[serde(rename = "production", skip_serializing_if = "::std::option::Option::is_none")]
+    pub production: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "restored")]
+    pub restored: ::std::string::String,
+    #[serde(rename = "rollbackWords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rollback_words: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "rollbacks")]
+    pub rollbacks: bool,
+    #[serde(rename = "severity")]
+    pub severity: i64,
+    #[serde(rename = "timezone")]
+    pub timezone: ::std::string::String,
+    #[serde(rename = "unhealthyMinutes")]
+    pub unhealthy_minutes: i64,
+    #[serde(rename = "untagged")]
+    pub untagged: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliverySettingsViewReport {
+    #[serde(rename = "day")]
+    pub day: i64,
+    #[serde(rename = "hour")]
+    pub hour: i64,
+    #[serde(rename = "weekly")]
+    pub weekly: bool,
+}
+
+/// `DeliverySource` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliverySource {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "deployments")]
+    pub deployments: i64,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "lastAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lastResult")]
+    pub last_result: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+}
+
+/// `DeliverySourceInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliverySourceInput {
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+}
+
+/// `DeliverySourceSecret` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DeliverySourceSecret {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "secret")]
+    pub secret: ::std::string::String,
 }
 
 /// `DesktopApproval` in the OpenAPI contract.

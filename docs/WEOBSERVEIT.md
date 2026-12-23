@@ -93,7 +93,7 @@ WeObserveIt has every part of the full WeManageIt's Observe and Dashboards excep
 - **Collectors.** The Alloy Gateway is a Core add-on, so OTLP over gRPC and syslog are not received; send OTLP over HTTP, or run your own collector that sends OTLP over HTTP.
 - **Profiles.** Continuous profiles are kept by the Pyroscope add-on; the Profiles page is not shown.
 - **Discovery from a Server's containers** in scrape jobs; list targets or use HTTP service discovery instead.
-- **Dashboard widgets** that show what WeObserveIt does not run: Monitor list, Verdict, My approvals and Servers. A dashboard made in the full WeManageIt keeps them, and they say they are not included.
+- **Dashboard widgets** that show what WeObserveIt does not run: Monitor list, Verdict, My approvals, Delivery metrics and Servers. A dashboard made in the full WeManageIt keeps them, and they say they are not included.
 - **Metrics read in place** from Server monitoring, Kubernetes and uptime history (`wmi_host_*`, `wmi_kube_*`, `wmi_uptime_*`), and muting alert rules during Status maintenance windows.
 
 ## Storage

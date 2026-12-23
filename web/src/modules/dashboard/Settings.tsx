@@ -389,6 +389,16 @@ function form(
           </Field>
         </>
       );
+    case "delivery":
+      return (
+        <NumberField
+          label="Days"
+          value={c.days}
+          min={1}
+          max={365}
+          onChange={(v) => set("days", v)}
+        />
+      );
     case "recent":
     case "approvals":
       return (

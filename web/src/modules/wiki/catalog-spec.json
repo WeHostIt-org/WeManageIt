@@ -401,6 +401,11 @@
           "pages": ["Change calendar"]
         },
         {
+          "file": "DELIVERY-METRICS.md",
+          "label": "Delivery Metrics",
+          "pages": ["Delivery metrics"]
+        },
+        {
           "file": "HTTP-ROUTES.md",
           "label": "HTTP routes",
           "pages": ["HTTP routes"]

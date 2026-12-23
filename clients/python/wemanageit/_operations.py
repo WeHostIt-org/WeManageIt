@@ -3574,6 +3574,127 @@ class Operations:
         """
         return self.call("PUT", "/api/network-quality/settings", None, body)
 
+    def read_delivery_metrics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read delivery metrics.
+
+        Deployment frequency (a day), lead time and time to restore (median seconds) and change failure rate (0 to 1) over days (30 by default, up to 730) or from and to (RFC 3339), the same length before, a trend by day, week or month and each service. service, team and environment filter; without environment only production ones count. Only stacks and servers the caller may read. band is reference guidance, empty for fewer than 5 events.
+
+        ``GET /api/delivery-metrics`` · requires any role.
+        """
+        return self.call("GET", "/api/delivery-metrics", query, None)
+
+    def list_measured_deployments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List measured deployments.
+
+        The deployments behind a number, newest first: metric is frequency, lead or failed, all when left out; the filters are those of the metrics. total counts all, items holds up to 500. failures says why one counts as a failed change: failed, rollback, hotfix, incident or unhealthy.
+
+        ``GET /api/delivery-metrics/deployments`` · requires any role.
+        """
+        return self.call("GET", "/api/delivery-metrics/deployments", query, None)
+
+    def list_measured_incidents(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List measured incidents.
+
+        The incidents behind time to restore; open=true adds those not restored yet. One the caller may not open has no ID, number or title.
+
+        ``GET /api/delivery-metrics/incidents`` · requires any role.
+        """
+        return self.call("GET", "/api/delivery-metrics/incidents", query, None)
+
+    def list_delivery_services(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List delivery services.
+
+        Stacks, GitOps syncs and projects of webhook sources with deployments.
+
+        ``GET /api/delivery-metrics/services`` · requires any role.
+        """
+        return self.call("GET", "/api/delivery-metrics/services", query, None)
+
+    def change_delivery_service(self, id: str, body: Any) -> Any:
+        """Change a delivery service.
+
+        Name, team and environment (empty uses what its deployments name). mergedInto counts its deployments as another service's. Current revision required. Audited as deliverymetrics.service.update.
+
+        ``PUT /api/delivery-metrics/services/{id}`` · requires administrator.
+        Body schema: ``DeliveryServiceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/delivery-metrics/services/{id}", {"id": id}), None, body)
+
+    def read_delivery_metrics_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Delivery Metrics settings.
+
+        What counts as a deployment, a failure and a restored service, how long deployments are kept and the weekly report.
+
+        ``GET /api/delivery-metrics/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/delivery-metrics/settings", query, None)
+
+    def change_delivery_metrics_settings(self, body: Any) -> Any:
+        """Change Delivery Metrics settings.
+
+        Current revision required. Definitions apply when numbers are read, so they change the past too. Audited as deliverymetrics.settings.
+
+        ``PUT /api/delivery-metrics/settings`` · requires administrator.
+        Body schema: ``DeliveryMetricSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/delivery-metrics/settings", None, body)
+
+    def list_delivery_sources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List delivery sources.
+
+        Other pipelines that report deployments to a webhook. Secrets are never shown again.
+
+        ``GET /api/delivery-metrics/sources`` · requires administrator.
+        """
+        return self.call("GET", "/api/delivery-metrics/sources", query, None)
+
+    def create_delivery_source(self, body: Any) -> Any:
+        """Create a delivery source.
+
+        kind is gitlab, github or generic. secret is shown once. Audited as deliverymetrics.source.create.
+
+        ``POST /api/delivery-metrics/sources`` · requires administrator.
+        Body schema: ``DeliverySourceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/delivery-metrics/sources", None, body)
+
+    def change_delivery_source(self, id: str, body: Any) -> Any:
+        """Change a delivery source.
+
+        Name and enabled; the kind stays. Current revision required. Audited as deliverymetrics.source.update.
+
+        ``PUT /api/delivery-metrics/sources/{id}`` · requires administrator.
+        Body schema: ``DeliverySourceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/delivery-metrics/sources/{id}", {"id": id}), None, body)
+
+    def rotate_delivery_source_s_secret(self, id: str) -> Any:
+        """Rotate a delivery source's secret.
+
+        The old secret stops working at once. Audited as deliverymetrics.source.rotate.
+
+        ``POST /api/delivery-metrics/sources/{id}/rotate`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/delivery-metrics/sources/{id}/rotate", {"id": id}), None, None)
+
+    def remove_delivery_source(self, id: str) -> Any:
+        """Remove a delivery source.
+
+        Its deployments are removed with it. Audited as deliverymetrics.source.delete.
+
+        ``DELETE /api/delivery-metrics/sources/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/delivery-metrics/sources/{id}", {"id": id}), None, None)
+
+    def send_delivery_report(self) -> Any:
+        """Send the delivery report.
+
+        Sends the last 7 days of every service to the Alerters as a delivery_report alert, at most once a minute. Audited as deliverymetrics.report.send.
+
+        ``POST /api/delivery-metrics/report`` · requires administrator.
+        """
+        return self.call("POST", "/api/delivery-metrics/report", None, None)
+
     def read_databases_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Databases settings.
 

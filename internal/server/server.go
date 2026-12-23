@@ -50,6 +50,7 @@ import (
 	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
+	"wemanageit/internal/modules/deliverymetrics"
 	"wemanageit/internal/modules/docs"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
@@ -3356,6 +3357,20 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	networkModule.HasRight = a.HasRight
 	networkModule.Register(route("netquality", private))
 	lead("netquality", func(ctx context.Context) error { networkModule.Start(ctx); return nil })
+	// Delivery Metrics: how often and how safely services are deployed
+	// (docs/DELIVERY-METRICS.md).
+	deliveryMetrics, err := deliverymetrics.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	deliveryMetrics.HasRight, deliveryMetrics.CommitTime = a.HasRight, gitModule.CommitTime
+	deliveryMetrics.IncidentsVisible = incidentModule.Visible
+	deliveryMetrics.Notify = func(ctx context.Context, key, title, message string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.DeliveryReport, Level: "info", Title: title, Message: message})
+	}
+	deliveryMetrics.Register(route("deliverymetrics", private))
+	deliveryMetrics.RegisterPublic(route("deliverymetrics", public))
+	lead("deliverymetrics", func(ctx context.Context) error { deliveryMetrics.Start(ctx); return nil })
 	// Recovery: objectives, coverage and readiness (docs/RECOVERY.md).
 	recoveryModule, err := recovery.New(migrationCtx, db)
 	if err != nil {

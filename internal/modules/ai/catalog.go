@@ -81,6 +81,7 @@ var pages = []Node{
 	{"automation/procedures", "Procedures"},
 	{"automation/runbooks", "Runbooks"},
 	{"automation/change-calendar", "Change calendar"},
+	{"automation/delivery-metrics", "Delivery metrics"},
 	{"automation/actions", "Actions"},
 	{"automation/flows", "Flows"},
 	{"automation/apps", "Apps"},

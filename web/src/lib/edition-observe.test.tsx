@@ -68,6 +68,7 @@ test("dashboards in WeObserveIt leave out widgets of absent modules", () => {
   const left = Object.keys(views).filter((t) => !widgetServed(observeIt, t));
   assert.deepEqual(left.sort(), [
     "approvals",
+    "delivery",
     "monitors",
     "servers",
     "verdict",

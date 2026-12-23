@@ -22,6 +22,10 @@ import {
 import type { AttentionItem } from "../resources/Overview";
 import type { Data, Result, Widget } from "./model";
 import { poll } from "../../lib/poll";
+import {
+  deliveryItems,
+  type Overview as Delivery,
+} from "../deliverymetrics/model";
 import { serves, type Edition } from "../../lib/edition";
 import { formatFields } from "../../lib/datetime";
 import { visible, type SectionView } from "../../lib/sections";
@@ -835,6 +839,20 @@ function Group(ctx: Context) {
   );
 }
 
+function DeliveryNumbers(ctx: Context) {
+  const r = read<Delivery>(ctx, "/api/delivery-metrics");
+  return (
+    <State r={r}>
+      {r.data && (
+        <MetricStrip
+          label={`Delivery metrics, last ${plural(num(ctx.config.days, 30), "day")}`}
+          items={deliveryItems(r.data.summary)}
+        />
+      )}
+    </State>
+  );
+}
+
 // views draws each widget type; framed false draws it without a panel.
 export const views: Record<
   string,
@@ -845,6 +863,7 @@ export const views: Record<
   verdict: { view: Verdict, framed: false },
   recent: { view: Recent },
   approvals: { view: Approvals },
+  delivery: { view: DeliveryNumbers },
   servers: { view: Servers },
   alerts: { view: Alerts },
   monitors: { view: Monitors },
@@ -864,6 +883,7 @@ export const widgetModules: Record<string, string[]> = {
   verdict: ["uptime"],
   monitors: ["uptime"],
   approvals: ["approvals"],
+  delivery: ["deliverymetrics"],
   servers: ["environments", "monitoring", "agents"],
 };
 
@@ -877,6 +897,7 @@ export const widgetSections: Record<string, string> = {
   verdict: "status",
   monitors: "status/monitors",
   approvals: "automation/approvals",
+  delivery: "automation/delivery-metrics",
   servers: "infrastructure/environments",
 };
 
