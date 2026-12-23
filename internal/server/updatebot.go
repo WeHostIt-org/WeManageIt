@@ -23,6 +23,7 @@ import (
 	"wemanageit/internal/modules/updates"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/tenancy/workload"
 )
 
 // updateBotSources are the modules update proposals read and act through.
@@ -49,6 +50,8 @@ func (s updateBotSources) wire(m *updatebot.Module) {
 	m.Containers = s.containers.ListLive
 	m.ReplaceImage, m.RemoveContainer, m.TagImage = s.containers.ReplaceImage, s.containers.RemoveNow, s.containers.TagImage
 	m.Pull = s.containers.Pull
+	m.Audit = func(ctx context.Context, e platform.AuditEntry) error { return platform.WriteAudit(ctx, s.db, e) }
+	m.Owned, m.Foreign = s.owned, workload.LabelsUntrusted
 	m.ContainerResource = func(ctx context.Context, environmentID, name string) (string, error) {
 		p, err := s.containers.PrepareRedeploy(ctx, environmentID, name, false)
 		return p.Resource, err
@@ -83,9 +86,28 @@ func (s updateBotSources) wire(m *updatebot.Module) {
 		m.Monitors = s.monitors
 	}
 	if s.has("changes") {
-		m.Frozen = func(ctx context.Context, servers, stacks []string, actor platform.User) (string, error) {
-			d, err := s.changes.Check(ctx, changes.Request{Kind: "updatebot.apply", Resource: "update-bot", Label: "Image update", Servers: servers, Stacks: stacks, Actor: actor, Origin: platform.ChangeOrigin(ctx)})
-			if err != nil || d.Allowed() {
+		request := func(ctx context.Context, c updatebot.Change) changes.Request {
+			return changes.Request{Kind: "updatebot.apply", Resource: c.Resource, Label: c.Label, Servers: c.Servers, Stacks: c.Stacks, Actor: c.Actor, Origin: platform.ChangeOrigin(ctx)}
+		}
+		m.Decide = func(ctx context.Context, c updatebot.Change) error {
+			tx, err := s.db.Begin(ctx)
+			if err != nil {
+				return errors.New("the change calendar could not be read")
+			}
+			defer tx.Rollback(ctx)
+			_, record, err := s.changes.Decide(ctx, tx, request(ctx, c))
+			if err != nil {
+				return err
+			}
+			if err = record(""); err != nil {
+				return err
+			}
+			return tx.Commit(ctx)
+		}
+		m.Blocked = func(ctx context.Context, c updatebot.Change) (string, error) {
+			d, err := s.changes.Check(ctx, request(ctx, c))
+			// An approval was used up when the update was queued.
+			if err != nil || d.Allowed() || !slices.ContainsFunc(d.Freezes, func(f changes.FreezeRef) bool { return f.Mode == "block" }) {
 				return "", err
 			}
 			return d.Reason, nil
@@ -96,15 +118,40 @@ func (s updateBotSources) wire(m *updatebot.Module) {
 	}
 }
 
+// owned says why a repository, Stack or Server is not the bot's to change:
+// it works with the platform's accounts, and a tenant's things are updated
+// by the tenant's people.
+func (s updateBotSources) owned(ctx context.Context, kind, id string) (string, error) {
+	table, what := "", ""
+	switch kind {
+	case updatebot.Repository:
+		table, what = "git_repositories", "repository"
+	case updatebot.Stack:
+		table, what = "stacks", "Stack"
+	case updatebot.Server:
+		table, what = "environments", "Server"
+	default:
+		return "", errors.New("Unknown source")
+	}
+	var owner int64
+	if err := s.db.QueryRow(ctx, `SELECT tenant_id FROM `+table+` WHERE id::text=$1`, id).Scan(&owner); err != nil {
+		return "", errors.New(what + " not found")
+	}
+	if tenant.ID(owner) != tenant.Platform {
+		return "This " + what + " belongs to a tenant, whose people update it", nil
+	}
+	return "", nil
+}
+
 // stack is a saved Stack the bot may change: one whose Compose file is kept
 // in WeManageIt and that is the platform's own.
 func (s updateBotSources) stack(ctx context.Context, id string) (updatebot.StackFile, error) {
-	var owner int64
-	if err := s.db.QueryRow(ctx, `SELECT tenant_id FROM stacks WHERE id::text=$1`, id).Scan(&owner); err != nil {
-		return updatebot.StackFile{}, errors.New("Stack not found")
+	why, err := s.owned(ctx, updatebot.Stack, id)
+	if err != nil {
+		return updatebot.StackFile{}, err
 	}
-	if tenant.ID(owner) != tenant.Platform {
-		return updatebot.StackFile{Refusal: "This Stack belongs to a tenant, whose people update it"}, nil
+	if why != "" {
+		return updatebot.StackFile{Refusal: why}, nil
 	}
 	f, err := s.stacks.WebhookTarget(ctx, id)
 	if err != nil {

@@ -103,9 +103,12 @@ func (n *Counts) text() string {
 	return fmt.Sprintf("%d critical, %d high, %d medium, %d low", n.Critical, n.High, n.Medium, n.Low)
 }
 
-// code quotes a value for Markdown. Values are strict references, paths and
-// names; a backtick would end the quote, so none stays.
-func code(s string) string { return "`" + strings.ReplaceAll(oneLine(s), "`", "") + "`" }
+// code quotes a value for Markdown, also in a table: a backtick would end
+// the quote, and a pipe the cell, even inside a quote. A backslash would
+// undo the escape of a pipe after it.
+func code(s string) string {
+	return "`" + strings.NewReplacer("`", "'", "\\", "/", "|", "\\|").Replace(oneLine(s)) + "`"
+}
 
 // plain keeps a name a person chose from being read as Markdown, HTML, a
 // mention or a quick action.
@@ -274,6 +277,7 @@ func (m *Module) push(ctx context.Context, s Source, c contents, w wanted, p Pro
 			}
 			_, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE updatebot_proposals SET branch=$2,commit=$3,base=$4,files=$5,number=$6,url=CASE WHEN $7<>'' THEN $7 ELSE url END,message=$8,checks='',conflict=false,updated_at=$9,request=$10 WHERE id::text=$1`,
 				p.ID, branch, change.Commit, c.base, jsonOf(hashes), request.Number, change.URL, change.Note, m.now(), jsonOf(request))
+			m.audit(ctx, s, p, "update-bot.push", "success", map[string]any{"request": request.Number, "branch": branch, "commit": change.Commit, "target": s.base, "revert": back})
 			return err
 		}
 	}
@@ -357,19 +361,50 @@ func (m *Module) notify(ctx context.Context, event string, p Proposal, message s
 
 // ---- requests at the provider -------------------------------------------------
 
-func (m *Module) refreshSource(ctx context.Context, s Source) {
-	list, err := m.proposals(ctx, `p.source_id::text=$1 AND p.state='open' AND p.number>0`, s.ID)
+// refreshSource reads a source's open requests: those that are due, or all
+// of them before a scan. A provider that asks to be left alone is.
+func (m *Module) refreshSource(ctx context.Context, s Source, all bool) {
+	list, err := m.proposals(ctx, `p.source_id::text=$1 AND p.state='open' AND p.number>0 AND ($2 OR p.refresh_at IS NULL OR p.refresh_at<=$3) ORDER BY p.refresh_at NULLS FIRST,p.id`, s.ID, all, m.now())
 	if err != nil {
 		return
 	}
 	for _, p := range list {
-		_ = m.refresh(ctx, s, p)
+		if ctx.Err() != nil {
+			return
+		}
+		var limited *git.LimitedError
+		if err := m.refresh(ctx, s, p); errors.As(err, &limited) {
+			return
+		}
 	}
+}
+
+// again says when a request is read next: after the set interval, twice as
+// long after each failure in a row up to six hours, or when the provider
+// allows it.
+func again(now time.Time, every time.Duration, failures int, err error) time.Time {
+	var limited *git.LimitedError
+	if errors.As(err, &limited) && limited.Until.After(now.Add(every)) {
+		return limited.Until
+	}
+	for range min(failures, 12) {
+		every *= 2
+	}
+	return now.Add(max(min(every, 6*time.Hour), time.Minute))
 }
 
 // refresh reads a request and carries on with what happened to it.
 func (m *Module) refresh(ctx context.Context, s Source, p Proposal) error {
 	st, err := m.Git.RequestStatus(ctx, s.TargetID, p.Number)
+	failures := 0
+	if err != nil {
+		failures = p.failures + 1
+	}
+	every := 5 * time.Minute
+	if set, e := m.settings(ctx); e == nil {
+		every = time.Duration(set.RefreshMinutes) * time.Minute
+	}
+	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE updatebot_proposals SET refresh_at=$2,refresh_failures=$3 WHERE id::text=$1`, p.ID, again(m.now(), every, failures, err), failures)
 	if err != nil && st.State == "" {
 		_, _ = m.DB.Exec(ctx, `UPDATE updatebot_proposals SET message=$2 WHERE id::text=$1 AND state='open'`, p.ID, sentence(err))
 		return err
@@ -410,6 +445,7 @@ func (m *Module) tampered(ctx context.Context, s Source, p Proposal, why string)
 		return
 	}
 	m.event(ctx, s.ID, p.ID, "tampered", p.Title+": "+message)
+	m.audit(ctx, s, p, "update-bot.request.changed", "refused", map[string]any{"reason": why})
 	m.notify(ctx, "tampered", p, message)
 }
 
@@ -467,7 +503,12 @@ func (m *Module) watch(ctx context.Context, s Source, p Proposal) {
 	}
 	message := "After the merge these are not healthy: " + strings.Join(bad, ", ") + "."
 	if s.Policy.RevertOnFailure && !p.Revert {
-		if url, err := m.revert(ctx, s, p); err != nil {
+		// There is one try at this, so it does not share the short time a
+		// round has for the source.
+		long, done := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
+		url, err := m.revert(long, s, p)
+		done()
+		if err != nil {
 			message += " The revert could not be proposed: " + sentence(err)
 		} else {
 			message += " A revert waits for review: " + url
@@ -507,7 +548,11 @@ func (m *Module) revert(ctx context.Context, s Source, p Proposal) (string, erro
 }
 
 // merge merges a request at the commit the bot wrote.
-func (m *Module) merge(ctx context.Context, s Source, p Proposal, actor string, automatic bool) error {
+func (m *Module) merge(ctx context.Context, s Source, p Proposal, by platform.User, automatic bool) error {
+	actor := by.Username
+	if err := m.owned(ctx, s); err != nil {
+		return err
+	}
 	if p.Number == 0 || p.Commit == "" {
 		return errors.New("This proposal has no open request; merge its branch in the Git provider")
 	}
@@ -520,8 +565,13 @@ func (m *Module) merge(ctx context.Context, s Source, p Proposal, actor string, 
 	if p.request.Target != s.base {
 		return errors.New("The source follows another branch than this request merges into; look for updates again")
 	}
+	if m.Decide != nil {
+		if err := m.Decide(ctx, change(s, p, by)); err != nil {
+			return err
+		}
+	}
 	// Claimed first, so two people, or a person and the bot, merge once.
-	tag, err := m.DB.Exec(ctx, `UPDATE updatebot_proposals SET state='applying',actor=$2,automatic=$3,updated_at=$4 WHERE id::text=$1 AND state='open'`, p.ID, actor, automatic, m.now())
+	tag, err := m.DB.Exec(ctx, `UPDATE updatebot_proposals SET state='applying',actor=$2,automatic=$3,job_id=NULL,updated_at=$4 WHERE id::text=$1 AND state='open'`, p.ID, actor, automatic, m.now())
 	if err != nil {
 		return err
 	}
@@ -535,6 +585,13 @@ func (m *Module) merge(ctx context.Context, s Source, p Proposal, actor string, 
 			m.finish(ctx, p, Broken, sentence(err)+" Check the branch it went to.")
 			return err
 		}
+	}
+	if automatic {
+		outcome := "success"
+		if err != nil {
+			outcome = "failure"
+		}
+		m.audit(ctx, s, p, "update-bot.merge.automatic", outcome, nil)
 	}
 	if err != nil {
 		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE updatebot_proposals SET state='open',message=$2,updated_at=$3 WHERE id::text=$1 AND state='applying'`, p.ID, "Not merged: "+sentence(err), m.now())

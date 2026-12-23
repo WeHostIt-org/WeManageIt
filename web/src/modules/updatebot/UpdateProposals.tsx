@@ -737,6 +737,8 @@ const outcomes: Record<string, [string, string]> = {
   opened: ["Proposed", "neutral"],
   updated: ["Updated", "neutral"],
   edited: ["Edited", "warn"],
+  changed: ["New Content", "warn"],
+  tampered: ["Request Changed", "bad"],
   merged: ["Merged", "good"],
   applying: ["Applying", "neutral"],
   applied: ["Applied", "good"],

@@ -133,6 +133,7 @@ const proposal = (id, title, s, updates, over = {}, evidence = {}) => ({
       : "",
   checks: s.kind === "repository" ? "passed" : "",
   edited: false,
+  tampered: "",
   conflict: false,
   message: "",
   jobId: "",
@@ -152,6 +153,7 @@ const update = (image, from, to, change, file, where, line) => ({
   to: `${image}:${to}`,
   change,
   line,
+  digest: digest("2"),
 });
 const web1 = update(
   "registry.example.com/team/web",
@@ -265,6 +267,7 @@ const images = [
 const settings = {
   enabled: true,
   publicHosts: ["docker.io", "ghcr.io", "quay.io"],
+  refreshMinutes: 5,
   notify: true,
   version: 1,
 };

@@ -35,6 +35,7 @@ function Form({
   const [enabled, setEnabled] = useState(settings.enabled),
     [notify, setNotify] = useState(settings.notify),
     [hosts, setHosts] = useState(settings.publicHosts.join("\n")),
+    [refresh, setRefresh] = useState(settings.refreshMinutes),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [saved, setSaved] = useState(false);
@@ -42,6 +43,7 @@ function Form({
     setEnabled(settings.enabled);
     setNotify(settings.notify);
     setHosts(settings.publicHosts.join("\n"));
+    setRefresh(settings.refreshMinutes);
   }, [settings.version]);
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -52,6 +54,7 @@ function Form({
       await api("/update-bot/settings", "PUT", {
         enabled,
         notify,
+        refreshMinutes: refresh,
         publicHosts: hosts
           .split(/[\s,]+/)
           .map((h) => h.trim())
@@ -91,6 +94,18 @@ function Form({
         />
         Notify about new, applied and failed proposals
       </label>
+      <Field
+        label="Read Open Requests Every (Minutes)"
+        hint="How often checks and merges are read at the Git provider. One that does not answer is asked less often."
+      >
+        <input
+          type="number"
+          min={1}
+          max={1440}
+          value={refresh}
+          onChange={(e) => setRefresh(Number(e.target.value))}
+        />
+      </Field>
       <Field
         label="Public Registries"
         hint="One host per line. These are asked without an account; every other registry must be saved under Registries first."

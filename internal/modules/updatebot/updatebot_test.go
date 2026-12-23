@@ -3,12 +3,14 @@ package updatebot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"wemanageit/internal/imageref"
+	"wemanageit/internal/modules/git"
 	"wemanageit/internal/supplytest"
 )
 
@@ -198,6 +200,42 @@ func TestGroup(t *testing.T) {
 	a, b := branchFor(s, "image:ghcr.io/Team/Web"), branchFor(s, "image:ghcr.io/team-web")
 	if a == b || !strings.HasPrefix(a, "wmi/updates/ghcr-io-team-web-") {
 		t.Error(a, b)
+	}
+}
+
+// TestCode: a name with a pipe or a backtick stays in its cell and quote.
+func TestCode(t *testing.T) {
+	for in, want := range map[string]string{
+		"shop/compose.yaml":        "`shop/compose.yaml`",
+		"a|b":                      "`a\\|b`",
+		"a\\|b":                    "`a/\\|b`",
+		"a` | [x](https://e) | `b": "`a' \\| [x](https://e) \\| 'b`",
+		"a\nb":                     "`a b`",
+	} {
+		if got := code(in); got != want {
+			t.Errorf("%q: %s, want %s", in, got, want)
+		}
+	}
+	w := wanted{updates: []Update{{Path: "x` | y | z", Where: "we|b", From: "web:1.0.0", To: "web:1.1.0", Change: "minor"}}}
+	row := strings.Split(describe(Source{}, w, Evidence{}, false), "\n")[2]
+	if cells := strings.Count(strings.ReplaceAll(row, `\|`, ""), "|"); cells != 6 || strings.Count(row, "`")%2 != 0 {
+		t.Errorf("a name broke out of the table: %s", row)
+	}
+}
+
+// TestAgain: a request is asked for at the set interval, less and less
+// often while it fails, and never before the provider allows it.
+func TestAgain(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	limited := fmt.Errorf("x: %w", &git.LimitedError{Host: "git.example.com", Until: now.Add(40 * time.Minute)})
+	for _, c := range []struct {
+		failures int
+		err      error
+		want     time.Duration
+	}{{0, nil, 5 * time.Minute}, {1, errors.New("x"), 10 * time.Minute}, {3, errors.New("x"), 40 * time.Minute}, {50, errors.New("x"), 6 * time.Hour}, {1, limited, 40 * time.Minute}} {
+		if got := again(now, 5*time.Minute, c.failures, c.err).Sub(now); got != c.want {
+			t.Errorf("after %d failures: %s, want %s", c.failures, got, c.want)
+		}
 	}
 }
 

@@ -103,6 +103,10 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	if in.RefreshMinutes < 1 || in.RefreshMinutes > 1440 {
+		platform.Error(w, 400, "Read open requests every 1 to 1440 minutes")
+		return
+	}
 	hosts := []string{}
 	for _, h := range in.PublicHosts {
 		h = strings.ToLower(strings.TrimSpace(h))
@@ -118,7 +122,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "At most 50 public registries")
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `UPDATE updatebot_settings SET enabled=$1,public_hosts=$2,notify=$3,version=version+1 WHERE version=$4`, in.Enabled, hosts, in.Notify, in.Version)
+	tag, err := m.DB.Exec(r.Context(), `UPDATE updatebot_settings SET enabled=$1,public_hosts=$2,notify=$3,refresh_minutes=$5,version=version+1 WHERE version=$4`, in.Enabled, hosts, in.Notify, in.Version, in.RefreshMinutes)
 	if err != nil {
 		fail(w, "save the settings")
 		return
@@ -206,7 +210,7 @@ func (m *Module) checkSource(ctx context.Context, in *SourceInput) error {
 		}
 		in.EnvironmentID, in.Branch = in.TargetID, ""
 	}
-	return nil
+	return m.owned(ctx, Source{Kind: in.Kind, TargetID: in.TargetID, EnvironmentID: in.EnvironmentID})
 }
 
 func (m *Module) exists(ctx context.Context, sql string, args ...any) bool {
@@ -276,8 +280,8 @@ func (m *Module) saveSource(w http.ResponseWriter, r *http.Request, id string) {
 		}
 	} else {
 		var tag pgconn.CommandTag
-		tag, err = m.DB.Exec(ctx, `UPDATE updatebot_sources SET name=$2,environment_id=NULLIF($3,'')::uuid,include=$4,exclude=$5,enabled=$6,interval_minutes=$7,policy=$8,owner_id=$9,error='',version=version+1 WHERE id::text=$1 AND version=$10`,
-			id, in.Name, in.EnvironmentID, in.Include, in.Exclude, in.Enabled, in.IntervalMinutes, jsonOf(in.Policy), u.ID, in.Version)
+		tag, err = m.DB.Exec(ctx, `UPDATE updatebot_sources SET name=$2,environment_id=NULLIF($3,'')::uuid,include=$4,exclude=$5,enabled=$6,interval_minutes=$7,policy=$8,owner_id=$9,next_scan=LEAST(next_scan,$11::timestamptz),error='',version=version+1 WHERE id::text=$1 AND version=$10`,
+			id, in.Name, in.EnvironmentID, in.Include, in.Exclude, in.Enabled, in.IntervalMinutes, jsonOf(in.Policy), u.ID, in.Version, m.now())
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "Someone else changed the source; reload and try again")
 			return
@@ -421,6 +425,7 @@ func (m *Module) saveRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "update-bot.rules", "update-bot", "success")
+	m.soon(ctx, "")
 	m.listRules(w, r)
 }
 
@@ -479,6 +484,7 @@ func (m *Module) createIgnore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "update-bot.ignore", id, "success")
+	m.soon(r.Context(), "")
 	platform.JSON(w, 200, map[string]string{"id": id})
 }
 
@@ -496,6 +502,7 @@ func (m *Module) deleteIgnore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.Audit(m.DB, r, "update-bot.ignore.delete", r.PathValue("id"), "success")
+	m.soon(r.Context(), "")
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -599,14 +606,7 @@ func (m *Module) applyNow(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, sentence(err))
 		return
 	}
-	if m.Frozen != nil {
-		servers, stacks := touched(s, p)
-		if why, err := m.Frozen(ctx, servers, stacks, u); err != nil || why != "" {
-			platform.Error(w, 409, orElse(why, "The change calendar could not be read"))
-			return
-		}
-	}
-	if err = m.merge(ctx, s, p, u.Username, false); err != nil {
+	if err = m.merge(ctx, s, p, u, false); err != nil {
 		platform.Audit(m.DB, r, "update-bot.apply", p.ID, "failure")
 		platform.Error(w, 409, sentence(err))
 		return
@@ -614,13 +614,6 @@ func (m *Module) applyNow(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "update-bot.apply", p.ID, "success")
 	p, _ = m.proposal(ctx, p.ID)
 	platform.JSON(w, 200, p)
-}
-
-func orElse(s, other string) string {
-	if s == "" {
-		return other
-	}
-	return s
 }
 
 func (m *Module) closeNow(w http.ResponseWriter, r *http.Request) {

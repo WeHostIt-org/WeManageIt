@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
-import { Badge, Modal, TableWrap } from "../../components/ui";
+import { Badge, ErrorBox, Modal, TableWrap } from "../../components/ui";
 import { formatDateTime } from "../../lib/datetime";
 import { pageHash } from "../../lib/workspaces";
 import {
@@ -69,9 +69,15 @@ export default function ProposalDialog({
             </Badge>
           )}
           {p.revert && <Badge tone="warn">Revert</Badge>}
+          {p.tampered && <Badge tone="bad">Request Changed</Badge>}
         </div>
         {actions}
-        {p.message && (
+        {p.tampered && (
+          <ErrorBox
+            error={`The request was changed at the provider: ${p.tampered}. WeManageIt does not merge it.`}
+          />
+        )}
+        {p.message && !p.tampered && (
           <p className="notice" role="note">
             {p.message}
           </p>
@@ -98,7 +104,14 @@ export default function ProposalDialog({
                 <tr key={u.path + u.where + u.from}>
                   <td className="mono">{splitRef(u.from).name}</td>
                   <td className="mono">{versionOf(u.from)}</td>
-                  <td className="mono">{versionOf(u.to)}</td>
+                  <td className="mono">
+                    {versionOf(u.to)}
+                    {u.digest && !splitRef(u.to).digest && (
+                      <small title={u.digest}>
+                        content {u.digest.slice(7, 19)}
+                      </small>
+                    )}
+                  </td>
                   <td>
                     <span className="mono">
                       {u.path}

@@ -57,6 +57,7 @@ Each source has its own policy.
 ## What a proposal says
 
 - The version change, the file and the line.
+- The digest of the new image: exactly the content that was looked up and reviewed, also when the file keeps only the tag.
 - Known vulnerabilities now and after, from [Vulnerabilities](VULNERABILITIES.md). An image that was not scanned says **Not scanned**, never that it is clean.
 - A link to the code and release notes, when the image's publisher names them. The link is not opened by WeManageIt.
 - Whether an [environment group's image policy](FLEETS.md) refuses the new image.
@@ -75,13 +76,19 @@ A proposal stays current. A newer version updates the same request, and with **B
 - a policy refuses the image;
 - the [backup gate](BACKUP-POLICIES.md#backup-gate-before-updates) blocks it, or **Apply only after a recent backup** is on and there is none;
 - a [freeze](CHANGE-CALENDAR.md) covers what it changes;
-- in Git, its checks failed or still run, it conflicts, or someone else committed to the branch.
+- in Git, its checks failed or still run, it conflicts, or someone else committed to the branch;
+- in Git, the request no longer asks for what the bot opened: another project, source branch or target branch. It is marked **Request Changed**, an alert goes out, and WeManageIt never merges it, also when it is changed back. Close it at the provider; the next scan opens a new one;
+- the registry now has other content behind the new tag than was reviewed. The next scan proposes the new content.
+
+An administrator can override a freeze as anywhere else. The [change calendar](CHANGE-CALENDAR.md) records the override with the update or merge.
 
 **In Git**, the request is merged at exactly the commit the bot wrote. Your [automation](GITOPS.md) then deploys it. The affected Stacks are watched for 15 minutes (or as set). When a container that was fine before turns unhealthy, the proposal fails and, unless you turn it off, a revert is opened for review. A revert is never merged automatically.
 
-**For Stacks and containers**, WeManageIt saves the new version, pulls it, restarts what uses it and watches it for the health window of Image Updates. If it does not stay healthy, the previous Compose file and images are put back at once. When the new version could have written data, a [data decision](IMAGE-UPDATES.md) waits as after any rolled-back update.
+**For Stacks and containers**, WeManageIt saves the new version, pulls exactly the reviewed content by its digest, restarts what uses it and watches it for the health window of Image Updates. If it does not stay healthy, the previous Compose file and images are put back at once. When the new version could have written data, a [data decision](IMAGE-UPDATES.md) waits as after any rolled-back update.
 
-**Roll Back** does the same later, for an update that was applied. **Propose Revert** opens a request with the previous versions.
+When the health window is 0 seconds, health is not checked: the proposal says so, nothing is put back by itself, and automatic updates wait.
+
+**Roll Back** does the same later, for an update that was applied. It refuses when the container or Stack no longer runs the image the update put there, so a later change is not undone by mistake. **Propose Revert** opens a request with the previous versions.
 
 ### Apply automatically
 
@@ -90,9 +97,16 @@ A proposal stays current. A newer version updates the same request, and with **B
 - it is no bigger than the change you allow (patch by default);
 - the time is inside **When Updates Are Applied**;
 - in Git, its checks passed. A request without any checks waits, unless you allow it;
+- for a Stack or container, the health window is longer than 0 seconds;
 - everything in the list above holds.
 
-Until then the proposal says what it waits for.
+All of this is asked again at the moment of applying, with the rules, ignored images, windows and freezes as they are then. Changing a rule or ignoring an image also scans the sources again. Until then the proposal says what it waits for.
+
+### How often requests are read
+
+Open requests are read every 5 minutes (**Read Open Requests Every** under **Settings**). One that cannot be read is asked less and less often, up to every 6 hours. When a Git provider says that its rate limit is reached, WeManageIt leaves it alone until the time it gives. A slow provider does not hold up the others.
+
+When Core stops in the middle of applying, the proposal is settled after it starts again: as applied when the request was merged, or open again.
 
 ## Numbers and news
 
@@ -102,11 +116,11 @@ News goes out as the **Image Update Proposal** alert type, so [notification rule
 
 ## Access and security
 
-- Operators and administrators read this page; only administrators change anything. Every change is audited.
+- Operators and administrators read this page; only administrators change anything. Every change is audited. What the bot does by itself (pushing a branch, merging, applying) is in the audit log as `update-bot`, with the source, the policy and the administrator that allowed it.
 - Tokens and registry passwords stay encrypted in Git accounts and Registries. They never appear in proposals, requests, commit messages, executions or the audit log.
 - For Git, use a token of a dedicated user or project that can push branches and open requests, and nothing more. The bot pushes only branches it created, with the configured prefix, and never forces over a commit that is not its own.
 - Tags, digests and labels from registries are untrusted. They are checked strictly before they reach a file or a request, and no shell sees them.
-- The page belongs to the instance. [Tenants](TENANCY.md) do not have it, because it works with the instance's Git accounts, registry credentials and engines, and their Stacks are not followed.
+- The page belongs to the instance. [Tenants](TENANCY.md) do not have it, because it works with the instance's Git accounts, registry credentials and engines, and their Stacks, repositories and Servers cannot be followed. On a Server that tenants share, their containers are left out.
 
 ## Editions
 

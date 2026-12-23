@@ -61,6 +61,7 @@ export type Settings = {
   enabled: boolean;
   publicHosts: string[];
   notify: boolean;
+  refreshMinutes: number;
   version: number;
 };
 export type Overview = {
@@ -143,6 +144,7 @@ export type Update = {
   to: string;
   change: Change;
   line: number;
+  digest: string;
 };
 export type Proposal = {
   id: string;
@@ -181,6 +183,7 @@ export type Proposal = {
   checks: "" | "none" | "pending" | "passed" | "failed";
   edited: boolean;
   conflict: boolean;
+  tampered: string;
   message: string;
   jobId: string;
   actor: string;
@@ -353,6 +356,8 @@ export function canApply(p: Proposal): { ok: boolean; why?: string } {
     return { ok: false, why: "A policy refuses an image" };
   if (p.kind !== "repository") return { ok: true };
   if (!p.number) return { ok: false, why: "Its request is not open" };
+  if (p.tampered)
+    return { ok: false, why: "Its request was changed at the provider" };
   if (p.edited)
     return { ok: false, why: "Someone else committed to its branch" };
   if (p.conflict) return { ok: false, why: "It conflicts with its branch" };

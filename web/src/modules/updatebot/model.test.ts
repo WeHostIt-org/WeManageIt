@@ -37,6 +37,7 @@ const proposal = (over: Partial<Proposal> = {}): Proposal => ({
   url: "https://git.example.com/4",
   checks: "passed",
   edited: false,
+  tampered: "",
   conflict: false,
   message: "",
   jobId: "",
@@ -99,6 +100,7 @@ test("applying says why it cannot", () => {
   assert.deepEqual(canApply(proposal()), { ok: true });
   assert.equal(canApply(proposal({ checks: "failed" })).ok, false);
   assert.equal(canApply(proposal({ edited: true })).ok, false);
+  assert.equal(canApply(proposal({ tampered: "it goes to x" })).ok, false);
   assert.equal(canApply(proposal({ number: 0 })).ok, false);
   assert.equal(canApply(proposal({ state: "applied" })).ok, false);
   assert.equal(

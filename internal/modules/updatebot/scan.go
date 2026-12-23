@@ -157,6 +157,10 @@ func (m *Module) readServer(ctx context.Context, s Source, c *contents) error {
 		}
 		name, _ := names[0].(string)
 		name = strings.TrimPrefix(name, "/")
+		// A Server shared with tenants runs their containers too.
+		if m.Foreign != nil && m.Foreign(texts(labels), name) {
+			continue
+		}
 		image, _ := row["Image"].(string)
 		// Kept originals of earlier updates are not running anything.
 		if name == "" || strings.HasPrefix(name, "wmi-backup-") || !included(s, name) {
@@ -169,6 +173,16 @@ func (m *Module) readServer(ctx context.Context, s Source, c *contents) error {
 		c.places = append(c.places, place{name, imageref.Pin{Kind: "container", Where: name, Reference: image}})
 	}
 	return nil
+}
+
+func texts(in map[string]any) map[string]string {
+	out := map[string]string{}
+	for k, v := range in {
+		if s, ok := v.(string); ok {
+			out[k] = s
+		}
+	}
+	return out
 }
 
 // asker asks registries, each question once per scan.
@@ -408,7 +422,10 @@ func (m *Module) scan(ctx context.Context, s Source, propose bool, out io.Writer
 	}
 	// What people decided at the provider counts before anything new.
 	if s.Kind == Repository {
-		m.refreshSource(ctx, s)
+		m.refreshSource(ctx, s, true)
+	}
+	if err = m.owned(ctx, s); err != nil {
+		return 0, err
 	}
 	c, err := m.read(ctx, s)
 	if err != nil {

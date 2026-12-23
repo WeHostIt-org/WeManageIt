@@ -87,9 +87,14 @@ type Module struct {
 	BackupGate func(ctx context.Context, environmentID, kind, target string) (passed, blocked bool, message string, err error)
 	// Policy checks an image against the environment's governance rules.
 	Policy func(ctx context.Context, environmentID, name, image string) error
-	// Frozen says why the change calendar holds back an automatic change
-	// to these Servers and Stacks, or an empty string.
-	Frozen func(ctx context.Context, servers, stacks []string, actor platform.User) (string, error)
+	// Decide asks the change calendar whether a request may be merged now,
+	// and records the answer as for any change: a freeze refuses it, and an
+	// override or an approved change request lets it through. (Updates of
+	// Stacks and containers are executions, which ask it themselves.)
+	Decide func(ctx context.Context, c Change) error
+	// Blocked says why a freeze that began since then blocks a change that
+	// was let through, or returns an empty string.
+	Blocked func(ctx context.Context, c Change) (string, error)
 	// Vulnerabilities counts an image's open findings, and says whether it
 	// was scanned.
 	Vulnerabilities func(ctx context.Context, name, digest string) (Counts, bool)
@@ -100,8 +105,17 @@ type Module struct {
 	// Notify tells people about a proposal.
 	Notify func(ctx context.Context, n Notice)
 
-	// Now is replaced in tests.
-	Now func() time.Time
+	// Audit records what the bot does by itself.
+	Audit func(ctx context.Context, e platform.AuditEntry) error
+	// Owned says why a target is not the platform's own to update, or
+	// returns an empty string; Foreign tells a tenant's container on a
+	// Server that tenants share.
+	Owned   func(ctx context.Context, kind, id string) (string, error)
+	Foreign func(labels map[string]string, name string) bool
+
+	// Patience lengthens a round's time limits, and Now is replaced, in tests.
+	Patience time.Duration
+	Now      func() time.Time
 }
 
 // ReplaceImage is containers.Module.ReplaceImage.
@@ -142,6 +156,13 @@ type Link struct {
 	Name string `json:"name"`
 }
 
+// Change is what a proposal does, for the change calendar.
+type Change struct {
+	Resource, Label string
+	Servers, Stacks []string
+	Actor           platform.User
+}
+
 // Notice is something people may want to hear about.
 type Notice struct {
 	// Event is opened, applied, failed, blocked or tampered.
@@ -160,7 +181,10 @@ type Settings struct {
 	// saved for them under Registries. Images elsewhere are skipped.
 	PublicHosts []string `json:"publicHosts"`
 	Notify      bool     `json:"notify"`
-	Version     int      `json:"version"`
+	// RefreshMinutes is how often an open request is read at its provider.
+	// One that cannot be read is asked less and less often.
+	RefreshMinutes int `json:"refreshMinutes"`
+	Version        int `json:"version"`
 }
 
 // Window is when something may happen: on Days (0 is Sunday; none means
@@ -253,8 +277,9 @@ type Source struct {
 	Waiting int `json:"waiting"`
 
 	ownerID string
-	// base is the branch a repository's proposals merge into.
-	base string
+	// base is the branch a repository's proposals merge into, and host its
+	// provider's.
+	base, host string
 }
 
 // Rule changes how matching images are updated. The first enabled rule
@@ -414,6 +439,10 @@ type Proposal struct {
 	previous             []updates.ContainerState
 	// request is what the bot opened.
 	request git.Request
+	// failures counts reads of the request that failed in a row; autoAt is
+	// when applying it automatically is tried again.
+	failures int
+	autoAt   *time.Time
 }
 
 // Event is one line of the bot's activity.
@@ -428,7 +457,7 @@ type Event struct {
 
 const schema = `CREATE TABLE updatebot_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),enabled boolean NOT NULL DEFAULT true,
  public_hosts text[] NOT NULL DEFAULT '{docker.io,ghcr.io,quay.io,registry.gitlab.com,gcr.io,registry.k8s.io,public.ecr.aws,mcr.microsoft.com}',
- notify boolean NOT NULL DEFAULT true,version integer NOT NULL DEFAULT 1);
+ notify boolean NOT NULL DEFAULT true,refresh_minutes integer NOT NULL DEFAULT 5,version integer NOT NULL DEFAULT 1);
 INSERT INTO updatebot_settings DEFAULT VALUES;
 CREATE TABLE updatebot_sources(id uuid PRIMARY KEY,name text NOT NULL,kind text NOT NULL CHECK(kind IN ('repository','stack','server')),
  repository_id uuid REFERENCES git_repositories(id) ON DELETE CASCADE,stack_id uuid REFERENCES stacks(id) ON DELETE CASCADE,
@@ -446,7 +475,7 @@ CREATE TABLE updatebot_ignores(id uuid PRIMARY KEY,image text NOT NULL,tag text 
 CREATE TABLE updatebot_proposals(id uuid PRIMARY KEY,source_id uuid NOT NULL REFERENCES updatebot_sources(id) ON DELETE CASCADE,key text NOT NULL,signature text NOT NULL,
  title text NOT NULL,state text NOT NULL,change text NOT NULL,updates jsonb NOT NULL,evidence jsonb NOT NULL DEFAULT '{}',revert boolean NOT NULL DEFAULT false,
  branch text NOT NULL DEFAULT '',commit text NOT NULL DEFAULT '',base text NOT NULL DEFAULT '',files jsonb NOT NULL DEFAULT '{}',number integer NOT NULL DEFAULT 0,url text NOT NULL DEFAULT '',
- checks text NOT NULL DEFAULT '',edited boolean NOT NULL DEFAULT false,conflict boolean NOT NULL DEFAULT false,request jsonb NOT NULL DEFAULT '{}',tampered text NOT NULL DEFAULT '',message text NOT NULL DEFAULT '',job_id uuid,actor text NOT NULL DEFAULT '',
+ checks text NOT NULL DEFAULT '',edited boolean NOT NULL DEFAULT false,conflict boolean NOT NULL DEFAULT false,request jsonb NOT NULL DEFAULT '{}',tampered text NOT NULL DEFAULT '',refresh_at timestamptz,refresh_failures integer NOT NULL DEFAULT 0,auto_at timestamptz,message text NOT NULL DEFAULT '',job_id uuid,actor text NOT NULL DEFAULT '',
  automatic boolean NOT NULL DEFAULT false,since timestamptz,created_at timestamptz NOT NULL,updated_at timestamptz NOT NULL,applied_at timestamptz,seconds integer NOT NULL DEFAULT 0,
  watch_until timestamptz,baseline text[] NOT NULL DEFAULT '{}',previous jsonb NOT NULL DEFAULT '[]');
 CREATE UNIQUE INDEX updatebot_proposals_open ON updatebot_proposals(source_id,key) WHERE state IN ('open','applying','watching');
@@ -517,7 +546,7 @@ func (m *Module) now() time.Time {
 
 func (m *Module) settings(ctx context.Context) (Settings, error) {
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT enabled,public_hosts,notify,version FROM updatebot_settings`).Scan(&s.Enabled, &s.PublicHosts, &s.Notify, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT enabled,public_hosts,notify,refresh_minutes,version FROM updatebot_settings`).Scan(&s.Enabled, &s.PublicHosts, &s.Notify, &s.RefreshMinutes, &s.Version)
 	return s, err
 }
 
@@ -529,7 +558,7 @@ func (m *Module) event(ctx context.Context, source, proposal, outcome, message s
 }
 
 const sourceColumns = `s.id::text,s.name,s.kind,COALESCE(s.repository_id,s.stack_id,s.environment_id)::text,COALESCE(g.name,t.name,e.name,''),
- COALESCE(CASE WHEN s.kind='stack' THEN t.environment_id ELSE s.environment_id END::text,''),s.branch,s.include,s.exclude,s.enabled,s.interval_minutes,s.policy,s.version,COALESCE(u.username,''),s.next_scan,s.last_scan,s.error,s.waiting,s.owner_id::text,COALESCE(NULLIF(s.branch,''),g.branch,'')`
+ COALESCE(CASE WHEN s.kind='stack' THEN t.environment_id ELSE s.environment_id END::text,''),s.branch,s.include,s.exclude,s.enabled,s.interval_minutes,s.policy,s.version,COALESCE(u.username,''),s.next_scan,s.last_scan,s.error,s.waiting,s.owner_id::text,COALESCE(NULLIF(s.branch,''),g.branch,''),COALESCE(lower(substring(g.url from '^https://(?:[^/@]*@)?([^/]+)')),'')`
 const sourceFrom = ` FROM updatebot_sources s LEFT JOIN git_repositories g ON g.id=s.repository_id LEFT JOIN stacks t ON t.id=s.stack_id
  LEFT JOIN environments e ON e.id=s.environment_id AND s.kind='server' LEFT JOIN users u ON u.id=s.owner_id`
 
@@ -537,7 +566,7 @@ func scanSource(row pgx.Row) (Source, error) {
 	var s Source
 	s.Policy = DefaultPolicy()
 	err := row.Scan(&s.ID, &s.Name, &s.Kind, &s.TargetID, &s.TargetName, &s.EnvironmentID, &s.Branch, &s.Include, &s.Exclude, &s.Enabled, &s.IntervalMinutes,
-		&s.Policy, &s.Version, &s.Owner, &s.NextScan, &s.LastScan, &s.Error, &s.Waiting, &s.ownerID, &s.base)
+		&s.Policy, &s.Version, &s.Owner, &s.NextScan, &s.LastScan, &s.Error, &s.Waiting, &s.ownerID, &s.base, &s.host)
 	return s, err
 }
 
@@ -554,13 +583,13 @@ func (m *Module) sources(ctx context.Context) ([]Source, error) {
 }
 
 const proposalColumns = `p.id::text,p.source_id::text,s.name,s.kind,p.title,p.state,p.change,p.updates,p.evidence,p.revert,p.branch,p.commit,p.number,p.url,p.checks,p.edited,p.conflict,
- p.message,COALESCE(p.job_id::text,''),p.actor,p.automatic,p.since,p.created_at,p.updated_at,p.applied_at,p.key,p.signature,p.base,p.files,p.watch_until,p.baseline,p.previous,p.request,p.tampered`
+ p.message,COALESCE(p.job_id::text,''),p.actor,p.automatic,p.since,p.created_at,p.updated_at,p.applied_at,p.key,p.signature,p.base,p.files,p.watch_until,p.baseline,p.previous,p.request,p.tampered,p.refresh_failures,p.auto_at`
 const proposalFrom = ` FROM updatebot_proposals p JOIN updatebot_sources s ON s.id=p.source_id`
 
 func scanProposal(row pgx.Row) (Proposal, error) {
 	var p Proposal
 	err := row.Scan(&p.ID, &p.SourceID, &p.Source, &p.Kind, &p.Title, &p.State, &p.Change, &p.Updates, &p.Evidence, &p.Revert, &p.Branch, &p.Commit, &p.Number, &p.URL, &p.Checks, &p.Edited, &p.Conflict,
-		&p.Message, &p.JobID, &p.Actor, &p.Automatic, &p.Since, &p.CreatedAt, &p.UpdatedAt, &p.AppliedAt, &p.key, &p.signature, &p.base, &p.files, &p.watchUntil, &p.baseline, &p.previous, &p.request, &p.Tampered)
+		&p.Message, &p.JobID, &p.Actor, &p.Automatic, &p.Since, &p.CreatedAt, &p.UpdatedAt, &p.AppliedAt, &p.key, &p.signature, &p.base, &p.files, &p.watchUntil, &p.baseline, &p.previous, &p.request, &p.Tampered, &p.failures, &p.autoAt)
 	return p, err
 }
 

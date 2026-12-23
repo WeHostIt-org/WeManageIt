@@ -136,7 +136,7 @@ func TestUpdateBot(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 24*time.Minute)
 	defer cancel()
 	d := supplytest.Digest
 	registry := supplytest.NewRegistry(t)
@@ -176,6 +176,7 @@ func TestUpdateBot(t *testing.T) {
 		return nil
 	})
 
+	bot.Patience = 5 * time.Minute
 	jar, _ := cookiejar.New(nil)
 	admin := &http.Client{Jar: jar}
 	call(admin, "POST", "/api/auth/setup", map[string]string{"username": "owner", "password": "owner-password", "setupToken": "setup"}, 200)
@@ -193,14 +194,14 @@ func TestUpdateBot(t *testing.T) {
 	}
 	wait := func(job string) (string, string) {
 		t.Helper()
-		for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-			var j struct{ State, Output string }
+		var j struct{ State, Output string }
+		for deadline := time.Now().Add(6 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 			read("/api/jobs/"+job, &j)
 			if j.State == "succeeded" || j.State == "failed" || j.State == "cancelled" {
 				return j.State, j.Output
 			}
 		}
-		t.Fatal("the execution did not finish")
+		t.Fatalf("the execution did not finish: %s\n%s", j.State, j.Output)
 		return "", ""
 	}
 	scan := func(source string) string {
@@ -309,8 +310,16 @@ func TestUpdateBot(t *testing.T) {
 
 	// Automatic merges wait for the checks, then for the change calendar.
 	repo = save(repo, func(p *updatebot.Policy) { p.Auto, p.AutoReach = true, "minor" })
+	// due makes the next round read the requests again.
+	due := func() {
+		t.Helper()
+		if _, err := db.Exec(ctx, `UPDATE updatebot_proposals SET refresh_at=NULL,auto_at=NULL`); err != nil {
+			t.Fatal(err)
+		}
+	}
 	message := func(want string) {
 		t.Helper()
+		due()
 		bot.Tick(ctx)
 		if got := only(repo.ID); got.State != updatebot.Open || !strings.Contains(got.Message, want) {
 			t.Fatalf("%s %q lacks %q", got.State, got.Message, want)
@@ -325,7 +334,7 @@ func TestUpdateBot(t *testing.T) {
 	freeze := idOf(call(admin, "POST", "/api/changes/freezes", map[string]any{"title": "Quarter close", "mode": "block", "scope": map[string]any{"everything": true},
 		"schedule": map[string]any{"strategy": "single", "active": true, "starts": now.Add(-time.Hour), "ends": now.Add(time.Hour)}}, 201))
 	message("Quarter close")
-	call(admin, "POST", "/api/update-bot/proposals/"+p.ID+"/apply", nil, 409)
+	call(admin, "POST", "/api/update-bot/proposals/"+p.ID+"/apply", nil, 423)
 	call(admin, "POST", "/api/changes/freezes/"+freeze+"/archive", nil, 200)
 	repo = save(repo, func(p *updatebot.Policy) { p.AutoReach = "patch" })
 	message("bigger than this source applies")
@@ -338,6 +347,7 @@ func TestUpdateBot(t *testing.T) {
 		t.Fatal("merged outside its window")
 	}
 	repo = save(repo, func(p *updatebot.Policy) { p.ApplyWindow.Days = nil })
+	due()
 	bot.Tick(ctx)
 	if p = only(repo.ID); p.State != updatebot.Watching || !p.Automatic || !strings.Contains(git.File("main", "shop/compose.yaml"), "1.5.0@"+d("4")) {
 		t.Fatalf("after the automatic merge %+v", p)
@@ -348,6 +358,9 @@ func TestUpdateBot(t *testing.T) {
 	bot.Tick(ctx)
 	if p = proposal(p.ID); p.State != updatebot.Broken || !strings.Contains(p.Message, "site/site-web-1") {
 		t.Fatalf("after an unhealthy deployment %s %s", p.State, p.Message)
+	}
+	if !strings.Contains(p.Message, "A revert waits for review") {
+		t.Fatalf("no revert: %s", p.Message)
 	}
 	back := only(repo.ID)
 	if !back.Revert || back.Number != 2 || !strings.Contains(git.File(back.Branch, "shop/compose.yaml"), "1.2.0@"+d("1")) {
@@ -382,6 +395,7 @@ func TestUpdateBot(t *testing.T) {
 	}
 	call(admin, "POST", "/api/update-bot/proposals/"+p.ID+"/apply", nil, 409)
 	git.Set(func() { git.Requests[len(git.Requests)-1].State = "closed" })
+	due()
 	bot.Tick(ctx)
 	if p = proposal(p.ID); p.State != updatebot.Closed {
 		t.Fatalf("closed at the provider, but %s", p.State)
