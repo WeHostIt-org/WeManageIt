@@ -62,6 +62,7 @@ import {
 import { allIssuesHash, workHash } from "../../lib/workroute";
 import { CreateIssue } from "./Issues";
 import { CannedPicker, RequestPanel } from "./ServiceDesk";
+import { SecurityField } from "./Security";
 import { ChangeReviewPanel } from "./ChangeReview";
 import { MajorIncidentPanel } from "./MajorIncident";
 import {
@@ -363,6 +364,7 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
                 ["Estimate", duration(issue.originalEstimate)],
                 ["Remaining", duration(issue.remainingEstimate)],
                 ["Logged", duration(issue.timeSpent)],
+                ["Security Level", issue.securityName ?? ""],
                 ["Created", <Ago at={issue.createdAt} />],
               ]}
             />
@@ -393,7 +395,8 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
           onClose={() => setEditing(false)}
           onSaved={(i) => {
             setEditing(false);
-            setIssue(i);
+            if (i.hidden) setNotFound(true);
+            else setIssue(i);
           }}
         />
       )}
@@ -618,6 +621,7 @@ function EditIssue({
     parentId: issue.parent?.key ?? "",
     points: issue.storyPoints == null ? "" : String(issue.storyPoints),
     size: issue.size ?? "",
+    securityId: issue.securityId ?? "",
   });
   const [values, setValues] = useState<Record<string, unknown>>({
     ...(issue.fields ?? {}),
@@ -669,6 +673,8 @@ function EditIssue({
       body.storyPoints = n;
     }
     if (form.size !== (issue.size ?? "")) body.size = form.size;
+    if (form.securityId !== (issue.securityId ?? ""))
+      body.securityId = form.securityId;
     const changed: Record<string, unknown> = {};
     for (const f of editable)
       if (
@@ -801,6 +807,15 @@ function EditIssue({
             onChange={(e) => setForm({ ...form, remaining: e.target.value })}
           />
         </Field>
+        <SecurityField
+          project={issue.projectKey}
+          value={form.securityId}
+          current={{
+            id: issue.securityId ?? "",
+            name: issue.securityName ?? "",
+          }}
+          onChange={(securityId) => setForm({ ...form, securityId })}
+        />
         {editable.map((f) => (
           <Field
             key={f.id}
@@ -1092,6 +1107,7 @@ const fieldNames: Record<string, string> = {
   originalEstimate: "Estimate",
   remainingEstimate: "Remaining",
   parent: "Parent",
+  security: "Security level",
   created: "Created",
   worklog: "Work logged",
   attachment: "File",

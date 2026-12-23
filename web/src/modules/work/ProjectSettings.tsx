@@ -36,6 +36,7 @@ import {
   ProjectNotificationsPanel,
   ReleaseNotesButton,
 } from "./ProjectIntegrations";
+import { SecurityLevels } from "./Security";
 import { ServiceDeskPanel } from "./ServiceDesk";
 import { SettingsNav, TabHead } from "./ui";
 import "./work.css";
@@ -47,6 +48,7 @@ type Section = { id: string; label: string; admin?: boolean };
 const sections: Section[] = [
   { id: "details", label: "Details", admin: true },
   { id: "access", label: "People and Access", admin: true },
+  { id: "security", label: "Security Levels", admin: true },
   { id: "components", label: "Components" },
   { id: "versions", label: "Versions" },
   { id: "workflows", label: "Workflows" },
@@ -100,6 +102,7 @@ export default function ProjectSettings({
           <ProjectForm project={project} types={types} onSaved={onChange} />
         )}
         {current.id === "access" && <ProjectRules project={project} />}
+        {current.id === "security" && <SecurityLevels project={project} />}
         {current.id === "components" && <Components project={project} />}
         {current.id === "versions" && <Versions project={project} />}
         {current.id === "workflows" && (

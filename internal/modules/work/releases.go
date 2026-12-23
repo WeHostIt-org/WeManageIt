@@ -36,14 +36,15 @@ func (m *Module) releaseNotes(w http.ResponseWriter, r *http.Request) {
 		fail(w, errNotFound, "Version")
 		return
 	}
-	p, _, err := m.project(ctx, m.viewer(r), projectID)
+	v := m.viewer(r)
+	p, _, err := m.project(ctx, v, projectID)
 	if err != nil {
 		fail(w, errNotFound, "Version")
 		return
 	}
 	rows, err := m.DB.Query(ctx, `SELECT t.name,i.key,i.summary FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
  JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND $3::uuid=ANY(i.fix_version_ids) AND i.deleted_at IS NULL AND s.category='done'
+ WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND $3::uuid=ANY(i.fix_version_ids) AND i.deleted_at IS NULL AND s.category='done' AND `+v.sees("i")+`
  ORDER BY t.level DESC,t.position,i.number LIMIT $4`, tenantOf(ctx), p.ID, id, maxNoteIssues)
 	if err != nil {
 		fail(w, err, "Release notes")

@@ -17173,6 +17173,37 @@ impl Client {
         self.call("PUT", &crate::path("/api/work/components/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List a project's security levels.
+    ///
+    /// Browse permission. Project administrators see every level with the people and groups it lets in and how many issues have it; others only the levels that let them in, without who else. usable says whether the caller may choose the level.
+    ///
+    /// `GET /api/work/projects/{project}/security-levels` · requires any role.
+    pub async fn list_project_s_security_levels(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/security-levels", &[("project", project)]), query, None).await
+    }
+
+    /// Add a security level.
+    ///
+    /// Administer permission. An issue with a level is seen only by the level's people and groups, the issue's reporter and assignee, the project lead and administrators; to everyone else it does not exist. members name a user or a group. default gives the level to new issues; a project has one default. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/security-levels` · requires any role.
+    ///
+    /// Body schema: `WorkSecurityLevelInput` in the OpenAPI contract.
+    pub async fn add_security_level<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/security-levels", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a security level.
+    ///
+    /// Administer permission in its project. Archive instead of removing: issues with an archived level stay restricted, and nobody can choose it. Current version required. Audited.
+    ///
+    /// `PUT /api/work/security-levels/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkSecurityLevelInput` in the OpenAPI contract.
+    pub async fn change_security_level<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/security-levels/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List a project's versions.
     ///
     /// Browse permission. Unreleased first.
@@ -17359,7 +17390,7 @@ impl Client {
 
     /// Create an issue.
     ///
-    /// Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. @mentions in the description tell the people named who may browse the project. Audited.
+    /// Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. securityId is a security level that lets the caller in (edit permission); without it the issue takes its parent's or the project's default, and none asks for no level. @mentions in the description tell the people named who may browse the project. Audited.
     ///
     /// `POST /api/work/issues` · requires any role.
     ///
@@ -17379,7 +17410,7 @@ impl Client {
 
     /// Change an issue.
     ///
-    /// Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. revision must be current (409 otherwise). Every change is kept in the history. Audited.
+    /// Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. securityId takes a security level that lets the caller in, or empty for none. When the change takes the issue out of the caller's sight the answer is only its id, with hidden true. revision must be current (409 otherwise). Every change is kept in the history. Audited.
     ///
     /// `PUT /api/work/issues/{issue}` · requires any role.
     ///

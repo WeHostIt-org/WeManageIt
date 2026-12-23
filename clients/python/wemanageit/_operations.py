@@ -16453,6 +16453,35 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/work/components/{id}", {"id": id}), None, body)
 
+    def list_project_s_security_levels(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a project's security levels.
+
+        Browse permission. Project administrators see every level with the people and groups it lets in and how many issues have it; others only the levels that let them in, without who else. usable says whether the caller may choose the level.
+
+        ``GET /api/work/projects/{project}/security-levels`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/security-levels", {"project": project}), query, None)
+
+    def add_security_level(self, project: str, body: Any) -> Any:
+        """Add a security level.
+
+        Administer permission. An issue with a level is seen only by the level's people and groups, the issue's reporter and assignee, the project lead and administrators; to everyone else it does not exist. members name a user or a group. default gives the level to new issues; a project has one default. Audited.
+
+        ``POST /api/work/projects/{project}/security-levels`` · requires any role.
+        Body schema: ``WorkSecurityLevelInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/security-levels", {"project": project}), None, body)
+
+    def change_security_level(self, id: str, body: Any) -> Any:
+        """Change a security level.
+
+        Administer permission in its project. Archive instead of removing: issues with an archived level stay restricted, and nobody can choose it. Current version required. Audited.
+
+        ``PUT /api/work/security-levels/{id}`` · requires any role.
+        Body schema: ``WorkSecurityLevelInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/security-levels/{id}", {"id": id}), None, body)
+
     def list_project_s_versions(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a project's versions.
 
@@ -16629,7 +16658,7 @@ class Operations:
     def create_issue(self, body: Any) -> Any:
         """Create an issue.
 
-        Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. @mentions in the description tell the people named who may browse the project. Audited.
+        Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. securityId is a security level that lets the caller in (edit permission); without it the issue takes its parent's or the project's default, and none asks for no level. @mentions in the description tell the people named who may browse the project. Audited.
 
         ``POST /api/work/issues`` · requires any role.
         Body schema: ``WorkIssueInput`` in the OpenAPI contract.
@@ -16648,7 +16677,7 @@ class Operations:
     def change_issue(self, issue: str, body: Any) -> Any:
         """Change an issue.
 
-        Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. revision must be current (409 otherwise). Every change is kept in the history. Audited.
+        Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. securityId takes a security level that lets the caller in, or empty for none. When the change takes the issue out of the caller's sight the answer is only its id, with hidden true. revision must be current (409 otherwise). Every change is kept in the history. Audited.
 
         ``PUT /api/work/issues/{issue}`` · requires any role.
         Body schema: ``WorkIssueUpdate`` in the OpenAPI contract.

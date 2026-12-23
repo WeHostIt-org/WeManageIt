@@ -33,6 +33,8 @@ type Viewer struct {
 	// Share User or a guest): it holds no project rights, only what the
 	// service desk portal gives it.
 	Limited bool
+	// levels are the security levels that let the person in (sees).
+	levels []string
 }
 
 // Rule is one entry of a project's rights: a principal (everyone signed
@@ -142,6 +144,10 @@ func (m *Module) viewerOf(ctx context.Context, u platform.User) Viewer {
 		if rows.Scan(&g) == nil {
 			v.Groups[g] = true
 		}
+	}
+	rows.Close()
+	if !v.Admin {
+		v.levels = m.levelsOf(ctx, v)
 	}
 	return v
 }

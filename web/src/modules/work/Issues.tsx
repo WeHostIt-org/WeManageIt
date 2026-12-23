@@ -21,6 +21,7 @@ import {
 import { CustomInput, IssueTable, TabHead, useCatalog, usePeople } from "./ui";
 import { allIssuesHash, workHash } from "../../lib/workroute";
 import { ThreadDraft } from "./AIHelpers";
+import { SecurityField } from "./Security";
 import "./work.css";
 
 const pageSize = 50;
@@ -319,6 +320,7 @@ export function CreateIssue({
     dueDate: "",
     estimate: "",
     parentId: parent?.key ?? "",
+    securityId: "",
   });
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [screen, setScreen] = useState<Screen | null>(null);
@@ -373,6 +375,7 @@ export function CreateIssue({
           dueDate: form.dueDate || null,
           originalEstimate: estimate,
           parentId: form.parentId,
+          securityId: form.securityId,
           fields: Object.fromEntries(
             Object.entries(values).filter(([, v]) => v !== null),
           ),
@@ -498,6 +501,14 @@ export function CreateIssue({
               }
             />
           </Field>
+        )}
+        {can(p, "edit") && (
+          <SecurityField
+            creating
+            project={form.projectId}
+            value={form.securityId}
+            onChange={(securityId) => setForm({ ...form, securityId })}
+          />
         )}
         {custom.map((f) => (
           <Field

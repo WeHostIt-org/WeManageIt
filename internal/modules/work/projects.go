@@ -133,10 +133,10 @@ func (m *Module) person(ctx context.Context, id string) (string, bool) {
 	return name, err == nil
 }
 
-func (m *Module) counts(ctx context.Context, ids []string) (map[string][2]int, error) {
+func (m *Module) counts(ctx context.Context, v Viewer, ids []string) (map[string][2]int, error) {
 	out := map[string][2]int{}
 	rows, err := m.DB.Query(ctx, `SELECT i.project_id::text,count(*) FILTER (WHERE s.category<>'done'),count(*) FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL GROUP BY 1`, tenantOf(ctx), ids)
+ WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+v.sees("i")+` GROUP BY 1`, tenantOf(ctx), ids)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +158,8 @@ func (m *Module) listProjects(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Projects")
 		return
 	}
-	cans, list, err := m.browsable(ctx, m.viewer(r))
+	v := m.viewer(r)
+	cans, list, err := m.browsable(ctx, v)
 	if err != nil {
 		fail(w, err, "Projects")
 		return
@@ -174,7 +175,7 @@ func (m *Module) listProjects(w http.ResponseWriter, r *http.Request) {
 		out = append(out, p.Project)
 		ids = append(ids, p.ID)
 	}
-	n, err := m.counts(ctx, ids)
+	n, err := m.counts(ctx, v, ids)
 	if err != nil {
 		fail(w, err, "Projects")
 		return
@@ -197,13 +198,14 @@ func (m *Module) getProject(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Project")
 		return
 	}
-	p, can, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
+	v := m.viewer(r)
+	p, can, err := m.project(ctx, v, r.PathValue("project"))
 	if err != nil {
 		fail(w, err, "Project")
 		return
 	}
 	p.Can = can.List()
-	n, err := m.counts(ctx, []string{p.ID})
+	n, err := m.counts(ctx, v, []string{p.ID})
 	if err != nil {
 		fail(w, err, "Project")
 		return

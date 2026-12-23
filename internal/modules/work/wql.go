@@ -550,6 +550,8 @@ type wqlScope struct {
 	projects []string
 	admin    []string
 	now      time.Time
+	// sees is the viewer's condition on security levels (Viewer.sees).
+	sees func(alias string) string
 	// assets resolves assetsOf(): asset IDs the caller may read.
 	assets func(ctx context.Context, q string) []string
 }
@@ -586,7 +588,7 @@ func (c *compiler) arg(v any) string {
 func (m *Module) compileWQL(ctx context.Context, q *WQLQuery, s wqlScope) (compiled, error) {
 	c := &compiler{ctx: ctx, m: m, s: s}
 	c.args = []any{s.tenant, s.projects}
-	where := "i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL"
+	where := "i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND " + s.sees("i")
 	if q.where != nil {
 		cond, err := c.node(q.where)
 		if err != nil {
@@ -786,9 +788,9 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 			return "", wqlErr(v.pos, "A sprint is named, or openSprints() or closedSprints()", "openSprints()", "closedSprints()")
 		}, "i.sprint_id IS NULL")
 	case "parent":
-		return c.set(n, byName("", "i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%s))"), "i.parent_id IS NULL")
+		return c.set(n, byName("", "i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%s) AND "+c.s.sees("x")+")"), "i.parent_id IS NULL")
 	case "epic":
-		return c.set(n, byName("", "(i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s)) OR i.parent_id IN (SELECT y.id FROM work_issues y WHERE y.tenant_id=$1 AND y.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s))))"), "i.parent_id IS NULL")
+		return c.set(n, byName("", "(i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s) AND "+c.s.sees("x")+") OR i.parent_id IN (SELECT y.id FROM work_issues y WHERE y.tenant_id=$1 AND y.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s) AND "+c.s.sees("x")+")))"), "i.parent_id IS NULL")
 	case "asset":
 		return c.set(n, func(v wqlValue) (string, error) {
 			ids := []string{v.text}

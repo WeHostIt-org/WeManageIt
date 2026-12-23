@@ -238,8 +238,8 @@ type portalIssue struct {
 func (m *Module) portalRequest(ctx context.Context, v Viewer, key string) (portalIssue, error) {
 	var x portalIssue
 	var org *string
-	if v.UserID == "" || len(key) > 40 || m.DB.QueryRow(ctx, `SELECT id::text,key,project_id::text,reporter_id,org_id::text FROM work_issues
- WHERE tenant_id=$1 AND key=upper($2) AND request_type_id IS NOT NULL AND deleted_at IS NULL`, tenantOf(ctx), key).Scan(&x.id, &x.key, &x.projectID, &x.reporterID, &org) != nil {
+	if v.UserID == "" || len(key) > 40 || m.DB.QueryRow(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.reporter_id,i.org_id::text FROM work_issues i
+ WHERE i.tenant_id=$1 AND i.key=upper($2) AND i.request_type_id IS NOT NULL AND i.deleted_at IS NULL AND `+v.sees("i"), tenantOf(ctx), key).Scan(&x.id, &x.key, &x.projectID, &x.reporterID, &org) != nil {
 		return x, errNoDesk
 	}
 	if org != nil {
@@ -534,7 +534,7 @@ func (m *Module) portalBriefs(ctx context.Context, v Viewer, scope string, limit
 	}
 	rows, err := m.DB.Query(ctx, `SELECT i.key,i.summary,s.name,s.category,i.project_id::text,i.reporter_id=$2,i.created_at,i.updated_at FROM work_issues i
  JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.request_type_id IS NOT NULL AND i.deleted_at IS NULL AND (
+ WHERE i.tenant_id=$1 AND i.request_type_id IS NOT NULL AND i.deleted_at IS NULL AND `+v.sees("i")+` AND (
   ($3<>'org' AND i.reporter_id=$2) OR ($3<>'mine' AND i.org_id::text=ANY($4)))
  ORDER BY i.updated_at DESC LIMIT 500`, tenantOf(ctx), v.UserID, scope, orgs)
 	if err != nil {

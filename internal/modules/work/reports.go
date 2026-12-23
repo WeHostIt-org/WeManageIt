@@ -60,7 +60,8 @@ var (
 // days (7 to 180, 30 by default).
 func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	b, p, _, err := m.board(ctx, m.viewer(r), r.PathValue("id"))
+	v := m.viewer(r)
+	b, p, _, err := m.board(ctx, v, r.PathValue("id"))
 	if err != nil {
 		fail(w, err, "Board")
 		return
@@ -70,7 +71,7 @@ func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Report not found")
 		return
 	}
-	if err := m.allow(ctx, m.viewer(r).UserID, "report", reportsPerMinute); err != nil {
+	if err := m.allow(ctx, v.UserID, "report", reportsPerMinute); err != nil {
 		fail(w, err, "Report")
 		return
 	}
@@ -82,17 +83,17 @@ func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 	out := Report{Kind: kind, Unit: b.Config.Estimation, Series: []ReportSeries{}, Categories: []string{}, Bars: []ReportBars{}}
 	switch kind {
 	case "burndown", "burnup", "sprint":
-		err = m.sprintChart(ctx, b, q.Get("sprint"), &out)
+		err = m.sprintChart(ctx, v, b, q.Get("sprint"), &out)
 	case "velocity":
 		err = m.velocity(ctx, b, &out)
 	case "release-burndown":
-		err = m.releaseBurndown(ctx, b, p, q.Get("version"), days, &out)
+		err = m.releaseBurndown(ctx, v, b, p, q.Get("version"), days, &out)
 	case "workload":
-		err = m.workload(ctx, b, p, &out)
+		err = m.workload(ctx, v, b, p, &out)
 	case "created-resolved":
-		err = m.createdResolved(ctx, b, p, days, &out)
+		err = m.createdResolved(ctx, v, b, p, days, &out)
 	default:
-		err = m.flowReport(ctx, b, p, kind, days, &out)
+		err = m.flowReport(ctx, v, b, p, kind, days, &out)
 	}
 	if err != nil {
 		fail(w, err, "Report")
@@ -103,8 +104,8 @@ func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 
 // scope is the SQL that keeps a board's issues (over i), with its args
 // from $2 on ($1 is the tenant).
-func boardScope(b Board, p projectRow) (string, []any) {
-	where := "i.tenant_id=$1 AND i.project_id::text=$2 AND i.deleted_at IS NULL"
+func boardScope(v Viewer, b Board, p projectRow) (string, []any) {
+	where := "i.tenant_id=$1 AND i.project_id::text=$2 AND i.deleted_at IS NULL AND " + v.sees("i")
 	args := []any{p.ID}
 	if len(b.Config.TypeIDs) > 0 {
 		args = append(args, b.Config.TypeIDs)
@@ -133,7 +134,7 @@ func dayEnds(start, end time.Time) []time.Time {
 
 // sprintChart draws a sprint's burndown and burnup, or its report, from
 // its events.
-func (m *Module) sprintChart(ctx context.Context, b Board, id string, out *Report) error {
+func (m *Module) sprintChart(ctx context.Context, v Viewer, b Board, id string, out *Report) error {
 	var s Sprint
 	var err error
 	if id != "" {
@@ -166,6 +167,9 @@ func (m *Module) sprintChart(ctx context.Context, b Board, id string, out *Repor
 				return err
 			}
 			rep = &r
+		}
+		if err := m.hideReport(ctx, v, rep); err != nil {
+			return err
 		}
 		out.Sprint = rep
 		return nil
@@ -272,8 +276,8 @@ func (m *Module) velocity(ctx context.Context, b Board, out *Report) error {
 }
 
 // workload is each assignee's open issues and their estimate.
-func (m *Module) workload(ctx context.Context, b Board, p projectRow, out *Report) error {
-	where, args := boardScope(b, p)
+func (m *Module) workload(ctx context.Context, v Viewer, b Board, p projectRow, out *Report) error {
+	where, args := boardScope(v, b, p)
 	rows, err := m.DB.Query(ctx, `SELECT CASE WHEN i.assignee_id='' THEN 'Unassigned' ELSE i.assignee_name END,count(*),COALESCE(sum(`+estimateSQL(b.Config.Estimation)+`),0)
  FROM work_issues i JOIN work_statuses st ON st.id=i.status_id AND st.tenant_id=i.tenant_id WHERE `+where+` AND st.category<>'done'
  GROUP BY 1 ORDER BY 2 DESC,1 LIMIT 50`, append([]any{tenantOf(ctx)}, args...)...)
@@ -299,8 +303,8 @@ func (m *Module) workload(ctx context.Context, b Board, p projectRow, out *Repor
 }
 
 // createdResolved counts issues created and resolved each day.
-func (m *Module) createdResolved(ctx context.Context, b Board, p projectRow, days int, out *Report) error {
-	where, args := boardScope(b, p)
+func (m *Module) createdResolved(ctx context.Context, v Viewer, b Board, p projectRow, days int, out *Report) error {
+	where, args := boardScope(v, b, p)
 	end := m.Now()
 	start := dayOf(end).AddDate(0, 0, 1-days)
 	rows, err := m.DB.Query(ctx, `SELECT i.created_at,i.resolved_at FROM work_issues i WHERE `+where+
@@ -339,12 +343,12 @@ func (m *Module) createdResolved(ctx context.Context, b Board, p projectRow, day
 }
 
 // releaseBurndown is what remains of a version's issues each day.
-func (m *Module) releaseBurndown(ctx context.Context, b Board, p projectRow, version string, days int, out *Report) error {
+func (m *Module) releaseBurndown(ctx context.Context, v Viewer, b Board, p projectRow, version string, days int, out *Report) error {
 	if !uuidPattern.MatchString(version) {
 		out.Note = "Choose a version."
 		return nil
 	}
-	where, args := boardScope(b, p)
+	where, args := boardScope(v, b, p)
 	unit := b.Config.Estimation
 	n := strconv.Itoa(len(args) + 2)
 	rows, err := m.DB.Query(ctx, `SELECT i.created_at,i.resolved_at,`+estimateSQL(unit)+` FROM work_issues i WHERE `+where+` AND $`+n+`::uuid=ANY(i.fix_version_ids) LIMIT `+strconv.Itoa(reportIssues),
@@ -429,8 +433,8 @@ func (f flowIssue) statusAt(at time.Time) string {
 // from start (newest first, at most reportIssues) and, for each, the last
 // status it entered before start and those it entered since (at most
 // reportLog rows in all). truncated says a limit was reached.
-func (m *Module) flowIssues(ctx context.Context, b Board, p projectRow, start time.Time) (map[string]*flowIssue, bool, error) {
-	where, args := boardScope(b, p)
+func (m *Module) flowIssues(ctx context.Context, v Viewer, b Board, p projectRow, start time.Time) (map[string]*flowIssue, bool, error) {
+	where, args := boardScope(v, b, p)
 	all := append([]any{tenantOf(ctx)}, args...)
 	all = append(all, start)
 	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.created_at,i.resolved_at,i.status_id::text FROM work_issues i WHERE `+where+
@@ -492,10 +496,10 @@ func (m *Module) flowIssues(ctx context.Context, b Board, p projectRow, start ti
 
 // flowReport draws cumulative flow, the control chart, average age and
 // time in status from the status log.
-func (m *Module) flowReport(ctx context.Context, b Board, p projectRow, kind string, days int, out *Report) error {
+func (m *Module) flowReport(ctx context.Context, v Viewer, b Board, p projectRow, kind string, days int, out *Report) error {
 	end := m.Now()
 	ends := dayEnds(dayOf(end).AddDate(0, 0, 1-days), end)
-	issues, truncated, err := m.flowIssues(ctx, b, p, ends[0].Add(-24*time.Hour))
+	issues, truncated, err := m.flowIssues(ctx, v, b, p, ends[0].Add(-24*time.Hour))
 	if err != nil {
 		return err
 	}

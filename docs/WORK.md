@@ -37,7 +37,7 @@ A project opens with its name and key over these tabs. Star it with the star bes
 | Calendar | Due dates, sprints and releases by month, and a subscription for calendar apps |
 | Reports | Burndown, burnup, velocity, sprint reports, flow, cycle time, age and workload charts of a board |
 | Queues | Service projects only: the desk's queues of customer requests, with counts and SLAs (see [Service Desk](#service-desk)) |
-| Project Settings | Details, People and Access, Components, Versions, Workflows, Boards, Notifications, Service Desk, Automation and Integrations. People who do not administer the project see only what they may read |
+| Project Settings | Details, People and Access, Security Levels, Components, Versions, Workflows, Boards, Notifications, Service Desk, Automation and Integrations. People who do not administer the project see only what they may read |
 
 On a narrow window the tabs scroll sideways, with a button at each end, and the sections of a settings page become a list to choose from.
 
@@ -84,6 +84,8 @@ Projects are private by default. The project's lead and WeManageIt administrator
 A rule applies to a person, a group or everyone signed in, and gives a set of rights. **Viewer**, **Commenter**, **Member** and **Admin** are ready-made sets you can change. A **deny** rule takes every right away from whoever it names, whatever other rules say.
 
 Someone without Browse never learns a project or its issues exist: a key they may not see answers "not found", searches leave them out, links to them are hidden and nobody is told about them.
+
+**Security levels** keep single issues from part of a project's people. Project administrators add them under **Project Settings**, **Security Levels**: a name and the people and groups it lets in. An issue with a level is seen only by them, by its reporter and assignee, by the project lead and by WeManageIt administrators; for everyone else it does not exist, in lists, searches, boards, counts, links, calendars, the support portal and notifications alike. Set the level when you create or edit an issue, among the levels that let you in. A child issue starts with its parent's level, and one level can be the default for new issues. A level only narrows what the project's rules give. Chat posts and outbound webhooks leave these issues out; Flows start only for owners the level lets in. Sprint totals, velocity and capacity still count them, as numbers only. Archive a level to stop using it: its issues stay restricted.
 
 Who may create projects is a setting (**Work Settings**, **General**): everyone signed in, operators and administrators, or administrators only (the default is operators and administrators). Whoever creates a project leads it unless they name another lead, and then keeps Administer.
 

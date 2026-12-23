@@ -266,7 +266,7 @@ func parseDay(s string) (time.Time, bool) {
 // With a window, only dated issues that overlap it are loaded (the
 // Timeline page); without one, undated issues come too (a plan's rollup
 // counts them as unscheduled).
-func (m *Module) timeline(ctx context.Context, cans map[string]Can, projects []projectRow, minLevel int, q, category string, window *[2]time.Time) (Timeline, error) {
+func (m *Module) timeline(ctx context.Context, v Viewer, cans map[string]Can, projects []projectRow, minLevel int, q, category string, window *[2]time.Time) (Timeline, error) {
 	t := tenantOf(ctx)
 	out := Timeline{Items: []TimelineItem{}, Releases: []TimelineRelease{}}
 	if len(projects) == 0 {
@@ -278,7 +278,7 @@ func (m *Module) timeline(ctx context.Context, cans map[string]Can, projects []p
 		ids = append(ids, p.ID)
 		keys[p.ID] = p.Key
 	}
-	cond := `i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL AND t.level>=$3`
+	cond := `i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL AND t.level>=$3 AND ` + v.sees("i")
 	args := []any{t, ids, minLevel}
 	if q = strings.TrimSpace(q); q != "" {
 		args = append(args, "%"+strings.ReplaceAll(strings.ReplaceAll(Cut(q, 200), `\`, `\\`), "%", `\%`)+"%")
@@ -335,7 +335,7 @@ func (m *Module) timeline(ctx context.Context, cans map[string]Can, projects []p
 	rows, err = m.rq(ctx).Query(ctx, `SELECT c.parent_id::text,count(*),count(*) FILTER (WHERE s.category='done'),COALESCE(sum(c.story_points),0)::float8,
  COALESCE(sum(COALESCE(c.remaining_estimate,c.original_estimate,0)) FILTER (WHERE s.category<>'done'),0)
  FROM work_issues c JOIN work_statuses s ON s.id=c.status_id AND s.tenant_id=c.tenant_id
- WHERE c.tenant_id=$1 AND c.parent_id::text=ANY($2) AND c.project_id::text=ANY($3) AND c.deleted_at IS NULL GROUP BY c.parent_id`, t, itemIDs, browse)
+ WHERE c.tenant_id=$1 AND c.parent_id::text=ANY($2) AND c.project_id::text=ANY($3) AND c.deleted_at IS NULL AND `+v.sees("c")+` GROUP BY c.parent_id`, t, itemIDs, browse)
 	if err != nil {
 		return out, err
 	}
@@ -449,7 +449,7 @@ func (m *Module) getTimeline(w http.ResponseWriter, r *http.Request) {
 	var out Timeline
 	err = m.planRead(ctx, func(ctx context.Context) error {
 		var err error
-		out, err = m.timeline(ctx, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), level, q.Get("q"), q.Get("status"), &[2]time.Time{from, to})
+		out, err = m.timeline(ctx, v, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), level, q.Get("q"), q.Get("status"), &[2]time.Time{from, to})
 		return err
 	})
 	if err != nil {
@@ -1474,7 +1474,7 @@ func (m *Module) updatePlan(w http.ResponseWriter, r *http.Request) {
 
 // scenarios lists a plan's live scenarios with the moves of issues in
 // projects the caller may browse.
-func (m *Module) scenarios(ctx context.Context, planID string, cans map[string]Can) ([]Scenario, error) {
+func (m *Module) scenarios(ctx context.Context, v Viewer, planID string, cans map[string]Can) ([]Scenario, error) {
 	t := tenantOf(ctx)
 	rows, err := m.rq(ctx).Query(ctx, `SELECT id::text,name FROM work_plan_scenarios WHERE tenant_id=$1 AND plan_id::text=$2 AND NOT archived ORDER BY created_at`, t, planID)
 	if err != nil {
@@ -1494,7 +1494,7 @@ func (m *Module) scenarios(ctx context.Context, planID string, cans map[string]C
 	rows, err = m.rq(ctx).Query(ctx, `SELECT c.scenario_id::text,c.issue_id::text,i.project_id::text,COALESCE(to_char(c.start_date,'YYYY-MM-DD'),''),COALESCE(to_char(c.due_date,'YYYY-MM-DD'),'')
  FROM work_plan_changes c JOIN work_plan_scenarios s ON s.id=c.scenario_id AND s.tenant_id=c.tenant_id
  JOIN work_issues i ON i.id=c.issue_id AND i.tenant_id=c.tenant_id AND i.deleted_at IS NULL
- WHERE c.tenant_id=$1 AND s.plan_id::text=$2 AND i.project_id::text=ANY($3)`, t, planID, browseIDs(cans))
+ WHERE c.tenant_id=$1 AND s.plan_id::text=$2 AND i.project_id::text=ANY($3) AND `+v.sees("i"), t, planID, browseIDs(cans))
 	if err != nil {
 		return nil, err
 	}
@@ -1510,9 +1510,9 @@ func (m *Module) scenarios(ctx context.Context, planID string, cans map[string]C
 	}
 	return list, rows.Err()
 }
-func (m *Module) risks(ctx context.Context, planID string, cans map[string]Can) ([]Risk, error) {
+func (m *Module) risks(ctx context.Context, v Viewer, planID string, cans map[string]Can) ([]Risk, error) {
 	rows, err := m.rq(ctx).Query(ctx, `SELECT r.id::text,r.title,r.description,r.likelihood,r.impact,r.status,COALESCE(i.key,''),COALESCE(i.project_id::text,''),r.created_by,r.updated_at
- FROM work_plan_risks r LEFT JOIN work_issues i ON i.id=r.issue_id AND i.tenant_id=r.tenant_id AND i.deleted_at IS NULL
+ FROM work_plan_risks r LEFT JOIN work_issues i ON i.id=r.issue_id AND i.tenant_id=r.tenant_id AND i.deleted_at IS NULL AND `+v.sees("i")+`
  WHERE r.tenant_id=$1 AND r.plan_id::text=$2 ORDER BY r.status='closed',r.likelihood*r.impact DESC,r.created_at`, tenantOf(ctx), planID)
 	if err != nil {
 		return nil, err
@@ -1565,10 +1565,10 @@ func (m *Module) getPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	err = m.planRead(ctx, func(ctx context.Context) error {
 		var err error
-		if out.Timeline, err = m.timeline(ctx, cans, projects, level, q.Get("q"), "", nil); err != nil {
+		if out.Timeline, err = m.timeline(ctx, v, cans, projects, level, q.Get("q"), "", nil); err != nil {
 			return err
 		}
-		if out.Scenarios, err = m.scenarios(ctx, p.ID, cans); err != nil {
+		if out.Scenarios, err = m.scenarios(ctx, v, p.ID, cans); err != nil {
 			return err
 		}
 		if sid := q.Get("scenario"); sid != "" {
@@ -1592,7 +1592,7 @@ func (m *Module) getPlan(w http.ResponseWriter, r *http.Request) {
 				out.Capacity = append(out.Capacity, c)
 			}
 		}
-		out.Risks, err = m.risks(ctx, p.ID, cans)
+		out.Risks, err = m.risks(ctx, v, p.ID, cans)
 		return err
 	})
 	if err != nil {
@@ -2071,8 +2071,9 @@ func (m *Module) saveRisk(w http.ResponseWriter, r *http.Request) {
 				// A linked issue the editor may not see is not shown to
 				// them, so an edit without one keeps it.
 				var keep, pid string
-				if tx.QueryRow(ctx, `SELECT r.issue_id::text,i.project_id::text FROM work_plan_risks r JOIN work_issues i ON i.id=r.issue_id AND i.tenant_id=r.tenant_id
- WHERE r.tenant_id=$1 AND r.id::text=$2 AND r.plan_id::text=$3`, t, rid, p.ID).Scan(&keep, &pid) == nil && !cans[pid]["browse"] {
+				var seen bool
+				if tx.QueryRow(ctx, `SELECT r.issue_id::text,i.project_id::text,`+v.sees("i")+` FROM work_plan_risks r JOIN work_issues i ON i.id=r.issue_id AND i.tenant_id=r.tenant_id
+ WHERE r.tenant_id=$1 AND r.id::text=$2 AND r.plan_id::text=$3`, t, rid, p.ID).Scan(&keep, &pid, &seen) == nil && (!seen || !cans[pid]["browse"]) {
 					issueID = &keep
 				}
 			}
@@ -2162,9 +2163,9 @@ func (m *Module) goals(ctx context.Context, v Viewer, cans map[string]Can, archi
 	}
 	rows, err = m.rq(ctx).Query(ctx, `SELECT g.goal_id::text,i.id::text,i.key,i.summary,s.name,s.category,
  COALESCE((SELECT (count(*) FILTER (WHERE cs.category='done'))*100/NULLIF(count(*),0) FROM work_issues c JOIN work_statuses cs ON cs.id=c.status_id AND cs.tenant_id=c.tenant_id
-  WHERE c.tenant_id=i.tenant_id AND c.parent_id=i.id AND c.deleted_at IS NULL AND c.project_id::text=ANY($3)),CASE WHEN s.category='done' THEN 100 ELSE 0 END)
+  WHERE c.tenant_id=i.tenant_id AND c.parent_id=i.id AND c.deleted_at IS NULL AND c.project_id::text=ANY($3) AND `+v.sees("c")+`),CASE WHEN s.category='done' THEN 100 ELSE 0 END)
  FROM work_goal_issues g JOIN work_issues i ON i.id=g.issue_id AND i.tenant_id=g.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE g.tenant_id=$1 AND g.goal_id::text=ANY($2) AND i.deleted_at IS NULL AND i.project_id::text=ANY($3) ORDER BY i.key`, t, ids, browseIDs(cans))
+ WHERE g.tenant_id=$1 AND g.goal_id::text=ANY($2) AND i.deleted_at IS NULL AND i.project_id::text=ANY($3) AND `+v.sees("i")+` ORDER BY i.key`, t, ids, browseIDs(cans))
 	if err != nil {
 		return nil, err
 	}
@@ -2319,7 +2320,7 @@ func (m *Module) saveGoal(w http.ResponseWriter, r *http.Request) {
 			}
 			// Links to issues the caller may not browse are kept.
 			if _, err := tx.Exec(ctx, `DELETE FROM work_goal_issues g USING work_issues i WHERE g.tenant_id=$1 AND g.goal_id::text=$2 AND i.id=g.issue_id AND i.tenant_id=g.tenant_id
- AND i.project_id::text=ANY($3)`, t, id, browseIDs(cans)); err != nil {
+ AND i.project_id::text=ANY($3) AND `+v.sees("i"), t, id, browseIDs(cans)); err != nil {
 				return err
 			}
 		}
@@ -2358,7 +2359,7 @@ type CalendarEntry struct {
 // person may browse, from from to to.
 // For the feed, service desk projects are left out unless their desk
 // puts them in it.
-func (m *Module) calendar(ctx context.Context, cans map[string]Can, seen []projectRow, from, to time.Time, kinds []string, feed bool) ([]CalendarEntry, bool, error) {
+func (m *Module) calendar(ctx context.Context, v Viewer, cans map[string]Can, seen []projectRow, from, to time.Time, kinds []string, feed bool) ([]CalendarEntry, bool, error) {
 	t := tenantOf(ctx)
 	out := []CalendarEntry{}
 	ids := []string{}
@@ -2391,7 +2392,7 @@ func (m *Module) calendar(ctx context.Context, cans map[string]Can, seen []proje
 	if want("due") {
 		rows, err := m.rq(ctx).Query(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.summary,to_char(i.due_date,'YYYY-MM-DD'),s.category='done'
  FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL AND i.due_date BETWEEN $3 AND $4 ORDER BY i.due_date,i.key LIMIT $5`, t, ids, from, to, maxCalendarItems+1)
+ WHERE i.tenant_id=$1 AND i.project_id::text=ANY($2) AND i.deleted_at IS NULL AND i.due_date BETWEEN $3 AND $4 AND `+v.sees("i")+` ORDER BY i.due_date,i.key LIMIT $5`, t, ids, from, to, maxCalendarItems+1)
 		if err != nil {
 			return nil, false, err
 		}
@@ -2478,7 +2479,7 @@ func (m *Module) getCalendar(w http.ResponseWriter, r *http.Request) {
 	var cut bool
 	err = m.planRead(ctx, func(ctx context.Context) error {
 		var err error
-		entries, cut, err = m.calendar(ctx, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), from, to, splitList(q.Get("kinds"), 3), false)
+		entries, cut, err = m.calendar(ctx, v, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), from, to, splitList(q.Get("kinds"), 3), false)
 		return err
 	})
 	if err != nil {
@@ -2604,7 +2605,7 @@ func (m *Module) icsFeed(w http.ResponseWriter, r *http.Request) {
 	var entries []CalendarEntry
 	err = m.planRead(ctx, func(ctx context.Context) error {
 		var err error
-		entries, _, err = m.calendar(ctx, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), today.AddDate(0, 0, -feedBackDays), today.AddDate(0, 0, feedAheadDays), splitList(q.Get("kinds"), 3), true)
+		entries, _, err = m.calendar(ctx, v, cans, pickProjects(seen, splitList(q.Get("projects"), 20)), today.AddDate(0, 0, -feedBackDays), today.AddDate(0, 0, feedAheadDays), splitList(q.Get("kinds"), 3), true)
 		return err
 	})
 	if err != nil {

@@ -433,7 +433,7 @@ func (m *Module) duplicates(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT i.key,i.summary,s.name,ts_rank(i.search,q) FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id,
- to_tsquery('simple',$4) q WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.id<>$3::uuid AND i.deleted_at IS NULL AND s.category<>'done' AND i.search @@ q
+ to_tsquery('simple',$4) q WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.id<>$3::uuid AND i.deleted_at IS NULL AND s.category<>'done' AND i.search @@ q AND `+v.sees("i")+`
  ORDER BY 4 DESC, i.updated_at DESC LIMIT 10`, tenantOf(ctx), ids, x.id, strings.Join(quoteTerms(words), " | "))
 		if err != nil {
 			return err

@@ -136,12 +136,13 @@ func (m *Module) markProject(w http.ResponseWriter, r *http.Request, mark string
 // projectSummary answers a project's Summary page.
 func (m *Module) projectSummary(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p, _, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
+	v := m.viewer(r)
+	p, _, err := m.project(ctx, v, r.PathValue("project"))
 	if err != nil {
 		fail(w, err, "Project")
 		return
 	}
-	s, err := m.summaryOf(ctx, p.ID)
+	s, err := m.summaryOf(ctx, v, p.ID)
 	if err != nil {
 		fail(w, err, "Summary")
 		return
@@ -149,10 +150,10 @@ func (m *Module) projectSummary(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, s)
 }
 
-func (m *Module) summaryOf(ctx context.Context, projectID string) (ProjectOverview, error) {
+func (m *Module) summaryOf(ctx context.Context, v Viewer, projectID string) (ProjectOverview, error) {
 	t := tenantOf(ctx)
 	s := ProjectOverview{Days: summaryPeriod}
-	const from = rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.deleted_at IS NULL`
+	from := rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.deleted_at IS NULL AND ` + v.sees("i")
 	err := m.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE s.category<>'done'),count(*),
  count(*) FILTER (WHERE s.category<>'done' AND i.assignee_id=''),
  count(*) FILTER (WHERE s.category<>'done' AND i.due_date<current_date),
@@ -164,7 +165,7 @@ func (m *Module) summaryOf(ctx context.Context, projectID string) (ProjectOvervi
 	if err != nil {
 		return s, err
 	}
-	const open = from + ` AND s.category<>'done'`
+	open := from + ` AND s.category<>'done'`
 	for _, part := range []struct {
 		into *[]SummaryPart
 		sql  string
@@ -186,7 +187,7 @@ func (m *Module) summaryOf(ctx context.Context, projectID string) (ProjectOvervi
 		return s, err
 	}
 	rows, err := m.DB.Query(ctx, `SELECT i.key,i.summary,h.field,h.to_value,h.actor_name,h.at FROM work_history h JOIN work_issues i ON i.id=h.issue_id AND i.tenant_id=h.tenant_id
- WHERE h.tenant_id=$1 AND i.project_id::text=$2 AND i.deleted_at IS NULL AND h.field IN ('created','status','priority','assignee','dueDate','resolution') ORDER BY h.at DESC,h.id DESC LIMIT 12`, t, projectID)
+ WHERE h.tenant_id=$1 AND i.project_id::text=$2 AND i.deleted_at IS NULL AND `+v.sees("i")+` AND h.field IN ('created','status','priority','assignee','dueDate','resolution') ORDER BY h.at DESC,h.id DESC LIMIT 12`, t, projectID)
 	if err != nil {
 		return s, err
 	}

@@ -52,7 +52,7 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
 	"work_canned", "work_csat", "work_kb_feedback",
 	"work_teams", "work_team_members", "work_absences", "work_plans", "work_plan_scenarios", "work_plan_changes", "work_plan_risks", "work_goals", "work_goal_issues", "work_import_jobs", "work_import_refs",
-	"work_project_marks"}
+	"work_project_marks", "work_security_levels"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -1046,6 +1046,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV20 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=20)`).Scan(&appliedV20); err != nil {
+		return nil, err
+	}
+	if !appliedV20 {
+		if _, err = tx.Exec(ctx, schemaV20); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1174,6 +1183,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/projects/{project}/components", m.listComponents)
 	mux.HandleFunc("POST /api/work/projects/{project}/components", m.createComponent)
 	mux.HandleFunc("PUT /api/work/components/{id}", m.updateComponent)
+	mux.HandleFunc("GET /api/work/projects/{project}/security-levels", m.listSecurityLevels)
+	mux.HandleFunc("POST /api/work/projects/{project}/security-levels", m.createSecurityLevel)
+	mux.HandleFunc("PUT /api/work/security-levels/{id}", m.updateSecurityLevel)
 	mux.HandleFunc("GET /api/work/projects/{project}/versions", m.listVersions)
 	mux.HandleFunc("POST /api/work/projects/{project}/versions", m.createVersion)
 	mux.HandleFunc("PUT /api/work/versions/{id}", m.updateVersion)

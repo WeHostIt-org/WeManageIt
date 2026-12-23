@@ -99205,6 +99205,8 @@ pub struct WorkIssue {
     pub fields: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "fixVersionIds", skip_serializing_if = "::std::option::Option::is_none")]
     pub fix_version_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hidden")]
+    pub hidden: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "key")]
@@ -99241,6 +99243,10 @@ pub struct WorkIssue {
     pub resolved_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "revision")]
     pub revision: i64,
+    #[serde(rename = "securityId")]
+    pub security_id: ::std::string::String,
+    #[serde(rename = "securityName")]
+    pub security_name: ::std::string::String,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -99360,6 +99366,8 @@ pub struct WorkIssueInput {
     pub priority: ::std::option::Option<::std::string::String>,
     #[serde(rename = "projectId")]
     pub project_id: ::std::string::String,
+    #[serde(rename = "securityId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub security_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "summary")]
     pub summary: ::std::string::String,
     #[serde(rename = "typeId")]
@@ -99632,6 +99640,8 @@ pub struct WorkIssueUpdate {
     pub reporter_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "revision")]
     pub revision: i64,
+    #[serde(rename = "securityId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub security_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "size", skip_serializing_if = "::std::option::Option::is_none")]
     pub size: ::std::option::Option<::std::string::String>,
     #[serde(rename = "startDate", skip_serializing_if = "::std::option::Option::is_none")]
@@ -101388,6 +101398,72 @@ pub struct WorkSearchInput {
     pub offset: ::std::option::Option<i64>,
     #[serde(rename = "wql", skip_serializing_if = "::std::option::Option::is_none")]
     pub wql: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkSecurityLevel` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkSecurityLevel {
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "default")]
+    pub default: bool,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "issues")]
+    pub issues: i64,
+    #[serde(rename = "members", skip_serializing_if = "::std::option::Option::is_none")]
+    pub members: ::std::option::Option<::std::vec::Vec<WorkSecurityLevelMembersItem>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "projectId")]
+    pub project_id: ::std::string::String,
+    #[serde(rename = "usable")]
+    pub usable: bool,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `WorkSecurityLevelInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkSecurityLevelInput {
+    #[serde(rename = "archived", skip_serializing_if = "::std::option::Option::is_none")]
+    pub archived: ::std::option::Option<bool>,
+    #[serde(rename = "default", skip_serializing_if = "::std::option::Option::is_none")]
+    pub default: ::std::option::Option<bool>,
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "members", skip_serializing_if = "::std::option::Option::is_none")]
+    pub members: ::std::option::Option<::std::vec::Vec<WorkSecurityLevelInputMembersItem>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkSecurityLevelInputMembersItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkSecurityLevelMembersItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
 }
 
 /// `WorkSettings` in the OpenAPI contract.

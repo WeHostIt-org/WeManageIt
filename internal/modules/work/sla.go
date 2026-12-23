@@ -807,7 +807,8 @@ func (m *Module) issueSLA(w http.ResponseWriter, r *http.Request) {
 // by key, for queue columns.
 func (m *Module) projectSLAStates(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p, _, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
+	v := m.viewer(r)
+	p, _, err := m.project(ctx, v, r.PathValue("project"))
 	if err != nil {
 		fail(w, err, "Project")
 		return
@@ -818,7 +819,7 @@ func (m *Module) projectSLAStates(w http.ResponseWriter, r *http.Request) {
 			keys = append(keys, k)
 		}
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,key FROM work_issues WHERE tenant_id=$1 AND project_id::text=$2 AND key=ANY($3) AND deleted_at IS NULL`, tenantOf(ctx), p.ID, keys)
+	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.key FROM work_issues i WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.key=ANY($3) AND i.deleted_at IS NULL AND `+v.sees("i"), tenantOf(ctx), p.ID, keys)
 	if err != nil {
 		fail(w, err, "SLA")
 		return

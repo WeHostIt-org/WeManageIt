@@ -46,7 +46,7 @@ func (m *Module) scopeOf(ctx context.Context, r *http.Request, v Viewer) (wqlSco
 	if err != nil {
 		return wqlScope{}, err
 	}
-	s := wqlScope{tenant: tenantOf(ctx), userID: v.UserID, projects: []string{}, admin: []string{}, now: m.now()}
+	s := wqlScope{sees: v.sees, tenant: tenantOf(ctx), userID: v.UserID, projects: []string{}, admin: []string{}, now: m.now()}
 	for id, c := range cans {
 		if c["browse"] {
 			s.projects = append(s.projects, id)
@@ -255,7 +255,7 @@ func (m *Module) quick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cond := "(i.key=upper($3) OR i.search @@ plainto_tsquery('simple',$3) OR i.summary ILIKE $4)"
-	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+cond+`
+	items, err := collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+s.sees("i")+` AND `+cond+`
  ORDER BY (i.key=upper($3)) DESC,i.updated_at DESC LIMIT 8`, s.tenant, s.projects, text, "%"+likeEscape(text)+"%"))
 	if err != nil {
 		fail(w, err, "Search")
@@ -393,7 +393,7 @@ func (m *Module) values(ctx context.Context, r *http.Request, v Viewer, field st
 		add("closedSprints()", "Closed Sprints")
 		return fromRows(`SELECT name,name FROM work_sprints WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND state<>'closed' ORDER BY name LIMIT 100`, t, s.projects)
 	case "labels":
-		return fromRows(`SELECT l,l FROM (SELECT DISTINCT unnest(labels) l FROM work_issues WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND deleted_at IS NULL) x ORDER BY l LIMIT 200`, t, s.projects)
+		return fromRows(`SELECT l,l FROM (SELECT DISTINCT unnest(i.labels) l FROM work_issues i WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+s.sees("i")+`) x ORDER BY l LIMIT 200`, t, s.projects)
 	case "component":
 		return fromRows(`SELECT DISTINCT name,name FROM work_components WHERE tenant_id=$1 AND project_id=ANY($2::uuid[]) AND NOT archived ORDER BY name LIMIT 200`, t, s.projects)
 	case "fixVersion":

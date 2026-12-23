@@ -347,7 +347,7 @@ func (m *Module) issueCustomer(w http.ResponseWriter, r *http.Request) {
 		c.Email, c.Masked = mask(c.Email), true
 	}
 	rows, err := m.DB.Query(ctx, `SELECT i.key,i.summary,s.name FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.reporter_id=$3 AND i.id::text<>$4 AND i.deleted_at IS NULL ORDER BY i.created_at DESC LIMIT 20`, tenantOf(ctx), p.ID, x.reporterID, x.id)
+ WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.reporter_id=$3 AND i.id::text<>$4 AND i.deleted_at IS NULL AND `+v.sees("i")+` ORDER BY i.created_at DESC LIMIT 20`, tenantOf(ctx), p.ID, x.reporterID, x.id)
 	if err == nil {
 		c.Requests, _ = pgx.CollectRows(rows, func(row pgx.CollectableRow) (CustomerRequest, error) {
 			var q CustomerRequest

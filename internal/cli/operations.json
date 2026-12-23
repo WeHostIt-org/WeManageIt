@@ -23475,6 +23475,48 @@
     "Status": 200
   },
   {
+    "Name": "listProjectSSecurityLevels",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/security-levels",
+    "Title": "List a project's security levels",
+    "Note": "Browse permission. Project administrators see every level with the people and groups it lets in and how many issues have it; others only the levels that let them in, without who else. usable says whether the caller may choose the level.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSecurityLevel[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addSecurityLevel",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/security-levels",
+    "Title": "Add a security level",
+    "Note": "Administer permission. An issue with a level is seen only by the level's people and groups, the issue's reporter and assignee, the project lead and administrators; to everyone else it does not exist. members name a user or a group. default gives the level to new issues; a project has one default. Audited.",
+    "Access": "user",
+    "Input": "WorkSecurityLevelInput",
+    "Output": "WorkSecurityLevel",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "changeSecurityLevel",
+    "Method": "PUT",
+    "Path": "/api/work/security-levels/{id}",
+    "Title": "Change a security level",
+    "Note": "Administer permission in its project. Archive instead of removing: issues with an archived level stay restricted, and nobody can choose it. Current version required. Audited.",
+    "Access": "user",
+    "Input": "WorkSecurityLevelInput",
+    "Output": "WorkSecurityLevel",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listProjectSVersions",
     "Method": "GET",
     "Path": "/api/work/projects/{project}/versions",
@@ -23709,7 +23751,7 @@
     "Method": "POST",
     "Path": "/api/work/issues",
     "Title": "Create an issue",
-    "Note": "Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. @mentions in the description tell the people named who may browse the project. Audited.",
+    "Note": "Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. securityId is a security level that lets the caller in (edit permission); without it the issue takes its parent's or the project's default, and none asks for no level. @mentions in the description tell the people named who may browse the project. Audited.",
     "Access": "user",
     "Input": "WorkIssueInput",
     "Output": "WorkIssue",
@@ -23735,7 +23777,7 @@
     "Method": "PUT",
     "Path": "/api/work/issues/{issue}",
     "Title": "Change an issue",
-    "Note": "Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. revision must be current (409 otherwise). Every change is kept in the history. Audited.",
+    "Note": "Edit permission (assign alone for the assignee; administer for the reporter and administrator-only fields). Only fields named change. securityId takes a security level that lets the caller in, or empty for none. When the change takes the issue out of the caller's sight the answer is only its id, with hidden true. revision must be current (409 otherwise). Every change is kept in the history. Audited.",
     "Access": "user",
     "Input": "WorkIssueUpdate",
     "Output": "WorkIssue",

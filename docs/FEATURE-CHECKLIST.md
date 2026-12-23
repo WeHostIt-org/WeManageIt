@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 290 | 88 |
+| Platform | 291 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1797** | **331** |
+| **Total** | **1798** | **331** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2299,6 +2299,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3928 — Automation rules listed for all of Work and per project, each naming the projects its triggers and nodes name.
 - [x] WMI-3929 — A Teams page in Work with the teams, their members' hours and capacity, and absences.
 - [x] WMI-3930 — Project icons one fixed size in the sidebar, headers and cards.
+- [x] WMI-3931 — Security levels: a project's named lists of people and groups; an issue with one is seen only by them, its reporter and assignee, the project lead and administrators, in every list, search, board, count, link, calendar, portal page and notice, with a default level for new issues.
 
 #### Performance
 

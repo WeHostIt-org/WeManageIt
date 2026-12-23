@@ -84,6 +84,12 @@ type Issue struct {
 	Watching           bool                       `json:"watching"`
 	Voted              bool                       `json:"voted"`
 	Archived           bool                       `json:"archived"`
+	// SecurityID is the issue's security level, empty for none.
+	SecurityID   string `json:"securityId"`
+	SecurityName string `json:"securityName"`
+	// Hidden says a change took the issue out of the caller's sight: only
+	// its ID is answered.
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // IssueInput creates an issue. parentId is the parent's ID or key;
@@ -103,12 +109,15 @@ type IssueInput struct {
 	OriginalEstimate   *int                       `json:"originalEstimate"`
 	ParentID           string                     `json:"parentId"`
 	Fields             map[string]json.RawMessage `json:"fields"`
+	// SecurityID sets the security level. Without it the issue takes its
+	// parent's, or the project's default; none asks for no level.
+	SecurityID string `json:"securityId"`
 }
 
 // IssueUpdate changes the fields it names, from the issue's current
 // revision. An empty dueDate, assigneeId, parentId or size clears it; an
 // estimate or storyPoints of -1 clears it; a null custom field value
-// clears it.
+// clears it; an empty securityId takes the security level away.
 type IssueUpdate struct {
 	Revision           int                        `json:"revision"`
 	TypeID             *string                    `json:"typeId"`
@@ -129,6 +138,7 @@ type IssueUpdate struct {
 	StoryPoints        *float64                   `json:"storyPoints"`
 	Size               *string                    `json:"size"`
 	Fields             map[string]json.RawMessage `json:"fields"`
+	SecurityID         *string                    `json:"securityId"`
 }
 
 // TransitionInput uses a transition: transition is its ID; statusId
@@ -197,9 +207,9 @@ func collectRows(rows pgx.Rows, err error) ([]IssueRow, error) {
 
 // issueRef is an issue as access checks need it.
 type issueRef struct {
-	id, key, projectID, typeID, statusID, assigneeID, reporterID string
-	revision                                                     int
-	deleted                                                      bool
+	id, key, projectID, typeID, statusID, assigneeID, reporterID, securityID string
+	revision                                                                 int
+	deleted                                                                  bool
 }
 
 // issue finds an issue by ID or key and decides the caller's permissions
@@ -219,8 +229,8 @@ func (m *Module) issue(ctx context.Context, v Viewer, ref string) (issueRef, pro
 		return x, projectRow{}, nil, errNotFound
 	}
 	var deletedAt *time.Time
-	if err := m.DB.QueryRow(ctx, `SELECT id::text,key,project_id::text,type_id::text,status_id::text,assignee_id,reporter_id,revision,deleted_at FROM work_issues WHERE tenant_id=$1 AND `+where,
-		t, ref).Scan(&x.id, &x.key, &x.projectID, &x.typeID, &x.statusID, &x.assigneeID, &x.reporterID, &x.revision, &deletedAt); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT id::text,key,project_id::text,type_id::text,status_id::text,assignee_id,reporter_id,COALESCE(security_id::text,''),revision,deleted_at FROM work_issues WHERE tenant_id=$1 AND `+where,
+		t, ref).Scan(&x.id, &x.key, &x.projectID, &x.typeID, &x.statusID, &x.assigneeID, &x.reporterID, &x.securityID, &x.revision, &deletedAt); err != nil {
 		return x, projectRow{}, nil, errNotFound
 	}
 	x.deleted = deletedAt != nil
@@ -229,6 +239,9 @@ func (m *Module) issue(ctx context.Context, v Viewer, ref string) (issueRef, pro
 		return x, p, nil, err
 	}
 	if x.deleted && !can["delete"] {
+		return x, p, nil, errNotFound
+	}
+	if !v.seesIssue(x.securityID, x.assigneeID, x.reporterID) {
 		return x, p, nil, errNotFound
 	}
 	return x, p, can, nil
@@ -288,7 +301,7 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 	// The caller's projects are named in the query itself: issues of other
 	// projects are never read for them.
 	args := []any{tenantOf(ctx), ids}
-	cond := []string{"i.tenant_id=$1", "i.project_id=ANY($2::uuid[])"}
+	cond := []string{"i.tenant_id=$1", "i.project_id=ANY($2::uuid[])", v.sees("i")}
 	add := func(c string, a any) {
 		args = append(args, a)
 		cond = append(cond, strings.ReplaceAll(c, "?", "$"+strconv.Itoa(len(args))))
@@ -342,7 +355,7 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 		add("i.priority=?", pr)
 	}
 	if p := q.Get("parent"); p != "" {
-		add("i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND (x.key=upper(?) OR x.id::text=?))", p)
+		add("i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND (x.key=upper(?) OR x.id::text=?) AND "+v.sees("x")+")", p)
 	}
 	if q.Get("watching") == "true" {
 		add("EXISTS(SELECT 1 FROM work_watchers wt WHERE wt.tenant_id=$1 AND wt.issue_id=i.id AND wt.user_id=?)", v.UserID)
@@ -404,12 +417,13 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
 	row := m.DB.QueryRow(ctx, `SELECT `+rowColumns+`,i.description,i.reporter_id,i.reporter_name,
  COALESCE((SELECT array_agg(c::text) FROM unnest(i.component_ids) c),'{}'),COALESCE((SELECT array_agg(c::text) FROM unnest(i.fix_version_ids) c),'{}'),
  COALESCE((SELECT array_agg(c::text) FROM unnest(i.affected_version_ids) c),'{}'),i.original_estimate,i.remaining_estimate,i.time_spent,i.votes,i.revision,i.resolved_at,COALESCE(i.request_type_id::text,''),COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),
+ COALESCE(i.security_id::text,''),COALESCE((SELECT l.name FROM work_security_levels l WHERE l.id=i.security_id AND l.tenant_id=i.tenant_id),''),
  EXISTS(SELECT 1 FROM users u WHERE u.id::text=i.reporter_id AND to_jsonb(u)->>'kind'='customer')`+
 		rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2`, t, x.id)
 	err := row.Scan(&is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel, &is.StatusID, &is.StatusName, &is.StatusCategory,
 		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
 		&is.Description, &is.ReporterID, &is.ReporterName, &is.ComponentIDs, &is.FixVersionIDs, &is.AffectedVersionIDs, &is.OriginalEstimate, &is.RemainingEstimate,
-		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt, &is.RequestTypeID, &is.StartDate, &is.ReporterCustomer)
+		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt, &is.RequestTypeID, &is.StartDate, &is.SecurityID, &is.SecurityName, &is.ReporterCustomer)
 	if err != nil {
 		return is, err
 	}
@@ -443,11 +457,11 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
 		return is, err
 	}
 	if is.ParentID != "" {
-		if par, err := scanRow(m.DB.QueryRow(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2 AND i.deleted_at IS NULL`, t, is.ParentID)); err == nil {
+		if par, err := scanRow(m.DB.QueryRow(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2 AND i.deleted_at IS NULL AND `+v.sees("i"), t, is.ParentID)); err == nil {
 			is.Parent = &par
 		}
 	}
-	if is.Children, err = collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.parent_id::text=$2 AND i.deleted_at IS NULL ORDER BY i.number LIMIT 500`, t, x.id)); err != nil {
+	if is.Children, err = collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.parent_id::text=$2 AND i.deleted_at IS NULL AND `+v.sees("i")+` ORDER BY i.number LIMIT 500`, t, x.id)); err != nil {
 		return is, err
 	}
 	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_watchers WHERE tenant_id=$1 AND issue_id::text=$2 AND user_id=$3),EXISTS(SELECT 1 FROM work_votes WHERE tenant_id=$1 AND issue_id::text=$2 AND user_id=$3)`,
@@ -487,6 +501,9 @@ type checked struct {
 	dueDate                                   *string
 	originalEstimate, remainingEstimate       *int
 	parentID                                  *string
+	// securityID is a chosen security level; openSecurity asks for none.
+	securityID   *string
+	openSecurity bool
 	// portal says the request came from the portal: its text mentions no one.
 	portal bool
 }
@@ -719,6 +736,19 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
+	switch in.SecurityID {
+	case "":
+	case "none":
+		c.openSecurity = true
+		_, err = m.chooseLevel(ctx, v, p, can, "")
+	default:
+		c.securityID = &in.SecurityID
+		_, err = m.chooseLevel(ctx, v, p, can, in.SecurityID)
+	}
+	if err != nil {
+		fail(w, err, "Issue")
+		return
+	}
 	values, _, err := m.fieldValues(ctx, r, p, c.typeID, can, in.Fields, true)
 	if err != nil {
 		fail(w, err, "Issue")
@@ -766,11 +796,13 @@ func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p p
 		}
 		key = p.Key + "-" + strconv.FormatInt(number, 10)
 		if _, err := tx.Exec(ctx, `INSERT INTO work_issues(tenant_id,id,project_id,number,key,type_id,summary,description,status_id,priority,reporter_id,reporter_name,assignee_id,assignee_name,
- labels,component_ids,fix_version_ids,affected_version_ids,due_date,original_estimate,remaining_estimate,parent_id,workflow_id,search)
+ labels,component_ids,fix_version_ids,affected_version_ids,due_date,original_estimate,remaining_estimate,parent_id,workflow_id,security_id,search)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,$22,
+ CASE WHEN $24::boolean THEN NULL ELSE COALESCE($23::uuid,(SELECT security_id FROM work_issues WHERE tenant_id=$1 AND id=$21::uuid),
+  (SELECT id FROM work_security_levels WHERE tenant_id=$1 AND project_id=$3 AND is_default AND NOT archived)) END,
  setweight(to_tsvector('simple',$5||' '||$7),'A')||setweight(to_tsvector('simple',left($8,100000)),'C'))`,
 			t, id, p.ID, number, key, c.typeID, c.summary, c.description, start, c.priority, v.UserID, v.Name, c.assigneeID, c.assigneeName,
-			c.labels, c.components, c.fixVersions, c.affectedVersions, c.dueDate, c.originalEstimate, c.parentID, wf); err != nil {
+			c.labels, c.components, c.fixVersions, c.affectedVersions, c.dueDate, c.originalEstimate, c.parentID, wf, c.securityID, c.openSecurity); err != nil {
 			return err
 		}
 		for fid, s := range values {
@@ -918,7 +950,7 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 	}
 	onlyAssign := in.AssigneeID != nil && in.TypeID == nil && in.Summary == nil && in.Description == nil && in.Priority == nil && in.ReporterID == nil && in.Labels == nil &&
 		in.ComponentIDs == nil && in.FixVersionIDs == nil && in.AffectedVersionIDs == nil && in.DueDate == nil && in.OriginalEstimate == nil && in.RemainingEstimate == nil &&
-		in.ParentID == nil && in.StoryPoints == nil && in.Size == nil && len(in.Fields) == 0
+		in.ParentID == nil && in.StoryPoints == nil && in.Size == nil && in.SecurityID == nil && len(in.Fields) == 0
 	if !onlyAssign && !can["edit"] && !(len(in.Fields) > 0 && can["administer"]) {
 		platform.Error(w, 403, "You may not edit issues in this project")
 		return
@@ -1166,6 +1198,19 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 		set("size", *in.Size)
 		changes = append(changes, change{"size", cur.Size, *in.Size})
 	}
+	if in.SecurityID != nil && *in.SecurityID != cur.SecurityID {
+		name, err := m.chooseLevel(ctx, v, p, can, *in.SecurityID)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		var level *string
+		if *in.SecurityID != "" {
+			level = in.SecurityID
+		}
+		set("security_id", level)
+		changes = append(changes, change{"security", cur.SecurityName, name})
+	}
 	values, fields, err := m.fieldValues(ctx, r, p, typeID, can, in.Fields, false)
 	if err != nil {
 		fail(w, err, "Issue")
@@ -1322,6 +1367,12 @@ func intString(n *int) string {
 
 func (m *Module) respondIssue(w http.ResponseWriter, ctx context.Context, v Viewer, id string, status int) {
 	x, p, can, err := m.issue(ctx, v, id)
+	if errors.Is(err, errNotFound) {
+		// The change took the issue out of the caller's sight (its security
+		// level, or an assignee it let in).
+		platform.JSON(w, status, Issue{IssueRow: IssueRow{ID: id, Labels: []string{}}, Can: []string{}, Hidden: true})
+		return
+	}
 	if err != nil {
 		fail(w, err, "Issue")
 		return
@@ -1490,7 +1541,7 @@ func (m *Module) myWork(w http.ResponseWriter, r *http.Request) {
 	}
 	t := tenantOf(ctx)
 	var out MyWork
-	base := `SELECT ` + rowColumns + rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL`
+	base := `SELECT ` + rowColumns + rowJoins + ` WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND ` + v.sees("i")
 	if out.Assigned, err = collectRows(m.DB.Query(ctx, base+` AND i.assignee_id=$3 AND s.category<>'done' ORDER BY array_position(ARRAY['highest','high','medium','low','lowest'],i.priority),i.updated_at DESC LIMIT 50`, t, ids, v.UserID)); err != nil {
 		fail(w, err, "Your work")
 		return
@@ -1500,7 +1551,7 @@ func (m *Module) myWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.Recent, err = collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` JOIN work_recent rc ON rc.issue_id=i.id AND rc.tenant_id=i.tenant_id AND rc.user_id=$3
- WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL ORDER BY rc.viewed_at DESC LIMIT 20`, t, ids, v.UserID)); err != nil {
+ WHERE i.tenant_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND `+v.sees("i")+` ORDER BY rc.viewed_at DESC LIMIT 20`, t, ids, v.UserID)); err != nil {
 		fail(w, err, "Your work")
 		return
 	}

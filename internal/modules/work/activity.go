@@ -268,6 +268,13 @@ func (m *Module) send(ctx context.Context, p projectRow, notices []Notice) {
 		if !Evaluate(pv, lead, rules[p.ID])["browse"] {
 			continue
 		}
+		// An issue with a security level tells only those it lets in.
+		if key, ok := strings.CutPrefix(n.Link, "#work/"); ok {
+			var seen bool
+			if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_issues i WHERE i.tenant_id=$1 AND i.key=$2 AND `+pv.sees("i")+`)`, tenantOf(ctx), key).Scan(&seen) != nil || !seen {
+				continue
+			}
+		}
 		if err := m.notify(ctx, n); err != nil {
 			slog.Warn("work: notice not sent", "error", err)
 		}
@@ -1022,7 +1029,7 @@ func (m *Module) listLinks(w http.ResponseWriter, r *http.Request) {
  CASE WHEN l.source_id::text=$2 THEN lt.outward ELSE lt.inward END,`+rowColumns+` FROM work_links l JOIN work_link_types lt ON lt.id=l.type_id AND lt.tenant_id=l.tenant_id
  JOIN work_issues i ON i.tenant_id=l.tenant_id AND i.id=CASE WHEN l.source_id::text=$2 THEN l.target_id ELSE l.source_id END
  JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
- WHERE l.tenant_id=$1 AND (l.source_id::text=$2 OR l.target_id::text=$2) AND i.project_id=ANY($3::uuid[]) AND i.deleted_at IS NULL ORDER BY 4,i.key`, t, x.id, ids)
+ WHERE l.tenant_id=$1 AND (l.source_id::text=$2 OR l.target_id::text=$2) AND i.project_id=ANY($3::uuid[]) AND i.deleted_at IS NULL AND `+v.sees("i")+` ORDER BY 4,i.key`, t, x.id, ids)
 	if err != nil {
 		fail(w, err, "Links")
 		return

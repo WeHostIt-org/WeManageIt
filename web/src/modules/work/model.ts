@@ -393,6 +393,31 @@ export type Issue = IssueRow & {
   watching: boolean;
   voted: boolean;
   archived: boolean;
+  /** The issue's security level, empty for none. */
+  securityId?: string;
+  securityName?: string;
+  /** hidden: a change took the issue out of the person's sight. */
+  hidden?: boolean;
+};
+
+export type SecurityMember = {
+  kind: "user" | "group";
+  id: string;
+  name: string;
+};
+
+/** A project's security level; members only for administrators. */
+export type SecurityLevel = {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  members: SecurityMember[];
+  default: boolean;
+  archived: boolean;
+  usable: boolean;
+  issues: number;
+  version: number;
 };
 
 export type IssuePage = {
