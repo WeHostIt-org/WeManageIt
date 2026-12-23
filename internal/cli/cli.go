@@ -277,6 +277,15 @@ Deploy policies (see docs/DEPLOY-POLICIES.md):
                               The policies, what runs and breaks them, and the
                               latest deployments they held or warned about
 
+Journeys (see docs/JOURNEYS.md):
+  journeys list [--json]      The journey monitors and their state
+  journeys runs MONITOR [--failed] [--json]
+                              A journey's runs, newest first
+  journeys show MONITOR RUN [--json]
+                              What each step of a run did
+  journeys test FILE [--json] Run a journey from a file once, without saving
+                              it; exits 1 when it fails
+
 Service Level Objectives (read-only, see docs/OBSERVABILITY.md):
   slo list [--service ID] [--state healthy|low|exhausted|unknown] [--json]
                               SLOs with their target, result and error budget left
@@ -449,6 +458,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.readiness(ctx, args[1:])
 	case "policy", "policies":
 		err = c.deployPolicy(ctx, args[1:])
+	case "journeys", "journey":
+		err = c.journeys(ctx, args[1:])
 	case "cloud":
 		err = c.cloud(ctx, args[1:])
 	case "instance":
