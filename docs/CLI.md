@@ -84,6 +84,17 @@ wmi updates close 3f6c…                             # these versions are not p
 wmi updates rollback 3f6c…
 ```
 
+### Supply chain
+
+Components, image signatures and VEX statements (see [Supply Chain](SUPPLY-CHAIN.md)). `sbom` is made for build pipelines and needs an operator's API key; `-` reads standard input.
+
+```sh
+wmi supply-chain search openssl                     # or pkg:npm/lodash@4.17.21
+wmi supply-chain images                             # who signed what runs, and what it is built on
+wmi supply-chain sbom registry.example.com/team/web@sha256:… sbom.json --stack 7c1e…
+wmi supply-chain vex vendor.openvex.json            # administrators
+```
+
 ### Recovery
 
 Recovery readiness, plans, runs, drills and the quarterly report (see [Recovery](RECOVERY.md#quarterly-report)). These

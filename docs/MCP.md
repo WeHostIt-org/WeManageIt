@@ -116,7 +116,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Recovery | `wmi_recovery_overview`, `wmi_recovery_plans_list`, `wmi_recovery_plans_get`, `wmi_recovery_runs_list`, `wmi_recovery_runs_get`, `wmi_recovery_drill_results`, `wmi_recovery_report`: read only, as you; AI never starts, approves or decides runs or drills, and sees no cutover records or values |
 | Audit Trail | `wmi_audit_list` |
 | Change Calendar | `wmi_changes_calendar` |
-| Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings` |
+| Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings`, `wmi_supply_chain_search` (what uses a component) and `wmi_supply_chain_images` (signatures and base images): see [Supply Chain](SUPPLY-CHAIN.md) |
 | Cost | `wmi_cost_summary` |
 | Notifications | `wmi_notifications_inbox` |
 | Databases | `wmi_databases_list` |

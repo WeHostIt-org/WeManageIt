@@ -158,6 +158,8 @@ Actions, Procedures and Schedules accept `?workspace=` on their lists, and Actio
 
 `GET /api/update-bot` (operators) returns the update proposals' settings and numbers; `/sources`, `/images`, `/rules`, `/ignores`, `/proposals` and `/events` below it list the rest. Administrators add and scan sources, save rules, ignore images, and decide proposals with `POST /api/update-bot/proposals/{id}/apply`, `/close` and `/rollback`: a Git request answers 200 with the proposal, a Stack or container 202 with a Job. See [UPDATE-PROPOSALS.md](UPDATE-PROPOSALS.md).
 
+`GET /api/supply-chain` (everyone signed in) returns the supply chain's settings and numbers; `/components`, `/images`, `/sboms`, `/roots`, `/rules`, `/decisions`, `/licences`, `/licence-exceptions` and `/vex` below it list the rest. Operators hand in component lists (`POST /api/supply-chain/sboms`, made for build pipelines with an API key) and check an image's signatures (`POST /api/supply-chain/images/check`). Administrators save signers, rules, exceptions, statements and settings. See [SUPPLY-CHAIN.md](SUPPLY-CHAIN.md).
+
 `GET` and `PUT /api/registries/settings` (administrators) hold the hosts, besides a registry's own, that may receive its credentials. See [REGISTRIES.md](REGISTRIES.md#secrets).
 
 ## Moves

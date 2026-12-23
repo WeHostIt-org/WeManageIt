@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 248 | 39 |
+| Security & access | 257 | 31 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1731** | **373** |
+| **Total** | **1740** | **365** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1634,6 +1634,20 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-2056 — Fixes for servers' own packages through the agent: candidate versions from apt, dnf, apk, zypper and pacman compared with the fix by the distribution's rules, optional OSV notes, installs of the exact versions, restarts of services and containers still running replaced files, and server restarts in maintenance windows, with findings that wait for a restart verified after it (phase c).
 - [x] WMI-2057 — Patch plans before they run: what each plan clears, probably clears and leaves with why, risk and estimated downtime; dry runs of every step (registry, Compose and Git diffs, package simulations, predicted restarts, windows and backup gates); approval through Approvals by administrators (remediation kind), automatic rules for the next window, out-of-date steps skipped, and mitigation suggestions with recheck dates for findings without a fix; the Fixes section, fix-state filter and Patching policy in the UI (phase d).
 
+#### Software supply chain
+
+[Supply Chain](SUPPLY-CHAIN.md)
+
+- [x] WMI-3550 — CycloneDX and SPDX documents kept per image digest and per Stack, and taken in from CI through the API.
+- [x] WMI-3551 — Search components by name, version, licence and package URL, with the services that run them.
+- [x] WMI-3552 — Verify image signatures by key and by identity, with trust roots an administrator sets.
+- [x] WMI-3553 — Read build provenance and other attestations, with results kept per digest.
+- [x] WMI-3554 — Deploy rules for who signed an image and which repository built it.
+- [x] WMI-3555 — Licence rules with allow and deny lists, exceptions that end, and reports.
+- [x] WMI-3556 — Import and export VEX statements that mark a vulnerability as not affecting a product, with the reason.
+- [x] WMI-3557 — Services on an old or retired base image, linked to an update proposal.
+- [x] WMI-3559 — Supply Chain pages under Security & Access and Sections, with API, CLI and MCP.
+
 #### Docker security controls
 
 [TLS and environment security](TLS.md#environment-security-restrictions)
@@ -2742,27 +2756,10 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Software supply chain
 
-**Supply chain: SC1**
-
-- [ ] WMI-3550 — CycloneDX and SPDX documents kept per image digest and per Stack, and taken in from CI through the API.
-- [ ] WMI-3551 — Search components by name, version, licence and package URL, with the services that run them.
-
-**Supply chain: SC2**
-
-- [ ] WMI-3552 — Verify image signatures by key and by identity, with trust roots an administrator sets.
-- [ ] WMI-3553 — Read build provenance and other attestations, with results kept per digest.
-- [ ] WMI-3554 — Deploy rules for who signed an image and which repository built it.
-
-**Supply chain: SC3**
-
-- [ ] WMI-3555 — Licence rules with allow and deny lists, exceptions that end, and reports.
-
 **Supply chain: SC4**
 
-- [ ] WMI-3556 — Import and export VEX statements that mark a vulnerability as not affecting a product, with the reason.
-- [ ] WMI-3557 — Services on an old or retired base image, linked to an update proposal.
 - [ ] WMI-3558 — Retention and scanning for the registry add-on.
-- [ ] WMI-3559 — Supply Chain pages under Security & Access and Sections, with API, CLI and MCP.
+- [ ] WMI-3560 — A native Supply Chain page in the desktop app.
 
 ### Status
 

@@ -111,6 +111,14 @@ The hosts module reads engine details through the existing engine adapter. It se
 
 Applying is an execution. A Stack or container is saved, pulled and restarted through the same guarded path as Image Updates (`updates/guarded.go`), with its backup gate, health window, rollback and data decision. The loop `update-proposals` claims due sources in one statement, refreshes open requests, applies what a source allows by itself, and watches Stacks after a merge. The parent gives the module its engines, findings, freezes and monitors in `internal/server/updatebot.go`, so it imports none of those modules.
 
+## Supply chain
+
+`internal/modules/supplychain` answers who signed the images that run, what they are built on and which licences they bring ([Supply Chain](SUPPLY-CHAIN.md)). `internal/signing` checks signatures, certificates, transparency log entries and attestations with the standard library, against the keys and authorities an administrator trusts; it makes no requests. What it checks comes through `registries.Module.Content`, which asks only saved hosts and the public list, limits sizes and compares content with its digest.
+
+Component lists stay in the vulnerabilities module: one from a pipeline is saved as an SBOM there and linked to its image in `supply_documents`, so it is matched and indexed like any other. VEX statements become exceptions there, with the same second approval.
+
+Deployment rules are asked in the image gate of Stacks and containers, after a pull and before anything restarts, next to the vulnerability gate. The loop `supply-chain` looks at the images that run every 15 minutes, checks signatures and base images that are due, and removes decisions after a year. `internal/server/supplychain.go` connects the modules, so none imports another.
+
 ## Image builds
 
 `internal/imagebuild` runs one build with the docker CLI: an optional pre-build command, `docker buildx build` or `docker build` with BuildKit, and pushes. Secrets reach the CLI only through its environment. Core (`internal/modules/builds`) and the agent (`internal/agent/builds.go`) both use it. A run prepares the source on Core: `git.OpenTree` and `Tree.Archive` for a commit, an empty archive for an inline Dockerfile, or nothing for a host context. It then builds locally with `DOCKER_HOST` set to the engine, or calls `agents.Module.Build`, which reuses the checkout artifact transfer. Each run has its own job resource key, so a webhook can cancel the running build and queue the newest commit. See [BUILDS.md](BUILDS.md).

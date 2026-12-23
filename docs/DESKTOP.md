@@ -300,6 +300,7 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 - Editions: the pages a standalone edition keeps are trimmed as the web's are, but parts the web app shows itself (status page and monitor editors, sign-in and security, settings) follow the web app. A server, stack or container opened from a notification is not checked against the edition.
 - Executions can't be run again from the app yet: the API has no re-run for them.
 - [Update Proposals](UPDATE-PROPOSALS.md) has no native page yet: open it in your browser. A native page needs the proposal list with **Review**, **Merge** or **Apply** and **Close**, the images table, and links to the request; its API is in the generated client.
+- [Supply Chain](SUPPLY-CHAIN.md) has no native page yet: open it in your browser. A native page needs the images table with **Check Signatures**, the component search, the lists of signers, rules, decisions, licences and VEX statements with their forms, and the settings; its API is in the generated client.
 - Ignoring one version of an image: the API has no way to do it yet, so Image Updates lists every waiting update. Updates show the new registry digest rather than a version number, because that is what the check compares.
 - An asset's own page (editing it, its relationships and history) opens in your browser. Host disks and uptime need host management on the server's agent.
 - Monitoring's line shows the last 40 check results, not a full 24 hours, and Service Logs follows a whole stack rather than one chosen service.

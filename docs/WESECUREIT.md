@@ -184,6 +184,10 @@ see [CrowdSec](CROWDSEC.md). Intrusion Protection shows CrowdSec only, since WeS
 
 [Update proposals](UPDATE-PROPOSALS.md) finds newer versions of the images your Servers' containers pin, with the known vulnerabilities of what runs now, and applies one after your review. A container that is not healthy afterwards gets its previous image back. Git repositories and Compose Stacks as sources are in the full edition only.
 
+## Supply Chain
+
+[Supply Chain](SUPPLY-CHAIN.md) searches the components of everything you scan, checks who signed your images, reports licences, and takes VEX statements that suppress findings which do not matter. Its deployment rules cover containers created through WeSecureIt; Compose Stacks are in the full edition only.
+
 ## What WeSecureIt Leaves Out
 
 WeSecureIt has every part of the full WeManageIt's Vulnerabilities except those that only other parts use:
