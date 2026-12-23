@@ -97,6 +97,9 @@ type Contributes struct {
 	// SiteRoute sends a Docs public site's own host name to WeManageIt
 	// through the plugin (API 17, siteroute.go).
 	SiteRoute *SiteRoute `json:"siteRoute,omitempty"`
+	// Tools are read handlers the assistant, MCP clients and the CLI may
+	// run by name (API 18, tools.go).
+	Tools []Tool `json:"tools,omitempty"`
 	// Apps are applications the plugin manages and knows the releases of,
 	// such as Mailcow, so a release that fixes vulnerability findings can
 	// be offered (API 5).
@@ -227,6 +230,7 @@ var HostFunctions = map[string]string{
 	"identity.roles":  "Grant and revoke viewer or operator roles (never administrator)",
 	"logs":            "Write log lines to the Observability log store, labelled with the plugin and connection",
 	"metrics":         "Write metric samples to the Observability metric store, labelled with the plugin and connection",
+	"files":           "Read, and with its own right write, files in the folders its connection names on a server, through that server's agent",
 	"legacy":          "Read its settings from an earlier WeManageIt that had it built in, and recreate its connections",
 }
 
@@ -278,6 +282,8 @@ func (m *Manifest) Grants() []string {
 	out = append(out, m.grants15()...)
 	out = append(out, m.grants16()...)
 	out = append(out, m.grants17()...)
+	out = append(out, m.folderGrants()...)
+	out = append(out, m.toolGrants()...)
 	sort.Strings(out)
 	return out
 }

@@ -77,7 +77,7 @@ var Domains = []struct {
 	{"backups", "Backups"}, {"recovery", "Recovery"}, {"audit", "Audit Trail"}, {"changes", "Change Calendar"}, {"vulnerabilities", "Vulnerabilities"},
 	{"cost", "Cost"}, {"notifications", "Notifications"}, {"databases", "Databases"}, {"cloud", "Cloud"}, {"firewall", "Firewall"},
 	{"security", "Security Analytics"}, {"docs", "Docs"}, {"docs-spaces", "Docs Spaces"}, {"work", "Work"}, {"remote", "Remote Access"}, {"plans", "Plans"},
-	{"iac", "Infrastructure as Code"}, {"proxmox", "Proxmox"},
+	{"iac", "Infrastructure as Code"}, {"proxmox", "Proxmox"}, {"plugins", "Plugins"},
 }
 
 // ValidDomain says a name is a domain.
@@ -318,8 +318,39 @@ var readOnlyPosts = map[string]bool{"/api/observe/query": true}
 // reads (wmi_proxmox_plan_guest).
 var proxmoxPlanPath = regexp.MustCompile(`^/api/proxmox/[A-Za-z0-9-]{1,64}/provision/plan$`)
 
+// pluginToolPath runs a plugin's tool (plugin API 18), which is always a
+// read handler (wmi_plugins_run_tool).
+var pluginToolPath = regexp.MustCompile(`^/api/plugins/[a-z0-9][a-z0-9.-]{1,99}/tools/[a-z0-9][a-z0-9-]{0,63}$`)
+
 // readOnlyPost says whether a POST route only reads.
-func readOnlyPost(p string) bool { return readOnlyPosts[p] || proxmoxPlanPath.MatchString(p) }
+func readOnlyPost(p string) bool {
+	return readOnlyPosts[p] || proxmoxPlanPath.MatchString(p) || pluginToolPath.MatchString(p)
+}
+
+// runPluginTool runs one of an installed plugin's tools as the person and
+// returns what its handler answered; its own error is the call's.
+func runPluginTool(m *Module, r *http.Request, a map[string]any) (any, error) {
+	plugin, err := id(a, "plugin")
+	if err != nil {
+		return nil, err
+	}
+	tool, err := id(a, "tool")
+	if err != nil {
+		return nil, err
+	}
+	args, _ := a["args"].(map[string]any)
+	var out struct {
+		Result any    `json:"result"`
+		Error  string `json:"error"`
+	}
+	if err = m.api(r, "POST", "/api/plugins/"+plugin+"/tools/"+tool, map[string]any{"connection": arg(a, "connection"), "args": args}, &out); err != nil {
+		return nil, err
+	}
+	if out.Error != "" {
+		return nil, errors.New(out.Error)
+	}
+	return out.Result, nil
+}
 
 // proxmoxPlanKeys are the create wizard fields wmi_proxmox_plan_guest
 // passes on; anything else is dropped, so it can never ask to create.
@@ -363,6 +394,15 @@ func (m *Module) catalog() []spec {
 				"ipMode": str("dhcp, pool or static"), "network": str("Address registry network ID"), "address": str("Static address")}, "cluster", "kind", "node", "storage", "bridge"),
 			Annotations: readOnly()},
 			Domain: "proxmox", Tier: "read", Node: "infrastructure/proxmox", Cap: "read.state", Probe: "GET /api/proxmox", read: proxmoxPlan},
+		// Plugins: the tools installed plugins declare (plugin API 18), which
+		// only read.
+		{Tool: Tool{Name: "wmi_plugins_list_tools", Title: "List Plugin Tools", Description: "The read-only tools installed plugins offer, such as asking a reverse proxy plugin which route answers an address: each with its plugin, inputs and the connections it can answer for.",
+			InputSchema: obj(map[string]any{}), Annotations: readOnly()},
+			Domain: "plugins", Tier: "read", Node: "integrations/marketplace", Cap: "read.state", Probe: "GET /api/plugins/tools", read: reader("/api/plugins/tools")},
+		{Tool: Tool{Name: "wmi_plugins_run_tool", Title: "Run a Plugin Tool", Description: "Run one of the tools wmi_plugins_list_tools names. Tools only read; secrets in the answer are masked.",
+			InputSchema: obj(map[string]any{"plugin": str("Plugin ID"), "tool": str("Tool ID"), "connection": str("Connection ID, for a plugin with several"),
+				"args": map[string]any{"type": "object", "description": "The tool's inputs by ID"}}, "plugin", "tool"), Annotations: readOnly()},
+			Domain: "plugins", Tier: "read", Node: "integrations/marketplace", Cap: "read.state", Probe: "GET /api/plugins/tools", read: masked(runPluginTool)},
 		// Inventory and service map.
 		{Tool: Tool{Name: "wmi_inventory_list_assets", Title: "List Inventory Assets", Description: "Inventory assets you may read: servers, stacks, services, sites and more, with health and owners. Filter by kind or words.",
 			InputSchema: obj(withPaging(map[string]any{"kind": str("Asset kind"), "q": str("Words in the name, key, identifiers, tags or description")})), Annotations: readOnly()},

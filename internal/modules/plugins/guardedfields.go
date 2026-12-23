@@ -80,6 +80,9 @@ func (m *Module) checkConnectionValues(ctx context.Context, p *Installed, in, ol
 	if err == nil {
 		err = p.Manifest.CheckConsolePorts(values)
 	}
+	if err == nil {
+		err = p.Manifest.CheckFolders(values)
+	}
 	if err == nil && named && owner != "" {
 		_, private := m.enabled(ctx, p.ID, owner)
 		err = checkWorkspaceHosts(&p.Manifest, values, private)

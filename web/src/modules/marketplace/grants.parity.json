@@ -9,16 +9,20 @@
     "egress:api.example.com",
     "egress:{url}",
     "flow-template:safe-update",
+    "folder:config",
+    "folder:config:write",
     "hook:inbound",
     "hook:inbound:authorization",
     "hook:inbound:host:alerts",
     "host:alerts",
     "host:audit",
     "host:backups.read",
+    "host:files",
     "mesh",
     "operation:servers.read",
     "publish",
     "site-route",
+    "tool:explain",
     "unguarded:loose:change",
     "unguarded:loose:right",
     "unguarded:loose:switch",
@@ -35,11 +39,11 @@
     "summary": "Every kind of grant Core and the web both list.",
     "category": "cloud",
     "license": "MIT",
-    "api": 17,
+    "api": 18,
     "permissions": {
       "operations": ["servers.read"]
     },
-    "host": ["alerts", "audit", "backups.read"],
+    "host": ["alerts", "audit", "backups.read", "files"],
     "egress": ["{url}", "api.example.com"],
     "hooks": [
       {
@@ -65,6 +69,17 @@
           "id": "allowPower",
           "label": "Allow Power",
           "type": "boolean"
+        }
+      ],
+      "folders": [
+        {
+          "id": "config",
+          "label": "Configuration",
+          "server": "server",
+          "path": "path",
+          "extensions": [".yml"],
+          "write": "power",
+          "prefix": "wemanageit"
         }
       ],
       "auth": [
@@ -144,6 +159,14 @@
         {
           "id": "safe-update",
           "file": "templates/safe-update.json"
+        }
+      ],
+      "tools": [
+        {
+          "id": "explain",
+          "label": "Explain",
+          "description": "Says why.",
+          "handler": "view"
         }
       ],
       "siteRoute": {

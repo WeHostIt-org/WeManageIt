@@ -3285,6 +3285,26 @@ impl Client {
         self.call("GET", "/api/plugins/contributions", query, None).await
     }
 
+    /// List plugin tools.
+    ///
+    /// The read-only tools installed API 18 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.
+    ///
+    /// `GET /api/plugins/tools` · requires administrator.
+    pub async fn list_plugin_tools(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/plugins/tools", query, None).await
+    }
+
+    /// Run a plugin tool.
+    ///
+    /// Runs the tool's read handler as the plugin's page would, with only the inputs the tool declares (400 for another input or a value of the wrong type). connection names one of a plugin's several connections. A tool never changes anything. The handler's own failure is returned as error.
+    ///
+    /// `POST /api/plugins/{id}/tools/{tool}` · requires administrator.
+    ///
+    /// Body schema: `PluginToolInput` in the OpenAPI contract.
+    pub async fn run_plugin_tool<B: Serialize + ?Sized>(&self, id: &str, tool: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/plugins/{id}/tools/{tool}", &[("id", id), ("tool", tool)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List a plugin's connections.
     ///
     /// For a plugin with several named connections (connection.multiple). Secret values are never returned: saved names the secret fields that have one.

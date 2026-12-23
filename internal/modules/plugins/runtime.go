@@ -234,6 +234,11 @@ function makeContext(call) {
       restore: (id, digest, confirm) => host("backups.restore", id, digest, confirm),
       state: (servers) => host("backupState.read", servers ?? []),
     },
+    files: {
+      list: (folder) => host("files.list", folder),
+      read: (folder, name = "") => host("files.read", folder, name),
+      write: (folder, name, content, o = {}) => host("files.write", folder, name, content, o),
+    },
     legacy: {
       tables: () => host("legacy.tables"),
       rows: (table, offset = 0) => host("legacy.rows", table, offset),

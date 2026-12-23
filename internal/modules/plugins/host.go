@@ -217,6 +217,9 @@ type Host struct {
 	// BackupState reads backup coverage for the given servers (all when
 	// none), for host backups.read (API 17).
 	BackupState func(ctx context.Context, servers []string) (any, error)
+	// Files reads and writes the folders a connection names on a server,
+	// for host files (API 18, folders.go).
+	Files ServerFiles
 	// API 17 (api17.go). FlowTemplates brings a plugin's shipped Flow
 	// templates into the template library, archived, and returns what was
 	// skipped; DropFlowTemplates archives them when it is uninstalled.
@@ -254,9 +257,9 @@ func (c hostCall) str(i int) string {
 var (
 	mutating = map[string]bool{"store.put": true, "store.delete": true, "secrets.put": true, "secrets.delete": true, "identity.grant": true, "identity.revoke": true,
 		"containers.deploy": true, "containers.remove": true, "backups.plan": true, "backups.restore": true, "legacy.connection": true,
-		"search.upsert": true, "search.remove": true}
+		"search.upsert": true, "search.remove": true, "files.write": true}
 	changesCore = map[string]bool{"identity.grant": true, "identity.revoke": true, "containers.deploy": true, "containers.remove": true,
-		"backups.plan": true, "backups.restore": true, "legacy.connection": true}
+		"backups.plan": true, "backups.restore": true, "legacy.connection": true, "files.write": true}
 )
 
 // hookGroup is the pluginkit.HookHost group a hook must ask for to call
@@ -530,6 +533,8 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 		return nil, fmt.Errorf("%s is unavailable", c.Fn)
 	case "backupState.read":
 		return m.backupState(ctx, inv, c, need)
+	case "files.list", "files.read", "files.write":
+		return m.folderFiles(ctx, inv, c, need)
 	case "legacy.tables", "legacy.rows", "legacy.unseal", "legacy.connection":
 		if err := need("legacy"); err != nil {
 			return nil, err

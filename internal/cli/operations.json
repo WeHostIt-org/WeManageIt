@@ -4684,6 +4684,33 @@
     "Status": 200
   },
   {
+    "Name": "listPluginTools",
+    "Method": "GET",
+    "Path": "/api/plugins/tools",
+    "Title": "List plugin tools",
+    "Note": "The read-only tools installed API 18 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PluginTool[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "runPluginTool",
+    "Method": "POST",
+    "Path": "/api/plugins/{id}/tools/{tool}",
+    "Title": "Run a plugin tool",
+    "Note": "Runs the tool's read handler as the plugin's page would, with only the inputs the tool declares (400 for another input or a value of the wrong type). connection names one of a plugin's several connections. A tool never changes anything. The handler's own failure is returned as error.",
+    "Access": "admin",
+    "Input": "PluginToolInput",
+    "Output": "PluginResult",
+    "Params": [
+      "id",
+      "tool"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listPluginSConnections",
     "Method": "GET",
     "Path": "/api/plugins/{id}/connections",

@@ -1722,6 +1722,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// -file-connector, and its short "file-connector-info" task.
 	fileshareModule.Connect, fileshareModule.AgentCall = agentModule.Terminal, agentModule.Call
 	filesModule.Share = fileshareModule
+	pluginModule.Host.Files = filesModule
 	lead("fileshare", func(ctx context.Context) error { fileshareModule.Start(ctx); return nil })
 	// File Sharing (docs/FILE-SHARING.md): shares on servers' folders,
 	// mounts and Docker volumes, grants, and the File Share page's API.

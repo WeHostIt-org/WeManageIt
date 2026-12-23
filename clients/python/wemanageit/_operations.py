@@ -3150,6 +3150,25 @@ class Operations:
         """
         return self.call("GET", "/api/plugins/contributions", query, None)
 
+    def list_plugin_tools(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List plugin tools.
+
+        The read-only tools installed API 18 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.
+
+        ``GET /api/plugins/tools`` · requires administrator.
+        """
+        return self.call("GET", "/api/plugins/tools", query, None)
+
+    def run_plugin_tool(self, id: str, tool: str, body: Any) -> Any:
+        """Run a plugin tool.
+
+        Runs the tool's read handler as the plugin's page would, with only the inputs the tool declares (400 for another input or a value of the wrong type). connection names one of a plugin's several connections. A tool never changes anything. The handler's own failure is returned as error.
+
+        ``POST /api/plugins/{id}/tools/{tool}`` · requires administrator.
+        Body schema: ``PluginToolInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/tools/{tool}", {"id": id, "tool": tool}), None, body)
+
     def list_plugin_s_connections(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a plugin's connections.
 

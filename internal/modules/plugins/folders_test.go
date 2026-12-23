@@ -1,0 +1,203 @@
+package plugins
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"wemanageit/internal/hostinfo"
+	"wemanageit/internal/pluginkit"
+)
+
+// memoryFiles stands in for a server's files.
+type memoryFiles struct {
+	files  map[string]string
+	writes []string
+	err    error
+}
+
+func (f *memoryFiles) PluginList(_ context.Context, server, dir string) ([]hostinfo.Entry, error) {
+	out := []hostinfo.Entry{}
+	for k := range f.files {
+		if name, ok := strings.CutPrefix(k, server+":"+dir+"/"); ok {
+			out = append(out, hostinfo.Entry{Name: name, Type: "file"})
+		}
+	}
+	return out, nil
+}
+
+func (f *memoryFiles) PluginRead(_ context.Context, server, path string) ([]byte, string, error) {
+	c, ok := f.files[server+":"+path]
+	if !ok {
+		return nil, "", &hostinfo.Error{Status: 404, Message: "Path not found"}
+	}
+	return []byte(c), strings.Repeat("a", 64), nil
+}
+
+func (f *memoryFiles) PluginWrite(_ context.Context, server, path string, content []byte, expect, mode, backup string) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.files[server+":"+path] = string(content)
+	f.writes = append(f.writes, server+":"+path+" "+mode+" "+backup)
+	return nil
+}
+
+func foldersBundle(t *testing.T) *pluginkit.Bundle {
+	t.Helper()
+	b, err := pluginkit.Load(fstest.MapFS{"main.ts": {Data: []byte(`export async function list(a: any) { return { url: a.url ?? "" } }
+export async function apply() { return {} }`)},
+		"plugin.json": {Data: []byte(`{"id":"dev.example.proxy","name":"Proxy","version":"1.0.0","publisher":"Example","summary":"Folders","category":"other","license":"MIT","api":18,
+ "host":["files"],"rights":[{"id":"write","label":"Change","description":"Change the proxy."}],
+ "connection":{"fields":[{"id":"server","label":"Server","type":"agent","guards":["apply"]},{"id":"folder","label":"Folder","type":"text","guards":["apply"]},{"id":"allow","label":"Allow Changes","type":"boolean"}],
+  "folders":[{"id":"dynamic","label":"Folder","server":"server","path":"folder","extensions":[".yml"],"write":"write","prefix":"wemanageit"}]},
+ "egress":[],
+ "handlers":{"list":{"file":"main.ts","export":"list","mode":"read"},"apply":{"file":"main.ts","export":"apply","mode":"write","label":"Apply","right":"write","enabledBy":"allow","change":true}},
+ "page":{"title":"Proxy","tabs":[{"id":"main","label":"Main","sections":[{"type":"facts","source":"list","items":[{"key":"a","label":"A"}]}]}]},
+ "contributes":{"tools":[{"id":"explain","label":"Explain","description":"Says which route answers.","handler":"list","inputs":[{"id":"url","label":"Address","type":"text","required":true}]}]}}`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestFolderFilesHost: ctx.files works on the folder an administrator
+// typed, for administrators and background work; a write needs a guarded
+// action, the folder's right and the plugin's own file names, and Core
+// records it with digests and never the content.
+func TestFolderFilesHost(t *testing.T) {
+	m, db := testModule(t)
+	ctx := context.Background()
+	if _, err := db.Exec(ctx, `ALTER TABLE audit ADD COLUMN IF NOT EXISTS actor_id text, ADD COLUMN IF NOT EXISTS category text, ADD COLUMN IF NOT EXISTS address text, ADD COLUMN IF NOT EXISTS details jsonb`); err != nil {
+		t.Fatal(err)
+	}
+	p := installBundle(t, m, foldersBundle(t))
+	raw, _ := json.Marshal(map[string]string{"server": "s1", "folder": "/srv/proxy/dynamic", "allow": "true"})
+	if _, err := db.Exec(ctx, `UPDATE plugins SET connection=$2 WHERE id=$1`, p.ID, m.Vault.Seal(string(raw))); err != nil {
+		t.Fatal(err)
+	}
+	fs := &memoryFiles{files: map[string]string{"s1:/srv/proxy/dynamic/people.yml": "http: {}", "s1:/srv/proxy/dynamic/notes.txt": "x", "s1:/srv/proxy/dynamic/wemanageit.yml": "# ours"}}
+	m.Host.Files = fs
+	holds := true
+	m.Host.HoldsRight = func(_ context.Context, user, right string) bool {
+		return holds && user == "u1" && right == "plugin:dev.example.proxy:write"
+	}
+	call := func(inv invocation, fn string, args ...any) (any, error) {
+		if inv.Plugin == nil {
+			inv.Plugin = &p.Manifest
+		}
+		c := hostCall{Fn: fn}
+		for _, a := range args {
+			b, _ := json.Marshal(a)
+			c.Args = append(c.Args, b)
+		}
+		return m.serveHost(ctx, inv, c, nil)
+	}
+	boss := invocation{Mode: "write", Holds: true, Guarded: true, Caller: &Caller{ID: "u1", Username: "alex", Role: "admin"}}
+
+	list, err := call(boss, "files.list", "dynamic")
+	if err != nil || len(list.([]FolderFile)) != 2 {
+		t.Fatalf("list: %v %v", list, err)
+	}
+	got, err := call(invocation{Background: "schedule", Mode: "read"}, "files.read", "dynamic", "people.yml")
+	if err != nil || got.(map[string]any)["content"] != "http: {}" {
+		t.Fatalf("background read: %v %v", got, err)
+	}
+	if got, err = call(boss, "files.read", "dynamic", "gone.yml"); err != nil || got != nil {
+		t.Fatalf("a missing file is null: %v %v", got, err)
+	}
+	if _, err = call(boss, "files.write", "dynamic", "wemanageit.yml", "token: s3cret", map[string]any{"expect": strings.Repeat("a", 64), "backup": true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(fs.writes) != 1 || fs.writes[0] != "s1:/srv/proxy/dynamic/wemanageit.yml 0640 /srv/proxy/dynamic/wemanageit.yml.wmi-backup" {
+		t.Fatalf("writes %v", fs.writes)
+	}
+	audited := func() (string, string, string) {
+		var actor, outcome, all string
+		if err := db.QueryRow(ctx, `SELECT actor,outcome,row_to_json(a)::text FROM audit a WHERE action='plugin.dev.example.proxy.files.write' ORDER BY id DESC LIMIT 1`).Scan(&actor, &outcome, &all); err != nil {
+			t.Fatal(err)
+		}
+		return actor, outcome, all
+	}
+	if actor, outcome, all := audited(); actor != "alex" || outcome != "success" || strings.Contains(all, "s3cret") || !strings.Contains(all, "/srv/proxy/dynamic/wemanageit.yml") {
+		t.Fatalf("audit: %s %s %s", actor, outcome, all)
+	}
+	fs.err = errors.New("disk full")
+	if _, err = call(boss, "files.write", "dynamic", "wemanageit.yml", "x"); err == nil {
+		t.Fatal("a failed write succeeded")
+	}
+	if _, outcome, _ := audited(); !strings.HasPrefix(outcome, "failure: disk full") {
+		t.Fatalf("a failed write is recorded: %s", outcome)
+	}
+	fs.err = nil
+
+	old := p.Manifest
+	old.API = 17
+	noHost := p.Manifest
+	noHost.Host = nil
+	with := func(edit func(*invocation)) invocation { i := boss; edit(&i); return i }
+	for name, c := range map[string]struct {
+		inv  invocation
+		fn   string
+		args []any
+	}{
+		"older api":         {with(func(i *invocation) { i.Plugin = &old }), "files.list", []any{"dynamic"}},
+		"no host":           {with(func(i *invocation) { i.Plugin = &noHost }), "files.list", []any{"dynamic"}},
+		"unknown folder":    {boss, "files.list", []any{"other"}},
+		"operator":          {with(func(i *invocation) { i.Caller = &Caller{ID: "u1", Role: "operator"} }), "files.read", []any{"dynamic", "people.yml"}},
+		"scope":             {with(func(i *invocation) { i.Scope = &Scope{} }), "files.read", []any{"dynamic", "people.yml"}},
+		"workspace":         {with(func(i *invocation) { i.Owner = "w1" }), "files.read", []any{"dynamic", "people.yml"}},
+		"nobody":            {invocation{Nobody: true, ForCore: true}, "files.read", []any{"dynamic", "people.yml"}},
+		"plain background":  {invocation{}, "files.read", []any{"dynamic", "people.yml"}},
+		"login":             {invocation{Login: true, ForCore: true}, "files.read", []any{"dynamic", "people.yml"}},
+		"traversal":         {boss, "files.read", []any{"dynamic", "../../../etc/shadow.yml"}},
+		"not ours":          {boss, "files.write", []any{"dynamic", "people.yml", "x"}},
+		"unguarded":         {with(func(i *invocation) { i.Holds = false }), "files.write", []any{"dynamic", "wemanageit-b.yml", "x"}},
+		"read handler":      {with(func(i *invocation) { i.Mode = "read" }), "files.write", []any{"dynamic", "wemanageit-b.yml", "x"}},
+		"background write":  {invocation{Background: "schedule", Mode: "write", Holds: true}, "files.write", []any{"dynamic", "wemanageit-b.yml", "x"}},
+		"no content":        {boss, "files.write", []any{"dynamic", "wemanageit-b.yml"}},
+		"bad expect":        {boss, "files.write", []any{"dynamic", "wemanageit-b.yml", "x", map[string]any{"expect": "x"}}},
+		"executable":        {boss, "files.write", []any{"dynamic", "wemanageit-b.yml", "x", map[string]any{"mode": "0755"}}},
+		"someone else's id": {with(func(i *invocation) { i.Caller = &Caller{ID: "u2", Role: "admin"} }), "files.write", []any{"dynamic", "wemanageit-b.yml", "x"}},
+	} {
+		if out, err := call(c.inv, c.fn, c.args...); err == nil {
+			t.Errorf("%s: allowed, %v", name, out)
+		}
+	}
+	if len(fs.writes) != 1 {
+		t.Fatalf("a refused write wrote: %v", fs.writes)
+	}
+	// A path no plugin may have is refused when saved.
+	if _, err := m.checkConnectionValues(ctx, &p, map[string]string{"folder": "/etc/ssh"}, nil, "", false); err == nil {
+		t.Error("saved a system folder")
+	}
+}
+
+// TestPluginTools: tools are listed and run for administrators, with only
+// their declared inputs.
+func TestPluginTools(t *testing.T) {
+	m, _ := testModule(t)
+	m.Deno = func() string { return deno(t) }
+	p := installBundle(t, m, foldersBundle(t))
+	w := serve(t, m.listTools, "GET", "/api/plugins/tools", nil, nil)
+	var list []PluginTool
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || len(list) != 1 || list[0].ID != "explain" || list[0].Plugin != p.ID {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	run := func(tool string, args map[string]any) (int, string) {
+		w := serve(t, m.runTool, "POST", "/api/plugins/"+p.ID+"/tools/"+tool, ToolInput{Args: args}, map[string]string{"id": p.ID, "tool": tool})
+		return w.Code, w.Body.String()
+	}
+	if code, body := run("explain", map[string]any{"url": "https://app.example.com"}); code != 200 || !strings.Contains(body, "https://app.example.com") {
+		t.Fatalf("%d %s", code, body)
+	}
+	if code, _ := run("explain", map[string]any{"url": "x", "extra": "y"}); code != 400 {
+		t.Errorf("an undeclared input: %d", code)
+	}
+	if code, _ := run("apply", nil); code != 404 {
+		t.Errorf("a handler that is not a tool: %d", code)
+	}
+}
