@@ -92,6 +92,8 @@ A result is **Compliant**, **Violation**, **Not Known** or **Does Not Apply**. *
 
 A policy changes nothing on a device. **Run on Devices That Missed It** in a script policy's results asks for a run of its Action. That run waits for its approval as any other, and goes to devices you manage. Personal devices are left out.
 
+With **Ask to run it on devices that missed it** Core asks by itself when a device that was away comes back. Once somebody rejects that run, Core does not ask for the same version of the script on that device again. A new version is asked for, and you can still run it by hand.
+
 ## Patch Runs
 
 A patch run updates groups one after another, so the first group shows whether the updates are good.
@@ -113,8 +115,8 @@ Somebody who manages a device can ask the person at it to share their screen. It
 
 1. **Ask to Help** on the device's **Remote Assistance** tab needs a reason and a recent sign-in.
 2. A window on the device shows who asks, why, for how long, whether they can use the mouse and keyboard, and whether the session is recorded. No answer is a no.
-3. After a yes, a window stays on the screen while it is shared. Closing it ends the session.
-4. **Open Screen** shows it on the page. Only the person who asked can open it.
+3. After a yes, a window and a bar with **Stop Sharing** say who sees the screen and until when. The bar stays on top of everything; the person at the device can drag it elsewhere. Closing either ends the session, and so does anything that hides the bar or keeps covering it.
+4. **Open Screen** shows it on the page. Only the person who asked can open it, and only once: closing the page ends the session. Ask again to continue.
 
 A session ends when its time is up, when either side ends it, when the person who asked loses access to the device, or when assistance is turned off. Questions, answers and ends are in the audit log. A recording is kept with the other [session recordings](REMOTE-ACCESS.md), and a session can be recorded only if the question said so.
 
@@ -124,7 +126,9 @@ It needs:
 - the graphical gateway of [Remote Access](REMOTE-ACCESS.md)
 - on the device: the agent as a systemd service, `x11vnc`, `zenity` or `kdialog`, and an X11 session. Wayland does not let one program show another's screen.
 
-The screen is served only on the device itself, behind a password made for that session, and reaches Core through the agent's own connection. No port is opened, and no clipboard or file is passed.
+The screen reaches Core through the agent's own connection. The program that serves it listens on no port: the agent hands it one connection, so no other user or program on the device can connect, and it asks for a password made for that session besides.
+
+The agent checks what the other side sends. Without permission to use the mouse and keyboard none of it passes, clicks never reach the bar, and no clipboard or file is passed.
 
 ## Lifecycle
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 
@@ -95,12 +94,7 @@ func (c *Client) openTerminal(ctx context.Context, spec terminal.Spec) (terminal
 		return terminal.DockerExec(ctx, &http.Client{Transport: c.docker.Transport}, "http://docker", spec)
 	case "tcp":
 		// The screen the person at this computer shares, while they do.
-		var shared terminal.Session
-		if _, ok, err := c.assistTunnel(spec.Port, func() (io.Closer, error) {
-			var err error
-			shared, err = terminal.Tunnel(spec.Port)
-			return shared, err
-		}); ok {
+		if shared, ok, err := c.assistTunnel(spec.Port); ok {
 			return shared, err
 		}
 		if c.personal.Load() {

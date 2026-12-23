@@ -239,10 +239,10 @@ func TestAssistText(t *testing.T) {
 		}
 	}
 	at := &seat{display: ":0"}
-	if argv := assistScreen("x11vnc", 5901, "/p", at, false); !slices.Contains(argv, "-viewonly") || !slices.Contains(argv, "-localhost") || !slices.Contains(argv, "-nocmds") {
+	if argv := assistScreen("x11vnc", "/p", at, false); !slices.Contains(argv, "-viewonly") || !slices.Contains(argv, "-inetd") || !slices.Contains(argv, "-nocmds") || slices.Contains(argv, "-forever") || slices.Contains(argv, "-rfbport") {
 		t.Error("a session that only looks:", argv)
 	}
-	if argv := assistScreen("x11vnc", 5901, "/p", at, true); slices.Contains(argv, "-viewonly") {
+	if argv := assistScreen("x11vnc", "/p", at, true); slices.Contains(argv, "-viewonly") {
 		t.Error("a session with control:", argv)
 	}
 }
@@ -267,19 +267,26 @@ func TestAssistHelper(t *testing.T) {
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
+	case "bar", "bar-gone", "bar-silent":
+		mode := os.Getenv("WMI_ASSIST_HELPER")
+		for i := 0; ; i++ {
+			if _, err := os.Stat(os.Getenv("WMI_ASSIST_STOP") + "-" + mode); err == nil {
+				if mode == "bar-silent" {
+					time.Sleep(time.Minute)
+				}
+				os.Exit(3)
+			}
+			fmt.Println("shown 100 10 300 50")
+			time.Sleep(20 * time.Millisecond)
+		}
 	case "screen":
-		l, err := net.Listen("tcp", "127.0.0.1:"+os.Getenv("WMI_ASSIST_PORT"))
+		conn, err := net.Dial("tcp", os.Getenv("WMI_ASSIST_AT"))
 		if err != nil {
 			os.Exit(2)
 		}
-		for {
-			conn, err := l.Accept()
-			if err != nil {
-				os.Exit(2)
-			}
-			_, _ = io.WriteString(conn, "RFB 003.008\n")
-			go func() { _, _ = io.Copy(io.Discard, conn); conn.Close() }()
-		}
+		_, _ = io.WriteString(conn, "RFB 003.008\n")
+		_, _ = io.Copy(io.Discard, conn)
+		os.Exit(0)
 	}
 }
 
@@ -289,6 +296,8 @@ type assistFixture struct {
 	mu     sync.Mutex
 	answer string
 	notice string
+	bar    string
+	at     string
 	units  []string
 	argv   [][]string
 	stop   string
@@ -296,9 +305,11 @@ type assistFixture struct {
 
 func assisted(t *testing.T) *assistFixture {
 	t.Helper()
-	f := &assistFixture{T: t, answer: "yes", notice: "notice", stop: filepath.Join(t.TempDir(), "stop")}
+	f := &assistFixture{T: t, answer: "yes", notice: "notice", bar: "bar", stop: filepath.Join(t.TempDir(), "stop")}
 	saved := []any{assistLook, assistCommand, assistOwn, assistSettle, assistListen, hostScriptSystemd, systemctlStop}
+	pair, silence := assistPair, assistSilence
 	t.Cleanup(func() {
+		assistPair, assistSilence = pair, silence
 		assistLook, assistCommand, assistOwn = saved[0].(func(string) (string, error)), saved[1].(func(context.Context, string, string, int, []string, time.Duration, []string) *exec.Cmd), saved[2].(func(string, int) error)
 		assistSettle, assistListen, hostScriptSystemd, systemctlStop = saved[3].(time.Duration), saved[4].(time.Duration), saved[5].(func() string), saved[6].(func(string) error)
 	})
@@ -309,7 +320,33 @@ func assisted(t *testing.T) *assistFixture {
 		return "/usr/bin/" + name, nil
 	}
 	assistOwn = func(string, int) error { return nil }
-	assistSettle, assistListen = 200*time.Millisecond, 2*time.Minute
+	assistSettle, assistListen, assistSilence = 200*time.Millisecond, 2*time.Minute, 2*time.Minute
+	// Not every system lets a program inherit a socket: the stand-in for the
+	// screen connects back instead.
+	assistPair = func() (net.Conn, *os.File, error) {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return nil, nil, err
+		}
+		f.mu.Lock()
+		f.at = l.Addr().String()
+		f.mu.Unlock()
+		ours, theirs := net.Pipe()
+		go func() {
+			defer l.Close()
+			_ = l.(*net.TCPListener).SetDeadline(time.Now().Add(2 * time.Minute))
+			conn, err := l.Accept()
+			if err != nil {
+				theirs.Close()
+				return
+			}
+			go func() { _, _ = io.Copy(theirs, conn); theirs.Close() }()
+			_, _ = io.Copy(conn, theirs)
+			conn.Close()
+		}()
+		null, err := os.Open(os.DevNull)
+		return ours, null, err
+	}
 	hostScriptSystemd = func() string { return "/usr/bin/systemd-run" }
 	systemctlStop = func(unit string) error { return nil }
 	assistCommand = func(ctx context.Context, _, unit string, uid int, env []string, _ time.Duration, argv []string) *exec.Cmd {
@@ -320,15 +357,17 @@ func assisted(t *testing.T) *assistFixture {
 		if strings.HasSuffix(unit, "-notice") {
 			mode = f.notice
 		}
-		port := ""
-		if i := slices.Index(argv, "-rfbport"); i > 0 {
-			mode, port = "screen", argv[i+1]
+		if strings.HasSuffix(unit, "-bar") {
+			mode = f.bar
+		}
+		if strings.HasSuffix(unit, "-screen") {
+			mode = "screen"
 		}
 		if uid != 1000 || !slices.Contains(env, "DISPLAY=:0") {
 			t.Errorf("%s runs as %d with %v", unit, uid, env)
 		}
 		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAssistHelper$")
-		cmd.Env = append(os.Environ(), "WMI_ASSIST_HELPER="+mode, "WMI_ASSIST_PORT="+port, "WMI_ASSIST_STOP="+f.stop)
+		cmd.Env = append(os.Environ(), "WMI_ASSIST_HELPER="+mode, "WMI_ASSIST_AT="+f.at, "WMI_ASSIST_STOP="+f.stop)
 		return cmd
 	}
 	f.c = &Client{config: Config{RemoteAssistance: true, HostRoot: "/", Profile: agentprotocol.ProfileWorkstation, StateFile: filepath.Join(t.TempDir(), "state.json")}, procRoot: t.TempDir()}
@@ -405,6 +444,15 @@ func TestAssistConsent(t *testing.T) {
 			}
 		})
 	}
+	for _, bar := range []string{"broken", "hang"} {
+		t.Run("bar/"+bar, func(t *testing.T) {
+			f := assisted(t)
+			f.bar, assistSilence = bar, 5*time.Second
+			if r := f.ask(); r.State != agentprotocol.DeviceFailed || f.shared() {
+				t.Fatalf("shared without the bar: %+v", r)
+			}
+		})
+	}
 	t.Run("off", func(t *testing.T) {
 		f := assisted(t)
 		f.c.config.RemoteAssistance = false
@@ -421,15 +469,40 @@ func TestAssistConsent(t *testing.T) {
 	})
 }
 
-// TestAssistSession: after a yes the screen is on the loopback behind a
-// password, reachable through the agent, until the person closes the window.
-func TestAssistSession(t *testing.T) {
-	f := assisted(t)
+// ended waits for the session's end and says why it ended.
+func (f *assistFixture) ended() string {
+	f.Helper()
+	for end := time.Now().Add(2 * time.Minute); ; time.Sleep(20 * time.Millisecond) {
+		var st agentprotocol.DeviceAssistState
+		r := f.do(agentprotocol.DeviceAssistRead, map[string]string{"id": assistID})
+		if err := json.Unmarshal(r.Data, &st); err != nil {
+			f.Fatal(err)
+		}
+		if !st.Active {
+			return st.Ended
+		}
+		if time.Now().After(end) {
+			f.Fatal("it did not end")
+		}
+	}
+}
+
+// started asks, and returns what Core learns after a yes.
+func (f *assistFixture) started() agentprotocol.DeviceAssistState {
+	f.Helper()
 	r := f.ask()
 	var st agentprotocol.DeviceAssistState
-	if r.State != agentprotocol.DeviceOK || json.Unmarshal(r.Data, &st) != nil || !st.Active || st.User != "sam" || len(st.Password) != 8 || st.Port == 0 {
-		t.Fatalf("%+v", r)
+	if r.State != agentprotocol.DeviceOK || json.Unmarshal(r.Data, &st) != nil || !st.Active || st.User != "sam" || len(st.Password) != 8 || st.Port < 1024 {
+		f.Fatalf("%+v", r)
 	}
+	return st
+}
+
+// TestAssistSession: after a yes the screen is served to one connection,
+// reachable through the agent once, until the person closes the window.
+func TestAssistSession(t *testing.T) {
+	f := assisted(t)
+	st := f.started()
 	for _, argv := range f.argv {
 		if strings.Contains(strings.Join(argv, " "), st.Password) {
 			t.Fatal("the password is on a command line:", argv)
@@ -438,21 +511,29 @@ func TestAssistSession(t *testing.T) {
 	if left, _ := os.ReadDir(f.c.hostScriptDir()); len(left) != 0 {
 		t.Fatal("the password's file is still there")
 	}
+	if conn, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(st.Port)); err == nil {
+		conn.Close()
+		t.Fatal("something listens on the screen's port")
+	}
 	if r := f.ask(); r.Code != "busy" {
 		t.Fatalf("a second question: %+v", r)
 	}
 	if r := f.do(agentprotocol.DeviceAssistRead, map[string]string{"id": assistID}); strings.Contains(string(r.Data), st.Password) {
 		t.Fatal("the password was told twice")
 	}
-	if _, ok, _ := f.c.assistTunnel(st.Port+1, func() (io.Closer, error) { t.Fatal("opened"); return nil, nil }); ok {
+	if _, ok, _ := f.c.assistTunnel(st.Port + 1); ok {
 		t.Fatal("another port is the screen's")
 	}
-	conn, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(st.Port))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok, err := f.c.assistTunnel(st.Port, func() (io.Closer, error) { return conn, nil }); !ok || err != nil {
+	conn, ok, err := f.c.assistTunnel(st.Port)
+	if !ok || err != nil {
 		t.Fatal(ok, err)
+	}
+	hello := make([]byte, 12)
+	if _, err := io.ReadFull(conn, hello); err != nil || string(hello) != "RFB 003.008\n" {
+		t.Fatalf("%q %v", hello, err)
+	}
+	if _, ok, err := f.c.assistTunnel(st.Port); !ok || err == nil {
+		t.Fatal("the screen opened twice")
 	}
 	// Another session's ID ends nothing.
 	f.do(agentprotocol.DeviceAssistStop, map[string]string{"id": strings.Replace(assistID, "1", "2", 1)})
@@ -463,28 +544,47 @@ func TestAssistSession(t *testing.T) {
 	if err := os.WriteFile(f.stop, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for end := time.Now().Add(2 * time.Minute); ; time.Sleep(20 * time.Millisecond) {
-		r = f.do(agentprotocol.DeviceAssistRead, map[string]string{"id": assistID})
-		if err := json.Unmarshal(r.Data, &st); err != nil {
-			t.Fatal(err)
-		}
-		if !st.Active {
-			break
-		}
-		if time.Now().After(end) {
-			t.Fatal("closing the window did not end it")
-		}
+	if why := f.ended(); why != "stopped" {
+		t.Fatal("ended:", why)
 	}
-	if st.Ended != "stopped" {
-		t.Fatalf("ended: %+v", st)
+	if _, err := conn.Read(hello); err == nil {
+		t.Fatal("the connection is still open")
 	}
-	_ = conn.SetReadDeadline(time.Now().Add(30 * time.Second))
-	if _, err := io.Copy(io.Discard, conn); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatal("the tunnel is still open:", err)
-	}
-	if _, ok, _ := f.c.assistTunnel(st.Port, func() (io.Closer, error) { return conn, nil }); ok {
+	if _, ok, _ := f.c.assistTunnel(st.Port); ok {
 		t.Fatal("a tunnel opened after the end")
 	}
+}
+
+// TestAssistEnds: the session ends with the bar, with a bar that hangs, and
+// with the one connection to the screen.
+func TestAssistEnds(t *testing.T) {
+	for _, bar := range []string{"bar", "bar-silent"} {
+		t.Run(bar, func(t *testing.T) {
+			f := assisted(t)
+			f.bar = bar
+			if bar == "bar-silent" {
+				assistSilence = 5 * time.Second
+			}
+			f.started()
+			if err := os.WriteFile(f.stop+"-"+bar, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if why := f.ended(); why != "stopped" {
+				t.Fatal("ended:", why)
+			}
+		})
+	}
+	t.Run("connection", func(t *testing.T) {
+		f := assisted(t)
+		conn, _, err := f.c.assistTunnel(f.started().Port)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn.Close()
+		if why := f.ended(); why != "closed" {
+			t.Fatal("ended:", why)
+		}
+	})
 }
 
 // TestWorkstationRestart: people at a workstation are told and get time to

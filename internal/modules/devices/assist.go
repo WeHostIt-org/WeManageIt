@@ -363,6 +363,8 @@ func ended(code string) string {
 	switch code {
 	case "stopped":
 		return "The person at the device ended it"
+	case "closed":
+		return "The screen was closed"
 	case "time":
 		return "Its time was up"
 	case "requested":

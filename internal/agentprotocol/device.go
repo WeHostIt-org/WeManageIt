@@ -284,7 +284,8 @@ type DeviceAssistState struct {
 	Port     int       `json:"port,omitempty"`
 	Password string    `json:"password,omitempty"`
 	EndsAt   time.Time `json:"endsAt"`
-	// Ended says why it ended: stopped (at the device), requested (by
+	// Ended says why it ended: stopped (at the device), closed (the one
+	// connection to the screen ended), requested (by
 	// Core), time, or failed.
 	Ended string `json:"ended,omitempty"`
 }

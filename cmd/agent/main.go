@@ -34,6 +34,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == agent.NativeUpgradeCommand {
 		os.Exit(agent.NativeUpgradeMain(os.Args[2:]))
 	}
+	// The bar that says the screen is shared runs as the person at it.
+	if len(os.Args) > 1 && os.Args[1] == agent.AssistBarCommand {
+		os.Exit(agent.AssistBarMain(os.Args[2:]))
+	}
 	hostname, _ := os.Hostname()
 	var config agent.Config
 	keyFile, identity, socket := defaultPaths()

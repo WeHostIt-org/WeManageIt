@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -21,15 +22,17 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/terminal"
 )
 
 // Remote assistance (docs/DEVICES.md): somebody at Core sees, or uses, the
 // screen of the person at this computer, after that person said yes on this
 // screen. The agent asks; Core cannot skip the question, and a missing
-// answer is a no. While it lasts a window on the screen says so, and
-// closing that window, or anything happening to it, ends the sharing. The
-// screen is served on the loopback with a password made for this session,
-// and the agent opens a tunnel to that port for Core only while it runs.
+// answer is a no. While it lasts a window says so, and a bar that stays on
+// top of everything (assistbar.go); closing either, or anything happening
+// to them, ends the sharing. The screen is served to one connection that the
+// agent makes itself (assistview.go) and nothing listens for another; the
+// agent hands it to Core once, and the session ends with it.
 //
 // It needs -remote-assistance, systemd, x11vnc, and zenity or kdialog, and
 // an X11 session: Wayland gives no program another's screen.
@@ -53,8 +56,8 @@ type assistState struct {
 	asking  bool
 	current agentprotocol.DeviceAssistState
 	end     func(why string)
-	// tunnels are Core's ways to the screen, closed with the session.
-	tunnels []io.Closer
+	// view is Core's way to the screen, closed with the session.
+	view *assistView
 }
 
 // These are replaced in tests.
@@ -76,6 +79,9 @@ var (
 	assistSettle = 1500 * time.Millisecond
 	// assistListen is how long the screen may take to be served.
 	assistListen = 20 * time.Second
+	// assistSilence is how long the bar may say nothing.
+	assistSilence = 10 * time.Second
+	assistSelf    = os.Executable
 )
 
 const assistUnits = "wemanageit-assist-"
@@ -204,12 +210,13 @@ func assistNotice(path, kind string, ask agentprotocol.DeviceAssist, until time.
 	return []string{path, "--info", "--no-markup", "--width=460", "--title=Your Screen Is Shared", "--ok-label=Stop Sharing", "--text=" + text}
 }
 
-// assistScreen is the command that serves the screen, on the loopback only.
-// It reads no settings of the user's, runs no other program, passes no
-// clipboard. The agent deletes the password file once the screen is served.
-func assistScreen(path string, port int, passwords string, seat *seat, control bool) []string {
-	argv := []string{path, "-norc", "-display", seat.display, "-localhost", "-no6", "-rfbport", strconv.Itoa(port), "-passwdfile", passwords,
-		"-forever", "-nevershared", "-noremote", "-nocmds", "-safer", "-nosel", "-nobell", "-quiet"}
+// assistScreen is the command that serves the screen, to the one connection
+// that is its standard input: it listens nowhere and ends with it. It reads
+// no settings of the user's, runs no other program, passes no clipboard. The
+// agent deletes the password file once the screen is served.
+func assistScreen(path, passwords string, seat *seat, control bool) []string {
+	argv := []string{path, "-norc", "-display", seat.display, "-inetd", "-once", "-no6", "-passwdfile", passwords,
+		"-nevershared", "-noremote", "-nocmds", "-safer", "-nosel", "-nobell", "-quiet"}
 	if seat.authority != "" {
 		argv = append(argv, "-auth", seat.authority)
 	}
@@ -217,6 +224,56 @@ func assistScreen(path string, port int, passwords string, seat *seat, control b
 		argv = append(argv, "-viewonly")
 	}
 	return argv
+}
+
+// assistBarLines are what the bar says.
+func assistBarLines(ask agentprotocol.DeviceAssist, until time.Time) []string {
+	who := []rune(plainText(ask.Requester))
+	if len(who) > 48 {
+		who = append(who[:47], '…')
+	}
+	what, more := "sees your screen", ""
+	if ask.Control {
+		what = "sees and controls your screen"
+	}
+	if ask.Recorded {
+		more = ". The session is recorded"
+	}
+	return []string{string(who) + " " + what, "Until " + until.Local().Format("15:04") + more}
+}
+
+// assistWatch reads where the bar is and reports when it has not said so
+// for too long: a bar that hangs shows nothing any more.
+func assistWatch(bar io.Reader, at func(box)) <-chan struct{} {
+	said, silent := make(chan struct{}, 1), make(chan struct{})
+	go func() {
+		defer close(said)
+		for in := bufio.NewScanner(bar); in.Scan(); {
+			var b box
+			if n, _ := fmt.Sscanf(in.Text(), "shown %d %d %d %d", &b.x, &b.y, &b.w, &b.h); n != 4 || b.w <= 0 || b.h <= 0 {
+				continue
+			}
+			at(b)
+			select {
+			case said <- struct{}{}:
+			default:
+			}
+		}
+	}()
+	go func() {
+		defer close(silent)
+		for {
+			select {
+			case _, ok := <-said:
+				if !ok {
+					return
+				}
+			case <-time.After(assistSilence):
+				return
+			}
+		}
+	}()
+	return silent
 }
 
 // seat is the graphical session of the person at the computer, and what a
@@ -380,14 +437,44 @@ func (c *Client) assistStart(ctx context.Context, ask agentprotocol.DeviceAssist
 	if err := notice.Start(); err != nil {
 		return fail(errors.New("The window that shows the session could not open, so nothing is shared"))
 	}
+	self, err := assistSelf()
+	if err != nil {
+		return fail(errors.New("The bar that shows the session could not open, so nothing is shared"))
+	}
+	bar := assistCommand(life, systemdRun, unit+"-bar", at.UID, at.env, limit, append([]string{self, AssistBarCommand}, assistBarLines(ask, until)...))
+	platform.IsolateCommand(bar)
+	bar.WaitDelay = 5 * time.Second
+	says, tell := io.Pipe()
+	bar.Stdout = tell
+	if err := bar.Start(); err != nil {
+		return fail(errors.New("The bar that shows the session could not open, so nothing is shared"))
+	}
+	view := &assistView{control: ask.Control}
+	shown := make(chan struct{})
+	var first sync.Once
+	silent := assistWatch(says, func(b box) {
+		view.setBar(b)
+		first.Do(func() { close(shown) })
+	})
+	// The window and the bar say it together: without either nothing is shared.
 	closed := make(chan struct{})
-	go func() { _ = notice.Wait(); close(closed) }()
-	select {
-	case <-closed:
-		return fail(errors.New("The window that shows the session did not stay open, so nothing is shared"))
-	case <-ctx.Done():
-		return fail(errors.New("Core stopped asking"))
-	case <-time.After(assistSettle):
+	var once sync.Once
+	gone := func() { once.Do(func() { close(closed) }) }
+	go func() { _ = notice.Wait(); gone() }()
+	go func() { _ = bar.Wait(); tell.Close(); gone() }()
+	go func() { <-silent; gone() }()
+	settled := time.After(assistSettle)
+	for waiting := shown; waiting != nil || settled != nil; {
+		select {
+		case <-closed:
+			return fail(errors.New("The window or the bar that shows the session did not stay open, so nothing is shared"))
+		case <-ctx.Done():
+			return fail(errors.New("Core stopped asking"))
+		case <-settled:
+			settled = nil
+		case <-waiting:
+			waiting = nil
+		}
 	}
 
 	password := assistPassword()
@@ -396,36 +483,39 @@ func (c *Client) assistStart(ctx context.Context, ask agentprotocol.DeviceAssist
 		return fail(errors.New("The session's password could not be written"))
 	}
 	defer os.Remove(file)
-	port, err := freePort()
+	ours, theirs, err := assistPair()
 	if err != nil {
-		return fail(errors.New("No port is free to share the screen on"))
-	}
-	server := assistCommand(life, systemdRun, unit+"-screen", at.UID, at.env, limit, assistScreen(screen, port, file, at, ask.Control))
-	platform.IsolateCommand(server)
-	server.WaitDelay = 5 * time.Second
-	if err := server.Start(); err != nil {
 		return fail(errors.New("The screen could not be shared"))
 	}
-	gone := make(chan struct{})
-	go func() { _ = server.Wait(); close(gone) }()
-	if err := assistServes(ctx, port, closed, gone); err != nil {
+	view.Conn = ours
+	server := assistCommand(life, systemdRun, unit+"-screen", at.UID, at.env, limit, assistScreen(screen, file, at, ask.Control))
+	platform.IsolateCommand(server)
+	server.WaitDelay = 5 * time.Second
+	server.Stdin, server.Stdout = theirs, theirs
+	err = server.Start()
+	theirs.Close()
+	if err != nil {
+		ours.Close()
+		return fail(errors.New("The screen could not be shared"))
+	}
+	left := make(chan struct{})
+	go func() { _ = server.Wait(); close(left) }()
+	if view.hello, err = assistServes(ctx, ours, closed, left); err != nil {
+		ours.Close()
 		return fail(err)
 	}
 
-	state := agentprotocol.DeviceAssistState{ID: ask.ID, Active: true, User: capText(at.Name), Port: port, Password: password, EndsAt: until.UTC()}
-	var once sync.Once
+	state := agentprotocol.DeviceAssistState{ID: ask.ID, Active: true, User: capText(at.Name), Port: assistPort(), Password: password, EndsAt: until.UTC()}
+	var ending sync.Once
 	end := func(why string) {
-		once.Do(func() {
+		ending.Do(func() {
 			c.assist.mu.Lock()
 			c.assist.current.Active, c.assist.current.Ended = false, why
 			c.assist.current.Port, c.assist.current.Password = 0, ""
-			tunnels := c.assist.tunnels
-			c.assist.end, c.assist.tunnels = nil, nil
+			c.assist.end, c.assist.view = nil, nil
 			c.assist.mu.Unlock()
 			stop()
-			for _, t := range tunnels {
-				_ = t.Close()
-			}
+			_ = ours.Close()
 			if err := systemctlStop(unit + "-*.service"); err != nil {
 				slog.Error("Remote assistance could not be stopped by systemd", "error", err)
 			}
@@ -433,7 +523,7 @@ func (c *Client) assistStart(ctx context.Context, ask agentprotocol.DeviceAssist
 		})
 	}
 	c.assist.mu.Lock()
-	c.assist.current, c.assist.end = state, end
+	c.assist.current, c.assist.end, c.assist.view = state, end, view
 	c.assist.mu.Unlock()
 	go func() {
 		select {
@@ -445,43 +535,50 @@ func (c *Client) assistStart(ctx context.Context, ask agentprotocol.DeviceAssist
 			} else {
 				end("stopped")
 			}
-		case <-gone:
-			end("failed")
+		case <-left:
+			// The screen's server ends with its one connection.
+			if view.take() {
+				end("failed")
+			} else {
+				end("closed")
+			}
 		}
 	}()
 	slog.InfoContext(ctx, "Remote assistance started", "session", ask.ID, "requester", ask.Requester, "control", ask.Control, "until", until)
 	return state, nil
 }
 
-// assistServes waits until the screen answers on its port.
-func assistServes(ctx context.Context, port int, closed, gone <-chan struct{}) error {
-	deadline := time.Now().Add(assistListen)
-	for {
-		if conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), time.Second); err == nil {
-			_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
-			hello := make([]byte, 4)
-			_, err = io.ReadFull(conn, hello)
-			conn.Close()
-			if err == nil && string(hello) == "RFB " {
-				return nil
-			}
+// assistServes waits until the screen answers, and returns what it said.
+func assistServes(ctx context.Context, conn net.Conn, closed, left <-chan struct{}) ([]byte, error) {
+	type greeting struct {
+		hello []byte
+		err   error
+	}
+	came := make(chan greeting, 1)
+	_ = conn.SetReadDeadline(time.Now().Add(assistListen))
+	go func() {
+		hello := make([]byte, 12)
+		_, err := io.ReadFull(conn, hello)
+		came <- greeting{hello, err}
+	}()
+	select {
+	case g := <-came:
+		if g.err != nil || !strings.HasPrefix(string(g.hello), "RFB ") {
+			return nil, errors.New("The screen could not be shared")
 		}
-		if time.Now().After(deadline) {
-			return errors.New("The screen could not be shared in time")
-		}
-		select {
-		case <-closed:
-			return assistNo("declined", "The person at the computer stopped it")
-		case <-gone:
-			return errors.New("The screen could not be shared")
-		case <-ctx.Done():
-			return errors.New("Core stopped asking")
-		case <-time.After(200 * time.Millisecond):
-		}
+		_ = conn.SetReadDeadline(time.Time{})
+		return g.hello, nil
+	case <-closed:
+		return nil, assistNo("declined", "The person at the computer stopped it")
+	case <-left:
+		return nil, errors.New("The screen could not be shared")
+	case <-ctx.Done():
+		return nil, errors.New("Core stopped asking")
 	}
 }
 
-// assistPassword is eight random characters: all that VNC compares.
+// assistPassword is eight random characters: all that VNC compares. What
+// keeps others away is that nothing listens; this is asked for besides.
 func assistPassword() string {
 	const letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
 	out := make([]byte, 0, 8)
@@ -527,28 +624,25 @@ func (c *Client) assistSecret(password string, uid int) (string, error) {
 	return name, nil
 }
 
-func freePort() (int, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, err
-	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port, nil
+// assistPort is the number Core names the screen by. Nothing listens on it.
+func assistPort() int {
+	var b [2]byte
+	_, _ = rand.Read(b[:])
+	return 49152 + int(b[0]&0x3f)<<8 + int(b[1])
 }
 
-// assistTunnel says whether port is the shared screen's now, and keeps the
-// tunnel to it so that it ends with the session.
-func (c *Client) assistTunnel(port int, open func() (io.Closer, error)) (io.Closer, bool, error) {
+// assistTunnel says whether port is the shared screen's now, and hands out
+// the one connection to it.
+func (c *Client) assistTunnel(port int) (terminal.Session, bool, error) {
 	c.assist.mu.Lock()
 	defer c.assist.mu.Unlock()
-	if !c.assist.current.Active || c.assist.current.Port != port || port == 0 {
+	if !c.assist.current.Active || c.assist.current.Port != port || port == 0 || c.assist.view == nil {
 		return nil, false, nil
 	}
-	t, err := open()
-	if err == nil {
-		c.assist.tunnels = append(c.assist.tunnels, t)
+	if !c.assist.view.take() {
+		return nil, true, errors.New("The screen was opened already. It opens once for each yes")
 	}
-	return t, true, err
+	return c.assist.view, true, nil
 }
 
 // assistStop ends a session when the agent stops, and at the start what an
