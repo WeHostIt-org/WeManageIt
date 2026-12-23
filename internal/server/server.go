@@ -378,8 +378,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	// Every module prepares its tables here. On a busy or slow database a
 	// new install needs well over half a minute, so the limit only catches
-	// a database that has stopped answering.
-	migrationCtx, cancelMigration := context.WithTimeout(context.Background(), 5*time.Minute)
+	// a database that has stopped answering; one on a very busy disk was
+	// still at work after five minutes.
+	migrationCtx, cancelMigration := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancelMigration()
 	keys := opts.Keyring
 	if keys == nil {
