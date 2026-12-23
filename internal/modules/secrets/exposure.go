@@ -112,6 +112,11 @@ func (m *Module) Search(ctx context.Context) error {
 		return err
 	}
 	visit := func(t Text) {
+		if t.Kind == "git" {
+			if err := m.noteMentions(ctx, t, began); err != nil {
+				slog.WarnContext(ctx, "Secrets: what a repository names was not recorded", "error", err)
+			}
+		}
 		for _, n := range needles {
 			if !strings.Contains(t.Body, n.value) {
 				continue
@@ -127,7 +132,7 @@ func (m *Module) Search(ctx context.Context) error {
 		}
 	}
 	skipped := []string{}
-	if m.Texts != nil && len(needles) > 0 {
+	if m.Texts != nil {
 		skipped = m.Texts(ctx, visit)
 	}
 	if err = m.searchStacks(ctx, visit); err != nil {
@@ -137,6 +142,9 @@ func (m *Module) Search(ctx context.Context) error {
 		return ctx.Err()
 	}
 	_, err = m.DB.Exec(ctx, `DELETE FROM secret_exposures WHERE seen_at<$1 AND NOT (server_id<>'' AND server_id=ANY($2) OR kind='git' AND place=ANY($2))`, began, skipped)
+	if err == nil {
+		_, err = m.DB.Exec(ctx, `DELETE FROM secret_mentions WHERE seen_at<$1 AND NOT repository=ANY($2)`, began, skipped)
+	}
 	if err == nil {
 		_, err = m.DB.Exec(ctx, `INSERT INTO settings(key,value) VALUES('secrets.search',jsonb_build_object('at',now(),'skipped',to_jsonb($1::text[]))) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, skipped)
 	}

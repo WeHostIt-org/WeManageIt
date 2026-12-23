@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
-| Security & access | 301 | 34 |
+| Security & access | 302 | 33 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 266 | 89 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1765** | **337** |
+| **Total** | **1766** | **336** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1780,6 +1780,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3139 — Optional second administrator for every reveal and rotation, which one administrator cannot turn off alone; an approved reveal opens once, only for the person who asked and within a set time.
 - [x] WMI-3140 — Automated leak tests over the API, audit trail, alerts, approvals, executions, search and the module's own tables.
 - [x] WMI-3141 — The Secrets page in Security & Access of the full app and the security edition, controlled by Sections.
+- [x] WMI-3142 — Usage map entries for GitOps repository files and plugin settings that name a secret.
 - [x] WMI-3143 — Tenants keep their own secrets, use them in their Stacks by name and reveal them under their own administrators' rules, without seeing the platform's.
 - [x] WMI-3145 — Rotation policy per secret: interval, on demand, how it is rotated, grace period, deployment batches, and approval on by default for rotations nobody started.
 - [x] WMI-3146 — Rotators for a generated value and for a value a person supplies, keeping the rest of a connection string.
@@ -2680,7 +2681,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Secrets management: SM1**
 
-- [ ] WMI-3142 — Usage map entries for GitOps repository files and plugin settings that name a secret.
 - [ ] WMI-3144 — The Secrets page in the desktop client.
 
 **Secrets management: SM2**

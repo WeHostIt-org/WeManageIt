@@ -68,6 +68,33 @@ func TestSecretsExposures(t *testing.T) {
 	if len(want) > 0 || out.SearchedAt == nil {
 		t.Fatalf("not found: %v", want)
 	}
+	// The files that name a secret are among what uses it. A plugin's
+	// settings are too.
+	credential := "0b8f3f0e-3c1c-4f0c-9a6a-2f0b8a7f6c11"
+	f.exec(`INSERT INTO connection_resources(id,workspace_id,name,type,value) VALUES($1::uuid,(SELECT id FROM workspaces ORDER BY created_at LIMIT 1),'shop-db','postgresql','{}')`, credential)
+	f.exec(`INSERT INTO plugins(id,version,tier,source,source_name,manifest,digest,bundle,sha256,installed_by,connection) VALUES('example','1','local','upload','','{"name":"Example Plugin"}','','','','test',$1)`, f.vault.Seal(`{"token":"$var:APP_DB_PASSWORD"}`))
+	texts = append(texts, secrets.Text{Kind: "git", Place: "infra", Detail: "prod/app.conf", Body: "password=${secret:APP_DB_PASSWORD}\ntoken=$var:OTHER\nname=$var:NOBODY\ndb=$res:shop-db\n"})
+	search()
+	uses := func(id string) string {
+		t.Helper()
+		if err := f.app.Secrets.Scan(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+		var list string
+		if err := f.app.Auth.DB.QueryRow(f.ctx, `SELECT COALESCE(string_agg(u.kind||' '||u.name,',' ORDER BY u.kind,u.name),'') FROM secret_usages u JOIN secret_inventory s ON s.id=u.secret_id WHERE s.id::text=$1 OR s.ref=$1`, id).Scan(&list); err != nil {
+			t.Fatal(err)
+		}
+		return list
+	}
+	if got := uses(x.ID); got != "git_file infra/prod/app.conf,plugin Example Plugin" {
+		t.Errorf("the first is used by %q", got)
+	}
+	if got := uses(y.ID); got != "git_file infra/prod/app.conf" {
+		t.Errorf("the second is used by %q", got)
+	}
+	if got := uses(credential); got != "git_file infra/prod/app.conf" {
+		t.Errorf("the Credential is used by %q", got)
+	}
 	// A place that could not be read keeps what was found there; one that
 	// was read and is clean loses it.
 	texts, skipped = texts[:0], []string{"infra"}
@@ -77,6 +104,14 @@ func TestSecretsExposures(t *testing.T) {
 	}
 	if !kinds["git"] || kinds["env"] || kinds["file"] || !kinds["stack"] {
 		t.Fatalf("after a partial search: %v", kinds)
+	}
+	if uses(y.ID) == "" {
+		t.Error("a repository that was not read lost what it names")
+	}
+	skipped = skipped[:0]
+	search()
+	if got := uses(y.ID); got != "" {
+		t.Errorf("a file that is gone still uses it: %q", got)
 	}
 	for _, role := range []string{"viewer", "operator"} {
 		c := f.user("exposure-"+role, role)
@@ -242,13 +277,13 @@ func TestSecretsExportImport(t *testing.T) {
 		v, _ := f.vault.Open(sealed)
 		return v
 	}
-	// The file has other details than the secret has here by now, and no
-	// purpose.
+	// The file has another purpose and sensitivity than the secret has here
+	// by now, the name of the owner alone, and no expiry.
 	var admin string
 	if err := f.app.Auth.DB.QueryRow(f.ctx, `SELECT id::text FROM users WHERE username='infra-admin'`).Scan(&admin); err != nil {
 		t.Fatal(err)
 	}
-	f.exec(`UPDATE secret_inventory SET owner='infra-admin',owner_kind='user',owner_ref=$1,purpose='The shop',sensitivity='critical',expires_on='2030-01-01' WHERE name='APP_DB_PASSWORD'`, admin)
+	f.exec(`UPDATE secret_inventory SET owner='Platform Team',owner_kind='user',owner_ref=$1,purpose='The shop',sensitivity='critical',expires_on='2030-01-01' WHERE name='APP_DB_PASSWORD'`, admin)
 	details := func() (out string) {
 		t.Helper()
 		if err := f.app.Auth.DB.QueryRow(f.ctx, `SELECT concat_ws('|',owner,owner_kind,owner_ref<>'',purpose,sensitivity,expires_on) FROM secret_inventory WHERE name='APP_DB_PASSWORD'`).Scan(&out); err != nil {
@@ -269,7 +304,7 @@ func TestSecretsExportImport(t *testing.T) {
 	if stored("APP_DB_PASSWORD") != value {
 		t.Fatal("the value was not replaced")
 	}
-	if got := details(); got != strings.Replace(before, "critical", x.Sensitivity, 1) {
+	if got := details(); got != strings.NewReplacer("critical", x.Sensitivity, "The shop", "For tests").Replace(before) {
 		t.Fatal("replacing cleared what the file does not say: " + got)
 	}
 	raw, _ := json.Marshal(open.Bundle)

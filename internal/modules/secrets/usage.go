@@ -48,6 +48,8 @@ var documents = []document{
 	{kind: "infrastructure", table: "iac_variables", ref: "t.id::text", name: "t.name", body: "jsonb_build_object('connection',t.reference)::text", where: "t.source='reference'"},
 	{kind: "infrastructure", table: "iac_environments", ref: "t.id::text", name: "t.name", body: "jsonb_build_object('credential',t.credential_id)::text", where: "t.credential_id<>''"},
 	{kind: "remote_connection", table: "remote_connections", ref: "t.id::text", name: "t.name", server: "t.environment_id", body: "jsonb_build_object('credential',t.credential_id)::text", where: "t.credential_id<>''"},
+	{kind: "plugin", table: "plugins", ref: "t.id", name: "COALESCE(t.manifest->>'name',t.id)", body: "t.connection", where: "t.connection<>''"},
+	{kind: "plugin", table: "plugin_connections", ref: "t.id::text", name: "COALESCE((SELECT p.manifest->>'name' FROM plugins p WHERE p.id=t.plugin),t.plugin)||': '||t.name", workspace: "COALESCE(t.workspace_id::text,'')", body: "t.connection", where: "t.connection<>''"},
 	{kind: "ssh_server", table: "ssh_servers", ref: "t.id::text", name: "t.name", server: "COALESCE(t.environment_id::text,'')", body: "jsonb_build_object('credential',t.credential_id::text)::text"},
 }
 
@@ -58,6 +60,7 @@ var bindingKeys = map[string]bool{"env": true, "bindings": true, "sharedValues":
 var (
 	sharedRef   = regexp.MustCompile(`\$var:([A-Za-z_][A-Za-z0-9_]{0,127})`)
 	resourceRef = regexp.MustCompile(`\$res:([A-Za-z0-9][A-Za-z0-9_./-]{0,127})`)
+	braceRef    = regexp.MustCompile(`\$\{secret:([A-Za-z_][A-Za-z0-9_]{0,127})\}`)
 	backendRef  = regexp.MustCompile(`bao://[^\s"'\\<>]+`)
 )
 
@@ -183,6 +186,13 @@ func (m *Module) collectUsages(ctx context.Context, exists, tenanted map[string]
 		return nil, nil, nil, nil, fmt.Errorf("could not read config files: %w", err)
 	}
 	for _, u := range files {
+		add(u)
+	}
+	inGit, err := m.mentionUsages(ctx, x)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	for _, u := range inGit {
 		add(u)
 	}
 	filter := func(table, where string) string {

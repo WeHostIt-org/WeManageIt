@@ -338,7 +338,7 @@ func TestSecretsBackendUse(t *testing.T) {
 	}
 	job := func() string {
 		id := platform.ID()
-		f.exec(fmt.Sprintf(`INSERT INTO jobs(id,kind,resource,label,actor,actor_id,state,payload) VALUES('%[1]s','test.lease','%[1]s','x','infra-admin','%[2]s','running','')`, id, u.ID))
+		f.exec(fmt.Sprintf(`INSERT INTO jobs(id,kind,resource,label,actor,actor_id,state,payload,remote) VALUES('%[1]s','test.lease','%[1]s','x','infra-admin','%[2]s','running','',true)`, id, u.ID))
 		return id
 	}
 	first, second := job(), job()

@@ -95,8 +95,9 @@ The scan reports a secret as **Broader Than Needed** when:
 ## What uses a secret
 
 The **Usage Map** joins secrets to what uses them: Stacks, containers, Flows, Procedures and the Schedules that run
-them, Actions, apps, event triggers, Credentials, remote connections, SSH servers, infrastructure code, Git
-repositories and backup repositories. Filter it by Server to see every secret a Server holds a use of.
+them, Actions, apps, event triggers, Credentials, remote connections, SSH servers, plugin settings, infrastructure
+code, Git repositories, the files in them and backup repositories. Filter it by Server to see every secret a Server
+holds a use of.
 
 - **Needs a redeploy**: Stacks and containers get a copy when they are deployed, so a new value reaches them only at
   the next deployment.
@@ -104,6 +105,10 @@ repositories and backup repositories. Filter it by Server to see every secret a 
 
 The map covers what WeManageIt manages. It cannot see a value someone copied by hand into a file or another system. The
 containers of a Server that does not answer keep the uses the last scan found.
+
+A file in a Git repository counts when it names a secret as `$var:NAME`, `${secret:NAME}`, `$res:NAME` or a backend
+address. Repositories are read by the search under [Exposed Values](#exposed-values), not by the scan, so the map shows
+them as of the last search. After you remove a name from a file, search again.
 
 ## Findings
 
