@@ -270,6 +270,8 @@ Plugins (build and sign locally; install on Core):
   plugin index <dir> --key FILE [--name NAME] [--channel NAME] [--days N]
                               Write a signed index.json for the .wmip files in dir
   plugin list
+  plugin tools [--json]       Read-only tools installed plugins offer
+  plugin tool <plugin> <tool> [input=value ...] [--connection NAME]
   plugin install <file.wmip|id> [--yes] [--detach]   Shows the review; --yes installs
   plugin uninstall <id> --yes
 

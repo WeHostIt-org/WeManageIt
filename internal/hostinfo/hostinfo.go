@@ -111,6 +111,10 @@ func Handle(root, action, p string) (any, error) {
 		return List(root, p)
 	case "read":
 		return Read(root, p)
+	case FolderList:
+		return ListFolder(root, p)
+	case FolderRead:
+		return ReadFolderFile(root, p)
 	default:
 		return nil, &Error{400, "Unknown host operation"}
 	}
@@ -313,6 +317,11 @@ func List(root, p string) (*Listing, error) {
 		return nil, err
 	}
 	defer r.Close()
+	return listIn(r, clean, rel)
+}
+
+// listIn lists the folder rel in r; clean is the path to report.
+func listIn(r *os.Root, clean, rel string) (*Listing, error) {
 	f, err := r.Open(rel)
 	if err != nil {
 		return nil, fileError(err)

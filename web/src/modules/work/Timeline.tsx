@@ -239,7 +239,11 @@ export function TimelineChart({
                       className="work-tl-progress"
                       style={{ width: `${i.progress}%` }}
                     />
-                    <span className="work-tl-text">{i.key}</span>
+                    {/* The row names the issue; the bar repeats its key
+                        only where all of it fits. */}
+                    {width >= i.key.length * 9 + 12 && (
+                      <span className="work-tl-text">{i.key}</span>
+                    )}
                   </button>
                 </div>
               </div>

@@ -39,7 +39,7 @@ type Change struct {
 
 // Changes lists the host actions that change the server; every other host
 // action only reads.
-var Changes = []string{"write", "mkdir", "rename", "delete", "chmod"}
+var Changes = []string{"write", "mkdir", "rename", "delete", "chmod", FolderWrite}
 
 // IsChange reports whether action changes the server.
 func IsChange(action string) bool {
@@ -57,6 +57,8 @@ func HandleChange(root, action, p string, c Change, src io.Reader) (*Entry, erro
 	switch action {
 	case "write":
 		return Write(root, p, c, src)
+	case FolderWrite:
+		return WriteFolderFile(root, p, c, src)
 	case "mkdir":
 		return Mkdir(root, p, c)
 	case "rename":
@@ -164,6 +166,11 @@ func Write(root, p string, c Change, src io.Reader) (*Entry, error) {
 		return nil, err
 	}
 	defer r.Close()
+	return writeIn(r, rel, c, src)
+}
+
+// writeIn writes rel in r as Write says.
+func writeIn(r *os.Root, rel string, c Change, src io.Reader) (*Entry, error) {
 	mode, existing, err := writeTarget(r, rel, c)
 	if err != nil {
 		return nil, err

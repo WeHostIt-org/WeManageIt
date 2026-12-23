@@ -687,6 +687,10 @@
           "label": "Pangolin"
         },
         {
+          "file": "TRAEFIK.md",
+          "label": "Traefik"
+        },
+        {
           "file": "PLUGINS.md",
           "label": "Plugins and the Marketplace",
           "pages": ["Marketplace", "Plugin"]
