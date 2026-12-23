@@ -16979,7 +16979,7 @@ impl Client {
 
     /// List Work projects.
     ///
-    /// Projects the caller may browse, with what they may do (can) and issue counts. archived=true lists archived projects instead.
+    /// Projects the caller may browse, with what they may do (can), issue counts, whether the service desk is on (desk) and the caller's own star and last visit. archived=true lists archived projects instead.
     ///
     /// `GET /api/work/projects` · requires any role.
     pub async fn list_work_projects(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -17015,6 +17015,42 @@ impl Client {
     /// Body schema: `WorkProjectInput` in the OpenAPI contract.
     pub async fn change_work_project<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/work/projects/{project}", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a project's summary.
+    ///
+    /// Browse permission. Counts of the project's issues, open work by priority, type and person, what is due within days, and recent changes to plain fields. Links and custom fields stay on each issue's history.
+    ///
+    /// `GET /api/work/projects/{project}/summary` · requires any role.
+    pub async fn read_project_s_summary(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/summary", &[("project", project)]), query, None).await
+    }
+
+    /// Star a Work project.
+    ///
+    /// Browse permission. The caller's own: it puts the project in their Work sidebar and changes nothing for anyone else.
+    ///
+    /// `POST /api/work/projects/{project}/star` · requires any role.
+    pub async fn star_work_project(&self, project: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/star", &[("project", project)]), &[], None).await
+    }
+
+    /// Take back your star.
+    ///
+    /// Browse permission.
+    ///
+    /// `DELETE /api/work/projects/{project}/star` · requires any role.
+    pub async fn take_back_your_star(&self, project: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/projects/{project}/star", &[("project", project)]), &[], None).await
+    }
+
+    /// Record a visit to a Work project.
+    ///
+    /// Browse permission. The caller's own: Work opens on the project they last opened.
+    ///
+    /// `POST /api/work/projects/{project}/visit` · requires any role.
+    pub async fn record_visit_to_work_project(&self, project: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/visit", &[("project", project)]), &[], None).await
     }
 
     /// Archive a Work project.

@@ -2154,9 +2154,10 @@ export type WorkPlanView = { capacity: ({ assignedHours: number; capacityHours: 
 export type WorkPluginPanels = { effective?: boolean; mode: string; };
 export type WorkPortalFileInput = { portal?: boolean; };
 export type WorkPrincipals = { groups: ({ id: string; name: string; })[] | null; people: ({ id: string; name: string; })[] | null; };
-export type WorkProject = { archivedAt: string | null; can: string[] | null; category: string; createdAt: string; description: string; icon: string; id: string; issueTypeIds: string[] | null; key: string; leadId: string; leadName: string; name: string; open: number; template: string; total: number; updatedAt: string; version: number; };
+export type WorkProject = { archivedAt: string | null; can: string[] | null; category: string; createdAt: string; description: string; desk: boolean; icon: string; id: string; issueTypeIds: string[] | null; key: string; leadId: string; leadName: string; name: string; open: number; starred: boolean; template: string; total: number; updatedAt: string; version: number; viewedAt: string | null; };
 export type WorkProjectInput = { category?: string; description?: string; icon?: string; issueTypeIds?: string[] | null; key?: string; leadId?: string; name: string; template?: string; version?: number; };
 export type WorkProjectNotifications = { canEdit: boolean; defaults: Record<string, string[] | null> | null; muted: boolean; rules: Record<string, string[] | null> | null; };
+export type WorkProjectOverview = { activity: ({ actorName: string; at: string; field: string; key: string; summary: string; to: string; })[] | null; created: number; days: number; done: number; due: ({ assigneeId: string; assigneeName: string; createdAt: string; deletedAt: string | null; dueDate: string | null; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; dueSoon: number; open: number; overdue: number; people: ({ category: string; count: number; icon: string; id: string; name: string; })[] | null; priorities: ({ category: string; count: number; icon: string; id: string; name: string; })[] | null; statuses: ({ category: string; count: number; icon: string; id: string; name: string; })[] | null; total: number; types: ({ category: string; count: number; icon: string; id: string; name: string; })[] | null; unassigned: number; updated: number; };
 export type WorkProjectWorkflows = { default: string; types?: ({ typeId?: string; workflowId?: string; })[] | null; };
 export type WorkPublishInput = { note?: string; statusMap?: Record<string, string> | null; version: number; };
 export type WorkQueue = { columns?: string[] | null; id?: string; name: string; position?: number; projectId?: string; wql?: string; };
@@ -12559,7 +12560,7 @@ export interface Operations {
   listYourWork(query?: Query): Promise<WorkMyWork>;
   /**
    * List Work projects.
-   * Projects the caller may browse, with what they may do (can) and issue counts. archived=true lists archived projects instead.
+   * Projects the caller may browse, with what they may do (can), issue counts, whether the service desk is on (desk) and the caller's own star and last visit. archived=true lists archived projects instead.
    * `GET /api/work/projects` · requires any role.
    */
   listWorkProjects(query?: Query): Promise<WorkProject[]>;
@@ -12581,6 +12582,30 @@ export interface Operations {
    * `PUT /api/work/projects/{project}` · requires any role.
    */
   changeWorkProject(project: string, body: WorkProjectInput): Promise<WorkProject>;
+  /**
+   * Read a project's summary.
+   * Browse permission. Counts of the project's issues, open work by priority, type and person, what is due within days, and recent changes to plain fields. Links and custom fields stay on each issue's history.
+   * `GET /api/work/projects/{project}/summary` · requires any role.
+   */
+  readProjectSSummary(project: string, query?: Query): Promise<WorkProjectOverview>;
+  /**
+   * Star a Work project.
+   * Browse permission. The caller's own: it puts the project in their Work sidebar and changes nothing for anyone else.
+   * `POST /api/work/projects/{project}/star` · requires any role.
+   */
+  starWorkProject(project: string): Promise<unknown>;
+  /**
+   * Take back your star.
+   * Browse permission.
+   * `DELETE /api/work/projects/{project}/star` · requires any role.
+   */
+  takeBackYourStar(project: string): Promise<unknown>;
+  /**
+   * Record a visit to a Work project.
+   * Browse permission. The caller's own: Work opens on the project they last opened.
+   * `POST /api/work/projects/{project}/visit` · requires any role.
+   */
+  recordVisitToWorkProject(project: string): Promise<unknown>;
   /**
    * Archive a Work project.
    * Administer permission. Its issues stay and become read-only; nothing is deleted. Audited.
@@ -20701,6 +20726,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readProjectSPluginPanelSwitch: ["GET","/api/work/projects/{project}/plugin-panels",["project"],false],
   readProjectSRights: ["GET","/api/work/projects/{project}/rules",["project"],false],
   readProjectSServiceDesk: ["GET","/api/work/projects/{project}/desk",["project"],false],
+  readProjectSSummary: ["GET","/api/work/projects/{project}/summary",["project"],false],
   readProjectSWorkflows: ["GET","/api/work/projects/{project}/workflows",["project"],false],
   readPrometheusMetricsSettings: ["GET","/api/metrics/settings",[],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
@@ -20929,6 +20955,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   recordOpenedResult: ["POST","/api/search/recent",[],true],
   recordQuarterlyReportAsComplianceEvidence: ["POST","/api/recovery/reports/quarter/evidence",[],true],
   recordResponseOnCase: ["POST","/api/cases/{id}/responses",["id"],true],
+  recordVisitToWorkProject: ["POST","/api/work/projects/{project}/visit",["project"],false],
   redeployItemVersion: ["POST","/api/item-versions/{id}/redeploy",["id"],true],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
@@ -21391,6 +21418,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   snoozeNotification: ["POST","/api/notifications/{id}/snooze",["id"],true],
   splitMergedAsset: ["POST","/api/inventory/assets/{id}/split",["id"],true],
   starOrCommentHistoryEntry: ["PUT","/api/observe/history/{id}",["id"],true],
+  starWorkProject: ["POST","/api/work/projects/{project}/star",["project"],false],
   startConversation: ["POST","/api/ai/assistant/conversations",[],false],
   startExternalScan: ["POST","/api/firewall/exposure/scans",[],true],
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
@@ -21434,6 +21462,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   syncThreatIntelFeedNow: ["POST","/api/firewall/threat-intel/feeds/{id}/sync",["id"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
+  takeBackYourStar: ["DELETE","/api/work/projects/{project}/star",["project"],false],
   takeBackYourVote: ["DELETE","/api/work/issues/{issue}/vote",["issue"],false],
   takeEmailIntoProject: ["POST","/api/work/projects/{project}/email",["project"],true],
   takeOverComposeProject: ["POST","/api/environments/{id}/compose-projects/{project}/take-over",["id","project"],false],

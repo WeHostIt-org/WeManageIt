@@ -32,6 +32,12 @@ type Project struct {
 	// Open and Total count the project's issues (not in the trash).
 	Open  int `json:"open"`
 	Total int `json:"total"`
+	// Desk marks a service project: one whose service desk is on.
+	Desk bool `json:"desk"`
+	// Starred and ViewedAt are the caller's own: whether they starred the
+	// project, and when they last opened it.
+	Starred  bool       `json:"starred"`
+	ViewedAt *time.Time `json:"viewedAt"`
 }
 
 // ProjectInput creates or changes a project. key and template are set
@@ -173,8 +179,14 @@ func (m *Module) listProjects(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Projects")
 		return
 	}
+	marks, err := m.marks(ctx, platform.CurrentUser(r).ID)
+	if err != nil {
+		fail(w, err, "Projects")
+		return
+	}
 	for i := range out {
 		out[i].Open, out[i].Total = n[out[i].ID][0], n[out[i].ID][1]
+		out[i].Starred, out[i].ViewedAt = marks[out[i].ID].Starred, marks[out[i].ID].ViewedAt
 	}
 	platform.JSON(w, 200, out)
 }
@@ -197,6 +209,7 @@ func (m *Module) getProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Open, p.Total = n[p.ID][0], n[p.ID][1]
+	m.marked(ctx, platform.CurrentUser(r).ID, &p.Project)
 	platform.JSON(w, 200, p.Project)
 }
 
@@ -387,6 +400,7 @@ func (m *Module) getProjectByID(w http.ResponseWriter, r *http.Request, v Viewer
 		return
 	}
 	p.Can = can.List()
+	m.marked(r.Context(), platform.CurrentUser(r).ID, &p.Project)
 	platform.JSON(w, 200, p.Project)
 }
 

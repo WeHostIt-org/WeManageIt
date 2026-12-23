@@ -23210,7 +23210,7 @@
     "Method": "GET",
     "Path": "/api/work/projects",
     "Title": "List Work projects",
-    "Note": "Projects the caller may browse, with what they may do (can) and issue counts. archived=true lists archived projects instead.",
+    "Note": "Projects the caller may browse, with what they may do (can), issue counts, whether the service desk is on (desk) and the caller's own star and last visit. archived=true lists archived projects instead.",
     "Access": "user",
     "Input": "",
     "Output": "WorkProject[]",
@@ -23256,6 +23256,62 @@
       "project"
     ],
     "Status": 200
+  },
+  {
+    "Name": "readProjectSSummary",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/summary",
+    "Title": "Read a project's summary",
+    "Note": "Browse permission. Counts of the project's issues, open work by priority, type and person, what is due within days, and recent changes to plain fields. Links and custom fields stay on each issue's history.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkProjectOverview",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "starWorkProject",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/star",
+    "Title": "Star a Work project",
+    "Note": "Browse permission. The caller's own: it puts the project in their Work sidebar and changes nothing for anyone else.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "takeBackYourStar",
+    "Method": "DELETE",
+    "Path": "/api/work/projects/{project}/star",
+    "Title": "Take back your star",
+    "Note": "Browse permission.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "recordVisitToWorkProject",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/visit",
+    "Title": "Record a visit to a Work project",
+    "Note": "Browse permission. The caller's own: Work opens on the project they last opened.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "project"
+    ],
+    "Status": 204
   },
   {
     "Name": "archiveWorkProject",

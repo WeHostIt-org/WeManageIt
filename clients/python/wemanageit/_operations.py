@@ -16268,7 +16268,7 @@ class Operations:
     def list_work_projects(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Work projects.
 
-        Projects the caller may browse, with what they may do (can) and issue counts. archived=true lists archived projects instead.
+        Projects the caller may browse, with what they may do (can), issue counts, whether the service desk is on (desk) and the caller's own star and last visit. archived=true lists archived projects instead.
 
         ``GET /api/work/projects`` · requires any role.
         """
@@ -16302,6 +16302,42 @@ class Operations:
         Body schema: ``WorkProjectInput`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/work/projects/{project}", {"project": project}), None, body)
+
+    def read_project_s_summary(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's summary.
+
+        Browse permission. Counts of the project's issues, open work by priority, type and person, what is due within days, and recent changes to plain fields. Links and custom fields stay on each issue's history.
+
+        ``GET /api/work/projects/{project}/summary`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/summary", {"project": project}), query, None)
+
+    def star_work_project(self, project: str) -> Any:
+        """Star a Work project.
+
+        Browse permission. The caller's own: it puts the project in their Work sidebar and changes nothing for anyone else.
+
+        ``POST /api/work/projects/{project}/star`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/star", {"project": project}), None, None)
+
+    def take_back_your_star(self, project: str) -> Any:
+        """Take back your star.
+
+        Browse permission.
+
+        ``DELETE /api/work/projects/{project}/star`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/projects/{project}/star", {"project": project}), None, None)
+
+    def record_visit_to_work_project(self, project: str) -> Any:
+        """Record a visit to a Work project.
+
+        Browse permission. The caller's own: Work opens on the project they last opened.
+
+        ``POST /api/work/projects/{project}/visit`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/visit", {"project": project}), None, None)
 
     def archive_work_project(self, project: str) -> Any:
         """Archive a Work project.
