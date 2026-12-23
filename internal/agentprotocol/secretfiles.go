@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // SecretFilesTask delivers rendered configuration files into memory-backed
@@ -43,6 +44,11 @@ type SecretFiles struct {
 	// KeepHours: without a word from Core for that long, the agent removes
 	// the files. 0 keeps them until the server restarts.
 	KeepHours int
+	// DropOnStop: the agent removes the files when it is stopped.
+	DropOnStop bool `json:",omitempty"`
+	// Ends are, by folder, when an assignment ends. The agent keeps to it
+	// without Core as well.
+	Ends map[string]time.Time `json:",omitempty"`
 }
 
 // SecretFilesState is the answer: what every folder holds now.

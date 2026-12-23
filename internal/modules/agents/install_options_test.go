@@ -380,6 +380,45 @@ func TestInstallUpgrade(t *testing.T) {
 	}
 }
 
+// TestInstallUninstall: removing the agent takes the secrets it wrote into
+// memory with it, wherever its options put them, and nothing else.
+func TestInstallUninstall(t *testing.T) {
+	h := newInstallHost(t)
+	put := func(dir string, record bool) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(h.root, dir), 0755); err != nil {
+			t.Fatal(err)
+		}
+		h.write(dir+"/app.conf", "password=x")
+		if record {
+			h.write(dir+"/.wmi-files.json", "{}")
+		}
+		return filepath.Join(h.root, dir)
+	}
+	gone := []string{put("run/wemanageit-files/shop", true), put("dev/shm/files/web", true), put("dev/shm/more/mail", true)}
+	kept := []string{put("run/wemanageit-files/mine", false), put("dev/shm/other/web", true)}
+	h.write("etc/systemd/system/wemanageit-agent.service.d/install.conf", "[Service]\nExecStart=\nExecStart=/usr/local/bin/wemanageit-agent -core x -secret-files /dev/shm/files -jump\n")
+	h.write("etc/wemanageit/agent.env", "WMI_CORE=https://core.example.org\nWMI_SECRET_FILES=/dev/shm/more\n")
+	out, err := h.run(nil, "--uninstall")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, p := range gone {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s is still there\n%s", p, out)
+		}
+	}
+	for _, p := range kept {
+		if _, err := os.Stat(filepath.Join(p, "app.conf")); err != nil {
+			t.Errorf("%s was removed", p)
+		}
+	}
+	calls, _ := os.ReadFile(h.systemctl)
+	if !strings.HasPrefix(string(calls), "disable --now wemanageit-agent") || h.read("usr/local/bin/wemanageit-agent") != "" || h.read("etc/systemd/system/wemanageit-agent.service") != "" || h.read("var/lib/wemanageit-agent/identity.json") == "" {
+		t.Fatalf("not removed, or too much: %s\n%s", calls, out)
+	}
+}
+
 // TestInstallReleaseSignature: install.sh installs only the agent the
 // signed manifest of Core's release names, checked with the release key it
 // carries (or --release-key), and refuses, rather than falling back to

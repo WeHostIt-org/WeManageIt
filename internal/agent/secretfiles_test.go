@@ -234,3 +234,54 @@ func TestSecretFilesExpire(t *testing.T) {
 		t.Fatal("not exactly the expired folder was removed")
 	}
 }
+
+// TestSecretFilesEnd: the end of an assignment holds without Core, and an
+// agent that stops takes the files with it where Core asked for that.
+func TestSecretFilesEnd(t *testing.T) {
+	f := newFilesFixture(t)
+	end := time.Now().Add(time.Hour)
+	sync := func(name string, drop bool, ends map[string]time.Time) {
+		t.Helper()
+		if _, err := f.do("sync", agentprotocol.SecretFiles{Name: name, DropOnStop: drop, Ends: ends, Files: []agentprotocol.SecretFile{secretFile("a", "x"), secretFile("tls/key", "y")}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync("ends", false, map[string]time.Time{"ends": end})
+	sync("stays", false, map[string]time.Time{"ends": end})
+	f.c.expireSecretFiles(end.Add(-time.Minute))
+	if f.read("ends/a") == "" {
+		t.Fatal("removed too early")
+	}
+	f.c.expireSecretFiles(end)
+	if f.read("ends/a") != "" || f.read("stays/a") == "" {
+		t.Fatal("not exactly the ended assignment was removed")
+	}
+	// A status brings a new end for the same files.
+	if _, err := f.do("status", agentprotocol.SecretFiles{Ends: map[string]time.Time{"stays": end}}); err != nil {
+		t.Fatal(err)
+	}
+	f.c.expireSecretFiles(end)
+	if f.read("stays/a") != "" {
+		t.Fatal("an end told later does not hold")
+	}
+
+	sync("drops", true, nil)
+	sync("stays", false, nil)
+	before, _ := os.Stat(filepath.Join(f.dir, "drops"))
+	f.c.dropSecretFiles()
+	after, err := os.Stat(filepath.Join(f.dir, "drops"))
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatal("a container that mounts the folder would lose it", err)
+	}
+	if list, _ := os.ReadDir(filepath.Join(f.dir, "drops")); len(list) != 0 || f.read("stays/a") == "" {
+		t.Fatal("not exactly the files that go with the agent were removed", list)
+	}
+	state, err := f.do("status", agentprotocol.SecretFiles{})
+	if err != nil || len(state.Folders) != 1 || state.Folders[0].Name != "stays" {
+		t.Fatal("an emptied folder looks like a changed one", err, state)
+	}
+	sync("drops", true, nil)
+	if f.read("drops/tls/key") != "y" {
+		t.Fatal("the files do not come back")
+	}
+}

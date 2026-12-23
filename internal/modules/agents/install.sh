@@ -86,6 +86,11 @@
 #   --upgrade           replace the agent with Core's version, keeping the
 #                       previous binary; it is put back if the new one does
 #                       not start
+#   --uninstall         stop and remove the agent, with the config files and
+#                       the secrets in them that Core delivered into this
+#                       server's memory; no key and no --core. The agent's
+#                       data in /var/lib/wemanageit-agent is kept. Give
+#                       --method docker for a container
 #   --ca-file FILE      Core's certificate authority, when public authorities do
 #                       not trust Core's certificate; used for the downloads and
 #                       kept for the agent (-ca)
@@ -555,6 +560,42 @@ restart_agent() {
 	say "The agent restarted. Logs: journalctl -u wemanageit-agent -f"
 }
 
+# remove_secret_files removes the folders the agent wrote config files into,
+# each of which holds its record, and nothing else there.
+remove_secret_files() {
+	{
+		echo /run/wemanageit-files
+		cat "$unit" "$dropins"/*.conf "$root/etc/wemanageit/agent.env" "$root/opt/wemanageit-agent/compose.yaml" 2>/dev/null |
+			sed -n 's/.*-secret-files[=", ]*\(\/[^", ]*\).*/\1/p; s/.*WMI_SECRET_FILES[=:" ]*\(\/[^" ]*\).*/\1/p'
+	} | sort -u | while IFS= read -r dir; do
+		for record in "$root$dir"/*/.wmi-files.json; do
+			[ -f "$record" ] || continue
+			[ -L "${record%/*}" ] && continue
+			rm -rf "${record%/*}"
+			say "Removed the config files in ${record%/*}"
+		done
+	done
+}
+
+# uninstall_agent stops the agent first, so that it writes nothing again.
+uninstall_agent() {
+	if [ "$method" = docker ]; then
+		compose=$root/opt/wemanageit-agent/compose.yaml
+		[ -f "$compose" ] || fail "there is no $compose here"
+		docker compose -f "$compose" down || fail "the agent's container could not be stopped, so nothing was removed"
+		remove_secret_files
+		say "The agent is stopped. Its settings and data are still in /opt/wemanageit-agent and its volumes"
+		return
+	fi
+	systemctl disable --now wemanageit-agent || fail "the wemanageit-agent service could not be stopped, so nothing was removed"
+	remove_secret_files
+	rm -f "$unit" "$dropins/install.conf" "$binary" "$binary.previous"
+	rmdir "$dropins" 2>/dev/null || true
+	systemctl daemon-reload || true
+	say "The agent is removed. Its identity and data are still in /var/lib/wemanageit-agent, its settings in /etc/wemanageit"
+	echo "    Revoke the server in Core too: Servers"
+}
+
 # upgrade_agent replaces the agent with Core's version: the current binary
 # is kept as wemanageit-agent.previous and put back when the new one does
 # not stay running.
@@ -818,6 +859,7 @@ main() {
 		--no-docker-restricted) docker_restricted=0; shift ;;
 		--update-options) mode=update; shift ;;
 		--upgrade) mode=upgrade; shift ;;
+		--uninstall) mode=uninstall; shift ;;
 		--force) force=1; shift ;;
 		--ca-file) ca_file=${2:-}; shift 2 ;;
 		--ca-sha256) ca_sha256=${2:-}; shift 2 ;;
@@ -852,6 +894,10 @@ main() {
 	smb | *smb*) fail "--file-connector: SMB is not available; use nfs (docs/FILE-SHARING.md#smb)" ;;
 	*) fail "--file-connector takes nfs" ;;
 	esac
+	if [ "$mode" = uninstall ]; then
+		uninstall_agent
+		return
+	fi
 	# Changing an enrolled agent needs no key; options need no download.
 	if [ "$mode" = update ]; then
 		[ "$method" = systemd ] || fail "--update-options is for the systemd service; for a container, edit /opt/wemanageit-agent/compose.yaml"

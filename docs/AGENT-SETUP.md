@@ -185,6 +185,19 @@ Hardware acceptance (`AGENT-PLATFORM-LIVE`) still needs a run of the archive on 
 - If an initial enrolment response is lost, inspect Servers before retrying; a server record may already exist. Revoke/forget it before fresh enrolment. Duplicate names and failed transactions do not consume key uses.
 - Hosts offline past certificate expiry need fresh enrolment, unless **Renewal Grace** (**Settings → Security → Agent Certificates**, off by default) lets them renew with the expired certificate for that many days. The signing CA lasts five years (authorities created by older versions keep their ten); root CA replacement requires an operator migration and re-enrolment. Automatic rotation covers agent leaf keys/certificates, not the root.
 
+### Uninstall
+
+```bash
+curl -fsSL https://core.example.org/agent/v1/install.sh | sudo sh -s -- --uninstall
+```
+
+This stops the service, removes the [config files with secrets](#config-files-with-secrets) Core delivered into the server's
+memory, and then the service and the binary. Add `--method docker` for a container. `/etc/wemanageit` and
+`/var/lib/wemanageit-agent` stay, with the agent's identity and the files of your projects: delete them yourself when you do
+not need them. Revoke the server in Core too.
+
+If you remove the agent by hand, stop it and then empty `/run/wemanageit-files`, or restart the server.
+
 ## Protocol and limits
 
 Requests carry certificate-verified signatures over method, path, timestamp, nonce and body hash inside verified HTTPS. When the agent reaches Core directly, the connection is also **mutual TLS**: agents offer the protocol name `wmi-agent/1`, Core then asks for their identity certificate in the handshake and verifies it against the agent authority, and refuses a signed request whose agent differs from the connection's. Browsers never offer that name, so they are never asked for a certificate. Through a TLS-terminating proxy, the signatures alone authenticate agents. **Servers** shows how each server last connected, under **Reaches Core over** on its card: mutual TLS, TLS (an agent older than mutual TLS, still accepted), HTTPS to a reverse proxy, or plain HTTP. **Edit Server → Require mutual TLS once the Server has used it** then refuses that server's requests without its client certificate, against a proxy that strips it or a stolen key used through a TLS-terminating path. Replay nonces persist across Core restarts. Agent routes need no browser session or CSRF header; every route except enrolment requires a valid signature. Do not log enrollment bodies or identity headers at the proxy.
@@ -326,8 +339,8 @@ Whatever Core asks, the agent dials IP addresses only (never a name), refuses pr
 
 With `-secret-files /run/wemanageit-files` (or `WMI_SECRET_FILES`), Core may write [config files](CONFIG-FILES.md) that contain secrets
 into that folder. WeManageIt cannot turn this on. The folder must be in memory (`tmpfs`), like everything under `/run`; the agent
-refuses one on a disk. It writes nowhere else, follows no links, and removes the files when Core ends the assignment or has not
-been heard for the time Core set.
+refuses one on a disk. It writes nowhere else, follows no links, and removes the files when the assignment ends, when Core has
+not been heard for the time Core set, or, if Core's settings say so, when it is stopped.
 
 - **systemd:** add the flag to the agent's one `ExecStart`. The unit makes the folder with `RuntimeDirectory=`.
 - **Docker container:** also mount the folder at the same path, and create it at every start of the server, for example with

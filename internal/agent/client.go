@@ -957,6 +957,7 @@ func (c *Client) Run(ctx context.Context) error {
 	}
 	defer c.stopObserving()
 	go c.watchSecretFiles(ctx)
+	defer c.dropSecretFiles()
 	if c.tenancyReady() == "" {
 		fctx, stop := context.WithCancel(ctx)
 		done := make(chan struct{})

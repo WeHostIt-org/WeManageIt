@@ -25,6 +25,14 @@ import (
 type secretFilesMeta struct {
 	Files     []agentprotocol.SecretFile // Without content.
 	ExpiresAt time.Time
+	// EndsAt is when the assignment ends; zero is never.
+	EndsAt     time.Time
+	DropOnStop bool
+}
+
+// from takes over what Core says about how long the files may stay.
+func (m *secretFilesMeta) from(name string, in agentprotocol.SecretFiles) {
+	m.ExpiresAt, m.EndsAt, m.DropOnStop = keepUntil(in.KeepHours), in.Ends[name], in.DropOnStop
 }
 
 // secretRoot opens the directory after checking it is memory.
@@ -61,7 +69,7 @@ func (c *Client) secretFiles(_ context.Context, task agentprotocol.Task) (out ag
 	case "status":
 		// Core was heard: every folder's time starts again.
 		for _, name := range secretFolders(root) {
-			renewSecretFolder(root, name, in.KeepHours)
+			renewSecretFolder(root, name, in)
 		}
 	case "sync":
 		if err = in.Check(); err == nil {
@@ -81,6 +89,9 @@ func (c *Client) secretFiles(_ context.Context, task agentprotocol.Task) (out ag
 	out.Dir, out.Swap = c.config.SecretFiles, swapOn()
 	out.Folders = []agentprotocol.SecretFolder{}
 	for _, name := range secretFolders(root) {
+		if emptySecretFolder(root, name) {
+			continue // Emptied when the agent stopped.
+		}
 		out.Folders = append(out.Folders, agentprotocol.SecretFolder{Name: name, Digest: readSecretFolder(root, name)})
 	}
 	return out, nil
@@ -106,14 +117,14 @@ func secretMeta(dir *os.Root) (m secretFilesMeta) {
 	return m
 }
 
-func renewSecretFolder(root *os.Root, name string, keepHours int) {
+func renewSecretFolder(root *os.Root, name string, in agentprotocol.SecretFiles) {
 	dir, err := openPlainDir(root, name)
 	if err != nil {
 		return
 	}
 	defer dir.Close()
 	if m := secretMeta(dir); len(m.Files) > 0 {
-		m.ExpiresAt = keepUntil(keepHours)
+		m.from(name, in)
 		raw, _ := json.Marshal(m)
 		_ = replaceFile(dir, agentprotocol.SecretFile{Path: agentprotocol.SecretFilesMeta, Mode: 0o600, UID: -1, GID: -1, Content: raw})
 	}
@@ -210,7 +221,8 @@ func syncSecretFolder(root *os.Root, in agentprotocol.SecretFiles) (err error) {
 			return fmt.Errorf("Could not remove %s: %w", p, err)
 		}
 	}
-	m := secretFilesMeta{ExpiresAt: keepUntil(in.KeepHours)}
+	m := secretFilesMeta{}
+	m.from(in.Name, in)
 	for _, f := range in.Files {
 		f.Content = nil
 		m.Files = append(m.Files, f)
@@ -308,8 +320,61 @@ func readSecretFolder(root *os.Root, name string) string {
 	return agentprotocol.Digest(files)
 }
 
-// expireSecretFiles removes folders Core did not speak about for the time
-// it set, so files do not outlive a server's removal from Core.
+func emptySecretFolder(root *os.Root, name string) bool {
+	dir, err := openPlainDir(root, name)
+	if err != nil {
+		return false
+	}
+	defer dir.Close()
+	list, err := fs.ReadDir(dir.FS(), ".")
+	return err == nil && len(list) == 0
+}
+
+// dropSecretFiles empties the folders when the agent stops, where Core asked
+// for that. The folders themselves stay: a container that has one mounted
+// sees the files again once Core has delivered them.
+func (c *Client) dropSecretFiles() {
+	if c.config.SecretFiles == "" {
+		return
+	}
+	c.secretMu.Lock()
+	defer c.secretMu.Unlock()
+	root, err := c.secretRoot()
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	for _, name := range secretFolders(root) {
+		dir, err := openPlainDir(root, name)
+		if err != nil {
+			continue
+		}
+		if secretMeta(dir).DropOnStop {
+			list, err := fs.ReadDir(dir.FS(), ".")
+			// The record goes last, so an interrupted round is not taken
+			// for a folder that is done.
+			slices.SortStableFunc(list, func(a, b fs.DirEntry) int {
+				return strings.Compare(metaLast(a.Name()), metaLast(b.Name()))
+			})
+			for _, e := range list {
+				err = errors.Join(err, dir.RemoveAll(e.Name()))
+			}
+			slog.Info("Configuration files removed: the agent stops", "folder", name, "error", err)
+		}
+		dir.Close()
+	}
+}
+
+func metaLast(name string) string {
+	if name == agentprotocol.SecretFilesMeta {
+		return "1"
+	}
+	return "0"
+}
+
+// expireSecretFiles removes folders whose assignment has ended, and those
+// Core did not speak about for the time it set, so files do not outlive a
+// server's removal from Core.
 func (c *Client) expireSecretFiles(now time.Time) {
 	if c.config.SecretFiles == "" {
 		return
@@ -326,9 +391,13 @@ func (c *Client) expireSecretFiles(now time.Time) {
 		if err != nil {
 			continue
 		}
-		at := secretMeta(dir).ExpiresAt
+		meta := secretMeta(dir)
 		dir.Close()
-		if !at.IsZero() && now.After(at) {
+		if !meta.EndsAt.IsZero() && !now.Before(meta.EndsAt) {
+			slog.Info("Configuration files removed: their assignment has ended", "folder", name, "error", root.RemoveAll(name))
+			continue
+		}
+		if at := meta.ExpiresAt; !at.IsZero() && now.After(at) {
 			slog.Warn("Configuration files removed: Core was not heard from for the time it set", "folder", name, "error", root.RemoveAll(name))
 		}
 	}
@@ -338,6 +407,7 @@ func (c *Client) watchSecretFiles(ctx context.Context) {
 	if c.config.SecretFiles == "" {
 		return
 	}
+	c.expireSecretFiles(time.Now()) // What ran out while the agent was stopped.
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
