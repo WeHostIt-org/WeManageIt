@@ -29,6 +29,7 @@ const grant: Access = {
   expiresAt: null,
   endedAt: null,
   endedBy: "",
+  pending: [],
 };
 const nothing = () => {};
 
@@ -48,6 +49,16 @@ test("access says who may do what, where, and what can be ended", () => {
   assert.equal(html.split(">End Access<").length, 2);
   assert.equal(html.split(">Withdraw<").length, 2);
   assert.ok(html.includes('aria-label="End access of Web Team"'));
+  const late = [{ target: "server:e2", name: "edge-2" }];
+  const joined = [{ ...grant, pending: late }];
+  const waiting = renderToStaticMarkup(
+    <AccessTable list={joined} onApproved={nothing} />,
+  );
+  assert.ok(waiting.includes("waits for approval: edge-2"));
+  assert.ok(waiting.includes("Approve edge-2 for the access of Web Team"));
+  assert.ok(
+    !renderToStaticMarkup(<AccessTable list={joined} />).includes(">Approve<"),
+  );
   const own = renderToStaticMarkup(<AccessTable list={[grant]} who={false} />);
   assert.ok(!own.includes("Web Team") && !own.includes("End Access"));
   assert.equal(placeText({ appliesKind: "any", appliesName: "" }), "Anywhere");

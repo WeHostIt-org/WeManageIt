@@ -1,5 +1,6 @@
 // Config files: what the tab works out without the page (docs/CONFIG-FILES.md).
 import type { Tone } from "../../components/workspace";
+import type { PendingTarget } from "./model";
 
 export type TreeFile = {
   path: string;
@@ -88,6 +89,8 @@ export type Assignment = {
   endedAt: string | null;
   unreleased: Release[];
   deliveries: Delivery[];
+  /** pending are Servers that joined the host group later. */
+  pending: PendingTarget[];
 };
 
 export const targetKinds: Record<Assignment["targetKind"], string> = {

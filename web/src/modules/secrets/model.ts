@@ -120,6 +120,7 @@ export type Settings = {
   filesApprover: boolean;
   filesMinutes: number;
   filesKeepHours: number;
+  filesDropOnStop: boolean;
   unusedDays: number;
   staleDays: number;
   expiringDays: number;
@@ -167,8 +168,12 @@ export type SettingsView = Settings & {
     bindings: boolean;
     backends: boolean;
     files: boolean;
+    granted: boolean;
   } | null;
 };
+
+/** PendingTarget is a Server or Stack that waits for an approval. */
+export type PendingTarget = { target: string; name: string };
 
 export const findingLabels: Record<Finding["kind"], string> = {
   expired: "Expired",
@@ -480,6 +485,7 @@ export const turnsOff = (a: Settings, b: Settings) =>
   (a.bindNeedsGrant && !b.bindNeedsGrant) ||
   (a.backendApprover && !b.backendApprover) ||
   (a.filesApprover && !b.filesApprover) ||
+  (!a.grantedReveals && b.grantedReveals) ||
   (strictness(a) > 0 && b.breakGlass && !a.breakGlass);
 
 /** pendingText words what a waiting request would allow. */
@@ -494,6 +500,7 @@ export function pendingText(p: NonNullable<SettingsView["pending"]>) {
     p.bindings && "let operators bind any secret without a grant",
     p.backends && "set values in a backend without a second administrator",
     p.files && "release config files without a second administrator",
+    p.granted && "let people who are no administrators ask to see values",
   ]
     .filter(Boolean)
     .join(", ");
@@ -556,6 +563,12 @@ export function settingsChanges(a: Settings, b: Settings) {
         ? "Releases of production config files wait for a second administrator"
         : "Releases of production config files need no second administrator",
     );
+  if (a.filesDropOnStop !== b.filesDropOnStop)
+    out.push(
+      b.filesDropOnStop
+        ? "Agents remove config files when they stop"
+        : "Config files stay when an agent stops",
+    );
   if (a.notifyOwner !== b.notifyOwner)
     out.push(
       b.notifyOwner
@@ -598,6 +611,8 @@ export type Access = {
   expiresAt: string | null;
   endedAt: string | null;
   endedBy: string;
+  /** pending joined the host group or project later: it does not count yet. */
+  pending: PendingTarget[];
 };
 
 export type Choice = { id: string; name: string };

@@ -228,7 +228,7 @@ func (m *Module) keepIn(w http.ResponseWriter, r *http.Request) {
 	if s.needsSecond(x) {
 		what := "Core writes its value to " + t.Name + " at " + t.Address + ", as " + t.Reference + ". Whoever may read that path there can then see it."
 		if err := m.ask(ctx, r, x, id, "store", reason, "Keep the secret "+x.Name+" in "+t.Name, what, "secret.store.request", resource, t.text()); err != nil {
-			platform.Error(w, 500, "Could not ask for approval")
+			notAsked(w, err)
 			return
 		}
 		platform.JSON(w, 202, StoreResult{State: "waiting", RequestID: id})

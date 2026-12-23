@@ -488,6 +488,10 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, err.Error())
 			return
 		}
+		if errors.Is(err, errNobody) {
+			notAsked(w, err)
+			return
+		}
 		if err != nil {
 			platform.Error(w, 500, "Could not ask for approval. The secret stays marked as production.")
 			return

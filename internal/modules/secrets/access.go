@@ -74,6 +74,9 @@ type Access struct {
 	ExpiresAt   *time.Time `json:"expiresAt"`
 	EndedAt     *time.Time `json:"endedAt"`
 	EndedBy     string     `json:"endedBy"`
+	// Pending are Servers and Stacks that joined the host group or project
+	// after the access was given: it does not count there yet.
+	Pending []PendingTarget `json:"pending"`
 }
 
 // accessColumns need the time as $1.
@@ -90,10 +93,28 @@ func (m *Module) accesses(ctx context.Context, where string, args ...any) ([]Acc
 		var a Access
 		err := row.Scan(&a.ID, &a.SecretID, &a.SecretName, &a.PrincipalKind, &a.PrincipalID, &a.PrincipalName, &a.Rights, &a.AppliesKind, &a.AppliesRef, &a.AppliesName, &a.State,
 			&a.Reason, &a.CreatedBy, &a.Approver, &a.CreatedAt, &a.ExpiresAt, &a.EndedAt, &a.EndedBy)
+		a.Pending = []PendingTarget{}
 		return a, err
 	})
 	if out == nil {
 		out = []Access{}
+	}
+	all := tenant.AsPlatform(ctx)
+	now := map[string][]string{}
+	for i, a := range out {
+		if err != nil || a.State != "active" || !groups(a.AppliesKind) {
+			continue
+		}
+		key := a.AppliesKind + ":" + a.AppliesRef
+		if _, ok := now[key]; !ok {
+			if now[key], err = m.joined(all, a.AppliesKind, a.AppliesRef); err != nil {
+				return nil, err
+			}
+		}
+		var waiting []string
+		if _, waiting, err = m.split(all, "grant", a.ID, now[key]); err == nil {
+			out[i].Pending = m.targetNamed(all, waiting)
+		}
 	}
 	return out, err
 }
@@ -161,7 +182,9 @@ func (m *Module) notGranted(ctx context.Context, db sharedvalues.DB, userID, rig
 	var granted []string
 	err = db.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT s.ref),'{}') FROM secret_access_grants g JOIN secret_inventory s ON s.id=g.secret_id AND s.gone_at IS NULL
  WHERE s.source IN ('shared','reference') AND s.ref=ANY($1) AND g.state='active' AND (g.expires_at IS NULL OR g.expires_at>$2) AND g.rights&&$3
- AND g.principal_kind||':'||g.principal_id=ANY($4) AND g.applies_kind||':'||g.applies_ref=ANY($5)`, names, m.now(), rights, principals(ctx, db, userID), places(ctx, db, at, s.HostGroupTags)).Scan(&granted)
+ AND g.principal_kind||':'||g.principal_id=ANY($4) AND g.applies_kind||':'||g.applies_ref=ANY($5)
+ AND (g.applies_kind NOT IN ('host_group','project') OR EXISTS(SELECT 1 FROM secret_targets t WHERE t.kind='grant' AND t.ref=g.id AND t.target IN ('server:'||$6::text,'stack:'||$7::text)))`,
+		names, m.now(), rights, principals(ctx, db, userID), places(ctx, db, at, s.HostGroupTags), at.Server, at.StackID).Scan(&granted)
 	if err != nil {
 		slog.Warn("Secrets: grants could not be read", "error", err)
 		return names
@@ -204,6 +227,7 @@ func (m *Module) holder(w http.ResponseWriter, r *http.Request, right string) (a
 
 func (m *Module) registerAccess(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/secret-access", m.listAccess)
+	mux.HandleFunc("POST /api/secret-targets", m.approveTargets)
 	mux.HandleFunc("GET /api/secret-access/choices", m.accessChoices)
 	mux.HandleFunc("GET /api/secret-access/mine", m.myAccess)
 	mux.HandleFunc("POST /api/secret-access/requests", m.askAccess)
@@ -382,10 +406,20 @@ func (m *Module) grantAccess(w http.ResponseWriter, r *http.Request) {
 	if slices.Contains(rights, "reveal") && !m.stepUp(w, r) {
 		return
 	}
+	var now []string
+	if groups(in.AppliesKind) {
+		if now, err = m.joined(tenant.AsPlatform(ctx), in.AppliesKind, in.AppliesRef); err != nil {
+			platform.Error(w, 500, "Could not save the access")
+			return
+		}
+	}
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO secret_access_grants(id,secret_id,principal_kind,principal_id,principal_name,rights,applies_kind,applies_ref,applies_name,state,reason,created_by,created_by_name,created_at,expires_at)
  VALUES($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,'active',$10,$11,$12,$13,$14)`, id, x.ID, in.PrincipalKind, in.PrincipalID, who, rights, in.AppliesKind, in.AppliesRef, place, in.Reason, u.ID, u.Username, m.now(), in.ExpiresAt); err != nil {
+			return err
+		}
+		if err := recordTargets(ctx, tx, "grant", id, now, u.ID, ""); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "secret.access.grant", x.Source+"/"+x.Name, "success", nil,
@@ -588,10 +622,19 @@ func (m *Module) accessAnswered(ctx context.Context, a approvals.Approval) {
 		state = "expired"
 	}
 	_ = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		var user, name string
+		var user, name, kind, ref string
 		if err := tx.QueryRow(ctx, `UPDATE secret_access_grants g SET state=$2,approver=$3,expires_at=CASE WHEN $2='active' THEN $4::timestamptz+make_interval(hours=>g.hours) END,ended_at=CASE WHEN $2<>'active' THEN $4::timestamptz END
- FROM secret_inventory s WHERE s.id=g.secret_id AND g.id::text=$1 AND g.state='waiting' AND g.created_by<>$5 RETURNING g.created_by,s.name`, a.RunID, state, a.Responder, m.now(), a.ResponderID).Scan(&user, &name); err != nil {
+ FROM secret_inventory s WHERE s.id=g.secret_id AND g.id::text=$1 AND g.state='waiting' AND g.created_by<>$5 RETURNING g.created_by,s.name,g.applies_kind,g.applies_ref`, a.RunID, state, a.Responder, m.now(), a.ResponderID).Scan(&user, &name, &kind, &ref); err != nil {
 			return err
+		}
+		if state == "active" && groups(kind) {
+			now, err := m.joined(ctx, kind, ref)
+			if err == nil {
+				err = recordTargets(ctx, tx, "grant", a.RunID, now, a.ResponderID, "")
+			}
+			if err != nil {
+				return err
+			}
 		}
 		title := map[string]string{"active": "You have access to the secret " + name, "rejected": "Access to the secret " + name + " was not approved"}[state]
 		if title == "" {

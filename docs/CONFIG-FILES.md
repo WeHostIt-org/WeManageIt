@@ -71,10 +71,11 @@ An assignment gives a tree's files to a target under a folder name, with the own
 end date. It needs an administrator in their own right, a recent sign-in and a reason.
 
 - **Server**: that Server.
-- **Host group**: every Server with that [tag](SECRETS.md#who-may-use-a-secret), also ones that get it later. An
+- **Host group**: every Server with that [tag](SECRETS.md#who-may-use-a-secret), also ones that get it later, see
+  [Servers that join later](#servers-that-join-later). An
   [onboarding key](AGENT-SETUP.md#install-command) that gives the tag and is limited in time and number of uses brings
   new Servers into the group. A Server that loses the tag loses the files.
-- **Stack**: the Server the Stack is on, also after it moved.
+- **Stack**: the Server the Stack is on. When the Stack is moved, assign the tree again.
 
 Whoever may open the target can read the values, so naming a secret here counts as showing it. When a referenced secret
 needs a [second administrator](SECRETS.md#require-a-second-administrator), so do an assignment, production or not, and a
@@ -93,6 +94,14 @@ the [Change Calendar](CHANGE-CALENDAR.md) that covers the target holds a release
 
 A new value of a secret is not a change to the files. It is delivered at once, so that a
 [rotation](SECRETS.md#rotate-a-secret) can finish.
+
+### Servers that join later
+
+More people may set tags than may decide who gets a secret. So a Server that joins a host group later waits when the
+assignment is production, or when a secret in its files needs a second administrator. The page shows it under the
+assignment. **Approve** needs an administrator in their own right, a recent sign-in and a reason, and a second
+administrator under the same rule as a release. Until then the Server gets nothing. A Server that leaves the group and
+comes back waits again. Other assignments reach new Servers at once.
 
 ### Tell a container
 
@@ -113,10 +122,14 @@ rotation. **Check Servers** does it now.
 - **All or nothing.** If one reference cannot be filled in, nothing is delivered and the Server keeps what it has.
 - **Drift.** When somebody changed, added or removed a file in the folder, Core puts it right and shows when. Do not edit
   files there.
-- **End.** When an assignment ends or its end date passes, the files are removed. Secrets the application already read are
-  not: [rotate](SECRETS.md#rotate-a-secret) them when somebody must not have them any more.
-- **Without Core.** An agent that hears nothing from Core for 7 days removes the files, so a lost Server does not keep
+- **End.** When an assignment ends or its end date passes, the files are removed. The agent knows the end date and keeps
+  to it without Core. Secrets the application already read are not removed: [rotate](SECRETS.md#rotate-a-secret) them when somebody must not have them any more.
+- **Without Core.** An agent that hears nothing from Core for 24 hours removes the files, so a lost Server does not keep
   them. The number of hours is in the settings; 0 keeps them until the Server restarts.
+- **Without the agent.** A stopped agent leaves the files, so that containers can restart while it is upgraded, and
+  removes what ran out when it starts again. Turn on **Settings → Remove Files When the Agent Stops** to have them
+  removed at every stop, also at a restart or an upgrade of the agent; they are back once it has reached Core. An agent
+  that is killed or crashes removes nothing. [Uninstalling the agent](AGENT-SETUP.md#uninstall) removes them always.
 
 ### Where the files are
 
@@ -129,7 +142,7 @@ logged.
 ## Settings
 
 Under **Secrets → Settings**: whether production releases need a second administrator, how often Servers are checked (1 to
-1,440 minutes) and how long files stay without Core (0 to 8,760 hours).
+1,440 minutes), how long files stay without Core (0 to 8,760 hours) and whether they go when the agent stops.
 
 ## Secrets that files use
 
@@ -139,7 +152,7 @@ deleting or rotating it warns about them.
 ## Audit
 
 `secret.files.create`, `.update`, `.archive`, `.restore`, `.checkpoint`, `.assign`, `.unassign`, `.release`, `.deliver` and
-`.remove`. They name files, versions, secrets, Servers and people, never content. `secret.disclose` and
+`.remove`. `secret.target.approve` records Servers that joined later. They name files, versions, secrets, Servers and people, never content. `secret.disclose` and
 `secret.disclose.request` record where a second administrator agreed to a secret's use.
 
 ## On the command line

@@ -11,6 +11,7 @@ import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import { Loaded } from "./Loaded";
 import { ReasonField } from "./Rotation";
+import { PendingTargets } from "./Targets";
 import { fromDateInput, reasonProblem, type Choices } from "./model";
 import {
   chainOf,
@@ -813,6 +814,13 @@ function Assignments({
                 .join(", ")}
             </p>
           )}
+          <PendingTargets
+            kind="files"
+            id={a.id}
+            name={a.folder}
+            list={a.pending}
+            onDone={onChanged}
+          />
           <Deliveries a={a} />
           <div className="secret-asks">
             {a.unreleased.length > 0 && (

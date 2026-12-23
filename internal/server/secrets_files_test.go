@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/secrets"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sharedvalues"
 )
 
 // fakeHosts keeps what the agents of some Servers would have in memory,
@@ -21,6 +24,7 @@ type fakeHosts struct {
 	folders map[string]map[string][]agentprotocol.SecretFile // server, folder
 	offline map[string]bool
 	syncs   int
+	last    agentprotocol.SecretFiles // Without files: what was said last.
 	told    []string
 }
 
@@ -32,6 +36,9 @@ func (h *fakeHosts) deliver(_ context.Context, server, action string, in agentpr
 	}
 	if h.folders[server] == nil {
 		h.folders[server] = map[string][]agentprotocol.SecretFile{}
+	}
+	if action != "remove" {
+		h.last = agentprotocol.SecretFiles{KeepHours: in.KeepHours, DropOnStop: in.DropOnStop, Ends: in.Ends}
 	}
 	switch action {
 	case "sync":
@@ -206,6 +213,15 @@ func TestSecretsConfigFiles(t *testing.T) {
 	if !strings.Contains(string(body), `"masked":true`) || strings.Contains(string(body), `"other"`) {
 		t.Fatal(string(body))
 	}
+	// The agent knows how long the files may stay.
+	if x := f.hosts.last; x.KeepHours != 24 || x.DropOnStop || len(x.Ends) != 0 {
+		t.Fatalf("%+v", x)
+	}
+	f.setting("filesDropOnStop", true)
+	f.exec(`UPDATE config_assignments SET ends_at=now()+interval '2 hours' WHERE folder='shop'`)
+	if f.sync(); !f.hosts.last.DropOnStop || time.Until(f.hosts.last.Ends["shop"]) < time.Hour {
+		t.Fatalf("%+v", f.hosts.last)
+	}
 	// Drift is put right and shown.
 	f.hosts.mu.Lock()
 	f.hosts.folders[f.env]["shop"][0].Content = []byte("edited by hand")
@@ -340,6 +356,7 @@ func TestSecretsConfigFilesGroup(t *testing.T) {
 	enroll("web-2", 401) // Used up.
 	f.exec(`UPDATE agent_keys SET max_uses=5,expires_at=now()-interval '1 minute'`)
 	enroll("web-3", 401) // Too late.
+	f.exec(`UPDATE agent_keys SET expires_at=now()+interval '1 hour'`)
 	f.assign(map[string]any{"treeId": tree.ID, "folder": "group", "targetKind": "host_group", "targetRef": "web"}, 201)
 	f.stack("shop", nil)
 	f.assign(map[string]any{"treeId": tree.ID, "folder": "stack", "targetKind": "stack", "targetRef": f.env + "/shop"}, 201)
@@ -347,10 +364,15 @@ func TestSecretsConfigFilesGroup(t *testing.T) {
 	if f.hosts.read(one.ID, "group", "a") != "one" || f.hosts.read(f.env, "group", "a") != "(none)" || f.hosts.read(f.env, "stack", "a") != "one" {
 		t.Fatal("the group or the Stack did not get exactly its files")
 	}
-	f.exec(`UPDATE environments SET tags='{}' WHERE id::text=$1`, one.ID)
+	// What joins later gets files that are not production at once.
+	four := enroll("web-4", 201)
+	if f.sync(); f.hosts.read(four.ID, "group", "a") != "one" {
+		t.Fatal("a new Server of the group did not get its files")
+	}
+	f.exec(`UPDATE environments SET tags='{}' WHERE id::text IN ($1,$2)`, one.ID, four.ID)
 	f.exec(`DELETE FROM stacks WHERE name='shop'`)
 	f.sync()
-	if len(f.hosts.folders[one.ID])+len(f.hosts.folders[f.env]) != 0 {
+	if len(f.hosts.folders[one.ID])+len(f.hosts.folders[four.ID])+len(f.hosts.folders[f.env]) != 0 {
 		t.Fatal("access ended and the files stayed")
 	}
 	f.exec(`UPDATE environments SET tags='{web}' WHERE id::text=$1`, one.ID)
@@ -364,4 +386,132 @@ func TestSecretsConfigFilesGroup(t *testing.T) {
 	if n := f.count(`SELECT count(*) FROM config_deliveries`); n != 0 {
 		t.Fatal(fmt.Sprint(n, " deliveries are left"))
 	}
+}
+
+// TestSecretsTargets: a tag put on a Server brings it into a host group,
+// and more people can do that than may decide who gets a secret. Production
+// files, secrets that need a second administrator and grants wait there.
+func TestSecretsTargets(t *testing.T) {
+	f := newFilesTest(t, "secretstargets")
+	f.exec(`UPDATE environments SET tags='{edge}' WHERE id::text=$1`, f.env)
+	server := func(name string) (id string) {
+		t.Helper()
+		id = platform.ID()
+		f.exec(`INSERT INTO environments(id,name,endpoint,tags,kind) VALUES($1,$2,$3,'{}','docker')`, id, name, "agent://"+id)
+		return id
+	}
+	two, three := server("edge-2"), server("edge-3")
+	tag := func(id, tags string) {
+		t.Helper()
+		f.exec(`UPDATE environments SET tags=$2 WHERE id::text=$1`, id, tags)
+	}
+	approve := func(c *http.Client, kind, id string, want int, targets ...string) {
+		t.Helper()
+		f.call(c, "POST", "/api/secret-targets", secrets.TargetsInput{Kind: kind, ID: id, Targets: targets, Reason: "A new edge Server"}, want)
+	}
+
+	tree := f.tree("POST", "", map[string]any{"name": "app", "files": []any{text("a", "one")}}, 201)
+	a := f.assign(map[string]any{"treeId": tree.ID, "folder": "app", "targetKind": "host_group", "targetRef": "edge", "production": true}, 201)
+	f.call(f.admin, "POST", "/api/config-assignments/"+a.ID+"/release", map[string]any{"reason": "Tested in staging", "versions": map[string]int{tree.ID: 1}}, 202)
+	f.approve(f.other, "approve", 200)
+	tag(two, "{Edge}")
+	x := f.sync()["app"]
+	if f.hosts.read(f.env, "app", "a") != "one" || f.hosts.read(two, "app", "a") != "(none)" || len(x.Pending) != 1 || x.Pending[0].Target != "server:"+two || x.Pending[0].Name != "edge-2" {
+		t.Fatalf("a tag alone delivers production files: %+v", x.Pending)
+	}
+	operator := f.user("tagger", "operator")
+	approve(operator, "files", a.ID, 403, "server:"+two)
+	approve(f.admin, "files", a.ID, 409, "server:"+three)
+	approve(f.admin, "files", platform.ID(), 404, "server:"+two)
+	approve(f.admin, "files", a.ID, 202, "server:"+two)
+	f.approve(f.admin, "approve", 403)
+	if f.sync(); f.hosts.read(two, "app", "a") != "(none)" {
+		t.Fatal("delivered before the second administrator agreed")
+	}
+	f.approve(f.other, "approve", 200)
+	if x = f.sync()["app"]; f.hosts.read(two, "app", "a") != "one" || len(x.Pending) != 0 {
+		t.Fatalf("not delivered after the approval: %+v", x)
+	}
+	if f.count(`SELECT count(*) FROM audit WHERE action='secret.target.approve' AND outcome='success' AND details::text LIKE '%edge-2%'`) != 1 {
+		t.Fatal("the approval is not audited")
+	}
+	// What left waits again when it comes back.
+	tag(two, "{}")
+	if f.sync(); f.hosts.read(two, "app", "a") != "(none)" {
+		t.Fatal("the files stayed on a Server that left")
+	}
+	tag(two, "{edge}")
+	if x = f.sync()["app"]; f.hosts.read(two, "app", "a") != "(none)" || len(x.Pending) != 1 {
+		t.Fatal("a Server that came back was not asked about")
+	}
+
+	// The same for files that are not production, once a secret in them
+	// needs a second administrator.
+	live := f.production(f.secret("LIVE_TOKEN", "Kt6yHb3qVx9mDs5rJw8n"))
+	f.setting("productionApprover", true)
+	secret := f.tree("POST", "", map[string]any{"name": "plain", "files": []any{text("a", "two")}}, 201)
+	b := f.assign(map[string]any{"treeId": secret.ID, "folder": "plain", "targetKind": "host_group", "targetRef": "edge"}, 201)
+	with := map[string]any{"name": "plain", "version": 1, "files": []any{text("a", "${secret:LIVE_TOKEN}")}}
+	f.refused(f.admin, "PUT", "/api/config-trees/"+secret.ID, with, 409, "agree to LIVE_TOKEN")
+	f.approve(f.other, "approve", 200)
+	// It was approved for the Servers there were.
+	tag(three, "{edge}")
+	f.refused(f.admin, "PUT", "/api/config-trees/"+secret.ID, with, 409, "agree to LIVE_TOKEN")
+	tag(three, "{}")
+	f.call(f.admin, "PUT", "/api/config-trees/"+secret.ID, with, 200)
+	tag(three, "{edge}")
+	if x = f.sync()["plain"]; f.hosts.read(two, "plain", "a") != "Kt6yHb3qVx9mDs5rJw8n" || f.hosts.read(three, "plain", "a") != "(none)" || len(x.Pending) != 1 {
+		t.Fatalf("a tag alone delivers a secret: %+v", x.Pending)
+	}
+	approve(f.admin, "files", b.ID, 202, "server:"+three)
+	f.exec(`UPDATE secret_admin_requests SET state='expired' WHERE state='waiting'`)
+
+	// Grants: the tag or the project does not extend them either.
+	f.setting("productionApprover", false)
+	bob, bobID := f.user("bob", "operator"), f.id("bob")
+	may := func(server string) bool {
+		return len(sharedvalues.NotGranted(f.ctx, f.app.Auth.DB, bobID, "bind", []string{"LIVE_TOKEN"}, sharedvalues.Place{Server: server})) == 0
+	}
+	tag(three, "{}")
+	project := platform.ID()
+	f.exec(`INSERT INTO inventory_projects(id,name) VALUES($1,'Shop')`, project)
+	join := func(server string) {
+		t.Helper()
+		asset := platform.ID()
+		f.exec(`INSERT INTO inventory_assets(id,key,kind,source,name,fingerprint,perm_kind,perm_id) VALUES($1,$2,'server','test','x','','server',$3)`, asset, "test:"+server, server)
+		f.exec(`INSERT INTO inventory_attributes(asset_id,project_id) VALUES($1,$2)`, asset, project)
+	}
+	join(f.env)
+	grant := func(kind, ref string) (g secrets.Access) {
+		t.Helper()
+		f.decode(f.call(f.admin, "POST", "/api/secrets/"+live.ID+"/access", secrets.AccessInput{PrincipalKind: "user", PrincipalID: bobID, Rights: []string{"bind"}, AppliesKind: kind, AppliesRef: ref}, 201), &g)
+		return g
+	}
+	for kind, ref := range map[string]string{"host_group": "edge", "project": project} {
+		g := grant(kind, ref)
+		if !may(f.env) || may(three) || len(g.Pending) != 0 {
+			t.Fatalf("%s: a new grant does not count for what is there: %+v", kind, g)
+		}
+		if kind == "project" {
+			join(three)
+		} else {
+			tag(three, "{edge}")
+		}
+		if may(three) {
+			t.Fatalf("%s: a grant reaches a Server that joined by itself", kind)
+		}
+		var list []secrets.Access
+		f.decode(f.call(f.admin, "GET", "/api/secrets/"+live.ID+"/access", nil, 200), &list)
+		if len(list[0].Pending) != 1 || list[0].Pending[0].Name != "edge-3" {
+			t.Fatalf("%s: %+v", kind, list[0])
+		}
+		approve(bob, "grant", g.ID, 403, "server:"+three)
+		approve(f.admin, "grant", g.ID, 200, "server:"+three)
+		if !may(three) {
+			t.Fatalf("%s: the approval does not count", kind)
+		}
+		f.call(f.admin, "DELETE", "/api/secret-access/"+g.ID, nil, 200)
+		tag(three, "{}")
+	}
+	f.sweep()
 }

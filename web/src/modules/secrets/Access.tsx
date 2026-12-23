@@ -31,6 +31,7 @@ import {
   type Secret,
 } from "./model";
 import { ReasonField } from "./Rotation";
+import { PendingTargets } from "./Targets";
 
 /** AccessTable lists grants and requests. onEnd is offered for those still
  * in force. */
@@ -39,12 +40,15 @@ export function AccessTable({
   secret = true,
   who = true,
   onEnd,
+  onApproved,
 }: {
   list: Access[];
   /** secret and who show the columns of that name. */
   secret?: boolean;
   who?: boolean;
   onEnd?: (a: Access) => void;
+  /** onApproved lets an administrator approve what joined later. */
+  onApproved?: (text: string) => void;
 }) {
   return (
     <div className="table-scroll">
@@ -78,7 +82,16 @@ export function AccessTable({
                   </td>
                 )}
                 <td>{rightsText(a)}</td>
-                <td>{placeText(a)}</td>
+                <td>
+                  {placeText(a)}
+                  <PendingTargets
+                    kind="grant"
+                    id={a.id}
+                    name={`the access of ${a.principalName}`}
+                    list={a.pending}
+                    onDone={onApproved}
+                  />
+                </td>
                 <td>
                   {a.expiresAt ? (
                     formatDateTime(a.expiresAt)
@@ -324,7 +337,12 @@ export function GrantDialog({
 export function AccessPanel({ secret }: { secret: Secret }) {
   const read = useList<Access[]>(`/secrets/${secret.id}/access`),
     [adding, setAdding] = useState(false),
+    [notice, setNotice] = useState(""),
     [error, setError] = useState("");
+  const approved = (text: string) => {
+    setNotice(text);
+    void read.reload();
+  };
   return (
     <Panel
       title="Access"
@@ -335,6 +353,11 @@ export function AccessPanel({ secret }: { secret: Secret }) {
         </button>
       }
     >
+      {notice && (
+        <div className="notice" role="status">
+          {notice}
+        </div>
+      )}
       <ErrorBox error={error} />
       <ListState
         read={read}
@@ -344,6 +367,7 @@ export function AccessPanel({ secret }: { secret: Secret }) {
         <AccessTable
           list={read.data ?? []}
           secret={false}
+          onApproved={approved}
           onEnd={(a) =>
             void end(a)
               .then((done) => (done ? read.reload() : undefined))
@@ -369,6 +393,7 @@ export function AccessPanel({ secret }: { secret: Secret }) {
 export function AccessTab() {
   const read = useList<Access[]>("/secret-access"),
     [text, setText] = useState(""),
+    [notice, setNotice] = useState(""),
     [error, setError] = useState("");
   const q = text.trim().toLowerCase();
   const list = (read.data ?? []).filter(
@@ -378,6 +403,10 @@ export function AccessTab() {
         v.toLowerCase().includes(q),
       ),
   );
+  const approved = (text: string) => {
+    setNotice(text);
+    void read.reload();
+  };
   return (
     <>
       <p className="help-text">
@@ -385,6 +414,11 @@ export function AccessTab() {
         before they can name it in a Stack, a container or automation. Give it
         on the secret’s own page.
       </p>
+      {notice && (
+        <div className="notice" role="status">
+          {notice}
+        </div>
+      )}
       <ErrorBox error={error} />
       <div className="form-grid">
         <Field label="Search">
@@ -407,6 +441,7 @@ export function AccessTab() {
         <Panel title="Access" flush>
           <AccessTable
             list={list}
+            onApproved={approved}
             onEnd={(a) =>
               void end(a)
                 .then((done) => (done ? read.reload() : undefined))

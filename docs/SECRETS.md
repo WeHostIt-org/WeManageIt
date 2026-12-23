@@ -67,6 +67,10 @@ Reveal and manage are about the secret itself and always apply anywhere. Access 
 A host group is a server tag. Every tag counts unless **Settings → Host Groups Are Tags That Begin With** names a
 beginning, such as `group-`. Access for a tag that is no host group any more stops working at once.
 
+A Server or Stack that joins the host group or project **after** the access was given waits: the access does not count
+there until an administrator chooses **Approve** next to it, with a recent sign-in and a reason. When the secret needs a
+second administrator, so does this. One that leaves and comes back waits again.
+
 - A Stack and a container get only the secrets they name. Saving one that already names a secret works without access to
   it; naming another one does not.
 - API keys, AI clients and delegated administrators count as the person they belong to: they need access as well.
@@ -170,8 +174,9 @@ save again within 15 minutes. Saving something that has the secret already needs
 those is decided by their [Workspace](WORKSPACES.md), and what they used is in their run's record.
 
 The setting limits administrators, so one alone cannot loosen it. Turning it off, narrowing it to production secrets,
-allowing break-glass next to it, or turning off **Rotations Someone Starts Need a Second Administrator**, needs a recent sign-in, a reason and the approval of another administrator within
-24 hours. It stays on until then; other settings you changed are saved at once. Taking the **Used in Production** mark
+allowing break-glass next to it, turning off **Rotations Someone Starts Need a Second Administrator**, or turning on
+**People With the Reveal Right May Ask for a Value**, needs a recent sign-in, a reason and the approval of another
+administrator within 24 hours. It stays on until then; other settings you changed are saved at once. Taking the **Used in Production** mark
 off a secret needs the same.
 
 With only one active administrator nobody can approve, so nobody can reveal a secret while it is on. That administrator
@@ -196,6 +201,10 @@ With **People With the Reveal Right May Ask for a Value** on, a person with the 
 its value under **My Access**. It is off by default. An administrator approves each one, whatever the second
 administrator setting says, and the person opens the value once. The same rules hold: a browser, a recent sign-in, a
 reason, and a record.
+
+Where the secret needs a second administrator, whoever gave the person their right does not count as one: they could be
+the same person. That is who gave or approved the access, and who put the person in the group that has it, or who approved a Server for it later. Another
+administrator approves.
 
 ## Where a secret is kept
 
@@ -443,6 +452,7 @@ delete the value there too. Other secrets are deleted where they are kept.
 | Edit details, scan, create | Administrators in their own right | `secret.update`, `secret.scan`, `secret.create` |
 | Change settings | The same | `secret.settings` |
 | Give access, end access | The same | `secret.access.grant`, `secret.access.revoke` |
+| Approve what joined a host group or project later | The same, with a recent sign-in and a reason, and a second administrator where one is needed | `secret.target.request`, `secret.target.approve` |
 | Ask for access | Everybody, for themselves | `secret.access.request` |
 | Change purpose, sensitivity and expiry | People with the manage right too | `secret.update` |
 | Take the production mark off | Administrators in their own right; with a second administrator required, a reason and another administrator's approval | `secret.production.request`, `secret.production`, `secret.production.unapproved` |

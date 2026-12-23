@@ -61,6 +61,8 @@ type SettingsRequest struct {
 	Backends bool `json:"backends"`
 	// Files lets one administrator release production config files.
 	Files bool `json:"files"`
+	// Granted lets people who are no administrators ask for values.
+	Granted bool `json:"granted"`
 }
 
 // SettingsView is the settings in force, with the request that waits.
@@ -76,8 +78,8 @@ func (m *Module) settingsView(ctx context.Context) (SettingsView, error) {
 		return out, err
 	}
 	var q SettingsRequest
-	err = m.DB.QueryRow(ctx, `SELECT username,reason,created_at,second_approver,approve_rotations,keep_production,break_glass,bind_open,backend_open,files_open FROM secret_settings_requests WHERE state='waiting' AND created_at>$1`, m.now().Add(-settingsWait)).
-		Scan(&q.Username, &q.Reason, &q.CreatedAt, &q.SecondApprover, &q.ApproveRotations, &q.ProductionOnly, &q.BreakGlass, &q.Bindings, &q.Backends, &q.Files)
+	err = m.DB.QueryRow(ctx, `SELECT username,reason,created_at,second_approver,approve_rotations,keep_production,break_glass,bind_open,backend_open,files_open,granted_reveals FROM secret_settings_requests WHERE state='waiting' AND created_at>$1`, m.now().Add(-settingsWait)).
+		Scan(&q.Username, &q.Reason, &q.CreatedAt, &q.SecondApprover, &q.ApproveRotations, &q.ProductionOnly, &q.BreakGlass, &q.Bindings, &q.Backends, &q.Files, &q.Granted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, nil
 	}
@@ -100,13 +102,13 @@ func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
 // turnedOff is what a change of settings takes away from the rules that
 // make two administrators agree.
 type turnedOff struct {
-	reveals, rotations, breakGlass, bindings, backends, files bool
+	reveals, rotations, breakGlass, bindings, backends, files, granted bool
 	// production: reveals of production secrets still need the second one.
 	production bool
 }
 
 func (t turnedOff) any() bool {
-	return t.reveals || t.rotations || t.breakGlass || t.bindings || t.backends || t.files
+	return t.reveals || t.rotations || t.breakGlass || t.bindings || t.backends || t.files || t.granted
 }
 
 // what words it, to follow "wants to" or "may".
@@ -133,6 +135,9 @@ func (t turnedOff) what() string {
 	if t.files {
 		out = append(out, "release production config files without a second administrator")
 	}
+	if t.granted {
+		out = append(out, "let people who are no administrators ask to see values")
+	}
 	return strings.Join(out, ", ")
 }
 
@@ -150,7 +155,8 @@ func strictness(s Settings) int {
 func turnsOff(before, after Settings) turnedOff {
 	was, is := strictness(before), strictness(after)
 	return turnedOff{reveals: is < was, production: is == 1, rotations: before.ApproveRotations && !after.ApproveRotations, breakGlass: was > 0 && after.BreakGlass && !before.BreakGlass,
-		bindings: before.BindNeedsGrant && !after.BindNeedsGrant, backends: before.BackendApprover && !after.BackendApprover, files: before.FilesApprover && !after.FilesApprover}
+		bindings: before.BindNeedsGrant && !after.BindNeedsGrant, backends: before.BackendApprover && !after.BackendApprover, files: before.FilesApprover && !after.FilesApprover,
+		granted: !before.GrantedReveals && after.GrantedReveals}
 }
 
 var errPending = errors.New("Another administrator was already asked about this. Wait for the answer.")
@@ -236,12 +242,12 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			next.ApproveRotations, next.BreakGlass = next.ApproveRotations || off.rotations, next.BreakGlass && !off.breakGlass
 			next.BindNeedsGrant, next.BackendApprover = next.BindNeedsGrant || off.bindings, next.BackendApprover || off.backends
-			next.FilesApprover = next.FilesApprover || off.files
+			next.FilesApprover, next.GrantedReveals = next.FilesApprover || off.files, next.GrantedReveals && !off.granted
 			if _, err := tx.Exec(ctx, `UPDATE secret_settings_requests SET state='expired' WHERE state='waiting' AND created_at<=$1`, m.now().Add(-settingsWait)); err != nil {
 				return err
 			}
-			tag, err := tx.Exec(ctx, `INSERT INTO secret_settings_requests(id,user_id,username,reason,second_approver,approve_rotations,keep_production,break_glass,bind_open,backend_open,files_open,state,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$10,$11,$12,'waiting',$9) ON CONFLICT DO NOTHING`,
-				id, u.ID, u.Username, reason, off.reveals, off.rotations, off.production, off.breakGlass, m.now(), off.bindings, off.backends, off.files)
+			tag, err := tx.Exec(ctx, `INSERT INTO secret_settings_requests(id,user_id,username,reason,second_approver,approve_rotations,keep_production,break_glass,bind_open,backend_open,files_open,granted_reveals,state,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$10,$11,$12,$13,'waiting',$9) ON CONFLICT DO NOTHING`,
+				id, u.ID, u.Username, reason, off.reveals, off.rotations, off.production, off.breakGlass, m.now(), off.bindings, off.backends, off.files, off.granted)
 			if err != nil {
 				return err
 			}
@@ -328,7 +334,7 @@ func (m *Module) settingsAnswered(ctx context.Context, a approvals.Approval) {
 		var username, reason string
 		var off turnedOff
 		if err := tx.QueryRow(ctx, `UPDATE secret_settings_requests SET state=$2,approver=$3,answered_at=now() WHERE id::text=$1 AND state='waiting' AND ($2<>'done' OR user_id<>$4)
- RETURNING username,reason,second_approver,approve_rotations,keep_production,break_glass,bind_open,backend_open,files_open`, a.RunID, state, a.Responder, a.ResponderID).Scan(&username, &reason, &off.reveals, &off.rotations, &off.production, &off.breakGlass, &off.bindings, &off.backends, &off.files); err != nil || state != "done" {
+ RETURNING username,reason,second_approver,approve_rotations,keep_production,break_glass,bind_open,backend_open,files_open,granted_reveals`, a.RunID, state, a.Responder, a.ResponderID).Scan(&username, &reason, &off.reveals, &off.rotations, &off.production, &off.breakGlass, &off.bindings, &off.backends, &off.files, &off.granted); err != nil || state != "done" {
 			return err
 		}
 		before, err := m.settings(ctx, tx)
@@ -341,7 +347,7 @@ func (m *Module) settingsAnswered(ctx context.Context, a approvals.Approval) {
 		}
 		next.ApproveRotations, next.BreakGlass = before.ApproveRotations && !off.rotations, before.BreakGlass || off.breakGlass
 		next.BindNeedsGrant, next.BackendApprover = before.BindNeedsGrant && !off.bindings, before.BackendApprover && !off.backends
-		next.FilesApprover = before.FilesApprover && !off.files
+		next.FilesApprover, next.GrantedReveals = before.FilesApprover && !off.files, before.GrantedReveals || off.granted
 		next.Version++
 		if err = storeSettings(ctx, tx, next); err != nil {
 			return err

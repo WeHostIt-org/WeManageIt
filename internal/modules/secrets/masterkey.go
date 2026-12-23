@@ -60,8 +60,8 @@ func (m *Module) askAs(ctx context.Context, u platform.User, excluded []string, 
 	}
 	id := platform.ID()
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		var others bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE role='admin' AND kind='person' AND status='active' AND id::text<>$1 AND NOT id::text=ANY($2))`, u.ID, excluded).Scan(&others); err != nil {
+		others, err := otherAdmin(ctx, tx, u.ID, excluded)
+		if err != nil {
 			return err
 		}
 		if !others {
@@ -92,6 +92,13 @@ func (m *Module) askAs(ctx context.Context, u platform.User, excluded []string, 
 
 var errNobody = errors.New("The settings ask for a second administrator, and there is no other active one")
 
+// otherAdmin says whether anybody could approve: an active administrator
+// who is not the person asking nor one of the excluded.
+func otherAdmin(ctx context.Context, q querier, userID string, excluded []string) (ok bool, err error) {
+	err = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE role='admin' AND kind='person' AND status='active' AND id::text<>$1 AND NOT id::text=ANY($2))`, userID, excluded).Scan(&ok)
+	return ok, err
+}
+
 // adminAnswered moves such a request on when it is answered.
 func (m *Module) adminAnswered(ctx context.Context, a approvals.Approval) {
 	state := "rejected"
@@ -113,6 +120,10 @@ func (m *Module) adminAnswered(ctx context.Context, a approvals.Approval) {
 		Scan(&kind, &userID, &username, &reason, &target)
 	if err == nil && state == "approved" && kind == releaseKind {
 		m.releaseAnswered(ctx, a, userID, reason, target)
+		return
+	}
+	if err == nil && state == "approved" && kind == targetsKind {
+		m.targetsAnswered(ctx, a, userID, reason, target)
 		return
 	}
 	if err != nil || state != "approved" || !strings.HasPrefix(kind, masterKind) {

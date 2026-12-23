@@ -366,8 +366,18 @@ func TestSecretsProduction(t *testing.T) {
 	// settings allow it, and only once an administrator agreed.
 	f.call(f.admin, "POST", "/api/secrets/"+y.ID+"/access", secrets.AccessInput{PrincipalKind: "user", PrincipalID: bobID, Rights: []string{"reveal"}, AppliesKind: "any"}, 201)
 	f.call(bob, "POST", "/api/secrets/"+y.ID+"/reveal", reason, 403)
-	s.GrantedReveals = true
-	f.decode(f.call(f.admin, "PUT", settings, s.Settings, 200), &s)
+	loose = secrets.SettingsInput{Settings: s.Settings}
+	loose.GrantedReveals = true
+	f.call(f.admin, "PUT", settings, loose, 400)
+	loose.Reason = "The shop's team looks after its own"
+	if f.decode(f.call(f.admin, "PUT", settings, loose, 202), &s); s.GrantedReveals || s.Pending == nil || !s.Pending.Granted {
+		t.Fatalf("one administrator let others ask for values: %+v", s)
+	}
+	f.call(bob, "POST", "/api/secrets/"+y.ID+"/reveal", reason, 403)
+	f.approve(f.other, "approve", 200)
+	if f.decode(f.call(f.admin, "GET", settings, nil, 200), &s); !s.GrantedReveals {
+		t.Fatalf("after the approval: %+v", s)
+	}
 	f.call(bob, "POST", path+"/reveal", reason, 403)
 	got = reveal(bob, "/api/secrets/"+y.ID+"/reveal", reason, 202)
 	if got.State != "waiting" || got.Value != "" {
@@ -383,6 +393,20 @@ func TestSecretsProduction(t *testing.T) {
 		t.Fatal("an approved reveal does not open")
 	}
 	f.call(bob, "POST", "/api/secrets/"+y.ID+"/reveal/"+got.RequestID+"/open", nil, 409)
+
+	// Whoever gave bob the right cannot be the second administrator for a
+	// secret that needs one: they could be the same person.
+	f.call(f.admin, "POST", path+"/access", secrets.AccessInput{PrincipalKind: "user", PrincipalID: bobID, Rights: []string{"reveal"}, AppliesKind: "any"}, 201)
+	got = reveal(bob, path+"/reveal", reason, 202)
+	f.approve(f.admin, "approve", 403)
+	f.call(bob, "POST", path+"/reveal/"+got.RequestID+"/open", nil, 409)
+	f.approve(f.other, "approve", 200)
+	if v := reveal(bob, path+"/reveal/"+got.RequestID+"/open", nil, 200); v.Value != value {
+		t.Fatal("the other administrator's approval does not count")
+	}
+	f.exec(`UPDATE users SET status='disabled' WHERE username='second-admin'`)
+	f.call(bob, "POST", path+"/reveal", reason, 409)
+	f.exec(`UPDATE users SET status='active' WHERE username='second-admin'`)
 
 	// All to production only is a step down too; back to none as well.
 	s.SecondApprover = true

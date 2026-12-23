@@ -140,7 +140,7 @@ func (m *Module) reveal(w http.ResponseWriter, r *http.Request) {
 			who += ", who is not an administrator"
 		}
 		if err := m.ask(ctx, r, x, id, "reveal", reason, "Reveal the secret "+x.Name, "The value is shown once to "+who+".", "secret.reveal.request", resource, ""); err != nil {
-			platform.Error(w, 500, "Could not ask for approval")
+			notAsked(w, err)
 			return
 		}
 		platform.JSON(w, 202, Revealed{State: "waiting", RequestID: id, HideSeconds: s.HideSeconds})
@@ -191,15 +191,42 @@ func (m *Module) value(ctx context.Context, name string) (string, error) {
 	return m.Vault.Open(sealed)
 }
 
+// notAsked answers a request whose approval could not be asked for.
+func notAsked(w http.ResponseWriter, err error) {
+	if errors.Is(err, errNobody) {
+		platform.Error(w, 409, "Nobody can approve this: the administrator who gave you your access does not count, and there is no other active one")
+		return
+	}
+	platform.Error(w, 500, "Could not ask for approval")
+}
+
 // ask records a request and opens its approval.
 // target is what an approved move or delete does at a backend.
 func (m *Module) ask(ctx context.Context, r *http.Request, x Secret, id, kind, reason, title, what, action, resource, target string) error {
 	if m.ApprovalOpen == nil {
 		return errors.New("Approvals are unavailable")
 	}
-	u := platform.CurrentUser(r)
-	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO secret_requests(id,secret_id,kind,user_id,username,reason,state,target) VALUES($1,$2::uuid,$3,$4,$5,$6,'waiting',$7)`, id, x.ID, kind, u.ID, u.Username, reason, target); err != nil {
+	u, excluded := platform.CurrentUser(r), []string{}
+	s, err := m.settings(ctx, m.DB)
+	if err != nil {
+		return err
+	}
+	// Somebody who gives an account a right over the secret and then approves
+	// its request is one person, not two.
+	if s.needsSecond(x) {
+		if excluded, err = grantors(ctx, m.DB, u.ID, []string{x.Ref}); err != nil {
+			return err
+		}
+	}
+	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if len(excluded) > 0 {
+			if others, err := otherAdmin(ctx, tx, u.ID, excluded); err != nil {
+				return err
+			} else if !others {
+				return errNobody
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO secret_requests(id,secret_id,kind,user_id,username,reason,state,target,excluded) VALUES($1,$2::uuid,$3,$4,$5,$6,'waiting',$7,$8)`, id, x.ID, kind, u.ID, u.Username, reason, target, excluded); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, action, resource, "success", nil, map[string]any{"reason": reason})
@@ -220,11 +247,9 @@ func (m *Module) ApprovalPermit(ctx context.Context, a approvals.Approval, u pla
 	if u.Role != "admin" || notOwn(ctx) != "" {
 		return false, "Another administrator approves this"
 	}
-	if a.Key == "admin" {
-		var barred bool
-		if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM secret_admin_requests WHERE id::text=$1 AND $2=ANY(excluded))`, a.RunID, u.ID).Scan(&barred); err != nil || barred {
-			return false, "You gave this person their access, so an administrator who did not has to approve this"
-		}
+	var barred bool
+	if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM secret_admin_requests WHERE id::text=$1 AND $2=ANY(excluded)) OR EXISTS(SELECT 1 FROM secret_requests WHERE id::text=$1 AND $2=ANY(excluded))`, a.RunID, u.ID).Scan(&barred); err != nil || barred {
+		return false, "You gave this person their access, so an administrator who did not has to approve this"
 	}
 	return true, ""
 }
@@ -265,7 +290,7 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 		return
 	}
 	var kind, secret, username, userID, asked string
-	err = m.DB.QueryRow(ctx, `UPDATE secret_requests SET state=$2,approver=$3,open_until=CASE WHEN $2='approved' THEN $4::timestamptz END WHERE id::text=$1 AND state='waiting' AND user_id<>$5
+	err = m.DB.QueryRow(ctx, `UPDATE secret_requests SET state=$2,approver=$3,open_until=CASE WHEN $2='approved' THEN $4::timestamptz END WHERE id::text=$1 AND state='waiting' AND user_id<>$5 AND ($2<>'approved' OR NOT $5=ANY(excluded))
  RETURNING kind,secret_id::text,username,user_id,target`, a.RunID, state, a.Responder, m.now().Add(time.Duration(s.RevealMinutes)*time.Minute), a.ResponderID).Scan(&kind, &secret, &username, &userID, &asked)
 	if err == nil && state == "approved" && kind == "production" {
 		m.unmarkProduction(ctx, a, secret, username)
@@ -415,7 +440,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		}
 		id := platform.ID()
 		if err := m.ask(ctx, r, x, id, "delete", reason, "Delete the secret "+x.Name+" while it is in use", "These stop working at their next deployment or run: "+strings.Join(names, ", ")+"."+also, "secret.delete.request", resource, asked); err != nil {
-			platform.Error(w, 500, "Could not ask for approval")
+			notAsked(w, err)
 			return
 		}
 		platform.JSON(w, 202, Deleted{State: "waiting", RequestID: id})

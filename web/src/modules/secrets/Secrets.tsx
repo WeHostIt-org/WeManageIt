@@ -872,8 +872,9 @@ function SettingsTab() {
           <span className="secret-option">
             People With the Reveal Right May Ask for a Value
             <small className="help-text">
-              An administrator approves each time. While this is off, only
-              administrators see values.
+              An administrator approves each time. Where a second administrator is
+              required, the one who gave the right does not count. While this is
+              off, only administrators see values.
             </small>
           </span>
         </label>
@@ -952,6 +953,21 @@ function SettingsTab() {
             onChange={(e) => setS({ ...s, filesApprover: e.target.checked })}
           />{" "}
           Production Releases Need a Second Administrator
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.filesDropOnStop}
+            onChange={(e) => setS({ ...s, filesDropOnStop: e.target.checked })}
+          />
+          <span className="secret-option">
+            Remove Files When the Agent Stops
+            <small className="help-text">
+              Also when it is restarted or upgraded: they are back once it has
+              reached Core. Without this, a stopped agent leaves them until the
+              Server restarts.
+            </small>
+          </span>
         </label>
         <div className="form-grid">{numbers("files")}</div>
       </Panel>

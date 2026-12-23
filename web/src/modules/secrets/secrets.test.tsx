@@ -270,7 +270,8 @@ test("settings are checked and their changes named", () => {
     backendApprover: false,
     filesApprover: true,
     filesMinutes: 5,
-    filesKeepHours: 168,
+    filesKeepHours: 24,
+    filesDropOnStop: false,
     version: 0,
   };
   assert.deepEqual(settingsProblems(s), []);
@@ -318,6 +319,7 @@ test("settings are checked and their changes named", () => {
       bindings: false,
       backends: false,
       files: false,
+      granted: false,
     }),
     "reveal secrets that are not production without a second administrator, reveal secrets at once with break-glass",
   );

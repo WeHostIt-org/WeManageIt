@@ -95,14 +95,23 @@ func (m *Module) productionReferences(ctx context.Context, q querier) (map[strin
 	return out, err
 }
 
+// approverSchema is migration 11: the same for reveals, and a request to
+// let people who are no administrators ask for values.
+const approverSchema = `
+ALTER TABLE secret_requests ADD COLUMN excluded text[] NOT NULL DEFAULT '{}';
+ALTER TABLE secret_settings_requests ADD COLUMN granted_reveals boolean NOT NULL DEFAULT false;
+INSERT INTO module_migrations VALUES('secrets',11);`
+
 // grantors are the people who gave a person their access to a secret: who
 // created or approved the grant, and who put them in the group that has it.
-// They do not count as somebody else when that person needs an approval.
+// They do not count as somebody else when that person needs an approval. An
+// administrator needs no grant, so nobody gave them theirs.
 func grantors(ctx context.Context, q querier, userID string, secrets []string) ([]string, error) {
 	var out []string
 	err := q.QueryRow(ctx, `WITH g AS (SELECT g.* FROM secret_access_grants g JOIN secret_inventory s ON s.id=g.secret_id WHERE s.source IN ('shared','reference') AND s.ref=ANY($1) AND g.state='active' AND g.principal_kind||':'||g.principal_id=ANY($2))
  SELECT COALESCE(array_agg(DISTINCT id),'{}') FROM (SELECT created_by AS id FROM g UNION ALL SELECT u.id::text FROM g JOIN users u ON u.username=g.approver
- UNION ALL SELECT u.id::text FROM g JOIN iam_group_members x ON g.principal_kind='group' AND x.group_id::text=g.principal_id AND x.user_id::text=$3 JOIN users u ON u.username=x.added_by) x WHERE id<>'' AND id<>$3`,
+ UNION ALL SELECT t.approved_by FROM g JOIN secret_targets t ON t.kind='grant' AND t.ref=g.id UNION ALL SELECT u.id::text FROM g JOIN secret_targets t ON t.kind='grant' AND t.ref=g.id JOIN users u ON u.username=t.approver
+ UNION ALL SELECT u.id::text FROM g JOIN iam_group_members x ON g.principal_kind='group' AND x.group_id::text=g.principal_id AND x.user_id::text=$3 JOIN users u ON u.username=x.added_by) x WHERE id<>'' AND id<>$3 AND NOT EXISTS(SELECT 1 FROM users WHERE id::text=$3 AND role='admin')`,
 		secrets, principals(ctx, q, userID), userID).Scan(&out)
 	return out, err
 }

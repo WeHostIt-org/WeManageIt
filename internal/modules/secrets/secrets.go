@@ -62,7 +62,7 @@ CREATE TABLE secret_requests(
 CREATE INDEX secret_requests_secret ON secret_requests(secret_id,created_at DESC);
 INSERT INTO module_migrations VALUES('secrets',1);`
 
-var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema}
+var migrations = []string{schema, rotationSchema, settingsSchema, accessSchema, storeSchema, adminSchema, exposureSchema, filesSchema, disclosureSchema, rekeySchema, approverSchema, targetsSchema}
 
 // Container is a container that names Shared Configuration values in its
 // bindings label, as its Server last reported it.
@@ -262,7 +262,10 @@ type Settings struct {
 	// is never.
 	FilesMinutes   int `json:"filesMinutes"`
 	FilesKeepHours int `json:"filesKeepHours"`
-	Version        int `json:"version"`
+	// FilesDropOnStop: an agent that is stopped removes them, and gets them
+	// again when it has started.
+	FilesDropOnStop bool `json:"filesDropOnStop"`
+	Version         int  `json:"version"`
 }
 
 // needsSecond says whether another administrator has to agree before
@@ -279,7 +282,7 @@ func (s Settings) rotationsWait(x Secret) bool { return s.ApproveRotations || s.
 const settingsKey = "secrets"
 
 func defaultSettings() Settings {
-	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, BindNeedsGrant: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7, SearchHours: 24, FilesApprover: true, FilesMinutes: 5, FilesKeepHours: 168}
+	return Settings{ScanMinutes: 15, UnusedDays: 90, StaleDays: 180, ExpiringDays: 30, MaxConsumers: 10, Alerts: true, BindNeedsGrant: true, NotifyOwner: true, AccessHours: 720, RevealMinutes: 15, HideSeconds: 30, StuckDays: 14, HealthMinutes: 5, TokenDays: 7, SearchHours: 24, FilesApprover: true, FilesMinutes: 5, FilesKeepHours: 24}
 }
 
 func (s Settings) validate() error {

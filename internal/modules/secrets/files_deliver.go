@@ -44,6 +44,9 @@ type FileAssignment struct {
 	// Unreleased are the trees with a newer version than the released one.
 	Unreleased []FileRelease  `json:"unreleased"`
 	Deliveries []FileDelivery `json:"deliveries"`
+	// Pending are Servers that joined the host group later. They get the
+	// files once an administrator approved them.
+	Pending []PendingTarget `json:"pending"`
 
 	released map[string]int
 }
@@ -109,7 +112,7 @@ func (m *Module) assignments(ctx context.Context, all map[string]Tree, where str
 	defer rows.Close()
 	out := []FileAssignment{}
 	for rows.Next() {
-		a := FileAssignment{Reload: []FileReload{}, Unreleased: []FileRelease{}, Deliveries: []FileDelivery{}}
+		a := FileAssignment{Reload: []FileReload{}, Unreleased: []FileRelease{}, Deliveries: []FileDelivery{}, Pending: []PendingTarget{}}
 		if err = rows.Scan(&a.ID, &a.TreeID, &a.Folder, &a.TargetKind, &a.TargetRef, &a.TargetName, &a.UID, &a.GID, &a.Production, &a.Reload, &a.released, &a.Reason, &a.CreatedBy, &a.CreatedAt, &a.EndsAt, &a.EndedAt); err != nil {
 			return nil, err
 		}
@@ -168,12 +171,23 @@ func (m *Module) assignmentList(ctx context.Context) ([]FileAssignment, error) {
 		d.Versions = strings.Join(names, ", ")
 		by[id] = append(by[id], d)
 	}
+	if rows.Err() != nil {
+		return nil, rows.Err()
+	}
+	rows.Close()
+	ctx = tenant.AsPlatform(ctx)
+	s, err := m.settings(ctx, m.DB)
 	for i := range out {
 		if list := by[out[i].ID]; list != nil {
 			out[i].Deliveries = list
 		}
+		if err == nil && out[i].EndedAt == nil {
+			var waiting []string
+			_, waiting, err = m.waitingFiles(ctx, s, all, out[i])
+			out[i].Pending = m.targetNamed(ctx, waiting)
+		}
 	}
-	return out, rows.Err()
+	return out, err
 }
 
 func (m *Module) assign(w http.ResponseWriter, r *http.Request) {
@@ -246,7 +260,16 @@ func (m *Module) assign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	secrets := files.secretsIn()
-	if !m.mayDisclose(w, r, secrets, "the folder "+in.Folder+" on "+strings.ReplaceAll(in.TargetKind, "_", " ")+" "+name+", with the config files "+all[in.TreeID].Path, reason) {
+	now, err := m.joined(tenant.AsPlatform(ctx), in.TargetKind, in.TargetRef)
+	if err != nil {
+		platform.Error(w, 500, "Could not find the Servers")
+		return
+	}
+	where := name
+	if in.TargetKind == "host_group" {
+		where += " (" + or(targetNames(m.targetNamed(tenant.AsPlatform(ctx), now)), "no Server yet") + ")"
+	}
+	if !m.mayDisclose(w, r, secrets, "the folder "+in.Folder+" on "+strings.ReplaceAll(in.TargetKind, "_", " ")+" "+where+", with the config files "+all[in.TreeID].Path, reason) {
 		return
 	}
 	id := platform.ID()
@@ -258,6 +281,9 @@ func (m *Module) assign(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO config_assignments(id,tree_id,folder,target_kind,target_ref,target_name,uid,gid,production,reload,reason,created_by,ends_at) VALUES($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
 			id, in.TreeID, in.Folder, in.TargetKind, in.TargetRef, name, in.UID, in.GID, in.Production, in.Reload, reason, u.Username, in.EndsAt); err != nil {
+			return err
+		}
+		if err := recordTargets(ctx, tx, "files", id, now, u.ID, ""); err != nil {
 			return err
 		}
 		return platform.AuditTx(ctx, tx, r, "secret.files.assign", "config-assignment/"+in.Folder, "success", nil, map[string]any{"tree": path, "target": in.TargetKind + " " + name, "production": in.Production, "reason": reason, "references": secrets})
@@ -580,6 +606,9 @@ func (m *Module) SyncFiles(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err = m.tendTargets(ctx); err != nil {
+		return err
+	}
 	servers := map[string]map[string]*wanted{}
 	at := func(server string) map[string]*wanted {
 		if servers[server] == nil {
@@ -600,7 +629,11 @@ func (m *Module) SyncFiles(ctx context.Context) error {
 		at(id)
 	}
 	for _, a := range list {
-		ids, err := m.targetServers(ctx, a.TargetKind, a.TargetRef)
+		// What joined later waits for an approval, where it needs one.
+		ids, _, err := m.waitingFiles(ctx, s, all, a)
+		if err == nil {
+			err = recordTargets(ctx, m.DB, "files", a.ID, ids, "", "")
+		}
 		if err != nil {
 			return err
 		}
@@ -634,7 +667,7 @@ func (m *Module) SyncFiles(ctx context.Context) error {
 			}
 		}
 		for _, id := range ids {
-			at(id)[a.Folder] = x
+			at(strings.TrimPrefix(id, "server:"))[a.Folder] = x
 		}
 	}
 	var wait sync.WaitGroup
@@ -644,14 +677,20 @@ func (m *Module) SyncFiles(ctx context.Context) error {
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wait.Done() }()
-			m.syncServer(ctx, id, want, s.FilesKeepHours)
+			m.syncServer(ctx, id, want, s)
 		}()
 	}
 	wait.Wait()
 	return ctx.Err()
 }
 
-func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wanted, keep int) {
+func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wanted, s Settings) {
+	stay := agentprotocol.SecretFiles{KeepHours: s.FilesKeepHours, DropOnStop: s.FilesDropOnStop, Ends: map[string]time.Time{}}
+	for name, x := range want {
+		if x.a.EndsAt != nil {
+			stay.Ends[name] = *x.a.EndsAt
+		}
+	}
 	record := func(x *wanted, state, message string, drift, sent bool, at agentprotocol.SecretFilesState) {
 		digest := ""
 		if sent {
@@ -675,7 +714,7 @@ func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wan
 			slog.WarnContext(ctx, "Secrets: a delivery of config files was not recorded", "error", err)
 		}
 	}
-	now, err := m.Deliver(ctx, id, "status", agentprotocol.SecretFiles{KeepHours: keep})
+	now, err := m.Deliver(ctx, id, "status", stay)
 	if err != nil {
 		for _, x := range want {
 			state := "failed"
@@ -722,7 +761,7 @@ func (m *Module) syncServer(ctx context.Context, id string, want map[string]*wan
 		// changed them, unless the folder is gone (the Server restarted).
 		_, had := there[folder]
 		drift := had && last == m.fingerprint("files:"+x.digest)
-		after, err := m.Deliver(ctx, id, "sync", agentprotocol.SecretFiles{Name: folder, Files: x.files, KeepHours: keep})
+		after, err := m.Deliver(ctx, id, "sync", agentprotocol.SecretFiles{Name: folder, Files: x.files, KeepHours: stay.KeepHours, DropOnStop: stay.DropOnStop, Ends: stay.Ends})
 		m.filesAudit(ctx, "secret.files.deliver", id, folder, x.versions, err)
 		if err != nil {
 			record(x, "failed", clipped(err.Error(), 300), drift, false, now)

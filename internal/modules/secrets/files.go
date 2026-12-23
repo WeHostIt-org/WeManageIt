@@ -819,7 +819,17 @@ func (m *Module) change(w http.ResponseWriter, r *http.Request, action string, v
 		if err != nil {
 			return err
 		}
-		if err = m.disclosed(ctx, u, secrets, "the config files "+all[id].Path, in.Note); err != nil {
+		place := "the config files " + all[id].Path
+		if len(secrets) > 0 {
+			to, err := m.reached(ctx, all, id)
+			if err != nil {
+				return err
+			}
+			if to != "" {
+				place += " on " + to
+			}
+		}
+		if err = m.disclosed(ctx, u, secrets, place, in.Note); err != nil {
 			waits = err
 			return err
 		}
