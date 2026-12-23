@@ -63,6 +63,7 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | [Wait for Approval](flow-nodes/approval.md) | Waits for someone to approve, up to 30 days. | Its items, each with `approval` |
 | [Start Runbook](flow-nodes/start-runbook.md) | Starts a Runbook run for people to work through, optionally on a Server or Stack and for an incident. The run's steps keep their own Approvals and gates. | `{run, link}` |
 | [Check Change Calendar](flow-nodes/check-change-calendar.md) | Says whether a change to some Servers and Stacks may run now. | Its item, with `change` (the decision), on **allowed** or **blocked** |
+| [Get Readiness](flow-nodes/get-readiness.md) | Reads a service's readiness scorecard, to ask before deploying one that is not ready. | Its item, with `readiness` (score, level, what is missing), on **ready**, **notReady** or **unknown** |
 | [Get SLO Status](flow-nodes/get-slo-status.md) | Reads how much error budget an SLO has left, to hold risky work while it is nearly spent. | Its item, with `slo` (state, budget left, burn rate), on **enough**, **low** or **unknown** |
 | [Query Observe](flow-nodes/query-observe.md) | A PromQL metrics query (range, or latest value only) or a LogQL logs query, over a time range such as `now-1h` to `now`. | One per series `{name, labels, points, value}`, or per log line |
 | [Write to Observe](flow-nodes/write-observe.md) | Writes a metric sample or a log line to Observe, labelled with a Server the run may change. | Its items, each with `observe.accepted` |

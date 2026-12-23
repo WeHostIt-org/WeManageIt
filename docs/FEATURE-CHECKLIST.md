@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 411 | 40 |
+| Infrastructure | 418 | 34 |
 | Automation | 276 | 70 |
 | Git, GitOps and integrations | 225 | 48 |
 | Backup & recovery | 142 | 2 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 18 | 72 |
 | Platform | 267 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1744** | **360** |
+| **Total** | **1751** | **354** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2372,13 +2372,14 @@ Later phases of each plan follow its own order. The Work management customer por
 
 #### Production readiness
 
-- [ ] WMI-3227 — Readiness checks per service: owner, monitoring, routed alerts, runbook, recent backup and restore test, resource limits, health check, open vulnerabilities, exposure, TLS, documentation, on-call, service level and secret rotation.
-- [ ] WMI-3228 — Scorecards with weighted levels named by the operator, the trend, and what is missing with a link to fix it.
-- [ ] WMI-3229 — Readiness exemptions with a reason and an expiry.
-- [ ] WMI-3230 — **Readiness** page: a heatmap by team and tier, top gaps, services that slipped this week, and export.
-- [ ] WMI-3231 — Custom readiness checks from inventory fields or a Flow that answers pass or fail.
-- [ ] WMI-3232 — An optional rule that services of a tier must reach a level, which opens tasks or alerts, or blocks deploy approvals only when chosen.
-- [ ] WMI-3233 — Readiness in the API, CLI and MCP, with rights, audit, a Flow node, a dashboard widget and tenant isolation.
+- [x] WMI-3227 — Readiness checks per service: owner, monitoring, routed alerts, runbook, recent backup, restore test, memory limit, health check, critical vulnerabilities, exposure, TLS, documentation, on-call and service level.
+- [ ] WMI-3260 — Readiness check for secret rotation, once WeManageIt manages a service's secrets.
+- [x] WMI-3228 — Scorecards with weighted levels named by the operator, the trend, and what is missing with a link to fix it.
+- [x] WMI-3229 — Readiness exemptions with a reason and an expiry.
+- [x] WMI-3230 — **Readiness** page: a heatmap by team and tier, top gaps, services that slipped this week, and export.
+- [x] WMI-3231 — Custom readiness checks from inventory fields or a Flow that answers pass or fail.
+- [x] WMI-3232 — An optional rule that services of a tier must reach a level, which raises alerts (that Work can turn into tasks) or blocks deployments, approved ones too, only when chosen.
+- [x] WMI-3233 — Readiness in the API, CLI and MCP, with rights, audit, a Flow node, a dashboard widget and tenant isolation.
 
 ### Automation
 
