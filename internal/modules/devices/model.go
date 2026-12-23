@@ -131,6 +131,8 @@ type ScriptRun struct {
 	Status string
 	Reason string
 	At     time.Time
+	// Rejected is whether somebody refused to approve this version there.
+	Rejected bool
 }
 
 // PatchAsk is how a patch run updates one device.

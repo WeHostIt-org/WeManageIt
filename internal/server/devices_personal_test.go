@@ -2,6 +2,7 @@ package server
 
 import (
 	"testing"
+	"time"
 
 	"wemanageit/internal/platform"
 )
@@ -62,5 +63,76 @@ func TestPersonalDeviceCancelsWork(t *testing.T) {
 	}
 	if status, body := f.try(f.admin, "POST", "/api/terminals", map[string]any{"environmentId": device, "target": "server"}); status < 400 {
 		t.Errorf("a terminal opened: %s", body)
+	}
+}
+
+// TestRejectedCatchUpIsNotAskedAgain: a script policy asks once to run its
+// Action on a device that missed it. Rejected, it does not ask for this
+// version again; a new version it does.
+func TestRejectedCatchUpIsNotAskedAgain(t *testing.T) {
+	f, device, action := personalFixture(t)
+	db := f.app.Changes.DB
+	group := idFrom(f.call(f.admin, "POST", "/api/fleets/groups", map[string]any{"name": "Pilot", "purpose": "", "description": "", "environmentIds": []string{device}, "matchTags": []string{}, "matchMode": "all", "variables": map[string]string{}}, 200))
+	f.call(f.admin, "POST", "/api/devices/policies", map[string]any{"name": "Printer", "kind": "script", "groupIds": []string{group}, "spec": map[string]any{"actionId": action, "catchUp": true}, "enabled": true}, 200)
+	// missed is a run of the deployed version that found the device away.
+	missed := func() {
+		t.Helper()
+		var version int
+		if err := db.QueryRow(f.ctx, `SELECT version FROM actions WHERE id::text=$1`, action).Scan(&version); err != nil {
+			t.Fatal(err)
+		}
+		var out struct{ ID string }
+		f.decode(f.call(f.admin, "POST", "/api/actions/"+action+"/run", map[string]any{"version": version}, 202), &out)
+		for _, q := range []string{`UPDATE action_host_runs SET state='failed',approval_id=NULL,created_at=now()-interval '1 hour' WHERE id::text=$1`,
+			`UPDATE action_host_targets SET status='offline',reason='Server Offline',finished_at=now()-interval '1 hour' WHERE run_id::text=$1`,
+			`UPDATE approvals SET state='approved' WHERE run_id=$1`} {
+			if _, err := db.Exec(f.ctx, q, out.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	runs := func() (n int, waiting string) {
+		t.Helper()
+		if err := db.QueryRow(f.ctx, `SELECT count(*),COALESCE(max(approval_id::text) FILTER (WHERE state='waiting'),'') FROM action_host_runs`).Scan(&n, &waiting); err != nil {
+			t.Fatal(err)
+		}
+		return n, waiting
+	}
+	catchUp := func() {
+		t.Helper()
+		if err := f.app.Devices.CatchUp(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	missed()
+	catchUp()
+	n, approval := runs()
+	if n != 2 || approval == "" {
+		t.Fatalf("%d runs, waiting %q", n, approval)
+	}
+	f.call(f.admin, "POST", "/api/approvals/"+approval+"/reject", map[string]any{"comment": "Not now"}, 200)
+	for end := time.Now().Add(time.Minute); ; time.Sleep(50 * time.Millisecond) {
+		var state string
+		if err := db.QueryRow(f.ctx, `SELECT state FROM action_host_runs WHERE approval_id::text=$1`, approval).Scan(&state); err != nil {
+			t.Fatal(err)
+		}
+		if state == "rejected" {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the run is", state)
+		}
+	}
+	catchUp()
+	if n, _ = runs(); n != 2 {
+		t.Fatalf("it asked again: %d runs", n)
+	}
+	if _, err := db.Exec(f.ctx, `UPDATE actions SET version=version+1 WHERE id::text=$1`, action); err != nil {
+		t.Fatal(err)
+	}
+	missed()
+	catchUp()
+	if n, approval = runs(); n != 4 || approval == "" {
+		t.Fatalf("the new version was not asked for: %d runs", n)
 	}
 }

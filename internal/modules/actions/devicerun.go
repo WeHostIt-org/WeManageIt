@@ -20,6 +20,9 @@ import (
 type DeviceRun struct {
 	Status, Reason string
 	At             time.Time
+	// Rejected is whether somebody refused to approve this version of the
+	// script there: it is then not asked for again by itself.
+	Rejected bool
 }
 
 // DeviceScript is an Action placed on Server hosts, with the last run of
@@ -34,8 +37,9 @@ func (m *Module) DeviceScript(ctx context.Context, id string) (name string, vers
 		return "", 0, nil, errors.New("Choose an Action that runs on Server hosts")
 	}
 	rows, err := m.DB.Query(ctx, `SELECT DISTINCT ON (t.environment_id) t.environment_id::text,CASE WHEN r.state='waiting' THEN 'waiting' ELSE t.status END,
- CASE WHEN r.state='waiting' THEN 'Its run waits for approval' ELSE t.reason END,COALESCE(t.finished_at,r.created_at)
- FROM action_host_targets t JOIN action_host_runs r ON r.id=t.run_id WHERE r.action_id::text=$1 AND r.version=$2 AND NOT r.test AND r.state<>'rejected' ORDER BY t.environment_id,r.created_at DESC`, id, version)
+ CASE WHEN r.state='waiting' THEN 'Its run waits for approval' ELSE t.reason END,COALESCE(t.finished_at,r.created_at),
+ EXISTS(SELECT 1 FROM action_host_targets o JOIN action_host_runs x ON x.id=o.run_id WHERE x.action_id=r.action_id AND x.version=r.version AND NOT x.test AND x.state='rejected' AND o.environment_id=t.environment_id AND o.reason=$3)
+ FROM action_host_targets t JOIN action_host_runs r ON r.id=t.run_id WHERE r.action_id::text=$1 AND r.version=$2 AND NOT r.test AND r.state<>'rejected' ORDER BY t.environment_id,r.created_at DESC`, id, version, reasonNotApproved)
 	if err != nil {
 		return "", 0, nil, err
 	}
@@ -44,7 +48,7 @@ func (m *Module) DeviceScript(ctx context.Context, id string) (name string, vers
 	for rows.Next() {
 		var server string
 		var x DeviceRun
-		if err = rows.Scan(&server, &x.Status, &x.Reason, &x.At); err != nil {
+		if err = rows.Scan(&server, &x.Status, &x.Reason, &x.At, &x.Rejected); err != nil {
 			return "", 0, nil, err
 		}
 		runs[server] = x

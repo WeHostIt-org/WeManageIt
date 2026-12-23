@@ -144,13 +144,14 @@ type hostServer struct {
 
 // Skip reasons, shown as they are.
 const (
-	reasonNotEnabled = "Host Scripts Not Enabled"
-	reasonNoAgent    = "Not Managed by an Agent"
-	reasonCluster    = "Kubernetes Clusters Do Not Run Host Scripts"
-	reasonContainer  = "Agent Runs in a Container"
-	reasonPersonal   = "Personal Device"
-	reasonOffline    = "Server Offline"
-	reasonOverlap    = "Still Running from an Earlier Run"
+	reasonNotEnabled  = "Host Scripts Not Enabled"
+	reasonNoAgent     = "Not Managed by an Agent"
+	reasonCluster     = "Kubernetes Clusters Do Not Run Host Scripts"
+	reasonContainer   = "Agent Runs in a Container"
+	reasonNotApproved = "Not Approved"
+	reasonPersonal    = "Personal Device"
+	reasonOffline     = "Server Offline"
+	reasonOverlap     = "Still Running from an Earlier Run"
 )
 
 // skipReason is why a Server is skipped, or "" when it can run the script.

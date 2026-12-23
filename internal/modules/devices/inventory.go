@@ -729,6 +729,18 @@ func (m *Module) createCode(w http.ResponseWriter, r *http.Request) {
 		answer(w, bad("That person no longer has an account"))
 		return
 	}
+	if !admin {
+		// Several requests at once all found room above: the last ones give
+		// their code back.
+		tag, err := m.DB.Exec(ctx, `UPDATE agent_keys SET revoked=true WHERE id=$1::uuid AND $3<(SELECT count(*) FROM device_codes c JOIN agent_keys k ON k.id=c.key_id WHERE c.user_id=$2::uuid AND NOT k.revoked AND k.uses=0 AND k.expires_at>now())`, cmd.KeyID, u.ID, mostCodes)
+		if err == nil && tag.RowsAffected() > 0 {
+			err = clash("You already have %d unused codes. Use or remove one first", mostCodes)
+		}
+		if err != nil {
+			answer(w, err)
+			return
+		}
+	}
 	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "device.code.create", cmd.KeyID, "success", map[string]any{"name": in.Name, "profile": in.Profile, "ownership": in.Ownership, "user": in.UserID, "expiresAt": cmd.ExpiresAt}))
 	platform.JSON(w, 201, cmd)
 }

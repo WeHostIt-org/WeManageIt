@@ -277,6 +277,8 @@ func judge(kind string, s Spec, f facts, now time.Time) (string, []Finding) {
 		case run.Status == "succeeded":
 		case run.Status == "failed":
 			note(&wrong, f.script.Name, first(run.Reason, "Failed"), "Succeeded")
+		case run.Rejected && run.Status == "offline":
+			lost(f.script.Name, fmt.Sprintf("Version %d was rejected here", f.script.Version))
 		default:
 			lost(f.script.Name, first(run.Reason, "It has not finished"))
 		}
@@ -769,6 +771,15 @@ func (m *Module) missed(ctx context.Context, policy string, all bool) ([]string,
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+// CatchUp checks the policies and catches their scripts up now, instead of
+// at the next round.
+func (m *Module) CatchUp(ctx context.Context) error {
+	if err := m.evaluate(ctx, nil); err != nil {
+		return err
+	}
+	return m.catchUpScripts(ctx)
+}
+
 // catchUpScripts asks to run a script again on devices that were away when
 // it last ran and answer now, for policies that opted in. The run waits for
 // its approval, and starts as whoever saved the policy.
@@ -796,7 +807,8 @@ func (m *Module) catchUpScripts(ctx context.Context) error {
 		for _, id := range ids {
 			// Only a device the script missed: one that failed is not tried
 			// again and again.
-			if run, ok := s.Runs[id]; ok && run.Status == "offline" && m.Online != nil && m.Online(ctx, id) {
+			// Nor is one asked for again that somebody rejected.
+			if run, ok := s.Runs[id]; ok && run.Status == "offline" && !run.Rejected && m.Online != nil && m.Online(ctx, id) {
 				again = append(again, id)
 			}
 		}
