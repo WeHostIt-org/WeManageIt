@@ -286,6 +286,9 @@ type Detail struct {
 
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	admin := platform.CurrentUser(r).Role == "admin"
+	if admin && !reader(w, r) {
+		return
+	}
 	if !admin {
 		if _, ok := m.holder(w, r, "manage"); !ok {
 			return
