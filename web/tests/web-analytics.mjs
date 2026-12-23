@@ -44,6 +44,12 @@ const site = (id, name, domain, more = {}) => ({
   createdAt: at(90),
   ...more,
 });
+const limits = {
+  concurrent: 64,
+  concurrentSite: 16,
+  importRows: 2000000,
+  secretParameters: ["token", "code"],
+};
 const sites = [
   site("s1", "Online Shop", "example.com"),
   site("s2", "Documentation", "example.org"),
@@ -113,7 +119,17 @@ let asked = "";
 function answer({ path: p, method, body, query }) {
   switch (`${method} ${p}`) {
     case "GET /web-analytics/sites":
-      return { sites, manage: true, tenant: false };
+      return {
+        sites,
+        manage: true,
+        tenant: false,
+        importRows: 2000000,
+        imported: 1240,
+      };
+    case "GET /web-analytics/settings":
+      return { limits, revision: 1 };
+    case "PUT /web-analytics/settings":
+      return { limits, revision: 2 };
     case "POST /web-analytics/sites": {
       const made = { ...site("s3", "", ""), ...body, lastAt: null };
       sites.push(made);
@@ -158,7 +174,9 @@ const answers = Object.fromEntries(
     "/s1/views",
     "/s1/shares",
     "/s3/views",
-  ].map((p) => ["/web-analytics/sites" + p, answer]),
+  ]
+    .map((p) => ["/web-analytics/sites" + p, answer])
+    .concat([["/web-analytics/settings", answer]]),
 );
 const app = await mockApp(answers);
 try {
@@ -202,7 +220,22 @@ try {
   assert.equal(saved.revision, 1);
   assert.equal("key" in saved, false);
 
+  await page.getByRole("button", { name: "Platform Limits" }).click();
+  const words = page.getByRole("textbox", { name: /^Parameters Never Sent/ });
+  await words.fill("token, code\ninvite");
+  await app.shoot(page, "web-analytics-limits");
+  await page.getByRole("button", { name: "Save Limits" }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  assert.deepEqual(
+    app.calls.findLast((c) => c.path.endsWith("/settings")).body,
+    {
+      limits: { ...limits, secretParameters: ["token", "code", "invite"] },
+      revision: 1,
+    },
+  );
+
   await page.getByRole("tab", { name: "Sharing And Import" }).click();
+  await page.getByText(/1,240 of 2,000,000 rows used/).waitFor();
   await page.getByRole("button", { name: "New Share Link" }).click();
   await page.getByRole("textbox", { name: /^Name/ }).fill("Client");
   await page.getByRole("button", { name: "Make Link" }).click();
@@ -265,7 +298,7 @@ try {
   const collector = http.createServer(async (q, r) => {
     if (q.url.endsWith("/script.js")) {
       r.writeHead(200, { "Content-Type": "text/javascript" });
-      return r.end(script);
+      return r.end(script.replace("SECRET_PARAMETERS", '["token","code"]'));
     }
     let body = "";
     for await (const part of q) body += part;
@@ -319,6 +352,18 @@ try {
       [undefined, "k1", "outbound", "/next", "http://partner.test/deal"],
     ],
   );
+  // What signs someone in never leaves the browser.
+  sent.length = 0;
+  await visit.goto(
+    origin(shop) +
+      "/back?access_token=q1&page=2&CODE=q2&utm_source=news#id_token=q3",
+  );
+  await until(2); // with the last page's end
+  assert.equal(
+    sent.find((s) => s.kind === "view").url,
+    origin(shop) + "/back?page=2&utm_source=news",
+  );
+  assert.doesNotMatch(JSON.stringify(sent), /q1|q2|q3/);
   // It leaves nothing in the browser.
   assert.deepEqual(
     await visit.evaluate(() => [

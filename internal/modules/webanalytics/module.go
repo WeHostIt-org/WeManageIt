@@ -27,6 +27,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/intake"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
 )
@@ -87,10 +88,17 @@ type Module struct {
 	// Notify sends a site's report to the Alerters.
 	Notify func(ctx context.Context, key, title, message string) error
 
-	now   func() time.Time
-	rate  limiter
-	salts sync.Map // site+day -> []byte
-	limit sync.Map // tenant -> allowance
+	// Limits are the platform's own (limits.go), and ImportLimit how many
+	// imported rows a tenant's plan allows; nil leaves it to Limits.
+	Limits      intake.Settings[Limits]
+	ImportLimit func(ctx context.Context, id tenant.ID) *int64
+
+	now    func() time.Time
+	rate   intake.Rates
+	taking intake.Gate // requests being read and counted
+	files  intake.Gate // files being imported
+	salts  sync.Map    // site+day -> []byte
+	limit  sync.Map    // tenant -> allowance
 }
 
 // New prepares the tables.
@@ -117,11 +125,13 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, now: time.Now, rate: limiter{hits: map[string]*window{}}}, nil
+	return &Module{DB: db, Vault: vault, now: time.Now, Limits: intake.Settings[Limits]{DB: db, Key: "webAnalytics", Action: "webanalytics.settings", Default: defaultLimits(), Check: (*Limits).check}}, nil
 }
 
 // Register adds the routes for signed-in people.
 func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/web-analytics/settings", m.Limits.Read)
+	mux.HandleFunc("PUT /api/web-analytics/settings", m.Limits.Save)
 	mux.HandleFunc("GET /api/web-analytics/sites", m.listSites)
 	mux.HandleFunc("POST /api/web-analytics/sites", m.createSite)
 	mux.HandleFunc("PUT /api/web-analytics/sites/{id}", m.updateSite)
@@ -144,7 +154,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 // of a share link use. It is outside /api, whose browser protection
 // refuses requests from other sites, which is what these are.
 func (m *Module) RegisterPublic(mux *http.ServeMux) {
-	mux.HandleFunc("GET /hooks/web-analytics/script.js", script)
+	mux.HandleFunc("GET /hooks/web-analytics/script.js", m.script)
 	mux.HandleFunc("POST /hooks/web-analytics/collect", m.collect)
 	mux.HandleFunc("OPTIONS /hooks/web-analytics/collect", preflight)
 	mux.HandleFunc("POST /hooks/web-analytics/events", m.serverEvent)
@@ -175,9 +185,7 @@ func (m *Module) step(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(tenant.AsPlatform(ctx), 5*time.Minute)
 	defer cancel()
 	now := m.now().UTC()
-	m.rate.mu.Lock()
-	m.rate.sweep(now)
-	m.rate.mu.Unlock()
+	m.rate.Sweep(now)
 	// A salt outlives its day only for the deliveries still on their way.
 	if _, err := m.DB.Exec(ctx, `DELETE FROM web_analytics_salts WHERE day < $1::date`, now.Add(-saltGrace).Format(time.DateOnly)); err != nil {
 		return err
@@ -250,60 +258,6 @@ func (m *Module) salt(ctx context.Context, site string, at time.Time) ([]byte, e
 }
 
 var uuidText = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-
-// window counts what happened in a minute.
-type window struct {
-	from time.Time
-	n    int
-}
-
-// limiter counts per key and minute, in memory only. Its keys hold
-// visitors' addresses, so each is forgotten within two minutes.
-type limiter struct {
-	mu    sync.Mutex
-	hits  map[string]*window
-	swept time.Time
-}
-
-// network is what an address is limited by: itself, or for IPv6 the /64 a
-// single connection gets, so one sender cannot fill the limiter.
-func network(address string) string {
-	a, err := netip.ParseAddr(address)
-	if err != nil || a.Unmap().Is4() {
-		return address
-	}
-	p, _ := a.WithZone("").Prefix(64)
-	return p.String()
-}
-
-// sweep forgets what is over; the caller holds mu.
-func (l *limiter) sweep(now time.Time) {
-	if now.Sub(l.swept) < time.Minute {
-		return
-	}
-	l.swept = now
-	for k, w := range l.hits {
-		if now.Sub(w.from) >= time.Minute {
-			delete(l.hits, k)
-		}
-	}
-}
-
-func (l *limiter) allow(key string, most int, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.sweep(now)
-	if len(l.hits) > 50_000 {
-		return false
-	}
-	w := l.hits[key]
-	if w == nil || now.Sub(w.from) >= time.Minute {
-		w = &window{from: now}
-		l.hits[key] = w
-	}
-	w.n++
-	return w.n <= most
-}
 
 type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)

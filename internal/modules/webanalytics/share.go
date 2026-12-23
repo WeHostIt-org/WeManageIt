@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/intake"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -107,7 +108,7 @@ func (m *Module) deleteShare(w http.ResponseWriter, r *http.Request) {
 func (m *Module) sharedReport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
-	if !m.rate.allow("r:"+network(platform.ClientIP(r)), 60, m.now()) {
+	if !m.rate.Address("r:", platform.ClientIP(r), 60, m.now()) {
 		m.tooMany(w)
 		return
 	}
@@ -145,18 +146,8 @@ func span(s *float64) string {
 	return fmt.Sprintf("%.0f minutes", math.Round(*s/60))
 }
 
-// plain keeps a value from being read as markup by a channel.
-func plain(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r < ' ' || strings.ContainsRune("*_`[]<>|\\~#@", r) {
-			return ' '
-		}
-		return r
-	}, s)
-}
-
 func (r Report) text() (title, message string) {
-	title = fmt.Sprintf("Web Analytics: %s had %d visitors", plain(r.Site), r.Totals.Visitors)
+	title = fmt.Sprintf("Web Analytics: %s had %d visitors", intake.Plain(r.Site), r.Totals.Visitors)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s to %s\n\n", r.From.Format("2 Jan 2006"), r.To.Add(-time.Nanosecond).Format("2 Jan 2006"))
 	fmt.Fprintf(&b, "Visitors: %d, before %d\nVisits: %d, before %d\nPage views: %d, before %d\nVisit duration: %s\n",
@@ -171,7 +162,7 @@ func (r Report) text() (title, message string) {
 			if x.Value == "" {
 				x.Value = "Direct"
 			}
-			fmt.Fprintf(&b, "- %s: %d visitors\n", plain(x.Value), x.Visitors)
+			fmt.Fprintf(&b, "- %s: %d visitors\n", intake.Quote(x.Value), x.Visitors)
 		}
 	}
 	return title, b.String()
@@ -255,12 +246,24 @@ func (m *Module) importCSV(w http.ResponseWriter, r *http.Request) {
 	if !ok || !m.mustManage(w, r) {
 		return
 	}
+	ctx, owned := r.Context(), strconv.FormatInt(owner(r), 10)
+	waiting, stop := context.WithTimeout(ctx, 20*time.Second)
+	defer stop()
+	// A file takes much memory to read, so each tenant imports one at a time.
+	leave, err := m.files.Wait(waiting, intake.Seat{Key: "", Most: 3}, intake.Seat{Key: owned, Most: 1})
+	if err != nil {
+		w.Header().Set("Retry-After", "30")
+		platform.Error(w, 429, "Another file is being imported; try again in a moment")
+		return
+	}
+	defer leave()
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(2 * time.Minute))
 	rows, out, msg := readImport(http.MaxBytesReader(w, r.Body, maxImport), s.KeepQuery, m.now())
 	if msg != "" {
 		platform.Error(w, 400, msg)
 		return
 	}
-	ctx := r.Context()
+	most := m.importRows(ctx, tenant.ID(owner(r)))
 	fail := func() { platform.Error(w, 500, "Could not import the file") }
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -268,6 +271,16 @@ func (m *Module) importCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// Two imports at once must not both take what is left.
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema()||':webanalytics.import:'||$1::text))`, owned); err != nil {
+		fail()
+		return
+	}
+	before, err := imported(ctx, tx, owner(r))
+	if err != nil {
+		fail()
+		return
+	}
 	var first *time.Time
 	if err = tx.QueryRow(ctx, `SELECT min(started_at) FROM web_analytics_visits WHERE site_id=$1 AND tenant_id=$2`, s.ID, owner(r)).Scan(&first); err != nil {
 		fail()
@@ -292,6 +305,15 @@ func (m *Module) importCSV(w http.ResponseWriter, r *http.Request) {
 			fail()
 			return
 		}
+	}
+	after, err := imported(ctx, tx, owner(r))
+	if err != nil {
+		fail()
+		return
+	}
+	if after > before && after > most {
+		platform.Error(w, 409, fmt.Sprintf("Up to %d imported rows are kept, and there are %d already; this file would add %d", most, before, after-before))
+		return
 	}
 	if err = tx.Commit(ctx); err != nil {
 		fail()

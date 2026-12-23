@@ -6,10 +6,28 @@
   var key = s.getAttribute("data-site"),
     to = new URL("collect", s.src).href,
     n = navigator,
+    // A parameter whose name ends with one of these stays in the browser.
+    secret = SECRET_PARAMETERS,
     last;
   if (!key || (s.getAttribute("data-signals") !== "off" && (n.globalPrivacyControl || n.doNotTrack === "1"))) return;
+  // The page's address without its fragment and without secrets in its query.
+  function page() {
+    var q = new URLSearchParams(location.search);
+    Array.from(q.keys()).forEach(function (k) {
+      if (secret.some(function (x) { return k.toLowerCase().endsWith(x); })) q.delete(k);
+    });
+    q = q.toString();
+    return location.origin + location.pathname + (q && "?" + q);
+  }
+  function from() {
+    try {
+      return new URL(d.referrer).origin;
+    } catch (e) {
+      return "";
+    }
+  }
   function send(kind, name) {
-    var body = JSON.stringify({ site: key, kind: kind, url: location.href, referrer: kind === "view" && !last ? d.referrer : "", name: name || "" });
+    var body = JSON.stringify({ site: key, kind: kind, url: page(), referrer: kind === "view" && !last ? from() : "", name: name || "" });
     try {
       fetch(to, { method: "POST", body: body, keepalive: true, credentials: "omit", mode: "cors" }).catch(function () {});
     } catch (e) {}

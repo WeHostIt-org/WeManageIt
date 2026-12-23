@@ -93,6 +93,10 @@ type SiteList struct {
 	// Tenant is set inside a tenant, where access logs and reports to the
 	// Alerters are not offered.
 	Tenant bool `json:"tenant"`
+	// ImportRows is how many imported rows the tenant may keep, and Imported
+	// how many it does.
+	ImportRows int64 `json:"importRows"`
+	Imported   int64 `json:"imported"`
 }
 
 // SiteSecret is the secret a site's server sends events with, shown once.
@@ -315,6 +319,11 @@ func (m *Module) listSites(w http.ResponseWriter, r *http.Request) {
 		for _, s := range list {
 			out.Sites = append(out.Sites, m.shown(r, s))
 		}
+		if out.Imported, err = imported(r.Context(), m.DB, owner(r)); err != nil {
+			platform.Error(w, 500, "Could not load the sites")
+			return
+		}
+		out.ImportRows = m.importRows(r.Context(), tenant.ID(owner(r)))
 	}
 	platform.JSON(w, 200, out)
 }

@@ -20,27 +20,31 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/intake"
 	"wemanageit/internal/platform/tenant"
 )
 
 //go:embed script.js
-var scriptSource []byte
+var scriptSource string
 
 const (
 	maxHit = 8 << 10
 	// Limits a minute: of one address, and of one site.
 	perAddress = 120
 	perSite    = 6000
+	// readFor is how long a sender may take.
+	readFor = 10 * time.Second
 	// idle ends a visit.
 	idle = 30 * time.Minute
 )
 
-func script(w http.ResponseWriter, _ *http.Request) {
+func (m *Module) script(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "text/javascript; charset=utf-8")
 	h.Set("Cache-Control", "public, max-age=3600")
 	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
-	_, _ = w.Write(scriptSource)
+	words, _ := json.Marshal(m.Limits.Get(r.Context()).SecretParameters)
+	_, _ = io.WriteString(w, strings.Replace(scriptSource, "SECRET_PARAMETERS", string(words), 1))
 }
 
 // cors lets any page read the empty answer: which sites may send is
@@ -120,6 +124,7 @@ func (m *Module) siteByKey(ctx context.Context, key string) (Site, bool, error) 
 }
 
 func readHit(w http.ResponseWriter, r *http.Request, into any) bool {
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(readFor))
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHit))
 	if err != nil {
 		platform.Error(w, 413, "An event is at most 8 KiB")
@@ -137,6 +142,15 @@ func (m *Module) tooMany(w http.ResponseWriter) {
 	platform.Error(w, 429, "Too many events; try again in a minute")
 }
 
+// enter takes places, or answers that there are none.
+func (m *Module) enter(ctx context.Context, w http.ResponseWriter, seats []intake.Seat) (leave func(), ok bool) {
+	if leave, ok = m.taking.Enter(seats...); !ok {
+		w.Header().Set("Retry-After", "5")
+		platform.Error(w, 429, "Too many events at once; try again in a moment")
+	}
+	return leave, ok
+}
+
 // collect takes a hit from a visitor's browser. The browser itself names
 // the page's origin, which must be one of the site's domains, so a key
 // copied from a site's source counts nothing elsewhere.
@@ -144,7 +158,7 @@ func (m *Module) collect(w http.ResponseWriter, r *http.Request) {
 	cors(w)
 	ctx := tenant.AsPlatform(r.Context())
 	address := platform.ClientIP(r)
-	if !m.rate.allow("a:"+network(address), perAddress, m.now()) {
+	if !m.rate.Address("a:", address, perAddress, m.now()) {
 		m.tooMany(w)
 		return
 	}
@@ -152,6 +166,11 @@ func (m *Module) collect(w http.ResponseWriter, r *http.Request) {
 	if !readHit(w, r, &h) {
 		return
 	}
+	leave, ok := m.enter(ctx, w, m.Limits.Get(ctx).arrived(address))
+	if !ok {
+		return
+	}
+	defer leave()
 	s, ok, err := m.siteByKey(ctx, h.Site)
 	if err != nil {
 		platform.Error(w, 503, "Try again shortly")
@@ -179,7 +198,7 @@ func (m *Module) collect(w http.ResponseWriter, r *http.Request) {
 func (m *Module) serverEvent(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	ctx := tenant.AsPlatform(r.Context())
-	if !m.rate.allow("s:"+network(platform.ClientIP(r)), perSite, m.now()) {
+	if !m.rate.Address("s:", platform.ClientIP(r), perSite, m.now()) {
 		m.tooMany(w)
 		return
 	}
@@ -187,6 +206,11 @@ func (m *Module) serverEvent(w http.ResponseWriter, r *http.Request) {
 	if !readHit(w, r, &h) {
 		return
 	}
+	leave, ok := m.enter(ctx, w, m.Limits.Get(ctx).arrived(platform.ClientIP(r)))
+	if !ok {
+		return
+	}
+	defer leave()
 	s, ok, err := m.siteByKey(ctx, h.Site)
 	if err != nil {
 		platform.Error(w, 503, "Try again shortly")
@@ -211,10 +235,15 @@ var (
 )
 
 func (m *Module) answer(ctx context.Context, w http.ResponseWriter, s Site, v visit) {
-	if !m.rate.allow("k:"+s.ID, perSite, m.now()) {
+	if !m.rate.Key("k:"+s.ID, perSite, m.now()) {
 		m.tooMany(w)
 		return
 	}
+	leave, ok := m.enter(ctx, w, m.Limits.Get(ctx).belongs(s))
+	if !ok {
+		return
+	}
+	defer leave()
 	switch err := m.count(ctx, s, v); {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)

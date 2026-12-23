@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/intake"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -542,14 +545,6 @@ func TestAccessLog(t *testing.T) {
 	}
 }
 
-func TestNetwork(t *testing.T) {
-	for in, want := range map[string]string{"198.51.100.1": "198.51.100.1", "::ffff:198.51.100.1": "::ffff:198.51.100.1", "2001:db8:1:2:3::4": "2001:db8:1:2::/64", "x": "x"} {
-		if got := network(in); got != want {
-			t.Errorf("%s: %s", in, got)
-		}
-	}
-}
-
 func TestScriptAndLimits(t *testing.T) {
 	b := newBench(t)
 	w := b.public(httptest.NewRequest("GET", "/hooks/web-analytics/script.js", nil))
@@ -577,7 +572,127 @@ func TestScriptAndLimits(t *testing.T) {
 	if err := b.m.step(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if len(b.m.rate.hits) != 0 {
+	if b.m.rate.Remembered() != 0 {
 		t.Fatal("addresses stay in memory")
+	}
+}
+
+// slow is a body that arrives only when it is let go.
+type slow struct {
+	started, let chan struct{}
+	once         sync.Once
+	rest         io.Reader
+}
+
+func (s *slow) Read(p []byte) (int, error) {
+	s.once.Do(func() { s.started <- struct{}{}; <-s.let })
+	return s.rest.Read(p)
+}
+
+func TestConcurrentEvents(t *testing.T) {
+	b := newBench(t)
+	b.m.Limits.Default = Limits{Concurrent: 4, ConcurrentSite: 1, ImportRows: 1000}
+	s, o := b.site(5, nil), b.site(6, nil)
+	l := b.m.Limits.Get(t.Context())
+	leave, ok := b.m.taking.Enter(l.belongs(s.Site)...)
+	if !ok {
+		t.Fatal("busy")
+	}
+	if got := b.hit(view(s, "/"), "198.51.100.1", chrome); got != 429 {
+		t.Error("no limit for a site", got)
+	}
+	if got := b.hit(view(o, "/"), "198.51.100.1", chrome); got != 204 {
+		t.Error("another site is locked out", got)
+	}
+	leave()
+	leave, _ = b.m.taking.Enter(l.arrived("198.51.100.1")...)
+	if got := b.hit(view(s, "/"), "198.51.100.1", chrome); got != 429 {
+		t.Error("no limit for an address", got)
+	}
+	if got := b.hit(view(s, "/"), "198.51.100.2", chrome); got != 204 {
+		t.Error("another address is locked out", got)
+	}
+	leave()
+	// Who sends slowly holds no place.
+	body := &slow{started: make(chan struct{}, 1), let: make(chan struct{}), rest: strings.NewReader("{}")}
+	done := make(chan struct{})
+	go func() {
+		r := httptest.NewRequest("POST", "/hooks/web-analytics/collect", body)
+		r.RemoteAddr = "198.51.100.1:4000"
+		b.public(r)
+		close(done)
+	}()
+	<-body.started
+	if got := b.hit(view(s, "/"), "198.51.100.1", chrome); got != 204 {
+		t.Error("a slow sender holds a place", got)
+	}
+	close(body.let)
+	<-done
+}
+
+func TestImportStorage(t *testing.T) {
+	b := newBench(t)
+	most := int64(3)
+	b.m.ImportLimit = func(_ context.Context, id tenant.ID) *int64 {
+		if id == 5 {
+			return &most
+		}
+		return nil
+	}
+	s, second, o := b.site(5, nil), b.site(5, nil), b.site(6, nil)
+	send := func(x SiteSecret, days string, want int) string {
+		t.Helper()
+		owner := tenant.ID(5)
+		if x.ID == o.ID {
+			owner = 6
+		}
+		w := b.as("admin", owner, "POST", "/api/web-analytics/sites/"+x.ID+"/import", "date,visitors\n"+days)
+		if w.Code != want {
+			t.Fatal(w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	two := "2025-01-01,1\n2025-01-02,1\n"
+	send(s, two, 200)
+	if got := send(second, two, 409); !strings.Contains(got, "2 already") {
+		t.Error(got)
+	}
+	send(s, two, 200) // the same days again
+	send(second, "2025-01-01,1\n", 200)
+	send(o, two+"2025-01-03,1\n2025-01-04,1\n", 200)
+	if l := read[SiteList](b, b.as("viewer", 5, "GET", "/api/web-analytics/sites", nil), 200); l.Imported != 3 || l.ImportRows != 3 {
+		t.Fatalf("%+v", l)
+	}
+	if l := read[SiteList](b, b.as("viewer", 6, "GET", "/api/web-analytics/sites", nil), 200); l.Imported != 4 || l.ImportRows != defaultLimits().ImportRows {
+		t.Fatalf("%+v", l)
+	}
+	// One tenant imports a file at a time, and others do not wait for it.
+	leave, _ := b.m.files.Enter(intake.Seat{Key: "5", Most: 1})
+	defer leave()
+	send(o, two, 200)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := b.m.files.Wait(ctx, intake.Seat{Key: "", Most: 3}, intake.Seat{Key: "5", Most: 1}); err == nil {
+		t.Error("two files at once")
+	}
+}
+
+func TestSecretParameters(t *testing.T) {
+	b := newBench(t)
+	s := read[intake.Saved[Limits]](b, b.as("admin", tenant.Platform, "GET", "/api/web-analytics/settings", nil), 200)
+	for _, w := range []string{"token", "code", "key", "password", "signature"} {
+		if !slices.Contains(s.Limits.SecretParameters, w) {
+			t.Error(w, "is not there from the start")
+		}
+	}
+	s.Limits.SecretParameters = []string{"</script>"}
+	read[any](b, b.as("admin", tenant.Platform, "PUT", "/api/web-analytics/settings", s), 400)
+	s.Limits.SecretParameters = []string{" Invite ", "token", "token"}
+	read[any](b, b.as("operator", tenant.Platform, "PUT", "/api/web-analytics/settings", s), 403)
+	read[any](b, b.as("admin", 5, "PUT", "/api/web-analytics/settings", s), 403)
+	read[any](b, b.as("admin", tenant.Platform, "PUT", "/api/web-analytics/settings", s), 200)
+	js := b.public(httptest.NewRequest("GET", "/hooks/web-analytics/script.js", nil)).Body.String()
+	if !strings.Contains(js, `secret = ["invite","token"]`) || strings.Contains(js, "location.href") || strings.Contains(js, "SECRET_PARAMETERS") {
+		t.Fatal(js)
 	}
 }
