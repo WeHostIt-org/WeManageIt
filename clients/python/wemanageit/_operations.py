@@ -13994,6 +13994,25 @@ class Operations:
         """
         return self.call("GET", "/api/approvals", query, None)
 
+    def read_approval_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the approval settings.
+
+        soleAdministrator lets an installation's only administrator approve their own requests, where the module that asks allows it (plugins do), with a recent sign-in and a written reason. otherAdministrators says whether another must approve a change; pending is one that waits.
+
+        ``GET /api/approvals/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/approvals/settings", query, None)
+
+    def save_approval_settings(self, body: Any) -> Any:
+        """Save the approval settings.
+
+        Current version and a reason of 10 to 1,000 characters required. Needs a person signed in to the web app or the desktop client, and a recent sign-in. While there is another administrator it answers 202 with pending: they approve the change under Approvals (72 hours). Otherwise it takes effect at once, is audited and announced. 409 when the settings changed or a change already waits.
+
+        ``PUT /api/approvals/settings`` · requires administrator.
+        Body schema: ``ApprovalSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/approvals/settings", None, body)
+
     def read_approval(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read an approval.
 
@@ -14006,7 +14025,7 @@ class Operations:
     def approve(self, id: str, body: Any) -> Any:
         """Approve.
 
-        payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, outside its groups or roles); 409 when already answered or expired.
+        payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, unless soleAdmin says they are the only administrator, who then sends a reason of 10 to 1,000 characters; outside its groups or roles); 409 when already answered or expired.
 
         ``POST /api/approvals/{id}/approve`` · requires any role.
         Body schema: ``ApproveInput`` in the OpenAPI contract.

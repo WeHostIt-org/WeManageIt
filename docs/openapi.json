@@ -13822,6 +13822,9 @@
           "runId": {
             "type": "string"
           },
+          "soleAdmin": {
+            "type": "boolean"
+          },
           "sourceId": {
             "type": "string"
           },
@@ -13871,6 +13874,69 @@
         },
         "type": "object"
       },
+      "ApprovalSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "otherAdministrators": {
+            "type": "boolean"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "approvalId": {
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "requestedBy": {
+                    "type": "string"
+                  },
+                  "soleAdministrator": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "soleAdministrator": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ApprovalSettingsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "soleAdministrator": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ApproveInput": {
         "additionalProperties": false,
         "properties": {
@@ -13884,6 +13950,9 @@
                 "type": "null"
               }
             ]
+          },
+          "reason": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -226683,6 +226752,269 @@
         "x-access": "user"
       }
     },
+    "/api/approvals/settings": {
+      "get": {
+        "description": "soleAdministrator lets an installation's only administrator approve their own requests, where the module that asks allows it (plugins do), with a recent sign-in and a written reason. otherAdministrators says whether another must approve a change; pending is one that waits.",
+        "operationId": "get_api_approvals_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalSettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read the approval settings",
+        "tags": [
+          "approvals"
+        ],
+        "x-access": "admin"
+      },
+      "put": {
+        "description": "Current version and a reason of 10 to 1,000 characters required. Needs a person signed in to the web app or the desktop client, and a recent sign-in. While there is another administrator it answers 202 with pending: they approve the change under Approvals (72 hours). Otherwise it takes effect at once, is audited and announced. 409 when the settings changed or a change already waits.",
+        "operationId": "put_api_approvals_settings",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalSettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalSettings"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Save the approval settings",
+        "tags": [
+          "approvals"
+        ],
+        "x-access": "admin"
+      }
+    },
     "/api/approvals/{id}": {
       "get": {
         "description": "With its links, for an open workflow or Flow approval only: the approval page, and the resume and cancel endpoints (POST /hooks/approvals/{kind}/{run}/{key}/resume or /cancel with the token, a JSON body as the response).",
@@ -226817,7 +227149,7 @@
     },
     "/api/approvals/{id}/approve": {
       "post": {
-        "description": "payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, outside its groups or roles); 409 when already answered or expired.",
+        "description": "payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, unless soleAdmin says they are the only administrator, who then sends a reason of 10 to 1,000 characters; outside its groups or roles); 409 when already answered or expired.",
         "operationId": "post_api_approvals_id_approve",
         "parameters": [
           {

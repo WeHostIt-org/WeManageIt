@@ -162,8 +162,10 @@ export type AppTemplateValues = { values?: Record<string, string>; };
 export type AppTemplates = Record<string, Record<string, string>>;
 export type AppTypes = { types: string; };
 export type AppTypesInput = { files?: Record<string, string> | null; tables?: string[] | null; };
-export type Approval = { canRespond: boolean; createdAt: string; description: string; disallowSelf: boolean; expiresAt: string; form: unknown; groups: string[] | null; id: string; key: string; kind: string; message: string; requireAuth: boolean; resolvedAt: string | null; responder: string; response: Record<string, unknown> | null; roles: string[] | null; runId: string; sourceId: string; sourceName: string; startedBy: string; state: string; stepUp: boolean; title: string; urls: { cancel: string; page: string; resume: string; } | null; why: string; workspaceId: string; };
-export type ApproveInput = { payload?: Record<string, unknown> | null; };
+export type Approval = { canRespond: boolean; createdAt: string; description: string; disallowSelf: boolean; expiresAt: string; form: unknown; groups: string[] | null; id: string; key: string; kind: string; message: string; requireAuth: boolean; resolvedAt: string | null; responder: string; response: Record<string, unknown> | null; roles: string[] | null; runId: string; soleAdmin: boolean; sourceId: string; sourceName: string; startedBy: string; state: string; stepUp: boolean; title: string; urls: { cancel: string; page: string; resume: string; } | null; why: string; workspaceId: string; };
+export type ApprovalSettings = { otherAdministrators: boolean; pending: { approvalId: string; expiresAt: string; requestedBy: string; soleAdministrator: boolean; } | null; soleAdministrator: boolean; updatedAt: string; updatedBy: string; version: number; };
+export type ApprovalSettingsInput = { reason?: string; soleAdministrator?: boolean; version?: number; };
+export type ApproveInput = { payload?: Record<string, unknown> | null; reason?: string; };
 export type ArtifactDetail = { components: number; coverage: string; createdAt: string; digests: string[] | null; ecosystems: string[] | null; format: string; generator: string; id: string; identity: string; kind: string; lastScan: { adapter: string; advisories: number; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; } | null; name: string; notes: string[] | null; open: Record<string, number> | null; os: string; platform: string; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scans: ({ adapter: string; advisories: number; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; })[] | null; };
 export type AssessConfig = { enabled?: boolean; environmentId?: string; everyHours?: number; packs?: string[] | null; updatedAt?: string | null; updatedBy?: string; version: number; };
 export type AssessOverview = { available: boolean; canException: boolean; canRun: boolean; canSettings: boolean; packs: ({ checks: number; id: string; name: string; })[] | null; servers: ({ checkedAt: string | null; eligible: boolean; enabled: boolean; environmentId: string; errors: number; everyHours: number; failed: number; failedCritical: number; failedHigh: number; message: string; name: string; notApplicable: number; packs: string[] | null; passed: number; running: boolean; score: number | null; state: string; tookMs: number; waived: number; })[] | null; stopped: boolean; };
@@ -11095,6 +11097,18 @@ export interface Operations {
    */
   listApprovals(query?: Query): Promise<Approval[]>;
   /**
+   * Read the approval settings.
+   * soleAdministrator lets an installation's only administrator approve their own requests, where the module that asks allows it (plugins do), with a recent sign-in and a written reason. otherAdministrators says whether another must approve a change; pending is one that waits.
+   * `GET /api/approvals/settings` · requires administrator.
+   */
+  readApprovalSettings(query?: Query): Promise<ApprovalSettings>;
+  /**
+   * Save the approval settings.
+   * Current version and a reason of 10 to 1,000 characters required. Needs a person signed in to the web app or the desktop client, and a recent sign-in. While there is another administrator it answers 202 with pending: they approve the change under Approvals (72 hours). Otherwise it takes effect at once, is audited and announced. 409 when the settings changed or a change already waits.
+   * `PUT /api/approvals/settings` · requires administrator.
+   */
+  saveApprovalSettings(body: ApprovalSettingsInput): Promise<ApprovalSettings>;
+  /**
    * Read an approval.
    * With its links, for an open workflow or Flow approval only: the approval page, and the resume and cancel endpoints (POST /hooks/approvals/{kind}/{run}/{key}/resume or /cancel with the token, a JSON body as the response).
    * `GET /api/approvals/{id}` · requires any role.
@@ -11102,7 +11116,7 @@ export interface Operations {
   readApproval(id: string, query?: Query): Promise<Approval>;
   /**
    * Approve.
-   * payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, outside its groups or roles); 409 when already answered or expired.
+   * payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, unless soleAdmin says they are the only administrator, who then sends a reason of 10 to 1,000 characters; outside its groups or roles); 409 when already answered or expired.
    * `POST /api/approvals/{id}/approve` · requires any role.
    */
   approve(id: string, body: ApproveInput): Promise<Approval>;
@@ -20352,6 +20366,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readAppSettings: ["GET","/api/apps/settings",[],false],
   readAppTemplates: ["GET","/api/apps/templates",[],false],
   readApproval: ["GET","/api/approvals/{id}",["id"],false],
+  readApprovalSettings: ["GET","/api/approvals/settings",[],false],
   readAssessmentSettings: ["GET","/api/assessments/settings",[],false],
   readAssessmentsOverview: ["GET","/api/assessments",[],false],
   readAssetHealth: ["GET","/api/inventory/health",[],false],
@@ -21126,6 +21141,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runTransferJob: ["POST","/api/transfer-jobs/{id}/run",["id"],true],
   saveAccessRequestSettings: ["PUT","/api/remote/access-settings",[],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
+  saveApprovalSettings: ["PUT","/api/approvals/settings",[],true],
   saveAssessmentSettings: ["PUT","/api/assessments/settings",[],true],
   saveAssetSIncidentSettings: ["PUT","/api/incident-assets/{asset}",["asset"],true],
   saveAuditSettings: ["PUT","/api/audit/settings",[],true],

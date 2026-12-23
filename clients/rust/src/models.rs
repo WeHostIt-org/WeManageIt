@@ -6879,6 +6879,8 @@ pub struct Approval {
     pub roles: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "runId")]
     pub run_id: ::std::string::String,
+    #[serde(rename = "soleAdmin")]
+    pub sole_admin: bool,
     #[serde(rename = "sourceId")]
     pub source_id: ::std::string::String,
     #[serde(rename = "sourceName")]
@@ -6899,6 +6901,49 @@ pub struct Approval {
     pub workspace_id: ::std::string::String,
 }
 
+/// `ApprovalSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettings {
+    #[serde(rename = "otherAdministrators")]
+    pub other_administrators: bool,
+    #[serde(rename = "pending", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending: ::std::option::Option<ApprovalSettingsPending>,
+    #[serde(rename = "soleAdministrator")]
+    pub sole_administrator: bool,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `ApprovalSettingsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettingsInput {
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "soleAdministrator", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sole_administrator: ::std::option::Option<bool>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettingsPending {
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "requestedBy")]
+    pub requested_by: ::std::string::String,
+    #[serde(rename = "soleAdministrator")]
+    pub sole_administrator: bool,
+}
+
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ApprovalUrls {
@@ -6916,6 +6961,8 @@ pub struct ApprovalUrls {
 pub struct ApproveInput {
     #[serde(rename = "payload", skip_serializing_if = "::std::option::Option::is_none")]
     pub payload: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
 }
 
 /// `ArtifactDetail` in the OpenAPI contract.

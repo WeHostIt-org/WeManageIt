@@ -55,6 +55,9 @@ export type Approval = {
   resolvedAt?: string;
   canRespond: boolean;
   why?: string;
+  // soleAdmin: the caller asked for this and is the only administrator, so
+  // they may approve it themselves, with a reason and a recent sign-in.
+  soleAdmin?: boolean;
   urls?: { page: string; resume: string; cancel: string };
 };
 
@@ -77,6 +80,10 @@ function rules(a: Pick<Approval, "requireAuth" | "disallowSelf" | "groups">) {
   return out.join(" · ");
 }
 
+// REASON is how long a written reason is (approvals/sole.go).
+const REASON = { least: 10, most: 1000 };
+const enough = (s: string) => [...s.trim()].length >= REASON.least;
+
 // Respond is an approval's prompt: its description, its form, and the
 // buttons to approve or reject, for people who may respond.
 export function Respond({
@@ -88,6 +95,7 @@ export function Respond({
 }) {
   const [values, setValues] = useState<Values>(() => defaults(approval.form)),
     [note, setNote] = useState(""),
+    [reason, setReason] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   // Teleport access requests only where the edition runs Teleport.
@@ -99,6 +107,7 @@ export function Respond({
       const out = approve
         ? await api<Approval>(`/approvals/${approval.id}/approve`, "POST", {
             payload: values,
+            ...(approval.soleAdmin ? { reason: reason.trim() } : {}),
           })
         : await api<Approval>(`/approvals/${approval.id}/reject`, "POST", {
             message: note,
@@ -153,6 +162,28 @@ export function Respond({
               onChange={setValues}
             />
           )}
+          {approval.soleAdmin && (
+            <>
+              <p className="notice">
+                You asked for this, and there is no other administrator to
+                approve it. You may approve it yourself: say why, and confirm
+                it&apos;s you when asked. The reason is recorded in the audit
+                log and a notice is sent.
+              </p>
+              <Field
+                label="Reason"
+                hint={`Needed to approve, ${REASON.least} to ${REASON.most} characters.`}
+              >
+                <textarea
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  maxLength={REASON.most}
+                  rows={2}
+                  required
+                />
+              </Field>
+            </>
+          )}
           <Field label="Message" hint="Shown with a rejection.">
             <input
               value={note}
@@ -164,7 +195,11 @@ export function Respond({
             <Button
               busyLabel="Approving…"
               type="button"
-              disabled={busy || gaps.length > 0}
+              disabled={
+                busy ||
+                gaps.length > 0 ||
+                (approval.soleAdmin && !enough(reason))
+              }
               onClick={() => answer(true)}
             >
               <Check size={16} /> Approve
@@ -252,8 +287,145 @@ function Links({ urls }: { urls: NonNullable<Approval["urls"]> }) {
   );
 }
 
+type ApprovalSettings = {
+  soleAdministrator: boolean;
+  otherAdministrators: boolean;
+  pending?: {
+    approvalId: string;
+    soleAdministrator: boolean;
+    requestedBy: string;
+    expiresAt: string;
+  };
+  version: number;
+  updatedBy: string;
+  updatedAt: string;
+};
+
+// SoleSettings shows administrators whether the only administrator may
+// approve their own requests, and changes it.
+function SoleSettings({ onAsked }: { onAsked: () => void }) {
+  const [saved, setSaved] = useState<ApprovalSettings | null>(null),
+    [on, setOn] = useState(true),
+    [reason, setReason] = useState(""),
+    [busy, setBusy] = useState(false),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  function show(s: ApprovalSettings) {
+    setSaved(s);
+    setOn(s.soleAdministrator);
+  }
+  useEffect(() => {
+    api<ApprovalSettings>("/approvals/settings")
+      .then(show)
+      .catch((e) => setError(message(e)));
+  }, []);
+  async function save() {
+    if (!saved) return;
+    setBusy(true);
+    setError("");
+    try {
+      const next = await api<ApprovalSettings>("/approvals/settings", "PUT", {
+        soleAdministrator: on,
+        reason: reason.trim(),
+        version: saved.version,
+      });
+      setNotice(
+        next.pending
+          ? "Another administrator has to approve this change. It waits in the list."
+          : "Approval settings saved.",
+      );
+      show(next);
+      setReason("");
+      onAsked();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const changed = !!saved && on !== saved.soleAdministrator;
+  return (
+    <details className="panel">
+      <summary>Approval Settings</summary>
+      <ErrorBox error={error} />
+      {notice && (
+        <div className="notice" role="status">
+          {notice}
+        </div>
+      )}
+      {!saved ? (
+        !error && <LoadingPlaceholder label="Loading the settings…" />
+      ) : (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={on}
+              disabled={busy || !!saved.pending}
+              onChange={(e) => setOn(e.target.checked)}
+            />
+            Let the only administrator approve their own requests
+          </label>
+          <p className="muted">
+            For requests another administrator has to approve, when there is no
+            other. It takes a recent sign-in and a written reason, and is
+            audited and announced.{" "}
+            {saved.otherAdministrators
+              ? "There is another administrator now, so their approval is needed whatever this says."
+              : "You are the only administrator now."}
+          </p>
+          {saved.pending && (
+            <p className="muted">
+              {saved.pending.requestedBy} asked to turn this{" "}
+              {saved.pending.soleAdministrator ? "on" : "off"}. It waits for
+              another administrator until{" "}
+              {formatDateTime(saved.pending.expiresAt)}.
+            </p>
+          )}
+          {changed && (
+            <>
+              <Field
+                label="Reason"
+                hint={`${REASON.least} to ${REASON.most} characters.${
+                  saved.otherAdministrators
+                    ? " Another administrator has to approve the change."
+                    : ""
+                }`}
+              >
+                <textarea
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  maxLength={REASON.most}
+                  rows={2}
+                  required
+                />
+              </Field>
+              <div className="form-actions">
+                <Button
+                  busyLabel="Saving…"
+                  type="button"
+                  disabled={busy || !enough(reason)}
+                  onClick={save}
+                >
+                  Save Settings
+                </Button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </details>
+  );
+}
+
 // Approvals is the inbox: what runs wait for in the selected workspace.
-export default function Approvals({ workspace }: { workspace?: string }) {
+export default function Approvals({
+  workspace,
+  admin,
+}: {
+  workspace?: string;
+  admin?: boolean;
+}) {
   const [list, setList] = useState<Approval[]>([]),
     [all, setAll] = useState(false),
     [open, setOpen] = useState(""),
@@ -365,6 +537,7 @@ export default function Approvals({ workspace }: { workspace?: string }) {
           ))}
         </div>
       )}
+      {admin && <SoleSettings onAsked={() => void load()} />}
     </>
   );
 }

@@ -19978,6 +19978,30 @@
     "Status": 200
   },
   {
+    "Name": "readApprovalSettings",
+    "Method": "GET",
+    "Path": "/api/approvals/settings",
+    "Title": "Read the approval settings",
+    "Note": "soleAdministrator lets an installation's only administrator approve their own requests, where the module that asks allows it (plugins do), with a recent sign-in and a written reason. otherAdministrators says whether another must approve a change; pending is one that waits.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ApprovalSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveApprovalSettings",
+    "Method": "PUT",
+    "Path": "/api/approvals/settings",
+    "Title": "Save the approval settings",
+    "Note": "Current version and a reason of 10 to 1,000 characters required. Needs a person signed in to the web app or the desktop client, and a recent sign-in. While there is another administrator it answers 202 with pending: they approve the change under Approvals (72 hours). Otherwise it takes effect at once, is audited and announced. 409 when the settings changed or a change already waits.",
+    "Access": "admin",
+    "Input": "ApprovalSettingsInput",
+    "Output": "ApprovalSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readApproval",
     "Method": "GET",
     "Path": "/api/approvals/{id}",
@@ -19996,7 +20020,7 @@
     "Method": "POST",
     "Path": "/api/approvals/{id}/approve",
     "Title": "Approve",
-    "Note": "payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, outside its groups or roles); 409 when already answered or expired.",
+    "Note": "payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, unless soleAdmin says they are the only administrator, who then sends a reason of 10 to 1,000 characters; outside its groups or roles); 409 when already answered or expired.",
     "Access": "user",
     "Input": "ApproveInput",
     "Output": "Approval",
