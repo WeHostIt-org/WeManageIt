@@ -3,6 +3,7 @@ package crowdsec
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -80,6 +81,17 @@ func TestCS5NotificationTemplate(t *testing.T) {
 		if _, code, body := f.plan(PlanInput{Kind: "template", Template: &bad}); code != 400 {
 			t.Fatalf("%+v: %d %s", bad, code, body)
 		}
+	}
+	// A Shared Value that needs a second administrator waits for one.
+	var given sharedvalues.Consumer
+	sharedvalues.SetHandover(func(_ context.Context, c sharedvalues.Consumer, _ []string) error {
+		given = c
+		return errors.New("not agreed")
+	})
+	_, code, body := f.plan(PlanInput{Kind: "template", Template: &crowdsecconf.Template{Kind: crowdsecconf.TemplateNotifySlack, Name: "ops", SecretValue: "CROWDSEC_HOOK"}})
+	sharedvalues.SetHandover(nil)
+	if code != 400 || !strings.Contains(body, "not agreed") || given.Kind != "notification" {
+		t.Fatalf("%d %s %+v", code, body, given)
 	}
 	p, code, body := f.plan(PlanInput{Kind: "template", Template: &crowdsecconf.Template{Kind: crowdsecconf.TemplateNotifySlack, Name: "ops", SecretValue: "CROWDSEC_HOOK"}})
 	if code != 201 || strings.Contains(body, fakeSecret) || len(p.Files) != 1 || p.Files[0].Path != "notifications/wmi-ops.yaml" || len(p.Warnings) == 0 || !strings.Contains(body, "wmi-ops") {

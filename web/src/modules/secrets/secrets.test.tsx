@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "../observe/lib/testing";
+import { HandoverTable } from "./Access";
 import { DeleteView } from "./Dialogs";
 import {
   counts,
@@ -276,8 +277,8 @@ test("settings are checked and their changes named", () => {
     filesMinutes: 5,
     filesKeepHours: 24,
     filesDropOnStop: false,
-    version: 0,
     filesDropSensitive: true,
+    version: 0,
   };
   assert.deepEqual(settingsProblems(s), []);
   assert.equal(settingsProblems({ ...s, hideSeconds: 1 }).length, 1);
@@ -341,4 +342,28 @@ test("settings are checked and their changes named", () => {
     secret: "x",
   });
   assert.equal(place("#Secrets?tab=nope").tab, "inventory");
+});
+
+test("approved uses say what gets which secret and can be revoked", () => {
+  const html = renderToStaticMarkup(
+    <HandoverTable
+      list={[
+        {
+          id: "h1",
+          secret: "LIVE_TOKEN",
+          consumer: "the Action nightly",
+          username: "ann",
+          approver: "bob",
+          agreedAt: "2026-01-02T03:04:05Z",
+          usedAt: null,
+        },
+      ]}
+      onRevoke={() => undefined}
+    />,
+  );
+  assert.ok(html.includes("LIVE_TOKEN") && html.includes("the Action nightly"));
+  assert.ok(html.includes("bob, asked by ann") && html.includes("Never"));
+  assert.ok(
+    html.includes('aria-label="Revoke LIVE_TOKEN for the Action nightly"'),
+  );
 });

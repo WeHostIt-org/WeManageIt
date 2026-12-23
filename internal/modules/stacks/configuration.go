@@ -275,6 +275,9 @@ func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]strin
 	for _, r := range refs {
 		list = append(list, r)
 	}
+	if err = sharedvalues.Handover(ctx, list...); err != nil {
+		return nil, err
+	}
 	resolved, err := secretref.Resolve(ctx, m.DB, m.Vault, list)
 	if err != nil {
 		return nil, err
@@ -293,6 +296,26 @@ func (m *Module) resolve(ctx context.Context, c Configuration) (map[string]strin
 // be saved while it is sealed.
 func (m *Module) check(ctx context.Context, c Configuration) error {
 	return sharedvalues.Check(ctx, m.DB, c.Bindings)
+}
+
+// References are every Shared Value and bao:// reference the configuration
+// names: its bindings, and what its env file and commands refer to.
+func (c Configuration) References() map[string]string {
+	out := map[string]string{}
+	for k, v := range c.Bindings {
+		out[k] = v
+	}
+	for k, v := range envReferences(c.EnvFile) {
+		out["env "+k] = v
+	}
+	for name, command := range c.Commands {
+		for k, v := range command.Env {
+			if secretref.Is(v) {
+				out["command "+name+" "+k] = strings.TrimSpace(v)
+			}
+		}
+	}
+	return out
 }
 
 // envReference is an env value without its quotes.

@@ -1106,6 +1106,7 @@ func (m *Module) values(ctx context.Context, l loaded, actor platform.User, jobI
 			return nil, false, secrets, err
 		}
 	}
+	ctx = consumer(ctx, l, chosen, actor)
 	if len(refs) > 0 {
 		resolved, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, refs)
 		if err != nil {

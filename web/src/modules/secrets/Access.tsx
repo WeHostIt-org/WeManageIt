@@ -26,6 +26,7 @@ import {
   type Access,
   type AppliesKind,
   type Choices,
+  type Handover,
   type MyAccess,
   type Right,
   type Secret,
@@ -389,6 +390,99 @@ export function AccessPanel({ secret }: { secret: Secret }) {
   );
 }
 
+/** HandoverTable lists the consumers a second administrator agreed to. */
+export function HandoverTable({
+  list,
+  onRevoke,
+}: {
+  list: Handover[];
+  onRevoke: (h: Handover) => void;
+}) {
+  return (
+    <div className="table-scroll">
+      <table aria-label="Approved uses of secrets">
+        <thead>
+          <tr>
+            <th>SECRET</th>
+            <th>GOES TO</th>
+            <th>APPROVED</th>
+            <th>LAST USED</th>
+            <th>
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((h) => (
+            <tr key={h.id}>
+              <td>{h.secret}</td>
+              <td>{h.consumer}</td>
+              <td>
+                {formatDateTime(h.agreedAt)}
+                <div className="muted">
+                  {h.approver}, asked by {h.username}
+                </div>
+              </td>
+              <td>{h.usedAt ? <Ago at={h.usedAt} /> : "Never"}</td>
+              <td>
+                <button
+                  type="button"
+                  aria-label={`Revoke ${h.secret} for ${h.consumer}`}
+                  onClick={() => onRevoke(h)}
+                >
+                  Revoke
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Handovers shows them, when there are any. */
+function Handovers() {
+  const read = useList<Handover[]>("/secret-handovers"),
+    [error, setError] = useState("");
+  const revoke = async (h: Handover) => {
+    if (
+      !(await confirmAction({
+        title: "Revoke This Use?",
+        body: `The next time ${h.consumer} runs, another administrator is asked again whether it gets ${h.secret}.`,
+        confirmLabel: "Revoke",
+      }))
+    )
+      return;
+    try {
+      await api(`/secret-handovers/${h.id}`, "DELETE");
+      await read.reload();
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+  if (read.data && read.data.length === 0 && !read.error) return null;
+  return (
+    <>
+      <ErrorBox error={error} />
+      <ListState
+        read={read}
+        loading={
+          <LoadingPlaceholder label="Loading approved uses…" kind="table" />
+        }
+        empty={null}
+      >
+        <Panel title="Approved Uses" flush>
+          <HandoverTable
+            list={read.data ?? []}
+            onRevoke={(h) => void revoke(h)}
+          />
+        </Panel>
+      </ListState>
+    </>
+  );
+}
+
 /** AccessTab lists access to every secret, for administrators. */
 export function AccessTab() {
   const read = useList<Access[]>("/secret-access"),
@@ -450,6 +544,7 @@ export function AccessTab() {
           />
         </Panel>
       </ListState>
+      <Handovers />
     </>
   );
 }

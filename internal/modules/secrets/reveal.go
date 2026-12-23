@@ -264,7 +264,7 @@ func (m *Module) ApprovalPermit(ctx context.Context, a approvals.Approval, u pla
 	}
 	var barred bool
 	if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM secret_admin_requests WHERE id::text=$1 AND $2=ANY(excluded)) OR EXISTS(SELECT 1 FROM secret_requests WHERE id::text=$1 AND $2=ANY(excluded))`, a.RunID, u.ID).Scan(&barred); err != nil || barred {
-		return false, "You gave this person their access, so an administrator who did not has to approve this"
+		return false, "You gave this person their access or wrote what gets the secret, so another administrator has to approve this"
 	}
 	return true, ""
 }

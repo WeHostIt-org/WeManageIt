@@ -185,6 +185,7 @@ func (e *egressFor) named(host string) bool {
 
 // resolved are the values auth templates read: shared values resolved.
 func (m *Module) resolved(ctx context.Context, e *egressFor) (map[string]string, error) {
+	ctx = consumer(ctx, &e.Plugin.Manifest, e.Connection, e.Values)
 	out := map[string]string{}
 	for k, v := range e.Values {
 		out[k] = v

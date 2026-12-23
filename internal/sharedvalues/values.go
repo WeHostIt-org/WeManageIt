@@ -63,6 +63,9 @@ func Lookup(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, names 
 	if len(names) == 0 {
 		return out, nil
 	}
+	if err := Handover(ctx, names...); err != nil {
+		return nil, err
+	}
 	if db == nil || vault == nil {
 		return nil, errors.New("Shared value storage unavailable")
 	}
@@ -137,6 +140,9 @@ func Resolve(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, bindi
 	}
 	values, err := Lookup(ctx, db, vault, names)
 	if err != nil {
+		return nil, err
+	}
+	if err = Handover(ctx, refs...); err != nil {
 		return nil, err
 	}
 	resolved, err := secretref.Resolve(ctx, db, vault, refs)

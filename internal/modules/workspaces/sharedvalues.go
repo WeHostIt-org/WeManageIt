@@ -136,6 +136,19 @@ func (m *Module) setSharedValues(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sort.Strings(names)
+	// Everyone who edits in the workspace may then hand them to their code.
+	id := r.PathValue("id")
+	var before []string
+	var name string
+	if err := m.DB.QueryRow(r.Context(), `SELECT name,shared_values FROM workspaces WHERE id::text=$1`, id).Scan(&name, &before); err != nil {
+		platform.Error(w, 404, "Workspace not found")
+		return
+	}
+	added := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return slices.Contains(before, n) })
+	if err := sharedvalues.Disclosed(r.Context(), Caller(r.Context()), added, sharedvalues.Place{Workspace: id, List: name}); err != nil {
+		platform.Error(w, 409, err.Error())
+		return
+	}
 	tag, err := m.DB.Exec(r.Context(), `UPDATE workspaces SET shared_values=$2,version=version+1 WHERE id::text=$1 AND version=$3`, r.PathValue("id"), names, in.Version)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the shared values")

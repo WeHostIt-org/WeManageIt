@@ -656,6 +656,17 @@ export type Choices = {
   tenants: Choice[];
 };
 
+/** Handover is a use of a secret that a second administrator agreed to. */
+export type Handover = {
+  id: string;
+  secret: string;
+  consumer: string;
+  username: string;
+  approver: string;
+  agreedAt: string;
+  usedAt: string | null;
+};
+
 export type MyAccess = {
   access: Access[];
   reveals: { secretId: string; secretName: string; request: SecretRequest }[];

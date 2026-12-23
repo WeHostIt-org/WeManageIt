@@ -126,6 +126,10 @@ func (m *Module) adminAnswered(ctx context.Context, a approvals.Approval) {
 		m.targetsAnswered(ctx, a, userID, reason, target)
 		return
 	}
+	if err == nil && state == "approved" && kind == handoverKind {
+		m.handoverAnswered(ctx, a, username, reason, target)
+		return
+	}
 	if err != nil || state != "approved" || !strings.HasPrefix(kind, masterKind) {
 		return // The person who asked uses an approval of another kind.
 	}

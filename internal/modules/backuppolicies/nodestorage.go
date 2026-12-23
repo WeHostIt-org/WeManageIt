@@ -57,7 +57,7 @@ func (m *Module) S3Client(ctx context.Context, ref string) (*s3.Client, S3Reposi
 	if err != nil {
 		return nil, repo, "", err
 	}
-	if values, err = m.resolveShared(ctx, values, shared); err != nil {
+	if values, err = m.resolveShared(toRepository(ctx, repo.ID, repo.Name, "s3", config, ""), values, shared); err != nil {
 		return nil, repo, "", err
 	}
 	provider := str(config, "provider")

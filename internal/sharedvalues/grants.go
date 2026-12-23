@@ -17,6 +17,8 @@ type Place struct {
 	Stack, StackID string
 	// Container is a container's name on Server.
 	Container string
+	// List is the workspace whose list of values changes, by name.
+	List string
 }
 
 // DB is what reading grants needs: a pool or a transaction.

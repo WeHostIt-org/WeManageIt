@@ -560,6 +560,10 @@ func (m *Module) resolve(ctx context.Context, workspace string, u platform.User,
 	case level < 2:
 		return nil, "", fmt.Errorf("%s may read resource %s but not use it", u.Username, name)
 	}
+	ctx = given(ctx, s, len(seen) == 0)
+	if err = sharedvalues.Handover(ctx, handedOver(s)...); err != nil {
+		return nil, "", fmt.Errorf("Resource %s: %w", name, err)
+	}
 	key, _, err := m.key(ctx, workspace)
 	if err != nil {
 		return nil, "", err
@@ -599,6 +603,45 @@ func (m *Module) resolve(ctx context.Context, workspace string, u platform.User,
 	return pluginValues(s.Type, out), s.Type, nil
 }
 
+// given says what a resource's secrets are for. Without a consumer that is
+// the connection the resource describes. Where the resource points to
+// decides where its secrets go, so that is part of what is agreed to, and
+// whoever wrote it cannot agree.
+func given(ctx context.Context, s stored, outer bool) context.Context {
+	if _, decided := sharedvalues.ConsumerOf(ctx); outer && !decided {
+		ctx = connection(ctx, s)
+	}
+	open := map[string]any{}
+	for k, v := range s.raw {
+		if _, sealed := sealedValue(v); sealed {
+			v = true
+		}
+		open[k] = v
+	}
+	return sharedvalues.Narrow(ctx, s.UpdatedBy, s.ID, s.Type, open)
+}
+
+// connection makes the connection a resource describes the consumer.
+func connection(ctx context.Context, s stored) context.Context {
+	return sharedvalues.WithConsumer(ctx, sharedvalues.Consumer{Kind: "connection", ID: s.ID, Name: s.Name})
+}
+
+// handedOver names what a resource holds, for sharedvalues.Handover: itself,
+// and the secrets it refers to.
+func handedOver(s stored) []string {
+	names := []string{sharedvalues.CredentialName(s.ID)}
+	for _, v := range s.raw {
+		text, _ := v.(string)
+		if name, ok := strings.CutPrefix(text, varPrefix); ok {
+			names = append(names, name)
+		} else if _, _, ok = splitSecret(text); ok || secretref.Is(text) {
+			names = append(names, text)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 // reference follows $var: and $res: references; secret reports whether
 // the value must be hidden.
 func (m *Module) reference(ctx context.Context, workspace string, u platform.User, job, ref string, seen []string) (any, bool, error) {
@@ -612,12 +655,18 @@ func (m *Module) reference(ctx context.Context, workspace string, u platform.Use
 		if !m.backendAllowed(ctx, u, workspace, backend) {
 			return nil, false, fmt.Errorf("Secret backend %s does not serve this workspace", backend)
 		}
+		if err := sharedvalues.Handover(ctx, ref); err != nil {
+			return nil, false, err
+		}
 		v, err := m.fetch(ctx, backend, key)
 		return v, true, err
 	}
 	if secretref.Is(ref) {
 		// Checked for each run too, like $secret: references.
 		if err := secretref.Allowed(ctx, m.DB, u.Role == "admin", workspace, ref); err != nil {
+			return nil, false, err
+		}
+		if err := sharedvalues.Handover(ctx, ref); err != nil {
 			return nil, false, err
 		}
 		values, err := secretref.Resolve(ctx, m.DB, m.Vault, []string{ref})
@@ -742,7 +791,12 @@ func (m *Module) value(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "A run resolves only its own workspace's resources")
 		return
 	}
-	value, kind, err := m.Resolve(r.Context(), workspace, workspaces.Caller(r.Context()), job, q.Get("name"))
+	// It is given to the run's code, whoever calls with its token.
+	c, ok := sharedvalues.RunConsumer(r.Context(), job)
+	if !ok {
+		c = sharedvalues.Consumer{Kind: "run", ID: job, Name: job, Job: job}
+	}
+	value, kind, err := m.Resolve(sharedvalues.WithConsumer(r.Context(), c), workspace, workspaces.Caller(r.Context()), job, q.Get("name"))
 	if err != nil {
 		platform.Error(w, 404, err.Error())
 		return

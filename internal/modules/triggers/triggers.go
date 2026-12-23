@@ -529,6 +529,8 @@ func (m *Module) secret(ctx context.Context, t Trigger) (string, error) {
 	if t.Secret == "" {
 		return "", nil
 	}
+	// Its settings say which service the credentials are sent to.
+	ctx = sharedvalues.WithConsumer(ctx, sharedvalues.Consumer{Kind: "trigger", ID: t.ID, Name: t.Name, Print: sharedvalues.Print(t.Kind, t.Config), User: platform.User{ID: t.ownerID}})
 	v, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, map[string]string{"S": t.Secret})
 	if err != nil {
 		return "", err

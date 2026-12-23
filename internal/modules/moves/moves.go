@@ -291,7 +291,7 @@ func (m *Module) source(ctx context.Context, in Request) (source, error) {
 			if raw, err := m.Vault.Open(sealed); err == nil {
 				var c stacks.Configuration
 				if json.Unmarshal([]byte(raw), &c) == nil {
-					s.bindings = c.Bindings
+					s.bindings = c.References()
 					if c.Source == "host" {
 						s.hostFiles = c.HostFiles
 						s.scripted = c.HasScripts()

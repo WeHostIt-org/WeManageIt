@@ -179,8 +179,44 @@ container, moving a Stack with its secrets to another Server, and naming it in [
 assigning those. The save is refused and another administrator is asked. The approval covers these secrets at this place:
 save again within 15 minutes. Saving something that has the secret already needs no new approval.
 
-**Not covered:** an Action, a Flow or an infrastructure run that is given a secret as an input can print it. Who may edit
-those is decided by their [Workspace](WORKSPACES.md), and what they used is in their run's record.
+What runs code or sends a value on could give it to whoever wrote the code. So another administrator also agrees to each
+consumer before it gets such a secret. The run fails and says so, and the administrator is asked in the name of the
+person it runs for. Approve it, then run it again. Whoever wrote or last changed what runs does not count as the other
+administrator, and neither does the person who gave the runner their access. An approval that was rejected is not asked
+again for a day.
+
+The approval is for one secret, one consumer and what decides where the value goes. It holds until that changes. The
+approved uses are listed under **Access → Approved Uses**, where an administrator can revoke one: the next run then asks
+again.
+
+| Consumer | When it is checked | Asked again when this changes |
+| --- | --- | --- |
+| Stack, container, move to another Server | On saving | The secrets it names, or the place |
+| Config files and their assignment | On saving | The secrets they name, or the place |
+| [Workspace](WORKSPACES.md) value list | On saving, for each value you add | The list, when a value is added |
+| Action or script: variables, secret inputs, connection resources, also those its code reads while it runs | At each run, also of a draft | Code, settings, shared modules, dependencies; for an Action with secret inputs also its arguments |
+| Step of a Flow | At each run | The step or the Flow |
+| Flow: Credentials and connection resources of its nodes | At each run, also of a draft | The Flow, its sub-Flows, their steps, or the Credential's own settings, such as its address |
+| Infrastructure plan and apply: variables that refer to a secret, the environment's Credential | At each run | The commit, folder, image, runner, network or variables |
+| GitOps source: secrets its deployments and Stacks name | At each sync that applies them | What the repository says about that deployment or Stack |
+| Plugin connection | At each call | The plugin's version, or the connection's settings |
+| Credential or connection resource used by Core itself, such as for an AI provider or a file connection | When it is opened | The settings of the Credential, such as its address |
+| Event trigger | When it connects | Its source's settings |
+| Backup repository | At each backup, restore and test | Its address and settings |
+| CrowdSec notification | On planning and on applying it | The notification, or the Server |
+| Private package registry | When dependencies are installed | The registry's address |
+| [App](APPS.md) table | Not asked: Core connects to the database itself and hands only rows on | |
+| [Rotation](#rotate-a-secret), export, move to a backend | Before each one starts | Every time |
+
+A secret that Core reads from another backend by its path cannot be told from a production secret, so it counts as one.
+
+When you turn the setting on, what runs by itself stops at such a secret until somebody has run it once and another
+administrator has agreed.
+
+**Output.** The values a run was given are masked in its output, in the run data of a Flow and in the output of a plan,
+also when they are escaped for JSON or a URL or encoded in base64. The result of a run that was given a secret that needs
+a second administrator is masked too, so a later step gets the masked text. Code can still disguise a value: read it
+before you approve.
 
 The setting limits administrators, so one alone cannot loosen it. Turning it off, narrowing it to production secrets,
 allowing break-glass next to it, turning off **Rotations Someone Starts Need a Second Administrator**, or turning on
@@ -504,6 +540,7 @@ delete the value there too. Other secrets are deleted where they are kept.
 | Edit details, scan, create | Administrators in their own right | `secret.update`, `secret.scan`, `secret.create` |
 | Change settings | The same | `secret.settings` |
 | Give access, end access | The same | `secret.access.grant`, `secret.access.revoke` |
+| Give a secret to an Action, a Flow or another [consumer](#require-a-second-administrator) that needs a second administrator | Another administrator in their own right, who did not write it | `secret.handover.request`, `secret.handover`, `secret.handover.revoke` |
 | Approve what joined a host group or project later | The same, with a recent sign-in and a reason, and a second administrator where one is needed | `secret.target.request`, `secret.target.approve` |
 | Ask for access | Everybody, for themselves | `secret.access.request` |
 | Change purpose, sensitivity and expiry | People with the manage right too | `secret.update` |
@@ -527,5 +564,5 @@ The page covers the platform's own secrets. A tenant's data is not in it: tenant
 
 ## In the API
 
-`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` `/api/secret-access`, `/api/secret-exposures`, `/api/secret-reports/{kind}`, `/api/secret-backends`, `/api/secret-leases` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
+`GET /api/secrets`, `/api/secrets/usages`, `/api/secrets/{id}`, `/api/secrets/{id}/impact`, `/api/secrets/{id}/rotation` `/api/secret-access`, `/api/secret-handovers`, `/api/secret-exposures`, `/api/secret-reports/{kind}`, `/api/secret-backends`, `/api/secret-leases` and `/api/secret-rotations` answer with metadata only. `wmi secrets` prints the same on the [command line](CLI.md).
 See the [API reference](API.md). The desktop client does not have this page yet; use the web interface.

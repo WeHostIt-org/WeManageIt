@@ -117,6 +117,7 @@ var moduleRules = map[string]string{
 	"/api/config-assignments":                     "secrets",
 	"/api/config-deliveries":                      "secrets",
 	"/api/secret-targets":                         "secrets",
+	"/api/secret-handovers":                       "secrets",
 	"/api/security-reports":                       "secanalytics",
 	"/api/events":                                 "live",
 	"/api/fail2ban":                               "fail2ban",

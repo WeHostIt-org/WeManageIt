@@ -1736,6 +1736,7 @@ export type SecretExportInput = { ids?: string[] | null; passphrase: string; rea
 export type SecretExported = { bundle: { data: unknown[] | null; format: string; salt: unknown[] | null; version: number; } | null; count: number; state: string; };
 export type SecretExposures = { items: ({ bound: boolean; detail: string; firstSeen: string; kind: string; place: string; secretId: string; secretName: string; seenAt: string; serverId: string; })[] | null; searchedAt: string | null; searching: boolean; skipped: string[] | null; };
 export type SecretFinding = { alerted: boolean; count: number; environmentId: string; excerpt: string; firstAt: string; id: number; kind: string; kindLabel: string; lastAt: string; note: string; origin: string; server: string; status: string; statusAt: string | null; statusBy: string; truncated: boolean; };
+export type SecretHandover = { agreedAt: string; approver: string; consumer: string; id: string; secret: string; usedAt: string | null; username: string; };
 export type SecretImpact = { fresh: boolean; live: number; redeploy: number; scannedAt: string; usages: ({ detail: string; kind: string; name: string; redeploy: boolean; ref: string; server: string; serverId: string; })[] | null; };
 export type SecretImportInput = { apply?: boolean; bundle: { data?: unknown[] | null; format?: string; salt?: unknown[] | null; version?: number; }; passphrase: string; reason?: string; replace?: boolean; };
 export type SecretImported = { applied: boolean; items: ({ action: string; name: string; note: string; })[] | null; };
@@ -1777,8 +1778,8 @@ export type SecretTransitInput = { action: string; key?: string; reason?: string
 export type SecretTransitResult = { error: string; left: number; moved: number; waiting: boolean; };
 export type SecretUpdateInput = { expiresOn?: string | null; owner?: string; ownerKind?: string; ownerRef?: string; production?: boolean; purpose?: string; reason?: string; sensitivity?: string; version: number; };
 export type SecretValueInput = { generate?: boolean; length?: number; reason: string; value?: string; };
-export type SecretsSettings = { accessHours: number; aiFiles: boolean; alerts: boolean; approveRotations: boolean; backendApprover: boolean; bindNeedsGrant: boolean; breakGlass: boolean; expiringDays: number; filesApprover: boolean; filesDropOnStop: boolean; filesKeepHours: number; filesMinutes: number; grantedReveals: boolean; healthMinutes: number; hideSeconds: number; hostGroupTags: string; leaseHours: number; maxConsumers: number; notifyOwner: boolean; pending: { aiFiles: boolean; approveRotations: boolean; backends: boolean; bindings: boolean; breakGlass: boolean; createdAt: string; files: boolean; granted: boolean; productionOnly: boolean; reason: string; secondApprover: boolean; username: string; } | null; productionApprover: boolean; revealMinutes: number; scanMinutes: number; searchHours: number; secondApprover: boolean; staleDays: number; stuckDays: number; tokenDays: number; unusedDays: number; version: number; };
-export type SecretsSettingsInput = { accessHours?: number; aiFiles?: boolean; alerts?: boolean; approveRotations?: boolean; backendApprover?: boolean; bindNeedsGrant?: boolean; breakGlass?: boolean; expiringDays?: number; filesApprover?: boolean; filesDropOnStop?: boolean; filesKeepHours?: number; filesMinutes?: number; grantedReveals?: boolean; healthMinutes?: number; hideSeconds?: number; hostGroupTags?: string; leaseHours?: number; maxConsumers?: number; notifyOwner?: boolean; productionApprover?: boolean; reason?: string; revealMinutes?: number; scanMinutes?: number; searchHours?: number; secondApprover?: boolean; staleDays?: number; stuckDays?: number; tokenDays?: number; unusedDays?: number; version: number; };
+export type SecretsSettings = { accessHours: number; aiFiles: boolean; alerts: boolean; approveRotations: boolean; backendApprover: boolean; bindNeedsGrant: boolean; breakGlass: boolean; expiringDays: number; filesApprover: boolean; filesDropOnStop: boolean; filesDropSensitive: boolean; filesKeepHours: number; filesMinutes: number; grantedReveals: boolean; healthMinutes: number; hideSeconds: number; hostGroupTags: string; leaseHours: number; maxConsumers: number; notifyOwner: boolean; pending: { aiFiles: boolean; approveRotations: boolean; backends: boolean; bindings: boolean; breakGlass: boolean; createdAt: string; files: boolean; granted: boolean; productionOnly: boolean; reason: string; secondApprover: boolean; username: string; } | null; productionApprover: boolean; revealMinutes: number; scanMinutes: number; searchHours: number; secondApprover: boolean; staleDays: number; stuckDays: number; tokenDays: number; unusedDays: number; version: number; };
+export type SecretsSettingsInput = { accessHours?: number; aiFiles?: boolean; alerts?: boolean; approveRotations?: boolean; backendApprover?: boolean; bindNeedsGrant?: boolean; breakGlass?: boolean; expiringDays?: number; filesApprover?: boolean; filesDropOnStop?: boolean; filesDropSensitive?: boolean; filesKeepHours?: number; filesMinutes?: number; grantedReveals?: boolean; healthMinutes?: number; hideSeconds?: number; hostGroupTags?: string; leaseHours?: number; maxConsumers?: number; notifyOwner?: boolean; productionApprover?: boolean; reason?: string; revealMinutes?: number; scanMinutes?: number; searchHours?: number; secondApprover?: boolean; staleDays?: number; stuckDays?: number; tokenDays?: number; unusedDays?: number; version: number; };
 export type SectionPolicies = { policies: ({ mode: string; scope: string; scopeId: string; scopeName: string; section: string; })[] | null; };
 export type SectionPolicyInput = { modes?: Record<string, string> | null; scope?: string; scopeId?: string; };
 export type SectionPrefs = { grouped?: Record<string, boolean> | null; hidden?: string[] | null; panes?: Record<string, number> | null; sidebarCollapsed?: boolean; };
@@ -6817,6 +6818,18 @@ export interface Operations {
    * `POST /api/config-assignments/{id}/end` · requires administrator.
    */
   endConfigFileAssignment(id: string): Promise<OK>;
+  /**
+   * List approved uses of secrets.
+   * Which Actions, Flows, infrastructure environments, plugins and other consumers a second administrator agreed may get a secret. No values.
+   * `GET /api/secret-handovers` · requires administrator.
+   */
+  listApprovedUsesOfSecrets(query?: Query): Promise<SecretHandover[]>;
+  /**
+   * Revoke an approved use.
+   * Administrators in their own right. The consumer's next run asks again. Audited as secret.handover.revoke.
+   * `DELETE /api/secret-handovers/{id}` · requires administrator.
+   */
+  revokeApprovedUse(id: string): Promise<OK>;
   /**
    * Approve Servers a tag pulled in.
    * The Servers named get the config files or the access from now on. 202 when it waits for another administrator. Administrators in their own right, with a recent sign-in and a reason.
@@ -20225,6 +20238,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAppliedRecommendations: ["GET","/api/right-sizing/requests",[],false],
   listApprovalRulesForTeleportAccessRequests: ["GET","/api/teleport/connections/{id}/rules",["id"],false],
   listApprovals: ["GET","/api/approvals",[],false],
+  listApprovedUsesOfSecrets: ["GET","/api/secret-handovers",[],false],
   listApps: ["GET","/api/apps",[],false],
   listAssetKinds: ["GET","/api/inventory/kinds",[],false],
   listAssetSRelationships: ["GET","/api/inventory/assets/{id}/relationships",["id"],false],
@@ -21627,6 +21641,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reviewWebsiteDraft: ["POST","/api/websites/sites/{id}/draft/review",["id"],true],
   revokeAIKey: ["POST","/api/ai/access/keys/{id}/revoke",["id"],true],
   revokeAccessRequestGave: ["POST","/api/remote/requests/{id}/revoke",["id"],true],
+  revokeApprovedUse: ["DELETE","/api/secret-handovers/{id}",["id"],false],
   revokeCalendarSubscription: ["POST","/api/changes/ical-tokens/{id}/revoke",["id"],false],
   revokeConnectAccess: ["DELETE","/api/remote/access/{id}",["id"],false],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],

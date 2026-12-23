@@ -71,7 +71,7 @@ func (f *secretsFixture) clean(what string, b []byte) {
 // approvals, executions and the audit trail and fails on a planted value.
 func (f *secretsFixture) sweep() {
 	f.t.Helper()
-	for _, table := range []string{"audit", "secret_inventory", "secret_usages", "secret_fingerprints", "secret_requests", "secret_access_grants", "alerts", "approvals", "jobs", "stack_values", "search_docs", "user_notifications", "service_logs", "secret_admin_requests", "secret_exposures", "config_trees", "config_versions", "config_assignments", "config_deliveries"} {
+	for _, table := range []string{"audit", "secret_inventory", "secret_usages", "secret_fingerprints", "secret_requests", "secret_access_grants", "alerts", "approvals", "jobs", "stack_values", "search_docs", "user_notifications", "service_logs", "secret_admin_requests", "secret_handovers", "secret_runs", "action_results", "flow_runs", "flow_node_runs", "secret_exposures", "config_trees", "config_versions", "config_assignments", "config_deliveries"} {
 		rows, err := f.app.Auth.DB.Query(f.ctx, `SELECT to_jsonb(t)::text FROM `+table+` t`)
 		if err != nil {
 			f.t.Fatal(err)

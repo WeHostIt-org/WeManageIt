@@ -85301,6 +85301,26 @@ pub struct SecretFinding {
     pub truncated: bool,
 }
 
+/// `SecretHandover` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretHandover {
+    #[serde(rename = "agreedAt")]
+    pub agreed_at: ::std::string::String,
+    #[serde(rename = "approver")]
+    pub approver: ::std::string::String,
+    #[serde(rename = "consumer")]
+    pub consumer: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "secret")]
+    pub secret: ::std::string::String,
+    #[serde(rename = "usedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub used_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+}
+
 /// `SecretImpact` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -86353,6 +86373,8 @@ pub struct SecretsSettings {
     pub files_approver: bool,
     #[serde(rename = "filesDropOnStop")]
     pub files_drop_on_stop: bool,
+    #[serde(rename = "filesDropSensitive")]
+    pub files_drop_sensitive: bool,
     #[serde(rename = "filesKeepHours")]
     pub files_keep_hours: i64,
     #[serde(rename = "filesMinutes")]
@@ -86419,6 +86441,8 @@ pub struct SecretsSettingsInput {
     pub files_approver: ::std::option::Option<bool>,
     #[serde(rename = "filesDropOnStop", skip_serializing_if = "::std::option::Option::is_none")]
     pub files_drop_on_stop: ::std::option::Option<bool>,
+    #[serde(rename = "filesDropSensitive", skip_serializing_if = "::std::option::Option::is_none")]
+    pub files_drop_sensitive: ::std::option::Option<bool>,
     #[serde(rename = "filesKeepHours", skip_serializing_if = "::std::option::Option::is_none")]
     pub files_keep_hours: ::std::option::Option<i64>,
     #[serde(rename = "filesMinutes", skip_serializing_if = "::std::option::Option::is_none")]

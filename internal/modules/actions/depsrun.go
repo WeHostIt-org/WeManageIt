@@ -88,7 +88,8 @@ func (m *Module) registryFor(ctx context.Context, ecosystem string) (*registryAc
 	}
 	access := &registryAccess{Registry: reg}
 	if reg.Credential != "" {
-		v, err := m.secret(ctx, reg.Credential)
+		// It goes to the registry and not to the Action.
+		v, err := m.secret(sharedvalues.WithConsumer(ctx, sharedvalues.Consumer{Kind: "registry", ID: ecosystem, Name: ecosystem, Print: sharedvalues.Print(reg)}), reg.Credential)
 		if err != nil {
 			return nil, fmt.Errorf("Registry credential: %w", err)
 		}

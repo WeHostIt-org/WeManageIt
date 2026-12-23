@@ -7458,6 +7458,24 @@ impl Client {
         self.call("POST", &crate::path("/api/config-assignments/{id}/end", &[("id", id)]), &[], None).await
     }
 
+    /// List approved uses of secrets.
+    ///
+    /// Which Actions, Flows, infrastructure environments, plugins and other consumers a second administrator agreed may get a secret. No values.
+    ///
+    /// `GET /api/secret-handovers` · requires administrator.
+    pub async fn list_approved_uses_of_secrets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-handovers", query, None).await
+    }
+
+    /// Revoke an approved use.
+    ///
+    /// Administrators in their own right. The consumer's next run asks again. Audited as secret.handover.revoke.
+    ///
+    /// `DELETE /api/secret-handovers/{id}` · requires administrator.
+    pub async fn revoke_approved_use(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/secret-handovers/{id}", &[("id", id)]), &[], None).await
+    }
+
     /// Approve Servers a tag pulled in.
     ///
     /// The Servers named get the config files or the access from now on. 202 when it waits for another administrator. Administrators in their own right, with a recent sign-in and a reason.

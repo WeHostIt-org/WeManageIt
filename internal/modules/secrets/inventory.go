@@ -259,6 +259,10 @@ func (m *Module) Scan(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(tenant.AsPlatform(ctx), 5*time.Minute)
 	defer cancel()
 	start, key := m.now(), m.Vault.ID()
+	// The consumers of executions that are over (consumers.go).
+	if _, err := m.DB.Exec(ctx, `DELETE FROM secret_runs r WHERE r.created_at<$1 AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.id::text=r.job_id AND j.state IN ('pending','running'))`, start.Add(-24*time.Hour)); err != nil {
+		return err
+	}
 	exists, tenanted, err := m.columns(ctx)
 	if err != nil {
 		return err

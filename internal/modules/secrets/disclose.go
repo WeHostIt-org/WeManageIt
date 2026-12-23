@@ -46,7 +46,19 @@ func (m *Module) second(ctx context.Context, q querier, s Settings, names []stri
 	// The same place in the backend named directly is the same secret.
 	var behind map[string]bool
 	out := []string{}
+	held, err := m.secondCredentials(ctx, q, s, names)
+	if err != nil {
+		return nil, err
+	}
 	for _, n := range names {
+		if held[n] || strings.HasPrefix(n, "$secret:") {
+			// The inventory does not know what another backend keeps, so it
+			// cannot be told from a production secret.
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+			continue
+		}
 		direct := secretref.Is(n)
 		if slices.Contains(out, n) || !direct && !slices.Contains(secret, n) {
 			continue
@@ -68,6 +80,29 @@ func (m *Module) second(ctx context.Context, q querier, s Settings, names []stri
 		}
 	}
 	slices.Sort(out)
+	return out, nil
+}
+
+// secondCredentials are the Credentials in names (sharedvalues.CredentialName)
+// that need a second administrator.
+func (m *Module) secondCredentials(ctx context.Context, q querier, s Settings, names []string) (map[string]bool, error) {
+	ids, prefix := []string{}, sharedvalues.CredentialName("")
+	for _, n := range names {
+		if id, ok := strings.CutPrefix(n, prefix); ok {
+			ids = append(ids, id)
+		}
+	}
+	out := map[string]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var list []string
+	if err := q.QueryRow(ctx, `SELECT COALESCE(array_agg(ref),'{}') FROM secret_inventory WHERE source='credential' AND gone_at IS NULL AND ref=ANY($1) AND ($2 OR production)`, ids, s.SecondApprover).Scan(&list); err != nil {
+		return nil, err
+	}
+	for _, id := range list {
+		out[prefix+id] = true
+	}
 	return out, nil
 }
 
@@ -176,6 +211,8 @@ func (m *Module) placeName(ctx context.Context, at sharedvalues.Place) string {
 	server := at.Server
 	_ = m.DB.QueryRow(ctx, `SELECT name FROM environments WHERE id::text=$1`, at.Server).Scan(&server)
 	switch {
+	case at.List != "":
+		return "the value list of the workspace " + at.List
 	case at.Stack != "":
 		return "the Stack " + at.Stack + " on " + server
 	case at.Container != "":

@@ -10366,6 +10366,32 @@
     "Status": 200
   },
   {
+    "Name": "listApprovedUsesOfSecrets",
+    "Method": "GET",
+    "Path": "/api/secret-handovers",
+    "Title": "List approved uses of secrets",
+    "Note": "Which Actions, Flows, infrastructure environments, plugins and other consumers a second administrator agreed may get a secret. No values.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretHandover[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "revokeApprovedUse",
+    "Method": "DELETE",
+    "Path": "/api/secret-handovers/{id}",
+    "Title": "Revoke an approved use",
+    "Note": "Administrators in their own right. The consumer's next run asks again. Audited as secret.handover.revoke.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "approveServersTagPulledIn",
     "Method": "POST",
     "Path": "/api/secret-targets",

@@ -40,6 +40,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/secrets/{id}/delete", m.remove)
 	m.registerRotation(mux)
 	m.registerAccess(mux)
+	m.registerHandovers(mux)
 	m.registerStore(mux)
 	m.registerMaster(mux)
 	m.registerExposure(mux)

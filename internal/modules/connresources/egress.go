@@ -138,6 +138,11 @@ func (m *Module) Do(ctx context.Context, use credentials.Use, req *http.Request)
 	if credentials.IsAIType(s.Type) && use.Purpose != credentials.PurposeAIModel {
 		return nil, m.refuse(ctx, use, u, host, credentials.AIRefusal(s.Name))
 	}
+	if use.Purpose == credentials.PurposeAIModel {
+		// Core sends it, to the provider the Credential names; the Flow
+		// around the call never sees it.
+		ctx = connection(ctx, s)
+	}
 	v, _, err := m.resolve(ctx, use.Workspace, u, use.Job, s.Name, nil)
 	if err != nil {
 		return nil, m.refuse(ctx, use, u, host, err)

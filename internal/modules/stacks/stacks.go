@@ -294,7 +294,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	place := sharedvalues.Place{Server: in.EnvironmentID, Stack: in.Name, StackID: id}
-	if err := workspaces.NewBindings(r.Context(), m.DB, oldConfig.Bindings, c.Bindings, place); err != nil {
+	if err := workspaces.NewBindings(r.Context(), m.DB, oldConfig.References(), c.References(), place); err != nil {
 		platform.Error(w, 403, err.Error())
 		return
 	}

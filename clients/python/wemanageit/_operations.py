@@ -7135,6 +7135,24 @@ class Operations:
         """
         return self.call("POST", self._path("/api/config-assignments/{id}/end", {"id": id}), None, None)
 
+    def list_approved_uses_of_secrets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List approved uses of secrets.
+
+        Which Actions, Flows, infrastructure environments, plugins and other consumers a second administrator agreed may get a secret. No values.
+
+        ``GET /api/secret-handovers`` · requires administrator.
+        """
+        return self.call("GET", "/api/secret-handovers", query, None)
+
+    def revoke_approved_use(self, id: str) -> Any:
+        """Revoke an approved use.
+
+        Administrators in their own right. The consumer's next run asks again. Audited as secret.handover.revoke.
+
+        ``DELETE /api/secret-handovers/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/secret-handovers/{id}", {"id": id}), None, None)
+
     def approve_servers_tag_pulled_in(self, body: Any) -> Any:
         """Approve Servers a tag pulled in.
 

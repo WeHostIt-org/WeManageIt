@@ -902,6 +902,7 @@ func (m *Module) connectionInput(ctx context.Context, manifest *pluginkit.Manife
 	var pem []string
 	held := manifest.HeldFields()
 	inv, _ := invocationFrom(ctx)
+	ctx = consumer(ctx, manifest, inv.Connection, values)
 	for _, f := range manifest.Connection.Fields {
 		v := values[f.ID]
 		if held[f.ID] && !inv.Login && manifest.API >= 6 {
