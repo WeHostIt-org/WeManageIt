@@ -361,6 +361,9 @@ const NotifyAddOns = named(() => import("./modules/notify/AddOns"), "AddOns");
 const Inventory = lazy(() => import("./modules/inventory/Inventory"));
 const ServiceMap = lazy(() => import("./modules/inventory/ServiceMap"));
 const Hardware = lazy(() => import("./modules/inventory/Hardware"));
+const NetworkInventory = lazy(
+  () => import("./modules/network/NetworkInventory"),
+);
 const RelatedPanel = lazy(() => import("./modules/inventory/RelatedPanel"));
 const SearchPage = lazy(() => import("./modules/search/SearchPage"));
 const Security = lazy(() => import("./modules/auth/Security"));
@@ -2130,6 +2133,7 @@ export default function App() {
     ["Environments", Server],
     // The inventory replaces Resources (decision 6).
     ["Inventory", Tags],
+    ["Network inventory", Waypoints],
     ["Service map", Network],
     ["Hardware", Cpu],
     ["Fleets", Satellite],
@@ -2930,6 +2934,9 @@ export default function App() {
                 )}
                 {page === "Service map" && <ServiceMap />}
                 {page === "Hardware" && <Hardware />}
+                {page === "Network inventory" && (
+                  <NetworkInventory admin={admin} />
+                )}
                 {page === "Environments" && (
                   <Environments
                     environments={environments}

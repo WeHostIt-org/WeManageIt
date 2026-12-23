@@ -596,6 +596,12 @@ export const settingsCategories: SettingsCategory[] = [
         "tab=settings",
       ),
       away(
+        "Network Discovery",
+        "Network inventory",
+        "What agents and cloud accounts report, how often, and who approves DNS changes.",
+        ["ipam", "dns", "prefixes", "neighbours"],
+      ),
+      away(
         "App Publishing",
         "Apps",
         "Whether apps may be published to anyone without signing in.",

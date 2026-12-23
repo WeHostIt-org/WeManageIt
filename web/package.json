@@ -22,6 +22,7 @@
     "test:page-width": "node tests/page-width.mjs",
     "test:update-proposals": "node tests/update-proposals.mjs",
     "test:supply-chain": "node tests/supply-chain.mjs",
+    "test:network-inventory": "node tests/network-inventory.mjs",
     "test:procedures": "node tests/procedures.mjs",
     "test:executions": "node tests/executions.mjs",
     "test:schedules": "node tests/schedules.mjs",

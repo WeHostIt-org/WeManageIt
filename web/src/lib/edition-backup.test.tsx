@@ -63,6 +63,7 @@ test("WeRecoverIt opens on Backups and keeps the pages backups need", () => {
     "Image updates",
     "Update proposals",
     "Supply chain",
+    "Network inventory",
     "Vulnerabilities",
     "Compose stacks",
     "Marketplace",

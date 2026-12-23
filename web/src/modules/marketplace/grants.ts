@@ -70,6 +70,7 @@ export function grants(m: Manifest) {
       workRequestForms?: { id: string }[];
       flowTemplates?: { id: string }[];
       siteRoute?: unknown;
+      network?: { leases?: string; apply?: string };
     };
   };
   const lc = later.contributes;
@@ -89,6 +90,12 @@ export function grants(m: Manifest) {
   if (m.api >= 17) {
     for (const t of lc?.flowTemplates ?? []) out.push(`flow-template:${t.id}`);
     if (lc?.siteRoute) out.push("site-route");
+  }
+  // API 18 (pluginkit grants18): DHCP leases and DNS records for the network
+  // inventory.
+  if (m.api >= 18) {
+    if (lc?.network?.leases) out.push("network:leases");
+    if (lc?.network?.apply) out.push("network:dns");
   }
   // API 15 (pluginkit grants15): each action given the caller's email.
   for (const name of callerEmailHandlers(m)) out.push(`caller-email:${name}`);

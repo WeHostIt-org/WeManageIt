@@ -75,6 +75,7 @@ export const helpTopics = {
   incidents: { file: "INCIDENTS.md" },
   infrastructure: { file: "MONITORING.md" },
   inventory: { file: "INVENTORY.md" },
+  network: { file: "NETWORK-INVENTORY.md" },
   jobs: { file: "JOBS.md" },
   kubernetes: { file: "KUBERNETES.md" },
   "kubernetes.protection": { file: "KUBERNETES-PROTECTION.md" },

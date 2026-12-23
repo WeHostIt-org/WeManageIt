@@ -91,6 +91,7 @@ test("WeSecureIt opens on Vulnerabilities and keeps the pages fixes need", () =>
     "Terminals",
     "Marketplace",
     "Fleets",
+    "Network inventory",
     "Monitors",
     "Fail2ban",
   ])

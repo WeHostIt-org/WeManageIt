@@ -37,6 +37,7 @@ test("the sections Core maps notifications to exist", () => {
     "infrastructure/image-updates",
     "infrastructure/update-proposals",
     "security-access/supply-chain",
+    "infrastructure/network-inventory",
     "infrastructure/docker-swarm",
     "infrastructure/proxmox",
     "security-access/vulnerabilities",

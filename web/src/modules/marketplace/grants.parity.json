@@ -150,6 +150,12 @@
         "label": "Proxy Route",
         "apply": "power",
         "remove": "loose"
+      },
+      "network": {
+        "label": "Example DNS",
+        "leases": "view",
+        "records": "view",
+        "apply": "power"
       }
     },
     "consoles": [

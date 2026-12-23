@@ -68,6 +68,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Cost: "costs",
   "Infrastructure overview": "monitoring",
   Inventory: "inventory",
+  "Network inventory": "ipam",
   "Service map": "inventory",
   Hardware: "inventory",
   Environments: "environments",

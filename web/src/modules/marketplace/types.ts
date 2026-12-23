@@ -305,6 +305,8 @@ export type Contributes = {
   cutover?: { label: string } | null;
   /** API 17: routes for Docs public sites' own host names. */
   siteRoute?: { label: string; apply: string; remove: string } | null;
+  /** API 18: DHCP leases and DNS records for the network inventory. */
+  network?: { label: string; leases?: string; records?: string } | null;
   containment?: {
     label: string;
     fields: Field[] | null;
@@ -368,6 +370,10 @@ export function contributionLabels(m: Manifest) {
   if (c.siteRoute)
     out.push(
       `Docs › public sites (${c.siteRoute.label}): makes and removes the route for a site's verified host name, when an administrator chooses this connection`,
+    );
+  if (c.network)
+    out.push(
+      `Network Inventory › ${c.network.label}: ${[c.network.leases && "lists DHCP leases", c.network.records && "reads and changes DNS records an administrator asks for"].filter(Boolean).join(", ")}`,
     );
   return out;
 }
