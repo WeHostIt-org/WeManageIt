@@ -204,16 +204,13 @@ func (m *Module) requestApproval(w http.ResponseWriter, r *http.Request, p *Inst
 	case len(q.Groups) > 0:
 		msg = "Waiting for approval by a member of " + q.Groups[0]
 	}
-	if m.Approvals.BySelf(ctx, approval) {
-		msg = soleMessage
+	if own := m.Approvals.OwnAnswer(ctx, approval); own != "" {
+		msg = own
 	}
 	platform.JSON(w, 202, map[string]any{"approval": map[string]any{"id": approval.ID, "request": id, "state": approval.State, "expiresAt": approval.ExpiresAt},
 		"result": map[string]any{"message": msg}})
 	return true
 }
-
-// soleMessage tells the only administrator what comes next.
-const soleMessage = "You are the only administrator: approve this yourself under Approvals, with a recent sign-in and a reason"
 
 func truncate(s string, n int) string {
 	if len(s) > n {

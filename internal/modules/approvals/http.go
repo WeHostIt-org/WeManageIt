@@ -18,6 +18,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/approvals", m.list)
 	private.HandleFunc("GET /api/approvals/settings", m.getSettings)
 	private.HandleFunc("PUT /api/approvals/settings", m.saveSettings)
+	private.HandleFunc("POST /api/approvals/settings/test", m.testNotice)
 	private.HandleFunc("GET /api/approvals/{id}", m.get)
 	private.HandleFunc("POST /api/approvals/{id}/approve", m.approve)
 	private.HandleFunc("POST /api/approvals/{id}/reject", m.reject)
@@ -268,24 +269,27 @@ func (m *Module) answer(w http.ResponseWriter, r *http.Request, a Approval, appr
 		platform.Error(w, status, why)
 		return
 	}
-	out, err := m.respond(r.Context(), a, approve, payload, message, u.Username)
-	if !m.written(w, err) {
-		return
+	entry := platform.Entry(r, "approval.rejected", a.ID, "success", nil)
+	if approve {
+		entry.Action = "approval.approved"
 	}
 	if a.SoleAdmin && approve {
-		_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "approval.approved", out.ID, "success; approved their own request as the only administrator",
-			map[string]any{"onlyAdministrator": true, "message": message, "title": out.Title, "kind": out.Kind}))
-		m.announce(r.Context(), "approvals.sole:"+out.ID, "An administrator approved their own request",
-			u.Username+" is the only administrator and approved what they asked for: "+out.Title+". "+message, map[string]string{"user": u.Username, "approval": out.ID})
-	} else {
-		platform.Audit(m.DB, r, "approval."+out.State, out.ID, "success")
+		entry.Outcome = "success; approved their own request as the only administrator"
+		entry.Details = map[string]any{"onlyAdministrator": true, "message": message, "title": a.Title, "kind": a.Kind}
+	}
+	out, err := m.respond(r.Context(), a, approve, payload, message, u.Username, entry)
+	if !m.written(w, err) {
+		return
 	}
 	out.CanRespond = false
 	platform.JSON(w, 200, out)
 }
 
 func (m *Module) written(w http.ResponseWriter, err error) bool {
+	var no refusal
 	switch {
+	case errors.As(err, &no):
+		platform.Error(w, no.code, no.msg)
 	case errors.Is(err, errChanged):
 		platform.Error(w, 409, err.Error())
 	case errors.Is(err, errForbidden):
@@ -372,16 +376,13 @@ func (m *Module) publicAnswer(w http.ResponseWriter, r *http.Request, approve bo
 	if !approve {
 		message, _ = payload["message"].(string)
 	}
-	out, err := m.respond(r.Context(), a, approve, payload, message, "")
+	entry := platform.AuditEntry{Actor: "resume link", Action: "approval.rejected", Resource: a.ID, Outcome: "success"}
+	if approve {
+		entry.Action = "approval.approved"
+	}
+	out, err := m.respond(r.Context(), a, approve, payload, message, "", entry)
 	if !m.written(w, err) {
 		return
 	}
-	audit(m, "approval."+out.State, out.ID)
 	platform.JSON(w, 200, map[string]string{"state": out.State})
-}
-
-func audit(m *Module, action, resource string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	_, _ = m.DB.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES('resume link',$1,$2,'success')`, action, resource)
 }

@@ -287,25 +287,36 @@ function Links({ urls }: { urls: NonNullable<Approval["urls"]> }) {
   );
 }
 
-type ApprovalSettings = {
+type SoleSettings = {
   soleAdministrator: boolean;
+  changeDays: number;
+  alerterId: string;
+};
+
+type ApprovalSettings = SoleSettings & {
+  channels: { id: string; name: string; kind: string; tested: boolean }[];
   otherAdministrators: boolean;
+  emergencyAccounts: string[];
+  recentChange?: { username: string; change: string; until: string };
   pending?: {
     approvalId: string;
-    soleAdministrator: boolean;
+    wanted: SoleSettings;
     requestedBy: string;
     expiresAt: string;
+    noApprover: boolean;
   };
   version: number;
   updatedBy: string;
   updatedAt: string;
 };
 
-// SoleSettings shows administrators whether the only administrator may
+// SettingsPanel shows administrators whether the only administrator may
 // approve their own requests, and changes it.
-function SoleSettings({ onAsked }: { onAsked: () => void }) {
+function SettingsPanel({ onAsked }: { onAsked: () => void }) {
   const [saved, setSaved] = useState<ApprovalSettings | null>(null),
-    [on, setOn] = useState(true),
+    [on, setOn] = useState(false),
+    [days, setDays] = useState(7),
+    [alerter, setAlerter] = useState(""),
     [reason, setReason] = useState(""),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(""),
@@ -313,19 +324,33 @@ function SoleSettings({ onAsked }: { onAsked: () => void }) {
   function show(s: ApprovalSettings) {
     setSaved(s);
     setOn(s.soleAdministrator);
+    setDays(s.changeDays);
+    setAlerter(s.alerterId);
   }
   useEffect(() => {
     api<ApprovalSettings>("/approvals/settings")
       .then(show)
       .catch((e) => setError(message(e)));
   }, []);
-  async function save() {
-    if (!saved) return;
+  async function run(work: () => Promise<void>) {
     setBusy(true);
     setError("");
+    setNotice("");
     try {
+      await work();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const save = () =>
+    run(async () => {
+      if (!saved) return;
       const next = await api<ApprovalSettings>("/approvals/settings", "PUT", {
         soleAdministrator: on,
+        changeDays: days,
+        alerterId: alerter,
         reason: reason.trim(),
         version: saved.version,
       });
@@ -337,13 +362,26 @@ function SoleSettings({ onAsked }: { onAsked: () => void }) {
       show(next);
       setReason("");
       onAsked();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const changed = !!saved && on !== saved.soleAdministrator;
+    });
+  // The test keeps what is typed: only which Alerters were tested changes.
+  const test = () =>
+    run(async () => {
+      const next = await api<ApprovalSettings>(
+        "/approvals/settings/test",
+        "POST",
+        { alerterId: alerter },
+      );
+      setSaved((s) => s && { ...s, channels: next.channels });
+      setNotice("Test notice sent. Check that it arrived.");
+    });
+  const waits = !!saved?.pending && !saved.pending.noApprover;
+  const changed =
+    !!saved &&
+    (on !== saved.soleAdministrator ||
+      days !== saved.changeDays ||
+      alerter !== saved.alerterId);
+  const channel = saved?.channels.find((c) => c.id === alerter);
+  const ready = !on || !!channel?.tested;
   return (
     <details className="panel">
       <summary>Approval Settings</summary>
@@ -361,63 +399,130 @@ function SoleSettings({ onAsked }: { onAsked: () => void }) {
             <input
               type="checkbox"
               checked={on}
-              disabled={busy || !!saved.pending}
+              disabled={busy || waits}
               onChange={(e) => setOn(e.target.checked)}
             />
-            Let the only administrator approve their own requests
+            The Only Administrator May Approve Their Own Requests
           </label>
           <p className="muted">
             For requests another administrator has to approve, when there is no
-            other. It takes a recent sign-in and a written reason, and is
+            other. Each time takes a recent sign-in and a written reason, and is
             audited and announced.{" "}
             {saved.otherAdministrators
               ? "There is another administrator now, so their approval is needed whatever this says."
               : "You are the only administrator now."}
+            {saved.emergencyAccounts.length > 0 &&
+              ` Emergency accounts do not count as another administrator: ${saved.emergencyAccounts.join(", ")}.`}
           </p>
+          {saved.recentChange && (
+            <p className="notice">
+              {saved.recentChange.username} stopped being an administrator (
+              {saved.recentChange.change}). The only administrator cannot
+              approve their own requests until{" "}
+              {formatDateTime(saved.recentChange.until)}.
+            </p>
+          )}
           {saved.pending && (
             <p className="muted">
               {saved.pending.requestedBy} asked to turn this{" "}
-              {saved.pending.soleAdministrator ? "on" : "off"}. It waits for
-              another administrator until{" "}
-              {formatDateTime(saved.pending.expiresAt)}.
+              {saved.pending.wanted.soleAdministrator ? "on" : "off"}.{" "}
+              {saved.pending.noApprover
+                ? "Nobody is left to approve that, so a new change replaces it."
+                : `It waits for another administrator until ${formatDateTime(saved.pending.expiresAt)}.`}
             </p>
           )}
+          <Field
+            label="Days to Wait After an Administrator Is Removed"
+            hint="1 to 90. Suspending, demoting or deleting the other administrator does not let the one left approve alone before then."
+          >
+            <input
+              type="number"
+              min={1}
+              max={90}
+              value={days}
+              disabled={busy || waits}
+              onChange={(e) => setDays(e.target.valueAsNumber || 0)}
+            />
+          </Field>
+          <Field
+            label="Tell People Through"
+            hint={
+              saved.channels.length
+                ? "An Alerter outside this app. Every administrator is told in the app as well."
+                : "Add an Alerter under Alerts first: the notice has to reach someone outside this app."
+            }
+          >
+            <select
+              value={alerter}
+              disabled={busy || waits}
+              onChange={(e) => setAlerter(e.target.value)}
+            >
+              <option value="">Choose an Alerter</option>
+              {alerter && !channel && (
+                <option value={alerter}>An Alerter that is gone or off</option>
+              )}
+              {saved.channels.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.kind}){c.tested ? "" : ", not tested"}
+                </option>
+              ))}
+            </select>
+          </Field>
           {changed && (
-            <>
-              <Field
-                label="Reason"
-                hint={`${REASON.least} to ${REASON.most} characters.${
-                  saved.otherAdministrators
-                    ? " Another administrator has to approve the change."
-                    : ""
-                }`}
-              >
-                <textarea
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  maxLength={REASON.most}
-                  rows={2}
-                  required
-                />
-              </Field>
-              <div className="form-actions">
-                <Button
-                  busyLabel="Saving…"
-                  type="button"
-                  disabled={busy || !enough(reason)}
-                  onClick={save}
-                >
-                  Save Settings
-                </Button>
-              </div>
-            </>
+            <Field
+              label="Reason"
+              hint={`${REASON.least} to ${REASON.most} characters.${
+                saved.otherAdministrators
+                  ? " Another administrator has to approve the change."
+                  : ""
+              }`}
+            >
+              <textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={REASON.most}
+                rows={2}
+                required
+              />
+            </Field>
           )}
+          {on && !ready && (
+            <p className="muted">
+              Choose an Alerter and send it a test notice before this can be on.
+            </p>
+          )}
+          <div className="form-actions">
+            <Button
+              busyLabel="Sending…"
+              type="button"
+              className="secondary"
+              disabled={busy || !channel}
+              onClick={test}
+            >
+              Send Test Notice
+            </Button>
+            <Button
+              busyLabel="Saving…"
+              type="button"
+              disabled={
+                busy ||
+                waits ||
+                !changed ||
+                !ready ||
+                days < 1 ||
+                days > 90 ||
+                !enough(reason)
+              }
+              onClick={save}
+            >
+              Save Settings
+            </Button>
+          </div>
         </>
       )}
     </details>
   );
 }
-
 // Approvals is the inbox: what runs wait for in the selected workspace.
 export default function Approvals({
   workspace,
@@ -537,7 +642,7 @@ export default function Approvals({
           ))}
         </div>
       )}
-      {admin && <SoleSettings onAsked={() => void load()} />}
+      {admin && <SettingsPanel onAsked={() => void load()} />}
     </>
   );
 }

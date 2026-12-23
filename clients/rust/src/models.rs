@@ -6901,14 +6901,32 @@ pub struct Approval {
     pub workspace_id: ::std::string::String,
 }
 
+/// `ApprovalNoticeTestInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalNoticeTestInput {
+    #[serde(rename = "alerterId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alerter_id: ::std::option::Option<::std::string::String>,
+}
+
 /// `ApprovalSettings` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ApprovalSettings {
+    #[serde(rename = "alerterId")]
+    pub alerter_id: ::std::string::String,
+    #[serde(rename = "changeDays")]
+    pub change_days: i64,
+    #[serde(rename = "channels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub channels: ::std::option::Option<::std::vec::Vec<ApprovalSettingsChannelsItem>>,
+    #[serde(rename = "emergencyAccounts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub emergency_accounts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "otherAdministrators")]
     pub other_administrators: bool,
     #[serde(rename = "pending", skip_serializing_if = "::std::option::Option::is_none")]
     pub pending: ::std::option::Option<ApprovalSettingsPending>,
+    #[serde(rename = "recentChange", skip_serializing_if = "::std::option::Option::is_none")]
+    pub recent_change: ::std::option::Option<ApprovalSettingsRecentChange>,
     #[serde(rename = "soleAdministrator")]
     pub sole_administrator: bool,
     #[serde(rename = "updatedAt")]
@@ -6919,10 +6937,27 @@ pub struct ApprovalSettings {
     pub version: i64,
 }
 
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettingsChannelsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "tested")]
+    pub tested: bool,
+}
+
 /// `ApprovalSettingsInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ApprovalSettingsInput {
+    #[serde(rename = "alerterId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alerter_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "changeDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub change_days: ::std::option::Option<i64>,
     #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
     pub reason: ::std::option::Option<::std::string::String>,
     #[serde(rename = "soleAdministrator", skip_serializing_if = "::std::option::Option::is_none")]
@@ -6938,10 +6973,36 @@ pub struct ApprovalSettingsPending {
     pub approval_id: ::std::string::String,
     #[serde(rename = "expiresAt")]
     pub expires_at: ::std::string::String,
+    #[serde(rename = "noApprover")]
+    pub no_approver: bool,
     #[serde(rename = "requestedBy")]
     pub requested_by: ::std::string::String,
+    #[serde(rename = "wanted")]
+    pub wanted: ApprovalSettingsPendingWanted,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettingsPendingWanted {
+    #[serde(rename = "alerterId")]
+    pub alerter_id: ::std::string::String,
+    #[serde(rename = "changeDays")]
+    pub change_days: i64,
     #[serde(rename = "soleAdministrator")]
     pub sole_administrator: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettingsRecentChange {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "change")]
+    pub change: ::std::string::String,
+    #[serde(rename = "until")]
+    pub until: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

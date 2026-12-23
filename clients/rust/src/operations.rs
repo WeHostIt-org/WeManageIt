@@ -14609,7 +14609,7 @@ impl Client {
 
     /// Read the approval settings.
     ///
-    /// soleAdministrator lets an installation's only administrator approve their own requests, where the module that asks allows it (plugins do), with a recent sign-in and a written reason. otherAdministrators says whether another must approve a change; pending is one that waits.
+    /// soleAdministrator (off unless turned on) lets an installation's only administrator approve their own requests, where the module that asks allows it (plugins do), with a recent sign-in and a written reason. changeDays is how long that waits after another administrator was suspended, demoted or deleted, and recentChange such a removal that holds it back now. alerterId is the Alerter told each time and channels the ones that are turned on, tested when a test notice reached them since they last changed. otherAdministrators says whether another must approve a change; emergencyAccounts names active emergency administrators, who do not count. pending is a change that waits; noApprover when nobody is left to approve it, so that a new change replaces it.
     ///
     /// `GET /api/approvals/settings` · requires administrator.
     pub async fn read_approval_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -14618,13 +14618,24 @@ impl Client {
 
     /// Save the approval settings.
     ///
-    /// Current version and a reason of 10 to 1,000 characters required. Needs a person signed in to the web app or the desktop client, and a recent sign-in. While there is another administrator it answers 202 with pending: they approve the change under Approvals (72 hours). Otherwise it takes effect at once, is audited and announced. 409 when the settings changed or a change already waits.
+    /// Current version and a reason of 10 to 1,000 characters required; changeDays 1 to 90. Needs a person signed in to the web app or the desktop client, and a recent sign-in. Turning soleAdministrator on needs an alerterId whose test notice arrived (400). While there is another administrator it answers 202 with pending: they approve the change under Approvals (72 hours). Otherwise it takes effect at once, unless it allows more within changeDays of another administrator's removal (403). Audited and announced first: 503 when either is not possible. 409 when the settings changed or a change already waits.
     ///
     /// `PUT /api/approvals/settings` · requires administrator.
     ///
     /// Body schema: `ApprovalSettingsInput` in the OpenAPI contract.
     pub async fn save_approval_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/approvals/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Test the approval notice.
+    ///
+    /// Sends a test notice through the Alerter alerterId and remembers that it was accepted until the Alerter changes. Needs a person signed in to the web app or the desktop client. 502 reports the destination's error.
+    ///
+    /// `POST /api/approvals/settings/test` · requires administrator.
+    ///
+    /// Body schema: `ApprovalNoticeTestInput` in the OpenAPI contract.
+    pub async fn test_approval_notice<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/approvals/settings/test", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read an approval.

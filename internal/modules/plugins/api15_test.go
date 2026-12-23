@@ -396,6 +396,11 @@ func TestOnlyAdministratorApprovesOwnChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	notices := 0
+	ap.Notify = func(context.Context, approvals.Notice) error { notices++; return nil }
+	ap.Channels = func(context.Context) ([]approvals.Channel, error) {
+		return []approvals.Channel{{ID: "mail", Name: "Mail"}}, nil
+	}
 	stepped := 0
 	step := func(http.ResponseWriter, *http.Request) bool { stepped++; return true }
 	m.RegisterApprovals(ap)
@@ -409,8 +414,8 @@ func TestOnlyAdministratorApprovesOwnChange(t *testing.T) {
 	p := installBundle(t, m, b)
 	values := map[string]string{"url": "https://panel.example.invalid", "consolePorts": "8080", "mapping": `{"a":1}`}
 	w := serve(t, m.saveNamedConnection, "POST", "/", NamedConnectionInput{Name: "Main", Values: values, Confirmed: "Main"}, map[string]string{"id": p.ID})
-	if w.Code != 202 || !strings.Contains(w.Body.String(), "only administrator") {
-		t.Fatalf("%d %s", w.Code, w.Body)
+	if w.Code != 202 || !strings.Contains(w.Body.String(), "Approval Settings") {
+		t.Fatalf("while the rule is off, the answer must say where to turn it on: %d %s", w.Code, w.Body)
 	}
 	var queued struct{ Approval struct{ ID, Request string } }
 	json.Unmarshal(w.Body.Bytes(), &queued)
@@ -420,10 +425,19 @@ func TestOnlyAdministratorApprovesOwnChange(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		return w
 	}
+	if w := answer(`{"reason":"First setup of this panel"}`); w.Code != 403 || !strings.Contains(w.Body.String(), "Approval Settings") {
+		t.Fatalf("approved while the rule is off: %d %s", w.Code, w.Body)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO approval_notice_tests(alerter_id,version,tested_by) VALUES('mail',0,'admin')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE approval_settings SET sole_administrator=true,alerter_id='mail'`); err != nil {
+		t.Fatal(err)
+	}
 	if w := answer(`{}`); w.Code != 400 {
 		t.Fatalf("without a reason: %d %s", w.Code, w.Body)
 	}
-	if w := answer(`{"reason":"First setup of this panel"}`); w.Code != 200 || stepped < 2 {
+	if w := answer(`{"reason":"First setup of this panel"}`); w.Code != 200 || stepped < 2 || notices != 1 {
 		t.Fatalf("with a reason: %d %s, asked to sign in %d times", w.Code, w.Body, stepped)
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {

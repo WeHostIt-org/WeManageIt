@@ -282,8 +282,8 @@ func (m *Module) guardFields(w http.ResponseWriter, r *http.Request, p *Installe
 	_, _ = m.DB.Exec(ctx, `UPDATE plugin_approval_requests SET approval_id=$2 WHERE id=$1`, id, approval.ID)
 	platform.Audit(m.DB, r, "plugin.connection.request", p.ID+"/"+held.ID, "waiting; approval "+approval.ID+"; fields "+what)
 	msg := "Waiting for another administrator's approval"
-	if m.Approvals.BySelf(ctx, approval) {
-		msg = soleMessage
+	if own := m.Approvals.OwnAnswer(ctx, approval); own != "" {
+		msg = own
 	}
 	platform.JSON(w, 202, map[string]any{"approval": map[string]any{"id": approval.ID, "request": id, "state": approval.State, "expiresAt": approval.ExpiresAt},
 		"result": map[string]any{"message": msg}})

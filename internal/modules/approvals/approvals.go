@@ -169,10 +169,14 @@ type Module struct {
 	// plugin token, a service account's token or an AI client. Nil checks
 	// only for AI clients and an Authorization header.
 	Session func(ctx context.Context) bool
-	// Notify announces what the only administrator approved for themselves
-	// and changes to the approval settings.
-	Notify func(ctx context.Context, key, level, title, message string, details map[string]string) error
-	kinds  map[string]Kind
+	// Notify queues a notice about what the only administrator approved
+	// for themselves or a change to the approval settings, for every
+	// administrator and the Alerter it names; Channels lists the Alerters
+	// that are turned on, and SendTest sends through one at once.
+	Notify   func(ctx context.Context, n Notice) error
+	Channels func(ctx context.Context) ([]Channel, error)
+	SendTest func(ctx context.Context, id, title, text string) error
+	kinds    map[string]Kind
 }
 
 // Kind is what a module that opens approvals of its own kind adds: who
@@ -408,7 +412,7 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	if err != nil || tag.RowsAffected() == 0 || !q.SoleAdmin || !q.DisallowSelf || q.StartedBy.ID == "" {
 		return a, err
 	}
-	if n, err := m.others(ctx, a, a.startedID); err != nil || n > 0 {
+	if n, err := others(ctx, m.DB, a, a.startedID); err != nil || n > 0 {
 		// When it cannot be told, someone else must answer.
 		return a, nil
 	}
@@ -645,8 +649,11 @@ var (
 )
 
 // respond resolves an approval: approved with a response, or rejected
-// with a message. Responder is a user name, or "" for a token.
-func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload map[string]any, message, responder string) (Approval, error) {
+// with a message. Responder is a user name, or "" for a token. entry is the
+// answer's audit entry: it is written first, in the transaction that
+// answers, and nothing happens without it. What waits for the answer is
+// told once that is done.
+func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload map[string]any, message, responder string, entry platform.AuditEntry) (Approval, error) {
 	state := "rejected"
 	var resp any
 	if approve {
@@ -667,7 +674,7 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 		}
 		resp = string(raw)
 	}
-	if len(message) > 2000 {
+	if len([]rune(message)) > 2000 {
 		return a, errors.New("Use a message of up to 2000 characters")
 	}
 	responderID := ""
@@ -677,13 +684,46 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 	if responder == "" {
 		responder = "resume link"
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE approvals SET state=$2,response=$3::jsonb,message=$4,responder=$5,responder_id=$6,resolved_at=now() WHERE id=$1 AND state='waiting' AND expires_at>=now()`,
-		a.ID, state, resp, message, responder, responderID)
+	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var alerter string
+		own := a.SoleAdmin && approve
+		if own {
+			// Who else could approve is counted, and the approval given,
+			// while nobody can join or leave.
+			if err := holdPeople(ctx, tx); err != nil {
+				return err
+			}
+			why, err := m.sole(ctx, tx, a, responderID)
+			if err != nil {
+				return err
+			}
+			if why != "" {
+				return refusal{403, why}
+			}
+			if err = tx.QueryRow(ctx, `SELECT alerter_id FROM approval_settings WHERE id=1`).Scan(&alerter); err != nil {
+				return err
+			}
+		}
+		if err := recorded(ctx, platform.WriteAudit(ctx, tx, entry)); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE approvals SET state=$2,response=$3::jsonb,message=$4,responder=$5,responder_id=$6,resolved_at=now() WHERE id=$1 AND state='waiting' AND expires_at>=now()`,
+			a.ID, state, resp, message, responder, responderID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errChanged
+		}
+		if own {
+			return m.announce(ctx, Notice{Key: "approvals.sole:" + a.ID, Title: "An administrator approved their own request", AlerterID: alerter,
+				Text:    responder + " is the only administrator and approved what they asked for: " + a.Title + ". " + message,
+				Details: map[string]string{"user": responder, "approval": a.ID}})
+		}
+		return nil
+	})
 	if err != nil {
 		return a, err
-	}
-	if tag.RowsAffected() == 0 {
-		return a, errChanged
 	}
 	out, err := m.ByID(ctx, a.ID)
 	// A registered kind's Resolved replaces the single Resolved hook.
