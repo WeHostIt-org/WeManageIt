@@ -225,6 +225,10 @@ export type Manifest = {
       | {
           id: string;
           label: string;
+          // The connection fields that say which server and where.
+          server: string;
+          path: string;
+          extensions: string[];
           file?: boolean;
           write?: string;
           prefix?: string;

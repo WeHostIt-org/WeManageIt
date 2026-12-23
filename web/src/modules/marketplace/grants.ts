@@ -106,7 +106,7 @@ export function grants(m: Manifest) {
     }
     // The defaults a new connection may keep without a guarded field's
     // guards (pluginkit defaultGrants).
-    for (const f of m.connection.fields) {
+    for (const f of m.connection.fields ?? []) {
       if (!f.guards?.length || f.default === undefined || f.default === null)
         continue;
       const v = String(f.default).trim();
