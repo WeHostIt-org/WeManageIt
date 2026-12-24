@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/deploypolicy"
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
@@ -158,6 +159,18 @@ func (s complianceSources) wire(c *compliance.Module) {
 		}, host, port, roots, time.Now())
 	}
 
+	// Deploy policies: every stack and container Core creates, a tenant's
+	// work where it is sent to a server, and Resource Sync plans.
+	deployment := func(d stacks.Deployment) compliance.Deployment {
+		return compliance.Deployment{Project: d.Project, Source: deploypolicy.Source{Files: d.Files, Variables: d.Variables, Partial: d.Partial, Services: d.Services, Missing: d.Missing}}
+	}
+	s.stacks.Rules = func(ctx context.Context, e environments.Environment, d stacks.Deployment, out io.Writer) error {
+		return c.DeployAdmission(ctx, e, deployment(d), out)
+	}
+	s.containers.Rules = c.ContainerAdmission
+	s.agents.TenantRules = c.TenantAdmission
+	s.gitops.Rules = gitopsRules{c, deployment}
+
 	// Admission: after Fleets' rules and the vulnerability gate.
 	composePolicy := s.stacks.Policy
 	s.stacks.Policy = func(ctx context.Context, e environments.Environment, project string, files []string, out io.Writer) error {
@@ -241,6 +254,36 @@ func (s complianceSources) wire(c *compliance.Module) {
 			c.StackJobEnded(ctx, stack, kind, state)
 		}
 	}
+}
+
+// gitopsRules lets a Resource Sync show and check deploy policies.
+type gitopsRules struct {
+	c          *compliance.Module
+	deployment func(stacks.Deployment) compliance.Deployment
+}
+
+func (g gitopsRules) StackNotes(ctx context.Context, env string, d stacks.Deployment) []gitops.PolicyNote {
+	return policyNotes(g.c.StackNotes(ctx, env, g.deployment(d)))
+}
+
+func (g gitopsRules) ContainerNotes(ctx context.Context, env, name string, config map[string]any) []gitops.PolicyNote {
+	return policyNotes(g.c.ContainerNotes(ctx, env, name, config))
+}
+
+func (g gitopsRules) CheckStack(ctx context.Context, e environments.Environment, d stacks.Deployment, out io.Writer) error {
+	return g.c.DeployAdmission(ctx, e, g.deployment(d), out)
+}
+
+func (g gitopsRules) CheckContainer(ctx context.Context, e environments.Environment, name string, config map[string]any, out io.Writer) error {
+	return g.c.ContainerAdmission(ctx, e, name, config, out)
+}
+
+func policyNotes(list []compliance.DeployNote) []gitops.PolicyNote {
+	out := make([]gitops.PolicyNote, 0, len(list))
+	for _, n := range list {
+		out = append(out, gitops.PolicyNote(n))
+	}
+	return out
 }
 
 // stackOfJob is the saved Stack a Compose execution ran for, from its

@@ -82,6 +82,62 @@ func (s eventsSource) jobsIn(ctx context.Context, from, to time.Time, resource s
 	return out, nil
 }
 
+// maxChangePages bounds how many pages of the change timeline one events
+// query reads (500 changes each).
+const maxChangePages = 4
+
+// changesIn reads the change timeline as the viewer, who sees only what
+// they may read, for markers on charts. An edition without the timeline
+// has none.
+func (s eventsSource) changesIn(ctx context.Context, from, to time.Time, f eventFilter) ([][]any, error) {
+	if f.endpoint == "\x00none" {
+		return nil, nil
+	}
+	p := url.Values{"from": {from.UTC().Format(time.RFC3339Nano)}, "to": {to.UTC().Format(time.RFC3339Nano)}, "limit": {"500"}}
+	if f.Environment != "" {
+		p.Set("server", f.Environment)
+	}
+	if f.Stack != "" {
+		p.Set("stack", f.Stack)
+	}
+	if f.Container != "" {
+		p.Set("container", f.Container)
+	}
+	var rows [][]any
+	for range maxChangePages {
+		v, err := inventorySource{s.m, s.r}.get(ctx, "/api/changes/timeline?"+p.Encode())
+		if errors.Is(err, errForbidden) {
+			return rows, nil
+		}
+		if err != nil {
+			return rows, err
+		}
+		page, _ := v.(map[string]any)
+		list, _ := page["changes"].([]any)
+		for _, it := range list {
+			c, _ := it.(map[string]any)
+			at := tsOf(c, "at")
+			if at == 0 {
+				continue
+			}
+			title, _ := c["summary"].(string)
+			state, _ := c["state"].(string)
+			area, _ := c["area"].(string)
+			var end any
+			if e := tsOf(c, "finishedAt"); e > 0 {
+				end = e
+			}
+			rows = append(rows, []any{at, end, title, state, "changes," + area})
+		}
+		next, _ := page["next"].(string)
+		if next == "" {
+			break
+		}
+		p.Set("before", next)
+	}
+	return rows, nil
+}
+
 // jobResource is the one job resource a Stack's deploys share, so the jobs
 // API can be asked for just those; "" when the filter is wider.
 func (f eventFilter) jobResource(typ string) string {

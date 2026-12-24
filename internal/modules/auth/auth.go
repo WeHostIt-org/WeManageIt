@@ -71,6 +71,10 @@ type Module struct {
 	// Terminals counts the live terminal sessions a user started, and
 	// ends them when close is set.
 	Terminals func(username string, close bool) int
+	// SignedOut is told which sessions someone ended on purpose (signing
+	// out, revoking one), so what those browsers signed up for ends too. A
+	// session that merely ran out is not told.
+	SignedOut func(ctx context.Context, sessions []string)
 	// OnDelete removes what other modules keep only for a person (such as
 	// their sealed AI keys) when their account is deleted, inside the
 	// deletion's transaction.
@@ -449,10 +453,23 @@ func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
 	// after a rotation (an access change or a step-up), so a sign-out sent
 	// with it, or racing the rotation's new cookie, must end the session too.
 	if token := cookieValue(r, platform.SessionCookie); token != "" {
-		_, _ = m.DB.Exec(r.Context(), `DELETE FROM sessions WHERE token_hash=$1 OR (previous_hash=$1 AND rotated_at>now()-interval '1 minute')`, digest(token))
+		_, _ = m.endSessions(r.Context(), `token_hash=$1 OR (previous_hash=$1 AND rotated_at>now()-interval '1 minute')`, digest(token))
 	}
 	m.setSession(w, "", -1)
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// endSessions deletes the sessions where matches and tells SignedOut.
+func (m *Module) endSessions(ctx context.Context, where string, args ...any) (int, error) {
+	rows, err := m.DB.Query(ctx, `DELETE FROM sessions WHERE `+where+` RETURNING id::text`, args...)
+	if err != nil {
+		return 0, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err == nil && len(ids) > 0 && m.SignedOut != nil {
+		m.SignedOut(ctx, ids)
+	}
+	return len(ids), err
 }
 func (m *Module) Protect(next http.Handler) http.Handler {
 	next = m.tenantGated(m.Authorized(next))

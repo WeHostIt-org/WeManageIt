@@ -8,12 +8,15 @@ import { SeverityTag, StateText } from "./Incidents";
 import {
   duration,
   incidentHash,
+  kindWord,
   type ContactMethod,
   type Incident,
   type Report,
   type Rule,
   type Shift,
 } from "./model";
+import { MyAvailability } from "./OnCallPeople";
+import { PushPanel } from "../notify/PushPanel";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 
@@ -83,11 +86,12 @@ function fieldInfo(kind: string, key: string): FieldInfo {
 
 // MyOnCall is the person's own page: shifts, incidents, contact methods
 // and notification rules.
-export function MyOnCall() {
+export function MyOnCall({ userId }: { userId: string }) {
   const [me, setMe] = useState<{
     shifts: Shift[];
     incidents: Incident[];
     onCallNow: boolean;
+    unavailableNow: boolean;
   } | null>(null);
   const [methods, setMethods] = useState<ContactMethod[] | null>(null);
   const [rules, setRules] = useState<{
@@ -167,7 +171,13 @@ export function MyOnCall() {
     <div className="workspace-page inc-page">
       <ResourceHeader
         title="My On-Call"
-        meta={me?.onCallNow ? "You are on call now" : "Not on call now"}
+        meta={
+          me?.unavailableNow
+            ? "You are unavailable now"
+            : me?.onCallNow
+              ? "You are on call now"
+              : "Not on call now"
+        }
       />
       <ErrorBox error={error} />
       {note && <p role="status">{note}</p>}
@@ -194,6 +204,8 @@ export function MyOnCall() {
           ))}
         </ul>
       </Panel>
+      <MyAvailability me={userId} onChange={load} />
+      <PushPanel onChange={load} />
       <Panel
         title="Contact Methods"
         action={
@@ -241,7 +253,7 @@ export function MyOnCall() {
                     <td>
                       {c.label}{" "}
                       <small>
-                        {c.kind} · {c.hint}
+                        {[kindWord(c.kind), c.hint].filter(Boolean).join(" · ")}
                       </small>
                     </td>
                     <td>
@@ -768,15 +780,48 @@ export function IncidentReports() {
         </TableWrap>
       </Panel>
       <Panel title="On-Call Load" flush>
-        <ul className="inc-list">
-          {report?.people.length === 0 && <li>No pages</li>}
-          {report?.people.map((p) => (
-            <li key={p.username}>
-              {p.username}: {p.pages} pages, {p.offHours} outside 08:00–20:00
-              UTC
-            </li>
-          ))}
-        </ul>
+        {report?.people.length === 0 ? (
+          <p className="inc-pad">No pages</p>
+        ) : (
+          <TableWrap>
+            <table className="inc-table">
+              <caption className="sr-only">Pages per person</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Person</th>
+                  <th scope="col">Pages</th>
+                  <th scope="col">Incidents</th>
+                  <th scope="col">Off-Hours Pages</th>
+                  <th scope="col">Off-Hours Incidents</th>
+                  <th scope="col">Acknowledged</th>
+                  <th scope="col">Median Time to Acknowledge</th>
+                  <th scope="col">Failed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report?.people.map((p) => (
+                  <tr key={p.username}>
+                    <th scope="row">{p.username}</th>
+                    <td>{p.pages}</td>
+                    <td>{p.incidents}</td>
+                    <td>{p.offHours}</td>
+                    <td>{p.offHoursIncidents}</td>
+                    <td>{p.acknowledged}</td>
+                    <td>{p.acknowledged ? duration(p.medianTta) : "—"}</td>
+                    <td>{p.failed}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+        {report && (
+          <p className="inc-pad inc-quiet">
+            Off-hours is any time outside {report.officeHours}.{" "}
+            <a href="#Incident%20settings">Incident Settings</a> sets office
+            hours.
+          </p>
+        )}
       </Panel>
     </div>
   );
@@ -789,6 +834,12 @@ type Settings = {
   retentionDays: number;
   timelineAuditDetails: boolean;
   privateHosts: string[];
+  pushConfirmSeconds: number;
+  holdLowUrgency: boolean;
+  officeStart: string;
+  officeEnd: string;
+  officeTimezone: string;
+  officeWeekends: boolean;
   version: number;
 };
 
@@ -876,6 +927,63 @@ export function IncidentSettings() {
           />{" "}
           Show audit details on timelines to everyone who can read the incident
         </label>
+        <Field
+          label="Wait for a push page to reach its device (seconds)"
+          keepHint
+          hint="15 to 900. With no confirmation by then, the person's next method is used. 0 never waits."
+        >
+          <input
+            type="number"
+            min={0}
+            max={900}
+            value={s.pushConfirmSeconds}
+            onChange={(e) =>
+              setS({ ...s, pushConfirmSeconds: Number(e.target.value) })
+            }
+          />
+        </Field>
+        <label className="inc-check">
+          <input
+            type="checkbox"
+            checked={s.holdLowUrgency}
+            onChange={(e) => setS({ ...s, holdLowUrgency: e.target.checked })}
+          />{" "}
+          Hold low-urgency pages until a person's quiet hours end
+        </label>
+        <fieldset className="inc-people">
+          <legend>Office Hours in Reports</legend>
+          <Field label="From">
+            <input
+              type="time"
+              required
+              value={s.officeStart}
+              onChange={(e) => setS({ ...s, officeStart: e.target.value })}
+            />
+          </Field>
+          <Field label="Until">
+            <input
+              type="time"
+              required
+              value={s.officeEnd}
+              onChange={(e) => setS({ ...s, officeEnd: e.target.value })}
+            />
+          </Field>
+          <Field label="Time zone" hint="An IANA zone such as Europe/London">
+            <input
+              required
+              value={s.officeTimezone}
+              onChange={(e) => setS({ ...s, officeTimezone: e.target.value })}
+            />
+          </Field>
+          <label className="inc-check">
+            <input
+              type="checkbox"
+              checked={s.officeWeekends}
+              onChange={(e) => setS({ ...s, officeWeekends: e.target.checked })}
+            />{" "}
+            Weekends count as office hours
+          </label>
+        </fieldset>
         <div className="form-actions">
           <button type="submit" className="primary">
             Save

@@ -42,7 +42,7 @@ var reviewed = map[string]string{
 	"internal/telemetry/sources/files/sqlite.go: conn":         "a file, not a network address",
 	"internal/telemetry/sources/postgres/postgres.go: getPool": "DialFunc with the telemetry guard",
 	"internal/terminal/kube.go: KubeExec":                      "the caller's guarded client",
-	"internal/probe/browser.go: cdpDial":                       "the probe's guarded client",
+	"internal/probe/cdp.go: cdpDial":                           "the probe's guarded client",
 	"internal/probe/database.go: checkPostgres":                "DialFunc with the probe's dial",
 	"internal/probe/mongodb.go: checkMongoDB":                  "SetDialer with the probe's dial",
 	"internal/probe/mqtt.go: checkMQTT":                        "SetCustomOpenConnectionFn with the probe's dial",

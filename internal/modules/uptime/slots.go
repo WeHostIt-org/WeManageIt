@@ -103,6 +103,8 @@ var slotTable = []SlotReference{
 			valid: oneOf("open", "resolved", "all")}},
 		Description: "Incidents with their updates, newest first, pinned open ones on top. Classes: .st-incidents .st-incident[data-style][data-state] .st-timeline .st-update.",
 		Example:     `<wmi-incidents limit="5" state="all"></wmi-incidents>`},
+	{Name: "wmi-slos", Description: "The service levels chosen in the page's settings: each one's target, what was achieved and whether it is met. Classes: .st-slos .st-slo[data-state=met|missed|unknown] .st-slo-name .st-slo-result .st-slo-target.",
+		Example: `<wmi-slos></wmi-slos>`},
 	{Name: "wmi-maintenance", Description: "Maintenance windows of the page's monitors that are on now or start within 7 days. Classes: .st-maintenance .st-window[data-state=active|upcoming].",
 		Example: `<wmi-maintenance></wmi-maintenance>`},
 	{Name: "wmi-text", Attributes: []SlotAttribute{{Name: "field", Values: "title, description or footer", Description: "Which text: the title as plain text; the description and footer as Markdown in .st-description and .st-footer-text.",
@@ -603,6 +605,8 @@ func (sc *slotContext) slot(n *html.Node, p position) (string, error) {
 		return out, err
 	case "wmi-maintenance":
 		return execute("maintenance", v)
+	case "wmi-slos":
+		return execute("slos", v)
 	case "wmi-text":
 		return execute(map[string]string{"title": "title-text", "description": "description", "footer": "footer-text"}[a["field"]], v)
 	case "wmi-logo":

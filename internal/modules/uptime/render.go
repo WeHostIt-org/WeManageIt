@@ -71,6 +71,7 @@ type statusView struct {
 	Past         []incidentView
 	IncidentDays int
 	Windows      []windowView
+	SLOs         []sloView
 	// Updated is when the page was made; LastCheck is when its services
 	// were last checked, nil before the first (Watched is false when none
 	// of them is active). Stale is set once that is too long ago.
@@ -463,6 +464,7 @@ type pageData struct {
 	days      map[string][]dayStat
 	incidents []Incident
 	windows   []WindowStatus
+	slos      []PublicSLO
 	now       time.Time
 	// staleMinutes is the age in Status settings (freshness.go).
 	staleMinutes int
@@ -569,6 +571,7 @@ func (m *Module) pageDataFor(ctx context.Context, p Page, beats int, layout bool
 			d.windows = append(d.windows, w)
 		}
 	}
+	d.slos = m.pageSLOs(ctx, p)
 	return d, nil
 }
 
@@ -824,6 +827,7 @@ func buildView(d *pageData) *statusView {
 	for _, w := range d.windows {
 		v.Windows = append(v.Windows, windowView{Title: w.Title, Description: Markdown(w.Description), Active: w.On, From: w.From, To: w.To})
 	}
+	v.SLOs = sloViews(d.slos)
 	slices.SortStableFunc(v.Windows, func(a, b windowView) int {
 		if a.Active != b.Active {
 			if a.Active {

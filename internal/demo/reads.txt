@@ -141,6 +141,7 @@ refuse /api/backup-snapshots/{id}/browse
 refuse /api/backup-snapshots/{id}/manifest
 allow  /api/backups
 refuse /api/backups/{name}/download
+allow  /api/badge/slo/{id}
 allow  /api/badge/{id}/{kind}
 allow  /api/badge/{id}/{kind}/{duration}
 allow  /api/builders
@@ -160,7 +161,10 @@ allow  /api/changes/freezes/{id}
 refuse /api/changes/ical-token
 refuse /api/changes/ical-tokens
 allow  /api/changes/overrides
+allow  /api/changes/related
 allow  /api/changes/requests
+allow  /api/changes/timeline
+allow  /api/changes/timeline/settings
 allow  /api/chatops
 allow  /api/chatops/activity
 allow  /api/checkouts
@@ -252,6 +256,12 @@ allow  /api/databases/settings
 allow  /api/databases/{id}
 refuse /api/databases/{id}/live
 refuse /api/databases/{id}/sample
+allow  /api/deploy-policies
+allow  /api/deploy-policies/decisions
+allow  /api/deploy-policies/exceptions
+allow  /api/deploy-policies/rules
+allow  /api/deploy-policies/violations
+allow  /api/deploy-policies/{id}
 refuse /api/desktop/release
 refuse /api/desktop/release/file
 allow  /api/detections
@@ -633,6 +643,9 @@ refuse /api/me/identities/conflict
 allow  /api/me/notification-rules
 allow  /api/me/notify/preferences
 allow  /api/me/oncall
+allow  /api/me/oncall/swaps
+allow  /api/me/oncall/unavailable
+allow  /api/me/push
 allow  /api/me/quick-access
 allow  /api/me/reviews
 allow  /api/me/search
@@ -716,8 +729,11 @@ allow  /api/observe/scrape-jobs
 refuse /api/observe/scrape-jobs/{id}/targets
 allow  /api/observe/settings
 allow  /api/observe/silences
+allow  /api/observe/slo-breaches
+allow  /api/observe/slo-reports
 allow  /api/observe/slos
 allow  /api/observe/slos/{id}
+allow  /api/observe/slos/{id}/exclusions
 allow  /api/observe/slos/{id}/report
 allow  /api/observe/snapshots
 allow  /api/observe/snapshots/{key}
@@ -728,6 +744,7 @@ allow  /api/observe/traces/{traceId}
 allow  /api/oncall/now
 allow  /api/oncall/schedules
 allow  /api/oncall/schedules/{id}
+allow  /api/oncall/schedules/{id}/notes
 allow  /api/oncall/schedules/{id}/overrides
 allow  /api/oncall/schedules/{id}/shifts
 allow  /api/openapi.json
@@ -838,6 +855,14 @@ refuse /api/push/{token}
 allow  /api/queue
 allow  /api/queue/history
 allow  /api/quick-access/defaults
+allow  /api/readiness/checks
+allow  /api/readiness/exemptions
+refuse /api/readiness/export
+allow  /api/readiness/overview
+allow  /api/readiness/rules
+allow  /api/readiness/services
+allow  /api/readiness/services/{id}
+allow  /api/readiness/settings
 allow  /api/recovery/catalog
 refuse /api/recovery/cutover-providers
 refuse /api/recovery/cutover-providers/{id}/records
@@ -1057,6 +1082,9 @@ allow  /api/uptime/monitors
 allow  /api/uptime/monitors/{id}
 allow  /api/uptime/monitors/{id}/beats
 allow  /api/uptime/monitors/{id}/events
+allow  /api/uptime/monitors/{id}/journey-runs
+allow  /api/uptime/monitors/{id}/journey-runs/{run}
+allow  /api/uptime/monitors/{id}/journey-runs/{run}/screenshot
 allow  /api/uptime/monitors/{id}/response
 allow  /api/uptime/monitors/{id}/screenshot
 allow  /api/uptime/monitors/{id}/stats
@@ -1100,6 +1128,7 @@ allow  /api/vulnerabilities/software/servers/{id}
 refuse /api/vulnerabilities/software/servers/{id}/export
 allow  /api/vulnerabilities/software/stacks/{id}
 refuse /api/vulnerabilities/software/stacks/{id}/export
+allow  /api/web-push/settings
 allow  /api/web-views/boards
 allow  /api/web-views/boards/{id}
 allow  /api/web-views/settings

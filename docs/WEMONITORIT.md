@@ -1,6 +1,6 @@
 # Installing WeMonitorIt
 
-WeMonitorIt is the Status edition of WeManageIt: uptime monitors, status pages and vantage points, as an app of its own. It is the same Core as the full WeManageIt, started as the `status` edition ([Editions](EDITIONS.md)), so it has the same sign-in, users and security, audit trail, alerts and notification channels, executions, in-app upgrades and database snapshots. It runs with Docker Compose: Core and its PostgreSQL database, and optionally agents on other hosts.
+WeMonitorIt is the Status edition of WeManageIt: uptime monitors, status pages, vantage points, and [incidents and on-call](INCIDENTS.md), as an app of its own. It is the same Core as the full WeManageIt, started as the `status` edition ([Editions](EDITIONS.md)), so it has the same sign-in, users and security, audit trail, alerts and notification channels, executions, in-app upgrades and database snapshots. It runs with Docker Compose: Core and its PostgreSQL database, and optionally agents on other hosts.
 
 ## What You Need
 

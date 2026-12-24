@@ -33,6 +33,7 @@ func (m *Module) registerOnCall(private, public *http.ServeMux) {
 	private.HandleFunc("DELETE /api/oncall/schedules/{id}/ics", m.icsOff)
 	private.HandleFunc("GET /api/oncall/now", m.onCallNow)
 	private.HandleFunc("GET /api/me/oncall", m.myOnCall)
+	m.registerOnCallPeople(private)
 	public.HandleFunc("GET /hooks/oncall/{file}", m.icsFeed)
 }
 
@@ -99,7 +100,17 @@ func (m *Module) loadSchedule(ctx context.Context, q rowsQuerier, id string) (Sc
 		}
 	}
 	rows.Close()
-	return s, r, nil
+	rows, err = q.Query(ctx, `SELECT a.id::text,a.user_id::text,u.username,a.starts,a.ends FROM oncall_unavailable a JOIN users u ON u.id=a.user_id WHERE a.ends>now()-interval '93 days' AND a.user_id IN (
+ SELECT unnest(participants) FROM oncall_layers WHERE schedule_id::text=$1 UNION SELECT user_id FROM oncall_overrides WHERE schedule_id::text=$1) ORDER BY a.starts,a.id`, id)
+	if err != nil {
+		return s, roster{}, err
+	}
+	r.away, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Unavailable, error) {
+		var a Unavailable
+		err := row.Scan(&a.ID, &a.UserID, &a.Username, &a.Starts, &a.Ends)
+		return a, err
+	})
+	return s, r, err
 }
 
 // names maps user IDs to user names.
@@ -163,6 +174,12 @@ func (m *Module) describe(ctx context.Context, s *Schedule, r roster) {
 	s.Overrides = r.overrides
 	if s.Overrides == nil {
 		s.Overrides = []Override{}
+	}
+	s.Unavailable = []Unavailable{}
+	for _, a := range r.away {
+		if a.Ends.After(now) {
+			s.Unavailable = append(s.Unavailable, a)
+		}
 	}
 }
 
@@ -344,7 +361,7 @@ func (m *Module) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 	err = m.tx(ctx, func(tx pgx.Tx) error {
 		var users []string
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT p.name),'{}') FROM escalation_steps x JOIN escalation_policies p ON p.id=x.policy_id
- WHERE x.targets @> jsonb_build_array(jsonb_build_object('kind','schedule','id',$1::text))`, s.ID).Scan(&users); err != nil {
+ WHERE x.targets @> jsonb_build_array(jsonb_build_object('kind','schedule','id',$1::text)) OR x.targets @> jsonb_build_array(jsonb_build_object('kind','next','id',$1::text))`, s.ID).Scan(&users); err != nil {
 			return err
 		}
 		if len(users) > 0 {
@@ -642,6 +659,8 @@ type OnCallStep struct {
 	DelayMinutes int      `json:"delayMinutes"`
 	People       []Person `json:"people"`
 	Problems     []string `json:"problems"`
+	// Alerters is how many Alerters the step posts to.
+	Alerters int `json:"alerters"`
 }
 
 func (m *Module) onCallNow(w http.ResponseWriter, r *http.Request) {
@@ -714,6 +733,8 @@ type MyOnCall struct {
 	Incidents   []*Incident  `json:"incidents"`
 	ActionItems []ActionItem `json:"actionItems"`
 	OnCallNow   bool         `json:"onCallNow"`
+	// UnavailableNow says the person marked themselves unavailable now.
+	UnavailableNow bool `json:"unavailableNow"`
 }
 
 func (m *Module) myOnCall(w http.ResponseWriter, r *http.Request) {
@@ -765,6 +786,7 @@ func (m *Module) myOnCall(w http.ResponseWriter, r *http.Request) {
 		_ = m.attach(ctx, m.DB, list)
 		out.Incidents = m.filter(r, m.viewerOf(r), list)
 	}
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM oncall_unavailable WHERE user_id::text=$1 AND starts<=$2 AND ends>$2)`, u.ID, now).Scan(&out.UnavailableNow)
 	out.ActionItems = m.actionItemsFor(ctx, r, u.ID)
 	platform.JSON(w, 200, out)
 }

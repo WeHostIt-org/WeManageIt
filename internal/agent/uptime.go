@@ -320,7 +320,25 @@ func (u *uptimeRunner) runCheck(ctx context.Context, ch *uptimeCheck) agentproto
 	if len(msg) > 500 {
 		msg = msg[:500]
 	}
-	return agentprotocol.UptimeResult{Monitor: ch.mon.ID, At: at.UTC(), Up: r.Up, LatencyMs: int(r.Latency / time.Millisecond), Message: msg}
+	res := agentprotocol.UptimeResult{Monitor: ch.mon.ID, At: at.UTC(), Up: r.Up, LatencyMs: int(r.Latency / time.Millisecond), Message: msg}
+	if r.Journey != nil {
+		res.Journey, _ = json.Marshal(r.Journey)
+	}
+	return res
+}
+
+// postSize is how many of the results one post carries: at most
+// MaxUptimeResults, of them MaxUptimeJourneys with a journey's steps.
+func postSize(list []agentprotocol.UptimeResult) int {
+	journeys := 0
+	for i, r := range list[:min(len(list), agentprotocol.MaxUptimeResults)] {
+		if len(r.Journey) > 0 {
+			if journeys++; journeys > agentprotocol.MaxUptimeJourneys {
+				return i
+			}
+		}
+	}
+	return min(len(list), agentprotocol.MaxUptimeResults)
 }
 
 // record keeps a scheduled result for the next post; a change of state
@@ -372,7 +390,7 @@ func (u *uptimeRunner) flush(ctx context.Context) {
 		return err
 	}
 	for len(batch) > 0 || heartbeat {
-		n := min(len(batch), agentprotocol.MaxUptimeResults)
+		n := postSize(batch)
 		if err := send(batch[:n]); err != nil {
 			u.mu.Lock()
 			u.ring.add(u.now(), batch...)
@@ -385,6 +403,7 @@ func (u *uptimeRunner) flush(ctx context.Context) {
 		u.mu.Lock()
 		chunk := u.ring.peek(u.now(), agentprotocol.MaxUptimeResults)
 		u.mu.Unlock()
+		chunk = chunk[:postSize(chunk)]
 		if len(chunk) == 0 || send(chunk) != nil {
 			return
 		}
@@ -483,7 +502,9 @@ func (u *uptimeRunner) probeNow(ctx context.Context, raw []byte) (agentprotocol.
 	u.mu.Lock()
 	list := []*uptimeCheck{}
 	for _, id := range in.Monitors {
-		if ch := u.checks[id]; ch != nil {
+		// A journey is not run again on demand: it may take longer than Core
+		// waits, and its steps may not be meant to run twice.
+		if ch := u.checks[id]; ch != nil && ch.spec.Journey == nil {
 			list = append(list, ch)
 		}
 	}
@@ -512,6 +533,10 @@ type resultRing struct {
 func (r *resultRing) add(now time.Time, items ...agentprotocol.UptimeResult) {
 	for _, it := range items {
 		it.Late = true
+		if it.Up {
+			// Thousands may wait here: only failures keep their steps.
+			it.Journey = nil
+		}
 		r.items = append(r.items, it)
 	}
 	r.trim(now)
