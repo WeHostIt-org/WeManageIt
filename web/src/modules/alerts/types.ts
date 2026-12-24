@@ -13,6 +13,7 @@ export type Alert = {
   environmentId: string;
   environment: string;
   resourceKind: string;
+  resourceId?: string;
   resourceName: string;
   title: string;
   message: string;

@@ -312,18 +312,22 @@ type Settings struct {
 	// StaleMinutes (1–10080) is how old the last check may be before a
 	// status page says its results may be out of date; 0 or omitted on
 	// save keeps it.
-	StaleMinutes int       `json:"staleMinutes"`
-	Version      int       `json:"version"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	StaleMinutes int `json:"staleMinutes"`
+	// JourneyPassedDays and JourneyFailedDays (1–365) are how long the steps
+	// of a journey's runs are kept; 0 or omitted on save keeps them.
+	JourneyPassedDays int       `json:"journeyPassedDays"`
+	JourneyFailedDays int       `json:"journeyFailedDays"`
+	Version           int       `json:"version"`
+	UpdatedAt         time.Time `json:"updatedAt"`
 }
 
 func (m *Module) loadSettings(ctx context.Context) (Settings, error) {
 	var s Settings
 	var days []int32
 	err := m.DB.QueryRow(ctx, `SELECT retention_days,cert_days,concurrency,chromium,deadman_url<>'',deadman_seconds,deadman_at,deadman_error,
- base_domain,base_tls,domain_targets,canaries,stale_minutes,version,updated_at FROM uptime_settings WHERE id=1`).
+ base_domain,base_tls,domain_targets,canaries,stale_minutes,journey_passed_days,journey_failed_days,version,updated_at FROM uptime_settings WHERE id=1`).
 		Scan(&s.RetentionDays, &days, &s.Concurrency, &s.Chromium, &s.HasDeadman, &s.DeadmanSeconds, &s.DeadmanAt, &s.DeadmanError,
-			&s.BaseDomain, &s.BaseTLS, &s.DomainTargets, &s.Canaries, &s.StaleMinutes, &s.Version, &s.UpdatedAt)
+			&s.BaseDomain, &s.BaseTLS, &s.DomainTargets, &s.Canaries, &s.StaleMinutes, &s.JourneyPassedDays, &s.JourneyFailedDays, &s.Version, &s.UpdatedAt)
 	s.CertDays = ints(days)
 	if s.DomainTargets == nil {
 		s.DomainTargets = []string{}
@@ -400,6 +404,10 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Mark status pages as out of date after 1 to 10080 minutes")
 		return
 	}
+	if in.JourneyPassedDays < 0 || in.JourneyPassedDays > 365 || in.JourneyFailedDays < 0 || in.JourneyFailedDays > 365 {
+		platform.Error(w, 400, "Keep the runs of journeys 1 to 365 days")
+		return
+	}
 	if len(in.Canaries) > 10 {
 		platform.Error(w, 400, "Use up to 10 canaries")
 		return
@@ -428,9 +436,10 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `UPDATE uptime_settings SET retention_days=$1,cert_days=$2,concurrency=$3,chromium=$4,deadman_seconds=$6,
  deadman_url=CASE WHEN $7 THEN '' WHEN $8<>'' THEN $8 ELSE deadman_url END,base_domain=$9,base_tls=$10,domain_targets=$11,
- canaries=COALESCE($12,canaries),stale_minutes=COALESCE(NULLIF($13::integer,0),stale_minutes),version=version+1,updated_at=now() WHERE id=1 AND version=$5`,
+ canaries=COALESCE($12,canaries),stale_minutes=COALESCE(NULLIF($13::integer,0),stale_minutes),
+ journey_passed_days=COALESCE(NULLIF($14::integer,0),journey_passed_days),journey_failed_days=COALESCE(NULLIF($15::integer,0),journey_failed_days),version=version+1,updated_at=now() WHERE id=1 AND version=$5`,
 		in.RetentionDays, in.CertDays, in.Concurrency, in.Chromium, in.Version, in.DeadmanSeconds, in.ClearDeadman, sealed,
-		in.BaseDomain, in.BaseTLS, in.DomainTargets, in.Canaries, in.StaleMinutes)
+		in.BaseDomain, in.BaseTLS, in.DomainTargets, in.Canaries, in.StaleMinutes, in.JourneyPassedDays, in.JourneyFailedDays)
 	if err == nil && tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The settings changed since you opened them; reload and try again")
 		return

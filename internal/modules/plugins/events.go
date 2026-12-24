@@ -39,7 +39,11 @@ CREATE TABLE IF NOT EXISTS plugin_events(id uuid PRIMARY KEY,plugin text NOT NUL
  type text NOT NULL,key text NOT NULL DEFAULT '',dedupe text NOT NULL DEFAULT '',title text NOT NULL DEFAULT '',resolve boolean NOT NULL DEFAULT false,data jsonb,
  outcome text NOT NULL DEFAULT '',at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX IF NOT EXISTS plugin_events_dedupe ON plugin_events(plugin,connection,dedupe) WHERE dedupe<>'';
-CREATE INDEX IF NOT EXISTS plugin_events_at ON plugin_events(plugin,at DESC);`
+CREATE INDEX IF NOT EXISTS plugin_events_at ON plugin_events(plugin,at DESC);
+ALTER TABLE plugin_events ADD COLUMN IF NOT EXISTS change_area text NOT NULL DEFAULT '';
+ALTER TABLE plugin_events ADD COLUMN IF NOT EXISTS change_object text NOT NULL DEFAULT '';
+ALTER TABLE plugin_events ADD COLUMN IF NOT EXISTS change_actor text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS plugin_events_changes ON plugin_events(at DESC,id DESC) WHERE change_area<>'';`
 
 // Limits of what a source returns.
 const (
@@ -78,6 +82,25 @@ type incoming struct {
 	EnvironmentID string          `json:"environmentId"`
 	Resolve       bool            `json:"resolve"`
 	Data          json.RawMessage `json:"data"`
+	// Actor is who made the change in the service (API 18, event types with
+	// change).
+	Actor string `json:"actor"`
+}
+
+// changeOf is what an event adds to the change timeline (API 18): its
+// area, the Server it names and who made it. Never the event's data. A
+// Server is named as alerts name one, so a workspace's connection, whose
+// data comes from the workspace, names none.
+func (m *Module) changeOf(ctx context.Context, p *Installed, conn string, decl pluginkit.Event, e incoming) (area, object, actor string) {
+	if decl.Change == nil || p.Manifest.API < 18 {
+		return "", "", ""
+	}
+	at := Alert{EnvironmentID: e.EnvironmentID}
+	owner, _ := m.connectionOwner(ctx, p.ID, conn)
+	if m.place(ctx, invocation{Plugin: &p.Manifest, Connection: conn, Owner: owner}, e.incidentFields, &at) == nil && at.EnvironmentID != "" {
+		object = "environment:" + at.EnvironmentID
+	}
+	return decl.Change.Area, object, e.Actor
 }
 
 // sourceResult is what a source's handler returns.
@@ -123,6 +146,9 @@ func (m *Module) RecordEvents(ctx context.Context, p *Installed, conn, source st
 		case len(e.Data) > maxEventData:
 			problems = append(problems, e.Type+": data is up to 64 KiB")
 			continue
+		case len(e.Actor) > 120:
+			problems = append(problems, e.Type+": actor is up to 120 characters")
+			continue
 		}
 		if len(e.Data) == 0 || string(e.Data) == "null" {
 			e.Data = json.RawMessage(`{}`)
@@ -134,8 +160,9 @@ func (m *Module) RecordEvents(ctx context.Context, p *Installed, conn, source st
 			}
 		}
 		id := platform.ID()
-		tag, err := m.DB.Exec(ctx, `INSERT INTO plugin_events(id,plugin,connection,source,type,key,dedupe,title,resolve,data) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
- ON CONFLICT (plugin,connection,dedupe) WHERE dedupe<>'' DO NOTHING`, id, p.ID, conn, source, e.Type, e.Key, e.ID, e.Title, e.Resolve, e.Data)
+		area, object, actor := m.changeOf(ctx, p, conn, decl, e)
+		tag, err := m.DB.Exec(ctx, `INSERT INTO plugin_events(id,plugin,connection,source,type,key,dedupe,title,resolve,data,change_area,change_object,change_actor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+ ON CONFLICT (plugin,connection,dedupe) WHERE dedupe<>'' DO NOTHING`, id, p.ID, conn, source, e.Type, e.Key, e.ID, e.Title, e.Resolve, e.Data, area, object, actor)
 		if err != nil {
 			problems = append(problems, e.Type+": "+err.Error())
 			continue

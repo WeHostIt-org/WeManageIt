@@ -22,6 +22,7 @@ let now = () =>
   typeof performance !== "undefined" ? performance.now() : Date.now();
 let pending = 0;
 let lastAction = now();
+let acted = false;
 let backgroundDepth = 0;
 let clicked: HTMLButtonElement | null = null;
 const listeners = new Set<Listener>();
@@ -56,7 +57,12 @@ export function beginForeground(): () => void {
 /** markUserAction starts a new window in which requests are foreground. */
 export function markUserAction() {
   lastAction = now();
+  acted = true;
 }
+
+/** lastUserAction is when the last one was, and whether there was one at
+ * all since the app opened (lib/pagetiming.ts). */
+export const lastUserAction = () => ({ at: lastAction, byPerson: acted });
 
 /** inBackground runs fn so that requests it starts synchronously (before
  * its first await) never show the top bar or a busy button. */

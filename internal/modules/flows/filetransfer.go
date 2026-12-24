@@ -232,11 +232,16 @@ func (m *Module) LoadFlow(ctx context.Context, id string) (Flow, error) { return
 
 // RunFlow starts a run of a saved Flow as u, as Run does.
 func (m *Module) RunFlow(ctx context.Context, u platform.User, id string) (string, error) {
+	return m.RunFlowWith(ctx, u, id, map[string]any{})
+}
+
+// RunFlowWith is RunFlow with input for the Flow.
+func (m *Module) RunFlowWith(ctx context.Context, u platform.User, id string, input map[string]any) (string, error) {
 	f, err := m.load(ctx, "", id)
 	if err != nil {
 		return "", &SaveError{Status: 404, Message: "Flow not found"}
 	}
-	p, err := m.planFlow(ctx, f, map[string]any{}, false)
+	p, err := m.planFlow(ctx, f, input, false)
 	if err != nil {
 		return "", &SaveError{Status: 400, Message: err.Error()}
 	}

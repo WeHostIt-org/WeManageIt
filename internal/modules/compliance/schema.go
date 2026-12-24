@@ -94,3 +94,11 @@ const schemaV5 = `CREATE TABLE compliance_stack_checks(stack_id text PRIMARY KEY
 // schemaV6 marks evidence another module recorded (its source), so that
 // module finds its own evidence by the mark and never by the text.
 const schemaV6 = `ALTER TABLE compliance_manual ADD COLUMN source text NOT NULL DEFAULT '';`
+
+// schemaV7 holds deploy policies (deploy.go) and lets an administrator's
+// override of a held deployment be recorded.
+const schemaV7 = `CREATE TABLE compliance_deploy_policies(id uuid PRIMARY KEY,name text NOT NULL UNIQUE,description text NOT NULL DEFAULT '',rules jsonb NOT NULL,scope jsonb NOT NULL DEFAULT '{}',
+ enabled boolean NOT NULL DEFAULT true,pack text NOT NULL DEFAULT '',version integer NOT NULL DEFAULT 1,updated_at timestamptz NOT NULL DEFAULT now(),updated_by text NOT NULL DEFAULT '');
+ALTER TABLE compliance_admissions DROP CONSTRAINT IF EXISTS compliance_admissions_outcome_check;
+ALTER TABLE compliance_admissions ADD CONSTRAINT compliance_admissions_outcome_check CHECK(outcome IN ('passed','warned','approval','approved','blocked','overridden'));
+ALTER TABLE compliance_admissions ADD COLUMN reason text NOT NULL DEFAULT '';`

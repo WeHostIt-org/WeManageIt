@@ -229,6 +229,17 @@ func waiverVisible(reach platform.Reach, w Waiver) bool {
 			return false
 		}
 	}
+	if a := w.Scope.Admission; a != nil {
+		// What it names may be on a server the person may not open.
+		if len(a.Environments) == 0 && len(a.Subjects) > 0 {
+			return false
+		}
+		for _, e := range a.Environments {
+			if !reach("server", e) {
+				return false
+			}
+		}
+	}
 	return true
 }
 
@@ -291,6 +302,14 @@ func (m *Module) validateWaiver(ctx context.Context, in *WaiverInput, s Settings
 			return "", errors.New("An admission waiver names the policies it lets changes through")
 		}
 		for _, id := range in.Scope.Admission.Policies {
+			if strings.HasPrefix(id, deployPrefix) {
+				sev, err := m.deploySeverity(ctx, id)
+				if err != nil {
+					return "", err
+				}
+				raise(sev)
+				continue
+			}
 			p, err := m.loadPolicy(ctx, id)
 			if err != nil {
 				return "", errors.New("Unknown policy")
