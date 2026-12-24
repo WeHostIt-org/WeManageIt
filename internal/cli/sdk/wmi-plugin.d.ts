@@ -175,7 +175,7 @@ export interface SiteRouteMade { id: string; note?: string }
 /** What a site route's remove handler gets. */
 export interface SiteRouteRemoval { key: string; host: string; id: string }
 
-/** What a secret rotator's handlers get (contributes.secretRotators, API 19). value is the token to check, to copy or to end; with is the token to sign in with when one is ended. */
+/** What a secret rotator's handlers get (contributes.secretRotators, API 23). value is the token to check, to copy or to end; with is the token to sign in with when one is ended. */
 export interface SecretRotatorInput { settings: Record<string, string>; value: string; with?: string }
 
 /** What a secret rotator's create handler returns: the new token. */

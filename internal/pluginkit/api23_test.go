@@ -8,7 +8,7 @@ import (
 
 func rotatorManifest() Manifest {
 	m := siteRouteManifest()
-	m.API = 19
+	m.API = 23
 	for name, mode := range map[string]string{"tokenCheck": "read", "tokenCreate": "write", "tokenRevoke": "write"} {
 		m.Handlers[name] = Handler{File: "h.ts", Export: name, Mode: mode}
 	}
@@ -27,7 +27,7 @@ func TestSecretRotators(t *testing.T) {
 		t.Fatalf("the example must be valid: %v", p)
 	}
 	for want, change := range map[string]func(r *SecretRotator, m *Manifest){
-		"needs api 19":           func(_ *SecretRotator, m *Manifest) { m.API = 17 },
+		"needs api 23":           func(_ *SecretRotator, m *Manifest) { m.API = 17 },
 		"ids are unique":         func(r *SecretRotator, _ *Manifest) { r.ID = "Token" },
 		"label is required":      func(r *SecretRotator, _ *Manifest) { r.Label = "" },
 		"\"api-token\" check":    func(r *SecretRotator, _ *Manifest) { r.Check = "tokenCreate" },

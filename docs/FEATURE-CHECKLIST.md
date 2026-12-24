@@ -1869,7 +1869,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3162 — MCP read tools for secret metadata and usage that never return a value.
 - [x] WMI-3163 — Secrets owned by a group, project, host group or tenant, with rights to use, bind, reveal and manage that each have an Applies To.
 - [x] WMI-3164 — People can bind and use a secret in an allowed place without being able to see its value.
-- [x] WMI-3165 — A second approver for production secrets only, and a notification to the owner of a secret when it is revealed.
+- [x] WMI-3165 — A second approver for production secrets only, also for each place a value is saved to (one approval, one save of one content) and each Action, Flow, app table or plugin it is given to, and a notification to the owner of a secret when it is revealed.
 - [x] WMI-3166 — Access requests through Approvals that expire, and a break-glass reveal with a loud audit entry and alert.
 - [x] WMI-3167 — A Stack sees only the secrets bound to it, and bindings that are broader than needed are reported.
 - [x] WMI-3168 — Creating, updating and deleting secrets in OpenBao from WeManageIt, with the backend as the store of record when chosen per secret.
@@ -1886,7 +1886,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3179 — Reports for auditors on rotation compliance, access reviews, reveals and exceptions.
 - [x] WMI-3180 — Trees of configuration files per environment, where children inherit from their parent and may override it.
 - [x] WMI-3181 — Templates that refer to secrets, rendered at delivery and never stored rendered; an unresolved reference fails the delivery and writes nothing.
-- [x] WMI-3182 — Delivery to hosts into memory-backed storage by the agent, with atomic replace, a content hash and a reload hook.
+- [x] WMI-3182 — Delivery to hosts into memory-backed storage by the agent, with atomic replace, a content hash and a reload hook; sensitive files go when the agent stops, also after a crash.
 - [x] WMI-3183 — Assignments of a tree to hosts, host groups or Stacks, cut off when access ends, with the last delivered version and drift per host.
 - [x] WMI-3184 — Versions, named checkpoints, compare and restore of a tree, with approval for assignments marked production.
 - [x] WMI-3185 — Time-limited and usage-limited onboarding keys that let hosts join a group.
@@ -2126,6 +2126,19 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 [Introduction](../README.md)
 
 - [x] WMI-1216 — A built-in Wiki, opened from the header beside the notifications bell: the operator documentation in `docs/` and the README, built into each release, with an index by workspace area, full-text search, page outlines, working links between pages, and the documentation of the current page offered first.
+
+#### The Wiki
+
+[The Wiki](ACCESSIBILITY.md#the-wiki)
+
+- [x] WMI-4140 — Wiki home with one large search, a card for each section with its page count and a line about what it covers, and shortcuts to the guide of the page you came from and the last page you read.
+- [x] WMI-4141 — Wiki sections and pages open in a reader: the section list on the left with one section open at a time, the page at a comfortable line width, and On This Page beside it.
+- [x] WMI-4142 — Every Wiki section has its own page and link, listing its pages with their first sentence.
+- [x] WMI-4143 — A Wiki breadcrumb of links (Wiki, section, page) in place of the text above the page that led nowhere.
+- [x] WMI-4144 — The Wiki on a phone: the section list opens in a drawer that keeps and returns focus, and every page fits a 320 pixel screen without scrolling sideways.
+- [x] WMI-4145 — Wiki links are underlined inside articles and on hover, not across cards, lists and outlines.
+- [x] WMI-4146 — Wiki pages show no HTML tags as text: banners and comments are left out, folded sections read as headings, diagrams are drawn, and tables without headings have no empty bar.
+- [x] WMI-4147 — A browser test of the Wiki that opens every section and page at 320 pixels and checks search, the keyboard, the drawer, links, copying code and closing.
 
 #### Deployment
 

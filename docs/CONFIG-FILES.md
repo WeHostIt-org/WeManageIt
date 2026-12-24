@@ -129,7 +129,7 @@ rotation. **Check Servers** does it now.
   them. The number of hours is in the settings; 0 keeps them until the Server restarts.
 - **Without the agent.** An agent that is stopped removes the files that are marked sensitive or hold a secret, also at a
   restart or an upgrade; they are back once it has reached Core. A container that starts in between does not find them:
-  turn **Settings → Remove Sensitive Files When the Agent Stops** off where that matters more. The other files stay, and
+  turn **Remove Sensitive Files When the Agent Stops**, under [Settings](#settings), off where that matters more. The other files stay, and
   what ran out is removed when the agent starts again. **Remove All Files When the Agent Stops** removes them too. An agent
   that was killed or crashed removes them when it starts again; under systemd they go at once. [Uninstalling the agent](AGENT-SETUP.md#uninstall) removes them always.
 
@@ -150,7 +150,7 @@ Under **Secrets → Settings**: whether production releases need a second admini
 
 An AI client of an administrator ([MCP](MCP.md)) sees which trees, files, values and secrets there are by name, and what
 is wrong with a delivery. It gets no text and no value, because passwords end up there however often one says not to put
-them in. **Settings → Let AI Clients Read Config Files** allows both, but for files marked as sensitive. Turning it on needs a reason, a
+them in. **Let AI Clients Read Config Files**, under **Secrets → Settings**, allows both, but for files marked as sensitive. Turning it on needs a reason, a
 recent sign-in and another administrator, when there is one. AI clients never change config files.
 
 ## Secrets that files use

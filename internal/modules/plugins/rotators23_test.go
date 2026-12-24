@@ -13,7 +13,7 @@ import (
 	"wemanageit/internal/pluginkit"
 )
 
-const rotatorManifest = `{"id":"dev.example.tokens","name":"Tokens","version":"1.0.0","publisher":"Example","summary":"API 19 fixture","category":"other","license":"MIT","api":19,
+const rotatorManifest = `{"id":"dev.example.tokens","name":"Tokens","version":"1.0.0","publisher":"Example","summary":"API 23 fixture","category":"other","license":"MIT","api":23,
  "handlers":{"check":{"file":"main.ts","export":"check","mode":"read"},"keep":{"file":"main.ts","export":"keep","mode":"write"},"create":{"file":"main.ts","export":"create","mode":"write"},"revoke":{"file":"main.ts","export":"revoke","mode":"write"}},
  "contributes":{"secretRotators":[{"id":"api-token","label":"Example API Token","settings":[{"name":"url","label":"Address","required":true,"egress":true}],"check":"check","create":"create","revoke":"revoke"}]}}`
 

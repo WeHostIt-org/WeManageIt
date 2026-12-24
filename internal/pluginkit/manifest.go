@@ -47,12 +47,13 @@ import (
 // (see api17.go).
 // API 18 lets an event type be a change in WeManageIt's change timeline
 // (events[].change, see api18.go).
-// API 19 adds ways to rotate a provider's token for Secrets Management
-// (see api19.go).
 // API 20 adds folders a connection names on a server (folders.go) and
-// tools the assistant, MCP clients and the CLI may run (tools.go).
+// tools the assistant, MCP clients and the CLI may run (tools.go). 19 was never released.
 // API 21 adds a tour of the plugin's page (tour.go).
-const API = 21
+// API 23 adds ways to rotate a provider's token for Secrets Management
+// (see api23.go). 22 is kept for a feature that lands beside it; it does
+// not need it.
+const API = 23
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -663,7 +664,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api16Problems(handler, fields, bad)
 	m.api17Problems(files, bad)
 	m.api18Problems(bad)
-	m.api19Problems(handler, bad)
+	m.api23Problems(handler, bad)
 	m.siteRouteProblems(handler, bad)
 	m.folderProblems(conn, bad)
 	m.toolProblems(handler, fields, bad)

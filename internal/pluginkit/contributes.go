@@ -98,7 +98,7 @@ type Contributes struct {
 	// through the plugin (API 17, siteroute.go).
 	SiteRoute *SiteRoute `json:"siteRoute,omitempty"`
 	// SecretRotators rotate tokens a provider issues, for Secrets
-	// Management (API 19, api19.go).
+	// Management (API 23, api23.go).
 	SecretRotators []SecretRotator `json:"secretRotators,omitempty"`
 	// Tools are read handlers the assistant, MCP clients and the CLI may
 	// run by name (API 20, tools.go).
@@ -285,7 +285,7 @@ func (m *Manifest) Grants() []string {
 	out = append(out, m.grants15()...)
 	out = append(out, m.grants16()...)
 	out = append(out, m.grants17()...)
-	out = append(out, m.grants19()...)
+	out = append(out, m.grants23()...)
 	out = append(out, m.folderGrants()...)
 	out = append(out, m.toolGrants()...)
 	out = append(out, m.defaultGrants()...)

@@ -21,4 +21,4 @@ The answer has `runId`, `name` and `state` (`awaiting_approval` or `running`). T
 
 Reference needs the person the Flow runs as to be an administrator, or to have the Use, Bind or Manage right over the secret. Rotate needs an administrator or the Manage right.
 
-See also [Secrets](../SECRETS.md#rotation).
+See also [Secrets](../SECRETS.md#rotate-a-secret).

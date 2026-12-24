@@ -92,8 +92,8 @@ export function grants(m: Manifest) {
     for (const t of lc?.flowTemplates ?? []) out.push(`flow-template:${t.id}`);
     if (lc?.siteRoute) out.push("site-route");
   }
-  // API 19 (pluginkit grants19): each way to rotate a secret, which gets it.
-  if (m.api >= 19)
+  // API 23 (pluginkit grants23): each way to rotate a secret, which gets it.
+  if (m.api >= 23)
     for (const r of lc?.secretRotators ?? [])
       out.push(`secret-rotator:${r.id}`);
   // API 20 (pluginkit folderGrants, toolGrants): each folder on a server,

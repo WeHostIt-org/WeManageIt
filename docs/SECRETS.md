@@ -64,7 +64,7 @@ that place.
 **Applies To** limits use and bind to one workspace, Server, host group, Stack or project, or allows them anywhere.
 Reveal and manage are about the secret itself and always apply anywhere. Access can have an end date.
 
-A host group is a server tag. Every tag counts unless **Settings → Host Groups Are Tags That Begin With** names a
+A host group is a server tag. Every tag counts unless **Host Groups Are Tags That Begin With**, under **Secrets → Settings**, names a
 beginning, such as `group-`. Access for a tag that is no host group any more stops working at once.
 
 A Server or Stack that joins the host group or project **after** the access was given waits: the access does not count
@@ -217,9 +217,11 @@ Anything else in WeManageIt that asks for such a secret without saying what for 
 
 A secret that Core reads from another backend by its path cannot be told from a production secret, so it counts as one.
 
-**Who the second administrator protects against.** Only a super administrator can make somebody an administrator, change
-another administrator or disable one. So a second administrator stops an administrator, and not a super administrator, who
-could make an account and approve with it. Give that right to few people. New accounts and role changes are in the [audit trail](AUDIT.md).
+**A super administrator is trusted.** The second administrator guards against one administrator acting alone, not against
+a super administrator. Only a super administrator can make somebody an administrator, change another administrator or
+disable one, and WeManageIt does not check those steps against this rule. So a super administrator can get around it: by
+making a second administrator account and approving with it, by resetting another administrator's sign-in, or by disabling
+the other administrators. Give that right to few people. New accounts and role changes are in the [audit trail](AUDIT.md).
 
 When you turn the setting on, what runs by itself stops at such a secret until somebody has run it once and another
 administrator has agreed.
@@ -407,7 +409,7 @@ before Core does, so a webhook that arrives in between is refused; most senders 
 
 A plugin can add more, for tokens its provider issues: it makes a new token, and the old one is ended after the grace
 period. The plugin and the provider get the value, so such a rotation needs a second administrator wherever a reveal
-does. The plugin cannot be updated or uninstalled while such a rotation is under way. For plugin authors: [Rotating provider tokens](PLUGINS.md#rotating-provider-tokens-api-19).
+does. The plugin cannot be updated or uninstalled while such a rotation is under way. For plugin authors: [Rotating provider tokens](PLUGINS.md#rotating-provider-tokens-api-23).
 
 To check a PostgreSQL password, Core signs in as the role. So that the password cannot reach another server:
 
