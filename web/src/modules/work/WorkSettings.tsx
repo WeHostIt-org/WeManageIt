@@ -36,6 +36,7 @@ import { ChoiceSettings } from "./ChoiceSettings";
 import { useWorkHash } from "./store";
 import { SettingsNav } from "./ui";
 import { ImportsPanel } from "./Imports";
+import { Schemes } from "./Schemes";
 import { Workflows } from "./Workflows";
 import "./work.css";
 
@@ -48,6 +49,7 @@ const sections = [
   { id: "fields", label: "Custom Fields" },
   { id: "screens", label: "Screens" },
   { id: "workflows", label: "Workflows" },
+  { id: "schemes", label: "Shared Schemes" },
   { id: "automation", label: "Automation Rules" },
   { id: "calendars", label: "SLA Calendars" },
   { id: "customers", label: "Customers" },
@@ -106,6 +108,7 @@ export default function WorkSettings({ section }: { section?: string }) {
           {tab === "fields" && <Fields admin={admin} />}
           {tab === "screens" && <Screens admin={admin} />}
           {tab === "workflows" && <Workflows admin={admin} />}
+          {tab === "schemes" && <Schemes admin={admin} />}
           {tab === "calendars" && <SLACalendars admin={admin} />}
           {tab === "customers" && <CustomersPanel admin={admin} />}
           {tab === "canned" && <CannedResponses />}

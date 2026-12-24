@@ -202,9 +202,10 @@ Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**
 
 **Editing a workflow** (administrators, under **Work Settings**, **Workflows**). Choose **Edit Draft**: the draft holds your changes while issues keep following the published version. Add statuses, choose the one issues start in, and add transitions. Each transition goes from some statuses (or from any status) to one status and may have:
 
-- **Conditions**, which decide who sees it: the assignee, the reporter, the project lead or project administrators, or a field's value. A condition on a field only project administrators may see still decides for everyone, without telling anyone else why; the editor warns you.
+- **Conditions**, which decide who sees it: the assignee, the reporter, the project lead or project administrators, people in chosen groups or with a chosen right in the project, or a field's value. A condition on a field only project administrators may see still decides for everyone, without telling anyone else why; the editor warns you.
 - **Validators**, checked when it is used: required fields, linked issues done, child issues done, the [customer's approval](#working-requests), no change freeze in [Change Calendar](CHANGE-CALENDAR.md), and a change's [post-implementation review](#problems-and-changes) recorded.
-- **Actions**, run after it, with the rights of the person using it: set a field, assign, clear the resolution, add a comment, create a linked issue, notify people, call a webhook (https and public addresses only) or run a [Flow](FLOWS.md). Webhooks and Flows run shortly after the change, from a queue: at most 60 a minute and 1,000 waiting per tenant. A Flow runs only if the person using the transition may run it themself, and never when a Flow led to the change or three Flows already did. A failed or skipped webhook or Flow is noted in the issue's history; the status change stands.
+- **Actions**, run after it, with the rights of the person using it: set a field, assign, clear the resolution, add a comment, create a linked issue, change related issues, notify people, call a webhook (https and public addresses only) or run a [Flow](FLOWS.md). Webhooks and Flows run shortly after the change, from a queue: at most 60 a minute and 1,000 waiting per tenant. A Flow runs only if the person using the transition may run it themself, and never when a Flow led to the change or three Flows already did. A failed or skipped webhook or Flow is noted in the issue's history; the status change stands.
+  **Change Related Issues** sets a field of the issue's parent, its children or issues linked to it, or moves them to a status, shortly after the change. It works as the person using the transition: issues they may not see are left out, and one their rights, its workflow or a needed field do not allow stays as it is, which the history says. It changes at most 50 issues, and a change it makes never changes further issues.
 - **An approval**: who may approve, for how long, and whether the person asking may approve their own change. Approving it follows the [Approvals](APPROVALS.md) rules: a person signed in to the web app or the desktop client, with their own role and a recent sign-in; API keys, tokens and AI clients cannot approve.
 
 The **Diagram** lays the statuses out in to do, in progress and done columns; choose a status (or Tab to it and press Enter) to see its transitions. The **Text** view shows the same as lists. **Simulate** walks a path of statuses and says which transition each step uses and what it checks.
@@ -543,7 +544,7 @@ A project's **Timeline** tab shows the issues you may browse that have a start o
 
 - its progress: the share of its children that are done, or its own status when it has none;
 - **late** (a red edge) when its due date has passed and it is not done;
-- **blocked** (a dashed edge) when another issue blocks it with a Blocks link;
+- **blocked** (a dashed edge) when another issue blocks it with a Blocks link, with a line from that issue when both are shown; the line is red and dashed when the blocked issue starts before the other ends;
 - the releases of its projects, as dashed lines, and today.
 
 To reschedule, drag a bar, or focus it and press the left or right arrow key to move it a day; Shift with an arrow moves only the due date. Enter, or a click, opens **Reschedule** to type both dates. Only issues you may edit move. On a narrow screen the chart scrolls sideways inside its own frame.
@@ -564,6 +565,8 @@ Who sees the dates of an absence is set on **Work Settings**, **General**, **Who
 A **plan** (on **Plans**) groups projects and teams. It shows a roll-up of dates, estimates, points, unscheduled and late issues, a timeline, each team's capacity, and **risks** (likelihood and impact from 1 to 5, a status, and an optional tracking issue). A plan never widens anyone's rights: each person sees only the projects of it they may browse, and a plan that is not shared is seen by its owner only, administrators included, as with a private filter. A person owns at most 200 plans and 500 goals; archive old ones and reuse them.
 
 A **scenario** tries dates without touching the issues: choose it on the plan's timeline, and moving bars changes the scenario only. Each move changes one issue in the scenario and remembers the issue as it was then.
+
+**Schedule Automatically** makes a scenario for you. From the day you choose, each open issue starts after the issues that block it, on working days, and takes its remaining estimate from the hours of the person it is assigned to: a member's hours a week in the plan's teams, or the day set in Work Settings, less the absences you may see. An unassigned issue takes the usual day and competes with nobody; one without an estimate keeps its length, or takes a day. Epics span their children. Look the scenario over, move bars, then apply it.
 
 **Apply to the Issues** asks you to confirm, then writes the moved dates to the issues, as you:
 
@@ -590,6 +593,7 @@ Administrators bring issues from other trackers into a project on **Work Setting
 | Source | What it reads |
 | --- | --- |
 | GitLab Issues | A project through GitLab's API: milestones, issues, comments, related merge requests and uploaded files |
+| Jira site | A project through Jira's API, on Jira Cloud or your own server: versions, issues with everything the JSON export has, and attached files |
 | Jira CSV, JSON or XML export | Issues with their types, statuses, priorities, people, labels and components, comments, fix versions, parents, work logs, watchers, links and custom fields |
 | Trello board (JSON) | Cards with their list as status, labels, members, comments and checklists |
 | Linear CSV export | Issues with their status, priority, people, labels, cycles and other columns |
@@ -597,7 +601,7 @@ Administrators bring issues from other trackers into a project on **Work Setting
 
 An import goes in three steps:
 
-1. **New Import** reads the source in the background: a file of at most 64 MB (read for at most five minutes), or a GitLab address, project path and a token with read_api. Only two sources are read at once; when both slots are busy, try again shortly. The token is kept sealed while the import needs it and dropped when it is done, fails, is closed, or sits idle for 24 hours; it is never shown again. GitLab on a private network needs **Allow A Private Address** (audited); loopback, link-local, cloud metadata and Core's own addresses are always refused.
+1. **New Import** reads the source in the background: a file of at most 64 MB (read for at most five minutes), a GitLab address, project path and a token with read_api, or a Jira address, project key and token (with the email it belongs to on Jira Cloud). Only two sources are read at once; when both slots are busy, try again shortly. The token is kept sealed while the import needs it and dropped when it is done, fails, is closed, or sits idle for 24 hours; it is never shown again. A source on a private network needs **Allow A Private Address** (audited); loopback, link-local, cloud metadata and Core's own addresses are always refused.
 2. **Check Import** is a dry run. Choose what the source's people, statuses, issue types and extra fields become, and whether milestones become versions, sprints (on a scrum board) or labels. A source person whose email matches a person's email here is shown as a suggestion; **Use Suggestions** fills them in, and only people you choose are mapped. The check lists counts, a sample of the keys issues get and the problems found, and creates nothing.
 3. **Review Import** shows what the last check found: what is created, people nobody was chosen for, and problems. It asks for another check if you changed a choice since. **Run Import** creates the issues in the background as you, one at a time. Only one run of an import goes at once. Running a stopped import again skips the issues already made. **Stop Import** stops a running import after the issue it is making.
 
@@ -607,11 +611,11 @@ What an imported issue keeps:
 - its reporter and assignee when they are matched to people here; otherwise their names are added to the description and the issue is unassigned;
 - its comments, always as **internal** comments, since the source's audience is not known. They are written by you and named "<author> (imported by <you>)", whatever the mapping; the history says who imported the issue;
 - its parent, when the parent was imported too and is one level up in the same project; otherwise the problems list says why it was left out;
-- its work log (Jira CSV and JSON): up to 500 entries an issue, recorded as yours and named "<author> (imported by <you>)", like comments, with the time added to the time spent;
+- its work log (Jira site, CSV and JSON): up to 500 entries an issue, recorded as yours and named "<author> (imported by <you>)", like comments, with the time added to the time spent;
 - its watchers (Jira CSV and JSON), when they are matched to people here who may browse the project;
 - its other links (Jira: blocks, relates, duplicates and the rest), when both ends were imported and a link type here has the same name or wording; otherwise the problems list says why it was left out;
 - links to merge requests (GitLab), and the address it came from;
-- attachments: copied from GitLab, one at a time after the issue is made, when **Copy Attachments** is chosen and the file's type and size are allowed in Work Settings; otherwise linked from the description under "Attachments not copied".
+- attachments: copied from GitLab and a Jira site, one at a time after the issue is made, when **Copy Attachments** is chosen and the file's type and size are allowed in Work Settings; otherwise linked from the description under "Attachments not copied".
 
 **Keep the Source's Numbers** gives issues the source's numbers (ABC-12 becomes KEY-12) when the project has no issues yet and the numbers do not repeat.
 
@@ -693,6 +697,10 @@ Each kind has its own list in **Work Settings**, **General** (**Plugins With Fie
 - **Keep Import Sources (Days)**, 1 to 365; 14 by default.
 - **Plugins With Issue Panels**, as plugin IDs.
 - **Let Cloud Models Read Internal Comments**, off by default ([AI Helpers](#ai-helpers)).
+
+### Shared Schemes
+
+**Work Settings**, **Shared Schemes**, for administrators: a scheme keeps the rights, notifications (with their wording), workflows and screens of one project under a name. **New Scheme** takes the parts you choose from a project. **Apply** writes them to the projects you pick, replacing those settings there; the list says which projects use a scheme and which are **Behind** because the scheme changed since. A project's own settings can still be changed afterwards, and applying again replaces them. A project that could not take everything says why: applying needs the same rights as changing the project itself, and a new workflow moves its issues as described in [Workflows](#workflows).
 
 ## Command Line
 

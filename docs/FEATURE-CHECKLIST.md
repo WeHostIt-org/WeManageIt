@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 334 | 91 |
+| Platform | 340 | 91 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1841** | **334** |
+| **Total** | **1847** | **334** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2346,6 +2346,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [ ] WMI-3975 — A desk's own sending address for customer email (waits for a sender per message in Notifications)
 - [x] WMI-3976 — AI answers on the portal from the desk's published articles
 - [x] WMI-3977 — AI work breakdown: suggested child issues to pick, edit and create
+- [x] WMI-3978 — Shared schemes: rights, notifications, workflows and screens applied to many projects at once
+- [x] WMI-3979 — Workflow conditions by group and by right in the workflow editor
+- [x] WMI-3980 — Workflow action that changes parent, child or linked issues within the person's rights
+- [x] WMI-3981 — Lines between blocking and blocked issues on the timeline and in plans
+- [x] WMI-3982 — Automatic schedule of a plan as a scenario, by dependencies, hours and absences
+- [x] WMI-3983 — Import straight from an issue tracker's address through its API, with attachments
 
 #### Performance
 

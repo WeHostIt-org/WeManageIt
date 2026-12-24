@@ -23711,6 +23711,58 @@
     "Status": 200
   },
   {
+    "Name": "listSharedSchemes",
+    "Method": "GET",
+    "Path": "/api/work/schemes",
+    "Title": "List shared schemes",
+    "Note": "Administrators. Named sets of project settings (rights, notifications with their wording, workflows, screens), and the projects each was applied to; behind says the scheme changed since.",
+    "Access": "user",
+    "Input": "",
+    "Output": "[]WorkScheme",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createSharedScheme",
+    "Method": "POST",
+    "Path": "/api/work/schemes",
+    "Title": "Create a shared scheme",
+    "Note": "Administrators. Takes the parts named in include (rights, notifications, workflows, screens) from the settings of fromProject. At most 50 schemes not archived (409). Audited.",
+    "Access": "user",
+    "Input": "WorkSchemeInput",
+    "Output": "WorkScheme",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeSharedScheme",
+    "Method": "PUT",
+    "Path": "/api/work/schemes/{id}",
+    "Title": "Change a shared scheme",
+    "Note": "Administrators. revision must be the scheme's (409 otherwise). With fromProject its parts are taken again and its revision goes up; projects using it keep their settings until it is applied. Archived schemes stay listed and cannot be applied. Audited.",
+    "Access": "user",
+    "Input": "WorkSchemeInput",
+    "Output": "WorkScheme",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applySharedSchemeToProjects",
+    "Method": "POST",
+    "Path": "/api/work/schemes/{id}/apply",
+    "Title": "Apply a shared scheme to projects",
+    "Note": "Administrators; confirm must be true. 1 to 50 projects, one after another, through each project's own settings as the caller, so the same checks hold; a new workflow moves issues as choosing it in the project does. Each project answers what it could not take, and only a project that took everything is recorded as using the scheme. At most 10 a minute. Audited per project.",
+    "Access": "user",
+    "Input": "WorkSchemeApplyInput",
+    "Output": "[]WorkSchemeApplied",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readScreen",
     "Method": "GET",
     "Path": "/api/work/screens",
@@ -26240,6 +26292,20 @@
     "Status": 200
   },
   {
+    "Name": "schedulePlanSIssues",
+    "Method": "POST",
+    "Path": "/api/work/plans/{id}/schedule",
+    "Title": "Schedule a plan's issues",
+    "Note": "Its owner, or an instance administrator when the plan is shared. Makes a scenario with dates for the plan's open issues from start (today when empty): after what blocks them, on working days, within the hours of the plan's teams and around the absences the caller may see. The issues are not changed. unplaced lists keys that did not fit in three years. 409 when there is nothing to move, for archived plans and past 20 scenarios. Audited.",
+    "Access": "user",
+    "Input": "WorkAutoScheduleInput",
+    "Output": "WorkAutoSchedule",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
     "Name": "addScenario",
     "Method": "POST",
     "Path": "/api/work/plans/{id}/scenarios",
@@ -26350,6 +26416,18 @@
     "Note": "Work administrators. The body is the export file (at most 64 MB); source is jira_csv, jira_json, jira_xml, trello, linear_csv or github_json; project is the target project's key or ID; name labels the import. The rate and a transfer slot are taken before the body is read (429 when busy); the file is read in the background (state fetching, then ready, or failed with the reason), for at most five minutes; nothing is imported yet. Limited per person. Audited as work.import.create.",
     "Access": "user",
     "Input": "WorkImportFile",
+    "Output": "WorkImportJob",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "importFromJiraSite",
+    "Method": "POST",
+    "Path": "/api/work/imports/jira",
+    "Title": "Import from a Jira site",
+    "Note": "Work administrators. Reads a Jira project's versions, issues, comments, work logs, links and attachments through its API in the background: with an email and API token on Jira Cloud, or a personal access token alone on your own server. Both are sealed while the import needs them and never shown. https only, unless allowPrivate is set; addresses, redirects and replies are handled as for GitLab. Attachments are fetched only from the same site. Audited.",
+    "Access": "user",
+    "Input": "WorkImportJiraInput",
     "Output": "WorkImportJob",
     "Params": [],
     "Status": 202

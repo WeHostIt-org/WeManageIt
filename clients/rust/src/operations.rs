@@ -17359,6 +17359,48 @@ impl Client {
         self.call("PUT", &crate::path("/api/work/fields/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List shared schemes.
+    ///
+    /// Administrators. Named sets of project settings (rights, notifications with their wording, workflows, screens), and the projects each was applied to; behind says the scheme changed since.
+    ///
+    /// `GET /api/work/schemes` · requires any role.
+    pub async fn list_shared_schemes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/schemes", query, None).await
+    }
+
+    /// Create a shared scheme.
+    ///
+    /// Administrators. Takes the parts named in include (rights, notifications, workflows, screens) from the settings of fromProject. At most 50 schemes not archived (409). Audited.
+    ///
+    /// `POST /api/work/schemes` · requires any role.
+    ///
+    /// Body schema: `WorkSchemeInput` in the OpenAPI contract.
+    pub async fn create_shared_scheme<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/schemes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a shared scheme.
+    ///
+    /// Administrators. revision must be the scheme's (409 otherwise). With fromProject its parts are taken again and its revision goes up; projects using it keep their settings until it is applied. Archived schemes stay listed and cannot be applied. Audited.
+    ///
+    /// `PUT /api/work/schemes/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkSchemeInput` in the OpenAPI contract.
+    pub async fn change_shared_scheme<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/schemes/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply a shared scheme to projects.
+    ///
+    /// Administrators; confirm must be true. 1 to 50 projects, one after another, through each project's own settings as the caller, so the same checks hold; a new workflow moves issues as choosing it in the project does. Each project answers what it could not take, and only a project that took everything is recorded as using the scheme. At most 10 a minute. Audited per project.
+    ///
+    /// `POST /api/work/schemes/{id}/apply` · requires any role.
+    ///
+    /// Body schema: `WorkSchemeApplyInput` in the OpenAPI contract.
+    pub async fn apply_shared_scheme_to_projects<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/schemes/{id}/apply", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read a screen.
     ///
     /// kind create, edit, view or transition; project (browse permission) and type narrow it. The most specific screen set, or the built-in one (explicit false).
@@ -19194,6 +19236,17 @@ impl Client {
         self.call("PUT", &crate::path("/api/work/plans/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Schedule a plan's issues.
+    ///
+    /// Its owner, or an instance administrator when the plan is shared. Makes a scenario with dates for the plan's open issues from start (today when empty): after what blocks them, on working days, within the hours of the plan's teams and around the absences the caller may see. The issues are not changed. unplaced lists keys that did not fit in three years. 409 when there is nothing to move, for archived plans and past 20 scenarios. Audited.
+    ///
+    /// `POST /api/work/plans/{id}/schedule` · requires any role.
+    ///
+    /// Body schema: `WorkAutoScheduleInput` in the OpenAPI contract.
+    pub async fn schedule_plan_s_issues<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/plans/{id}/schedule", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Add a scenario.
     ///
     /// Its owner, or an instance administrator when the plan is shared. A scenario holds date moves to try without touching the issues; moves are set one issue at a time. At most 20 a plan, counted under a lock. Refused for archived plans (409). Audited.
@@ -19275,6 +19328,18 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn upload_export_to_import<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/work/imports/upload", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import from a Jira site.
+    ///
+    /// Work administrators. Reads a Jira project's versions, issues, comments, work logs, links and attachments through its API in the background: with an email and API token on Jira Cloud, or a personal access token alone on your own server. Both are sealed while the import needs them and never shown. https only, unless allowPrivate is set; addresses, redirects and replies are handled as for GitLab. Attachments are fetched only from the same site. Audited.
+    ///
+    /// `POST /api/work/imports/jira` · requires any role.
+    ///
+    /// Body schema: `WorkImportJiraInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn import_from_jira_site<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/imports/jira", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Import from GitLab.

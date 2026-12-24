@@ -194,6 +194,8 @@ type TimelineItem struct {
 	CanEdit   bool     `json:"canEdit"`
 	// Changed marks a date a plan's scenario moved.
 	Changed bool `json:"changed,omitempty"`
+	// assigneeID is for schedules, which follow each person's hours.
+	assigneeID string
 }
 
 // TimelineRelease is a version with a release date, for the overlay.
@@ -295,7 +297,7 @@ func (m *Module) timeline(ctx context.Context, v Viewer, cans map[string]Can, pr
 	}
 	args = append(args, maxTimeline+1)
 	rows, err := m.rq(ctx).Query(ctx, `SELECT i.id::text,i.key,i.project_id::text,i.summary,t.name,t.icon,t.level,s.name,s.category,COALESCE(i.parent_id::text,''),i.assignee_name,
- COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),COALESCE(to_char(i.due_date,'YYYY-MM-DD'),''),COALESCE(i.story_points::float8,0),COALESCE(i.remaining_estimate,i.original_estimate,0)
+ COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),COALESCE(to_char(i.due_date,'YYYY-MM-DD'),''),COALESCE(i.story_points::float8,0),COALESCE(i.remaining_estimate,i.original_estimate,0),i.assignee_id
  FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
  WHERE `+cond+` ORDER BY COALESCE(i.start_date,i.due_date) NULLS LAST,i.due_date NULLS LAST,t.level DESC,i.rank,i.id LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
@@ -304,7 +306,7 @@ func (m *Module) timeline(ctx context.Context, v Viewer, cans map[string]Can, pr
 	for rows.Next() {
 		var x TimelineItem
 		if err := rows.Scan(&x.ID, &x.Key, &x.ProjectID, &x.Summary, &x.TypeName, &x.TypeIcon, &x.Level, &x.StatusName, &x.StatusCategory, &x.ParentID, &x.AssigneeName,
-			&x.StartDate, &x.DueDate, &x.Points, &x.EstimateMinutes); err != nil {
+			&x.StartDate, &x.DueDate, &x.Points, &x.EstimateMinutes, &x.assigneeID); err != nil {
 			rows.Close()
 			return out, err
 		}

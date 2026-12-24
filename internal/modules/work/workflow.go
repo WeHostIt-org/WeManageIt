@@ -76,7 +76,9 @@ type TransitionApproval struct {
 // children (category), freeze (class: checked against the Change Calendar).
 // Actions: set_field (field, value), assign (to: reporter, lead, actor,
 // none or a person's ID), clear_resolution, comment (text, visibility),
-// create_linked (typeId, linkTypeId, text), notify (recipients: assignee,
+// create_linked (typeId, linkTypeId, text), update_related (relation parent,
+// children or links with linkTypeId and direction; field and value, or
+// statusId), notify (recipients: assignee,
 // reporter, watchers, lead; text), webhook (url), flow (flowId).
 type Step struct {
 	Type        string   `json:"type"`
@@ -98,6 +100,8 @@ type Step struct {
 	TypeID      string   `json:"typeId,omitempty"`
 	URL         string   `json:"url,omitempty"`
 	FlowID      string   `json:"flowId,omitempty"`
+	Relation    string   `json:"relation,omitempty"`
+	StatusID    string   `json:"statusId,omitempty"`
 }
 
 // Workflow is a workflow with its published version and draft.
@@ -201,7 +205,7 @@ var TemplateWorkflows = map[string]string{"software": "scrum", "kanban": "kanban
 var (
 	conditionTypes = []string{"who", "field"}
 	validatorTypes = []string{"required", "links", "children", "freeze", "review", "customer_approval"}
-	actionTypes    = []string{"set_field", "assign", "clear_resolution", "comment", "create_linked", "notify", "webhook", "flow"}
+	actionTypes    = []string{"set_field", "assign", "clear_resolution", "comment", "create_linked", "update_related", "notify", "webhook", "flow"}
 	whoRoles       = []string{"assignee", "reporter", "lead", "admin"}
 	fieldOps       = []string{"eq", "neq", "set", "empty"}
 	recipientKinds = []string{"assignee", "reporter", "watchers", "lead"}
@@ -988,6 +992,8 @@ func (m *Module) checkStep(ctx context.Context, s *Step, types []string, statuse
 		if s.Text == "" {
 			s.Text = "Follow-up: {summary}"
 		}
+	case "update_related":
+		return m.checkRelated(ctx, s, statuses, field)
 	case "notify":
 		if len(s.Recipients) == 0 {
 			return fmt.Errorf("choose who is told")

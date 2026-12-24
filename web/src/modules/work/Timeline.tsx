@@ -2,7 +2,14 @@
 // days, their progress, the links that block them and the releases of
 // their projects. A bar is dragged, or moved with the arrow keys, to
 // reschedule its issue; Enter (or a click) opens the Reschedule dialog.
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { message } from "../../lib/api";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
@@ -20,6 +27,7 @@ import {
   type TimelineItem,
   type TimelineRelease,
 } from "./model";
+import { dependencyLines } from "./dependencies";
 import { TabHead } from "./ui";
 import "./work.css";
 
@@ -65,6 +73,31 @@ export function TimelineChart({
     null,
   );
   const moved = useRef(false);
+  // Rows are all as high as each other; their height follows the text size.
+  const headRef = useRef<HTMLDivElement>(null);
+  const [heights, setHeights] = useState({ head: 36, row: 36 });
+  useLayoutEffect(() => {
+    const measure = () => {
+      const head = headRef.current;
+      const row = head?.nextElementSibling;
+      if (!head || !row) return;
+      const next = {
+        head: head.getBoundingClientRect().height,
+        row: row.getBoundingClientRect().height,
+      };
+      setHeights((h) =>
+        h.head === next.head && h.row === next.row ? h : next,
+      );
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [items]);
+  const arrow = useId();
+  const lines = useMemo(
+    () => dependencyLines(items, from, to, dayWidth, heights.row),
+    [items, from, to, heights.row],
+  );
   const months = useMemo(() => {
     const out: { label: string; left: number; width: number }[] = [];
     for (let i = 0; i < days;) {
@@ -120,7 +153,7 @@ export function TimelineChart({
           className="work-tl-grid"
           style={{ width: `calc(var(--work-tl-label) + ${days * dayWidth}px)` }}
         >
-          <div className="work-tl-head">
+          <div className="work-tl-head" ref={headRef}>
             <span className="work-tl-label">Issue</span>
             <div className="work-tl-track">
               {months.map((m) => (
@@ -249,6 +282,42 @@ export function TimelineChart({
               </div>
             );
           })}
+          {lines.length > 0 && (
+            // Each blocked bar's name says what blocks it.
+            <svg
+              className="work-tl-lines"
+              aria-hidden="true"
+              style={{ top: heights.head }}
+              width={days * dayWidth}
+              height={items.length * heights.row}
+            >
+              <defs>
+                {["", "late"].map((k) => (
+                  <marker
+                    key={k}
+                    id={arrow + k}
+                    className={k}
+                    viewBox="0 0 8 8"
+                    refX="8"
+                    refY="4"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto"
+                  >
+                    <path d="M0 0L8 4L0 8Z" />
+                  </marker>
+                ))}
+              </defs>
+              {lines.map((l) => (
+                <path
+                  key={l.id}
+                  d={l.path}
+                  className={l.late ? "late" : undefined}
+                  markerEnd={`url(#${arrow}${l.late ? "late" : ""})`}
+                />
+              ))}
+            </svg>
+          )}
         </div>
       </div>
     </div>

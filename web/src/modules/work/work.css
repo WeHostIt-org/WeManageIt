@@ -1120,6 +1120,29 @@
 }
 .work-tl-grid {
   display: grid;
+  position: relative;
+}
+/* Lines from an issue to the ones it blocks, over the rows and under the
+   issue names. */
+.work-tl-lines {
+  position: absolute;
+  left: var(--work-tl-label);
+  pointer-events: none;
+}
+.work-tl-lines > path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.work-tl-lines > path.late {
+  stroke: var(--status-bad);
+  stroke-dasharray: 4 3;
+}
+.work-tl-lines marker {
+  fill: var(--muted);
+}
+.work-tl-lines marker.late {
+  fill: var(--status-bad);
 }
 .work-tl-head,
 .work-tl-row {

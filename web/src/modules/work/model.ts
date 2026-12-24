@@ -775,6 +775,8 @@ export type Step = {
   typeId?: string;
   url?: string;
   flowId?: string;
+  relation?: string;
+  statusId?: string;
 };
 
 export type TransitionApproval = {
@@ -1919,6 +1921,12 @@ export const planApi = {
     id
       ? api<Plan>(`/work/plans/${id}`, "PUT", p)
       : api<Plan>("/work/plans", "POST", p),
+  schedule: (plan: string, body: { name: string; start: string }) =>
+    api<{ scenario: Scenario; placed: number; unplaced: string[] }>(
+      `/work/plans/${plan}/schedule`,
+      "POST",
+      body,
+    ),
   saveScenario: (plan: string, s: { id?: string; name: string }) =>
     s.id
       ? api<Scenario>(`/work/plans/${plan}/scenarios/${s.id}`, "PUT", {
@@ -2003,6 +2011,7 @@ export function daysBetween(a: string, b: string): number {
 /** Imports from other trackers (docs/WORK.md, Imports). */
 export type ImportSource =
   | "gitlab"
+  | "jira"
   | "jira_csv"
   | "jira_json"
   | "jira_xml"
@@ -2011,6 +2020,7 @@ export type ImportSource =
   | "github_json";
 export const importSourceLabels: Record<ImportSource, string> = {
   gitlab: "GitLab Issues",
+  jira: "Jira Site",
   jira_csv: "Jira CSV Export",
   jira_json: "Jira JSON Export",
   jira_xml: "Jira XML Export",
@@ -2103,6 +2113,14 @@ export const importApi = {
       "POST",
       file,
     ),
+  jira: (body: {
+    projectId: string;
+    baseUrl: string;
+    key: string;
+    email: string;
+    token: string;
+    allowPrivate: boolean;
+  }) => api<ImportJob>("/work/imports/jira", "POST", body),
   gitlab: (
     projectId: string,
     baseUrl: string,

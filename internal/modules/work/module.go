@@ -52,7 +52,7 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
 	"work_canned", "work_csat", "work_kb_feedback",
 	"work_teams", "work_team_members", "work_absences", "work_plans", "work_plan_scenarios", "work_plan_changes", "work_plan_risks", "work_goals", "work_goal_issues", "work_import_jobs", "work_import_refs",
-	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks", "work_preferences", "work_dev_rules", "work_deployments", "work_participants", "work_issue_templates", "work_releases", "work_release_versions", "work_request_approvals"}
+	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks", "work_preferences", "work_dev_rules", "work_deployments", "work_participants", "work_issue_templates", "work_releases", "work_release_versions", "work_request_approvals", "work_schemes", "work_scheme_uses"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -1153,6 +1153,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV32 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=32)`).Scan(&appliedV32); err != nil {
+		return nil, err
+	}
+	if !appliedV32 {
+		if _, err = tx.Exec(ctx, schemaV32); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1313,6 +1322,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/fields", m.listFields)
 	mux.HandleFunc("POST /api/work/fields", m.createField)
 	mux.HandleFunc("PUT /api/work/fields/{id}", m.updateField)
+	mux.HandleFunc("GET /api/work/schemes", m.listSchemes)
+	mux.HandleFunc("POST /api/work/schemes", m.saveScheme)
+	mux.HandleFunc("PUT /api/work/schemes/{id}", m.saveScheme)
+	mux.HandleFunc("POST /api/work/schemes/{id}/apply", m.applyScheme)
 	mux.HandleFunc("GET /api/work/screens", m.getScreen)
 	mux.HandleFunc("PUT /api/work/screens", m.putScreen)
 	mux.HandleFunc("GET /api/work/issues", m.listIssues)
@@ -1394,6 +1407,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/imports", m.listImports)
 	mux.HandleFunc("POST /api/work/imports/upload", m.uploadImport)
 	mux.HandleFunc("POST /api/work/imports/gitlab", m.gitlabImport)
+	mux.HandleFunc("POST /api/work/imports/jira", m.jiraImport)
 	mux.HandleFunc("GET /api/work/imports/resolve", m.resolveImport)
 	mux.HandleFunc("GET /api/work/imports/{id}", m.getImport)
 	mux.HandleFunc("POST /api/work/imports/{id}/check", m.checkImport)
@@ -1407,6 +1421,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}", m.saveScenario)
 	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}", m.archiveScenario)
 	mux.HandleFunc("POST /api/work/plans/{id}/scenarios/{scenario}/apply", m.applyScenarioDates)
+	mux.HandleFunc("POST /api/work/plans/{id}/schedule", m.schedulePlan)
 	mux.HandleFunc("PUT /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
 	mux.HandleFunc("DELETE /api/work/plans/{id}/scenarios/{scenario}/moves/{issue}", m.moveInScenario)
 	mux.HandleFunc("POST /api/work/issues/{issue}/plugin-panels/{plugin}", m.issuePanel)

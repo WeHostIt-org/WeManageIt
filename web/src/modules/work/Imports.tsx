@@ -163,6 +163,8 @@ function NewImport({
   const [base, setBase] = useState("");
   const [path, setPath] = useState("");
   const [token, setToken] = useState("");
+  const [email, setEmail] = useState("");
+  const site = source === "gitlab" || source === "jira";
   const [allowPrivate, setAllowPrivate] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -175,15 +177,19 @@ function NewImport({
       .catch((e) => setError(message(e)));
   }, []);
   const ready =
-    project &&
-    (source === "gitlab" ? base.trim() && path.trim() && token.trim() : file);
+    project && (site ? base.trim() && path.trim() && token.trim() : file);
   return (
     <Modal title="New Import" onClose={onClose}>
       <div className="work-form">
         <Field label="From">
           <select
             value={source}
-            onChange={(e) => setSource(e.target.value as ImportSource)}
+            onChange={(e) => {
+              setSource(e.target.value as ImportSource);
+              setBase("");
+              setPath("");
+              setToken("");
+            }}
           >
             {(Object.keys(importSourceLabels) as ImportSource[]).map((s) => (
               <option key={s} value={s}>
@@ -202,11 +208,11 @@ function NewImport({
           </select>
         </Field>
       </div>
-      {source === "gitlab" ? (
+      {site ? (
         <div className="work-form">
           <Field
-            label="GitLab Address"
-            hint="Such as https://gitlab.example.com"
+            label={source === "jira" ? "Jira Address" : "GitLab Address"}
+            hint={`Such as https://${source}.example.com`}
           >
             <input
               value={base}
@@ -215,7 +221,10 @@ function NewImport({
               onChange={(e) => setBase(e.target.value)}
             />
           </Field>
-          <Field label="Project Path" hint="Such as group/project">
+          <Field
+            label={source === "jira" ? "Project Key" : "Project Path"}
+            hint={source === "jira" ? "Such as OPS" : "Such as group/project"}
+          >
             <input
               value={path}
               maxLength={300}
@@ -223,9 +232,27 @@ function NewImport({
               onChange={(e) => setPath(e.target.value)}
             />
           </Field>
+          {source === "jira" && (
+            <Field
+              label="Email"
+              hint="The address the API token belongs to, on Jira Cloud. Leave it empty for a personal access token on your own server."
+            >
+              <input
+                type="email"
+                autoComplete="off"
+                value={email}
+                maxLength={254}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </Field>
+          )}
           <Field
             label="Access Token"
-            hint="A token with read_api. It is kept sealed until the import is done, then dropped."
+            hint={
+              source === "jira"
+                ? "It is kept sealed until the import is done, then dropped."
+                : "A token with read_api. It is kept sealed until the import is done, then dropped."
+            }
           >
             <input
               type="password"
@@ -244,7 +271,7 @@ function NewImport({
             Allow A Private Address
           </label>
           <p className="help-text">
-            Tick this only for a GitLab on your own network (such as 10.x or
+            Tick this only for a server on your own network (such as 10.x or
             192.168.x). Core&apos;s own and loopback addresses are always
             refused. The choice is recorded in the audit log.
           </p>
@@ -278,7 +305,16 @@ function NewImport({
                       token,
                       allowPrivate,
                     )
-                  : await importApi.upload(source, project, file as File),
+                  : source === "jira"
+                    ? await importApi.jira({
+                        projectId: project,
+                        baseUrl: base,
+                        key: path,
+                        email,
+                        token,
+                        allowPrivate,
+                      })
+                    : await importApi.upload(source, project, file as File),
               );
             } catch (e) {
               setError(message(e));
@@ -525,7 +561,7 @@ function ImportDetail({ id, onBack }: { id: string; onBack: () => void }) {
               />
               Keep the Source&apos;s Numbers
             </label>
-            {job.source === "gitlab" && (
+            {(job.source === "gitlab" || job.source === "jira") && (
               <label className="check">
                 <input
                   type="checkbox"

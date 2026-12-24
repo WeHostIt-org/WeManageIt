@@ -754,6 +754,12 @@ func (m *Module) act(ctx context.Context, tx pgx.Tx, r *http.Request, v Viewer, 
 				}
 			}
 		}
+	case "update_related":
+		// A change that came from a related issue goes no further.
+		if slices.Contains(after.chain, relatedMark) {
+			return nil
+		}
+		return queueAction(ctx, tx, x, v, a, after)
 	case "webhook", "flow":
 		// They run after the response, from a bounded queue.
 		return queueAction(ctx, tx, x, v, a, after)

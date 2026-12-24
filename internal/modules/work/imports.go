@@ -93,7 +93,7 @@ const (
 	importProblemsMax    = 200
 )
 
-var importSources = []string{"gitlab", "jira_csv", "jira_json", "jira_xml", "trello", "linear_csv", "github_json"}
+var importSources = []string{"gitlab", "jira", "jira_csv", "jira_json", "jira_xml", "trello", "linear_csv", "github_json"}
 
 // ImportUser is a person in the source.
 type ImportUser struct {
@@ -436,6 +436,9 @@ func (m *Module) storeImport(ctx context.Context, id string, data *ImportData, e
 	}
 }
 
+// liveSource says a source is read through its API, files included.
+func liveSource(source string) bool { return source == "gitlab" || source == "jira" }
+
 // uploadImport takes an export file (the request body) and reads it in the
 // background: the rate and a transfer slot are taken before the body is.
 func (m *Module) uploadImport(w http.ResponseWriter, r *http.Request) {
@@ -443,7 +446,7 @@ func (m *Module) uploadImport(w http.ResponseWriter, r *http.Request) {
 	v := m.viewer(r)
 	q := r.URL.Query()
 	source := q.Get("source")
-	if source == "gitlab" || !slices.Contains(importSources, source) {
+	if liveSource(source) || !slices.Contains(importSources, source) {
 		platform.Error(w, 400, "Choose a file source: jira_csv, jira_json, jira_xml, trello, linear_csv or github_json")
 		return
 	}
@@ -509,7 +512,7 @@ func (m *Module) gitlabImport(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Import")
 		return
 	}
-	go m.fetchGitLab(context.WithoutCancel(ctx), id, src)
+	go m.fetchSource(context.WithoutCancel(ctx), id, src)
 	j, err := m.importJob(ctx, m.DB, id)
 	if err != nil {
 		fail(w, err, "Import")
@@ -518,7 +521,8 @@ func (m *Module) gitlabImport(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 202, j)
 }
 
-func (m *Module) fetchGitLab(ctx context.Context, id string, src *gitlabSource) {
+// fetchSource reads a source into its job, waiting its turn.
+func (m *Module) fetchSource(ctx context.Context, id string, src importSource) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
 	defer cancel()
 	defer watchJob(id, cancel)()
@@ -755,7 +759,7 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 	if in.Fields == nil {
 		in.Fields = map[string]string{}
 	}
-	if in.Attachments && j.Source != "gitlab" {
+	if in.Attachments && !liveSource(j.Source) {
 		in.Attachments = false
 	}
 	// Issue types of the project.
@@ -1062,7 +1066,7 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 		ty := pl.types[x.Type]
 		rep.Sample = append(rep.Sample, ImportSample{Ref: x.Ref, Summary: Cut(x.Summary, 120), Key: p.Key + "-" + strconv.FormatInt(n, 10), Type: pl.typeName[ty], Status: pl.statName[pl.statusFor(ty, x)]})
 	}
-	if j.Source != "gitlab" && rep.Attachments > 0 {
+	if !liveSource(j.Source) && rep.Attachments > 0 {
 		problem("Attachments of this source are linked from the description, not copied.")
 	} else if !in.Attachments && rep.Attachments > 0 {
 		problem("Attachments are linked from the description, not copied: choose Copy Attachments to copy them.")
@@ -1122,17 +1126,19 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 		}
 		return true
 	}
-	var src *gitlabSource
-	if j.Source == "gitlab" && pl.mapping.Attachments {
+	var src importSource
+	if liveSource(j.Source) && pl.mapping.Attachments {
 		var sealed, base string
 		var private bool
 		if err := m.DB.QueryRow(ctx, `SELECT secret,base_url,allow_private FROM work_import_jobs WHERE tenant_id=$1 AND id::text=$2`, t, j.ID).Scan(&sealed, &base, &private); err == nil && sealed != "" && m.Vault != nil {
 			if token, _, err := m.Vault.OpenFor(importSealPurpose, j.ID, sealed); err == nil {
-				src, _ = newGitLabSource(base, j.Name, token, private)
+				if s, err := sourceOf(j.Source, base, j.Name, token, private); err == nil {
+					src = s
+				}
 			}
 		}
 		if src == nil {
-			problem("Attachments were not copied: the GitLab token is no longer kept; they are linked instead.")
+			problem("Attachments were not copied: the token is no longer kept; they are linked instead.")
 		}
 	}
 	rows, err := m.DB.Query(ctx, `SELECT ref,issue_id::text FROM work_import_refs WHERE tenant_id=$1 AND job_id::text=$2`, t, j.ID)
@@ -1353,9 +1359,9 @@ func (m *Module) importParent(ctx context.Context, p projectRow, pl *importPlan,
 	return err
 }
 
-// copyAttachment streams one GitLab upload into an attachment of the
+// copyAttachment streams one file of the source into an attachment of the
 // issue, under a transfer slot and the size limit, in its own transaction.
-func (m *Module) copyAttachment(ctx context.Context, src *gitlabSource, v Viewer, issueID string, a ImportAttachment, maxFile int64, beat func() bool) (int64, error) {
+func (m *Module) copyAttachment(ctx context.Context, src importSource, v Viewer, issueID string, a ImportAttachment, maxFile int64, beat func() bool) (int64, error) {
 	release, err := takeSlot(ctx, importDownloads, 10*time.Minute)
 	if err != nil {
 		return 0, err
