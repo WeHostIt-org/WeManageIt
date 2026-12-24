@@ -2,7 +2,6 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { AgentOptionHint } from "../../components/AgentOptionBlock";
 import { api, message } from "../../lib/api";
-import { Empty } from "../../components/ui";
 import {
   Ago,
   MetricStrip,
@@ -17,6 +16,8 @@ import { RunTimeline, type RunMark } from "./layout/RunTimeline";
 import { CapacityMeter, type RepositoryUse } from "./layout/CapacityMeter";
 import { HealthSummary, backupHealth } from "./layout/HealthSummary";
 import { HelpTip } from "../../components/HelpTip";
+import SetupChecklist, { NotSetUp } from "../../components/SetupChecklist";
+import { backupSteps } from "../../lib/setupsteps";
 import { AIHelpButton, AIHelperButton } from "../ai/assistant/AIHelp";
 
 type Dashboard = {
@@ -169,6 +170,32 @@ export default function Overview({
       .catch(failed("repositories"));
   }, [server]);
   useEffect(load, [load]);
+  // Recovery's part of the setup; a product without Recovery has neither.
+  const [recovery, setRecovery] = useState<{
+    objectives: boolean | null;
+    drilled: boolean | null;
+  } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void Promise.all([
+      api<{
+        counts: { services: number; excluded: number; rpoNotSet: number };
+      }>("/recovery/overview")
+        .then(
+          ({ counts: c }) =>
+            c.services > 0 && c.rpoNotSet < c.services - c.excluded,
+        )
+        .catch(() => null),
+      api<{ runs: unknown[] }>("/recovery/runs?kind=drill&limit=1")
+        .then((r) => r.runs.length > 0)
+        .catch(() => null),
+    ]).then(
+      ([objectives, drilled]) => live && setRecovery({ objectives, drilled }),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
   // The four sources share no path segment: follow every backup area.
   useLive(["api:/backup-*", ...(job ? [`job:${job}`] : [])], load);
   const retry = (what: string, source: Source) => (
@@ -187,23 +214,24 @@ export default function Overview({
     ) : (
       <LoadingPlaceholder label="Loading backups…" kind="stats" inset />
     );
+  const steps =
+    recovery &&
+    backupSteps({
+      repositories: d.repositories,
+      policies: d.policies,
+      copied: d.snapshots > 0,
+      tested: errors.tests ? null : tests.some((t) => t.status === "passed"),
+      ...recovery,
+    }).filter(
+      (s) =>
+        (s.id !== "objective" || recovery.objectives !== null) &&
+        (s.id !== "drill" || recovery.drilled !== null),
+    );
   if (d.policies === 0 && d.snapshots === 0)
     return (
-      <Empty
-        title="No Server Backups Yet"
-        action={
-          <div className="bk-empty-actions">
-            <button type="button" className="primary" onClick={onRepositories}>
-              Add a Repository
-            </button>
-            <button type="button" onClick={onPolicies}>
-              Add a Policy
-            </button>
-          </div>
-        }
-      >
+      <NotSetUp title="No Server Backups Yet" steps={steps ?? []}>
         Backups need a repository and a backup policy.
-      </Empty>
+      </NotSetUp>
     );
   const copies = points?.flatMap((p) => p.copies) ?? [];
   const fresh = copies.filter((c) => copyState(c)[0] === "good").length;
@@ -252,6 +280,14 @@ export default function Overview({
             Show Every Server
           </button>
         </p>
+      )}
+      {!server && (
+        <SetupChecklist
+          id="backups"
+          title="Backup and Recovery Setup"
+          steps={steps}
+          hideWhenDone
+        />
       )}
       {points && (
         <HealthSummary

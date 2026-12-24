@@ -258,7 +258,9 @@ try {
   // Setup: a wrong key is reported; secrets are never shown again.
   await page.getByLabel(/Service address/).fill(serviceURL);
   await page.getByLabel(/API key/).fill("wrong-key");
-  await page.getByRole("button", { name: "Save and test" }).click();
+  await expect(page.getByText("Before You Connect")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await page.getByRole("button", { name: "Test Connection" }).click();
   await expect(page.getByText(/refused the API key/).first()).toBeVisible({
     timeout: 30000,
   });
@@ -266,8 +268,10 @@ try {
     "placeholder",
     "Saved. Leave blank to keep it.",
   );
+  await expect(page.getByText(/settings are saved and kept/)).toBeVisible();
   await page.getByLabel(/API key/).fill("browser-key");
-  await page.getByRole("button", { name: "Save and test" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  await page.getByRole("button", { name: "Test Connection" }).click();
   await expect(page.getByText("Connected", { exact: true })).toBeVisible({
     timeout: 30000,
   });

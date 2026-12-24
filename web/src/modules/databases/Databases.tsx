@@ -68,6 +68,11 @@ import {
   type Settings,
 } from "./model";
 import { OpenView } from "../../lib/pagewidth";
+import SetupChecklist, {
+  NothingFound,
+  NotSetUp,
+} from "../../components/SetupChecklist";
+import { databaseSteps, pageLink } from "../../lib/setupsteps";
 
 type Server = { id: string; name: string; endpoint: string; kind?: string };
 
@@ -80,7 +85,16 @@ export default function Databases({ admin }: { admin: boolean }) {
     // A link such as #Databases?db=<id>&tab=activity opens a database.
     [selected, setSelected_] = useState(() => routeFromHash().db),
     [editing, setEditing] = useState<Instance | null | undefined>(undefined),
-    [settingsOpen, setSettingsOpen] = useState(false);
+    [settingsOpen, setSettingsOpen] = useState(false),
+    // How many Servers were searched, read only while none was found.
+    [searched, setSearched] = useState<number | null>(null);
+  const none = admin && !error && items?.length === 0;
+  useEffect(() => {
+    if (!none) return;
+    api<Server[]>("/environments")
+      .then((e) => setSearched(e.filter((x) => x.kind !== "kubernetes").length))
+      .catch(() => undefined);
+  }, [none]);
   async function load() {
     try {
       setItems((await api<Instance[]>("/databases")).map(readInstance));
@@ -163,20 +177,45 @@ export default function Databases({ admin }: { admin: boolean }) {
         }
       />
       <ErrorBox error={error} />
-      {items?.length === 0 && (
-        <Empty
+      {none && searched === 0 && (
+        <NotSetUp
           title="No Databases Yet"
-          action={
-            admin ? (
-              <button type="button" onClick={() => setEditing(null)}>
-                Add Database
-              </button>
-            ) : undefined
-          }
+          steps={[
+            {
+              id: "environment",
+              label: "Connect a Docker Environment",
+              state: "missing",
+              detail: "Databases in its containers appear here on their own.",
+              go: pageLink("Environments"),
+            },
+            {
+              id: "address",
+              label: "Add a Database by Address",
+              state: "missing",
+              optional: true,
+              detail: "For one that runs anywhere else.",
+              go: () => setEditing(null),
+            },
+          ]}
         >
-          {admin
-            ? "Databases running in your servers' containers appear here on their own. Add one by address too."
-            : "No databases are shared with you. Ask an administrator for access."}
+          Databases come from your Servers&rsquo; containers, or are added by
+          address.
+        </NotSetUp>
+      )}
+      {none && searched !== null && searched > 0 && (
+        <NothingFound
+          title="No Databases Found"
+          go={() => setEditing(null)}
+          goLabel="Add a Database by Address"
+        >
+          WeManageIt looked at the containers of {searched} connected
+          environment{searched === 1 ? "" : "s"} and found no PostgreSQL or
+          Valkey.
+        </NothingFound>
+      )}
+      {!admin && items?.length === 0 && (
+        <Empty title="No Databases Yet">
+          No databases are shared with you. Ask an administrator for access.
         </Empty>
       )}
       {items && items.length > 0 && (
@@ -377,6 +416,26 @@ function InstancePage({
         }
       />
       <ErrorBox error={error} />
+      {admin && (
+        <SetupChecklist
+          id={"database." + i.id}
+          title="Monitoring Setup"
+          steps={databaseSteps(
+            i,
+            {
+              sampled: monitored ? !!good || !!i.lastSampleAt : false,
+              missing: good ? missing.length : null,
+            },
+            {
+              login: onEdit,
+              grants: () =>
+                document
+                  .getElementById("db-grants")
+                  ?.scrollIntoView({ block: "start" }),
+            },
+          )}
+        />
+      )}
       {monitored ? (
         <Panel
           title="Live"
@@ -464,6 +523,7 @@ function InstancePage({
             : "Not monitored: add a monitoring login to start sampling."}
         </p>
       )}
+      <span id="db-grants" />
       {missing.length > 0 && (
         <Panel title="Missing Permissions">
           {missing.map((m) => (

@@ -16,6 +16,8 @@ import {
 import { AISettingsPanel } from "./Extraction";
 import { PreviewSettingsPanel } from "./PreviewSettings";
 import { HelpTip } from "../../components/HelpTip";
+import SetupChecklist, { NotSetUp } from "../../components/SetupChecklist";
+import { siteSteps, websiteSteps } from "../../lib/setupsteps";
 
 export type SiteRole = "admin" | "publisher" | "editor";
 export type Site = {
@@ -553,6 +555,26 @@ export default function Sites({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const site = sites.find((s) => s.id === siteId);
+  // What a first website needs, read only while there is none.
+  const [ready, setReady] = useState<{
+    repositories: number | null;
+    environments: number | null;
+  }>({ repositories: null, environments: null });
+  const none = admin && sites.length === 0;
+  useEffect(() => {
+    if (!none) return;
+    api<Repository[]>("/git/repositories")
+      .then((r) => setReady((f) => ({ ...f, repositories: r.length })))
+      .catch(() => undefined);
+    api<Environment[]>("/environments")
+      .then((e) =>
+        setReady((f) => ({
+          ...f,
+          environments: e.filter((x) => x.kind !== "kubernetes").length,
+        })),
+      )
+      .catch(() => undefined);
+  }, [none]);
   async function disconnect() {
     if (!site) return;
     setBusy(true);
@@ -583,20 +605,16 @@ export default function Sites({
         }
       />
       <ErrorBox error={error} />
-      {sites.length === 0 ? (
-        <Empty
+      {none ? (
+        <NotSetUp
           title="No Websites Yet"
-          action={
-            admin ? (
-              <button type="button" onClick={() => setEditing(blank())}>
-                Connect a Website
-              </button>
-            ) : undefined
-          }
+          steps={websiteSteps(ready, () => setEditing(blank()))}
         >
-          {admin
-            ? "Connect a site from its Git repository."
-            : "You have not been added to a site."}
+          Connect a site from its Git repository.
+        </NotSetUp>
+      ) : sites.length === 0 ? (
+        <Empty title="No Websites Yet">
+          You have not been added to a site.
         </Empty>
       ) : (
         <TableWrap className="panel sites-table">
@@ -657,6 +675,13 @@ export default function Sites({
       )}
       {site && (
         <div className="site-detail">
+          {admin && (
+            <SetupChecklist
+              id={"site." + site.id}
+              title={`Publish Setup for ${site.name}`}
+              steps={siteSteps(site, () => setEditing(site))}
+            />
+          )}
           <section
             className="panel site-connection"
             aria-labelledby="site-connection"

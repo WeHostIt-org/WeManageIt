@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { CloudFields, OmniPanel, type CloudAuth } from "../kubernetes/Cloud";
 import {
   Plus,
@@ -7,9 +7,11 @@ import {
   Pencil,
   Trash2,
   ShieldCheck,
+  ListChecks,
 } from "lucide-react";
 import { SecurityRestrictions, restrictionSummary } from "./Restrictions";
 import { viewEnvironment } from "./open";
+import EnvironmentSetup from "./EnvironmentSetup";
 import AgentInstall from "../agents/AgentInstall";
 import {
   api,
@@ -624,7 +626,9 @@ export default function Environments({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [describing, setDescribing] = useState<Resource | null>(null),
-    [securing, setSecuring] = useState<Environment | null>(null);
+    [securing, setSecuring] = useState<Environment | null>(null),
+    [setup, setSetup] = useState<Environment | null>(null);
+  const closeSetup = useCallback(() => setSetup(null), []);
   const edition = useEdition();
   // None here may only mean the app has not read them yet.
   const known = useKnownList(environments, "/environments");
@@ -773,6 +777,16 @@ export default function Environments({
                 </button>
                 {admin && (
                   <div className="button-row">
+                    {e.kind === "docker" && serves(edition, "containers") && (
+                      <button
+                        className="icon-button"
+                        title="Setup checklist"
+                        aria-label={"Setup checklist of " + e.name}
+                        onClick={() => setSetup(e)}
+                      >
+                        <ListChecks size={16} />
+                      </button>
+                    )}
                     {e.kind === "docker" && (
                       <button
                         className="icon-button"
@@ -841,6 +855,17 @@ export default function Environments({
           existing={edit === true ? undefined : edit}
           onClose={() => setEdit(null)}
           onSaved={onRefresh}
+        />
+      )}
+      {setup && (
+        <EnvironmentSetup
+          environment={setup}
+          connected={!failures[setup.id] && !!health[setup.id]}
+          onEdit={() => {
+            setEdit(setup);
+            setSetup(null);
+          }}
+          onClose={closeSetup}
         />
       )}
       {securing && (

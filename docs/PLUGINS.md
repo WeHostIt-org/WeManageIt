@@ -130,10 +130,11 @@ Integrations always lists every installed plugin. A plugin can also appear in on
 - A plugin someone may not open is never listed for them, in any area. An area someone cannot open (such as Websites without a site) leaves the plugin under Integrations for them.
 
 - **Setup.** Until the plugin is connected, its page shows the setup panel.
-  - **Save and test** saves the settings and runs the plugin's connection test.
+  - **Before You Connect** lists what to have ready, what the plugin adds and the access it needs. Start with a login that can only read; the actions that need more are named.
+  - **Save** keeps the settings. **Test Connection** then runs the plugin's connection test with what is saved, so it waits until your changes are saved.
   - Settings are encrypted at rest.
   - A secret is never shown again; leave it blank to keep it.
-  - If the test fails, the panel stays open and shows the plugin's message.
+  - If the test fails, the panel stays open, shows the plugin's message and says that your settings are kept.
   - **Connection** in the header reopens the panel.
 - **Connection status.** The header keeps three facts apart, each with its time: that the connection is saved, the last test you ran, and the last time the plugin read live data. The state beside the name follows the newest of them:
   - **Connected** when the last test passed or live data was read since. **Not tested** shows only when there is no test and nothing has been read yet.

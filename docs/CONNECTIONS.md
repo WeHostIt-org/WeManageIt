@@ -33,6 +33,27 @@ Docker pages (Containers, Images, Compose Stacks, Hosts, Terminals and Registrie
 
 Each of these pages says the same at its top.
 
+## Setup checklists
+
+Pages that need something first show a checklist. Each step is **Done**, **To Do**, **Recommended**, **Waiting** for an
+earlier step, or **Not Known** when it could not be read. **Take Me There** opens the screen where the step is done and
+keeps the resource you came from: Back Up This Server opens **Backups > Policies**, and a new policy starts with that
+Server. Close a checklist to keep it closed in this browser. It folds up when every step that the page needs is done.
+
+| Where | What it covers |
+| --- | --- |
+| Environments, the checklist button on a Docker environment's card | Engine, agent, metrics, backup policy |
+| Backups > Overview | Repository, policy, first backup, restore test, recovery objectives, recovery drill |
+| Compose Stacks | Docker environment, Git repository, a Stack from it |
+| Notifications | Channel, route, who it sends to, a delivered message |
+| A database's page | Reaching it, monitoring login, first sample, permissions |
+| Sites | Repository, Server, container and image, address to check, previews |
+| Infrastructure as Code, and each project | Runner image, project, environment, Credential, first plan, webhook |
+| AI Overview | Kill switch, the Use AI right, provider, permission rules, first question |
+
+An empty page also says which kind of empty it is. **Not Set Up** lists the steps. **Set Up, Nothing Found** means
+WeManageIt looked and there is nothing to show.
+
 ## Standard and asynchronous agents
 
 A **standard** agent (the default, Portainer's "Edge Standard") holds a long poll to Core, so operations reach it at once.

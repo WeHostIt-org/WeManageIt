@@ -57,6 +57,8 @@ import {
 import type { RunnerServer } from "./IacRunners";
 import { runLink } from "./RunTable";
 import { StateDialog } from "./IacState";
+import SetupChecklist from "../../components/SetupChecklist";
+import { iacProjectSteps } from "../../lib/setupsteps";
 import "./iac.css";
 
 /** ReadmeView shows the README the newest trusted plan read from the
@@ -360,8 +362,21 @@ function ProjectView({
       />
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
+      <SetupChecklist
+        id={"iac-project." + p.id}
+        steps={iacProjectSteps(p, {
+          edit: () => setEditing(true),
+          environment: () => setEnv("new"),
+          // The environments' table has the credential and Start Plan.
+          plan: () => {
+            const at = document.getElementById("iac-environments");
+            at?.scrollIntoView({ block: "start" });
+            at?.focus({ preventScroll: true });
+          },
+        })}
+      />
       <ReadmeView project={p.id} />
-      <div className="iac-section">
+      <div className="iac-section" id="iac-environments" tabIndex={-1}>
         <header>
           <h3>Environments</h3>
           <button onClick={() => setEnv("new")}>

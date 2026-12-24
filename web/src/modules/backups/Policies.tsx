@@ -251,19 +251,25 @@ type HookDraft = Omit<Hook, "args"> & { args: string };
 function Editor({
   policy,
   servers,
+  forServer,
   repositories,
   onClose,
   onSaved,
 }: {
   policy: Policy | null;
   servers: Environment[];
+  /** The Server a new policy starts with. */
+  forServer?: string;
   repositories: Repository[];
   onClose: () => void;
   onSaved: (warnings: string[]) => void;
 }) {
   const [name, setName] = useState(policy?.name ?? ""),
     [server, setServer] = useState(
-      policy?.environmentId ?? servers[0]?.id ?? "",
+      policy?.environmentId ??
+        servers.find((s) => s.id === forServer)?.id ??
+        servers[0]?.id ??
+        "",
     ),
     [enabled, setEnabled] = useState(policy?.enabled ?? true),
     [sources, setSources] = useState<Draft[]>(
@@ -1358,9 +1364,12 @@ function Runs({
 // Policies lists backup policies and runs them.
 export default function Policies({
   environments,
+  forServer = "",
   onRepositories,
 }: {
   environments: Environment[];
+  /** A link's Server: new policies start with it. */
+  forServer?: string;
   onRepositories: () => void;
 }) {
   const [policies, setPolicies] = useState<Policy[] | null>(null),
@@ -1375,6 +1384,7 @@ export default function Policies({
   const servers = environments.filter(
     (e) => e.kind === "docker" && e.endpoint.startsWith("agent://"),
   );
+  const scope = servers.find((s) => s.id === forServer);
   async function load() {
     try {
       const [p, r] = await Promise.all([
@@ -1403,6 +1413,7 @@ export default function Policies({
       <Editor
         policy={editing}
         servers={servers}
+        forServer={forServer}
         repositories={repositories}
         onClose={() => setEditing(undefined)}
         onSaved={(w) => {
@@ -1437,6 +1448,11 @@ export default function Policies({
           New Policy
         </button>
       </div>
+      {scope && !policies?.some((p) => p.environmentId === scope.id) && (
+        <p className="notice" role="status">
+          {scope.name} has no backup policy. New Policy starts with it.
+        </p>
+      )}
       <ErrorBox error={error} />
       {warnings.length > 0 && (
         <div className="notice" role="status">

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 283 | 84 |
+| Platform | 288 | 79 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1848** | **332** |
+| **Total** | **1853** | **327** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3232,11 +3232,11 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P11 Readiness Checklists and Guided Setup Paths**
 
-- [ ] WMI-3092 — Resource and setup pages show a readiness checklist in which every step has a Take Me There action that opens the right screen with the selected resource kept.
-- [ ] WMI-3093 — Empty pages tell apart "not set up" and "set up, nothing found", and link to the setup step.
-- [ ] WMI-3094 — Plugin connection forms save and test as separate actions and say whether a failed test kept the settings.
-- [ ] WMI-3095 — Each plugin's unconnected page lists its prerequisites, what it adds and the access it needs, with read-only access offered first.
-- [ ] WMI-3096 — Cost pages show the data source, currency, coverage and estimated against manual costs, with links to configure them.
+- [x] WMI-3092 — Resource and setup pages show a readiness checklist in which every step has a Take Me There action that opens the right screen with the selected resource kept.
+- [x] WMI-3093 — Empty pages tell apart "not set up" and "set up, nothing found", and link to the setup step.
+- [x] WMI-3094 — Plugin connection forms save and test as separate actions and say whether a failed test kept the settings.
+- [x] WMI-3095 — Each plugin's unconnected page lists its prerequisites, what it adds and the access it needs, with read-only access offered first.
+- [x] WMI-3096 — Cost pages show the data source, currency, coverage and estimated against manual costs, with links to configure them.
 
 **User Experience: UX-P12 Notification Pipeline Trace and Audience Preview**
 
