@@ -6,12 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"log"
 	"net"
 	"net/http"
-	"net/http/httputil"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -63,10 +60,12 @@ type pageNet struct {
 	// refused hears of a host whose address may not be used.
 	refused   func(host string)
 	transport *http.Transport
-	srv       *http.Server
-	ctx       context.Context
-	stop      context.CancelFunc
-	slots     chan struct{}
+	// srv is the proxy. It is not an *http.Server here: the field alone would
+	// put a whole HTTP server in the agent, which has none.
+	srv   io.Closer
+	ctx   context.Context
+	stop  context.CancelFunc
+	slots chan struct{}
 
 	mu sync.Mutex
 	// opened are the hosts the journey's own steps open; first is the
@@ -90,15 +89,10 @@ func newPageNet(ctx context.Context, s *Spec, env *Env, hosts []string, local bo
 	if !local {
 		return n, nil
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
+	if err := n.listen(); err != nil {
 		n.stop()
-		return nil, fmt.Errorf("the page's proxy: %w", err)
+		return nil, err
 	}
-	n.proxy = "http://" + ln.Addr().String()
-	quiet := log.New(io.Discard, "", 0)
-	n.srv = &http.Server{Handler: http.HandlerFunc(n.serve), ErrorLog: quiet, BaseContext: func(net.Listener) context.Context { return n.ctx }}
-	go n.srv.Serve(ln)
 	return n, nil
 }
 
@@ -188,56 +182,6 @@ func (n *pageNet) reason(host string) string {
 		return "the host leads to an address this journey may not reach"
 	}
 	return httpErrMessage(err)
-}
-
-// serve is the proxy a local browser goes through.
-func (n *pageNet) serve(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodConnect {
-		n.tunnel(w, r)
-		return
-	}
-	if r.URL.Scheme != "http" || !addressAllowed(n.hosts, r.URL) {
-		http.Error(w, "This journey may not reach that host", http.StatusForbidden)
-		return
-	}
-	(&httputil.ReverseProxy{
-		Rewrite: func(p *httputil.ProxyRequest) {
-			p.Out.URL.RawQuery, p.Out.Host = p.In.URL.RawQuery, p.In.Host
-		},
-		Transport: n.transport, FlushInterval: -1, ErrorLog: n.srv.ErrorLog,
-		// The browser sees a connection that failed, not an answer.
-		ErrorHandler: func(http.ResponseWriter, *http.Request, error) { panic(http.ErrAbortHandler) },
-	}).ServeHTTP(w, r)
-}
-
-func (n *pageNet) tunnel(w http.ResponseWriter, r *http.Request) {
-	if !hostAllowed(n.hosts, r.Host) {
-		http.Error(w, "This journey may not reach that host", http.StatusForbidden)
-		return
-	}
-	up, err := n.dial(n.ctx, r.Host)
-	if err != nil {
-		http.Error(w, "The host cannot be reached", http.StatusBadGateway)
-		return
-	}
-	defer up.Close()
-	hj, ok := w.(http.Hijacker)
-	if !ok {
-		return
-	}
-	down, buf, err := hj.Hijack()
-	if err != nil {
-		return
-	}
-	defer down.Close()
-	defer context.AfterFunc(n.ctx, func() { up.Close(); down.Close() })()
-	if _, err := io.WriteString(down, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
-		return
-	}
-	done := make(chan struct{}, 2)
-	go func() { io.Copy(up, buf); done <- struct{}{} }()
-	go func() { io.Copy(down, up); done <- struct{}{} }()
-	<-done
 }
 
 // pausedRequest is a request the browser holds.
