@@ -524,6 +524,7 @@ try {
     .getByRole("navigation", { name: "Project Settings" })
     .getByRole("link");
   await expect(links).toHaveText([
+    "Issue Templates",
     "Components",
     "Versions",
     "Workflows",

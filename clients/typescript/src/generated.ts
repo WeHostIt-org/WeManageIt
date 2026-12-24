@@ -2119,6 +2119,7 @@ export type WorkDeskAccess = { kind: string; name: string; principalId: string; 
 export type WorkDeskAccessList = ({ kind?: string; name?: string; principalId?: string; })[] | null;
 export type WorkDeskLogo = { data: string; };
 export type WorkDevRule = { environment: string; event: string; statusId: string; };
+export type WorkDevRules = WorkDevRule[];
 export type WorkDraftInput = { definition: { initial?: string; reviewBySomeoneElse?: boolean; statuses?: string[] | null; transitions?: ({ actions?: ({ category?: string; class?: string; direction?: string; field?: string; fields?: string[] | null; flowId?: string; groups?: string[] | null; linkTypeId?: string; op?: string; permissions?: string[] | null; recipients?: string[] | null; relation?: string; roles?: string[] | null; statusId?: string; text?: string; to?: string; type?: string; typeId?: string; url?: string; value?: string; visibility?: string; })[] | null; approval?: { allowSelf?: boolean; groups?: string[] | null; hours?: number; roles?: string[] | null; } | null; conditions?: ({ category?: string; class?: string; direction?: string; field?: string; fields?: string[] | null; flowId?: string; groups?: string[] | null; linkTypeId?: string; op?: string; permissions?: string[] | null; recipients?: string[] | null; relation?: string; roles?: string[] | null; statusId?: string; text?: string; to?: string; type?: string; typeId?: string; url?: string; value?: string; visibility?: string; })[] | null; from?: string[] | null; global?: boolean; id?: string; name?: string; to?: string; validators?: ({ category?: string; class?: string; direction?: string; field?: string; fields?: string[] | null; flowId?: string; groups?: string[] | null; linkTypeId?: string; op?: string; permissions?: string[] | null; recipients?: string[] | null; relation?: string; roles?: string[] | null; statusId?: string; text?: string; to?: string; type?: string; typeId?: string; url?: string; value?: string; visibility?: string; })[] | null; })[] | null; }; version: number; };
 export type WorkDuplicate = { key: string; score: number; statusName: string; summary: string; };
 export type WorkEmailIn = { allowUnauthenticated?: boolean; authservIds?: string[] | null; enabled?: boolean; senders?: string[] | null; typeId?: string; };
@@ -12839,7 +12840,7 @@ export interface Operations {
    * Administrators. Named sets of project settings (rights, notifications with their wording, workflows, screens), and the projects each was applied to; behind says the scheme changed since.
    * `GET /api/work/schemes` · requires any role.
    */
-  listSharedSchemes(query?: Query): Promise<[]WorkScheme>;
+  listSharedSchemes(query?: Query): Promise<WorkScheme[]>;
   /**
    * Create a shared scheme.
    * Administrators. Takes the parts named in include (rights, notifications, workflows, screens) from the settings of fromProject. At most 50 schemes not archived (409). Audited.
@@ -12857,7 +12858,7 @@ export interface Operations {
    * Administrators; confirm must be true. 1 to 50 projects, one after another, through each project's own settings as the caller, so the same checks hold; a new workflow moves issues as choosing it in the project does. Each project answers what it could not take, and only a project that took everything is recorded as using the scheme. At most 10 a minute. Audited per project.
    * `POST /api/work/schemes/{id}/apply` · requires any role.
    */
-  applySharedSchemeToProjects(id: string, body: WorkSchemeApplyInput): Promise<[]WorkSchemeApplied>;
+  applySharedSchemeToProjects(id: string, body: WorkSchemeApplyInput): Promise<WorkSchemeApplied[]>;
   /**
    * Read a screen.
    * kind create, edit, view or transition; project (browse permission) and type narrow it. The most specific screen set, or the built-in one (explicit false).
@@ -14159,7 +14160,7 @@ export interface Operations {
    * Project administrators. Replaces the rules: event (branch_created, merge_request_opened, merge_request_merged or deployment_succeeded), statusId, and environment for deployments. A Git webhook's event moves the issues it names there, as the webhook's person, when a transition they may use leads there and needs nothing more; finished issues stay. Audited.
    * `PUT /api/work/projects/{project}/dev-rules` · requires any role.
    */
-  changeDevelopmentRules(project: string, body: WorkDevRule[]): Promise<WorkDevRule[]>;
+  changeDevelopmentRules(project: string, body: WorkDevRules): Promise<WorkDevRule[]>;
   /**
    * Read delivery measures.
    * Browse. days (7 to 365, 90 by default) and environment. Deployment frequency, lead time for changes, failures and time to restore, from the deployments the project's Git webhooks reported.

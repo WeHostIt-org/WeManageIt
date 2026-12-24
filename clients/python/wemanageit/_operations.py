@@ -18721,7 +18721,7 @@ class Operations:
         Project administrators. Replaces the rules: event (branch_created, merge_request_opened, merge_request_merged or deployment_succeeded), statusId, and environment for deployments. A Git webhook's event moves the issues it names there, as the webhook's person, when a transition they may use leads there and needs nothing more; finished issues stay. Audited.
 
         ``PUT /api/work/projects/{project}/dev-rules`` · requires any role.
-        Body schema: ``WorkDevRule[]`` in the OpenAPI contract.
+        Body schema: ``WorkDevRules`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/work/projects/{project}/dev-rules", {"project": project}), None, body)
 

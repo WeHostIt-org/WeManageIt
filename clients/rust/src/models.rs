@@ -98499,6 +98499,8 @@ pub struct WorkDevRule {
     pub status_id: ::std::string::String,
 }
 
+pub type WorkDevRules = ::std::vec::Vec<WorkDevRule>;
+
 /// `WorkDraftInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

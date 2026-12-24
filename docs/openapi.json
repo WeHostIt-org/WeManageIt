@@ -195779,6 +195779,12 @@
         },
         "type": "object"
       },
+      "WorkDevRules": {
+        "items": {
+          "$ref": "#/components/schemas/WorkDevRule"
+        },
+        "type": "array"
+      },
       "WorkDraftInput": {
         "additionalProperties": false,
         "properties": {
@@ -617739,7 +617745,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WorkDevRule[]"
+                "$ref": "#/components/schemas/WorkDevRules"
               }
             }
           },
@@ -624849,7 +624855,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/[]WorkScheme"
+                  "items": {
+                    "$ref": "#/components/schemas/WorkScheme"
+                  },
+                  "type": "array"
                 }
               }
             },
@@ -625294,7 +625303,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/[]WorkSchemeApplied"
+                  "items": {
+                    "$ref": "#/components/schemas/WorkSchemeApplied"
+                  },
+                  "type": "array"
                 }
               }
             },

@@ -82,6 +82,7 @@
     "test:flow-insights": "node tests/flow-insights.mjs",
     "test:workflows": "node tests/workflows.mjs",
     "test:work-layout": "node tests/work-layout.mjs",
+    "test:work-screens": "node tests/work-screens.mjs",
     "test:approvals": "node tests/approvals.mjs",
     "test:http-routes": "node tests/http-routes.mjs",
     "test:delivery": "node tests/delivery.mjs",

@@ -2312,8 +2312,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3941 — Development rules move issues when a branch is made, a merge request opens or merges, or a deployment succeeds
 - [x] WMI-3942 — GitHub Events webhook, also for Gitea and Forgejo, and Create Branch on an issue with a ready branch name
 - [x] WMI-3943 — Delivery report: deployments a week, lead time for changes, change failure rate and time to restore
-- [ ] WMI-3944 — Take development events from the Git providers of the Delivery Metrics add-on, without a webhook of Work's own
-- [ ] WMI-3945 — Create Branch makes the branch on the forge through its API
 - [x] WMI-3946 — Change a work log's time, date and note
 - [x] WMI-3947 — Time Logged report: timesheets by person and day, by project and by issue against its estimate, with CSV export
 - [x] WMI-3948 — Set the hours of a working day and the days of a working week for estimates
@@ -2343,7 +2341,6 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3972 — Status names of their own for customers, on the portal and in notices
 - [x] WMI-3973 — Asset fields on request forms, offering only the assets the form lists
 - [x] WMI-3974 — Wording of a project's notices to staff and customers, with placeholders
-- [ ] WMI-3975 — A desk's own sending address for customer email (waits for a sender per message in Notifications)
 - [x] WMI-3976 — AI answers on the portal from the desk's published articles
 - [x] WMI-3977 — AI work breakdown: suggested child issues to pick, edit and create
 - [x] WMI-3978 — Shared schemes: rights, notifications, workflows and screens applied to many projects at once
@@ -3122,6 +3119,9 @@ Lives in the plugins repository. Check first whether it already exists.
 **Work management: WK9**
 
 - [ ] WMI-1899 — Work management in the desktop client.
+- [ ] WMI-3944 — Take development events from the Git providers of the Delivery Metrics add-on, without a webhook of Work's own
+- [ ] WMI-3945 — Create Branch makes the branch on the forge through its API
+- [ ] WMI-3975 — A desk's own sending address for customer email (waits for a sender per message in Notifications)
 
 #### User Experience
 

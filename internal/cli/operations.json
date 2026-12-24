@@ -23718,7 +23718,7 @@
     "Note": "Administrators. Named sets of project settings (rights, notifications with their wording, workflows, screens), and the projects each was applied to; behind says the scheme changed since.",
     "Access": "user",
     "Input": "",
-    "Output": "[]WorkScheme",
+    "Output": "WorkScheme[]",
     "Params": [],
     "Status": 200
   },
@@ -23756,7 +23756,7 @@
     "Note": "Administrators; confirm must be true. 1 to 50 projects, one after another, through each project's own settings as the caller, so the same checks hold; a new workflow moves issues as choosing it in the project does. Each project answers what it could not take, and only a project that took everything is recorded as using the scheme. At most 10 a minute. Audited per project.",
     "Access": "user",
     "Input": "WorkSchemeApplyInput",
-    "Output": "[]WorkSchemeApplied",
+    "Output": "WorkSchemeApplied[]",
     "Params": [
       "id"
     ],
@@ -26716,7 +26716,7 @@
     "Title": "Change the development rules",
     "Note": "Project administrators. Replaces the rules: event (branch_created, merge_request_opened, merge_request_merged or deployment_succeeded), statusId, and environment for deployments. A Git webhook's event moves the issues it names there, as the webhook's person, when a transition they may use leads there and needs nothing more; finished issues stay. Audited.",
     "Access": "user",
-    "Input": "WorkDevRule[]",
+    "Input": "WorkDevRules",
     "Output": "WorkDevRule[]",
     "Params": [
       "project"

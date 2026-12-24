@@ -19557,7 +19557,7 @@ impl Client {
     ///
     /// `PUT /api/work/projects/{project}/dev-rules` · requires any role.
     ///
-    /// Body schema: `WorkDevRule[]` in the OpenAPI contract.
+    /// Body schema: `WorkDevRules` in the OpenAPI contract.
     pub async fn change_development_rules<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/work/projects/{project}/dev-rules", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
     }
