@@ -158,6 +158,9 @@ func (m *Module) ownedByOfficial(ctx context.Context, id string) error {
 		return fmt.Errorf("%s is an official plugin; update it from the Marketplace", id)
 	}
 	c, err := m.catalog(ctx, OfficialID)
+	if errors.Is(err, errNoCatalog) {
+		return nil // this installation has no official catalog
+	}
 	if err != nil || c.index == nil {
 		return err
 	}

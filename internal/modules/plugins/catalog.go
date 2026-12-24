@@ -18,7 +18,7 @@ import (
 )
 
 // The official catalog is published by the wemanageit-plugins repository's
-// CI and signed with WeHostIt's key. Its address is the build's
+// CI and signed with its key. Its address is the build's
 // (internal/origin) or WMI_OFFICIAL_CATALOG_URL; without either, a new
 // installation has no official catalog. It is read without a token; a token
 // can be set for a private mirror. It has three channels: v3 lists every version,
@@ -234,8 +234,10 @@ func (m *Module) catalog(ctx context.Context, id string) (Catalog, error) {
 			return c, nil
 		}
 	}
-	return Catalog{}, errors.New("Catalog not found")
+	return Catalog{}, errNoCatalog
 }
+
+var errNoCatalog = errors.New("Catalog not found")
 
 // Offers lists the newest version of each plugin. The official catalog
 // comes first and keeps its plugins' IDs; between other catalogs, the one
@@ -248,6 +250,9 @@ func (m *Module) Offers(ctx context.Context) ([]Offer, []Catalog, []string, erro
 	}
 	out := []Offer{}
 	owner := map[string]string{}
+	if len(cats) == 0 || !cats[0].Official {
+		notes = append(notes, "Official plugins are not available: this WeManageIt build names no official catalog. Set WMI_OFFICIAL_CATALOG_URL.")
+	}
 	for _, c := range cats {
 		if c.index == nil {
 			if c.Official {

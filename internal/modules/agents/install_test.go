@@ -173,6 +173,7 @@ func TestInstallCommandEnrollsOnce(t *testing.T) {
 // -docker-restricted, the script's default, unless dockerRestricted is
 // false, which adds --no-docker-restricted (not for recovery).
 func TestInstallCommandDockerRestricted(t *testing.T) {
+	t.Setenv("WMI_AGENT_IMAGE", "registry.example.com/wemanageit/agent:1.2.3")
 	_, mux := fixture(t)
 	command := func(in map[string]any) string {
 		t.Helper()
