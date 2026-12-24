@@ -276,7 +276,9 @@ export function NotificationsOverview({ user }: { user: User }) {
 }
 
 // Pages the app draws by name from here.
-const upcoming = { "Event types": EventTypes } as const;
+const upcoming = {
+  "Event types": EventTypes,
+} as const;
 export type UpcomingPage = keyof typeof upcoming;
 export const upcomingPages = Object.keys(upcoming) as UpcomingPage[];
 
