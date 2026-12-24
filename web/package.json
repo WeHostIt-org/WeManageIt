@@ -22,6 +22,7 @@
     "test:action-hierarchy": "node tests/action-hierarchy.mjs",
     "test:review-steps": "node tests/review-steps.mjs",
     "test:browse-first": "node tests/browse-first.mjs",
+    "test:stack-services": "node tests/stack-services.mjs",
     "test:page-width": "node tests/page-width.mjs",
     "test:procedures": "node tests/procedures.mjs",
     "test:executions": "node tests/executions.mjs",

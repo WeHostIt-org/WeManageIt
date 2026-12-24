@@ -1072,7 +1072,6 @@ html:has(.stack-editor-head) {
   .stack-layout:not(.single, .browse) > .stack-list {
     display: none;
   }
-  .stack-list > .stack-drift-fix,
   .stack-row-action > .text-button {
     width: auto;
   }

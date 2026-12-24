@@ -6,13 +6,13 @@ Administrators manage stacks from **Infrastructure → Compose Stacks**. All dep
 
 The page opens on the list of saved Stacks. Each shows its Server, source (**Editor**, **Host Files** or **Git** with its repository), latest deploy, state (**Running**, **Partly Running**, **Stopped** or **Unknown**) and health, and updates live. If the list cannot be read, the page says why with **Retry**.
 
-Choose a Stack to open it in the editor, or **New Stack** to start one. The Stack's name, its Server and whether it is saved (**Saved**, **Unsaved Changes** or **Not Saved Yet**) stay in view above the editor, and on wider screens **Save Definition**, **Deploy** and the other actions stay in view below it. A new Stack shows only **Save Definition** and **Cancel** until it is saved. **All Stacks** goes back to the list and asks before it discards unsaved changes. On a phone the open Stack takes the whole page.
+Choose a Stack to open it in the editor, or **New Compose Stack** to start one. The Stack's name, its Server and whether it is saved (**Saved**, **Unsaved Changes** or **Not Saved Yet**) stay in view above the editor, and on wider screens **Save Definition**, **Deploy** and the other actions stay in view below it. A new Stack shows only **Save Definition** and **Cancel** until it is saved. **All Stacks** goes back to the list and asks before it discards unsaved changes. On a phone the open Stack takes the whole page.
 
 - **Search** matches the Stack's name (also its Compose project name), its Server, its Git repository, branch, run directory and file paths, its host file paths, and its services by name or image. A Stack found by a service lists the matching services under its name.
 - **Filters**: **Server**, **Status**, **Source** (Editor, Host Files or Git), **Git Repository** and **Git Branch**, **Auto Update** (on or off), **Show Only** (**Git Behind**, **Drifted from Git**, **Image Updates Available**, **Webhook On**), **Tag** (Stacks with every tag chosen), **Last Deploy** (Succeeded, Failed or Never) and **Deployed Within** (1, 7 or 30 days). Clearing the filters keeps the sort and grouping.
 - **Sort** by **Name**, **Server**, **Status** (what needs attention first: partly running, stopped, unknown, then running), **Last Deployed** (newest first) or **Services** (most first); ties fall back to the name. **Group by Server** groups the list by Server.
 - The search, filters and sort are kept in the page's address (for example `#Compose%20stacks?server=web-1&status=stopped`), so a filtered list survives a reload and can be linked.
-- A Git Stack whose running configuration differs from its repository says **Drifted from Git**, with **Review Git Differences** under its name: the differences and how to resolve them, with **Deploy From Git** and **Keep Server Changes** ([Bringing a Stack back in line with Git](COMPLIANCE.md#bringing-a-stack-back-in-line-with-git)). **Select Drifted Stacks** ticks every drifted Stack shown, to deploy them together.
+- A Git Stack whose running configuration differs from its repository is marked **Drifted from Git** under its name. Open it for **Review Git Differences**: the differences and how to resolve them, with **Deploy From Git** and **Keep Server Changes** ([Bringing a Stack back in line with Git](COMPLIANCE.md#bringing-a-stack-back-in-line-with-git)). **Select Drifted Stacks** ticks every drifted Stack shown, to deploy them together.
 
 ### Git drift and image updates
 
@@ -20,7 +20,7 @@ These are two different things, and a Stack can have either, both or neither:
 
 | The list says | What it means | What settles it |
 | --- | --- | --- |
-| **Drifted from Git** | A Git Stack runs with other settings than its repository has: someone changed the Stack, its files or its containers on the Server. | **Review Git Differences**, then **Deploy From Git** or **Keep Server Changes** |
+| **Drifted from Git** | A Git Stack runs with other settings than its repository has: someone changed the Stack, its files or its containers on the Server. | Open the Stack, **Review Git Differences**, then **Deploy From Git** or **Keep Server Changes** |
 | **Image Update Available** | A registry has a newer image for a tag the Stack uses. Its settings are unchanged. | **Pull Images**, then **Deploy**; or **Update** on several Stacks |
 
 A Git Stack whose repository has newer commits is neither: it is **behind**, and the **Git Behind** filter finds it.
@@ -143,6 +143,8 @@ A [Git repository deployment](GIT.md#deploying-compose-from-git) keeps working u
 
 ## Environment and shared values
 
+The **Stack .env contents** box is the script editor: keys, values, quoted text, comments, `${VARIABLES}` and `bao://` references each have their own colour, and what a `.env` line may not hold (such as `export`) is marked. It follows the theme and text size. **Tab** moves on to the next field; press **F1** in it for the editor's own commands. Drag its lower edge to make it taller.
+
 Stack `.env` contents accept one `KEY=value` assignment per line, with blank lines, comments and single-line quoted values. Multiline quoted values and `export` prefixes are not supported. Compose performs native `${NAME}`, default/required-value and `.env` interpolation. The application always supplies the saved `.env` contents explicitly; it does not load an implicit host `.env`.
 
 **Shared Values** manages workspace variables and secrets for Compose. All values are encrypted at rest. Plain variables are visible to administrators; secret values are omitted from list responses and cannot be recovered through this API. Leave the secret field blank when editing to retain its value. API callers may send an explicit empty string to clear a value. Converting a secret into a visible variable requires supplying a replacement value.
@@ -163,7 +165,7 @@ Options are separate argument tokens, never shell commands. Enter one argument p
 | Deploy, stop, down | `--timeout=0..600` |
 | Down | `--remove-orphans` |
 
-File/project/endpoint overrides, arbitrary subcommands, attached output, volume deletion and unsupported flags are rejected. Compose itself reports conflicting supported options. Whole-stack deploy retains the existing `up -d --remove-orphans` behavior. Service-only deploy uses `up -d --no-deps` and never adds orphan removal. Start/stop can also target selected services. All service and whole-stack jobs share the endpoint/project lock, including Git-backed deployments.
+File/project/endpoint overrides, arbitrary subcommands, attached output, volume deletion and unsupported flags are rejected. Compose itself reports conflicting supported options. Whole-stack deploy retains the existing `up -d --remove-orphans` behavior. Service-only deploy uses `up -d --no-deps` and never adds orphan removal. Start, stop and restart can also target selected services. All service and whole-stack jobs share the endpoint/project lock, including Git-backed deployments.
 
 ## Pulling images
 
@@ -182,6 +184,16 @@ Compose's `up` pulls only images that are missing on the Server. A Stack that fo
 - Agents too old for automatic image updates do not know `pull` and fetch only missing images; upgrade them.
 
 ## Services, health and import
+
+**Services** shows each service of the open Stack on one line: its name, its state in words, its image, its published ports and **Logs**. The menu beside it has the rest: **Restart**, **Deploy**, **Start**, **Pull Image**, **Ignore for Health** (or **Include in Health**) and, apart from them, **Stop**. Choose a service's name to open its line and see each container with its status, image, ports and **Terminal**. With more than 10 services, **Find a Service** searches names and images. On a narrow screen a line folds, and nothing scrolls sideways. The list follows the Stack's executions.
+
+### Restart
+
+**Restart** beside **Deploy** and **Stop** restarts every container the Stack has; **Restart** in a service's menu restarts that service's containers. It is an execution like the others: the same administrators or people with execute on the Stack may run it, the same change windows, approvals and Git-only locks hold it, it waits its turn behind the Stack's other work, and Activity records it.
+
+A restart runs `docker compose restart` by the project's name. It reads no Compose file, fetches nothing from Git and applies no saved change: containers restart as they are, with a short interruption. Choose **Deploy** to apply changes. A service the Stack does not have is refused. A Stack's [Commands](#commands) do not replace Restart. An agent from before this version answers that it must be updated; nothing stops.
+
+The **Restart** for several ticked Stacks still stops each one, then starts it. Swarm Stacks have a page of their own and restart per service there.
 
 **Services** groups engine containers using exact `com.docker.compose.project` and `com.docker.compose.service` labels. One-off containers are excluded. It shows container names, images and states. A service is unhealthy if any discovered container is stopped or unhealthy; health checks still starting produce a starting state. Running containers without a health check count as healthy in this operational summary. Ignored services remain visible and manageable but do not affect the aggregate. With no included containers, health is unknown. This is a discovered-container view: missing or never-created services and desired replica counts are not evaluated. Use **Refresh Services** to update the view.
 
@@ -261,7 +273,7 @@ All routes require administrator access; mutations require the normal `X-WMI-Req
 - Host Stacks take `hostEnvFiles` (absolute paths, up to 8) and `workingDirectory` (the directory Compose runs in, allowed with `WMI_STACK_DIRS`), as Take Over saves them. `GET /api/environments/{id}/compose-projects` returns each project's `tool` when another tool's labels show one.
 - Host Stacks with a working directory take `commands`: for `deploy`, `update`, `pull`, `stop` and `down`, `mode` (`compose` or `script`), `command`, `env` and `timeoutSeconds` (10 to 14400). Changing them needs an instance administrator (see [Who may set commands](#who-may-set-commands)); others get 403. `GET /api/stacks/{id}/commands` suggests commands from the working directory (`project`, `suggestions` with `action`, `command`, `file` and `note`).
 - `POST /api/stacks/{id}/relocate/preview` returns what [Relocate Stack](#relocating-a-stack) would do, with `blockers` and `warnings`. `POST /api/stacks/{id}/relocate` queues it (`version`, `checksums`, `keepStopped`). `DELETE /api/stacks/{id}/relocate/old-directory` takes `path` and queues its removal. Lists return `relocatable` and `keptDirectories` (`path`, `movedAt`, `to`).
-- `POST /api/stacks/{id}/{action}` optionally accepts `{"version":1,"services":["web"]}`. Service selection supports deploy/start/stop, up to 64 unique names. An empty service list targets the whole stack. Existing empty-body clients remain supported.
+- `POST /api/stacks/{id}/{action}` optionally accepts `{"version":1,"services":["web"]}`. `action` is `validate`, `deploy`, `start`, `stop`, `restart`, `pull` or `down`. Service selection supports deploy/start/stop/restart/pull, up to 64 unique names. An empty service list targets the whole stack. Existing empty-body clients remain supported.
 - `GET /api/stacks/{id}/services` returns services and aggregate health.
 - `GET /api/stacks/status` returns every saved stack's state (running, partial, stopped or unknown) and latest finished deploy, listing each server's containers once; the Compose Stacks list filters and sorts on it.
 - `GET /api/environments/{id}/compose-projects` returns discovered project names and counts.
@@ -273,13 +285,13 @@ Stack saves and shared-value mutations are transactionally audited. Stack settin
 
 ## Freeze windows
 
-Deploy, start, stop, down and Pull Images (`compose.*` executions other than validate, test and removing an old directory, so Relocate Stack too) are Deploys for [freeze windows](CHANGE-CALENDAR.md). While a freeze holds them, the confirm dialog says so, the Stack shows a **Frozen** chip, and a refused action offers Request Approval or Override Freeze. Pull And Redeploy is held the same way.
+Deploy, start, stop, restart, down and Pull Images (`compose.*` executions other than validate, test and removing an old directory, so Relocate Stack too) are Deploys for [freeze windows](CHANGE-CALENDAR.md). While a freeze holds them, the confirm dialog says so, the Stack shows a **Frozen** chip, and a refused action offers Request Approval or Override Freeze. Pull And Redeploy is held the same way.
 
 ## Verification and live acceptance
 
 Git Stack tests cover validation, the pipeline on Core's local engine and on an agent (ordered files, env files, the written environment, deploy steps, reclone, service deploys), a real HTTPS Git fetch with its files, webhook secrets and pushes, conversion and the Komodo importer's mapping. Automated checks also cover encrypted persistence, hidden/retained secrets, stale writes, shared-value snapshots, reserved arguments/environment names, project filtering, health exclusions, imports, service locks, actual subprocess arguments/temp cleanup, and agent v2 routing. An optional `TEST_COMPOSE_BINARY` check runs real `docker compose config` to verify ordered-file merging and interpolation without a daemon. A Linux-only subprocess test checks that host-file execution preserves the working directory and leaves host files intact. Browser tests use the real app API and an HTTPS Docker fixture, with the queue paused; they do not operate real containers.
 
-`web/src/modules/stacks/landing.test.tsx` and `npm run test:browse-first` (in a browser, no Core needed) cover the list the page opens on, the editor's name and Server staying in view, discarding changes and the failed and empty states.
+`web/src/modules/stacks/landing.test.tsx` and `npm run test:browse-first` (in a browser, no Core needed) cover the list the page opens on, the editor's name and Server staying in view, discarding changes and the failed and empty states. `web/src/modules/stacks/services.test.tsx` and `npm run test:stack-services` cover the services list (30 and more services, 320px, 200% text), Restart, the `.env` editor and the drift marker.
 
 Run `npm run test:stacks` with a fresh disposable database and the executable-mode variables documented in [PROCEDURES.md](PROCEDURES.md), plus `WMI_FIXTURE_CERT` and `WMI_FIXTURE_KEY` pointing at a disposable test certificate/key with an IP SAN for `127.0.0.1`.
 

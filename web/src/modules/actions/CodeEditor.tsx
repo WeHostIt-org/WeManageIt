@@ -101,6 +101,7 @@ export default function CodeEditor({
   insert,
   readOnly = false,
   problems,
+  options,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -129,6 +130,8 @@ export default function CodeEditor({
   insert?: { text: string };
   readOnly?: boolean;
   problems?: { message: string; start: number; end: number }[];
+  // More of Monaco's options, read when the editor is made.
+  options?: monaco.editor.IStandaloneEditorConstructionOptions;
 }) {
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null),
@@ -173,6 +176,7 @@ export default function CodeEditor({
       fixedOverflowWidgets: true,
       ariaLabel: label,
       readOnly,
+      ...options,
     });
     const subscription = model.onDidChangeContent(() =>
       latest.current(model.getValue()),

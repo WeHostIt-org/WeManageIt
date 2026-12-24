@@ -1,6 +1,14 @@
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import { useState, useEffect, type FormEvent, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useState,
+  useEffect,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
 import { Field, ErrorBox, Modal } from "../../components/ui";
 import { reduceMotion } from "../../components/workspace";
@@ -17,6 +25,21 @@ import { appendReference } from "../connections/references";
 import { cleanCommands } from "./commands";
 import { StackCommands } from "./StackCommands";
 import { HelpTip } from "../../components/HelpTip";
+const EnvEditor = lazy(() => import("./EnvEditor"));
+// EnvFile is the .env box, in the script editor.
+function EnvFile(props: ComponentProps<typeof EnvEditor>) {
+  return (
+    <Suspense
+      fallback={
+        <div className="stack-env-editor">
+          <div className="code-editor-host loading">Loading editor…</div>
+        </div>
+      }
+    >
+      <EnvEditor {...props} />
+    </Suspense>
+  );
+}
 export const emptyConfiguration = (): StackConfiguration => ({
   source: "editor",
   files: [],
@@ -935,14 +958,11 @@ export function StackSettings({
                 keepHint
                 hint="One KEY=value per line. Compose and Docker control variables are reserved."
               >
-                <textarea
-                  rows={5}
-                  className="stack-code"
+                <EnvFile
+                  label="Stack .env contents"
                   value={value.envFile}
-                  onChange={(e) =>
-                    onChange({ ...value, envFile: e.target.value })
-                  }
-                  placeholder={"APP_TAG=stable\nAPP_PORT=8080"}
+                  disabled={disabled}
+                  onChange={(envFile) => onChange({ ...value, envFile })}
                 />
               </Field>
               <div className="sr-field">

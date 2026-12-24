@@ -215,7 +215,10 @@ try {
   );
 
   // Pull Images for one service, from its card.
-  await page.getByRole("button", { name: "Pull web", exact: true }).click();
+  await page
+    .getByRole("button", { name: "More actions for web", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Pull Image" }).click();
   const dialog = page.getByRole("dialog", { name: "Pull Images for shop" });
   await expect(dialog.getByLabel(fieldLabel("web"))).toBeChecked();
   await expect(dialog.getByLabel(fieldLabel("db"))).not.toBeChecked();

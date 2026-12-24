@@ -29,6 +29,22 @@ const virtualDocs = {
   },
 };
 
+// The code editor needs a browser. Tests only render pages up to it, so it
+// is left out: pages load it lazily, and its workers are Vite's own.
+const noEditor = {
+  name: "no-editor",
+  setup(b) {
+    b.onResolve({ filter: /^monaco-editor\// }, () => ({
+      path: "monaco",
+      namespace: "no-editor",
+    }));
+    b.onLoad({ filter: /.*/, namespace: "no-editor" }, () => ({
+      contents: "module.exports = {};",
+      loader: "js",
+    }));
+  },
+};
+
 function find(dir) {
   const found = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -69,7 +85,7 @@ for (const file of files) {
       jsx: "automatic",
       loader: { ".css": "empty" },
       logLevel: "error",
-      plugins: [virtualDocs],
+      plugins: [virtualDocs, noEditor],
       banner: {
         js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
       },
