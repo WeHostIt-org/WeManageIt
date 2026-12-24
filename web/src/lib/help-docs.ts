@@ -123,6 +123,7 @@ export const helpTopics = {
   "settings.performance": { file: "PERFORMANCE.md" },
   "settings.replicas": { file: "HIGH-AVAILABILITY.md" },
   "settings.sections": { file: "SECTIONS.md" },
+  "settings.switcher": { file: "WORKSPACE-SWITCHER.md" },
   "settings.telemetry": { file: "UPGRADES.md", heading: "Anonymous telemetry" },
   "settings.versions": { file: "UPGRADES.md", heading: "In-app upgrades" },
   "settings.workspaces": { file: "WORKSPACES.md" },

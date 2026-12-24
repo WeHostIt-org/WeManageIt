@@ -153,6 +153,10 @@ import {
   type Maintenance,
 } from "./components/DatabaseMaintenance";
 import WorkspaceSwitcher, { areaIcons } from "./components/WorkspaceSwitcher";
+import AppHeader, {
+  type Crumb as HeaderCrumb,
+} from "./components/header/AppHeader";
+import { switcherOf } from "./components/switcher/areas";
 import {
   areaTitle,
   pageAreas,
@@ -2500,6 +2504,33 @@ export default function App() {
         c.slug === category && (!card || c.cards.some((x) => x.id === card)),
     );
   placing.current = { plugins, area, available };
+  // The classic header and workspace menu, or the new ones: the person's
+  // choice, else the instance's (docs/WORKSPACE-SWITCHER.md).
+  const classicHeader = switcherOf(sectionView) === "classic";
+  const search = {
+    pages: [...allNav.map(([p]) => p), "Settings"],
+    admin,
+    userId: user.id,
+    onOpen: open,
+    remote: serves(edition, "search"),
+    settingShown,
+  };
+  const addEnvironment =
+    area === "Infrastructure" || area === "Overview"
+      ? () => setConnect(true)
+      : undefined;
+  // Where the person is, for the new header.
+  const parent = detail && detailParents[detail.kind];
+  const crumbs: HeaderCrumb[] = wiki
+    ? [{ label: "Wiki" }]
+    : missing
+      ? []
+      : parent
+        ? [
+            { label: pageTitle(parent), onClick: () => go(parent) },
+            ...(detailName ? [{ label: detailName }] : []),
+          ]
+        : [{ label: pluginTitle ?? pageTitle(page) }];
   // Plugins with a page: Integrations lists every one, other areas those
   // placed there (pluginArea).
   const pagePlugins = plugins.filter((p) => p.manifest.page),
@@ -2532,7 +2563,7 @@ export default function App() {
     views: openedViews,
   });
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-header={classicHeader ? undefined : "new"}>
       <a
         className="skip-link"
         href="#main-content"
@@ -2545,6 +2576,49 @@ export default function App() {
         Skip To Content
       </a>
       <StepUp />
+      {!classicHeader && (
+        <AppHeader
+          user={user}
+          place={tenancy?.current?.name ?? settings.instanceName}
+          area={navArea}
+          available={available}
+          onArea={changeArea}
+          crumbs={crumbs}
+          helpPage={parent || page}
+          facts={{
+            servers: {
+              ids: environments.map((e) => e.id),
+              health,
+              failures,
+            },
+            sites: sites.length,
+            shares: fileSharing.shares,
+            plugins:
+              admin && serves(edition, "plugins") ? plugins.length : undefined,
+          }}
+          search={search}
+          refreshSeconds={settings.refreshSeconds}
+          onPage={go}
+          onSettings={openSettings}
+          onAdd={addEnvironment}
+          onLogout={() => void logout()}
+          fileShare={fileSharing.shares > 0 || fileSharing.manage}
+          quickAccess={<QuickAccessMenu userId={user.id} />}
+          tenant={
+            tenancy && (
+              <Suspense fallback={null}>
+                <TenantSwitcher me={tenancy} />
+              </Suspense>
+            )
+          }
+          collapsed={collapsed}
+          onCollapse={() => setSidebarCollapsed(!collapsed)}
+          mobile={mobile}
+          onMobile={() => setMobile(true)}
+          menuButton={menuButton}
+          inert={narrow && mobile}
+        />
+      )}
       <aside
         id="app-navigation"
         ref={navDrawer}
@@ -2729,79 +2803,72 @@ export default function App() {
         />
       )}
       <div className="main-shell" data-width={width} inert={narrow && mobile}>
-        <header className="topbar" ref={setTopbar}>
-          <button
-            ref={menuButton}
-            className="mobile-menu icon-button"
-            aria-label="Open navigation"
-            aria-expanded={mobile}
-            aria-controls="app-navigation"
-            onClick={() => setMobile(true)}
-          >
-            <Menu />
-          </button>
-          <button
-            className="sidebar-toggle icon-button"
-            aria-label={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-            title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-            aria-expanded={!collapsed}
-            aria-controls="app-navigation"
-            onClick={() => setSidebarCollapsed(!collapsed)}
-          >
-            {collapsed ? (
-              <PanelLeftOpen aria-hidden />
-            ) : (
-              <PanelLeftClose aria-hidden />
+        {classicHeader && (
+          <header className="topbar" ref={setTopbar}>
+            <button
+              ref={menuButton}
+              className="mobile-menu icon-button"
+              aria-label="Open navigation"
+              aria-expanded={mobile}
+              aria-controls="app-navigation"
+              onClick={() => setMobile(true)}
+            >
+              <Menu />
+            </button>
+            <button
+              className="sidebar-toggle icon-button"
+              aria-label={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              aria-expanded={!collapsed}
+              aria-controls="app-navigation"
+              onClick={() => setSidebarCollapsed(!collapsed)}
+            >
+              {collapsed ? (
+                <PanelLeftOpen aria-hidden />
+              ) : (
+                <PanelLeftClose aria-hidden />
+              )}
+            </button>
+            <WorkspaceSwitcher
+              area={navArea}
+              available={available}
+              onChange={changeArea}
+            />
+            <GlobalSearch {...search} />
+            {tenancy && (
+              <Suspense fallback={null}>
+                <TenantSwitcher me={tenancy} />
+              </Suspense>
             )}
-          </button>
-          <WorkspaceSwitcher
-            area={navArea}
-            available={available}
-            onChange={changeArea}
-          />
-          <GlobalSearch
-            pages={[...allNav.map(([p]) => p), "Settings"]}
-            admin={admin}
-            userId={user.id}
-            onOpen={open}
-            remote={serves(edition, "search")}
-            settingShown={settingShown}
-          />
-          {tenancy && (
-            <Suspense fallback={null}>
-              <TenantSwitcher me={tenancy} />
-            </Suspense>
-          )}
-          {admin && (
-            <UpdateNotice onOpen={() => openSettings("platform", "versions")} />
-          )}
-          <AccountActions
-            quickAccess={<QuickAccessMenu userId={user.id} />}
-            user={user}
-            refreshSeconds={settings.refreshSeconds}
-            onAdd={
-              area === "Infrastructure" || area === "Overview"
-                ? () => setConnect(true)
-                : undefined
-            }
-            onSecurity={() => go("Security")}
-            onReading={() => openSettings("account", "reading")}
-            onAlerts={() => go("Alerts")}
-            onSettings={() => go("My notifications")}
-            onEvents={() => go("Notification events")}
-            onExecutions={() => go("Executions")}
-            onLogout={logout}
-            fileShare={fileSharing.shares > 0 || fileSharing.manage}
-            wikiOpen={!!wiki}
-            tenant={
-              tenancy && (
-                <Suspense fallback={null}>
-                  <TenantSwitcher me={tenancy} />
-                </Suspense>
-              )
-            }
-          />
-        </header>
+            {admin && (
+              <UpdateNotice
+                onOpen={() => openSettings("platform", "versions")}
+              />
+            )}
+            <AccountActions
+              quickAccess={<QuickAccessMenu userId={user.id} />}
+              user={user}
+              refreshSeconds={settings.refreshSeconds}
+              onAdd={addEnvironment}
+              onSecurity={() => go("Security")}
+              onReading={() => openSettings("account", "reading")}
+              onAlerts={() => go("Alerts")}
+              onSettings={() => go("My notifications")}
+              onEvents={() => go("Notification events")}
+              onExecutions={() => go("Executions")}
+              onLogout={logout}
+              fileShare={fileSharing.shares > 0 || fileSharing.manage}
+              wikiOpen={!!wiki}
+              tenant={
+                tenancy && (
+                  <Suspense fallback={null}>
+                    <TenantSwitcher me={tenancy} />
+                  </Suspense>
+                )
+              }
+            />
+          </header>
+        )}
         <TopProgress />
         <main id="main-content" tabIndex={-1}>
           {user.role === "admin" && (

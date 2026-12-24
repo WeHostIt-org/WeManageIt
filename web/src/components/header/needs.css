@@ -1,0 +1,53 @@
+/* The rows of Needs You (needs.tsx) and of the switcher's Learn: an icon,
+   a name and a quiet line, the same in the bell's panel and in the
+   switcher. The selectors outweigh the panel's own button rules. */
+ul.need-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+ul.need-list > li,
+.inbox-popover ul.need-list > li {
+  display: block;
+  opacity: 1;
+}
+ul.need-list > li > :is(a, button, div) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-8);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (hover: hover) {
+  ul.need-list > li > :is(a, button):hover {
+    background: var(--panel-raised);
+  }
+}
+ul.need-list svg {
+  flex: none;
+}
+ul.need-list > li > * > svg {
+  color: var(--secondary);
+}
+ul.need-list span > small {
+  display: block;
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+ul.need-list .status-text {
+  display: inline-flex;
+  font-size: inherit;
+}

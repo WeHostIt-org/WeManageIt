@@ -1,0 +1,592 @@
+// AppHeader is the new header (docs/WORKSPACE-SWITCHER.md): the wordmark,
+// where you are, one search box, what runs, what needs you, help and your
+// account. The workspace button and the search box open the workspace
+// switcher (switcher/WorkspaceDialog.tsx). The classic header is App's
+// header.topbar; App draws one or the other (switcherOf).
+//
+// As the bar narrows (header.css, by its own width, so large text counts),
+// items leave it in steps. What leaves for good is in the account menu.
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
+import {
+  ArrowUpCircle,
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  ChevronsUpDown,
+  CircleHelp,
+  Compass,
+  FileQuestion,
+  FolderOpen,
+  History,
+  Keyboard,
+  LogOut,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PersonStanding,
+  Plus,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Sun,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
+import type { User } from "../../lib/api";
+import { saveSwitcher } from "../../lib/sections";
+import { appearance, saveAppearance, useTheme } from "../../lib/theme";
+import { wikiHash } from "../../lib/wiki";
+import {
+  areaTitle,
+  titleCase,
+  type Page,
+  type WorkspaceArea,
+} from "../../lib/workspaces";
+import { ExecutionsButton } from "../../modules/jobs/RunningExecutions";
+import { useSearchKeys } from "../../modules/resources/searchKeys";
+import type { SearchProps } from "../../modules/resources/useSearch";
+import { useUpdateNotice } from "../../modules/settings/Versions";
+import { useAppearance } from "../AccessibilityPanel";
+import ErrorBoundary from "../ErrorBoundary";
+import NotificationInbox from "../NotificationInbox";
+import { Brand } from "../ui";
+import { areaIcons } from "../WorkspaceSwitcher";
+import type { Facts } from "../switcher/signals";
+import { HeaderMenu } from "./HeaderMenu";
+import { initials } from "./initials";
+import { needCount, NeedsList, useNeeds } from "./needs";
+import "./header.css";
+
+const loadDialog = () => import("../switcher/WorkspaceDialog");
+const WorkspaceDialog = lazy(loadDialog);
+const Tour = lazy(() => import("./Tour"));
+const Shortcuts = lazy(() => import("./Shortcuts"));
+
+export type Crumb = { label: string; onClick?: () => void };
+
+export type AppHeaderProps = {
+  user: User;
+  // Where they are signed in: the tenant, else the instance's name.
+  place: string;
+  area: WorkspaceArea;
+  // The workspaces this person can open.
+  available: WorkspaceArea[];
+  onArea: (a: WorkspaceArea) => void;
+  // The page, or the way to a detail page.
+  crumbs: Crumb[];
+  // The page whose documentation Help offers.
+  helpPage: Page;
+  facts: Facts;
+  search: SearchProps;
+  refreshSeconds: number;
+  onPage: (p: Page) => void;
+  onSettings: (category: string, card?: string) => void;
+  onAdd?: () => void;
+  onLogout: () => void;
+  // fileShare shows the File Share page's link, for people with a grant.
+  fileShare: boolean;
+  quickAccess: ReactNode;
+  tenant?: ReactNode;
+  collapsed: boolean;
+  onCollapse: () => void;
+  mobile: boolean;
+  onMobile: () => void;
+  menuButton: Ref<HTMLButtonElement>;
+  inert: boolean;
+};
+
+/** useHeaderBottom keeps --app-header-bottom, where the header ends in the
+ * window. The header scrolls away with the page; the sidebar, which does
+ * not, takes the room it leaves. */
+function useHeaderBottom(header: HTMLElement | null) {
+  useLayoutEffect(() => {
+    if (!header) return;
+    const root = document.documentElement;
+    const measure = () =>
+      root.style.setProperty(
+        "--app-header-bottom",
+        Math.max(0, header.getBoundingClientRect().bottom) + "px",
+      );
+    measure();
+    const size = new ResizeObserver(measure);
+    size.observe(header);
+    addEventListener("scroll", measure, { passive: true });
+    return () => {
+      size.disconnect();
+      removeEventListener("scroll", measure);
+      root.style.removeProperty("--app-header-bottom");
+    };
+  }, [header]);
+}
+
+export default function AppHeader(props: AppHeaderProps) {
+  const { user, area, search } = props;
+  const admin = user.role === "admin";
+  const [header, setHeader] = useState<HTMLElement | null>(null);
+  useHeaderBottom(header);
+  // The switcher is fetched when first opened, then stays: it keeps the
+  // outcome of a command chosen in it. n counts openings; query is a search
+  // handed over by another box.
+  const [opened, setOpened] = useState<{ n: number; query?: string }>({ n: 0 }),
+    [open, setOpen] = useState(false),
+    [extra, setExtra] = useState<"tour" | "shortcuts" | null>(null);
+  function show(query?: string) {
+    setOpened((o) => ({ n: o.n + 1, query }));
+    setOpen(true);
+  }
+  useSearchKeys((query, toggle) => {
+    if (open && toggle) setOpen(false);
+    else show(query);
+  });
+  const needs = useNeeds(search.pages, props.refreshSeconds);
+  const Icon = areaIcons[area];
+  const name = `Workspace area: ${areaTitle(area)}`;
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  return (
+    <header className="app-header" ref={setHeader} inert={props.inert}>
+      <div className="head-row">
+        <button
+          ref={props.menuButton}
+          type="button"
+          className="head-button head-phone"
+          aria-label="Open navigation"
+          aria-expanded={props.mobile}
+          aria-controls="app-navigation"
+          onClick={props.onMobile}
+        >
+          <Menu size={20} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="head-button head-collapse"
+          aria-label={props.collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+          title={props.collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+          aria-expanded={!props.collapsed}
+          aria-controls="app-navigation"
+          onClick={props.onCollapse}
+        >
+          {props.collapsed ? (
+            <PanelLeftOpen size={20} aria-hidden="true" />
+          ) : (
+            <PanelLeftClose size={20} aria-hidden="true" />
+          )}
+        </button>
+        <div className="head-brand">
+          <Brand home />
+        </div>
+        <button
+          type="button"
+          className="head-area"
+          data-tour="workspaces"
+          aria-label={name}
+          title={name}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onPointerEnter={() => void loadDialog().catch(() => {})}
+          onClick={() => show()}
+        >
+          <Icon size={18} aria-hidden="true" />
+          <span>{areaTitle(area)}</span>
+          <ChevronsUpDown size={16} aria-hidden="true" />
+        </button>
+        {props.crumbs.length > 0 && (
+          <nav className="head-crumbs" aria-label="You Are Here">
+            <ol>
+              {props.crumbs.map((c, i) => (
+                <li key={i}>
+                  <ChevronRight size={14} aria-hidden="true" />
+                  {c.onClick ? (
+                    <button type="button" onClick={c.onClick}>
+                      {c.label}
+                    </button>
+                  ) : (
+                    <span aria-current="page">{c.label}</span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
+        <div className="head-find">
+          <button
+            type="button"
+            data-tour="search"
+            aria-label="Search Or Jump To"
+            title="Search Or Jump To"
+            aria-haspopup="dialog"
+            aria-keyshortcuts="Control+K Meta+K /"
+            onClick={() => show()}
+          >
+            <Search size={18} aria-hidden="true" />
+            <span>Search Or Jump To</span>
+            <kbd aria-hidden="true">{mac ? "⌘ K" : "Ctrl K"}</kbd>
+          </button>
+        </div>
+        <div className="head-actions">
+          {props.tenant && <div className="head-tenant">{props.tenant}</div>}
+          {admin && props.onAdd && (
+            <button
+              type="button"
+              className="head-button head-add"
+              title="Add Environment"
+              onClick={props.onAdd}
+            >
+              <Plus size={18} aria-hidden="true" />
+              <span>Add Environment</span>
+            </button>
+          )}
+          <div className="head-quick">{props.quickAccess}</div>
+          <ExecutionsButton
+            title="Running Now"
+            onAll={() => props.onPage("Executions")}
+          />
+          <div className="head-bell" data-tour="needs">
+            <NotificationInbox
+              refreshSeconds={props.refreshSeconds}
+              canEvents={user.role !== "viewer"}
+              onAlerts={() => props.onPage("Alerts")}
+              onSettings={() => props.onPage("My notifications")}
+              onEvents={() => props.onPage("Notification events")}
+              needs={{
+                count: needCount(needs),
+                more: needs.moreIncidents,
+                list: (close) => (
+                  <NeedsList
+                    needs={needs}
+                    user={user}
+                    notifications={false}
+                    onLeave={close}
+                    onPage={props.onPage}
+                  />
+                ),
+              }}
+            />
+          </div>
+          {admin ? (
+            <AdminHelp {...props} onExtra={setExtra} />
+          ) : (
+            <HelpMenu {...props} onExtra={setExtra} />
+          )}
+          <AccountMenu {...props} onExtra={setExtra} />
+        </div>
+      </div>
+      {opened.n > 0 && (
+        <div className="head-dialogs">
+          <ErrorBoundary label="Workspace switcher" resetKey={"" + opened.n}>
+            <Suspense fallback={null}>
+              <WorkspaceDialog
+                area={area}
+                available={props.available}
+                onArea={props.onArea}
+                user={user}
+                place={props.place}
+                facts={props.facts}
+                search={search}
+                needs={needs}
+                onPage={props.onPage}
+                onAccessibility={() => props.onSettings("account", "reading")}
+                onLogout={props.onLogout}
+                open={open}
+                opened={opened}
+                onClose={() => setOpen(false)}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        </div>
+      )}
+      <Suspense fallback={null}>
+        {extra === "tour" && <Tour onClose={() => setExtra(null)} />}
+        {extra === "shortcuts" && <Shortcuts onClose={() => setExtra(null)} />}
+      </Suspense>
+    </header>
+  );
+}
+
+type MenuProps = AppHeaderProps & {
+  onExtra: (what: "tour" | "shortcuts") => void;
+};
+
+function Item({
+  icon: Icon,
+  label,
+  sub,
+  onClick,
+  pressed,
+}: {
+  icon: LucideIcon;
+  label: string;
+  sub?: string;
+  onClick: () => void;
+  pressed?: boolean;
+}) {
+  return (
+    <button type="button" aria-pressed={pressed} onClick={onClick}>
+      <Icon size={18} aria-hidden="true" />
+      <span>
+        {label}
+        {sub && <small>{sub}</small>}
+      </span>
+    </button>
+  );
+}
+
+// pageHelp opens the documentation of a page. Its catalogue comes with the
+// Wiki, which is about to open anyway.
+async function pageHelp(page: Page) {
+  const slug = await import("../../modules/wiki/catalog").then(
+    (m) => m.docForPage(page)?.slug,
+    () => undefined,
+  );
+  location.hash = wikiHash(slug);
+}
+
+function HelpItems({
+  helpPage,
+  onExtra,
+  close,
+}: Pick<MenuProps, "helpPage" | "onExtra"> & { close: () => void }) {
+  const [look, choose] = useAppearance();
+  return (
+    <>
+      <a className="menu-link" href={wikiHash()} onClick={close}>
+        <BookOpen size={18} aria-hidden="true" />
+        <span>Docs And Wiki</span>
+      </a>
+      <Item
+        icon={FileQuestion}
+        label="Help For This Page"
+        onClick={() => {
+          close();
+          void pageHelp(helpPage);
+        }}
+      />
+      <Item
+        icon={CircleHelp}
+        label="Show Explanations"
+        sub={look.help ? "On: beside the items on every page" : "Off"}
+        pressed={look.help}
+        onClick={() => choose({ help: !look.help })}
+      />
+      <Item
+        icon={Compass}
+        label="Take The Tour"
+        onClick={() => {
+          close();
+          onExtra("tour");
+        }}
+      />
+      <Item
+        icon={Keyboard}
+        label="Keyboard Shortcuts"
+        onClick={() => {
+          close();
+          onExtra("shortcuts");
+        }}
+      />
+    </>
+  );
+}
+
+function HelpMenu({
+  children,
+  dot = false,
+  ...props
+}: MenuProps & {
+  children?: (close: () => void) => ReactNode;
+  // dot marks that What's New has something.
+  dot?: boolean;
+}) {
+  return (
+    <div className="head-help" data-tour="help">
+      <HeaderMenu
+        label={dot ? "Help, with an update to see" : "Help"}
+        button={
+          <>
+            <CircleHelp size={20} aria-hidden="true" />
+            {dot && <span className="head-dot" aria-hidden="true" />}
+          </>
+        }
+      >
+        {(close) => (
+          <>
+            {children?.(close)}
+            <HelpItems {...props} close={close} />
+          </>
+        )}
+      </HeaderMenu>
+    </div>
+  );
+}
+
+// AdminHelp adds What's New: the version and update page, with the notice
+// that the classic header shows on its own.
+function AdminHelp(props: MenuProps) {
+  const notice = useUpdateNotice(() =>
+    props.onSettings("platform", "versions"),
+  );
+  return (
+    <HelpMenu {...props} dot={!!notice}>
+      {(close) => (
+        <div className="head-news">
+          <Item
+            icon={notice ? ArrowUpCircle : Sparkles}
+            label="What's New"
+            sub={notice?.label ?? "Your version and its release notes"}
+            onClick={() => {
+              close();
+              if (notice) notice.open();
+              else props.onSettings("platform", "versions");
+            }}
+          />
+          {notice?.dismiss && (
+            <button
+              type="button"
+              className="head-dismiss"
+              onClick={notice.dismiss}
+            >
+              Dismiss Update Notice
+            </button>
+          )}
+        </div>
+      )}
+    </HelpMenu>
+  );
+}
+
+function AccountMenu(props: MenuProps) {
+  const { user } = props;
+  const { theme } = useTheme();
+  const dark = theme === "dark";
+  const name = user.displayName || user.username;
+  const [error, setError] = useState("");
+  return (
+    <div data-tour="account">
+      <HeaderMenu
+        label={`Account: ${name}`}
+        className="head-account"
+        button={
+          <>
+            <span className="head-avatar" aria-hidden="true">
+              {initials(name)}
+            </span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </>
+        }
+      >
+        {(close) => {
+          const then = (f: () => void) => () => {
+            close();
+            f();
+          };
+          return (
+            <>
+              <div className="head-identity">
+                <strong>{name}</strong>
+                <small>
+                  {[
+                    user.displayName && user.username,
+                    titleCase(user.role),
+                    props.place,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              </div>
+              {/* What a narrow bar has no room for (header.css). */}
+              <div className="head-narrow">
+                {props.tenant}
+                {user.role === "admin" && props.onAdd && (
+                  <Item
+                    icon={Plus}
+                    label="Add Environment"
+                    onClick={then(props.onAdd)}
+                  />
+                )}
+                <Item
+                  icon={Star}
+                  label="Quick Access"
+                  onClick={then(() =>
+                    // It opens its own panel from its (hidden) button.
+                    document
+                      .querySelector<HTMLElement>(".app-header .qa-button")
+                      ?.click(),
+                  )}
+                />
+                {user.role === "admin" && (
+                  <Item
+                    icon={Sparkles}
+                    label="What's New"
+                    onClick={then(() =>
+                      props.onSettings("platform", "versions"),
+                    )}
+                  />
+                )}
+                <HelpItems {...props} close={close} />
+                <hr />
+              </div>
+              <Item
+                icon={UserRound}
+                label="Account Settings"
+                onClick={then(() => props.onSettings("account"))}
+              />
+              <Item
+                icon={ShieldCheck}
+                label="Sign-In And Security"
+                onClick={then(() => props.onPage("Security"))}
+              />
+              <Item
+                icon={PersonStanding}
+                label="Accessibility"
+                onClick={then(() => props.onSettings("account", "reading"))}
+              />
+              <Item
+                icon={dark ? Sun : Moon}
+                label={dark ? "Use Light Theme" : "Use Dark Theme"}
+                onClick={() =>
+                  saveAppearance({
+                    ...appearance(),
+                    theme: dark ? "light" : "dark",
+                  })
+                }
+              />
+              {props.fileShare && (
+                <Item
+                  icon={FolderOpen}
+                  label="File Share"
+                  onClick={() => location.assign("/files/")}
+                />
+              )}
+              <hr />
+              <Item
+                icon={History}
+                label="Use Classic Header"
+                sub={error || "Brings back the old header and workspace menu"}
+                onClick={() => {
+                  setError("");
+                  saveSwitcher("classic").catch(() =>
+                    setError("Could not be saved. Try again."),
+                  );
+                }}
+              />
+              <hr />
+              <Item
+                icon={LogOut}
+                label="Sign Out"
+                onClick={then(props.onLogout)}
+              />
+            </>
+          );
+        }}
+      </HeaderMenu>
+    </div>
+  );
+}

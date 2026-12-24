@@ -76,10 +76,12 @@ function Row({ job, onOpen }: { job: Job; onOpen: (id: string) => void }) {
 export function RunningList({
   onOpen,
   heading: Heading = "h2",
+  title = "Running",
   finished: withFinished = true,
 }: {
   onOpen?: () => void;
   heading?: "h2" | "h3" | "h4";
+  title?: string;
   finished?: boolean;
 }) {
   const { running, finished } = useExecutions();
@@ -89,7 +91,7 @@ export function RunningList({
   };
   return (
     <div className="running-list">
-      <Heading>Running</Heading>
+      <Heading>{title}</Heading>
       {running.length ? (
         <ul>
           {running.map((j) => (

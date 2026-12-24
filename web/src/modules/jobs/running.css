@@ -26,6 +26,7 @@
 }
 .running-list li button {
   display: flex;
+  justify-content: flex-start;
   width: 100%;
   min-height: 44px;
   padding: var(--space-8) var(--space-12);

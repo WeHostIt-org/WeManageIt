@@ -25,6 +25,7 @@ import {
 } from "../../lib/settings-catalog";
 import { DateTimeDefaults, DateTimePreferences } from "./DateTime";
 import { SectionsPreferences } from "./Sections";
+import { SwitcherPreference } from "./Switcher";
 import { MailServer } from "./MailServer";
 import { Versions } from "./Versions";
 import { Telemetry } from "./Telemetry";
@@ -200,6 +201,7 @@ export default function Settings({
     reading: <ReadingPreferences />,
     datetime: <DateTimePreferences />,
     sections: <SectionsPreferences />,
+    switcher: <SwitcherPreference />,
     "datetime-defaults": <DateTimeDefaults />,
     password: <YourPassword />,
     "sign-in": <SignIn onOpen={onOpenPage} />,

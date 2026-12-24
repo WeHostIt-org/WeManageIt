@@ -1,0 +1,498 @@
+/* The workspace switcher's window (WorkspaceDialog.tsx): a sheet that
+   leaves a frame of the page showing, blurred. The page's size, contrast
+   and theme settings all apply: only role tokens and rem sizes here. */
+.area-dialog {
+  --frame: clamp(var(--space-8), 4.5vmin, 3.5rem);
+  box-sizing: border-box;
+  width: calc(100vw - 2 * var(--frame));
+  height: calc(100dvh - 2 * var(--frame));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--canvas);
+  color: var(--foreground);
+  overflow: auto;
+  /* Its own size decides the layout, in rem, so large text counts. */
+  container: area / size;
+  font-size: 1rem;
+}
+.area-dialog::backdrop {
+  background: color-mix(in srgb, var(--canvas) 45%, transparent);
+  backdrop-filter: blur(14px) saturate(0.8);
+}
+.area-sheet {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.area-dialog [hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="minimal"]) .area-dialog[open] {
+    animation: area-in 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  :root:not([data-motion="minimal"]) .area-dialog[open]::backdrop {
+    animation: area-behind 0.22s ease-out;
+  }
+}
+@keyframes area-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+@keyframes area-behind {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0);
+  }
+}
+
+/* ---- top: the title, the search box, Close ----------------------------- */
+.area-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding: var(--space-16) var(--space-24);
+  border-bottom: 1px solid var(--edge);
+}
+.area-top h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  white-space: nowrap;
+}
+.area-top .icon-button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+.area-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  max-width: 46rem;
+  min-height: 48px;
+  margin-inline: auto;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--secondary);
+}
+.area-search:focus-within {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+.area-search svg {
+  flex: none;
+}
+.area-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 1.0625rem;
+  text-overflow: ellipsis;
+}
+
+/* ---- what a search finds ------------------------------------------------ */
+.area-results:not([hidden]) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 52rem);
+  min-height: 0;
+  margin-inline: auto;
+}
+.area-results .search-option {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.area-results .search-option.active {
+  background: var(--selected);
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+
+/* ---- the workspaces and the side column --------------------------------- */
+.area-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  min-height: 0;
+}
+.area-main,
+.area-side {
+  min-width: 0;
+  padding: var(--space-20) var(--space-24) var(--space-32);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.area-side {
+  border-left: 1px solid var(--edge);
+  background: var(--panel);
+}
+.area-body h3 {
+  margin: 0 0 var(--space-8);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.area-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-bottom: var(--space-24);
+}
+.area-recent h3 {
+  margin: 0;
+  color: var(--secondary);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.area-recent a {
+  display: inline-block;
+  max-width: 100%;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.area-dialog small {
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+/* styles.css makes every nav a flex column that takes the spare height. */
+.area-main nav {
+  display: grid;
+  gap: var(--space-24);
+  padding: 0;
+  overflow: visible;
+}
+.area-group h3 span {
+  margin-left: var(--space-8);
+  color: var(--secondary);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.area-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17.5rem, 100%), 1fr));
+  gap: var(--space-12);
+}
+.area-cell {
+  position: relative;
+  display: grid;
+}
+.area-dialog .area-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  width: 100%;
+  min-height: 5.25rem;
+  padding: var(--space-12) 3rem var(--space-12) var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+.area-dialog .area-tile[aria-current="true"] {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.area-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-inset);
+  background: var(--panel-raised);
+  color: var(--cyan);
+}
+.area-tile[aria-current="true"] .area-glyph {
+  background: var(--canvas);
+}
+.area-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.area-text strong {
+  font-weight: 600;
+}
+.area-text em {
+  color: var(--cyan);
+  font-size: 0.75rem;
+  font-style: normal;
+  white-space: nowrap;
+}
+.area-dialog .area-text small {
+  font-size: 0.875rem;
+}
+.area-text .status-text,
+.area-signal {
+  margin-top: var(--space-4);
+  font-size: 0.8125rem;
+}
+.area-signal {
+  color: var(--secondary);
+}
+.area-dialog .area-pin {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--secondary);
+}
+.area-dialog .area-pin[aria-pressed="true"] {
+  color: var(--cyan);
+}
+.area-pin[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+@media (hover: hover) {
+  /* A pin that is not set shows on its tile only while it is pointed at or
+     has the focus; touch screens always show it. */
+  .area-pin[aria-pressed="false"] {
+    opacity: 0;
+  }
+  .area-cell:hover .area-pin,
+  .area-cell:focus-within .area-pin {
+    opacity: 1;
+  }
+  .area-dialog .area-tile:hover,
+  .area-recent a:hover {
+    border-color: var(--control-edge);
+    background: var(--panel-raised);
+  }
+  .area-dialog .area-tile[aria-current="true"]:hover {
+    border-color: var(--cyan);
+    background: var(--selected);
+  }
+  .area-tile:hover .area-glyph {
+    background: var(--canvas);
+  }
+  .area-dialog .area-pin:hover {
+    background: transparent;
+    color: var(--foreground);
+  }
+}
+
+/* ---- Needs You, Running Now, Learn --------------------------------------- */
+.area-side section + section {
+  margin-top: var(--space-20);
+  padding-top: var(--space-20);
+  border-top: 1px solid var(--edge);
+}
+.area-side section > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.area-side p {
+  margin: 0;
+}
+.area-dialog .area-link {
+  min-height: 32px;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--cyan);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.area-dialog .area-link:hover {
+  text-decoration: underline;
+}
+.area-side .need-list {
+  margin-inline: calc(-1 * var(--space-8));
+}
+.area-running {
+  position: relative;
+}
+.area-running .running-list {
+  margin-inline: calc(-1 * var(--space-8));
+}
+.area-running .running-list h3 {
+  margin: 0 var(--space-8) var(--space-8);
+  color: var(--foreground);
+  font-size: 0.9375rem;
+}
+.area-running .running-list :is(ul + h3, p + h3) {
+  margin-top: var(--space-12);
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+.area-running .running-list p {
+  margin-inline: var(--space-8);
+}
+.area-running .running-list li button {
+  padding-inline: var(--space-8);
+}
+
+/* ---- the person and the keys --------------------------------------------- */
+.area-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-8) var(--space-24);
+  border-top: 1px solid var(--edge);
+  background: var(--panel);
+}
+.area-dialog .area-foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  padding: var(--space-4) var(--space-12);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--secondary);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  text-align: left;
+}
+.area-dialog .area-foot button:hover {
+  border-color: var(--edge);
+  background: var(--panel-raised);
+  color: var(--foreground);
+}
+.area-dialog .area-foot .area-me {
+  min-width: 0;
+  padding-left: var(--space-4);
+  color: var(--foreground);
+}
+.area-me > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.area-me :is(strong, small) {
+  display: block;
+  line-height: 1.25;
+}
+.area-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--selected);
+  color: var(--cyan);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.area-hints {
+  display: flex;
+  gap: var(--space-16);
+  margin: 0 var(--space-8) 0 auto;
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+.area-hints span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.area-hints kbd {
+  padding: 2px 5px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  font:
+    0.75rem/1.2 "Cascadia Code",
+    Consolas,
+    monospace;
+}
+
+@container area (max-width: 76rem) {
+  .area-hints {
+    display: none;
+  }
+  .area-hints + button {
+    margin-left: auto;
+  }
+}
+/* One column that scrolls as a whole. */
+@container area (max-width: 60rem) {
+  .area-body {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .area-main,
+  .area-side {
+    overflow: visible;
+  }
+  .area-side {
+    border-top: 1px solid var(--edge);
+    border-left: 0;
+  }
+}
+@container area (max-width: 40rem) {
+  .area-top h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .area-top,
+  .area-main,
+  .area-side,
+  .area-foot {
+    padding-inline: var(--space-12);
+  }
+  .area-top {
+    gap: var(--space-8);
+    padding-block: var(--space-8);
+  }
+  /* The footer's names stay for assistive technology and as tips. */
+  .area-foot > button:not(.area-me) > span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+/* Very large text or a short window: the whole window scrolls instead of
+   leaving no room between the top and the footer. */
+@container area (max-height: 28rem) {
+  .area-sheet {
+    height: auto;
+  }
+  .area-main,
+  .area-side,
+  .area-body {
+    overflow: visible;
+  }
+}

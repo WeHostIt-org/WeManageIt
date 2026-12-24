@@ -1,4 +1,11 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Archive,
   ArchiveRestore,
@@ -64,12 +71,21 @@ export default function NotificationInbox({
   onAlerts,
   onSettings,
   onEvents,
+  needs,
 }: {
   refreshSeconds: number;
   canEvents: boolean;
   onAlerts: () => void;
   onSettings: () => void;
   onEvents: () => void;
+  // needs is Needs You, in the new header: its list comes first in the
+  // panel, and the button counts it instead of the unread notifications,
+  // which it marks with a dot.
+  needs?: {
+    count: number;
+    more: boolean;
+    list: (close: () => void) => ReactNode;
+  };
 }) {
   const panel = useRef<HTMLDetailsElement>(null);
   const [tab, setTab] = useState<InboxTab>("all"),
@@ -174,19 +190,42 @@ export default function NotificationInbox({
     <details className="account-menu notification-inbox" ref={panel}>
       <summary
         className="notification-button"
-        aria-label={bellName(inbox, muted)}
-        title={muted ? "Notifications (muted)" : "Notifications"}
+        aria-label={
+          needs
+            ? `Needs You: ${needs.count || "nothing"}${needs.more ? " or more" : ""}. ${bellName(inbox, muted)}`
+            : bellName(inbox, muted)
+        }
+        title={
+          (needs ? "Needs You And " : "") +
+          (muted ? "Notifications (muted)" : "Notifications")
+        }
       >
         <BellIcon size={21} />
-        {unread > 0 && (
-          <span className="notification-count">{badgeText(unread)}</span>
+        {needs ? (
+          needs.count > 0 ? (
+            <span className="notification-count need-count">
+              {badgeText(needs.count)}
+            </span>
+          ) : (
+            unread > 0 && <span className="need-dot" aria-hidden="true" />
+          )
+        ) : (
+          unread > 0 && (
+            <span className="notification-count">{badgeText(unread)}</span>
+          )
         )}
       </summary>
       <div
         className="account-popover inbox-popover"
         role="dialog"
-        aria-label="Notifications"
+        aria-label={needs ? "Needs You And Notifications" : "Notifications"}
       >
+        {needs && (
+          <section className="inbox-needs">
+            <h3>Needs You</h3>
+            {needs.list(close)}
+          </section>
+        )}
         <div className="inbox-heading">
           <span>
             <strong>Notifications</strong>

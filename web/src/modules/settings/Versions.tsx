@@ -652,9 +652,17 @@ export function Versions() {
 
 const dismissedKey = "wmi.update.dismissed";
 
-// UpdateNotice is the header's note to administrators that a release can be
-// installed from here, until they dismiss it for that release.
-export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
+/** useUpdateNotice is what administrators are told about versions: an
+ * upgrade that runs, something to add to the Compose file, or a release that
+ * can be installed from here, until they dismiss it for that release. */
+export function useUpdateNotice(onOpen: () => void): {
+  label: string;
+  // tip is the button's title; short keeps the label in a narrow top bar.
+  tip?: string;
+  short?: boolean;
+  open: () => void;
+  dismiss?: () => void;
+} | null {
   const [o, setO] = useState<Overview | null>(null),
     [dismissed, setDismissed] = useState(() => {
       try {
@@ -671,26 +679,18 @@ export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
   }, []);
   if (!o) return null;
   if (o.upgrade?.status === "running")
-    return (
-      <span className="update-notice">
-        <button onClick={() => (location.hash = upgradeRoute(o.upgrade!.id))}>
-          <ArrowUpCircle size={16} />
-          <span>Upgrade in Progress</span>
-        </button>
-      </span>
-    );
+    return {
+      label: "Upgrade in Progress",
+      short: true,
+      open: () => (location.hash = upgradeRoute(o.upgrade!.id)),
+    };
   // Not dismissible: it goes once Core runs from a Compose file with Valkey.
   if (o.valkeyNotice)
-    return (
-      <span className="update-notice">
-        <button onClick={onOpen} title="Add Valkey to Your Compose File">
-          <ArrowUpCircle size={16} />
-          <span className="update-notice-label">
-            Add Valkey to Compose File
-          </span>
-        </button>
-      </span>
-    );
+    return {
+      label: "Add Valkey to Compose File",
+      tip: "Add Valkey to Your Compose File",
+      open: onOpen,
+    };
   const core = o.update === "available" && o.coreUpgrade.eligible,
     agents = upgradable(o).length,
     key = core ? o.latest.version : agents ? "agents:" + o.core : "";
@@ -698,26 +698,42 @@ export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
   const label = core
     ? `Update available: ${o.latest.version}`
     : `${agents} agent${agents > 1 ? "s" : ""} can be upgraded`;
+  return {
+    label,
+    tip: label,
+    open: onOpen,
+    dismiss: () => {
+      try {
+        localStorage.setItem(dismissedKey, key);
+      } catch {
+        // The notice comes back on the next visit.
+      }
+      setDismissed(key);
+    },
+  };
+}
+
+// UpdateNotice is that notice in the classic header.
+export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
+  const notice = useUpdateNotice(onOpen);
+  if (!notice) return null;
   return (
     <span className="update-notice">
-      <button onClick={onOpen} title={label}>
+      <button onClick={notice.open} title={notice.tip}>
         <ArrowUpCircle size={16} />
-        <span className="update-notice-label">{label}</span>
+        <span className={notice.short ? undefined : "update-notice-label"}>
+          {notice.label}
+        </span>
       </button>
-      <button
-        className="icon-button"
-        aria-label="Dismiss the update notice"
-        onClick={() => {
-          try {
-            localStorage.setItem(dismissedKey, key);
-          } catch {
-            // The notice comes back on the next visit.
-          }
-          setDismissed(key);
-        }}
-      >
-        <X size={14} />
-      </button>
+      {notice.dismiss && (
+        <button
+          className="icon-button"
+          aria-label="Dismiss the update notice"
+          onClick={notice.dismiss}
+        >
+          <X size={14} />
+        </button>
+      )}
     </span>
   );
 }

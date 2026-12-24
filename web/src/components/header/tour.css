@@ -1,0 +1,64 @@
+/* The tour (Tour.tsx): a see-through dialog over the window, a ring around
+   the part it is about and a card beside it. */
+.tour {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  overflow: hidden;
+}
+.tour::backdrop {
+  background: color-mix(in srgb, var(--canvas) 45%, transparent);
+}
+.tour-ring {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--cyan);
+  border-radius: var(--radius-panel);
+  pointer-events: none;
+}
+.tour-card {
+  --card: min(22rem, calc(100vw - 2 * var(--space-12)));
+  position: absolute;
+  left: clamp(
+    var(--space-12),
+    var(--at-x, 50vw),
+    calc(100vw - var(--card) - var(--space-12))
+  );
+  top: min(var(--at-y, 30vh), 60dvh);
+  box-sizing: border-box;
+  width: var(--card);
+  max-height: 38dvh;
+  padding: var(--space-16);
+  overflow-y: auto;
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+.tour-card h2 {
+  margin: 0 0 var(--space-8);
+  font-size: 1.0625rem;
+}
+.tour-card h2:focus {
+  outline: none;
+}
+.tour-card p {
+  margin: 0 0 var(--space-16);
+}
+.tour-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.tour-foot > span {
+  margin-right: auto;
+}

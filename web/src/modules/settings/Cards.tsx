@@ -19,6 +19,7 @@ import {
 } from "../../lib/api";
 import { Badge, ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { pageHash } from "../../lib/workspaces";
+import { setSwitcherDefault } from "../../lib/sections";
 import { useFormErrors } from "../../lib/formErrors";
 import { ResetMFA } from "./ResetMFA";
 import { useSettingsCard } from "./shell";
@@ -101,8 +102,15 @@ export function Workspace(props: GeneralProps) {
       "healthTimeoutSeconds",
       "healthRetrySeconds",
       "healthRetryMaxSeconds",
+      "switcher",
     ],
-    props,
+    {
+      ...props,
+      onSaved: (s) => {
+        setSwitcherDefault(s.switcher || "new");
+        props.onSaved(s);
+      },
+    },
   );
   return (
     <section className="panel" aria-label="Workspace">
@@ -192,6 +200,18 @@ export function Workspace(props: GeneralProps) {
               })
             }
           />
+        </Field>
+        <Field
+          label="Workspace Switcher"
+          hint="For people who did not choose their own under Your Account."
+        >
+          <select
+            value={g.form.switcher || "new"}
+            onChange={(e) => g.setForm({ ...g.form, switcher: e.target.value })}
+          >
+            <option value="new">New: Full Screen With Search</option>
+            <option value="classic">Classic: Menu In The Header</option>
+          </select>
         </Field>
         <Field
           label="Quick Access Limit"
