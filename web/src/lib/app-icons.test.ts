@@ -1,8 +1,9 @@
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { assert, test } from "../modules/observe/lib/testing";
 
-const read = (file: string) => readFileSync(file, "utf8");
+declare const require: (id: string) => any;
+const { existsSync, readFileSync } = require("node:fs");
+
+const read = (file: string): string => readFileSync(file, "utf8");
 
 test("every page and the manifest name icons that exist", () => {
   const manifest = JSON.parse(read("public/manifest.webmanifest"));

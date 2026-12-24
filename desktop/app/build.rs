@@ -23,15 +23,9 @@ fn main() {
     let icon = icon.trim_start_matches("//?/");
     fs::write(&script, format!("1 ICON \"{icon}\"\n")).expect("write the resource script");
     // Cross builds have the prefixed name, MSYS2 on Windows often both.
-    let made = ["x86_64-w64-mingw32-windres", "windres"].iter().any(|tool| {
-        Command::new(tool)
-            .args(["-O", "coff", "-i"])
-            .arg(&script)
-            .arg("-o")
-            .arg(&object)
-            .status()
-            .is_ok_and(|status| status.success())
-    });
+    let made = ["x86_64-w64-mingw32-windres", "windres"]
+        .iter()
+        .any(|tool| Command::new(tool).args(["-O", "coff", "-i"]).arg(&script).arg("-o").arg(&object).status().is_ok_and(|status| status.success()));
     if made {
         println!("cargo:rustc-link-arg-bins={}", object.display());
     } else if env::var("PROFILE").as_deref() == Ok("release") {
