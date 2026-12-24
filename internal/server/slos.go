@@ -50,9 +50,10 @@ func (s sloSources) count(ctx context.Context, sli observability.SLI, from, to t
 		args = append(args, sli.Threshold)
 	case "flow":
 		// A Flow that may run several times at once has a resource per
-		// slot, flow:<id>#<slot>.
+		// slot, flow:<id>#<slot>. The id is cut out rather than compared as
+		// a range of text, which each database's own collation orders.
 		q = `SELECT ` + fmt.Sprintf(sloBin, "finished_at") + `,count(*) FILTER (WHERE state='succeeded'),count(*) FROM jobs
- WHERE kind='flow.run' AND (resource='flow:'||$1 OR resource>='flow:'||$1||'#' AND resource<'flow:'||$1||'$') AND state IN ('succeeded','failed')
+ WHERE kind='flow.run' AND split_part(resource,'#',1)='flow:'||$1 AND state IN ('succeeded','failed')
  AND finished_at>=$2 AND finished_at<$3 GROUP BY 1`
 	case "action":
 		q = `SELECT ` + fmt.Sprintf(sloBin, "finished_at") + `,count(*) FILTER (WHERE state='succeeded'),count(*) FROM jobs

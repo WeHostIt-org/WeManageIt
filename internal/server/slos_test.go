@@ -39,6 +39,13 @@ func TestSLOs(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT id::text FROM users WHERE username='inc-admin'`).Scan(&adminID); err != nil {
 		t.Fatal(err)
 	}
+	// Databases order text by their own collation; this one puts $ before #.
+	exec(`CREATE COLLATION dollar_first(provider=icu,locale='und-u-kr-currency-punct')`)
+	exec(`ALTER TABLE jobs ALTER COLUMN resource TYPE text COLLATE dollar_first`)
+	var before bool
+	if err := db.QueryRow(ctx, `SELECT 'flow:a#2'<'flow:a$' COLLATE dollar_first`).Scan(&before); err != nil || before {
+		t.Fatalf("the collation orders # before $: %v %v", before, err)
+	}
 	now := time.Now().UTC()
 	hourAgo := now.Add(-time.Hour).Truncate(time.Hour)
 
@@ -102,6 +109,31 @@ func TestSLOs(t *testing.T) {
 	for id, want := range map[string][2]float64{up: {18, 19}, fast: {15, 19}, flows: {4, 5}, actions: {3, 4}, backups: {2, 3}} {
 		if s := read(id); s.Standing.Good != want[0] || s.Standing.Total != want[1] {
 			t.Errorf("%s: %v of %v, want %v", s.Name, s.Standing.Good, s.Standing.Total, want)
+		}
+	}
+	// The count is the same whenever it is taken: around midnight in UTC,
+	// and across the ends of a month and a year.
+	sources := sloSources{db: db}
+	for _, at := range []string{"2026-10-05T00:00:00Z", "2026-10-05T00:03:00Z", "2026-10-05T12:00:00Z", "2026-10-05T21:55:00Z", "2026-10-05T23:59:59Z", "2026-11-01T00:30:00Z", "2027-01-01T00:10:00Z"} {
+		at, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other := platform.ID()
+		for i, resource := range []string{"flow:" + other, "flow:" + other + "#1", "flow:" + other + "#12", "flow:" + other + "x", "flow:" + platform.ID() + "#1"} {
+			exec(`INSERT INTO jobs(id,kind,resource,label,actor_id,actor,payload,state,created_at,finished_at) VALUES($1,'flow.run',$2,'x',$3,'inc-admin','',$4,$5,$5)`,
+				platform.ID(), resource, adminID, map[bool]string{true: "succeeded", false: "failed"}[i != 1], at.Add(-time.Duration(i)*time.Hour-time.Second))
+		}
+		buckets, err := sources.count(ctx, observability.SLI{Type: "flow", Ref: other}, at.AddDate(0, 0, -7), at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var good, total float64
+		for _, b := range buckets {
+			good, total = good+b.Good, total+b.Total
+		}
+		if good != 2 || total != 3 {
+			t.Errorf("at %s: %v of %v runs, want 2 of 3", at, good, total)
 		}
 	}
 	if s := read(up); s.SLI.Name != "Shop" || s.ServiceName != "Checkout" || s.Standing.State != "healthy" || math.Abs(*s.Standing.BudgetRemaining-(1-(1.0/19)/0.1)) > 1e-9 {
