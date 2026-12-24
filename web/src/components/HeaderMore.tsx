@@ -4,7 +4,6 @@
 // each entry only while its item is out of the bar.
 import { useEffect, useRef, type ReactNode } from "react";
 import { BookOpen, CircleHelp, MoreHorizontal, Plus, Star } from "lucide-react";
-import { useAppearance } from "./AccessibilityPanel";
 import { wikiHash } from "../lib/wiki";
 
 export default function HeaderMore({
@@ -16,7 +15,6 @@ export default function HeaderMore({
   tenant?: ReactNode;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
-  const [look, choose] = useAppearance();
   useEffect(() => {
     const dismiss = (e: PointerEvent) => {
       if (menu.current && !menu.current.contains(e.target as Node))
@@ -39,7 +37,7 @@ export default function HeaderMore({
     if (menu.current) menu.current.open = false;
   };
   return (
-    <details className="header-more" ref={menu}>
+    <details className="header-more" ref={menu} data-tour="more">
       <summary aria-label="More" title="More">
         <MoreHorizontal size={20} aria-hidden="true" />
       </summary>
@@ -60,14 +58,14 @@ export default function HeaderMore({
         <button
           type="button"
           data-more="help"
-          aria-pressed={look.help}
-          onClick={() => choose({ help: !look.help })}
+          onClick={() => {
+            close();
+            // Help opens its own menu from its (hidden) button.
+            document.querySelector<HTMLElement>(".header-help")?.click();
+          }}
         >
           <CircleHelp size={17} aria-hidden="true" />
           Help
-          <span className="header-more-state" aria-hidden="true">
-            {look.help ? "On" : "Off"}
-          </span>
         </button>
         <a data-more="wiki" href={wikiHash()} onClick={close}>
           <BookOpen size={17} aria-hidden="true" />
