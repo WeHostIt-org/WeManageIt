@@ -4334,8 +4334,16 @@ td .resource-details {
   text-align: left;
   cursor: pointer;
 }
+/* In a table it stands on its row's line. */
+	d > .link-button {
+  min-height: 1.5rem;
+}
 @media (hover: hover) {
-  .link-button:hover {
+  /* A button drawn as a link shows it under the pointer as a link does.
+     :not(:disabled) outranks the fill that every button gets on hover,
+     which would box the words. */
+  :is(.link-button, .text-button):hover:not(:disabled) {
+    background: none;
     text-decoration: underline;
   }
 }

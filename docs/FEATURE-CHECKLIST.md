@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 463 | 34 |
+| Infrastructure | 464 | 34 |
 | Automation | 295 | 70 |
 | Git, GitOps and integrations | 238 | 37 |
 | Backup & recovery | 142 | 2 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 18 | 72 |
 | Platform | 280 | 87 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1852** | **335** |
+| **Total** | **1853** | **335** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -628,6 +628,7 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1336 — Starter Observe dashboards for Postgres and Valkey.
 - [x] WMI-1337 — Starter alert rules: Postgres connections, idle-in-transaction and blocked sessions, replication lag and transaction ID age; Valkey memory at 80% and 90%, evictions or rejected writes, blocked clients and replication lag.
 - [x] WMI-1338 — Core's database health failures link to the live view.
+- [x] WMI-4087 — A name drawn as a link in a table or list shows an underline under the pointer, never a box behind the words.
 
 #### Cloud provisioning and autoscaling
 
