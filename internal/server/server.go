@@ -3302,8 +3302,8 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	secretsModule.Watch()
 	secretsModule.Register(route("secrets", private))
 	lead("secrets", func(ctx context.Context) error { go secretsModule.Run(ctx); return nil })
-	// Every edition finishes a replacement that was started.
-	leader, leaderModules = append(leader, func(ctx context.Context) error { go keys.RunWorker(ctx); return nil }), append(leaderModules, "secrets")
+	// Every edition finishes a replacement of the master key that was started.
+	lead("settings", func(ctx context.Context) error { go keys.RunWorker(ctx); return nil })
 	if has("secrets") {
 		stackModule.ValueInUse = secretsModule.InUse
 	}
