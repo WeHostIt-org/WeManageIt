@@ -56909,8 +56909,14 @@ pub struct MeSections {
     pub locks: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, MeSectionsLocksValue>>,
     #[serde(rename = "panes", skip_serializing_if = "::std::option::Option::is_none")]
     pub panes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, f64>>,
+    #[serde(rename = "pinnedAreas", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pinned_areas: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "sidebarCollapsed")]
     pub sidebar_collapsed: bool,
+    #[serde(rename = "switcher")]
+    pub switcher: ::std::string::String,
+    #[serde(rename = "switcherDefault")]
+    pub switcher_default: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -86903,8 +86909,12 @@ pub struct SectionPrefs {
     pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "panes", skip_serializing_if = "::std::option::Option::is_none")]
     pub panes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, f64>>,
+    #[serde(rename = "pinnedAreas", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pinned_areas: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "sidebarCollapsed", skip_serializing_if = "::std::option::Option::is_none")]
     pub sidebar_collapsed: ::std::option::Option<bool>,
+    #[serde(rename = "switcher", skip_serializing_if = "::std::option::Option::is_none")]
+    pub switcher: ::std::option::Option<::std::string::String>,
 }
 
 /// `SectionView` in the OpenAPI contract.
@@ -86919,8 +86929,14 @@ pub struct SectionView {
     pub locks: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, SectionViewLocksValue>>,
     #[serde(rename = "panes", skip_serializing_if = "::std::option::Option::is_none")]
     pub panes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, f64>>,
+    #[serde(rename = "pinnedAreas", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pinned_areas: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "sidebarCollapsed")]
     pub sidebar_collapsed: bool,
+    #[serde(rename = "switcher")]
+    pub switcher: ::std::string::String,
+    #[serde(rename = "switcherDefault")]
+    pub switcher_default: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -87653,6 +87669,8 @@ pub struct Settings {
     pub quick_access_limit: ::std::option::Option<i64>,
     #[serde(rename = "refreshSeconds", skip_serializing_if = "::std::option::Option::is_none")]
     pub refresh_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "switcher", skip_serializing_if = "::std::option::Option::is_none")]
+    pub switcher: ::std::option::Option<::std::string::String>,
 }
 
 /// `Setup` in the OpenAPI contract.
