@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS plugin_uploads(id uuid PRIMARY KEY,bundle bytea NOT N
  created_at timestamptz NOT NULL DEFAULT now());`
 
 // Tiers say how far a plugin is trusted: official plugins come from
-// WeHostIt's signed catalog; other catalogs are community or, for an
+// the project's signed catalog; other catalogs are community or, for an
 // organization's own, private; uploaded bundles are local.
 const (
 	TierOfficial  = "official"

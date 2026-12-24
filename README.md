@@ -1,20 +1,13 @@
 <div align="center">
 
-<a href="https://wemanageit.dev"><img src="docs/readme/banner.svg" alt="WeManageIt. Infrastructure, together. A WeHostIt Software House project." width="880"></a>
+<a href="https://wemanageit.dev"><img src="docs/readme/banner.svg" alt="WeManageIt. Infrastructure, together." width="880"></a>
 
 <br><br>
 
 <a href="https://wemanageit.dev"><img src="docs/readme/button-wemanageit.svg" alt="WeManageIt, Infrastructure Together: wemanageit.dev" height="54"></a>
-&nbsp;
-<a href="https://wehostit.dev"><img src="docs/readme/button-wehostit-dev.svg" alt="WeHostIt Software House: wehostit.dev" height="54"></a>
-&nbsp;
-<a href="https://wehostit.org"><img src="docs/readme/button-wehostit-org.svg" alt="WeHostIt Hosting Services: wehostit.org" height="54"></a>
 
 <br><br>
 
-[![Pipeline](https://git.wehostit.org/wehostit_staff/WeManageIt/badges/main/pipeline.svg?key_text=main)](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines?ref=main)
-[![Staging Pipeline](https://git.wehostit.org/wehostit_staff/WeManageIt/badges/staging/pipeline.svg?key_text=staging)](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines?ref=staging)
-[![Latest Release](https://git.wehostit.org/wehostit_staff/WeManageIt/-/badges/release.svg)](https://git.wehostit.org/wehostit_staff/WeManageIt/-/releases)
 [![Status: Stable, Actively Maintained](docs/readme/badge-status.svg)](#project)
 [![License: AGPL-3.0](docs/readme/badge-license.svg)](LICENSE)
 [![Price: Free, No Paid Tiers](docs/readme/badge-price.svg)](#project)
@@ -36,13 +29,12 @@ WeManageIt runs your servers, containers, Compose stacks, clusters, automation, 
 
 | | |
 |---|---|
-| **Maintained By** | [WeHostIt Software House](https://wehostit.dev), where a hosting company builds its own tools. [WeHostIt Hosting Services](https://wehostit.org) runs on them. |
+| **Maintained By** | The WeManageIt project and its [contributors](CONTRIBUTING.md) |
 | **Status** | Stable and actively maintained: fixes and new features are released continuously, each as a signed, versioned release. |
 | **Website** | [wemanageit.dev](https://wemanageit.dev), with the [documentation](https://www.wemanageit.dev/docs) of the latest release |
-| **Trackers** | [Issues](https://git.wehostit.org/wehostit_staff/WeManageIt/-/issues) · [Merge Requests](https://git.wehostit.org/wehostit_staff/WeManageIt/-/merge_requests) · [Milestones](https://git.wehostit.org/wehostit_staff/WeManageIt/-/milestones) · [Pipelines](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines) |
-| **Releases** | [Releases](https://git.wehostit.org/wehostit_staff/WeManageIt/-/releases) · [Changelog](CHANGELOG.md) · [How Releases Work](docs/RELEASES.md) |
+| **Releases** | [Changelog](CHANGELOG.md) · [How Releases Work](docs/RELEASES.md) |
 | **Contributing** | [Contribution guide](CONTRIBUTING.md): changes go to the `staging` branch, which merges into `main` once it is stable. |
-| **Security** | Report a vulnerability as a [confidential issue](https://git.wehostit.org/wehostit_staff/WeManageIt/-/issues/new?issue[confidential]=true). Past reviews are in [docs/security](docs/security/README.md). |
+| **Security** | Report a vulnerability as a [confidential issue](SECURITY.md). Past reviews are in [docs/security](docs/security/README.md). |
 | **License** | [AGPL-3.0-only](LICENSE), with every feature included |
 
 ## At A Glance
@@ -51,7 +43,7 @@ WeManageIt runs your servers, containers, Compose stacks, clusters, automation, 
 |:---:|:---:|:---:|:---:|:---:|:---:|
 | **83** | **1,860** | **115** | **14** | **4** | **amd64, arm64** |
 
-Counted at release 1.31.0. Live graphs on GitLab: [Contributors](https://git.wehostit.org/wehostit_staff/WeManageIt/-/graphs/main) · [Commit Activity](https://git.wehostit.org/wehostit_staff/WeManageIt/-/graphs/main/charts) · [Pipeline Analytics](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines/charts) · [Branch Graph](https://git.wehostit.org/wehostit_staff/WeManageIt/-/network/main).
+Counted at release 1.31.0.
 
 ```mermaid
 flowchart LR
@@ -249,7 +241,7 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 <details>
 <summary><b>Integrations</b>: Plugins, add-ons, the API, the CLI, registries and Git</summary>
 
-- Plugins and the Marketplace: integrations that add their own Integrations page, such as the official Pangolin, Mailcow, Cloudflare and Proxmox Backup Server plugins from [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins), installed after a review from the official catalog, other signed catalogs or uploaded bundles, with handlers sandboxed to the hosts they declare. Plugin API 6 lets plugins take part in Core itself: automation workspaces, approvals, search, Inventory and compliance. See [Plugins](docs/PLUGINS.md).
+- Plugins and the Marketplace: integrations that add their own Integrations page, such as the official Pangolin, Mailcow, Cloudflare and Proxmox Backup Server plugins from the wemanageit-plugins repository, installed after a review from the official catalog, other signed catalogs or uploaded bundles, with handlers sandboxed to the hosts they declare. Plugin API 6 lets plugins take part in Core itself: automation workspaces, approvals, search, Inventory and compliance. See [Plugins](docs/PLUGINS.md).
 - Core add-ons: optional services WeManageIt deploys and uses itself, listed apart from plugins in the Marketplace: VictoriaMetrics, VictoriaLogs, VictoriaTraces, Jaeger, Alloy Gateway, Pyroscope and Alloy Profiler for Observe; ntfy and Apprise API for Alerters and on-call; OpenBao for secrets read by `bao://` reference; step-ca for agent certificates and SSH Logins; and Garage, PgBouncer, guacd, Ollama, CrowdSec and Meilisearch. Each is pinned by digest and shows its footprint, its status and the Core features that use it. The Valkey add-on is retired, since Valkey is built into Core. See [Core add-ons](docs/ADDONS.md).
 - Pangolin: the Pangolin plugin links a Pangolin organization's routing and access to the containers, services and servers WeManageIt manages, and WeManageIt runs behind Pangolin without a plugin. See [Pangolin](docs/PANGOLIN.md).
 - Traefik: the Traefik plugin shows where requests go and which workload answers, and changes middlewares, routers and services through plans that are checked and taken back when Traefik does not run them. See [Traefik](docs/TRAEFIK.md).

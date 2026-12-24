@@ -221,8 +221,8 @@ pub static ADD_ONS: Spec = Spec {
         demo: || {
             json!([{
                 "plugins": [
-                    {"id": "uptime-kuma", "name": "Uptime Kuma", "publisher": "WeHostIt", "version": "1.3.0", "sources": 1, "providers": 0, "eventTypes": 4, "templates": 2, "sourcesInUse": 1, "channelsInUse": 0},
-                    {"id": "matrix-notify", "name": "Matrix", "publisher": "WeHostIt", "version": "0.9.2", "sources": 0, "providers": 1, "eventTypes": 0, "templates": 1, "sourcesInUse": 0, "channelsInUse": 1}
+                    {"id": "uptime-kuma", "name": "Uptime Kuma", "publisher": "WeManageIt", "version": "1.3.0", "sources": 1, "providers": 0, "eventTypes": 4, "templates": 2, "sourcesInUse": 1, "channelsInUse": 0},
+                    {"id": "matrix-notify", "name": "Matrix", "publisher": "WeManageIt", "version": "0.9.2", "sources": 0, "providers": 1, "eventTypes": 0, "templates": 1, "sourcesInUse": 0, "channelsInUse": 1}
                 ],
                 "core": [
                     {"id": "ntfy", "name": "ntfy server", "description": "Runs an ntfy server for push to phones", "state": "running"},

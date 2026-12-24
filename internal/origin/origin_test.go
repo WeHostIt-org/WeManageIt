@@ -32,8 +32,7 @@ func TestSettings(t *testing.T) {
 
 // What a person installs, builds or runs names no real registry, forge or
 // collector: addresses are settings, and examples use example.com. The
-// changelog, the project's own README and PRODUCT pages and names of
-// published packages are about the project itself and are not covered.
+// changelog and past reviews are history and not covered.
 func TestNoRealHosts(t *testing.T) {
 	root := filepath.Join("..", "..")
 	list, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
@@ -42,7 +41,20 @@ func TestNoRealHosts(t *testing.T) {
 	}
 	// Written in parts, so this file does not match itself.
 	host := regexp.MustCompile(`(?i)(git|registry|telemetry|status|www)\.we` + `hostit\.(org|dev)|we` + `hostit_(staff|public)`)
-	skip := regexp.MustCompile(`^(CHANGELOG|README|PRODUCT)\.md$|^docs/(VERIFICATION\.md|readme/)|^docs/security/|\.(png|ico|woff2?|gz|wasm|icns)$`)
+	skip := regexp.MustCompile(`^CHANGELOG\.md$|^docs/VERIFICATION\.md$|^docs/security/|(^|/)_discard/|\.(png|ico|woff2?|gz|wasm|icns)$`)
+	// The maker's name is in nothing shipped but the identities that
+	// installed systems know: changing one would leave the old service or app
+	// beside the new one.
+	name := regexp.MustCompile(`(?i)we` + `hostit`)
+	service := "org.we" + "hostit.wemanageit"
+	keep := map[string]string{
+		"deploy/native/macos/" + service + ".plist": service,
+		"docs/NATIVE.md":                                   service,
+		"scripts/package-server.sh":                        service,
+		"cmd/server/native_test.go":                        service,
+		"desktop/packaging/macos/Info.plist":               service + ".desktop",
+		"desktop/packaging/windows/wemanageit-desktop.wxs": "Software\\We" + "HostIt\\WeManageIt Desktop",
+	}
 	n := 0
 	for _, f := range strings.Split(string(list), "\x00") {
 		if f == "" || skip.MatchString(f) {
@@ -56,6 +68,12 @@ func TestNoRealHosts(t *testing.T) {
 		for i, line := range bytes.Split(b, []byte("\n")) {
 			if m := host.Find(line); m != nil {
 				t.Errorf("%s:%d names %s: use a setting, or example.com", f, i+1, m)
+			}
+			if known := keep[f]; known != "" {
+				line = bytes.ReplaceAll(line, []byte(known), nil)
+			}
+			if name.Match(line) {
+				t.Errorf("%s:%d names the maker's hosting project: say the WeManageIt project, or make it a setting", f, i+1)
 			}
 		}
 	}

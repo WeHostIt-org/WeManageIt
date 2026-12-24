@@ -1,6 +1,6 @@
 # Contributing To WeManageIt
 
-Thank you for helping. WeManageIt is maintained by WeHostIt Software House and licensed [AGPL-3.0-only](LICENSE); contributions are accepted under the same license.
+Thank you for helping. WeManageIt is licensed [AGPL-3.0-only](LICENSE); contributions are accepted under the same license.
 
 ## Where Things Are
 

@@ -638,7 +638,8 @@ export const tiers: { id: Tier; label: string; detail: string }[] = [
   {
     id: "official",
     label: "Official",
-    detail: "Published and signed by WeHostIt in its official catalog.",
+    detail:
+      "Published and signed by the WeManageIt project in its official catalog.",
   },
   {
     id: "private",
@@ -648,7 +649,8 @@ export const tiers: { id: Tier; label: string; detail: string }[] = [
   {
     id: "community",
     label: "Community",
-    detail: "From a signed catalog you added; not reviewed by WeHostIt.",
+    detail:
+      "From a signed catalog you added; not reviewed by the WeManageIt project.",
   },
   {
     id: "local",

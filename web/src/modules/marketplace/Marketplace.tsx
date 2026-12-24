@@ -1756,8 +1756,8 @@ function Review({
         {offer.tier !== "official" && (
           <p className="review-warning">
             <Status tone="warn">
-              WeHostIt has not reviewed this plugin. Install it only if you
-              trust {m.publisher}.
+              The WeManageIt project has not reviewed this plugin. Install it
+              only if you trust {m.publisher}.
             </Status>
           </p>
         )}
@@ -2139,7 +2139,7 @@ function Catalogs({
           <HelpTip doc="marketplace" section="Catalogs">
             Each catalog's index is checked against its publisher's key, and
             each bundle against the index. The WeManageIt catalog is the
-            official one, published by WeHostIt.
+            official one, published by the WeManageIt project.
           </HelpTip>
         </div>
         <div className="catalog-tools">
@@ -2260,7 +2260,7 @@ function Catalogs({
                   <th scope="row">
                     {c.name}
                     <small className="catalog-url">
-                      {c.official ? "Official plugins from WeHostIt" : c.url}
+                      {c.official ? "Official WeManageIt plugins" : c.url}
                       {c.tokenSaved && " · access token saved"}
                     </small>
                   </th>

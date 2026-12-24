@@ -44,8 +44,8 @@ gtk = "0.18"
 # target/release/ is mapped to the build. ci/icon.py writes ../target/icon.png.
 [package.metadata.deb]
 name = "wemanageit-desktop"
-maintainer = "WeHostIt"
-copyright = "WeHostIt"
+maintainer = "WeManageIt Project"
+copyright = "WeManageIt Project"
 section = "admin"
 depends = "libc6, libxkbcommon0, libxkbcommon-x11-0, libfontconfig1, libegl1, libgl1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxrandr2, libwayland-client0, libdbus-1-3, libwebkit2gtk-4.1-0 (>= 2.40), libgtk-3-0"
 assets = [

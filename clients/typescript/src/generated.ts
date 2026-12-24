@@ -4182,7 +4182,7 @@ export interface Operations {
   listHostPCIDevices(id: string, query?: Query): Promise<PCIDevice[]>;
   /**
    * Read the Marketplace.
-   * Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest; retired and retiredNote, when set, say why the catalog no longer offers a plugin and what to do instead, and a retired plugin is listed only while it is installed), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
+   * Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest; retired and retiredNote, when set, say why the catalog no longer offers a plugin and what to do instead, and a retired plugin is listed only while it is installed), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. An installation whose build or WMI_OFFICIAL_CATALOG_URL names it has the official catalog (official, tier official), published by the WeManageIt project; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
    * `GET /api/marketplace` · requires administrator.
    */
   readMarketplace(query?: Query): Promise<Marketplace>;
@@ -4206,7 +4206,7 @@ export interface Operations {
   removePluginCatalog(id: string): Promise<OK>;
   /**
    * Set a plugin catalog's read token.
-   * Sets or (with an empty token) clears the token sent when reading a catalog behind authentication, such as the official catalog in WeHostIt's GitLab package registry. tokenType is deploy (Deploy-Token header, the default), private (PRIVATE-TOKEN, for GitLab personal, project or group access tokens) or bearer. The token is encrypted, never returned (tokenSaved says one is saved) and only sent to the catalog's own host. The catalog is then fetched again; 400 when that fails, with the token kept. Audited.
+   * Sets or (with an empty token) clears the token sent when reading a catalog behind authentication, such as a private mirror of the official catalog. tokenType is deploy (Deploy-Token header, the default), private (PRIVATE-TOKEN, for GitLab personal, project or group access tokens) or bearer. The token is encrypted, never returned (tokenSaved says one is saved) and only sent to the catalog's own host. The catalog is then fetched again; 400 when that fails, with the token kept. Audited.
    * `PUT /api/marketplace/catalogs/{id}/token` · requires administrator.
    */
   setPluginCatalogSReadToken(id: string, body: PluginTokenInput): Promise<OK>;
