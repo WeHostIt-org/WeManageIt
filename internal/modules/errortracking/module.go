@@ -146,6 +146,18 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
+	// The role a tenant's work runs as may use the sequences that belong to
+	// the tables it adds to (internal/tenancy), so this one belongs to its
+	// table.
+	var owned bool
+	if err = tx.QueryRow(ctx, `SELECT pg_get_serial_sequence('error_projects','number') IS NOT NULL`).Scan(&owned); err != nil {
+		return nil, err
+	}
+	if !owned {
+		if _, err = tx.Exec(ctx, `ALTER SEQUENCE error_project_number OWNED BY error_projects.number`); err != nil {
+			return nil, err
+		}
+	}
 	for _, t := range Tables {
 		if err = tenancy.Own(ctx, tx, t); err != nil {
 			return nil, err

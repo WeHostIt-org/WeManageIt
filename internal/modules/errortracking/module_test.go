@@ -795,6 +795,11 @@ DROP SEQUENCE error_project_number`)
 	if err := b.db.QueryRow(t.Context(), `SELECT number FROM error_projects WHERE name='one'`).Scan(&one); err != nil || one != 1 {
 		t.Fatal(one, err)
 	}
+	// A tenant's work may use only a sequence that belongs to its table.
+	var owned bool
+	if err := b.db.QueryRow(t.Context(), `SELECT pg_get_serial_sequence('error_projects','number') LIKE '%.error_project_number'`).Scan(&owned); err != nil || !owned {
+		t.Fatal(owned, err)
+	}
 	conn, err := b.db.Acquire(t.Context())
 	if err != nil {
 		t.Fatal(err)
