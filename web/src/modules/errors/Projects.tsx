@@ -332,8 +332,8 @@ export function ProjectForm({
         <fieldset>
           <legend>Privacy</legend>
           <p className="muted small">
-            Passwords, tokens, keys, cookies and card numbers are always
-            removed before anything is stored.
+            Passwords, tokens, keys, cookies and card numbers are always removed
+            before anything is stored.
           </p>
           <Check
             checked={f.privacy.keepEmails}
@@ -597,11 +597,7 @@ export function Setup({ project }: { project: Project }) {
                       <input
                         readOnly
                         aria-label={`Address with the key ${k.name}`}
-                        value={address(
-                          location.origin,
-                          project.number,
-                          k.key,
-                        )}
+                        value={address(location.origin, project.number, k.key)}
                         onFocus={(e) => e.target.select()}
                       />
                     </td>

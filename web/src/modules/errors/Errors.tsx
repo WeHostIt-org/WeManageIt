@@ -210,12 +210,7 @@ export default function Errors({
                 />
               )}
               {tab === "projects" && (
-                <Projects
-                  list={list}
-                  manage={manage}
-                  go={go}
-                  reload={reload}
-                />
+                <Projects list={list} manage={manage} go={go} reload={reload} />
               )}
               {tab === "setup" && (
                 <Setup project={project ?? list.projects[0]} />
@@ -300,10 +295,11 @@ function Issues({
     const t = setTimeout(() => go({ q: search }), 300);
     return () => clearTimeout(t);
   });
-  const read = useList<IssueList>(
-    "/errors/issues?" + listQuery(route, limit),
-    { keep: "errors-issues", maxAge: 15_000, isEmpty: (l) => !l.items.length },
-  );
+  const read = useList<IssueList>("/errors/issues?" + listQuery(route, limit), {
+    keep: "errors-issues",
+    maxAge: 15_000,
+    isEmpty: (l) => !l.items.length,
+  });
   const l = read.data;
   const chips = (
     [
@@ -325,7 +321,9 @@ function Issues({
       }`,
       remove: () => go({ [k]: "" }),
     }));
-  const shown = projects.filter((p) => !route.project || p.id === route.project);
+  const shown = projects.filter(
+    (p) => !route.project || p.id === route.project,
+  );
   const silent = shown.every((p) => !p.lastAt);
   return (
     <>

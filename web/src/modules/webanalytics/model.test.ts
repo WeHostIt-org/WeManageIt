@@ -43,7 +43,10 @@ test("the report's numbers, with the period before only when there was one", () 
   assert.ok(
     items({ totals, previous: nothing }).every((i) => i.detail === undefined),
   );
-  assert.equal(items({ totals: nothing, previous: nothing })[3].value, "No data");
+  assert.equal(
+    items({ totals: nothing, previous: nothing })[3].value,
+    "No data",
+  );
   assert.equal(duration(8.4), "8 s");
 });
 

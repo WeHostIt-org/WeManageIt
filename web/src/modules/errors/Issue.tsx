@@ -115,8 +115,7 @@ export function IssuePage({
                 <>
                   <Badge tone={levelTone(x.level)}>{capital(x.level)}</Badge>{" "}
                   {[x.culprit, stateText(x)].filter(Boolean).join(" · ")}
-                  {x.ignoredUntil &&
-                    ` until ${formatDateTime(x.ignoredUntil)}`}
+                  {x.ignoredUntil && ` until ${formatDateTime(x.ignoredUntil)}`}
                 </>
               }
               actions={
@@ -383,9 +382,7 @@ function Call({ f }: { f: Frame }) {
           aria-label={`Code around line ${f.line} of ${f.file}`}
         >
           {f.before?.map((l, i) => `${first + i}  ${l}\n`)}
-          <mark>
-            {`${f.line}  ${f.code}`}
-          </mark>
+          <mark>{`${f.line}  ${f.code}`}</mark>
           {f.after?.map((l, i) => `${f.line + 1 + i}  ${l}\n`)}
         </pre>
       )}
@@ -437,7 +434,9 @@ function EventView({ base, id, go }: { base: string; id: string; go: Go }) {
                 [
                   "Trace",
                   e.traceId && editionServes("observability") ? (
-                    <a href={`#observe/traces/${encodeURIComponent(e.traceId)}`}>
+                    <a
+                      href={`#observe/traces/${encodeURIComponent(e.traceId)}`}
+                    >
                       {e.traceId}
                     </a>
                   ) : (
@@ -535,10 +534,7 @@ function EventView({ base, id, go }: { base: string; id: string; go: Go }) {
                 <h3>Request</h3>
                 <Facts
                   items={[
-                    [
-                      "Address",
-                      `${e.request.method} ${e.request.url}`.trim(),
-                    ],
+                    ["Address", `${e.request.method} ${e.request.url}`.trim()],
                     ...entries(e.request.headers),
                     ["Sent", e.request.data || undefined],
                   ]}
@@ -567,15 +563,7 @@ function EventView({ base, id, go }: { base: string; id: string; go: Go }) {
   );
 }
 
-function Events({
-  base,
-  total,
-  go,
-}: {
-  base: string;
-  total: number;
-  go: Go;
-}) {
+function Events({ base, total, go }: { base: string; total: number; go: Go }) {
   const read = useList<EventRow[]>(base + "/events");
   return (
     <ListState
@@ -877,7 +865,9 @@ function OpenIncident({ x, onClose }: { x: Issue; onClose: () => void }) {
             }
           }}
         >
-          <p>The incident starts with this error&apos;s name, place and link.</p>
+          <p>
+            The incident starts with this error&apos;s name, place and link.
+          </p>
           <Field label="Severity">
             <select
               value={severity}
@@ -925,8 +915,7 @@ function CreateWork({ x, onClose }: { x: Issue; onClose: () => void }) {
   const list = (projects.data ?? []).filter((p) => p.can.includes("create"));
   const project = list.find((p) => p.id === chosen) ?? list[0];
   const usable = (types.data ?? []).filter(
-    (t) =>
-      t.level === 0 && !t.archived && project?.issueTypeIds.includes(t.id),
+    (t) => t.level === 0 && !t.archived && project?.issueTypeIds.includes(t.id),
   );
   const type = usable.find((t) => /bug/i.test(t.name)) ?? usable[0];
   return (

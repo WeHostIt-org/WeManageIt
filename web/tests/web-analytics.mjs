@@ -108,7 +108,13 @@ const report = (filtered) => ({
     download: [],
   },
   goals: [
-    { name: "Signed Up", kind: "event", match: "signup", visits: 214, rate: 0.03 },
+    {
+      name: "Signed Up",
+      kind: "event",
+      match: "signup",
+      visits: 214,
+      rate: 0.03,
+    },
   ],
   imported: false,
 });
@@ -166,15 +172,7 @@ function answer({ path: p, method, body, query }) {
 
 const base = "#Web%20analytics";
 const answers = Object.fromEntries(
-  [
-    "",
-    "/s1",
-    "/s1/report",
-    "/s1/live",
-    "/s1/views",
-    "/s1/shares",
-    "/s3/views",
-  ]
+  ["", "/s1", "/s1/report", "/s1/live", "/s1/views", "/s1/shares", "/s3/views"]
     .map((p) => ["/web-analytics/sites" + p, answer])
     .concat([["/web-analytics/settings", answer]]),
 );
@@ -260,10 +258,10 @@ try {
   assert.equal(await page.getByText("simulated-secret").count(), 0);
   await page.getByText(/data-site="0123456789abcdef01234567"/).waitFor();
   await app.shoot(page, "web-analytics-install");
-  assert.deepEqual(app.calls.findLast((c) => c.path.endsWith("/sites")).body.domains, [
-    "blog.example.com",
-    "blog.example.org",
-  ]);
+  assert.deepEqual(
+    app.calls.findLast((c) => c.path.endsWith("/sites")).body.domains,
+    ["blog.example.com", "blog.example.org"],
+  );
 
   // A shared link opens the report alone, without the app or a session.
   const context = page.context();
@@ -344,7 +342,13 @@ try {
   await visit.click("#out");
   await until(4);
   assert.deepEqual(
-    sent.map((s) => [s.cookie, s.site, s.kind, new URL(s.url).pathname, s.name]),
+    sent.map((s) => [
+      s.cookie,
+      s.site,
+      s.kind,
+      new URL(s.url).pathname,
+      s.name,
+    ]),
     [
       [undefined, "k1", "view", "/start", ""],
       [undefined, "k1", "view", "/next", ""],

@@ -218,9 +218,15 @@ function answer({ path, method, body, query }) {
 
 const base = "#Delivery%20metrics";
 const answers = Object.fromEntries(
-  ["", "/deployments", "/incidents", "/services", "/sources", "/sources/x1", "/settings"].map(
-    (p) => ["/delivery-metrics" + p, answer],
-  ),
+  [
+    "",
+    "/deployments",
+    "/incidents",
+    "/services",
+    "/sources",
+    "/sources/x1",
+    "/settings",
+  ].map((p) => ["/delivery-metrics" + p, answer]),
 );
 const app = await mockApp(answers);
 try {

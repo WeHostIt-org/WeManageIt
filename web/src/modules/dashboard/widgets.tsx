@@ -26,7 +26,10 @@ import {
   deliveryItems,
   type Overview as Delivery,
 } from "../deliverymetrics/model";
-import { items as visitItems, type Report as Visits } from "../webanalytics/model";
+import {
+  items as visitItems,
+  type Report as Visits,
+} from "../webanalytics/model";
 import { serves, type Edition } from "../../lib/edition";
 import { formatFields } from "../../lib/datetime";
 import { visible, type SectionView } from "../../lib/sections";

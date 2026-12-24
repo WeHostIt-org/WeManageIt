@@ -47,9 +47,7 @@ export function Settings({
   onSave: (s: SiteSettings) => Promise<void>;
   onRemove?: () => Promise<void>;
 }) {
-  const [f, setF] = useState<SiteSettings>(() =>
-      settingsOf(settings as Site),
-    ),
+  const [f, setF] = useState<SiteSettings>(() => settingsOf(settings as Site)),
     [domains, setDomains] = useState(settings.domains.join(", ")),
     [params, setParams] = useState(settings.keepQuery.join(", ")),
     [error, setError] = useState(""),
@@ -479,8 +477,8 @@ export function Sharing({
       <Panel title="Import Earlier Numbers">
         <p>
           Choose a CSV file from another tool with a date column and visitors or
-          page views, and optionally a page, source, country or device. Days this
-          site already counts itself are skipped.
+          page views, and optionally a page, source, country or device. Days
+          this site already counts itself are skipped.
         </p>
         <Field label="CSV File">
           <input
@@ -563,11 +561,7 @@ export function Sharing({
         <Modal title="Your Share Link" onClose={() => setLink("")}>
           <p>Anyone with this link can read the site&apos;s report.</p>
           <Field label="Link" hint="Shown once." keepHint>
-            <input
-              readOnly
-              value={link}
-              onFocus={(e) => e.target.select()}
-            />
+            <input readOnly value={link} onFocus={(e) => e.target.select()} />
           </Field>
           <div className="form-actions">
             <button

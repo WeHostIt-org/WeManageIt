@@ -166,8 +166,7 @@ export default function WebAnalytics({
           title="Add Site"
           settings={{
             ...newSite,
-            timezone:
-              browserZone(),
+            timezone: browserZone(),
           }}
           tenant={list.tenant}
           admin={user.role === "admin" && !list.tenant}
@@ -337,7 +336,11 @@ function SitePage({
                   Remove View
                 </button>
               )}
-              <a className="button" href={`/api${base}/export?${query}`} download>
+              <a
+                className="button"
+                href={`/api${base}/export?${query}`}
+                download
+              >
                 Export CSV
               </a>
               <a
@@ -369,7 +372,9 @@ function SitePage({
             }
           />
         )}
-        {tab === "sharing" && <Sharing base={base} list={list} reload={reload} />}
+        {tab === "sharing" && (
+          <Sharing base={base} list={list} reload={reload} />
+        )}
       </Tabs>
       {editing && (
         <Settings

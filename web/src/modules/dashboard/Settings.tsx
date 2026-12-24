@@ -430,7 +430,10 @@ function form(
     case "webanalytics":
       return (
         <>
-          <SiteField value={String(c.site ?? "")} onChange={(v) => set("site", v)} />
+          <SiteField
+            value={String(c.site ?? "")}
+            onChange={(v) => set("site", v)}
+          />
           <NumberField
             label="Days"
             value={c.days}

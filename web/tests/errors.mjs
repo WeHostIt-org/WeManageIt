@@ -91,7 +91,12 @@ const issue = (n, title, culprit, more = {}) => ({
   ...more,
 });
 const issues = [
-  issue(1, "TypeError: Cannot read properties of undefined", "total in src/cart.ts", { assignee: "ada" }),
+  issue(
+    1,
+    "TypeError: Cannot read properties of undefined",
+    "total in src/cart.ts",
+    { assignee: "ada" },
+  ),
   issue(2, "OrderError: The payment was declined", "place in shop/orders", {
     projectId: "p2",
     project: "Order Service",
@@ -384,9 +389,13 @@ try {
 
   await page.getByRole("tab", { name: "Setup" }).click();
   await page
-    .getByText(/dsn: "http:\/\/0123456789abcdef0123456789abcdef@wmi\.test\/hooks\/errors\/1"/)
+    .getByText(
+      /dsn: "http:\/\/0123456789abcdef0123456789abcdef@wmi\.test\/hooks\/errors\/1"/,
+    )
     .waitFor();
-  await page.getByRole("combobox", { name: "Application" }).selectOption("python");
+  await page
+    .getByRole("combobox", { name: "Application" })
+    .selectOption("python");
   await page.getByText("pip install sentry-sdk").waitFor();
   await app.shoot(page, "errors-setup");
 

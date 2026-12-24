@@ -466,4 +466,5 @@ export const asText = (e: ErrorEvent) =>
           .map((f) => `    at ${f.function || "?"} (${f.file}:${f.line})`),
       ].join("\n"),
     )
-    .join("\nCaused by: ") || (e.message ?? "");
+    .join("\nCaused by: ") ||
+  (e.message ?? "");

@@ -662,9 +662,7 @@ const DeliveryMetrics = lazy(
   () => import("./modules/deliverymetrics/DeliveryMetrics"),
 );
 const Errors = lazy(() => import("./modules/errors/Errors"));
-const WebAnalytics = lazy(
-  () => import("./modules/webanalytics/WebAnalytics"),
-);
+const WebAnalytics = lazy(() => import("./modules/webanalytics/WebAnalytics"));
 const NetworkQuality = lazy(
   () => import("./modules/netquality/NetworkQuality"),
 );
@@ -3715,9 +3713,7 @@ export default function App() {
                     )}
                     {page === "SLOs" && <ObserveSLOs user={user} />}
                     {page === "Errors" && <Errors user={user} />}
-                    {page === "Web analytics" && (
-                      <WebAnalytics user={user} />
-                    )}
+                    {page === "Web analytics" && <WebAnalytics user={user} />}
                     {page === "Network quality" && (
                       <NetworkQuality user={user} />
                     )}

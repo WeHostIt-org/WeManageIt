@@ -48,9 +48,7 @@ const FormPage = lazy(() =>
 const ChatPage = lazy(() =>
   import("./modules/routes/ChatPage").then((m) => ({ default: m.ChatPage })),
 );
-const SharedAnalytics = lazy(
-  () => import("./modules/webanalytics/SharedPage"),
-);
+const SharedAnalytics = lazy(() => import("./modules/webanalytics/SharedPage"));
 const AppHost = lazy(() => import("./modules/apps/AppHost"));
 const OAuthConsent = lazy(() => import("./modules/ai/OAuthConsent"));
 const SiteSignIn = lazy(() => import("./modules/docs/SiteSignIn"));
