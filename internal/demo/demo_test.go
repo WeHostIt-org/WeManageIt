@@ -162,6 +162,19 @@ func checkDemo(t *testing.T, d *Demo, db *pgxpool.Pool) {
 	before := count()
 	d.keep(platform.AllowWrites(ctx))
 
+	t.Run("welcome", func(t *testing.T) {
+		var s struct {
+			Enabled, ShowWelcome, ShowNews, Hints bool
+			Checklist                             struct{ Total int }
+		}
+		w := visit(d, "GET", "/api/me/onboarding", nil)
+		if err := json.Unmarshal(w.Body.Bytes(), &s); w.Code != 200 || err != nil {
+			t.Fatalf("%d %v %.200s", w.Code, err, w.Body.String())
+		}
+		if s.Enabled || s.ShowWelcome || s.ShowNews || s.Hints || s.Checklist.Total == 0 {
+			t.Fatalf("a visitor is met by the welcome page or What's New at every visit: %+v", s)
+		}
+	})
 	t.Run("reads", func(t *testing.T) {
 		tried := Attempts()
 		ids := map[string]string{}

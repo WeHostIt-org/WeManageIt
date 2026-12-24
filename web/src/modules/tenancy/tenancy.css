@@ -427,26 +427,6 @@
 .tenancy-domain p {
   margin: 0;
 }
-.tenancy-steps {
-  display: grid;
-  gap: var(--space-8);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.tenancy-steps li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-}
-.tenancy-steps li.done {
-  color: var(--secondary);
-}
-.tenancy-steps li.done svg,
-.tenancy-steps .text-button {
-  color: var(--cyan);
-}
 /* WeManageIt's own mark keeps Graphite's colours beside a tenant's
    branding: --graphite-cyan is the theme's own accent, read at the root. */
 :root {

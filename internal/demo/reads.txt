@@ -642,6 +642,8 @@ allow  /api/me/file-access
 refuse /api/me/identities/conflict
 allow  /api/me/notification-rules
 allow  /api/me/notify/preferences
+allow  /api/me/onboarding
+allow  /api/me/onboarding/whats-new
 allow  /api/me/oncall
 allow  /api/me/oncall/swaps
 allow  /api/me/oncall/unavailable
@@ -741,6 +743,8 @@ allow  /api/observe/storage
 refuse /api/observe/tail
 allow  /api/observe/time-intervals
 allow  /api/observe/traces/{traceId}
+allow  /api/onboarding/health
+allow  /api/onboarding/settings
 allow  /api/oncall/now
 allow  /api/oncall/schedules
 allow  /api/oncall/schedules/{id}
@@ -1042,7 +1046,9 @@ allow  /api/tenant/invitations
 allow  /api/tenant/logs
 allow  /api/tenant/members
 allow  /api/tenant/metrics
+allow  /api/tenant/my-onboarding
 allow  /api/tenant/onboarding
+allow  /api/tenant/onboarding-settings
 allow  /api/tenant/policy
 allow  /api/tenant/sections
 allow  /api/tenant/servers

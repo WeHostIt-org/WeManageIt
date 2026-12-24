@@ -236,6 +236,106 @@ impl Client {
         self.call("GET", "/api/me/quick-access", query, None).await
     }
 
+    /// Read your onboarding.
+    ///
+    /// How far you are with getting started: whether the welcome page or What's New should open by itself, your goals, the setup checklist for your role (only items whose section you see, each open, done or skipped; detected says the instance itself shows it is done, whoever did it) and what you did with each tour, with the administrator's welcome message and links (plain text; http and https links only). Kept on this server for your account only (docs/ONBOARDING.md).
+    ///
+    /// `GET /api/me/onboarding` · requires any role.
+    pub async fn read_your_onboarding(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/me/onboarding", query, None).await
+    }
+
+    /// Change your onboarding.
+    ///
+    /// Changes only the fields sent: welcomeSeen, goals (monitor, containers, backup, automate, secure, explore), checklistDismissed, hints (tour banners on pages) and newsSeen (true marks everything in What's New seen).
+    ///
+    /// `PUT /api/me/onboarding` · requires any role.
+    ///
+    /// Body schema: `OnboardingChange` in the OpenAPI contract.
+    pub async fn change_your_onboarding<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/me/onboarding", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reset your onboarding.
+    ///
+    /// Starts again as on your first day: the welcome page opens by itself, and tours, goals, marks and banners are forgotten. What's New stays seen.
+    ///
+    /// `DELETE /api/me/onboarding` · requires any role.
+    pub async fn reset_your_onboarding(&self) -> Result<Value> {
+        self.call("DELETE", "/api/me/onboarding", &[], None).await
+    }
+
+    /// Mark a checklist item.
+    ///
+    /// state done or skipped marks the item for you alone; auto goes back to what the instance shows. An item the instance shows done stays done. 400 for an item that does not exist.
+    ///
+    /// `PUT /api/me/onboarding/items/{key}` · requires any role.
+    ///
+    /// Body schema: `OnboardingItemInput` in the OpenAPI contract.
+    pub async fn mark_checklist_item<B: Serialize + ?Sized>(&self, key: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/me/onboarding/items/{key}", &[("key", key)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Record a tour.
+    ///
+    /// Remembers that you completed, skipped or dismissed a version of a tour, such as core or page:flows. A completed version stays completed. At most 200 tours are remembered.
+    ///
+    /// `PUT /api/me/onboarding/tours/{id}` · requires any role.
+    ///
+    /// Body schema: `OnboardingTourInput` in the OpenAPI contract.
+    pub async fn record_tour<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/me/onboarding/tours/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read What's New.
+    ///
+    /// The changes you have not seen, for your role, newest first; when you have seen them all, the latest ten. The entries ship with Core: nothing is fetched. updated is when this instance first ran the version, for administrators only.
+    ///
+    /// `GET /api/me/onboarding/whats-new` · requires any role.
+    pub async fn read_what_s_new(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/me/onboarding/whats-new", query, None).await
+    }
+
+    /// Check the install.
+    ///
+    /// The welcome page's checks: database, cache, address (the web address and its certificate), time-zone, email and core-backup, each ready, setup (not set up yet) or problem. Read when asked; makes no request to another host.
+    ///
+    /// `GET /api/onboarding/health` · requires administrator.
+    pub async fn check_install(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/onboarding/health", query, None).await
+    }
+
+    /// Read the onboarding settings.
+    ///
+    /// Whether onboarding opens by itself, the welcome message and links, and what is hidden for everyone.
+    ///
+    /// `GET /api/onboarding/settings` · requires administrator.
+    pub async fn read_onboarding_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/onboarding/settings", query, None).await
+    }
+
+    /// Change the onboarding settings.
+    ///
+    /// message is plain text up to 2000 characters. links: up to 10, http or https only, without user names or passwords. hiddenCards and hiddenItems leave out parts of the welcome page and checklist items for everyone. requireTour starts the main tour at each sign-in until it is finished. Fields left out take their default, but version, the one read, is required: 409 when someone saved since. Audited as settings.onboarding.
+    ///
+    /// `PUT /api/onboarding/settings` · requires administrator.
+    ///
+    /// Body schema: `OnboardingSettings` in the OpenAPI contract.
+    pub async fn change_onboarding_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/onboarding/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Reset onboarding for a person or everyone.
+    ///
+    /// scope user with userId, or everyone. Their welcome page opens by itself again and tours are offered again; nothing else changes. 404 for a person that does not exist. Audited as settings.onboarding-reset.
+    ///
+    /// `POST /api/onboarding/reset` · requires administrator.
+    ///
+    /// Body schema: `OnboardingResetInput` in the OpenAPI contract.
+    pub async fn reset_onboarding_for_person_or_everyone<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/onboarding/reset", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Save your Quick Access.
     ///
     /// Replaces the whole list in the order given (the order within each workspace is kept), so one call reorders it. items name existing entries by id to keep them; entries not listed are removed. recent 0–20 sets the Recent list's length. 400 for an invalid entry (see POST /api/me/quick-access/items), 409 for a duplicate or more entries than limit.

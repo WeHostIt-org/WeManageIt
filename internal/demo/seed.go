@@ -95,7 +95,10 @@ func (s *seeder) people() error {
 			return err
 		}
 	}
-	return nil
+	// Nothing can remember that a visitor saw the welcome page or What's New,
+	// so neither opens by itself, which would be on every visit. Help still
+	// has both, and the tours.
+	return s.exec(`UPDATE onboarding_settings SET value='{"enabled":false}' WHERE tenant_id=1`)
 }
 
 func (s *seeder) servers() error {

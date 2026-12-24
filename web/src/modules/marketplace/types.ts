@@ -242,6 +242,11 @@ export type Manifest = {
     tabs: Tab[];
     // API 5: a read handler returning { flag: boolean } per connection.
     capabilities?: string;
+    // API 21: a tour of the page (docs/ONBOARDING.md).
+    tour?: {
+      version: number;
+      steps: { target?: string; title: string; text: string }[];
+    } | null;
   } | null;
   handlers: Record<
     string,

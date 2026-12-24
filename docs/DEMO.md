@@ -47,6 +47,8 @@ Every page has a banner that says this is a read-only demo and when its data sta
 
 Buttons that change something are still shown, because the demo shows what WeManageIt can do. Using one answers *This is a read-only demo with sample data, so nothing can be changed here*.
 
+The [welcome page](ONBOARDING.md), What's New and the tours do not open by themselves, because a demo cannot remember who has seen them. They are in the Help menu.
+
 ## What keeps it safe
 
 - **Only reads are answered.** A gate in front of Core refuses every method but `GET` and `HEAD`, request bodies and sockets. It answers a read only when that read is on a reviewed list (`internal/demo/reads.txt`), so a new part of WeManageIt stays closed until somebody has looked at it. Reads that would return a credential, download in bulk or ask another system are not on the list. Cookies and keys are dropped before Core sees the request.
