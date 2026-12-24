@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 297 | 70 |
+| Platform | 303 | 64 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1862** | **318** |
+| **Total** | **1868** | **312** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3258,12 +3258,12 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P15 Compact Tables, List Views and Filters**
 
-- [ ] WMI-3106 — Environments can be shown as a sortable table as well as cards, and the choice is remembered.
-- [ ] WMI-3107 — Databases can be searched and filtered by host, engine and monitoring state.
-- [ ] WMI-3108 — Each table has a compact toggle, remembered per person, while the default density stays Comfortable.
-- [ ] WMI-3109 — Tables and identifiers use a neutral typeface with tabular numerals; headings and text keep the brand typeface.
-- [ ] WMI-3110 — Charts have a compact height option and show units and sample time.
-- [ ] WMI-3111 — The Marketplace has Discover, Installed and Updates as top-level tabs with compact category filters that scroll on their own.
+- [x] WMI-3106 — Environments can be shown as a sortable table as well as cards, and the choice is remembered.
+- [x] WMI-3107 — Databases can be searched and filtered by host, engine and monitoring state.
+- [x] WMI-3108 — Each table has a compact toggle, remembered per person, while the default density stays Comfortable.
+- [x] WMI-3109 — Tables and identifiers use a neutral typeface with tabular numerals; headings and text keep the brand typeface.
+- [x] WMI-3110 — Charts have a compact height option and show units and sample time.
+- [x] WMI-3111 — The Marketplace has Discover, Installed and Updates as top-level tabs with compact category filters that scroll on their own.
 
 **User Experience: UX-P16 Score and Verification Explanations**
 

@@ -100,8 +100,9 @@ type Sort = "name" | "category" | "trust";
 
 type View =
   | { kind: "discover" }
-  | { kind: "installed" }
-  | { kind: "updates" }
+  // cat narrows them to a category.
+  | { kind: "installed"; cat?: string }
+  | { kind: "updates"; cat?: string }
   | { kind: "catalogs" }
   | { kind: "addons" }
   | { kind: "category"; id: string }
@@ -113,6 +114,13 @@ const tierIcons = {
   community: Users,
   local: FileUp,
 };
+
+// The top-level tabs. Discover holds everything that can be browsed: the
+// categories, trust, Core add-ons and catalogs.
+const tabOf = (v: View) =>
+  v.kind === "installed" || v.kind === "updates" ? v.kind : "discover";
+const inTab = (e: Entry, tab: string) =>
+  tab === "installed" ? !!e.installed : tab === "updates" ? e.update : true;
 
 // Entry joins what can be installed with what is.
 type Entry = {
@@ -303,7 +311,7 @@ export default function Marketplace({
     addonsRead = useList<AddonList>("/addons");
   const market = marketRead.data,
     addons = addonsRead.data ?? null;
-  const [view, setView] = useState<View>({ kind: "discover" }),
+  const [chosen, setView] = useState<View>({ kind: "discover" }),
     [query, setQuery] = useState(""),
     [sort, setSort] = useState<Sort>("name"),
     [selected, setSelected] = useState<string | null>(
@@ -376,6 +384,20 @@ export default function Marketplace({
   );
 
   const cats = market?.categories ?? [];
+  // A category whose last plugin left the tab (updated, or removed) no
+  // longer narrows it.
+  const view: View =
+    "cat" in chosen &&
+    !entries.some(
+      (e) =>
+        inTab(e, chosen.kind) &&
+        shelfOf(e.manifest.category, cats) === chosen.cat,
+    )
+      ? { kind: chosen.kind }
+      : chosen;
+  const tab = tabOf(view);
+  const count = (id: string) =>
+    entries.filter((e) => inTab(e, id)).length || undefined;
   const entry = entries.find((e) => e.manifest.id === selected) ?? null;
   const addon = addons?.addons.find((a) => a.id === selectedAddon) ?? null;
   const detail = !!entry || !!addon;
@@ -413,86 +435,97 @@ export default function Marketplace({
             <Status tone="warn">{n}</Status>
           </p>
         ))}
-        <div className="market-body">
-          <Rail
-            view={view}
-            onView={setView}
-            entries={entries}
-            cats={cats}
-            catalogs={market?.catalogs.length ?? 0}
-            addons={addons?.addons.length ?? 0}
-          />
-          <div className="market-main">
-            {view.kind === "addons" ? (
-              <AddonsSection
-                read={addonsRead}
-                query={query.trim()}
-                onOpen={openAddon}
-              />
-            ) : (
-              <MarketGate
-                view={view.kind}
-                market={marketRead}
-                installed={installedRead}
-              >
-                {view.kind === "updates" && !market && !!installed?.length ? (
-                  <UpdatesPending market={marketRead} installed={installed} />
-                ) : view.kind === "catalogs" && !query && market ? (
-                  <Catalogs
-                    catalogs={market.catalogs}
-                    onChanged={load}
-                    onUploaded={(u) =>
-                      setReviewing({
-                        offer: {
-                          manifest: u.manifest,
-                          digest: u.digest,
-                          tier: "local",
-                          source: u.source,
-                          sourceName: "Uploaded file",
-                          size: u.size,
-                          operations: u.operations,
-                        },
-                        installed: installed?.find(
-                          (i) => i.id === u.manifest.id,
-                        ),
-                      })
-                    }
-                  />
-                ) : (
-                  <>
-                    <Listing
-                      view={view}
-                      entries={entries}
-                      cats={cats}
-                      query={query.trim()}
-                      sort={sort}
-                      onSort={setSort}
-                      onView={setView}
-                      onOpen={open}
-                      onReview={review}
-                      onLaunch={onOpenPlugin}
-                      onClear={() => setQuery("")}
+        <Tabs
+          label="Marketplace"
+          active={tab}
+          onChange={(id) => setView({ kind: id as typeof tab })}
+          tabs={[
+            { id: "discover", label: "Discover" },
+            { id: "installed", label: "Installed", badge: count("installed") },
+            { id: "updates", label: "Updates", badge: count("updates") },
+          ]}
+        >
+          <div className="market-body">
+            <Rail
+              view={view}
+              onView={setView}
+              entries={entries.filter((e) => inTab(e, tab))}
+              cats={cats}
+              catalogs={market?.catalogs.length ?? 0}
+              addons={addons?.addons.length ?? 0}
+            />
+            <div className="market-main">
+              {view.kind === "addons" ? (
+                <AddonsSection
+                  read={addonsRead}
+                  query={query.trim()}
+                  onOpen={openAddon}
+                />
+              ) : (
+                <MarketGate
+                  view={view.kind}
+                  market={marketRead}
+                  installed={installedRead}
+                >
+                  {view.kind === "updates" && !market && !!installed?.length ? (
+                    <UpdatesPending market={marketRead} installed={installed} />
+                  ) : view.kind === "catalogs" && !query && market ? (
+                    <Catalogs
+                      catalogs={market.catalogs}
+                      onChanged={load}
+                      onUploaded={(u) =>
+                        setReviewing({
+                          offer: {
+                            manifest: u.manifest,
+                            digest: u.digest,
+                            tier: "local",
+                            source: u.source,
+                            sourceName: "Uploaded file",
+                            size: u.size,
+                            operations: u.operations,
+                          },
+                          installed: installed?.find(
+                            (i) => i.id === u.manifest.id,
+                          ),
+                        })
+                      }
                     />
-                    {/* Core add-ons stay apart from plugins: on Discover below
+                  ) : (
+                    <>
+                      <Listing
+                        view={view}
+                        entries={entries}
+                        cats={cats}
+                        query={query.trim()}
+                        sort={sort}
+                        onSort={setSort}
+                        onView={setView}
+                        onOpen={open}
+                        onReview={review}
+                        onLaunch={onOpenPlugin}
+                        onClear={() => setQuery("")}
+                      />
+                      {/* Core add-ons stay apart from plugins: on Discover below
                     the plugin shelves, and in search results when they
                     match. */}
-                    {(view.kind === "discover" ||
-                      (query.trim() &&
-                        addons?.addons.some((a) =>
-                          matchesAddon(a, query.trim()),
-                        ))) && (
-                      <AddonsSection
-                        read={addonsRead}
-                        query={query.trim()}
-                        onOpen={openAddon}
-                      />
-                    )}
-                  </>
-                )}
-              </MarketGate>
-            )}
+                      {(view.kind === "discover" ||
+                        (query.trim() &&
+                          addons?.addons.some((a) =>
+                            matchesAddon(a, query.trim()),
+                          ))) && (
+                        <AddonsSection
+                          read={addonsRead}
+                          query={query.trim()}
+                          onOpen={openAddon}
+                        />
+                      )}
+                    </>
+                  )}
+                </MarketGate>
+              )}
+            </div>
           </div>
-        </div>
+        </Tabs>
       </div>
       {reviewing && (
         <Review
@@ -557,9 +590,10 @@ function Rail({
 }) {
   const is = (v: View) =>
     v.kind === view.kind &&
-    (!("id" in v) || ("id" in view && view.id === v.id));
+    (!("id" in v) || ("id" in view && view.id === v.id)) &&
+    ("cat" in v ? v.cat : undefined) === ("cat" in view ? view.cat : undefined);
   const item = (v: View, label: string, Icon?: typeof Compass, n?: number) => (
-    <li key={v.kind + ("id" in v ? v.id : "")}>
+    <li key={v.kind + ("id" in v ? v.id : "") + ("cat" in v ? v.cat : "")}>
       <button
         type="button"
         aria-current={is(v) ? "true" : undefined}
@@ -576,27 +610,30 @@ function Rail({
     entries.map((e) => e.manifest.category),
     cats,
   );
+  const tab = tabOf(view);
+  // Installed and Updates are narrowed by category, once there are two.
+  if (tab !== "discover") {
+    const items = groups.flatMap((g) => g.items);
+    if (items.length < 2) return null;
+    return (
+      <nav className="market-rail" aria-label="Marketplace sections">
+        <ul>
+          {item({ kind: tab }, "All Categories", undefined, entries.length)}
+          {items.map(({ category: c, count }) =>
+            item({ kind: tab, cat: c.id }, c.label, undefined, count),
+          )}
+        </ul>
+      </nav>
+    );
+  }
   const present = tiers.filter((t) => entries.some((e) => tierOf(e) === t.id));
   return (
     <nav className="market-rail" aria-label="Marketplace sections">
       <ul>
-        {item({ kind: "discover" }, "Discover", Compass)}
-        {item(
-          { kind: "installed" },
-          "Installed",
-          PackageCheck,
-          entries.filter((e) => e.installed).length,
-        )}
-        {item(
-          { kind: "updates" },
-          "Updates",
-          RefreshCw,
-          entries.filter((e) => e.update).length,
-        )}
+        {item({ kind: "discover" }, "Everything", Compass)}
+        {item({ kind: "addons" }, "Core Add-Ons", Boxes, addons)}
         {item({ kind: "catalogs" }, "Catalogs", BookMarked, catalogs)}
       </ul>
-      <h2>WeManageIt Core</h2>
-      <ul>{item({ kind: "addons" }, "Core Add-Ons", Boxes, addons)}</ul>
       {groups.map((g) => (
         <div key={g.heading || "other"}>
           {g.heading && <h2>{g.heading}</h2>}
@@ -667,7 +704,13 @@ function Listing({
             : view.kind === "updates"
               ? entries.filter((e) => e.update)
               : entries;
-    const found = query ? base.filter((e) => matches(e, query, cats)) : base;
+    const cat = "cat" in view ? view.cat : undefined;
+    const narrowed = cat
+      ? base.filter((e) => shelfOf(e.manifest.category, cats) === cat)
+      : base;
+    const found = query
+      ? narrowed.filter((e) => matches(e, query, cats))
+      : narrowed;
     const shown =
       view.kind === "category" && kinds.length
         ? found.filter((e) => (kinds as string[]).includes(kindOf(e.manifest)))
@@ -785,11 +828,13 @@ function Listing({
               ? "Search results"
               : "All plugins";
   const detail =
-    view.kind === "tier"
-      ? tiers.find((t) => t.id === view.id)?.detail
-      : view.kind === "category" && !query
-        ? cats.find((c) => c.id === view.id)?.definition
-        : null;
+    "cat" in view && view.cat
+      ? categoryLabel(view.cat, cats)
+      : view.kind === "tier"
+        ? tiers.find((t) => t.id === view.id)?.detail
+        : view.kind === "category" && !query
+          ? cats.find((c) => c.id === view.id)?.definition
+          : null;
   const chip = (k: "page" | "nodes", label: string) => (
     <li key={k}>
       <button

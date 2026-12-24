@@ -5,11 +5,12 @@
 // data table give the same information without the chart.
 import { useId } from "react";
 import { axisNumber, niceTicks } from "./LineChart";
+import ChartHeight, { useCompactCharts } from "./ChartHeight";
+import { formatDateTime } from "../lib/datetime";
 
 export type Bars = { label: string; values: (number | null)[] };
 
 const W = 640,
-  H = 220,
   left = 44,
   right = 12,
   top = 12,
@@ -20,26 +21,39 @@ export default function BarChart({
   series,
   unit = "",
   label,
+  at,
+  compact,
 }: {
   categories: string[];
   series: Bars[];
   unit?: string;
   label: string;
+  // at is when the values were read, shown under the chart.
+  at?: string | number | Date;
+  // compact fixes the height; without it the person chooses.
+  compact?: boolean;
 }) {
+  const [chosen] = useCompactCharts();
+  const short = compact ?? chosen;
+  const H = short ? 130 : 220;
   const hatch = useId().replace(/:/g, "");
   const values = series.flatMap((s) =>
     s.values.filter((v): v is number => v !== null && Number.isFinite(v)),
   );
   if (!categories.length || !values.length)
     return <p className="chart-empty">Nothing to chart yet.</p>;
-  const ticks = niceTicks(
+  const allTicks = niceTicks(
       Math.min(0, ...values),
       Math.max(0, ...values),
       values.every(Number.isInteger),
     ),
-    low = ticks[0],
-    high = ticks[ticks.length - 1],
+    low = allTicks[0],
+    high = allTicks[allTicks.length - 1],
     span = high - low;
+  // A compact chart has room for the ends and zero.
+  const ticks = short
+    ? allTicks.filter((v, i) => v === 0 || i === 0 || i === allTicks.length - 1)
+    : allTicks;
   const y = (v: number) => top + ((high - v) / span) * (H - top - bottom);
   const band = (W - left - right) / categories.length,
     gap = Math.min(12, band * 0.2),
@@ -59,7 +73,10 @@ export default function BarChart({
     return `${s.label}: highest ${most[0]} at ${most[1]}${suffix}`;
   });
   return (
-    <figure className="line-chart bar-chart">
+    <figure
+      className="line-chart bar-chart"
+      data-height={short ? "compact" : undefined}
+    >
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
@@ -146,6 +163,18 @@ export default function BarChart({
             </li>
           ))}
         </ul>
+        <p className="chart-notes">
+          {unit.trim() && <span>Unit: {unit.trim()}</span>}
+          {at !== undefined && (
+            <span>
+              Read{" "}
+              <time dateTime={new Date(at).toISOString()}>
+                {formatDateTime(at)}
+              </time>
+            </span>
+          )}
+          {compact === undefined && <ChartHeight />}
+        </p>
         <details className="chart-data">
           <summary>Show Data</summary>
           <div className="table-scroll">

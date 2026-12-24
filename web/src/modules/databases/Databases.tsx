@@ -44,11 +44,14 @@ import {
   connectionUse,
   count,
   engineLabel,
+  filterDatabases,
   formError,
   freshness,
+  hostOf,
   lastGood,
   liveIntervals,
   memoryUse,
+  noFilter,
   percent,
   rate,
   readInstance,
@@ -74,6 +77,8 @@ import SetupChecklist, {
 } from "../../components/SetupChecklist";
 import { databaseSteps, pageLink } from "../../lib/setupsteps";
 
+import "./databases-filter.css";
+
 type Server = { id: string; name: string; endpoint: string; kind?: string };
 
 // The tabs that list what runs on a database now, statement by statement.
@@ -86,6 +91,7 @@ export default function Databases({ admin }: { admin: boolean }) {
     [selected, setSelected_] = useState(() => routeFromHash().db),
     [editing, setEditing] = useState<Instance | null | undefined>(undefined),
     [settingsOpen, setSettingsOpen] = useState(false),
+    [filter, setFilter] = useState(noFilter),
     // How many Servers were searched, read only while none was found.
     [searched, setSearched] = useState<number | null>(null);
   const none = admin && !error && items?.length === 0;
@@ -122,6 +128,7 @@ export default function Databases({ admin }: { admin: boolean }) {
     setSelected_(id);
   };
   const current = items?.find((i) => i.id === selected);
+  const shown = filterDatabases(items ?? [], filter);
   const form =
     editing !== undefined ? (
       <LoginForm
@@ -219,6 +226,17 @@ export default function Databases({ admin }: { admin: boolean }) {
         </Empty>
       )}
       {items && items.length > 0 && (
+        <DatabaseFilters
+          items={items}
+          shown={shown.length}
+          filter={filter}
+          onChange={setFilter}
+        />
+      )}
+      {items && items.length > 0 && shown.length === 0 && (
+        <p className="panel-note">No database matches these filters.</p>
+      )}
+      {shown.length > 0 && (
         <TableWrap label="Databases">
           <table>
             <thead>
@@ -232,7 +250,7 @@ export default function Databases({ admin }: { admin: boolean }) {
               </tr>
             </thead>
             <tbody>
-              {items.map((i) => {
+              {shown.map((i) => {
                 const [text, tone] = statusText(i);
                 return (
                   <tr key={i.id}>
@@ -274,6 +292,82 @@ export default function Databases({ admin }: { admin: boolean }) {
       {form}
       {settingsOpen && <SettingsForm onClose={() => setSettingsOpen(false)} />}
     </>
+  );
+}
+
+// DatabaseFilters is the search and the choices the list offers: only the
+// hosts, engines and states that are in it.
+function DatabaseFilters({
+  items,
+  shown,
+  filter,
+  onChange,
+}: {
+  items: Instance[];
+  shown: number;
+  filter: typeof noFilter;
+  onChange: (f: typeof noFilter) => void;
+}) {
+  const choice = (
+    label: string,
+    key: "host" | "engine" | "status",
+    every: string,
+    options: [string, string][],
+  ) => (
+    <Field label={label}>
+      <select
+        value={filter[key]}
+        onChange={(e) => onChange({ ...filter, [key]: e.target.value })}
+      >
+        <option value="">{every}</option>
+        {options.map(([value, text]) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+  const distinct = (pairs: [string, string][]) =>
+    [...new Map(pairs)].sort((a, b) => a[1].localeCompare(b[1]));
+  const filtered = Object.values(filter).some((v) => v.trim());
+  return (
+    <div className="database-filters" role="search">
+      <Field label="Search">
+        <input
+          type="search"
+          value={filter.query}
+          placeholder="Name, container or image"
+          onChange={(e) => onChange({ ...filter, query: e.target.value })}
+        />
+      </Field>
+      {choice(
+        "Host",
+        "host",
+        "Every Host",
+        distinct(items.map((i) => [hostOf(i), hostOf(i)])),
+      )}
+      {choice(
+        "Engine",
+        "engine",
+        "Every Engine",
+        distinct(items.map((i) => [i.engine, engineLabel(i.engine)])),
+      )}
+      {choice(
+        "Monitoring",
+        "status",
+        "Every State",
+        distinct(items.map((i) => [i.status, statusText(i)[0]])),
+      )}
+      <span role="status" className="muted">
+        {filtered && `${shown} of ${items.length}`}
+      </span>
+      {filtered && (
+        <button type="button" onClick={() => onChange(noFilter)}>
+          Clear Filters
+        </button>
+      )}
+    </div>
   );
 }
 

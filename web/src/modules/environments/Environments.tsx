@@ -8,7 +8,12 @@ import {
   Trash2,
   ShieldCheck,
   ListChecks,
+  LayoutGrid,
+  Rows3,
 } from "lucide-react";
+import { useViewChoice } from "../../lib/viewChoices";
+import EnvironmentTable from "./EnvironmentTable";
+import { environmentRow } from "./rows";
 import { SecurityRestrictions, restrictionSummary } from "./Restrictions";
 import { viewEnvironment } from "./open";
 import EnvironmentSetup from "./EnvironmentSetup";
@@ -628,6 +633,8 @@ export default function Environments({
     [describing, setDescribing] = useState<Resource | null>(null),
     [securing, setSecuring] = useState<Environment | null>(null),
     [setup, setSetup] = useState<Environment | null>(null);
+  const [view, setView] = useViewChoice("environments");
+  const asTable = view === "table";
   const closeSetup = useCallback(() => setSetup(null), []);
   const edition = useEdition();
   // None here may only mean the app has not read them yet.
@@ -649,6 +656,50 @@ export default function Environments({
       setBusy(false);
     }
   }
+  // An environment's buttons, the same on its card and its row.
+  const actions = (e: Environment) => (
+    <div className="button-row">
+      {e.kind === "docker" && serves(edition, "containers") && (
+        <button
+          className="icon-button"
+          title="Setup checklist"
+          aria-label={"Setup checklist of " + e.name}
+          onClick={() => setSetup(e)}
+        >
+          <ListChecks size={16} />
+        </button>
+      )}
+      {e.kind === "docker" && (
+        <button
+          className="icon-button"
+          title="Security restrictions"
+          aria-label={"Security restrictions for " + e.name}
+          onClick={() => setSecuring(e)}
+        >
+          <ShieldCheck size={16} />
+        </button>
+      )}
+      <button
+        className="icon-button"
+        title="Edit environment"
+        aria-label={"Edit " + e.name}
+        onClick={() => setEdit(e)}
+      >
+        <Pencil size={16} />
+      </button>
+      <button
+        className="icon-button"
+        title="Forget environment"
+        aria-label={"Forget " + e.name}
+        onClick={() => {
+          setError("");
+          setRemove(e);
+        }}
+      >
+        <Trash2 size={16} />
+      </button>
+    </div>
+  );
   return (
     <>
       <SectionTitle
@@ -666,6 +717,35 @@ export default function Environments({
         }
       />
       {environments.length > 0 && (
+        <div className="environment-view" role="group" aria-label="Show As">
+          <button
+            type="button"
+            aria-pressed={!asTable}
+            onClick={() => setView("")}
+          >
+            <LayoutGrid size={16} aria-hidden="true" />
+            Cards
+          </button>
+          <button
+            type="button"
+            aria-pressed={asTable}
+            onClick={() => setView("table")}
+          >
+            <Rows3 size={16} aria-hidden="true" />
+            Table
+          </button>
+        </div>
+      )}
+      {environments.length > 0 && asTable && (
+        <EnvironmentTable
+          rows={environments.map((e) =>
+            environmentRow(e, health[e.id], failures[e.id], checks[e.id]),
+          )}
+          onOpen={(e) => viewEnvironment(e, onSelect, onCluster)}
+          actions={admin ? actions : undefined}
+        />
+      )}
+      {environments.length > 0 && !asTable && (
         <div className="card-grid">
           {environments.map((e) => (
             <article className="environment-card" key={e.id}>
@@ -775,49 +855,7 @@ export default function Environments({
                   {e.kind === "kubernetes" ? "View Cluster" : "View Containers"}
                   <ArrowUpRight size={16} />
                 </button>
-                {admin && (
-                  <div className="button-row">
-                    {e.kind === "docker" && serves(edition, "containers") && (
-                      <button
-                        className="icon-button"
-                        title="Setup checklist"
-                        aria-label={"Setup checklist of " + e.name}
-                        onClick={() => setSetup(e)}
-                      >
-                        <ListChecks size={16} />
-                      </button>
-                    )}
-                    {e.kind === "docker" && (
-                      <button
-                        className="icon-button"
-                        title="Security restrictions"
-                        aria-label={"Security restrictions for " + e.name}
-                        onClick={() => setSecuring(e)}
-                      >
-                        <ShieldCheck size={16} />
-                      </button>
-                    )}
-                    <button
-                      className="icon-button"
-                      title="Edit environment"
-                      aria-label={"Edit " + e.name}
-                      onClick={() => setEdit(e)}
-                    >
-                      <Pencil size={16} />
-                    </button>
-                    <button
-                      className="icon-button"
-                      title="Forget environment"
-                      aria-label={"Forget " + e.name}
-                      onClick={() => {
-                        setError("");
-                        setRemove(e);
-                      }}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                )}
+                {admin && actions(e)}
               </div>
             </article>
           ))}

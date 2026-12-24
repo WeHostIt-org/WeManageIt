@@ -54,6 +54,12 @@ Choose **Accessibility** in the header to open the panel. Changes apply at once 
 | Motion  | Motion                  | Minimal, Balanced or Full.                                                                                                             |
 | Help    | Show Help Text On Pages | The same switch as the Help button.                                                                                                    |
 
+### Compact tables and charts
+
+Tables use Comfortable rows unless you choose otherwise. A table with three rows or more has a **Compact Rows** button at the right end of its header: it brings that table's rows closer together, and pressing it again puts them back. Under a chart, **Compact Charts** makes every chart shorter. Both choices are kept for you in this browser, each table on its own, and leave the **Spacing** setting as it is.
+
+A chart names its unit and when its last sample was taken.
+
 ### Status shapes
 
 Status never relies on colour alone. Under **Colour Vision** the panel shows the shapes used with status colours: a filled circle for on, a diamond for caution, and a hollow circle for off or a problem. Status text also carries an icon and words.
@@ -68,7 +74,7 @@ When your device asks for less motion, the app uses Minimal until you choose ano
 
 ### Typeface
 
-The app is set in Lexend, which it serves itself, so it looks the same on every device. Code and terminals use a monospaced font. No text is smaller than 12px at the Standard size, and all text grows with the Size setting.
+The app is set in Lexend, which it serves itself, so it looks the same on every device. Tables use your system's own typeface instead, with digits of equal width, so columns of numbers line up and long names stay short; **Easier-To-Read Font** applies to tables too. Code and terminals use a monospaced font. No text is smaller than 12px at the Standard size, and all text grows with the Size setting.
 
 ### Messages and status
 

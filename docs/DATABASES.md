@@ -15,6 +15,8 @@ The page is part of the full WeManageIt and of [WeObserveIt](WEOBSERVEIT.md).
 
 Core looks for databases in the containers of every managed server once a minute. It recognises the official images (and images whose name ends in `postgres`, `postgresql`, `valkey` or `redis`) and leaves out tools such as exporters, backup images, poolers and admin consoles. Each status is shown in words with an icon, never by colour alone.
 
+Above the list, **Search** finds a database by its name, container, image, stack or host, and **Host**, **Engine** and **Monitoring** narrow it to one of each.
+
 WeObserveIt does not read servers' containers, so there you add each database by address.
 
 ## Add a database

@@ -14,11 +14,14 @@ The Marketplace also lists **Core add-ons** in a section of their own: services 
 
 ## The Marketplace
 
-**Integrations → Marketplace** lists what can be installed:
+**Integrations → Marketplace** has three tabs, **Discover**, **Installed** and **Updates**. Beside the list are its filters, which scroll on their own; on a phone they are a row above it.
 
-- **Discover**: a spotlight, **Browse by Category** (a card per category with plugins: its name, how many plugins and what it covers; infrastructure first), then one shelf per category.
-- **Installed** and **Updates**, with counts. Both show your installed plugins without waiting for the catalogs. Updates says "Checking the catalogs for updates…" until they answer; if they cannot be read, it says that updates could not be checked and offers **Retry**.
-- **Catalogs**: where plugins come from.
+- **Discover**: everything that can be installed. It opens on a spotlight, **Browse by Category** (a card per category with plugins: its name, how many plugins and what it covers; infrastructure first), then one shelf per category.
+- **Installed** and **Updates**, with counts. With plugins of two or more categories, each can be narrowed to one. Both show your installed plugins without waiting for the catalogs. Updates says "Checking the catalogs for updates…" until they answer; if they cannot be read, it says that updates could not be checked and offers **Retry**.
+
+Discover's filters are:
+
+- **Core Add-Ons** and **Catalogs**: the services WeManageIt deploys itself, and where plugins come from.
 - **Categories**, with counts, under four headings: Infrastructure, Security, Communication, and Business and Data (see [Categories](#categories)). A category without plugins is hidden; **Other** comes last, only when it has plugins.
 - **Trust**: filters by where plugins come from.
 

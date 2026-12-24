@@ -379,10 +379,7 @@ try {
 
   // The review names where alert levels come from.
   await page.goto(`${base}/#Marketplace`);
-  await page
-    .getByRole("navigation", { name: "Marketplace sections" })
-    .getByRole("button", { name: /^Installed/ })
-    .click();
+  await page.getByRole("tab", { name: /^Installed/ }).click();
   await page
     .locator("main article", { hasText: "Fixture Mesh" })
     .getByRole("button")

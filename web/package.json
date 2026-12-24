@@ -98,6 +98,7 @@
     "test:notify-trace": "node tests/notify-trace.mjs",
     "test:error-summary": "node tests/error-summary.mjs",
     "test:permission-clarity": "node tests/permission-clarity.mjs",
+    "test:dense-views": "node tests/dense-views.mjs",
     "test:settings": "node tests/settings.mjs",
     "test:coediting": "node tests/coediting.mjs",
     "test:notifications": "node tests/notifications.mjs",
