@@ -22,6 +22,7 @@ import {
   type PathAge,
   type SampleRate,
 } from "./LiveData";
+import { differs, SettingScope } from "../../../components/SettingsSection";
 
 // Storage engines are Core add-ons or addresses that only the full
 // WeManageIt switches to; a standalone app such as WeObserveIt keeps every
@@ -459,6 +460,14 @@ function RetentionForm({
             .catch((err) => setError(message(err)));
         }}
       >
+        <SettingScope
+          scope="instance"
+          changed={
+            differs(r, (live.base ?? settings).retention) ||
+            agentLogs !== (live.base ?? settings).agentLogs
+          }
+        />
+
         <div className="ox-grid ox-fields">
           {field("rawDays", "Raw Metric Samples (Days)", "Up to 400")}
           {field(

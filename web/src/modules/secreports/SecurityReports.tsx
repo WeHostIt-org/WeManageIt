@@ -36,6 +36,7 @@ import {
   type SecurityDigest,
 } from "./model";
 import "./secreports.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 type TabId = "digest" | "deliveries" | "schedule";
 
@@ -300,6 +301,8 @@ function ScheduleTab() {
           {notice}
         </div>
       )}
+
+      <SettingScope scope="instance" value={s} />
       <Panel title="Weekly Digest">
         <label className="check">
           <input

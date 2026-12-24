@@ -24,6 +24,7 @@ import {
   type ToolPreview,
 } from "./access";
 import "./ai.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 export default function AIToolsAccess({ admin }: { admin: boolean }) {
   const [tier, setTier] = useState<Tier>("read");
@@ -264,6 +265,7 @@ function AccessSettingsForm({
   }
   return (
     <Panel title="How Clients May Connect">
+      <SettingScope scope="workspace" value={s} saved={settings} />
       <form
         className="ai-policy"
         onSubmit={(e) => {

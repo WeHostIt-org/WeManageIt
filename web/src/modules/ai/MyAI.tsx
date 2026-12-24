@@ -28,6 +28,7 @@ import { AIClients } from "./AIClients";
 import type { AccessView } from "./access";
 import { pageHash } from "../../lib/workspaces";
 import "./ai.css";
+import { differs, SettingScope } from "../../components/SettingsSection";
 
 export default function MyAI() {
   const [me, setMe] = useState<Me | null>(null);
@@ -228,6 +229,11 @@ export default function MyAI() {
                   void saveModels();
                 }}
               >
+                <SettingScope
+                  scope="account"
+                  changed={!!me && differs(models, me.defaultModels)}
+                />
+
                 {own
                   .filter((p) => p.chat)
                   .map((p) => (

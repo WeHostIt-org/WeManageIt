@@ -8,6 +8,7 @@ import { Panel, Status, Tabs } from "../../components/workspace";
 import { formatDate, formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import "../../components/section-filter.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 // Groups, resource permissions, rights and role templates (see
 // docs/PERMISSIONS.md). Everything here is enforced on the server.
@@ -1153,6 +1154,8 @@ function ModeSettings() {
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       <form onSubmit={save}>
+        <SettingScope scope="instance" value={s} />
+
         <fieldset>
           <legend>Mode</legend>
           <label className="check">

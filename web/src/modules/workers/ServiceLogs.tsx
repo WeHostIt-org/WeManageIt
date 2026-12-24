@@ -14,6 +14,7 @@ import { ErrorSummary } from "../../components/ErrorSummary";
 import type { Explanation } from "../../lib/errorSummary";
 import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Line = {
   id: number;
@@ -40,6 +41,7 @@ export default function ServiceLogs() {
     [draft, setDraft] = useState<Filters>(none),
     [before, setBefore] = useState(0),
     [retention, setRetention] = useState(7),
+    [kept, setKept] = useState(7),
     [saved, setSaved] = useState(""),
     [live, setLive] = useState(true),
     [error, setError] = useState("");
@@ -66,7 +68,10 @@ export default function ServiceLogs() {
       .then(setSources)
       .catch(() => {});
     void api<{ retentionDays: number }>("/service-logs/settings")
-      .then((s) => setRetention(s.retentionDays))
+      .then((s) => {
+        setRetention(s.retentionDays);
+        setKept(s.retentionDays);
+      })
       .catch(() => {});
   }, []);
   async function saveRetention(e: FormEvent) {
@@ -78,6 +83,7 @@ export default function ServiceLogs() {
         { retentionDays: retention },
       );
       setRetention(s.retentionDays);
+      setKept(s.retentionDays);
       setSaved("Saved");
     } catch (e) {
       setError(message(e));
@@ -247,6 +253,8 @@ export default function ServiceLogs() {
         onSubmit={saveRetention}
         aria-label="Service log retention"
       >
+        <SettingScope scope="instance" changed={retention !== kept} />
+
         <Field
           label="Keep service logs (days)"
           hint="1–365. Older lines are deleted hourly."

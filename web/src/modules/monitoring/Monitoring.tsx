@@ -21,6 +21,7 @@ import { bytes } from "../hosts/Hosts";
 import { useTheme, readingFontSize } from "../../lib/theme";
 import { poll } from "../../lib/poll";
 import { formatDateTime, formatTime } from "../../lib/datetime";
+import { SettingScope } from "../../components/SettingsSection";
 
 // Categorical slots in fixed order (validated for adjacent CVD separation on
 // white, and the dark steps on the dark card surface). Colors follow the
@@ -384,7 +385,8 @@ export default function Monitoring({ admin }: { admin: boolean }) {
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
     [edit, setEdit] = useState<MonitoredServer | null>(null),
-    [saved, setSaved] = useState("");
+    [saved, setSaved] = useState(""),
+    [edited, setEdited] = useState(false);
   async function load() {
     try {
       const [s, h, c] = await Promise.all([
@@ -436,6 +438,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
           retentionDays: Number(f.get("retention")),
         }),
       );
+      setEdited(false);
       setSaved("Monitoring settings saved.");
       setError("");
     } catch (e) {
@@ -624,7 +627,18 @@ export default function Monitoring({ admin }: { admin: boolean }) {
           <div className="panel-heading">
             <h2>Collection and Retention</h2>
           </div>
-          <form onSubmit={saveSettings} className="form-grid">
+          <SettingScope scope="instance" changed={edited} />
+          <form
+            onSubmit={saveSettings}
+            onInput={(e) => {
+              const f = new FormData(e.currentTarget);
+              setEdited(
+                Number(f.get("interval")) !== settings.intervalSeconds ||
+                  Number(f.get("retention")) !== settings.retentionDays,
+              );
+            }}
+            className="form-grid"
+          >
             <Field label="Collection interval (seconds)" hint="15–3600">
               <input
                 name="interval"

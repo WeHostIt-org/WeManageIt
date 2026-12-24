@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import ReadingPreferences from "../../components/ReadingPreferences";
+import { SettingScope } from "../../components/SettingsSection";
 import { type Settings as General, type User } from "../../lib/api";
 import { SectionTitle } from "../../components/ui";
 import { EditionAbout } from "../../components/Edition";
@@ -19,6 +20,7 @@ import { recordVisit } from "../../lib/recent";
 import {
   parseSettingsHash,
   resolveSettingsRoute,
+  scopeOf,
   settingsHash,
   visibleCategories,
   type SettingsMatch,
@@ -268,6 +270,9 @@ export default function Settings({
                 }
                 tabIndex={-1}
               >
+                {c.id !== "about" && (
+                  <SettingScope scope={scopeOf(c.id)} changed={!!dirty[c.id]} />
+                )}
                 {cards[c.id]}
               </div>
             ))}

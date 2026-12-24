@@ -35,6 +35,7 @@ import {
   type Score,
   type Tab,
 } from "./score";
+import { differs, SettingScope } from "../../components/SettingsSection";
 
 type GroupScore = { key: string; name: string; score: Score };
 type Overview = {
@@ -1775,15 +1776,20 @@ function Reports() {
 
 function SettingsTab({ admin }: { admin: boolean }) {
   const [s, setS] = useState<Record<string, unknown>>();
+  const [stored, setStored] = useState<Record<string, unknown>>();
   const [error, setError] = useState("");
+  const show = (x: Record<string, unknown>) => {
+    setS(x);
+    setStored(x);
+  };
   useEffect(() => {
-    void api<Record<string, unknown>>("/compliance/settings").then(setS);
+    void api<Record<string, unknown>>("/compliance/settings").then(show);
   }, []);
   if (!s) return null;
   const save = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      setS(await api("/compliance/settings", "PUT", s));
+      show(await api("/compliance/settings", "PUT", s));
       setError("");
     } catch (err) {
       setError(message(err));
@@ -1818,6 +1824,8 @@ function SettingsTab({ admin }: { admin: boolean }) {
   );
   return (
     <form onSubmit={save}>
+      <SettingScope scope="instance" changed={differs(s, stored)} />
+
       <ErrorBox error={error} />
       {num("scanHours", "Hours between scheduled scans")}
       {num("tlsHours", "Hours between TLS checks")}

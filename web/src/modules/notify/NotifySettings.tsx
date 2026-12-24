@@ -10,6 +10,7 @@ import { settingsProblem, type NotifySettings } from "./subscribersModel";
 import { PushSettingsPanel } from "./PushSettings";
 import "./notify.css";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 // NotificationSettings is the workspace's own settings
 // (docs/NOTIFICATIONS.md#settings): retention, digests, inbound limits and
@@ -96,11 +97,7 @@ export function NotificationSettings({ user }: { user: User }) {
       {!admin && (
         <p className="muted">Only administrators change these settings.</p>
       )}
-      {dirty && (
-        <p className="muted notify-small">
-          Unsaved changes. Nothing applies until Save.
-        </p>
-      )}
+      <SettingScope scope="instance" changed={dirty} />
       {!draft ? (
         !error && <LoadingPlaceholder label="Loading…" />
       ) : (

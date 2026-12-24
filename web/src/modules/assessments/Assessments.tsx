@@ -59,6 +59,7 @@ import {
   type Severity,
 } from "./model";
 import "./assessments.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 type TabId = "configuration" | "risk" | "settings";
 
@@ -927,6 +928,7 @@ function SettingsTab({ onSaved }: { onSaved: () => void }) {
           {notice}
         </div>
       )}
+      <SettingScope scope="instance" value={s} />
       <Panel title="Assessments">
         <div className="form-grid">
           <label className="check">

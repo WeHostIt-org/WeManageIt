@@ -78,6 +78,7 @@ import SetupChecklist, {
 import { databaseSteps, pageLink } from "../../lib/setupsteps";
 
 import "./databases-filter.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Server = { id: string; name: string; endpoint: string; kind?: string };
 
@@ -1124,6 +1125,12 @@ function SettingsForm({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Databases Settings" onClose={onClose}>
       <form onSubmit={(e) => void save(e)}>
+        <SettingScope
+          scope="instance"
+          value={[f, rules]}
+          version={s?.revision}
+        />
+
         <Field
           label="Background Interval"
           hint="Seconds, 5 to 300. How often databases nobody is watching are sampled."

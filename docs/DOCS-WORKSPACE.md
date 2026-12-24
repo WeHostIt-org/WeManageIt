@@ -151,7 +151,7 @@ The search box beside a page searches its space. Either way, search lists only p
 
 ## Settings
 
-**Docs → Settings** (administrators change it; everyone can read it):
+**Docs → Settings** (administrators change it; everyone can read it). They apply to this workspace, except the malware scanner's address and limit, which are the whole installation's. Each section marks its [unsaved changes](ACCESSIBILITY.md#settings):
 
 - **Who Can Create Spaces**: everyone, Operators and Administrators (the default), or Administrators only;
 - **New Spaces Start As**: Restricted (the default) or Internal. Public is never the default;

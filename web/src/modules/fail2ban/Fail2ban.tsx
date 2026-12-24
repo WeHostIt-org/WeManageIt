@@ -37,6 +37,7 @@ import {
   type ServerFail2ban,
 } from "./model";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 const canAct = (u: User) => u.role === "admin" || u.role === "operator";
 
@@ -765,6 +766,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         <LoadingPlaceholder label="Loading…" />
       ) : (
         <>
+          <SettingScope scope="instance" changed={edited} />
           <Field
             label="Never ban"
             keepHint

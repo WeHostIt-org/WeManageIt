@@ -1,0 +1,72 @@
+/* Settings sections: fields in one to three columns. The column's least
+   width is the wider of what a label needs and a third of the row, so a
+   wide window never packs in more than three. */
+.form-grid.settings-fields {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(17rem, (100% - 2 * var(--gap)) / 3)), 1fr)
+  );
+}
+.settings-fields > :is(p, fieldset, .check, .form-actions, .notice) {
+  grid-column: 1 / -1;
+}
+.settings-fields .field > label {
+  overflow-wrap: anywhere;
+}
+
+.setting-scope-row {
+  margin: 0 0 var(--gap);
+}
+/* In a form grid the line keeps a row of its own. */
+:is(.form-grid, .identity-form-grid, .px-form) > .setting-scope-row {
+  grid-column: 1 / -1;
+}
+/* Beside a one-line form's field and button it takes a line above them. */
+.inline-form > .setting-scope-row {
+  flex: 1 0 100%;
+}
+.setting-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-16);
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+.setting-changed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--ink);
+  font-weight: 600;
+}
+.setting-changed-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--action);
+}
+
+/* The line above a card of Settings; the card fills what is left. */
+.settings-card:has(> .setting-scope-row) {
+  display: flex;
+  flex-direction: column;
+}
+.settings-card > .setting-scope-row {
+  margin: 0 0 var(--space-6);
+}
+.settings-card:has(> .setting-scope-row) > :is(.panel, .reading-preferences) {
+  flex: 1 1 auto;
+  height: auto;
+}
+
+/* A form of several sections, a page gap apart. */
+.settings-sections {
+  display: grid;
+  gap: var(--gap);
+}
+.settings-sections > * {
+  min-width: 0;
+  margin-block: 0;
+}

@@ -8,6 +8,7 @@ import {
 import { useLive } from "../../lib/live";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { formatDateTime } from "../../lib/datetime";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Guest = {
   vmid: number;
@@ -403,6 +404,7 @@ function UpdateSettings({
   return (
     <details>
       <summary>Approval, Windows and Health Rules</summary>
+      <SettingScope scope="instance" value={s} saved={settings} />
       <label className="check">
         <input
           type="checkbox"
@@ -424,7 +426,7 @@ function UpdateSettings({
         Update guests only in these windows, unless given a reason
       </label>
       <div className="form-grid">
-        <Field label="Health window (seconds)">
+        <Field label="Health Window (Seconds)">
           <input
             type="number"
             min={10}
@@ -435,7 +437,7 @@ function UpdateSettings({
             }
           />
         </Field>
-        <Field label="Allow for a restart (minutes)">
+        <Field label="Allow for a Restart (Minutes)">
           <input
             type="number"
             min={2}

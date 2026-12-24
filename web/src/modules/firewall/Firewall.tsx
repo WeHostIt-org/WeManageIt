@@ -52,6 +52,7 @@ import { ThreatIntelTab } from "./ThreatIntel";
 import { ResponseSettings, ResponseTab } from "./Response";
 import { IDSSettings, IDSTab } from "./IDS";
 import { AlertsTab, InvestigateTab, LogsTab, ReportsTab } from "./Investigate";
+import { SettingScope } from "../../components/SettingsSection";
 
 type TabId =
   | "overview"
@@ -852,6 +853,7 @@ function SettingsTab() {
           {notice}
         </div>
       )}
+      <SettingScope scope="instance" value={s} />
       <Panel title="Reading">
         <div className="form-grid">
           <label className="check">

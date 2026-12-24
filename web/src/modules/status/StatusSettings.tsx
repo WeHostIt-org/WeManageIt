@@ -13,6 +13,7 @@ import {
 } from "./model";
 import { currentEdition } from "../../lib/edition";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 export default function StatusSettings({ role }: { role: Role }) {
   const admin = allows(role, "admin");
@@ -147,6 +148,11 @@ export default function StatusSettings({ role }: { role: Role }) {
         meta={<Ago at={s.updatedAt} prefix="Changed " />}
       />
       <ErrorBox error={error} />
+      <SettingScope
+        scope="instance"
+        value={[s, days, targets, canaries]}
+        version={s.version}
+      />
       <form className="st-settings st-settings-form" onSubmit={save}>
         <Panel title="Checks and History">
           <fieldset disabled={!admin} className="st-fieldset">

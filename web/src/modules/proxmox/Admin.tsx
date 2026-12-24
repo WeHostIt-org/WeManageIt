@@ -25,6 +25,10 @@ import {
   type NotificationStatus,
 } from "./model";
 import "./proxmox.css";
+import SettingsSection, {
+  differs,
+  SettingScope,
+} from "../../components/SettingsSection";
 
 type Props = { cluster: string; clusterName: string; inventory: Inventory };
 
@@ -92,7 +96,7 @@ export function AdminPanel({
       {tab === "access" && <AccessSection {...props} />}
       {tab === "host-backups" && <HostBackupsSection {...props} />}
       {tab === "notifications" && <NotificationsSection {...props} />}
-      {tab === "settings" && <SettingsSection {...props} />}
+      {tab === "settings" && <AdminSettingsSection {...props} />}
     </Tabs>
   );
 }
@@ -1450,6 +1454,13 @@ function OptionsForm({
   return (
     <Panel title="Datacenter Options">
       <form onSubmit={submit} className="px-form">
+        <SettingScope
+          scope="instance"
+          detail="for this cluster"
+          changed={Object.keys(values).some(
+            (k) => values[k] !== text(options[k]),
+          )}
+        />
         {Object.keys(values).map((k) => (
           <Field key={k} label={k}>
             <input
@@ -2447,10 +2458,11 @@ function NotificationsSection({ cluster, clusterName }: Props) {
   );
 }
 
-function SettingsSection({ cluster, inventory }: Props) {
+function AdminSettingsSection({ cluster, inventory }: Props) {
   const path = `/proxmox/${cluster}/admin-settings`;
   const { data, error, setError } = useLoad<AdminSettings>(path);
   const [s, setS] = useState<AdminSettings | null>(null),
+    [base, setBase] = useState<AdminSettings | null>(null),
     [repos, setRepos] = useState<{ id: string; name: string }[]>([]),
     [saved, setSaved] = useState(false),
     [history, setHistory] = useState<
@@ -2463,7 +2475,10 @@ function SettingsSection({ cluster, inventory }: Props) {
       | null
     >(null);
   useEffect(() => {
-    if (data) setS(data);
+    if (data) {
+      setS(data);
+      setBase(data);
+    }
   }, [data]);
   useEffect(() => {
     api<{ id: string; name: string }[]>("/git/repositories")
@@ -2471,11 +2486,16 @@ function SettingsSection({ cluster, inventory }: Props) {
       .catch(() => setRepos([]));
   }, []);
   if (!s) return <ErrorBox error={error} />;
-  const set = (p: Partial<AdminSettings>) => setS({ ...s, ...p });
+  const set = (p: Partial<AdminSettings>) => {
+    setS({ ...s, ...p });
+    setSaved(false);
+  };
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
-      setS(await api<AdminSettings>(path, "PUT", s));
+      const next = await api<AdminSettings>(path, "PUT", s);
+      setS(next);
+      setBase(next);
       setSaved(true);
       setError("");
     } catch (err) {
@@ -2484,142 +2504,180 @@ function SettingsSection({ cluster, inventory }: Props) {
   }
   const storages = [...new Set(inventory.storage.map((x) => x.name))];
   return (
-    <Panel title="Administration Settings">
-      <form onSubmit={submit} className="px-form">
-        <Field label="Capture Every (Hours)">
-          <input
-            type="number"
-            min={0}
-            max={720}
-            value={s.hostBackupHours}
-            onChange={(e) => set({ hostBackupHours: Number(e.target.value) })}
-          />
-        </Field>
-        <Field label="Git Copy Repository">
-          <select
-            value={s.gitRepository}
-            onChange={(e) => set({ gitRepository: e.target.value })}
-          >
-            <option value="">Off</option>
-            {repos.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={s.captureSecrets}
-            onChange={(e) => set({ captureSecrets: e.target.checked })}
-          />
-          Keep the cluster auth key, token secrets and root CA key in captures
-        </label>
-        <Field label="Folder in the Repository">
-          <input
-            value={s.gitPath}
-            onChange={(e) => set({ gitPath: e.target.value })}
-          />
-        </Field>
-        <Field label="Extra Units and Cron Files">
-          <input
-            value={s.units.join(", ")}
-            placeholder="backup-sync.timer, /etc/cron.d/cleanup"
-            onChange={(e) =>
-              set({ units: e.target.value.split(/[\s,]+/).filter(Boolean) })
-            }
-          />
-        </Field>
-        <Field label="Drill Every (Days)">
-          <input
-            type="number"
-            min={0}
-            max={365}
-            value={s.drillDays}
-            onChange={(e) => set({ drillDays: Number(e.target.value) })}
-          />
-        </Field>
-        <Field label="Drill Storage">
-          <select
-            value={s.drillStorage}
-            onChange={(e) => set({ drillStorage: e.target.value })}
-          >
-            <option value="">No Guest Drills</option>
-            {storages.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Drill Guest IDs From">
-          <input
-            type="number"
-            min={100}
-            value={s.drillVmidStart}
-            onChange={(e) => set({ drillVmidStart: Number(e.target.value) })}
-          />
-        </Field>
-        <Field label="Drill Guest IDs To">
-          <input
-            type="number"
-            min={100}
-            value={s.drillVmidEnd}
-            onChange={(e) => set({ drillVmidEnd: Number(e.target.value) })}
-          />
-        </Field>
-        <p>
-          Drills and verifications restore into this ID range only, and remove
-          only a guest they restored and marked. Keep other guests out of it.
-        </p>
-        <Field label="Alert Without a Passing Drill (Days)">
-          <input
-            type="number"
-            min={0}
-            max={365}
-            value={s.drillAlertDays}
-            onChange={(e) => set({ drillAlertDays: Number(e.target.value) })}
-          />
-        </Field>
-        <Field label="Remind To Rotate (Days)">
-          <input
-            type="number"
-            min={0}
-            max={3650}
-            value={s.rotateDays}
-            onChange={(e) => set({ rotateDays: Number(e.target.value) })}
-          />
-        </Field>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={s.signIns}
-            onChange={(e) => set({ signIns: e.target.checked })}
-          />
-          Read sign-in events from the nodes
-        </label>
-        <Field label="Front Proxies">
-          <input
-            value={(s.frontProxies ?? []).join(", ")}
-            placeholder="10.0.0.20"
-            onChange={(e) =>
-              set({
-                frontProxies: e.target.value.split(/[\s,]+/).filter(Boolean),
-              })
-            }
-          />
-        </Field>
-        <p>
-          Sign-ins relayed by these proxies make no event. Single addresses
-          only; ranges are refused so a whole network is never hidden.
-        </p>
-        <Field label="Expected Hours">
-          <input
-            value={s.expectedHours}
-            placeholder="08-18"
-            onChange={(e) => set({ expectedHours: e.target.value })}
-          />
-        </Field>
-        {saved && <p className="px-note">Saved.</p>}
+    <>
+      <form onSubmit={submit} className="settings-sections">
+        <SettingsSection
+          title="Host Backups"
+          scope="instance"
+          detail="for this cluster"
+          changed={differs(s, base, [
+            "hostBackupHours",
+            "gitRepository",
+            "captureSecrets",
+            "gitPath",
+            "units",
+          ])}
+        >
+          <Field label="Capture Every (Hours)">
+            <input
+              type="number"
+              min={0}
+              max={720}
+              value={s.hostBackupHours}
+              onChange={(e) => set({ hostBackupHours: Number(e.target.value) })}
+            />
+          </Field>
+          <Field label="Git Copy Repository">
+            <select
+              value={s.gitRepository}
+              onChange={(e) => set({ gitRepository: e.target.value })}
+            >
+              <option value="">Off</option>
+              {repos.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.captureSecrets}
+              onChange={(e) => set({ captureSecrets: e.target.checked })}
+            />
+            Keep the cluster auth key, token secrets and root CA key in captures
+          </label>
+          <Field label="Folder in the Repository">
+            <input
+              value={s.gitPath}
+              onChange={(e) => set({ gitPath: e.target.value })}
+            />
+          </Field>
+          <Field label="Extra Units and Cron Files">
+            <input
+              value={s.units.join(", ")}
+              placeholder="backup-sync.timer, /etc/cron.d/cleanup"
+              onChange={(e) =>
+                set({ units: e.target.value.split(/[\s,]+/).filter(Boolean) })
+              }
+            />
+          </Field>
+        </SettingsSection>
+        <SettingsSection
+          title="Restore Drills"
+          scope="instance"
+          detail="for this cluster"
+          changed={differs(s, base, [
+            "drillDays",
+            "drillStorage",
+            "drillVmidStart",
+            "drillVmidEnd",
+            "drillAlertDays",
+          ])}
+        >
+          <Field label="Drill Every (Days)">
+            <input
+              type="number"
+              min={0}
+              max={365}
+              value={s.drillDays}
+              onChange={(e) => set({ drillDays: Number(e.target.value) })}
+            />
+          </Field>
+          <Field label="Drill Storage">
+            <select
+              value={s.drillStorage}
+              onChange={(e) => set({ drillStorage: e.target.value })}
+            >
+              <option value="">No Guest Drills</option>
+              {storages.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Drill Guest IDs From">
+            <input
+              type="number"
+              min={100}
+              value={s.drillVmidStart}
+              onChange={(e) => set({ drillVmidStart: Number(e.target.value) })}
+            />
+          </Field>
+          <Field label="Drill Guest IDs To">
+            <input
+              type="number"
+              min={100}
+              value={s.drillVmidEnd}
+              onChange={(e) => set({ drillVmidEnd: Number(e.target.value) })}
+            />
+          </Field>
+          <p>
+            Drills and verifications restore into this ID range only, and remove
+            only a guest they restored and marked. Keep other guests out of it.
+          </p>
+          <Field label="Alert Without a Passing Drill (Days)">
+            <input
+              type="number"
+              min={0}
+              max={365}
+              value={s.drillAlertDays}
+              onChange={(e) => set({ drillAlertDays: Number(e.target.value) })}
+            />
+          </Field>
+        </SettingsSection>
+        <SettingsSection
+          title="Tokens and Sign-Ins"
+          scope="instance"
+          detail="for this cluster"
+          changed={differs(s, base, [
+            "rotateDays",
+            "signIns",
+            "frontProxies",
+            "expectedHours",
+          ])}
+        >
+          <Field label="Remind To Rotate (Days)">
+            <input
+              type="number"
+              min={0}
+              max={3650}
+              value={s.rotateDays}
+              onChange={(e) => set({ rotateDays: Number(e.target.value) })}
+            />
+          </Field>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.signIns}
+              onChange={(e) => set({ signIns: e.target.checked })}
+            />
+            Read sign-in events from the nodes
+          </label>
+          <Field label="Front Proxies">
+            <input
+              value={(s.frontProxies ?? []).join(", ")}
+              placeholder="10.0.0.20"
+              onChange={(e) =>
+                set({
+                  frontProxies: e.target.value.split(/[\s,]+/).filter(Boolean),
+                })
+              }
+            />
+          </Field>
+          <p>
+            Sign-ins relayed by these proxies make no event. Single addresses
+            only; ranges are refused so a whole network is never hidden.
+          </p>
+          <Field label="Expected Hours">
+            <input
+              value={s.expectedHours}
+              placeholder="08-18"
+              onChange={(e) => set({ expectedHours: e.target.value })}
+            />
+          </Field>
+        </SettingsSection>
+        {saved && <p role="status">Saved.</p>}
         <ErrorBox error={error} />
         <div className="form-actions">
           <button
@@ -2638,37 +2696,39 @@ function SettingsSection({ cluster, inventory }: Props) {
         </div>
       </form>
       {history && (
-        <div className="table-scroll" tabIndex={0}>
-          <table aria-label="Settings History">
-            <thead>
-              <tr>
-                <th>VERSION</th>
-                <th>CHANGED</th>
-                <th>BY</th>
-                <th>CAPTURE</th>
-                <th>DRILL</th>
-                <th>GIT COPY</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.map((h) => (
-                <tr key={h.version}>
-                  <td>{h.version}</td>
-                  <td>{formatDateTime(h.changedAt)}</td>
-                  <td>{h.changedBy}</td>
-                  <td>Every {h.settings.hostBackupHours} hours</td>
-                  <td>
-                    Every {h.settings.drillDays} days,{" "}
-                    {h.settings.drillVmidStart} to {h.settings.drillVmidEnd}
-                  </td>
-                  <td>{h.settings.gitRepository ? "On" : "Off"}</td>
+        <Panel title="Settings History" flush>
+          <div className="table-scroll" tabIndex={0}>
+            <table aria-label="Settings History">
+              <thead>
+                <tr>
+                  <th>VERSION</th>
+                  <th>CHANGED</th>
+                  <th>BY</th>
+                  <th>CAPTURE</th>
+                  <th>DRILL</th>
+                  <th>GIT COPY</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {history.map((h) => (
+                  <tr key={h.version}>
+                    <td>{h.version}</td>
+                    <td>{formatDateTime(h.changedAt)}</td>
+                    <td>{h.changedBy}</td>
+                    <td>Every {h.settings.hostBackupHours} hours</td>
+                    <td>
+                      Every {h.settings.drillDays} days,{" "}
+                      {h.settings.drillVmidStart} to {h.settings.drillVmidEnd}
+                    </td>
+                    <td>{h.settings.gitRepository ? "On" : "Off"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
       )}
-    </Panel>
+    </>
   );
 }
 

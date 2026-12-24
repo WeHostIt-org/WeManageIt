@@ -72,6 +72,7 @@ import BehaviourTab from "./BehaviourTab";
 import ScoreBasis from "../../components/ScoreBasis";
 import { detectionBasis } from "./basis";
 import "./coverage.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 type TabId =
   | "overview"
@@ -1643,6 +1644,7 @@ function SettingsTab() {
           {notice}
         </div>
       )}
+      <SettingScope scope="instance" value={s} />
       <Panel title="Engine">
         <div className="form-grid">
           <label className="check">

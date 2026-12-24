@@ -15,6 +15,7 @@ import { ErrorBox, Field } from "../../components/ui";
 import { Ago, Breadcrumbs, Panel, Status } from "../../components/workspace";
 import { isDirectory, kindNames, type IdentityProvider } from "./identityTypes";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 export type SignupMode = "none" | "direct" | "sso" | "both";
 export type SignInSettings = {
@@ -231,6 +232,7 @@ export function SignInSettingsPanel({
         )
       }
     >
+      <SettingScope scope="instance" value={form} saved={settings} />
       <form className="identity-form-grid" onSubmit={save}>
         <ErrorBox error={error} />
         {notice && (

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 306 | 61 |
+| Platform | 308 | 59 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1871** | **309** |
+| **Total** | **1873** | **307** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3273,8 +3273,8 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P17 Settings Layout and Scope Labels**
 
-- [ ] WMI-3115 — Each setting shows whether it applies to this browser, the account, the workspace or the whole instance, and each section marks unsaved changes.
-- [ ] WMI-3116 — Settings pages use responsive two or three column section cards with no clipped labels.
+- [x] WMI-3115 — Each setting shows whether it applies to this browser, the account, the workspace or the whole instance, and each section marks unsaved changes.
+- [x] WMI-3116 — Settings pages use responsive two or three column section cards with no clipped labels.
 
 **User Experience: UX-P18 Linked Observe Drill-Downs**
 

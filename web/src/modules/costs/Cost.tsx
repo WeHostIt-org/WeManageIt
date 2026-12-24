@@ -73,6 +73,7 @@ import { AIHelperButton } from "../ai/assistant/AIHelp";
 import { NotSetUp, NothingFound } from "../../components/SetupChecklist";
 import { costSteps } from "../../lib/setupsteps";
 import CostBasis, { sourceCounts } from "./CostBasis";
+import { SettingScope } from "../../components/SettingsSection";
 
 const noAccess =
   "You need the View Costs right to see costs. An administrator can grant it under Access.";
@@ -1484,6 +1485,7 @@ function SettingsTab({ onEditing }: { onEditing: (v: boolean) => void }) {
           {notice}
         </div>
       )}
+      <SettingScope scope="instance" changed={dirty} />
       <Panel title="Reporting">
         <div className="form-grid">
           <Field

@@ -42,6 +42,7 @@ import {
   type Tally,
   broadRange,
 } from "./model";
+import { SettingScope } from "../../components/SettingsSection";
 
 const canAct = (u: User) => u.role === "admin" || u.role === "operator";
 
@@ -1398,6 +1399,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         <LoadingPlaceholder label="Loading…" />
       ) : (
         <>
+          <SettingScope scope="instance" value={s} />
           <div className="form-grid">
             {num("pollMinutes", "Read every (minutes)", 1, 60)}
             {num(

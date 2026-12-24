@@ -49,6 +49,7 @@ import {
   type FIMSettings,
   type FIMState,
 } from "./model";
+import { SettingScope } from "../../components/SettingsSection";
 
 type TabId = "changes" | "servers" | "settings";
 
@@ -775,6 +776,7 @@ function SettingsTab({ onSaved }: { onSaved: () => void }) {
           {notice}
         </div>
       )}
+      <SettingScope scope="instance" value={s} />
       <Panel title="Scans">
         <div className="form-grid">
           <label className="check">

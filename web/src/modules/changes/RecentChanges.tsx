@@ -41,6 +41,7 @@ import {
   type TimelineSettings,
 } from "./timeline";
 import "./changes.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 export default function RecentChanges({
   role,
@@ -340,6 +341,7 @@ export function SettingsForm({
   }
   return (
     <form onSubmit={save}>
+      <SettingScope scope="instance" value={s} saved={saved} />
       <ErrorBox error={error} />
       <Field
         label="Minutes Before a Problem"

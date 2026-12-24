@@ -40,6 +40,7 @@ import {
   type CommandRule,
 } from "./access-api";
 import "./remote.css";
+import { SettingScope } from "../../components/SettingsSection";
 
 /** AccessPolicies (administrators): who may open which connections,
  * when, how and with which controls, and the access request settings. */
@@ -739,6 +740,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
             }
           }}
         >
+          <SettingScope scope="workspace" value={s} />
           <Field label="Approval Workspace">
             <select
               value={s.approvalWorkspace}

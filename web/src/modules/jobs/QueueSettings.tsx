@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import type { Configuration } from "./model";
+import { SettingScope } from "../../components/SettingsSection";
 
 export function QueueSettings({
   config,
@@ -90,6 +91,8 @@ export function QueueSettings({
         </header>
         <div className="ex-sheet-body">
           <ErrorBox error={error} />
+
+          <SettingScope scope="instance" changed={changed} />
           <section aria-labelledby={heading + "-capacity"}>
             <h3 id={heading + "-capacity"}>Capacity</h3>
             <Field

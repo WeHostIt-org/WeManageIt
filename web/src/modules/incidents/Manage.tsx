@@ -19,6 +19,7 @@ import { MyAvailability } from "./OnCallPeople";
 import { PushPanel } from "../notify/PushPanel";
 import { formatDate, formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 const contactKinds: [string, string, string[]][] = [
   ["email", "Email", ["address"]],
@@ -883,6 +884,8 @@ export function IncidentSettings() {
       <ResourceHeader title="Incident Settings" />
       <ErrorBox error={error} />
       <form className="inc-form" onSubmit={save}>
+        <SettingScope scope="instance" value={s} />
+
         {num(
           "groupMinutes",
           "Group signals about the same service within (minutes)",

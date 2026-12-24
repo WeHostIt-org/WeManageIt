@@ -49,6 +49,7 @@ import {
   type SizingReport,
   type SizingSettings,
 } from "./model";
+import { SettingScope } from "../../components/SettingsSection";
 
 /** RightSizing is the page. */
 export default function RightSizing({
@@ -892,6 +893,7 @@ function SettingsDialog({
               void save();
             }}
           >
+            <SettingScope scope="instance" changed={!!draft} />
             <div className="form-grid">
               <Field
                 label="Evidence Window"

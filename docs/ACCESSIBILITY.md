@@ -82,6 +82,12 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 - An action you cannot use in a row's **Actions** menu stays in the menu, greyed out. You can still move to it with the keyboard, and a screen reader reads out why it is unavailable. Hover over it to see the reason.
 - The loading bar under the header waits about a third of a second before it shows, so fast pages do not flash it. Once shown, it stays for at least half a second.
 
+### Settings
+
+- A settings section says what it applies to: **This Browser**, **Your Account**, **This Workspace** (your own tenant, where an instance has several) or **Everyone on This Instance**.
+- **Unsaved changes** shows in the section you changed, and goes when you save or put the value back. Screen readers announce it.
+- Fields sit in one, two or three columns by the width of the page, and labels wrap instead of being cut off.
+
 ### Form errors
 
 - A mistake in a form shows directly under the field it is about, with an error icon and the error colour, instead of in a box at the top of the form. A screen reader announces it once when it appears and reads it again when you move to the field, which is also marked as invalid.

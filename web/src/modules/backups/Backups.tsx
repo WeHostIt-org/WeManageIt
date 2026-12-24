@@ -26,6 +26,7 @@ import { serves, useEdition } from "../../lib/edition";
 import "./backups.css";
 import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { SettingScope } from "../../components/SettingsSection";
 
 type Snapshot = {
   name: string;
@@ -391,6 +392,11 @@ function CoreDatabase() {
             <section className="panel">
               <h3>Retention</h3>
               <form onSubmit={save}>
+                <SettingScope
+                  scope="instance"
+                  changed={!!data && retention !== data.settings.retention}
+                />
+
                 <Field
                   label="Snapshots to keep"
                   keepHint

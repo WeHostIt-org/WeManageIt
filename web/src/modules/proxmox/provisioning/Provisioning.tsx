@@ -50,6 +50,7 @@ import {
   type UnmanagedGuest,
   type Variable,
 } from "./model";
+import { SettingScope } from "../../../components/SettingsSection";
 
 const base = "/proxmox-provisioning";
 
@@ -2312,6 +2313,7 @@ function SettingsForm({
   return (
     <Panel title="Provisioning Settings">
       {status}
+      <SettingScope scope="workspace" detail="for this cluster" value={s} />
       <div className="form-grid">
         <Field
           label="Naming Pattern"

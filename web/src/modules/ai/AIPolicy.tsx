@@ -17,6 +17,7 @@ import {
 import { FlowsNotice } from "./shared";
 import { aiStatusChanged } from "./KillSwitchBanner";
 import { helpersList, type Helper } from "./assistant/AIHelp";
+import { differs, SettingScope } from "../../components/SettingsSection";
 
 const redactionLabels: [keyof Omit<Redaction, "patterns">, string][] = [
   ["secrets", "Secrets and passwords"],
@@ -25,6 +26,19 @@ const redactionLabels: [keyof Omit<Redaction, "patterns">, string][] = [
   ["hostnames", "Host names"],
   ["emails", "Email addresses"],
 ];
+
+const helpOf = (v: Policy) => ({
+  errorHelp: v.errorHelp,
+  containerLogs: v.containerLogs,
+  logLines: v.logLines,
+  logMinutes: v.logMinutes,
+  logReadsPerHour: v.logReadsPerHour,
+  helpers: v.helpers ?? {},
+  digests: v.digests,
+  knowledge: v.knowledge,
+  knowledgeEmbedder: v.knowledgeEmbedder || "local",
+  knowledgeModel: v.knowledgeModel ?? "",
+});
 
 export default function AIPolicy() {
   const [p, setP] = useState<Policy | null>(null);
@@ -56,18 +70,7 @@ export default function AIPolicy() {
       setPatterns(v.redaction.patterns.join("\n"));
       setAct(v.actEnabled);
       setDays(v.retentionDays);
-      setHelp({
-        errorHelp: v.errorHelp,
-        containerLogs: v.containerLogs,
-        logLines: v.logLines,
-        logMinutes: v.logMinutes,
-        logReadsPerHour: v.logReadsPerHour,
-        helpers: v.helpers ?? {},
-        digests: v.digests,
-        knowledge: v.knowledge,
-        knowledgeEmbedder: v.knowledgeEmbedder || "local",
-        knowledgeModel: v.knowledgeModel ?? "",
-      });
+      setHelp(helpOf(v));
       setHelperList(await helpersList());
       setError("");
     } catch (e) {
@@ -226,6 +229,21 @@ export default function AIPolicy() {
           </Panel>
           {red && (
             <form onSubmit={(e) => void save(e)}>
+              <SettingScope
+                scope="workspace"
+                changed={
+                  !!p &&
+                  (act !== p.actEnabled ||
+                    days !== p.retentionDays ||
+                    patterns !== p.redaction.patterns.join("\n") ||
+                    differs(
+                      { ...red, patterns: [] },
+                      { ...p.redaction, patterns: [] },
+                    ) ||
+                    differs(help, helpOf(p)))
+                }
+              />
+
               <Panel title="Redaction">
                 <HelpTip doc="ai" section="Redaction">
                   What is masked before text leaves for a cloud provider. A

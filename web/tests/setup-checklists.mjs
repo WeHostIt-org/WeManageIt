@@ -71,21 +71,11 @@ await build({
   jsx: "automatic",
   nodePaths: [path.join(web, "node_modules")],
   define: { "process.env.NODE_ENV": '"production"' },
-  loader: {
-    ".css": "css",
-    ".woff2": "empty",
-    ".woff": "empty",
-    ".ttf": "empty",
-  },
+  loader: { ".css": "css", ".woff2": "empty", ".woff": "empty" },
   plugins: [
     {
       name: "virtual-wiki-docs",
       setup(b) {
-        // Monaco's workers are Vite's; no page here opens an editor.
-        b.onResolve({ filter: /\?worker$/ }, () => ({
-          path: "worker",
-          namespace: "virtual",
-        }));
         b.onResolve({ filter: /^virtual:wiki-docs$/ }, () => ({
           path: "wiki-docs",
           namespace: "virtual",
@@ -296,7 +286,7 @@ const answers = {
 };
 async function open(name, width = 1280, hash = "") {
   const page = await browser.newPage({ viewport: { width, height: 800 } });
-  page.setDefaultTimeout(60000);
+  page.setDefaultTimeout(20000);
   await page.route("http://wmi.test/**", (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/")
@@ -493,11 +483,10 @@ await check("a plugin saves and tests separately", async () => {
   assert.equal(await test.isDisabled(), true);
   await shot(page, "setup-plugin");
   await page.getByLabel(/Service Address/).fill("https://service.example.com");
-  await page.getByRole("textbox", { name: /API Key/ }).fill("example-key");
+  await page.getByLabel(/API Key/).fill("example-key");
   await page
     .locator("form")
     .getByRole("button", { name: "Save", exact: true })
-    .first()
     .click();
   await page
     .getByText("Saved. Test the connection to check these settings.")
