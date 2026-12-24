@@ -85,16 +85,26 @@ Values of variables never appear in results, the log or alerts.
 
 ## Check Policy
 
-**Check Policy** in the stack editor shows what the policies say about what you typed, before you save or deploy. The page's **Check Policy** tab does the same for any Compose file, against every policy or one you choose. Nothing is changed or recorded.
+**Check Policy** in the stack editor shows what the policies say about what you typed, before you save or deploy. The page's **Check Policy** tab does the same for any file, against every policy or one you choose. Nothing is changed or recorded.
+
+| Type | What is read |
+| --- | --- |
+| Compose File | A stack for one server |
+| Swarm Stack File | A stack as Swarm reads it: limits and the restart policy count only under `deploy`. **Swarm Manager** takes any manager, and the policies for all of that Swarm's managers count |
+| Kubernetes Manifest | YAML or JSON documents, lists included, up to 200 objects. **Namespace** is for objects that name none. Render a Helm chart with `helm template` first |
+
+Fill in the stack's name and the server or cluster, so that exceptions and policies made for them count too.
 
 In a pipeline:
 
 ```sh
 wmi policy check compose.yaml --name shop --server web-1
 wmi policy check compose.yaml --policy policy.yaml
+wmi policy check stack.yaml --type swarm --name shop
+wmi policy check deployment.yaml --type kubernetes --namespace shop
 ```
 
-The first asks Core. The second needs no Core: it reads the rules from a file you keep beside the Compose file. The command ends with status 1 when a rule asks for an approval or blocks; `--fail-on warn` or `--fail-on block` changes that. `--env-file` fills in variables and `--json` prints the whole result.
+Without `--policy FILE` the command asks Core. With it no Core is needed: the rules come from a file you keep beside the others. The command ends with status 1 when a rule asks for an approval or blocks; `--fail-on warn` or `--fail-on block` changes that. `--env-file` fills in variables and `--json` prints the whole result.
 
 ```yaml
 name: Hardening
@@ -113,9 +123,17 @@ The names of the rules are `privileged`, `host-network`, `host-namespaces`, `ima
 
 ## Violations
 
-**Violations** lists what already runs and breaks a policy, on the servers you may read, with the fix and a link to the stack or container. It is a report: nothing is stopped or changed. What runs is checked every six hours, after a stack is deployed, after a policy is saved, and with **Check What Runs**. It needs the agent on the server.
+**Violations** lists what already runs and breaks a policy, on the servers and clusters you may read, with the fix and a link to where it runs. It is a report: nothing is stopped or changed.
 
-A new violation raises an alert like any other compliance finding, so your alert rules and notification settings decide who hears of it. A violation resolves by itself once the container is fixed or gone.
+| Where | What is listed |
+| --- | --- |
+| Servers with an agent | Containers that run |
+| Connected Swarms | Services. A service is listed once, and its containers on a server with an agent are not listed again |
+| Kubernetes clusters | Deployments, StatefulSets, DaemonSets and CronJobs, Jobs and Pods that none of these made and that have not finished, and Services that open ports on the nodes. Namespaces that start with `kube-` are left out |
+
+What runs is checked every six hours, after a policy is saved, and with **Check What Runs**; a server also after a Compose stack is deployed on it. A Swarm or cluster that cannot be reached keeps the violations found before, and the check's output says so. A Swarm's violations are shown to those who may read its first manager.
+
+A new violation raises an alert like any other compliance finding, so your alert rules and notification settings decide who hears of it. A violation resolves by itself once what breaks the rule is fixed or gone.
 
 ## Exceptions
 
@@ -148,7 +166,8 @@ Every change is in the audit log.
 - Automatic image updates, vulnerability fixes and work sent to agents pass the same check, as they deploy through WeManageIt. Agents deploy nothing by themselves.
 - Restoring a backup, moving a stack to another directory on the same server and WeManageIt's own upgrade bring back or replace what already ran and are not checked. **Violations** still reports them.
 - Other clients of a Swarm or a Kubernetes cluster do not ask WeManageIt. To hold every client of a cluster to a rule, add an [admission policy](KUBERNETES.md#admission-policies).
-- **Violations** reports the containers of Swarm services on servers with an agent, but not what runs on Kubernetes. **Check Policy** reads Compose files only.
+- **Violations** does not list a ReplicaSet that no Deployment made, nor its Pods.
+- **Check Policy** does not ask the cluster: defaults it would add, such as a namespace's limits, do not count. Custom resources count only when they hold a pod template.
 
 ## API, CLI and MCP
 

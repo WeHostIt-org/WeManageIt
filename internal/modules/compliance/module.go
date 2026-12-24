@@ -41,6 +41,8 @@ type Module struct {
 	// Stacks lists saved stacks and their running containers for drift and
 	// inputs; GitOps plans syncs read-only.
 	Stacks StackSource
+	// Swarms reads what the connected Swarms run.
+	Swarms func(ctx context.Context) ([]RunningSwarm, error)
 	GitOps GitOpsSource
 	// GitStacks checks Git Stacks against their repository (the git
 	// module); nil leaves the git-stack detector out.

@@ -68,6 +68,21 @@ func (s complianceSources) wire(c *compliance.Module) {
 	c.Tool = s.agents.ComplianceTool
 	c.Cluster = clusterSource{s.kubernetes, s.db}
 	c.Stacks = stackSource{s.stacks, s.agents, s.db}
+	c.Swarms = func(ctx context.Context) ([]compliance.RunningSwarm, error) {
+		list, err := s.swarm.Running(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := []compliance.RunningSwarm{}
+		for _, r := range list {
+			x := compliance.RunningSwarm{ID: r.Swarm.ID, Name: r.Swarm.Name, Managers: r.Swarm.ManagerIDs(), Err: r.Err}
+			for _, v := range r.Services {
+				x.Services = append(x.Services, compliance.RunningService(v))
+			}
+			out = append(out, x)
+		}
+		return out, nil
+	}
 	c.GitOps = gitopsSource{s.gitops, s.kubernetes, s.db}
 	c.GitStacks = gitStackSource{s.git}
 	c.Fleets = compliance.FleetsSource(s.fleets)
@@ -369,6 +384,10 @@ func (c clusterSource) Facts(ctx context.Context, environmentID string) (map[str
 
 func (c clusterSource) Objects(ctx context.Context, environmentID string) ([]map[string]any, error) {
 	return c.k.Objects(ctx, environmentID)
+}
+
+func (c clusterSource) Running(ctx context.Context, environmentID string) ([]map[string]any, error) {
+	return c.k.Running(ctx, environmentID)
 }
 
 func (c clusterSource) KubeBench(ctx context.Context, environmentID, image string, out io.Writer) ([]byte, error) {

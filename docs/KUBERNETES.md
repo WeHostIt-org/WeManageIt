@@ -191,7 +191,7 @@ Before anything is sent, every object is checked:
 
 - **Your role in its namespace:** creating and changing namespaced objects needs the user role there. Cluster-scoped objects (Namespaces, ClusterRoles and bindings, CRDs, StorageClasses, admission policies…) and Roles, RoleBindings, ResourceQuotas and LimitRanges need a cluster administrator.
 - **The cluster's rules** (below) and the enforced Kubernetes **governance policies** of the environment's groups ([Fleets](FLEETS.md)); a refusal names the object and the rule.
-- **Deploy Policies** and blocking readiness rules, when you apply (not in a preview): see [Deploy Policies](DEPLOY-POLICIES.md#on-clusters) and [Readiness](READINESS.md). The application form, templates, Helm, GitOps deployments, webhooks and kubectl are held to them too.
+- **Deploy Policies** and blocking readiness rules, when you apply (not in a preview): see [Deploy Policies](DEPLOY-POLICIES.md#on-clusters) and [Readiness](READINESS.md). The application form, templates, Helm, GitOps deployments, webhooks and kubectl are held to them too. Workloads that already run and break a policy are under [Violations](DEPLOY-POLICIES.md#violations).
 
 Objects can also be read as YAML (`GET …/namespaces/{ns}/objects/{kind}/{name}`) and deleted. Deleting or changing an object a controller manages (Helm, Argo CD, Flux) asks you to confirm the override, since the controller may undo it and its source drifts.
 

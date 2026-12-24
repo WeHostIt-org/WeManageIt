@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +134,95 @@ func TestSwarmDeployPolicies(t *testing.T) {
 	}
 	joined["networks"], joined["labels"] = []map[string]any{{"target": "n2"}}, map[string]string{"com.docker.stack.namespace": "shop"}
 	f.call(f.admin, "POST", services, joined, 201)
+
+	// Check Policy reads a stack file as Swarm does, for all the managers.
+	check := map[string]any{"type": "swarm", "name": "shop", "files": []string{"services:\n  web:\n    image: shop:latest\n"}, "environmentId": f.envA}
+	if r := f.checkPolicy(check); r.Outcome != "warn" || len(r.Violations) != 1 || !slices.Contains(r.Policies, "Pinned") {
+		t.Fatalf("%+v", r)
+	}
+	if check["type"] = "compose"; f.checkPolicy(check).Outcome != "pass" {
+		t.Fatal("a Compose stack on the first manager met the second one's policy")
+	}
+
+	// What runs is reported once for a service, not again for its
+	// containers on a server with an agent.
+	db := f.app.Compliance.DB
+	if _, err := db.Exec(f.ctx, `UPDATE environments SET endpoint='agent://'||id::text WHERE id::text=$1`, f.envB); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	f.s.mu.Lock()
+	for id, s := range f.s.services {
+		name, _ := s["Spec"].(map[string]any)["Name"].(string)
+		ids[name] = id
+	}
+	f.s.mu.Unlock()
+	task := func(name, image, service string) map[string]any {
+		return map[string]any{"name": name, "image": image, "running": true, "labels": map[string]any{"com.docker.swarm.service.id": service}, "networks": []any{}, "mounts": []any{}}
+	}
+	running := &fakeRunning{list: []map[string]any{task("old.1.x", "shop:latest", ids["old"]), task("loose", "loose:latest", ""), task("other.1.x", "other:latest", "elsewhere")}}
+	f.app.Compliance.Stacks = running
+	want := func(what string, want ...string) []compliance.DeployViolation {
+		t.Helper()
+		list, _ := f.reportRunning()
+		f.sameViolations(what, list, want...)
+		return list
+	}
+	both := []string{"container loose", "container other.1.x", "swarm-service old", "swarm-service web", "swarm-service lab2"}
+	for _, v := range want("a Swarm", both...) {
+		if v.Kind == "swarm-service" && (v.Environment != f.envA || v.SwarmID != f.swarm || v.Rule != "image-tag" || v.StackID != "" || strings.Contains(v.Message, v.Container+":")) {
+			t.Errorf("%+v", v)
+		}
+	}
+	// A Swarm that does not answer changes nothing that was found, and its
+	// containers are not reported in its place.
+	f.a.down = true
+	if list, out := f.reportRunning(); !strings.Contains(out, "Production: not checked") {
+		t.Errorf("no word about the Swarm: %s", out)
+	} else {
+		f.sameViolations("a Swarm that is down", list, both...)
+	}
+	f.a.down = false
+	f.s.mu.Lock()
+	f.s.services[ids["old"]]["Spec"].(map[string]any)["TaskTemplate"].(map[string]any)["ContainerSpec"].(map[string]any)["Image"] = "shop:1"
+	delete(f.s.services, ids["lab2"])
+	f.s.mu.Unlock()
+	want("a service fixed and one removed", "container loose", "container other.1.x", "swarm-service web")
+	f.call(f.admin, "DELETE", "/api/swarms/"+f.swarm, nil, 200)
+	want("a Swarm that is not connected", "container loose", "container other.1.x", "container old.1.x")
+}
+
+func (f *infraFixture) checkPolicy(body map[string]any) (r compliance.DeployCheckResult) {
+	f.t.Helper()
+	f.decode(f.call(f.admin, "POST", "/api/deploy-policies/check", body, 200), &r)
+	return r
+}
+
+// reportRunning checks everything that runs and lists the violations, with
+// what the job said.
+func (f *infraFixture) reportRunning() ([]compliance.DeployViolation, string) {
+	f.t.Helper()
+	var out strings.Builder
+	if err := f.app.Compliance.ReportRunning(f.ctx, "", &out); err != nil {
+		f.t.Fatal(err)
+	}
+	var list []compliance.DeployViolation
+	f.decode(f.call(f.admin, "GET", "/api/deploy-policies/violations", nil, 200), &list)
+	return list, out.String()
+}
+
+func (f *infraFixture) sameViolations(what string, list []compliance.DeployViolation, want ...string) {
+	f.t.Helper()
+	got := []string{}
+	for _, v := range list {
+		got = append(got, v.Kind+" "+v.Container)
+	}
+	want = slices.Clone(want)
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		f.t.Errorf("%s: %q, not %q", what, got, want)
+	}
 }
 
 // TestKubernetesDeployPolicies holds what WeManageIt sends to a cluster to
@@ -254,4 +344,52 @@ func TestKubernetesDeployPolicies(t *testing.T) {
 	if o := k.Get("apps/v1", "Deployment", "shop", "cli"); !strings.Contains(string(mustJSON(o)), "shop:2") {
 		t.Errorf("%s", mustJSON(o))
 	}
+
+	// Check Policy reads manifests, for a cluster or for none.
+	check := map[string]any{"type": "kubernetes", "files": []string{deployment("new", "shop:latest") + "\n---\n" + deployment("lab", "shop:latest")}, "environmentId": cluster}
+	if r := f.checkPolicy(check); r.Outcome != "block" || len(r.Violations) != 1 || r.Violations[0].Message != "Deployment shop/new (app): runs shop:latest, a tag that moves" || len(r.Policies) != 1 {
+		t.Errorf("%+v", r)
+	}
+	delete(check, "environmentId")
+	if r := f.checkPolicy(check); r.Outcome != "pass" || len(r.Policies) != 0 {
+		t.Errorf("a policy for one cluster met a check without one: %+v", r)
+	}
+	check["policyId"] = p.ID
+	if r := f.checkPolicy(check); r.Outcome != "block" || len(r.Violations) != 2 {
+		t.Errorf("%+v", r)
+	}
+	f.call(f.admin, "POST", "/api/deploy-policies/check", map[string]any{"type": "helm", "files": []string{"a: b"}}, 400)
+	f.call(f.admin, "POST", "/api/deploy-policies/check", map[string]any{"files": []string{"services: {}"}, "environmentId": cluster}, 400)
+	f.call(f.admin, "POST", "/api/deploy-policies/check", map[string]any{"type": "kubernetes", "files": []string{"services: {}"}}, 400)
+
+	// What runs is reported: workloads, and the Pods and Jobs that no other
+	// workload made and that still run.
+	own := func(kind, api, name, extra, spec string) string {
+		return `{"apiVersion":"` + api + `","kind":"` + kind + `","metadata":{"name":"` + name + `","namespace":"shop"` + extra + `},"spec":` + spec + `}`
+	}
+	containers := `{"containers":[{"name":"app","image":"shop:latest"}]}`
+	k.PutJSON(own("Pod", "v1", "solo", "", containers),
+		own("Pod", "v1", "made", `,"ownerReferences":[{"kind":"ReplicaSet","name":"old-1"}]`, containers),
+		own("Job", "batch/v1", "task", "", `{"template":{"spec":`+containers+`}}`),
+		`{"apiVersion":"batch/v1","kind":"Job","metadata":{"name":"done","namespace":"shop"},"spec":{"template":{"spec":`+containers+`}},"status":{"conditions":[{"type":"Complete","status":"True"}]}}`,
+		own("Pod", "v1", "system", "", containers))
+	k.PutJSON(strings.Replace(own("Pod", "v1", "dns", "", containers), `"namespace":"shop"`, `"namespace":"kube-system"`, 1))
+	all := []string{"workload shop/old", "workload shop/api", "workload shop/solo", "workload shop/system", "workload shop/task"}
+	list, out := f.reportRunning()
+	f.sameViolations("a cluster", list, all...)
+	for _, v := range list {
+		if v.Environment != cluster || v.WorkloadKind == "" || v.Message != "app: runs shop:latest, a tag that moves" || v.Fix == "" {
+			t.Errorf("%+v (%s)", v, out)
+		}
+	}
+	token := k.Token
+	k.Token = "another"
+	if list, out = f.reportRunning(); !strings.Contains(out, "policies: not checked") {
+		t.Errorf("no word about the cluster: %s", out)
+	}
+	f.sameViolations("a cluster that does not answer", list, all...)
+	k.Token = token
+	k.PutJSON(deployment("old", "shop:1"))
+	list, _ = f.reportRunning()
+	f.sameViolations("a workload fixed", list, all[1:]...)
 }

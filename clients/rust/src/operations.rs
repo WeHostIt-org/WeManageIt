@@ -24144,20 +24144,20 @@ impl Client {
         self.call("GET", "/api/deploy-policies/rules", query, None).await
     }
 
-    /// Check a Compose file.
+    /// Check files against deploy policies.
     ///
-    /// Checks 1 to 16 Compose files (later ones over earlier ones) against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
+    /// Checks 1 to 16 files, as type says: compose (the default) or swarm stack files, later ones over earlier ones, or kubernetes manifests, against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. environmentId is the server, a manager of the Swarm or the cluster it would run on. Objects of a manifest that name no namespace are in namespace. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
     ///
     /// `POST /api/deploy-policies/check` · requires any role.
     ///
     /// Body schema: `DeployCheckInput` in the OpenAPI contract.
-    pub async fn check_compose_file<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+    pub async fn check_files_against_deploy_policies<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/deploy-policies/check", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Check what runs.
     ///
-    /// Queues a check of the containers on every server with an agent. It only reports. Also runs every six hours and after a stack is deployed.
+    /// Queues a check of the containers on every server with an agent, the services of every connected Swarm and the workloads of every Kubernetes cluster. It only reports. Also runs every six hours and after a stack is deployed.
     ///
     /// `POST /api/deploy-policies/run` · requires operator or administrator.
     /// Returns the queued execution; see [`Client::wait_for_job`].
@@ -24167,7 +24167,7 @@ impl Client {
 
     /// List deploy policy violations.
     ///
-    /// What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. policy, rule and environment filter.
+    /// What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. kind is container, swarm-service or workload; container is its name (NAMESPACE/NAME for a workload). policy, rule and environment filter.
     ///
     /// `GET /api/deploy-policies/violations` · requires any role.
     pub async fn list_deploy_policy_violations(&self, query: &[(&str, &str)]) -> Result<Value> {

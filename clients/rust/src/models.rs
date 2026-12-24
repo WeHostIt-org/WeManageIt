@@ -21839,8 +21839,12 @@ pub struct DeployCheckInput {
     pub files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "namespace", skip_serializing_if = "::std::option::Option::is_none")]
+    pub namespace: ::std::option::Option<::std::string::String>,
     #[serde(rename = "policyId", skip_serializing_if = "::std::option::Option::is_none")]
     pub policy_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#type: ::std::option::Option<::std::string::String>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -22175,6 +22179,8 @@ pub struct DeployViolation {
     pub fix: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
     #[serde(rename = "lastSeen")]
     pub last_seen: ::std::string::String,
     #[serde(rename = "message")]
@@ -22197,6 +22203,10 @@ pub struct DeployViolation {
     pub stack_id: ::std::string::String,
     #[serde(rename = "state")]
     pub state: ::std::string::String,
+    #[serde(rename = "swarmId")]
+    pub swarm_id: ::std::string::String,
+    #[serde(rename = "workloadKind")]
+    pub workload_kind: ::std::string::String,
 }
 
 /// `DesktopApproval` in the OpenAPI contract.

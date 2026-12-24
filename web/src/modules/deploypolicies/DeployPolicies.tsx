@@ -1,7 +1,7 @@
 // Deploy Policies (#deploy-policies): rules every stack, container and
-// cluster workload is checked against before it is deployed, what already runs and breaks them,
-// what was held, and exceptions. The policy form is in PolicyDialog.tsx and
-// Check Policy in CheckPolicy.tsx.
+// cluster workload is checked against before it is deployed, what already
+// runs and breaks them, what was held, and exceptions. The policy form is in
+// PolicyDialog.tsx and Check Policy in CheckPolicy.tsx.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Pencil, Plus, RefreshCw, ShieldOff, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
@@ -31,10 +31,12 @@ import {
   listOf,
   modeName,
   modeTone,
+  placeOf,
   scopeWords,
   severityName,
   severityTone,
   subjectOf,
+  titleOf,
   viewFrom,
   viewHref,
   type Catalog,
@@ -392,7 +394,7 @@ function ViolationsView({ manage, catalog, environments, policies }: Pages) {
   const shown = list.filter(
     (v) =>
       (!policy || v.policyId === policy) &&
-      `${v.container} ${v.stack ?? ""} ${v.environmentName} ${v.ruleName} ${v.message}`
+      `${v.container} ${v.workloadKind ?? ""} ${v.stack ?? ""} ${v.environmentName} ${v.ruleName} ${v.message}`
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
   );
@@ -485,7 +487,7 @@ export function ViolationTable({
     <Table
       label="Deploy policy violations"
       heads={[
-        "Container",
+        "What Runs",
         "Violation",
         "Severity",
         "On a New Deployment",
@@ -496,11 +498,8 @@ export function ViolationTable({
       {violations.map((v) => (
         <tr key={v.id}>
           <th scope="row">
-            <a href={fixHref(v)}>{v.stack || v.container}</a>
-            <span className="dp-detail">
-              {v.stack && v.stack !== v.container && `${v.container}, `}
-              {v.environmentName}
-            </span>
+            <a href={fixHref(v)}>{titleOf(v)}</a>
+            <span className="dp-detail">{placeOf(v)}</span>
           </th>
           <td>
             {v.message}

@@ -467,7 +467,7 @@ export type DefinitionImport = { bundle?: { items?: ({ folder?: string; kind?: s
 export type Delivery = { commit: string; delivery: string; detail: string; jobId: string; jobState: string; outcome: string; receivedAt: string; ref: string; sequence: number; };
 export type DeliveryPage = { items: Delivery[]; nextCursor: number; };
 export type DeliveryRules = { bypassGroups?: string[] | null; bypassUsers?: string[] | null; git?: { commit?: string; error?: string; intervalSeconds?: number; path?: string; prune?: boolean; pull?: boolean; push?: boolean; repositoryId?: string | null; status?: string; syncedAt?: string | null; webhook?: string; }; pathPrefix?: string; promotesFrom?: string; promotesTo?: string | null; protected?: boolean; requireApprovals?: number; requireCi?: boolean; restrictForks?: boolean; restrictPublicApps?: boolean; restrictPublicLinks?: boolean; version?: number; workspaceId?: string; };
-export type DeployCheckInput = { draft?: { description?: string; name?: string; rules?: ({ max?: number; mode?: string; rule?: string; values?: string[] | null; })[] | null; } | null; envFile?: string; environmentId?: string; files: string[] | null; name?: string; policyId?: string; };
+export type DeployCheckInput = { draft?: { description?: string; name?: string; rules?: ({ max?: number; mode?: string; rule?: string; values?: string[] | null; })[] | null; } | null; envFile?: string; environmentId?: string; files: string[] | null; name?: string; namespace?: string; policyId?: string; type?: string; };
 export type DeployCheckResult = { notChecked: string[] | null; outcome: string; policies: string[] | null; violations: ({ error: string; fix: string; item: string; message: string; mode: string; name: string; policyId: string; rule: string; severity: string; version: number; })[] | null; };
 export type DeployException = { createdAt: string; createdBy: string; environmentIds: string[] | null; expiresAt: string; id: string; ownerId: string; ownerName: string; policy: string; policyId: string; reason: string; rule: string; ruleName: string; status: string; subjects: string[] | null; };
 export type DeployExceptionInput = { environmentIds?: string[] | null; expiresAt: string; ownerId?: string; policyId: string; reason: string; rule?: string; subjects: string[] | null; };
@@ -475,7 +475,7 @@ export type DeployOverride = { reason: string; };
 export type DeployPolicy = { description: string; enabled: boolean; id: string; name: string; openViolations: number; pack: string; rules: ({ max: number; mode: string; rule: string; values: string[] | null; })[] | null; scope: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; labels: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; tenantIds: number[] | null; tenants: string; }; updatedAt: string; updatedBy: string; version: number; };
 export type DeployPolicyInput = { description?: string; enabled?: boolean | null; name: string; pack?: string; rules: ({ max?: number; mode?: string; rule?: string; values?: string[] | null; })[] | null; scope?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; labels?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; tenantIds?: number[] | null; tenants?: string; }; version?: number; };
 export type DeployPolicyRules = { manage: boolean; override: boolean; packs: ({ description: string; id: string; name: string; rules: ({ max: number; mode: string; rule: string; values: string[] | null; })[] | null; })[] | null; rules: ({ defaultMax: number; defaults: string[] | null; description: string; fix: string; id: string; max: string; name: string; required: boolean; running: boolean; severity: string; values: string; })[] | null; };
-export type DeployViolation = { container: string; environmentId: string; environmentName: string; firstSeen: string; fix: string; id: string; lastSeen: string; message: string; mode: string; policy: string; policyId: string; rule: string; ruleName: string; severity: string; stack: string; stackId: string; state: string; };
+export type DeployViolation = { container: string; environmentId: string; environmentName: string; firstSeen: string; fix: string; id: string; kind: string; lastSeen: string; message: string; mode: string; policy: string; policyId: string; rule: string; ruleName: string; severity: string; stack: string; stackId: string; state: string; swarmId: string; workloadKind: string; };
 export type DesktopApproval = { codeChallenge?: string; codeChallengeMethod?: string; device?: string; os?: string; redirectUri?: string; state?: string; };
 export type DesktopHandoff = { handoff: string; path: string; };
 export type DesktopHandoffApproval = { handoff?: string; };
@@ -16965,20 +16965,20 @@ export interface Operations {
    */
   listDeployPolicyRulesAndPacks(query?: Query): Promise<DeployPolicyRules>;
   /**
-   * Check a Compose file.
-   * Checks 1 to 16 Compose files (later ones over earlier ones) against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
+   * Check files against deploy policies.
+   * Checks 1 to 16 files, as type says: compose (the default) or swarm stack files, later ones over earlier ones, or kubernetes manifests, against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. environmentId is the server, a manager of the Swarm or the cluster it would run on. Objects of a manifest that name no namespace are in namespace. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
    * `POST /api/deploy-policies/check` · requires any role.
    */
-  checkComposeFile(body: DeployCheckInput): Promise<DeployCheckResult>;
+  checkFilesAgainstDeployPolicies(body: DeployCheckInput): Promise<DeployCheckResult>;
   /**
    * Check what runs.
-   * Queues a check of the containers on every server with an agent. It only reports. Also runs every six hours and after a stack is deployed.
+   * Queues a check of the containers on every server with an agent, the services of every connected Swarm and the workloads of every Kubernetes cluster. It only reports. Also runs every six hours and after a stack is deployed.
    * `POST /api/deploy-policies/run` · requires operator or administrator.
    */
   checkWhatRuns(): Promise<Job>;
   /**
    * List deploy policy violations.
-   * What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. policy, rule and environment filter.
+   * What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. kind is container, swarm-service or workload; container is its name (NAMESPACE/NAME for a workload). policy, rule and environment filter.
    * `GET /api/deploy-policies/violations` · requires any role.
    */
   listDeployPolicyViolations(query?: Query): Promise<DeployViolation[]>;
@@ -19750,7 +19750,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
   checkBuilder: ["POST","/api/builders/{id}/check",["id"],false],
   checkChangeAgainstFreezeWindows: ["POST","/api/changes/check",[],true],
-  checkComposeFile: ["POST","/api/deploy-policies/check",[],true],
+  checkFilesAgainstDeployPolicies: ["POST","/api/deploy-policies/check",[],true],
   checkFlowDefinition: ["POST","/api/flows/check",[],true],
   checkForDriftNow: ["POST","/api/compliance/drift/check",[],true],
   checkForFixes: ["POST","/api/vulnerabilities/candidates/check",[],true],

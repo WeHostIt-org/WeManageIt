@@ -75,7 +75,7 @@ Changing a service keeps everything the editor does not show (health checks, DNS
 
 The security restrictions of every manager server apply to services, the strictest winning, since tasks can run on any node: bind mounts, the host network, added capabilities and sysctls, and unconfined seccomp or AppArmor profiles can be refused.
 
-[Deploy Policies](DEPLOY-POLICIES.md#on-clusters) and blocking [readiness rules](READINESS.md) are checked before a service is created, changed or rolled back; a refusal names the rule. Warnings are shown with the result.
+[Deploy Policies](DEPLOY-POLICIES.md#on-clusters) and blocking [readiness rules](READINESS.md) are checked before a service is created, changed or rolled back; a refusal names the rule. Warnings are shown with the result. Services that already run and break a policy are under [Violations](DEPLOY-POLICIES.md#violations).
 
 ### Operating services
 

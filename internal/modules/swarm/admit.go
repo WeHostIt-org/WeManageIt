@@ -79,24 +79,39 @@ func (m *Module) admitService(ctx context.Context, c *Conn, name string, spec ma
 // sharedNetworks names the networks a service joins, except those of its
 // own stack. Docker keeps them by ID once a service exists.
 func (m *Module) sharedNetworks(ctx context.Context, c *Conn, spec map[string]any, stack string) ([]string, error) {
-	tt, _ := spec["TaskTemplate"].(map[string]any)
-	refs := anyList(tt["Networks"])
-	if len(refs) == 0 {
-		refs = anyList(spec["Networks"])
+	if len(networkRefs(spec)) == 0 {
+		return []string{}, nil
 	}
-	out := []string{}
-	if len(refs) == 0 {
-		return out, nil
-	}
-	var known []struct {
-		ID     string `json:"Id"`
-		Name   string
-		Labels map[string]string
-	}
-	if err := call(ctx, c.Engine, "GET", "/networks", nil, &known); err != nil {
+	known, err := knownNetworks(ctx, c)
+	if err != nil {
 		return nil, err
 	}
-	for _, ref := range refs {
+	return sharedOf(known, spec, stack), nil
+}
+
+type knownNetwork struct {
+	ID     string `json:"Id"`
+	Name   string
+	Labels map[string]string
+}
+
+func knownNetworks(ctx context.Context, c *Conn) ([]knownNetwork, error) {
+	var known []knownNetwork
+	err := call(ctx, c.Engine, "GET", "/networks", nil, &known)
+	return known, err
+}
+
+func networkRefs(spec map[string]any) []map[string]any {
+	tt, _ := spec["TaskTemplate"].(map[string]any)
+	if refs := anyList(tt["Networks"]); len(refs) > 0 {
+		return refs
+	}
+	return anyList(spec["Networks"])
+}
+
+func sharedOf(known []knownNetwork, spec map[string]any, stack string) []string {
+	out := []string{}
+	for _, ref := range networkRefs(spec) {
 		name, own := str(ref["Target"]), false
 		for _, n := range known {
 			if n.ID == name || n.Name == name {
@@ -108,5 +123,5 @@ func (m *Module) sharedNetworks(ctx context.Context, c *Conn, spec map[string]an
 			out = append(out, name)
 		}
 	}
-	return out, nil
+	return out
 }

@@ -2721,6 +2721,8 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-3241 — Generic policy packs for hardening, production and game servers, with rights, API, CLI and MCP.
 - [x] WMI-4162 — Swarm stacks and services held to deploy policies, approvals, exceptions and blocking readiness rules before Docker is asked, whichever manager answers.
 - [x] WMI-4163 — Kubernetes workloads held to deploy policies, approvals, exceptions and blocking readiness rules on every way WeManageIt sends them: forms, YAML, templates, Helm, GitOps, webhooks and kubectl, patches included.
+- [x] WMI-4165 — Violations page lists the services of connected Swarms and the workloads of Kubernetes clusters that already run and break a deploy policy, each once, with a link and an exception that names it.
+- [x] WMI-4166 — Check Policy and `wmi policy check` read Swarm stack files and Kubernetes manifests, as deploying them would.
 
 #### WeManageIt as a deployment target
 

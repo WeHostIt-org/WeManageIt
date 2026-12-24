@@ -278,10 +278,11 @@ Readiness (scorecards of the service catalog, see docs/READINESS.md):
   readiness evaluate          Evaluate now instead of at the next interval
 
 Deploy policies (see docs/DEPLOY-POLICIES.md):
-  policy check FILE... [--server SERVER] [--name STACK] [--env-file FILE]
+  policy check FILE... [--type compose|swarm|kubernetes] [--server SERVER]
+        [--name STACK] [--namespace NAMESPACE] [--env-file FILE]
                [--policy FILE|ID] [--fail-on block|approve|warn] [--json]
-                              Check Compose files; exits 1 when a policy would
-                              stop them. With a policy file, needs no Core
+                              Check files before a deployment; exits 1 when a
+                              policy would stop them. With a policy file, needs no Core
   policy list | violations | decisions [--json]
                               The policies, what runs and breaks them, and the
                               latest deployments they held or warned about

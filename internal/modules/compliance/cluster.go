@@ -55,26 +55,7 @@ func (m *Module) ClusterAdmission(ctx context.Context, c ClusterChange, out io.W
 	if len(policies) == 0 {
 		return nil
 	}
-	// Each policy is asked once, for the first server it covers.
-	type scoped struct {
-		asset    AssetInfo
-		policies []DeployPolicy
-	}
-	groups := []scoped{}
-	for _, env := range c.Environments {
-		a := m.clusterSubject(ctx, env, c)
-		mine := []DeployPolicy{}
-		policies = slices.DeleteFunc(policies, func(p DeployPolicy) bool {
-			ok := p.Scope.covers(a, t)
-			if ok {
-				mine = append(mine, p)
-			}
-			return ok
-		})
-		if len(mine) > 0 {
-			groups = append(groups, scoped{a, mine})
-		}
-	}
+	groups := m.clusterGroups(ctx, c, t, policies)
 	if len(groups) == 0 {
 		return nil
 	}
@@ -82,13 +63,48 @@ func (m *Module) ClusterAdmission(ctx context.Context, c ClusterChange, out io.W
 	if err != nil {
 		return fmt.Errorf("The deploy policies cannot be checked: %w", err)
 	}
-	breaches := []Breach{}
-	for _, g := range groups {
-		breaches = append(breaches, breachesOf(g.policies, g.asset, t, items, missing)...)
-	}
-	strictestFirst(breaches)
 	env := c.Environments[0]
-	return m.settle(ctx, "deploy", env, c.Subject, m.contentDigest(append([]string{c.Subject}, c.Digest...)...), breaches, m.envVar(ctx, env), out)
+	return m.settle(ctx, "deploy", env, c.Subject, m.contentDigest(append([]string{c.Subject}, c.Digest...)...), breachesIn(groups, t, items, missing), m.envVar(ctx, env), out)
+}
+
+// clusterGroup is the policies that cover a change through one server.
+type clusterGroup struct {
+	asset    AssetInfo
+	policies []DeployPolicy
+}
+
+// clusterGroups finds the policies that cover a change through any of its
+// servers. Each policy is asked once, for the first server it covers.
+func (m *Module) clusterGroups(ctx context.Context, c ClusterChange, t tenant.ID, policies []DeployPolicy) []clusterGroup {
+	left, groups := slices.Clone(policies), []clusterGroup{}
+	for _, env := range c.Environments {
+		if len(left) == 0 {
+			break
+		}
+		a := m.clusterSubject(ctx, env, c)
+		mine := []DeployPolicy{}
+		left = slices.DeleteFunc(left, func(p DeployPolicy) bool {
+			ok := p.Scope.covers(a, t)
+			if ok {
+				mine = append(mine, p)
+			}
+			return ok
+		})
+		if len(mine) > 0 {
+			groups = append(groups, clusterGroup{a, mine})
+		}
+	}
+	return groups
+}
+
+// breachesIn is what items break of the policies found, strictest first.
+func breachesIn(groups []clusterGroup, t tenant.ID, items []deploypolicy.Item, missing []string) []Breach {
+	out := []Breach{}
+	for _, g := range groups {
+		out = append(out, breachesOf(g.policies, g.asset, t, items, missing)...)
+	}
+	strictestFirst(out)
+	return out
 }
 
 // clusterSubject describes a change for a policy's scope: the stack,
@@ -134,27 +150,19 @@ func (m *Module) WorkloadAdmission(ctx context.Context, envID string, objects []
 	refused := []string{}
 	for _, o := range objects {
 		o = deploypolicy.Plain(o)
-		meta, _ := o["metadata"].(map[string]any)
-		kind, _ := o["kind"].(string)
-		ns, _ := meta["namespace"].(string)
-		name, _ := meta["name"].(string)
-		if name == "" {
-			name, _ = meta["generateName"].(string)
-		}
-		bare := name
-		name = firstNonEmpty(ns, "default") + "/" + bare
-		items := deploypolicy.FromWorkload(kind+" "+name, o)
-		if len(items) == 0 {
+		w := deploypolicy.ReadWorkload(o)
+		if len(w.Items) == 0 {
 			continue
 		}
+		meta, _ := o["metadata"].(map[string]any)
 		// What the cluster writes itself is not the content.
 		delete(o, "status")
 		for _, f := range []string{"resourceVersion", "uid", "creationTimestamp", "managedFields", "generation", "selfLink"} {
 			delete(meta, f)
 		}
 		b, _ := json.Marshal(o)
-		err := m.ClusterAdmission(ctx, ClusterChange{Environments: []string{envID}, Asset: WorkloadKey(envID, firstNonEmpty(ns, "default"), kind, bare), Subject: "workload " + name,
-			Digest: []string{string(b)}, Items: func() ([]deploypolicy.Item, []string, error) { return items, nil, nil }}, out)
+		err := m.ClusterAdmission(ctx, ClusterChange{Environments: []string{envID}, Asset: WorkloadKey(envID, w.Namespace, w.Kind, w.Name), Subject: w.Subject(),
+			Digest: []string{string(b)}, Items: func() ([]deploypolicy.Item, []string, error) { return w.Items, nil, nil }}, out)
 		if err != nil {
 			refused = append(refused, err.Error())
 		}
