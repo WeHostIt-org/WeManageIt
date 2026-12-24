@@ -14,6 +14,16 @@ import { PanelFigure } from "./common";
 import type { PanelProps } from "./types";
 import { useProfilesStatus } from "../profiles/api";
 import { profilesHash, type Pair } from "../profiles/state";
+import { canRelate } from "../inventory";
+
+// resourceLabels names what sent a span: its resource, and its service when
+// the resource leaves that out.
+const resourceLabels = (s: Pick<Span, "service" | "resource">) => ({
+  ...(s.service && s.service !== "unknown"
+    ? { "service.name": s.service }
+    : {}),
+  ...Object.fromEntries(s.resource.map((r) => [r.key, String(r.value)])),
+});
 
 // spanProfilesHash opens Profiles for a span: its service, its Server when
 // the resource names one, its time ±30 s, narrowed to the span itself when
@@ -468,25 +478,16 @@ export default function TracesPanel(props: PanelProps) {
               )}
               <h4>Resource</h4>
               <KVTable rows={sel.resource} label="Resource" />
-              {((onRelated &&
-                sel.resource.some((r) => r.key === "wmi_environment")) ||
-                profiles) && (
+              {((onRelated && canRelate(resourceLabels(sel))) || profiles) && (
                 <div className="obs-log-actions">
-                  {onRelated &&
-                    sel.resource.some((r) => r.key === "wmi_environment") && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onRelated(
-                            Object.fromEntries(
-                              sel.resource.map((r) => [r.key, String(r.value)]),
-                            ),
-                          )
-                        }
-                      >
-                        Related
-                      </button>
-                    )}
+                  {onRelated && canRelate(resourceLabels(sel)) && (
+                    <button
+                      type="button"
+                      onClick={() => onRelated(resourceLabels(sel))}
+                    >
+                      Related
+                    </button>
+                  )}
                   {profiles && (
                     <a className="button" href={spanProfilesHash(sel)}>
                       <Flame size={14} aria-hidden="true" /> Profiles for This

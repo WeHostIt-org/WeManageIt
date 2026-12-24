@@ -289,5 +289,77 @@ export function refFromLabels(
   };
 }
 
+// ServiceRef names a service as OpenTelemetry does, on one Server when the
+// labels say which.
+export type ServiceRef = { service: string; environment?: string };
+
+// serviceFromLabels reads the service a series, log line or span belongs
+// to. Metrics sent over OpenTelemetry name it in job, as namespace/service;
+// on the series of a Server or container, job names only the exporter.
+export function serviceFromLabels(
+  labels: Record<string, unknown> | undefined | null,
+): ServiceRef | null {
+  if (!labels) return null;
+  const s = (k: string) => {
+    const v = labels[k];
+    return typeof v === "string" && v ? v : undefined;
+  };
+  const environment = s("wmi_environment");
+  const service =
+    s("service_name") ??
+    s("service.name") ??
+    (environment ? undefined : s("job")?.split("/").pop());
+  if (!service) return null;
+  return { service, ...(environment ? { environment } : {}) };
+}
+
+export const serviceLabels = (r: ServiceRef): Record<string, string> => ({
+  service_name: r.service,
+  ...(r.environment ? { wmi_environment: r.environment } : {}),
+});
+
+const regexText = (s: string) => s.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+
+// serviceQuery is one signal of a service.
+export function serviceQuery(r: ServiceRef, signal: Signal): Target {
+  const env = r.environment && `wmi_environment=${q(r.environment)}`;
+  if (signal === "metrics")
+    return {
+      refId: "A",
+      datasource: { uid: UID.metrics },
+      expr: `limitk(20, {${[`job=~${q(`(.+/)?${regexText(r.service)}`)}`, env].filter(Boolean).join(", ")}})`,
+    };
+  if (signal === "logs")
+    return {
+      refId: "A",
+      datasource: { uid: UID.logs },
+      expr: `{${[`service_name=${q(r.service)}`, env].filter(Boolean).join(", ")}}`,
+    };
+  return {
+    refId: "A",
+    datasource: { uid: UID.traces },
+    query: `{ ${[
+      `resource.service.name = ${q(r.service)}`,
+      r.environment && `resource.wmi_environment = ${q(r.environment)}`,
+    ]
+      .filter(Boolean)
+      .join(" && ")} }`,
+    limit: 20,
+  };
+}
+
+// exploreService is the Explore link for one signal of a service.
+export function exploreService(r: ServiceRef, signal: Signal, range: Range) {
+  return exploreHash({
+    ds: UID[signal],
+    queries: [serviceQuery(r, signal)],
+    range,
+  });
+}
+
+// canRelate is whether labels lead to a Server or a service.
+export const canRelate = (labels: Record<string, unknown> | undefined) =>
+  !!refFromLabels(labels) || !!serviceFromLabels(labels);
+
 export const refKey = (r: ObjectRef) =>
   [r.environment, r.stack ?? "", r.container ?? ""].join("\u0000");

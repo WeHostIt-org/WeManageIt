@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 308 | 59 |
+| Platform | 310 | 57 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1873** | **307** |
+| **Total** | **1875** | **305** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3278,8 +3278,8 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P18 Linked Observe Drill-Downs**
 
-- [ ] WMI-3117 — Observe moves between metrics, logs and traces keeping the time range and labels, and Back returns to the same query.
-- [ ] WMI-3118 — Empty Explore and Query Library pages offer runnable starter queries.
+- [x] WMI-3117 — Observe moves between metrics, logs and traces keeping the time range and labels, and Back returns to the same query.
+- [x] WMI-3118 — Empty Explore and Query Library pages offer runnable starter queries.
 
 **User Experience: UX-P19 Accessibility Verification Suite**
 
