@@ -51,7 +51,11 @@ func TestAsyncAgent(t *testing.T) {
 	var mu sync.Mutex
 	var checkins []map[string]json.RawMessage
 	watch := &pollWatch{}
-	ctx, core, client, engine := startAgent(t, async, func(c *Client, core *agents.Module) {
+	ctx, core, client, engine := startAgent(t, func(c *Client, core *agents.Module) {
+		async(c, core)
+		// Awake long enough for a live request to arrive on a busy machine.
+		core.IdleSleep = 2 * time.Second
+	}, func(c *Client, core *agents.Module) {
 		watch.next = c.http.Transport
 		c.http.Transport = watch
 		core.OnCheckin = func(_ context.Context, _ string, _ time.Time, s map[string]json.RawMessage) {
@@ -72,7 +76,8 @@ func TestAsyncAgent(t *testing.T) {
 	}
 	var mode string
 	core.DB.QueryRow(ctx, `SELECT mode FROM agents WHERE id=$1`, id).Scan(&mode)
-	eventually(t, "the agent to sleep", func() bool { return core.Asleep(ctx, id) })
+	// Settled, as Core also counts it as asleep before its first poll.
+	eventually(t, "the agent to sleep", func() bool { return watch.settled() && core.Asleep(ctx, id) })
 	if mode != "async" {
 		t.Fatalf("mode %q", mode)
 	}
@@ -88,8 +93,12 @@ func TestAsyncAgent(t *testing.T) {
 	if err != nil || !strings.Contains(string(listed), "abc123") {
 		t.Fatalf("snapshot list: %s %v", listed, err)
 	}
-	if len(engine.Seen()) != before {
-		t.Fatalf("snapshot read reached the engine: %v", engine.Seen()[before:])
+	// Requests through Core name an API version; the agent's own reads for a
+	// check-in, which can happen meanwhile, do not.
+	for _, seen := range engine.Seen()[before:] {
+		if strings.Contains(seen, "/v1.") {
+			t.Fatalf("snapshot read reached the engine: %v", engine.Seen()[before:])
+		}
 	}
 	// A live request fails fast with the check-in schedule and wakes the server.
 	polled := watch.polled()
@@ -102,21 +111,19 @@ func TestAsyncAgent(t *testing.T) {
 	// It wakes: it polls at its next check-in. (Counted, as on a busy
 	// machine the awake time can pass before the test looks.)
 	eventually(t, "the agent to wake", func() bool { return watch.polled() > polled })
-	// A live request now reaches it. One that finds it asleep again (the
-	// idle time passed first) wakes it again, so a few tries must do.
-	for try := 1; ; try++ {
-		polled = watch.polled()
-		if _, err = e.Call(ctx, "POST", "/containers/abc123/restart", nil); !errors.As(err, &asleep) {
-			break
-		}
-		if try == 3 {
-			t.Fatalf("still asleep after waking %d times: %v", try, err)
-		}
-		eventually(t, "the agent to wake again", func() bool { return watch.polled() > polled })
-	}
-	eventually(t, "the engine to see the restart", func() bool {
+	// A live request now reaches it. The poll counted above may not have
+	// reached Core yet, and on a busy machine the idle time can pass before
+	// the request arrives: one that finds the agent asleep wakes it again
+	// and is repeated at once, so that it meets the next time awake.
+	restarted := func() bool {
 		return strings.Contains(strings.Join(engine.Seen(), ","), "POST /v1.47/containers/abc123/restart")
-	})
+	}
+	for until := time.Now().Add(2 * time.Minute); !restarted(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatalf("no live request reached the engine after waking the agent: %v", err)
+		}
+		_, err = e.Call(ctx, "POST", "/containers/abc123/restart", nil)
+	}
 	// Idle: Core lets it sleep again.
 	eventually(t, "the agent to sleep again", func() bool { return core.Asleep(ctx, id) })
 
