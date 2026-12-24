@@ -41,29 +41,34 @@ test("every page in the catalog has a label", () => {
     for (const e of s.entries) assert.ok(e.label, e.file);
 });
 
-test("a section is described by its lead, and unplaced pages by nothing", () => {
-  const { sections, docs } = build({
-    "GIT.md":
-      "# Git\n\nHow repositories are kept in step with their remotes.\n",
-    "PLUGINS.md":
-      "# Plugins\n\nPlugins add integrations to the application itself.\n",
-    "NEW.md": "# New\n\nA page nobody has given a place in the catalog yet.\n",
-  });
-  const by = (slug: string) => sections.find((s) => s.slug === slug)!;
-  assert.equal(
-    by("integrations").description,
-    "Plugins add integrations to the application itself.",
-  );
-  assert.equal(by("more").description, "");
-  // #wiki/section/<section> is the sections' own address.
-  assert.ok(!docs.some((d) => d.slug === wikiSection));
+test("every section has one short line of its own", () => {
+  const lines = [
+    ...spec.sections.map((s) => s.description),
+    spec.flowNodes.description,
+  ];
+  for (const l of lines) {
+    // A card shows it whole.
+    assert.ok(l.length > 20 && l.length <= 90, l);
+    assert.ok(/^[A-Z].*[^.…]\.$/.test(l), l);
+  }
+  assert.equal(new Set(lines).size, lines.length);
 });
 
-test("every lead is a document of the catalog", () => {
-  const files = spec.sections.flatMap((s) => s.entries.map((e) => e.file));
-  for (const s of spec.sections as { title: string; lead?: string }[])
-    if (s.lead) assert.ok(files.includes(s.lead), s.title);
-  assert.ok(!files.some((f) => f.toLowerCase() === wikiSection + ".md"));
+test("sections have an address that no document takes", () => {
+  const { sections, docs } = build({
+    "PLUGINS.md": fenced + "# Plugins\n",
+    "NEW.md": fenced,
+  });
+  const by = (slug: string) => sections.find((s) => s.slug === slug)!;
+  assert.ok(by("integrations").description);
+  // Documents nobody has placed share no subject.
+  assert.equal(by("more").description, "");
+  assert.ok(!docs.some((d) => d.slug === wikiSection));
+  assert.ok(
+    !spec.sections.some((s) =>
+      s.entries.some((e) => e.file.toLowerCase() === wikiSection + ".md"),
+    ),
+  );
 });
 
 test("readable drops HTML the reader would show as tags, but not in code", () => {

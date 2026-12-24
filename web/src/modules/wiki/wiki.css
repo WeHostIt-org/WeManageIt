@@ -214,11 +214,7 @@
   font-variant-numeric: tabular-nums;
 }
 .wiki-cards p {
-  display: -webkit-box;
   margin: var(--space-6) 0 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
   color: var(--secondary);
   font-size: var(--text-data);
   line-height: 1.5;

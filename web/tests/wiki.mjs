@@ -179,10 +179,14 @@ await check(
       await cards.locator("strong").allInnerTexts(),
       sections.map((s) => s.title),
     );
-    // Every description is a document's own summary.
-    const summaries = new Set(docs.map((d) => d.summary));
-    for (const p of await cards.locator("p").allTextContents())
-      assert.ok(summaries.has(p), p);
+    // Every section's line shows whole.
+    const lines = cards.locator("p");
+    assert.equal(await lines.count(), sections.length);
+    assert.ok(
+      await lines.evaluateAll((ps) =>
+        ps.every((p) => p.scrollHeight <= p.clientHeight),
+      ),
+    );
     const help = page.getByRole("link", {
       name: /Help for the page you came from/,
     });
@@ -277,7 +281,14 @@ await check("previous and next follow the Wiki's order", async () => {
 await check(
   '"/" focuses search; Enter opens the best match, marked',
   async () => {
+    // The app's own search leaves "/" alone when a page has taken it.
+    await page.evaluate(() =>
+      addEventListener("keydown", (e) => (window.taken = e.defaultPrevented), {
+        once: true,
+      }),
+    );
     await page.keyboard.press("/");
+    assert.equal(await page.evaluate(() => window.taken), true);
     const box = page.getByRole("searchbox", { name: "Search the Wiki" });
     assert.ok(await box.evaluate((e) => e === document.activeElement));
     assert.equal(await box.inputValue(), "");

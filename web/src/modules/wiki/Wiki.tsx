@@ -149,8 +149,6 @@ function Marked({ text, terms }: { text: string; terms: string[] }) {
   );
 }
 
-const minutes = (md: string) =>
-  Math.max(1, Math.round(md.split(/\s+/).length / 220));
 const pages = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
 
 // Wiki is the built-in documentation. Its home is a library: search, two
@@ -717,7 +715,6 @@ function Article({
           <h1 id="wiki-title" ref={titleRef} tabIndex={-1}>
             {doc.label}
           </h1>
-          <p className="wiki-meta">{minutes(doc.markdown)} minute read</p>
           {toc.length > 1 && (
             <details className="wiki-toc-inline">
               <summary>

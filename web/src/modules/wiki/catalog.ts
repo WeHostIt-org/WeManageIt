@@ -39,9 +39,9 @@ type Entry = {
   summary?: string;
   pages?: Page[];
 };
-// lead is the document whose summary describes the section on the Wiki's
-// home; without one it is the section's first.
-type SectionSpec = { title: string; lead?: string; entries: Entry[] };
+// description is the section's line on the Wiki's home: what its documents
+// cover, short enough to show whole.
+type SectionSpec = { title: string; description: string; entries: Entry[] };
 
 // Sections follow the workspace areas, so a page's documentation is where
 // its page is. A new doc that is neither listed nor excluded still appears,
@@ -64,7 +64,7 @@ export type Section = {
   title: string;
   // The section's address (#wiki/section/<slug>).
   slug: string;
-  // One line about the section, from its lead document; "" for none.
+  // One line about the section; "" for none.
   description: string;
   docs: Doc[];
 };
@@ -206,14 +206,10 @@ export function build(from: Record<string, string>): {
     };
   };
   const listed = new Set<string>();
-  const section = (title: string, docs: Doc[], lead?: string): Section => ({
+  const section = (title: string, docs: Doc[], description = ""): Section => ({
     title,
     slug: sectionSlug(title),
-    description:
-      lead && byFile.has(lead)
-        ? (docs.find((d) => d.file === lead)?.summary ??
-          summaryOf(byFile.get(lead)!))
-        : (docs[0]?.summary ?? ""),
+    description,
     docs,
   });
   const sections: Section[] = specs.map((s) =>
@@ -225,7 +221,7 @@ export function build(from: Record<string, string>): {
           listed.add(e.file);
           return make(e, titleCase(s.title));
         }),
-      s.lead,
+      s.description,
     ),
   );
   const titleOf = (file: string) => plain(headingOf(byFile.get(file)!) ?? file);
@@ -234,7 +230,7 @@ export function build(from: Record<string, string>): {
     .map((file) => make({ file, label: titleOf(file) }, "Flow Nodes"))
     .sort((a, b) => a.label.localeCompare(b.label));
   if (nodes.length)
-    sections.push(section("Flow Nodes", nodes, "flow-nodes/README.md"));
+    sections.push(section("Flow Nodes", nodes, spec.flowNodes.description));
   const more = [...byFile.keys()]
     .filter((f) => !nodePage(f) && !listed.has(f))
     .sort()
@@ -243,7 +239,7 @@ export function build(from: Record<string, string>): {
       return make({ file, label: plain(heading ?? file) }, "More");
     });
   // Unplaced documents share no subject, so nothing describes them.
-  if (more.length) sections.push({ ...section("More", more), description: "" });
+  if (more.length) sections.push(section("More", more));
   const kept = sections.filter((s) => s.docs.length);
   return { sections: kept, docs: kept.flatMap((s) => s.docs) };
 }

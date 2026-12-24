@@ -2084,7 +2084,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 [The Wiki](ACCESSIBILITY.md#the-wiki)
 
-- [x] WMI-4140 — Wiki home with one large search, a card for each section with its page count and a line taken from the section's own documents, and shortcuts to the guide of the page you came from and the last page you read.
+- [x] WMI-4140 — Wiki home with one large search, a card for each section with its page count and a line about what it covers, and shortcuts to the guide of the page you came from and the last page you read.
 - [x] WMI-4141 — Wiki sections and pages open in a reader: the section list on the left with one section open at a time, the page at a comfortable line width, and On This Page beside it.
 - [x] WMI-4142 — Every Wiki section has its own page and link, listing its pages with their first sentence.
 - [x] WMI-4143 — A Wiki breadcrumb of links (Wiki, section, page) in place of the text above the page that led nowhere.
