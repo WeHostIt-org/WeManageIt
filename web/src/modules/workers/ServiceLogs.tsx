@@ -268,7 +268,11 @@ export default function ServiceLogs() {
           />
         </Field>
         <button className="primary">Save</button>
-        {saved && <span className="success">{saved}</span>}
+        {saved && (
+          <span className="success" role="status">
+            {saved}
+          </span>
+        )}
       </form>
       <LogArchive />
     </>

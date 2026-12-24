@@ -459,6 +459,10 @@ label > input:is([type="radio"], [type="checkbox"]) {
      panel's foot stays on screen when the header wraps. */
   max-height: min(calc(100dvh - 6rem), var(--a11y-room, 100dvh));
   overflow: auto;
+  /* The title with Close and the foot with Reset stay in view; a control
+     that takes focus never ends up under them. */
+  scroll-padding-block: 4rem;
+  overscroll-behavior: contain;
   border: 1px solid var(--edge);
   border-radius: var(--radius-panel);
   background: var(--panel);
@@ -494,6 +498,10 @@ label > input:is([type="radio"], [type="checkbox"]) {
   gap: var(--space-14);
   padding: var(--space-16);
   border-bottom: 1px solid var(--edge);
+}
+/* The foot draws its own line. */
+.a11y-panel section:last-of-type {
+  border-bottom: 0;
 }
 .a11y-panel h3 {
   margin: 0;
@@ -614,6 +622,11 @@ label > input:is([type="radio"], [type="checkbox"]) {
   border: 2px solid var(--status-bad);
 }
 .a11y-panel footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  border-top: 1px solid var(--edge);
+  background: var(--panel);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

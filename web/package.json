@@ -99,6 +99,7 @@
     "test:error-summary": "node tests/error-summary.mjs",
     "test:settings-sections": "node tests/settings-sections.mjs",
     "test:explore-signals": "node tests/explore-signals.mjs",
+    "test:a11y-shell": "node tests/a11y-shell.mjs",
     "test:permission-clarity": "node tests/permission-clarity.mjs",
     "test:dense-views": "node tests/dense-views.mjs",
     "test:settings": "node tests/settings.mjs",

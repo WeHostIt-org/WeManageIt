@@ -663,7 +663,11 @@ export default function Monitoring({ admin }: { admin: boolean }) {
               />
             </Field>
             <div className="form-actions full">
-              {saved && <span className="success">{saved}</span>}
+              {saved && (
+                <span className="success" role="status">
+                  {saved}
+                </span>
+              )}
               <button className="primary" disabled={busy}>
                 Save Settings
               </button>

@@ -2447,7 +2447,11 @@ export default function Flows({
               </section>
             )}
             <div className="form-actions wrap">
-              {notice && <span className="success">{notice}</span>}
+              {notice && (
+                <span className="success" role="status">
+                  {notice}
+                </span>
+              )}
               {canWrite && editing.id && (
                 <button
                   type="button"

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 310 | 57 |
+| Platform | 314 | 53 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1875** | **305** |
+| **Total** | **1879** | **301** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3283,10 +3283,10 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P19 Accessibility Verification Suite**
 
-- [ ] WMI-3119 — Automated tests check accessible names, focus order and dialog focus for the app shell, tab strips, dialogs and tables.
-- [ ] WMI-3120 — Loading, completion and errors are announced to screen readers.
-- [ ] WMI-3121 — Every drag reorder has a keyboard and single-pointer alternative.
-- [ ] WMI-3122 — The accessibility panel scrolls within a bounded dialog with close and reset always visible.
+- [x] WMI-3119 — Automated tests check accessible names, focus order and dialog focus for the app shell, tab strips, dialogs and tables.
+- [x] WMI-3120 — Loading, completion and errors are announced to screen readers.
+- [x] WMI-3121 — Every drag reorder has a keyboard and single-pointer alternative.
+- [x] WMI-3122 — The accessibility panel scrolls within a bounded dialog with close and reset always visible.
 
 **User Experience: UX-P20 Adaptive Page Width**
 
