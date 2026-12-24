@@ -561,6 +561,10 @@ func relations(ctx context.Context, tx pgx.Tx, tr Transition, issueID string) er
 			if !reviewed {
 				return refuse(409, "Record the post-implementation review first")
 			}
+		case "customer_approval":
+			if err := customersApproved(ctx, tx, issueID); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

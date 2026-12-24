@@ -3,6 +3,7 @@ import { api, message } from "../../lib/api";
 import { Button } from "../../components/Button";
 import { ErrorBox, Field } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { BreakDown } from "./Customers";
 import {
   aiApi,
   can,
@@ -18,6 +19,7 @@ const helperLabels: Record<AIHelper, string> = {
   suggest: "Suggest Assignee and Component",
   reply: "Draft Reply",
   explain: "Explain Alert",
+  breakdown: "Break Down",
 };
 
 const enc = encodeURIComponent;
@@ -35,11 +37,14 @@ export function draftText(
  * and change nothing until the person applies them. */
 export function AIHelpers({
   issue,
+  childTypes,
   writable,
   onDraft,
   onSaved,
 }: {
   issue: Issue;
+  /** The issue types a child of this issue may have. */
+  childTypes: { id: string; name: string }[];
   writable: boolean;
   onDraft: (text: string) => void;
   onSaved: (i: Issue) => void;
@@ -47,12 +52,17 @@ export function AIHelpers({
   const [helpers, setHelpers] = useState<AIHelper[]>([]);
   const [answer, setAnswer] = useState<AIHelperResult | null>(null);
   const [dups, setDups] = useState<Duplicate[] | null>(null);
+  const [parts, setParts] = useState<
+    { summary: string; description: string }[] | null
+  >(null);
+  const [said, setSaid] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
     setAnswer(null);
     setDups(null);
+    setParts(null);
     aiApi
       .helpers(issue.key)
       .then((r) => live && setHelpers(r.helpers ?? []))
@@ -62,13 +72,24 @@ export function AIHelpers({
     };
   }, [issue.key]);
   const shown = helpers.filter(
-    (h) => writable || h === "summary" || h === "explain",
+    (h) =>
+      (writable || h === "summary" || h === "explain") &&
+      (h !== "breakdown" || childTypes.length > 0),
   );
   async function run(h: AIHelper) {
     setError("");
     setBusy(h);
     setAnswer(null);
+    setParts(null);
+    setSaid("");
     try {
+      if (h === "breakdown") {
+        const b = await api<{
+          items: { summary: string; description: string }[];
+        }>(`/work/issues/${enc(issue.key)}/ai/breakdown`, "POST");
+        setParts(b.items ?? []);
+        return;
+      }
       const a = await aiApi.run(issue.key, h);
       if (h === "reply") onDraft(a.text);
       setAnswer(a);
@@ -127,6 +148,23 @@ export function AIHelpers({
         </p>
       )}
       <ErrorBox error={error} />
+      <p className="work-note" role="status">
+        {said}
+      </p>
+      {parts && (
+        <BreakDown
+          issue={issue}
+          items={parts}
+          types={childTypes}
+          onDone={(n) => {
+            setParts(null);
+            setSaid(
+              n === 1 ? "Created 1 child issue." : `Created ${n} child issues.`,
+            );
+            onSaved(issue);
+          }}
+        />
+      )}
       {answer && (
         <div className="work-ai-answer" role="status">
           <p className="work-ai-text">{answer.text}</p>

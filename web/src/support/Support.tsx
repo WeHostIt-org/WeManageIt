@@ -13,43 +13,14 @@ import {
 } from "../components/AccessibilityPanel";
 import { call, Failure } from "../files-portal/api";
 import "../modules/fileshare/fileshare.css";
+import {
+  defaultValues,
+  filledFields,
+  RequestFields,
+  type RequestType,
+} from "./RequestForm";
 import "./support.css";
 
-type Option = { id: string; value: string };
-type ShowWhen = { fieldId: string; equals: string };
-type FormField = {
-  fieldId: string;
-  label: string;
-  help: string;
-  type: string;
-  required: boolean;
-  options: Option[];
-  default?: unknown;
-  showWhen?: ShowWhen;
-};
-type RequestType = {
-  id: string;
-  name: string;
-  description: string;
-  group: string;
-  icon: string;
-  fields: FormField[];
-  pluginForm?: PluginForm;
-};
-/** A plugin's questions a request type adds; answers are checked by the
- * plugin and kept as text in the request's description. */
-type PluginForm = {
-  label: string;
-  fields: {
-    id: string;
-    label: string;
-    type: string;
-    required?: boolean;
-    hint?: string;
-    placeholder?: string;
-    options?: { value: string; label: string }[];
-  }[];
-};
 type Desk = {
   key: string;
   name: string;
@@ -59,6 +30,9 @@ type Desk = {
   logo?: boolean;
   knowledge: boolean;
   csat: boolean;
+  answers: boolean;
+  announcement: string;
+  announcementLevel: string;
   requestTypes: RequestType[];
 };
 type Brief = {
@@ -107,6 +81,13 @@ type Request = Brief & {
   files: FileRow[];
   participants: { id: string; name: string }[];
   me: string;
+  approvals: {
+    id: string;
+    question: string;
+    state: string;
+    note: string;
+    askedAt: string;
+  }[];
 };
 type Article = {
   id: string;
@@ -222,6 +203,7 @@ function HomePage({ home }: { home: Home }) {
                 <a href={"#/desks/" + encodeURIComponent(d.key)}>{d.name}</a>
               </h2>
               {d.intro && <p className="muted sd-text">{d.intro}</p>}
+              <Announcement desk={d} />
             </article>
           ))}
         </div>
@@ -233,6 +215,108 @@ function HomePage({ home }: { home: Home }) {
         </section>
       )}
     </>
+  );
+}
+
+/** Announcement shows a desk's notice, in words as well as colour. */
+function Announcement({ desk }: { desk: Desk }) {
+  if (!desk.announcement) return null;
+  const warning = desk.announcementLevel === "warning";
+  return (
+    <p className={"sd-text sd-notice" + (warning ? " sd-warning" : "")}>
+      <strong>{warning ? "Warning" : "Notice"}:</strong> {desk.announcement}
+    </p>
+  );
+}
+
+/** Ask answers a question from the desk's articles. */
+function Ask({ desk }: { desk: Desk }) {
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<{
+    answered: boolean;
+    text: string;
+    articles: Article[];
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <section aria-labelledby="sd-ask">
+      <h2 id="sd-ask">Ask a Question</h2>
+      <form
+        className="sd-reply"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError("");
+          setAnswer(null);
+          try {
+            setAnswer(
+              await api(
+                "/desks/" + encodeURIComponent(desk.key) + "/ask",
+                "POST",
+                { question },
+              ),
+            );
+          } catch (err) {
+            setError(message(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Field
+          label="Question"
+          hint="AI answers from this desk's help articles. Leave out passwords and private details."
+        >
+          <textarea
+            rows={2}
+            value={question}
+            maxLength={500}
+            onChange={(e) => setQuestion(e.target.value)}
+          />
+        </Field>
+        <button disabled={busy || question.trim().length < 3}>
+          {busy ? "Looking for an Answer" : "Ask"}
+        </button>
+      </form>
+      <ErrorBox error={error} />
+      <div role="status">
+        {answer && (
+          <div className="sd-articles">
+            {answer.answered ? (
+              <>
+                <p className="sd-text">{answer.text}</p>
+                <p className="muted">
+                  Written by AI from the articles below; it can be wrong.
+                </p>
+              </>
+            ) : (
+              <p>
+                {answer.articles.length
+                  ? "No sure answer. These articles come closest; you can also send a request."
+                  : "No article answers this. Send a request and we will help."}
+              </p>
+            )}
+            <ul>
+              {answer.articles.map((a) => (
+                <li key={a.id}>
+                  <a
+                    href={
+                      "#/desks/" +
+                      encodeURIComponent(desk.key) +
+                      "/articles/" +
+                      encodeURIComponent(a.id)
+                    }
+                  >
+                    {a.title}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -273,6 +357,8 @@ function DeskPage({ deskKey }: { deskKey: string }) {
       )}
       <h1>{desk.name}</h1>
       {desk.intro && <p className="muted sd-text">{desk.intro}</p>}
+      <Announcement desk={desk} />
+      {desk.answers && <Ask desk={desk} />}
       {desk.knowledge && (
         <section aria-labelledby="sd-kb">
           <h2 id="sd-kb">Search Help Articles</h2>
@@ -423,14 +509,6 @@ function ArticlePage({ deskKey, id }: { deskKey: string; id: string }) {
   );
 }
 
-/** shown says whether a conditional field shows for the values so far. */
-function shown(f: FormField, values: Record<string, unknown>) {
-  if (!f.showWhen) return true;
-  const v = values[f.showWhen.fieldId];
-  const text = Array.isArray(v) ? v.join(",") : v == null ? "" : String(v);
-  return text === f.showWhen.equals;
-}
-
 function NewRequest({
   deskKey,
   typeId,
@@ -453,11 +531,7 @@ function NewRequest({
   useEffect(() => {
     if (!type || seeded.current === type.id) return;
     seeded.current = type.id;
-    const start: Record<string, unknown> = {};
-    for (const f of type.fields)
-      if (f.default !== undefined && f.default !== null)
-        start[f.fieldId] = f.default;
-    setValues(start);
+    setValues(defaultValues(type));
   }, [type]);
   if (!desk)
     return loadError ? (
@@ -470,14 +544,6 @@ function NewRequest({
     e.preventDefault();
     setBusy(true);
     setError("");
-    const fields: Record<string, unknown> = {};
-    for (const f of type!.fields)
-      if (
-        shown(f, values) &&
-        values[f.fieldId] !== undefined &&
-        values[f.fieldId] !== ""
-      )
-        fields[f.fieldId] = values[f.fieldId];
     try {
       const r = await api<Request>(
         "/desks/" + encodeURIComponent(deskKey) + "/requests",
@@ -486,7 +552,7 @@ function NewRequest({
           requestTypeId: type!.id,
           summary,
           description,
-          fields,
+          fields: filledFields(type!, values),
           orgId,
           pluginValues: type!.pluginForm ? answers : undefined,
         },
@@ -526,91 +592,13 @@ function NewRequest({
           onChange={(e) => setDescription(e.target.value)}
         />
       </Field>
-      {type.fields
-        .filter((f) => shown(f, values))
-        .map((f) => (
-          <FormInput
-            key={f.fieldId}
-            field={f}
-            value={values[f.fieldId]}
-            onChange={(v) => setValues({ ...values, [f.fieldId]: v })}
-          />
-        ))}
-      {type.pluginForm && (
-        <fieldset className="sd-form">
-          <legend>{type.pluginForm.label}</legend>
-          {type.pluginForm.fields.map((f) => {
-            const label = f.label + (f.required ? "" : " (Optional)");
-            const v = answers[f.id];
-            const put = (x: unknown) => setAnswers({ ...answers, [f.id]: x });
-            if (f.type === "boolean")
-              return (
-                <label key={f.id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={v === true}
-                    onChange={(e) => put(e.target.checked)}
-                  />
-                  {f.label}
-                </label>
-              );
-            return (
-              <Field key={f.id} label={label} hint={f.hint || undefined}>
-                {f.type === "select" ? (
-                  <select
-                    value={typeof v === "string" ? v : ""}
-                    required={f.required}
-                    onChange={(e) => put(e.target.value)}
-                  >
-                    <option value="">Choose</option>
-                    {(f.options ?? []).map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : f.type === "textarea" ? (
-                  <textarea
-                    rows={4}
-                    value={typeof v === "string" ? v : ""}
-                    required={f.required}
-                    maxLength={2000}
-                    placeholder={f.placeholder}
-                    onChange={(e) => put(e.target.value)}
-                  />
-                ) : (
-                  <input
-                    type={
-                      f.type === "number"
-                        ? "number"
-                        : f.type === "email"
-                          ? "email"
-                          : f.type === "url"
-                            ? "url"
-                            : "text"
-                    }
-                    value={
-                      typeof v === "string" || typeof v === "number"
-                        ? String(v)
-                        : ""
-                    }
-                    required={f.required}
-                    maxLength={2000}
-                    placeholder={f.placeholder}
-                    onChange={(e) =>
-                      put(
-                        f.type === "number" && e.target.value !== ""
-                          ? Number(e.target.value)
-                          : e.target.value,
-                      )
-                    }
-                  />
-                )}
-              </Field>
-            );
-          })}
-        </fieldset>
-      )}
+      <RequestFields
+        type={type}
+        values={values}
+        onValues={setValues}
+        answers={answers}
+        onAnswers={setAnswers}
+      />
       {orgs.length > 0 && (
         <Field label="Share With">
           <select value={orgId} onChange={(e) => setOrgId(e.target.value)}>
@@ -628,112 +616,6 @@ function NewRequest({
       </button>
     </form>
   );
-}
-
-function FormInput({
-  field: f,
-  value,
-  onChange,
-}: {
-  field: FormField;
-  value: unknown;
-  onChange: (v: unknown) => void;
-}) {
-  const label = f.label + (f.required ? "" : " (Optional)");
-  const hint = f.help || undefined;
-  switch (f.type) {
-    case "select":
-      return (
-        <Field label={label} hint={hint}>
-          <select
-            value={(value as string) || ""}
-            required={f.required}
-            onChange={(e) => onChange(e.target.value)}
-          >
-            <option value="">Choose</option>
-            {f.options.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.value}
-              </option>
-            ))}
-          </select>
-        </Field>
-      );
-    case "multiselect":
-    case "checkbox": {
-      const list = Array.isArray(value) ? (value as string[]) : [];
-      return (
-        <fieldset className="sd-checks">
-          <legend>{label}</legend>
-          {hint && <p className="help-text">{hint}</p>}
-          {f.options.map((o) => (
-            <label key={o.id} className="check">
-              <input
-                type="checkbox"
-                checked={list.includes(o.id)}
-                onChange={(e) =>
-                  onChange(
-                    e.target.checked
-                      ? [...list, o.id]
-                      : list.filter((x) => x !== o.id),
-                  )
-                }
-              />
-              {o.value}
-            </label>
-          ))}
-        </fieldset>
-      );
-    }
-    case "longtext":
-      return (
-        <Field label={label} hint={hint}>
-          <textarea
-            rows={4}
-            value={(value as string) || ""}
-            required={f.required}
-            onChange={(e) => onChange(e.target.value)}
-          />
-        </Field>
-      );
-    case "number":
-      return (
-        <Field label={label} hint={hint}>
-          <input
-            type="number"
-            value={value === undefined ? "" : String(value)}
-            required={f.required}
-            onChange={(e) =>
-              onChange(
-                e.target.value === "" ? undefined : Number(e.target.value),
-              )
-            }
-          />
-        </Field>
-      );
-    case "date":
-      return (
-        <Field label={label} hint={hint}>
-          <input
-            type="date"
-            value={(value as string) || ""}
-            required={f.required}
-            onChange={(e) => onChange(e.target.value)}
-          />
-        </Field>
-      );
-    default:
-      return (
-        <Field label={label} hint={hint}>
-          <input
-            type={f.type === "url" ? "url" : "text"}
-            value={(value as string) || ""}
-            required={f.required}
-            onChange={(e) => onChange(e.target.value)}
-          />
-        </Field>
-      );
-  }
 }
 
 function RequestList({ list }: { list: Brief[] }) {
@@ -977,6 +859,38 @@ function RequestPage({
           )}
         </section>
       )}
+      {r.approvals.map((a) => (
+        <section
+          key={a.id}
+          className="sd-description"
+          aria-labelledby={"sd-approval-" + a.id}
+        >
+          <h2 id={"sd-approval-" + a.id}>
+            {a.state === "waiting"
+              ? "Your Approval Is Needed"
+              : a.state === "approved"
+                ? "You Approved"
+                : "You Declined"}
+          </h2>
+          <p className="sd-text">{a.question}</p>
+          {a.state === "waiting" ? (
+            <Decide
+              busy={busy}
+              onDecide={(approve, text) =>
+                void act(() =>
+                  api<Request>(
+                    base + "/approvals/" + encodeURIComponent(a.id),
+                    "POST",
+                    { approve, note: text },
+                  ),
+                )
+              }
+            />
+          ) : (
+            a.note && <p className="muted sd-text">{a.note}</p>
+          )}
+        </section>
+      ))}
       <section aria-labelledby="sd-conversation">
         <h2 id="sd-conversation">Conversation</h2>
         {r.comments.length === 0 && (
@@ -1102,6 +1016,46 @@ function RequestPage({
         </p>
       )}
     </>
+  );
+}
+
+/** Decide answers an approval, once. */
+function Decide({
+  busy,
+  onDecide,
+}: {
+  busy: boolean;
+  onDecide: (approve: boolean, note: string) => void;
+}) {
+  const [note, setNote] = useState("");
+  return (
+    <div className="sd-reply">
+      <Field label="Note (Optional)">
+        <textarea
+          rows={2}
+          value={note}
+          maxLength={1000}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </Field>
+      <div className="sd-scope">
+        <button
+          type="button"
+          className="primary"
+          disabled={busy}
+          onClick={() => onDecide(true, note)}
+        >
+          Approve
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onDecide(false, note)}
+        >
+          Decline
+        </button>
+      </div>
+    </div>
   );
 }
 

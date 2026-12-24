@@ -538,6 +538,8 @@ type checked struct {
 	openSecurity bool
 	// portal says the request came from the portal: its text mentions no one.
 	portal bool
+	// reporter is the customer an agent raises a request for.
+	reporter *Viewer
 }
 
 func (m *Module) checkType(ctx context.Context, p projectRow, typeID string) (IssueType, error) {
@@ -820,6 +822,10 @@ func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p p
 		return "", "", errors.Join(err, refuse(409, "The workflow has no first status"))
 	}
 	start := def.Initial
+	reporter := v
+	if c.reporter != nil {
+		reporter = *c.reporter
+	}
 	id := platform.ID()
 	var key string
 	t := tenantOf(ctx)
@@ -836,7 +842,7 @@ func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p p
  CASE WHEN $24::boolean THEN NULL ELSE COALESCE($23::uuid,(SELECT security_id FROM work_issues WHERE tenant_id=$1 AND id=$21::uuid),
   (SELECT id FROM work_security_levels WHERE tenant_id=$1 AND project_id=$3 AND is_default AND NOT archived)) END,
  setweight(to_tsvector('simple',$5||' '||$7),'A')||setweight(to_tsvector('simple',left($8,100000)),'C'))`,
-			t, id, p.ID, number, key, c.typeID, c.summary, c.description, start, c.priority, v.UserID, v.Name, c.assigneeID, c.assigneeName,
+			t, id, p.ID, number, key, c.typeID, c.summary, c.description, start, c.priority, reporter.UserID, reporter.Name, c.assigneeID, c.assigneeName,
 			c.labels, c.components, c.fixVersions, c.affectedVersions, c.dueDate, c.originalEstimate, c.parentID, wf, c.securityID, c.openSecurity); err != nil {
 			return err
 		}
@@ -849,8 +855,8 @@ func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p p
 			}
 		}
 		// The reporter watches what they report.
-		if v.UserID != "" {
-			if _, err := tx.Exec(ctx, `INSERT INTO work_watchers(tenant_id,issue_id,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, t, id, v.UserID); err != nil {
+		if reporter.UserID != "" {
+			if _, err := tx.Exec(ctx, `INSERT INTO work_watchers(tenant_id,issue_id,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, t, id, reporter.UserID); err != nil {
 				return err
 			}
 		}

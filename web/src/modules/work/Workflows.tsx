@@ -33,6 +33,7 @@ const stepLabels: Record<string, string> = {
   children: "Child Issues Done",
   freeze: "No Change Freeze",
   review: "Post-Implementation Review Recorded",
+  customer_approval: "Customer Approved",
   set_field: "Set a Field",
   assign: "Assign",
   clear_resolution: "Clear the Resolution",
@@ -44,7 +45,14 @@ const stepLabels: Record<string, string> = {
 };
 const kinds = {
   conditions: ["who", "field"],
-  validators: ["required", "links", "children", "freeze", "review"],
+  validators: [
+    "required",
+    "links",
+    "children",
+    "freeze",
+    "review",
+    "customer_approval",
+  ],
   actions: [
     "set_field",
     "assign",

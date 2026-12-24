@@ -5,6 +5,7 @@ import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Badge, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel } from "../../components/workspace";
+import { NoticeWording } from "./Customers";
 import {
   workApi,
   type IssueType,
@@ -94,8 +95,18 @@ const notifyRoles: [string, string][] = [
 
 const base = (p: Project) => `/work/projects/${encodeURIComponent(p.key)}`;
 
-/** ProjectNotificationsPanel sets who hears of what in a project. */
+/** ProjectNotificationsPanel sets who hears of what in a project, and in
+ * which words. */
 export function ProjectNotificationsPanel({ project }: { project: Project }) {
+  return (
+    <>
+      <NotifyRulesPanel project={project} />
+      <NoticeWording project={project} />
+    </>
+  );
+}
+
+function NotifyRulesPanel({ project }: { project: Project }) {
   const [data, setData] = useState<ProjectNotifications | null>(null);
   const [error, setError] = useState("");
   const [said, setSaid] = useState("");

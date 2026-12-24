@@ -416,40 +416,49 @@ func (m *Module) issueArticle(w http.ResponseWriter, r *http.Request) {
 
 // tellCustomer lets a request's reporter and participants know of a public
 // reply or a status change, if they may still see it on the portal.
-func (m *Module) tellCustomer(ctx context.Context, issueID, what, actorID string) {
+// kind names the notice for the project's wording.
+func (m *Module) tellCustomer(ctx context.Context, issueID, kind, what, actorID string) {
 	var reporter string
 	if m.DB.QueryRow(ctx, `SELECT reporter_id FROM work_issues WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL AND request_type_id IS NOT NULL`,
 		tenantOf(ctx), issueID).Scan(&reporter) != nil {
 		return
 	}
-	m.tellPortal(ctx, issueID, reporter, what, actorID)
+	m.tellPortal(ctx, issueID, reporter, kind, what, actorID)
 	rows, err := m.DB.Query(ctx, `SELECT user_id FROM work_participants WHERE tenant_id=$1 AND issue_id::text=$2 AND user_id<>$3`, tenantOf(ctx), issueID, reporter)
 	if err != nil {
 		return
 	}
 	people, _ := pgx.CollectRows(rows, pgx.RowTo[string])
 	for _, id := range people {
-		m.tellPortal(ctx, issueID, id, what, actorID)
+		m.tellPortal(ctx, issueID, id, kind, what, actorID)
 	}
 }
 
 // tellPortal tells one person about a request, other than whoever did it,
 // if they may see it on the portal. The text names the request, never what
 // agents wrote internally.
-func (m *Module) tellPortal(ctx context.Context, issueID, reporter, what, actorID string) {
-	var key, summary string
-	if reporter == "" || reporter == actorID || m.DB.QueryRow(ctx, `SELECT key,summary FROM work_issues WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`,
-		tenantOf(ctx), issueID).Scan(&key, &summary) != nil {
+func (m *Module) tellPortal(ctx context.Context, issueID, reporter, kind, what, actorID string) {
+	var key, summary, status, statusID string
+	if reporter == "" || reporter == actorID || m.DB.QueryRow(ctx, `SELECT i.key,i.summary,s.name,s.id::text FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.id::text=$2 AND i.deleted_at IS NULL`,
+		tenantOf(ctx), issueID).Scan(&key, &summary, &status, &statusID) != nil {
 		return
 	}
 	u, ok := m.principal(ctx, reporter)
 	if !ok {
 		return
 	}
-	if _, err := m.portalRequest(ctx, m.viewerOf(ctx, u), key); err != nil {
+	x, err := m.portalRequest(ctx, m.viewerOf(ctx, u), key)
+	if err != nil {
 		return
 	}
-	if err := m.notify(ctx, Notice{UserID: reporter, Kind: "notified", ActorID: actorID, Title: Cut(what+": "+key, 200), Body: Cut(summary, 500), Link: "/support/#/requests/" + key}); err != nil {
+	// The actor is who the customer would see on the portal.
+	actor := "Support"
+	if m.isCustomer(ctx, actorID) || !x.desk.HideAgentNames {
+		_ = m.DB.QueryRow(ctx, `SELECT COALESCE(NULLIF(to_jsonb(u)->>'display_name',''),'Support') FROM users u WHERE u.id::text=$1`, actorID).Scan(&actor)
+	}
+	title, body := m.noticeTexts(ctx, x.projectID)["customer_"+kind].worded(Cut(what+": "+key, 200), Cut(summary, 500),
+		map[string]string{"key": key, "summary": summary, "actor": actor, "project": deskName(x.p, x.desk), "status": x.desk.customerStatus(statusID, status)})
+	if err := m.notify(ctx, Notice{UserID: reporter, Kind: "notified", ActorID: actorID, Title: title, Body: body, Link: "/support/#/requests/" + key}); err != nil {
 		return
 	}
 }

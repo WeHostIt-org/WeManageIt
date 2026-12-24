@@ -200,7 +200,7 @@ var TemplateWorkflows = map[string]string{"software": "scrum", "kanban": "kanban
 // Step types, by where they go.
 var (
 	conditionTypes = []string{"who", "field"}
-	validatorTypes = []string{"required", "links", "children", "freeze", "review"}
+	validatorTypes = []string{"required", "links", "children", "freeze", "review", "customer_approval"}
 	actionTypes    = []string{"set_field", "assign", "clear_resolution", "comment", "create_linked", "notify", "webhook", "flow"}
 	whoRoles       = []string{"assignee", "reporter", "lead", "admin"}
 	fieldOps       = []string{"eq", "neq", "set", "empty"}
@@ -942,8 +942,8 @@ func (m *Module) checkStep(ctx context.Context, s *Step, types []string, statuse
 		return category()
 	case "children":
 		return category()
-	case "review":
-		// A change's post-implementation review must be recorded.
+	case "review", "customer_approval":
+		// A change's review, or the customer's approval, must be recorded.
 	case "freeze":
 		if s.Class == "" {
 			s.Class = "other"

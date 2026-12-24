@@ -203,7 +203,7 @@ Seven workflows come built in: **Simple**, **Scrum**, **Kanban**, **Bug Triage**
 **Editing a workflow** (administrators, under **Work Settings**, **Workflows**). Choose **Edit Draft**: the draft holds your changes while issues keep following the published version. Add statuses, choose the one issues start in, and add transitions. Each transition goes from some statuses (or from any status) to one status and may have:
 
 - **Conditions**, which decide who sees it: the assignee, the reporter, the project lead or project administrators, or a field's value. A condition on a field only project administrators may see still decides for everyone, without telling anyone else why; the editor warns you.
-- **Validators**, checked when it is used: required fields, linked issues done, child issues done, no change freeze in [Change Calendar](CHANGE-CALENDAR.md), and a change's [post-implementation review](#problems-and-changes) recorded.
+- **Validators**, checked when it is used: required fields, linked issues done, child issues done, the [customer's approval](#working-requests), no change freeze in [Change Calendar](CHANGE-CALENDAR.md), and a change's [post-implementation review](#problems-and-changes) recorded.
 - **Actions**, run after it, with the rights of the person using it: set a field, assign, clear the resolution, add a comment, create a linked issue, notify people, call a webhook (https and public addresses only) or run a [Flow](FLOWS.md). Webhooks and Flows run shortly after the change, from a queue: at most 60 a minute and 1,000 waiting per tenant. A Flow runs only if the person using the transition may run it themself, and never when a Flow led to the change or three Flows already did. A failed or skipped webhook or Flow is noted in the issue's history; the status change stands.
 - **An approval**: who may approve, for how long, and whether the person asking may approve their own change. Approving it follows the [Approvals](APPROVALS.md) rules: a person signed in to the web app or the desktop client, with their own role and a recent sign-in; API keys, tokens and AI clients cannot approve.
 
@@ -363,6 +363,7 @@ A dashboard holds at most 20 gadgets; each person keeps at most 50 dashboards.
 **Project Settings**, **Notifications** says who hears of each change: the assignee, the reporter, the watchers or the project lead. By default comments, status changes and resolutions reach the assignee, the reporter and the watchers; other changes reach the watchers; a new issue reaches nobody. Project administrators change the rules; **Use Defaults** puts them back.
 
 - Nobody hears of their own change.
+- **Wording** gives a project's notices their own title and text, for staff and for customers. Both may hold `{key}`, `{summary}`, `{actor}`, `{project}` and `{status}`; leave one empty to keep the usual words. Mail still leaves from the address set for WeManageIt.
 - Assignment and mentions always reach the person named, even when other rules do not.
 - **Mute This Project for Me** stops a project's notices to you, except assignment and mentions. `wmi work mute <PROJECT>` does the same.
 - Each notice is checked when it is sent: people who may no longer browse the issue get nothing.
@@ -429,6 +430,9 @@ In **Project Settings**, **Service Desk**, **Settings**, a project administrator
 - chooses who may use it: **Every Customer Account May Use It**, or organisations and customers added under **Who May Use It**. People who may browse the project may always use it;
 - may name a **Knowledge Base Space**: the key of a public Docs space whose pages the portal offers as help articles;
 - may turn on **Ask Customers to Rate Resolved Requests**;
+- may turn on **Answer Questions From the Knowledge Base**: customers ask a question and AI answers from the space's published articles, which it lists. Only those articles and the question are sent, with the AI rights of the administrator who turned it on. When the articles hold no answer, or AI is not available, customers see the closest articles;
+- may write an **Announcement**, shown over the desk's portal pages until a date you choose, as information or as a warning;
+- may give statuses **Customer Status Names**, which customers read in place of the statuses' own names, on the portal and in notices;
 - may turn on **Show Staff Replies as From Support**: customers then see every staff reply as from Support. Otherwise they see the member of staff's display name (or Support when they have none), never a username;
 - sets the desk's limits: **Files per Customer (MB)** (200 by default), **Files for This Desk (MB)** (10240 by default) and **New Requests per Minute** for the whole desk (30 by default). Files staff show on the portal do not count.
 
@@ -446,7 +450,7 @@ Customer email addresses are masked for agents who do not administer the project
 
 ### Request Types
 
-**Request Types** are what customers choose on the portal, grouped into a catalogue. Each names the issue type it opens, a group, an icon, and the form's fields, taken from the project's custom fields (text, long text, URL, number, date, select, multi-select and checkboxes). A field may be required, hidden (it takes its default) or shown only when an earlier field has a given value. A request type in use cannot be removed; hide it instead.
+**Request Types** are what customers choose on the portal, grouped into a catalogue. Each names the issue type it opens, a group, an icon, and the form's fields, taken from the project's custom fields (text, long text, URL, number, date, select, multi-select, checkboxes and inventory assets). An asset field offers only the assets listed on the form, under names you give them, so customers never see the rest of the inventory. A field may be required, hidden (it takes its default) or shown only when an earlier field has a given value. A request type in use cannot be removed; hide it instead.
 
 ### The Portal
 
@@ -470,6 +474,10 @@ The person who raised a request, and its participants, hear of new public replie
 A request opens like any issue, with a **Customer Request** panel: who raised it, their organisation, their other requests, its **Participants** (people with **Edit Issues** add and remove them) and the SLAs. Comments are internal by default; choosing **The Customer Too (Public)** says so plainly and asks before the reply is sent. **Canned Response** inserts a saved reply. A file is hidden from the customer until **Show On Portal** is ticked on it.
 
 Every public reply from staff, whether from the issue view or the portal, counts as the first response for the SLAs and tells the customer. An internal note stays internal: editing it to public is refused; post a new public reply instead.
+
+**Raise a Request** on the project's **Queues** tab raises one for a customer, after a phone call for example: name them by their whole username or email address, and fill in the same form as the portal's. They are its reporter and are told; the history shows who raised it. It needs **Create Issues**.
+
+**Customer Approvals**, in the same panel, asks the person who raised the request, or somebody else who sees it on the portal, to approve something. They answer **Approve** or **Decline** there, once, with a note; the assignee and whoever asked hear of it. A workflow transition may require it (the **Customer Approved** validator): at least one question, and every one that was not withdrawn approved. AI clients cannot answer.
 
 Once a request is resolved, **Draft Article** saves a draft in the knowledge base from its description and public replies, never internal notes. Drafts wait under the space's **Article Drafts From Requests** page, which Docs keeps from everyone but the space's administrators (a deny for everyone), so customers, public readers, public sites and exports never see them. A space administrator reviews a draft and moves it out of that page to publish it. You need the right to add pages to the space.
 
@@ -717,6 +725,7 @@ An issue's **Helpers** panel offers AI helpers once an administrator allows AI f
 | Suggest Assignee and Component | Edit; AI propose | A person who worked on the project lately and a component, with **Apply Suggestion** |
 | Draft Reply | Comment; AI propose | A reply to the reporter, placed in the comment box as internal for you to edit before adding |
 | Explain Alert | Browse; AI explain | What an alert or failure in the ticket likely means and the first checks to make |
+| Break Down | Create; AI propose | Up to 10 child issues to pick, edit and create |
 
 Only the helpers you may use are shown. Ticket text is sent as data, never as instructions, and the answer is shown as plain text. Internal comments go to local models; cloud models get them only when **Let Cloud Models Read Internal Comments** is on in Work Settings, and the answer says when they were left out. A reply draft never uses internal comments, whatever the model. Up to the 30 newest comments are sent, within 20,000 bytes in all: when the ticket is long, the oldest comments are left out first.
 

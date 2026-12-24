@@ -1422,6 +1422,14 @@ export type Desk = {
   accent?: "default" | "calm" | "warm" | "plain";
   footer?: string;
   logo?: boolean;
+  /** A notice over the portal's pages, until a day when one is set. */
+  announcement?: string;
+  announcementLevel?: "info" | "warning";
+  announcementUntil?: string;
+  /** What customers read for statuses, by status ID. */
+  statusNames?: Record<string, string>;
+  /** AI answers customers' questions from the knowledge base. */
+  answers?: boolean;
   /** Who is on call now (read only). */
   onCallNow?: string;
 };
@@ -1440,6 +1448,8 @@ export type RequestField = {
   hidden: boolean;
   default?: unknown;
   showWhen?: ShowWhen | null;
+  /** The assets an asset field offers. */
+  assets?: Option[];
 };
 export type RequestType = {
   id: string;
@@ -2151,7 +2161,8 @@ export const importApi = {
     ),
 };
 
-export type AIHelper = "summary" | "suggest" | "reply" | "explain";
+export type AIHelper =
+  "summary" | "suggest" | "reply" | "explain" | "breakdown";
 export type AIAnswer = {
   text: string;
   provider: string;

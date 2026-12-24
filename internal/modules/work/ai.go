@@ -157,6 +157,15 @@ func (m *Module) aiHelperList(w http.ResponseWriter, r *http.Request) {
 			out.Helpers = append(out.Helpers, name)
 		}
 	}
+	if can["create"] {
+		ok, seen := allowed["propose"]
+		if !seen {
+			ok = m.AIAllowed(ctx, u, "propose", "work_issue", x.id)
+		}
+		if ok {
+			out.Helpers = append(out.Helpers, "breakdown")
+		}
+	}
 	platform.JSON(w, 200, out)
 }
 

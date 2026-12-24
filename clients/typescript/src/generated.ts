@@ -2062,6 +2062,8 @@ export type WebsiteReport = { baseImages: string[] | null; build: string; ci: st
 export type WebsiteReviewInput = { action: string; note?: string; version: number; };
 export type WebsiteSite = { assetDirs: string[] | null; branch: string; checkUrl: string; container: string; contentDir: string; domains: string[] | null; environment: string; environmentId: string; id: string; image: string; name: string; previewDockerfile: string; previewEnvironmentId: string; previewPort: number; repository: string; repositoryId: string; role: string; updatedAt: string; version: number; };
 export type WebsiteSiteInput = { assetDirs?: string[]; branch?: string; checkUrl?: string; container?: string; contentDir?: string; domains?: string[]; environmentId?: string; image?: string; name: string; previewDockerfile?: string; previewEnvironmentId?: string; previewPort?: number; repositoryId: string; version?: number; };
+export type WorkAIBreakdown = { items: ({ description: string; summary: string; })[] | null; locality: string; model: string; provider: string; redacted: boolean; text: string; };
+export type WorkAIBreakdownItem = { description: string; summary: string; };
 export type WorkAIDraft = { description: string; locality: string; model: string; provider: string; redacted: boolean; summary: string; text: string; };
 export type WorkAIHelperInput = { helper: string; };
 export type WorkAIHelperResult = { assigneeId: string; assigneeName: string; componentId: string; componentName: string; helper: string; internalLeftOut: boolean; locality: string; model: string; provider: string; redacted: boolean; text: string; };
@@ -2099,14 +2101,18 @@ export type WorkComponent = { archived: boolean; assignLead: boolean; descriptio
 export type WorkComponentInput = { archived?: boolean; assignLead?: boolean | null; description?: string; leadId?: string; name: string; teamId?: string; };
 export type WorkConfigImport = { check: boolean; notes: string[] | null; project: string; reused: string[] | null; workflows: string[] | null; };
 export type WorkConfigYAML = string;
+export type WorkCreatedRequest = { key: string; };
 export type WorkCustomer = { email: string; id: string; masked: boolean; name: string; orgs: string[] | null; };
+export type WorkCustomerApproval = { approverId: string; approverName: string; askedAt: string; askedByName: string; decidedAt: string | null; id: string; note: string; question: string; state: string; };
+export type WorkCustomerApprovalInput = { person?: string; question: string; };
 export type WorkCustomerContext = { customer: boolean; email: string; id: string; masked: boolean; name: string; org: string; requests: ({ key: string; status: string; summary: string; })[] | null; };
 export type WorkCustomerCreated = { id: string; setupSent: boolean; };
 export type WorkCustomerInput = { displayName?: string; email?: string; orgId?: string; sendSetup?: boolean; username: string; };
+export type WorkCustomerRequestInput = { customer: string; description?: string; fields?: Record<string, unknown> | null; orgId?: string; pluginValues?: Record<string, unknown> | null; requestTypeId: string; summary: string; };
 export type WorkDashboard = { description: string; gadgets: ({ boardId: string; chart: string; days: number; field: string; filterId: string; id: string; kind: string; limit: number; plugin: string; project: string; title: string; wql: string; yField: string; })[] | null; id: string; mine: boolean; name: string; ownerId: string; ownerName: string; shares: ({ id: string; kind: string; })[] | null; updatedAt: string; version: number; };
 export type WorkDashboardInput = { description?: string; gadgets?: ({ boardId?: string; chart?: string; days?: number; field?: string; filterId?: string; id?: string; kind?: string; limit?: number; plugin?: string; project?: string; title?: string; wql?: string; yField?: string; })[] | null; name: string; shares?: ({ id?: string; kind?: string; })[] | null; version?: number; };
 export type WorkDeliveryReport = { days: number; deployments: number; environments: string[] | null; failed: number; leadHours: number | null; perWeek: number; restoreHours: number | null; weeks: ({ failed: number; start: string; succeeded: number; })[] | null; };
-export type WorkDesk = { accent?: string; allCustomers?: boolean; csat?: boolean; customerQuotaMb?: number; deskQuotaMb?: number; enabled?: boolean; footer?: string; hideAgentNames?: boolean; inCalendarFeed?: boolean; intro?: string; knowledgeSpace?: string; logo?: boolean; name?: string; onCallNow?: string; onCallSchedule?: string; requestsPerMinute?: number; };
+export type WorkDesk = { accent?: string; allCustomers?: boolean; announcement?: string; announcementLevel?: string; announcementUntil?: string; answers?: boolean; answersAs?: string; csat?: boolean; customerQuotaMb?: number; deskQuotaMb?: number; enabled?: boolean; footer?: string; hideAgentNames?: boolean; inCalendarFeed?: boolean; intro?: string; knowledgeSpace?: string; logo?: boolean; name?: string; onCallNow?: string; onCallSchedule?: string; requestsPerMinute?: number; statusNames?: Record<string, string> | null; };
 export type WorkDeskAccess = { kind: string; name: string; principalId: string; };
 export type WorkDeskAccessList = ({ kind?: string; name?: string; principalId?: string; })[] | null;
 export type WorkDeskLogo = { data: string; };
@@ -2164,6 +2170,8 @@ export type WorkMoveInput = { after?: string; before?: string; column?: number; 
 export type WorkMovePlan = { levels: ({ archived: boolean; default: boolean; description: string; id: string; issues: number; members: ({ id: string; kind: string; name: string; })[] | null; name: string; projectId: string; usable: boolean; version: number; })[] | null; lost: string[] | null; projectId: string; required: ({ archived: boolean; default: unknown; description: string; editAccess: string; id: string; name: string; options: ({ children: ({ disabled: boolean; id: string; value: string; })[]; disabled: boolean; id: string; value: string; })[] | null; pluginType: string; position: number; projectIds: string[] | null; required: boolean; type: string; typeIds: string[] | null; validation: { max: number | null; maxLength: number; min: number | null; }; version: number; viewAccess: string; })[] | null; securityNeeded: boolean; statusId: string; statuses: ({ archived: boolean; category: string; id: string; name: string; position: number; })[] | null; subTasks: number; typeId: string; types: ({ archived: boolean; description: string; icon: string; id: string; level: number; name: string; position: number; })[] | null; };
 export type WorkMuteInput = { muted?: boolean; };
 export type WorkMyWork = { assigned: ({ assigneeId: string; assigneeName: string; createdAt: string; custom: Record<string, unknown> | null; deletedAt: string | null; dueDate: string | null; extra: Record<string, string> | null; flagged: boolean; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; revision: number; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; recent: ({ assigneeId: string; assigneeName: string; createdAt: string; custom: Record<string, unknown> | null; deletedAt: string | null; dueDate: string | null; extra: Record<string, string> | null; flagged: boolean; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; revision: number; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; watching: ({ assigneeId: string; assigneeName: string; createdAt: string; custom: Record<string, unknown> | null; deletedAt: string | null; dueDate: string | null; extra: Record<string, string> | null; flagged: boolean; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; revision: number; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; };
+export type WorkNoticeText = { body: string; title: string; };
+export type WorkNoticeTexts = { kinds?: string[] | null; texts?: Record<string, { body?: string; title?: string; }> | null; };
 export type WorkNotifyRulesInput = { rules: Record<string, string[] | null> | null; };
 export type WorkOrg = { id?: string; members?: ({ name?: string; userId?: string; })[] | null; name: string; };
 export type WorkParticipant = { addedAt: string; id: string; name: string; };
@@ -2194,7 +2202,7 @@ export type WorkReleaseNotes = { issues: number; markdown: string; project: stri
 export type WorkReleaseRef = { key: string; title: string; url: string; };
 export type WorkReleaseVersion = { done: number; id: string; name: string; open: number; projectKey: string; projectName: string; releaseDate: string | null; released: boolean; };
 export type WorkReport = { bars: ({ label: string; values: number[] | null; })[] | null; categories: string[] | null; forecast: { date: string; done: number; early: string; late: string; perWeek: number; remaining: number; target: string; total: number; unestimated: number; } | null; kind: string; note: string; series: ({ label: string; points: ({ at: string; value: number; })[] | null; })[] | null; sprint: { added: number; carriedTo: string; committed: number; completed: number; issues: ({ added: boolean; done: boolean; estimate: number; key: string; removed: boolean; summary: string; })[] | null; notCompleted: number; removed: number; unit: string; } | null; sprintId: string; unit: string; };
-export type WorkRequestType = { description?: string; fields?: ({ default?: unknown; fieldId?: string; help?: string; hidden?: boolean; label?: string; required?: boolean; showWhen?: { equals?: string; fieldId?: string; } | null; })[] | null; group?: string; hidden?: boolean; icon?: string; id?: string; name: string; pluginForm?: string; position?: number; projectId?: string; typeId: string; };
+export type WorkRequestType = { description?: string; fields?: ({ assets?: ({ children?: ({ disabled?: boolean; id?: string; value?: string; })[]; disabled?: boolean; id?: string; value?: string; })[] | null; default?: unknown; fieldId?: string; help?: string; hidden?: boolean; label?: string; required?: boolean; showWhen?: { equals?: string; fieldId?: string; } | null; })[] | null; group?: string; hidden?: boolean; icon?: string; id?: string; name: string; pluginForm?: string; position?: number; projectId?: string; typeId: string; };
 export type WorkRetroInput = { actions?: string; toImprove?: string; version: number; wentWell?: string; };
 export type WorkRisk = { createdBy: string; description: string; id: string; impact: number; issueKey: string; likelihood: number; score: number; status: string; title: string; updatedAt: string; };
 export type WorkRiskInput = { description?: string; impact?: number; issueKey?: string; likelihood?: number; status?: string; title: string; };
@@ -13030,6 +13038,48 @@ export interface Operations {
    */
   removeLink(id: string): Promise<unknown>;
   /**
+   * Raise a request for a customer.
+   * Create permission on a project with an open desk. customer is a whole username or email address of someone who may use the desk; anyone else answers the same 400. The form is the request type's, as on the portal. The customer is the reporter and is told; the history names the caller. 30 a minute. Audited.
+   * `POST /api/work/projects/{project}/requests` · requires any role.
+   */
+  raiseRequestForCustomer(project: string, body: WorkCustomerRequestInput): Promise<WorkCreatedRequest>;
+  /**
+   * Read a project's notice wording.
+   * Browse permission. The title and text a project gives each kind of notice; kinds lists them. Missing ones keep the usual words.
+   * `GET /api/work/projects/{project}/notice-texts` · requires any role.
+   */
+  readProjectSNoticeWording(project: string, query?: Query): Promise<WorkNoticeTexts>;
+  /**
+   * Change a project's notice wording.
+   * Project administrators. Replaces the wording. Both texts may hold {key}, {summary}, {actor}, {project} and {status}. Audited.
+   * `PUT /api/work/projects/{project}/notice-texts` · requires any role.
+   */
+  changeProjectSNoticeWording(project: string, body: WorkNoticeTexts): Promise<WorkNoticeTexts>;
+  /**
+   * List a request's customer approvals.
+   * Browse permission. What customers were asked to approve, and their answers, newest first.
+   * `GET /api/work/issues/{issue}/customer-approvals` · requires any role.
+   */
+  listRequestSCustomerApprovals(issue: string, query?: Query): Promise<WorkCustomerApproval[]>;
+  /**
+   * Ask a customer to approve.
+   * Edit permission, customer requests only. person is a whole username or email address of someone who sees the request on the portal; empty asks whoever raised it. They answer on the portal. Audited.
+   * `POST /api/work/issues/{issue}/customer-approvals` · requires any role.
+   */
+  askCustomerToApprove(issue: string, body: WorkCustomerApprovalInput): Promise<WorkCustomerApproval[]>;
+  /**
+   * Withdraw a customer approval.
+   * Edit permission. Only a question still waiting. Audited.
+   * `DELETE /api/work/issues/{issue}/customer-approvals/{id}` · requires any role.
+   */
+  withdrawCustomerApproval(issue: string, id: string): Promise<WorkCustomerApproval[]>;
+  /**
+   * Suggest child issues.
+   * Create permission, and AI propose for Work issues. At most 10 suggestions as plain text; nothing is created. Audited as work.ai.breakdown.
+   * `POST /api/work/issues/{issue}/ai/breakdown` · requires any role.
+   */
+  suggestChildIssues(issue: string): Promise<WorkAIBreakdown>;
+  /**
    * List a request's participants.
    * Browse permission. The people beside the reporter who see the request on the portal, reply to it and hear of replies.
    * `GET /api/work/issues/{issue}/participants` · requires any role.
@@ -19336,6 +19386,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveTenant: ["POST","/api/tenants/{id}/archive",["id"],true],
   archiveVectorStore: ["POST","/api/flows/ai/vector-stores/archive",[],true],
   archiveWorkProject: ["POST","/api/work/projects/{project}/archive",["project"],false],
+  askCustomerToApprove: ["POST","/api/work/issues/{issue}/customer-approvals",["issue"],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   askForAccessToConnection: ["POST","/api/remote/requests",[],true],
   askForApplyOfPlan: ["POST","/api/iac/runs/{id}/apply",["id"],true],
@@ -19485,6 +19536,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeProductionOnlyCredentials: ["PUT","/api/recovery/production-credentials",[],true],
   changeProjectSAlertIntake: ["PUT","/api/work/projects/{project}/alert-intake",["project"],true],
   changeProjectSEmailIn: ["PUT","/api/work/projects/{project}/email-in",["project"],true],
+  changeProjectSNoticeWording: ["PUT","/api/work/projects/{project}/notice-texts",["project"],true],
   changeProjectSNotificationRules: ["PUT","/api/work/projects/{project}/notifications",["project"],true],
   changeProjectSServiceDesk: ["PUT","/api/work/projects/{project}/desk",["project"],true],
   changePrometheusMetricsSettings: ["PUT","/api/metrics/settings",[],true],
@@ -20428,6 +20480,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRemoteInstances: ["GET","/api/remote-instances",[],false],
   listRemoteSessions: ["GET","/api/remote/sessions",[],false],
   listRepositoryTags: ["GET","/api/registries/{id}/tags",["id"],false],
+  listRequestSCustomerApprovals: ["GET","/api/work/issues/{issue}/customer-approvals",["issue"],false],
   listRequestSParticipants: ["GET","/api/work/issues/{issue}/participants",["issue"],false],
   listResourceSyncs: ["GET","/api/gitops/syncs",[],false],
   listResourceTypes: ["GET","/api/resource-types",[],false],
@@ -20755,6 +20808,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   queueProcedure: ["POST","/api/procedures/{id}/run",["id"],true],
   queuePublicImagePull: ["POST","/api/environments/{id}/images/pull",["id"],true],
   queueResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/refresh",["id"],false],
+  raiseRequestForCustomer: ["POST","/api/work/projects/{project}/requests",["project"],true],
   rankIssue: ["POST","/api/work/issues/{issue}/rank",["issue"],true],
   rankServersByRisk: ["GET","/api/assessments/risk",[],false],
   readAIClients: ["GET","/api/ai/access",[],false],
@@ -21037,6 +21091,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readProjectSAlertIntake: ["GET","/api/work/projects/{project}/alert-intake",["project"],false],
   readProjectSChatConnector: ["GET","/api/work/projects/{project}/chat",["project"],false],
   readProjectSEmailIn: ["GET","/api/work/projects/{project}/email-in",["project"],false],
+  readProjectSNoticeWording: ["GET","/api/work/projects/{project}/notice-texts",["project"],false],
   readProjectSNotificationRules: ["GET","/api/work/projects/{project}/notifications",["project"],false],
   readProjectSPluginPanelSwitch: ["GET","/api/work/projects/{project}/plugin-panels",["project"],false],
   readProjectSRights: ["GET","/api/work/projects/{project}/rules",["project"],false],
@@ -21768,6 +21823,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
   streamLivePanels: ["POST","/api/observe/stream",[],true],
   subscribeToSavedFilter: ["PUT","/api/work/filters/{id}/subscription",["id"],true],
+  suggestChildIssues: ["POST","/api/work/issues/{issue}/ai/breakdown",["issue"],false],
   suggestFieldValues: ["GET","/api/search/suggest",[],false],
   suggestRunbooks: ["GET","/api/runbooks/suggest",[],false],
   suggestStackCommands: ["GET","/api/stacks/{id}/commands",["id"],false],
@@ -21992,6 +22048,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   watchPage: ["PUT","/api/docs/pages/{id}/watch",["id"],false],
   whoIsOnCall: ["GET","/api/oncall/now",[],false],
   whoNotificationAudienceReaches: ["GET","/api/notify/audiences/{id}/resolve",["id"],false],
+  withdrawCustomerApproval: ["DELETE","/api/work/issues/{issue}/customer-approvals/{id}",["issue","id"],false],
   withdrawProposal: ["POST","/api/incidents/{id}/proposals/{proposal}/withdraw",["id","proposal"],false],
   withdrawPublishWaitingForApproval: ["POST","/api/recovery/plans/{id}/withdraw",["id"],true],
   withdrawWaitingStatusChange: ["POST","/api/work/pending/{id}/cancel",["id"],false],

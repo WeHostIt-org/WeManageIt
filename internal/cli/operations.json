@@ -24193,6 +24193,105 @@
     "Status": 204
   },
   {
+    "Name": "raiseRequestForCustomer",
+    "Method": "POST",
+    "Path": "/api/work/projects/{project}/requests",
+    "Title": "Raise a request for a customer",
+    "Note": "Create permission on a project with an open desk. customer is a whole username or email address of someone who may use the desk; anyone else answers the same 400. The form is the request type's, as on the portal. The customer is the reporter and is told; the history names the caller. 30 a minute. Audited.",
+    "Access": "user",
+    "Input": "WorkCustomerRequestInput",
+    "Output": "WorkCreatedRequest",
+    "Params": [
+      "project"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readProjectSNoticeWording",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/notice-texts",
+    "Title": "Read a project's notice wording",
+    "Note": "Browse permission. The title and text a project gives each kind of notice; kinds lists them. Missing ones keep the usual words.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkNoticeTexts",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeProjectSNoticeWording",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/notice-texts",
+    "Title": "Change a project's notice wording",
+    "Note": "Project administrators. Replaces the wording. Both texts may hold {key}, {summary}, {actor}, {project} and {status}. Audited.",
+    "Access": "user",
+    "Input": "WorkNoticeTexts",
+    "Output": "WorkNoticeTexts",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRequestSCustomerApprovals",
+    "Method": "GET",
+    "Path": "/api/work/issues/{issue}/customer-approvals",
+    "Title": "List a request's customer approvals",
+    "Note": "Browse permission. What customers were asked to approve, and their answers, newest first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCustomerApproval[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "askCustomerToApprove",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/customer-approvals",
+    "Title": "Ask a customer to approve",
+    "Note": "Edit permission, customer requests only. person is a whole username or email address of someone who sees the request on the portal; empty asks whoever raised it. They answer on the portal. Audited.",
+    "Access": "user",
+    "Input": "WorkCustomerApprovalInput",
+    "Output": "WorkCustomerApproval[]",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "withdrawCustomerApproval",
+    "Method": "DELETE",
+    "Path": "/api/work/issues/{issue}/customer-approvals/{id}",
+    "Title": "Withdraw a customer approval",
+    "Note": "Edit permission. Only a question still waiting. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkCustomerApproval[]",
+    "Params": [
+      "issue",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "suggestChildIssues",
+    "Method": "POST",
+    "Path": "/api/work/issues/{issue}/ai/breakdown",
+    "Title": "Suggest child issues",
+    "Note": "Create permission, and AI propose for Work issues. At most 10 suggestions as plain text; nothing is created. Audited as work.ai.breakdown.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkAIBreakdown",
+    "Params": [
+      "issue"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listRequestSParticipants",
     "Method": "GET",
     "Path": "/api/work/issues/{issue}/participants",

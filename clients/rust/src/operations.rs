@@ -17704,6 +17704,75 @@ impl Client {
         self.call("DELETE", &crate::path("/api/work/links/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Raise a request for a customer.
+    ///
+    /// Create permission on a project with an open desk. customer is a whole username or email address of someone who may use the desk; anyone else answers the same 400. The form is the request type's, as on the portal. The customer is the reporter and is told; the history names the caller. 30 a minute. Audited.
+    ///
+    /// `POST /api/work/projects/{project}/requests` · requires any role.
+    ///
+    /// Body schema: `WorkCustomerRequestInput` in the OpenAPI contract.
+    pub async fn raise_request_for_customer<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/projects/{project}/requests", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a project's notice wording.
+    ///
+    /// Browse permission. The title and text a project gives each kind of notice; kinds lists them. Missing ones keep the usual words.
+    ///
+    /// `GET /api/work/projects/{project}/notice-texts` · requires any role.
+    pub async fn read_project_s_notice_wording(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/notice-texts", &[("project", project)]), query, None).await
+    }
+
+    /// Change a project's notice wording.
+    ///
+    /// Project administrators. Replaces the wording. Both texts may hold {key}, {summary}, {actor}, {project} and {status}. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/notice-texts` · requires any role.
+    ///
+    /// Body schema: `WorkNoticeTexts` in the OpenAPI contract.
+    pub async fn change_project_s_notice_wording<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/notice-texts", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a request's customer approvals.
+    ///
+    /// Browse permission. What customers were asked to approve, and their answers, newest first.
+    ///
+    /// `GET /api/work/issues/{issue}/customer-approvals` · requires any role.
+    pub async fn list_request_s_customer_approvals(&self, issue: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/issues/{issue}/customer-approvals", &[("issue", issue)]), query, None).await
+    }
+
+    /// Ask a customer to approve.
+    ///
+    /// Edit permission, customer requests only. person is a whole username or email address of someone who sees the request on the portal; empty asks whoever raised it. They answer on the portal. Audited.
+    ///
+    /// `POST /api/work/issues/{issue}/customer-approvals` · requires any role.
+    ///
+    /// Body schema: `WorkCustomerApprovalInput` in the OpenAPI contract.
+    pub async fn ask_customer_to_approve<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/customer-approvals", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Withdraw a customer approval.
+    ///
+    /// Edit permission. Only a question still waiting. Audited.
+    ///
+    /// `DELETE /api/work/issues/{issue}/customer-approvals/{id}` · requires any role.
+    pub async fn withdraw_customer_approval(&self, issue: &str, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/work/issues/{issue}/customer-approvals/{id}", &[("issue", issue), ("id", id)]), &[], None).await
+    }
+
+    /// Suggest child issues.
+    ///
+    /// Create permission, and AI propose for Work issues. At most 10 suggestions as plain text; nothing is created. Audited as work.ai.breakdown.
+    ///
+    /// `POST /api/work/issues/{issue}/ai/breakdown` · requires any role.
+    pub async fn suggest_child_issues(&self, issue: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/issues/{issue}/ai/breakdown", &[("issue", issue)]), &[], None).await
+    }
+
     /// List a request's participants.
     ///
     /// Browse permission. The people beside the reporter who see the request on the portal, reply to it and hear of replies.

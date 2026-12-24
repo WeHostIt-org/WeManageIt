@@ -533,6 +533,12 @@ export default function IssueView({
           <InfrastructurePanel issue={issue} writable={writable} />
           <AIHelpers
             issue={issue}
+            childTypes={types.filter(
+              (t) =>
+                !t.archived &&
+                (t.level === level - 1 || (level === 0 && t.level === -1)) &&
+                !!project?.issueTypeIds.includes(t.id),
+            )}
             writable={writable}
             onDraft={(text) => {
               setDraft((d) => ({ text, n: (d?.n ?? 0) + 1 }));
@@ -1328,6 +1334,7 @@ const fieldNames: Record<string, string> = {
   remainingEstimate: "Remaining",
   parent: "Parent",
   security: "Security level",
+  customerApproval: "Customer approval",
   created: "Created",
   worklog: "Work logged",
   attachment: "File",

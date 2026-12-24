@@ -437,7 +437,7 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 		m.activity(ctx, p, x.id, "commented", v.UserID, v.Name)
 	}
 	if in.Visibility == "public" && staffReply(x.reporterID, v) {
-		m.tellCustomer(ctx, x.id, "New Reply", v.UserID)
+		m.tellCustomer(ctx, x.id, "reply", "New Reply", v.UserID)
 	}
 	list, err := m.comments(ctx, v, can, x.id, id)
 	if err != nil || len(list) == 0 {

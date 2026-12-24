@@ -40,6 +40,12 @@ import {
   type SLAState,
   type Status,
 } from "./model";
+import {
+  AssetOptions,
+  CustomerApprovals,
+  DeskExtras,
+  RaiseRequest,
+} from "./Customers";
 import { Participants } from "./Participants";
 import { TabHead } from "./ui";
 import "./work.css";
@@ -53,6 +59,7 @@ const formFieldTypes = [
   "select",
   "multiselect",
   "checkbox",
+  "asset",
 ];
 const enc = encodeURIComponent;
 
@@ -137,7 +144,12 @@ function DeskSettings({
   const [schedules, setSchedules] = useState<{ id: string; name: string }[]>(
     [],
   );
+  const [statuses, setStatuses] = useState<Status[]>([]);
   useEffect(() => {
+    workApi
+      .statuses()
+      .then((l) => setStatuses(l.filter((s) => !s.archived)))
+      .catch(() => setStatuses([]));
     deskApi
       .desk(project.key)
       .then(setD)
@@ -236,6 +248,15 @@ function DeskSettings({
             onChange={(e) => set({ csat: e.target.checked })}
           />
           Ask Customers to Rate Resolved Requests
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!d.answers}
+            disabled={!d.knowledgeSpace && !d.answers}
+            onChange={(e) => set({ answers: e.target.checked })}
+          />
+          Answer Questions From the Knowledge Base
         </label>
         <label className="check">
           <input
@@ -395,6 +416,7 @@ function DeskSettings({
           {admin && d.logo && <Button onClick={clearLogo}>Remove Logo</Button>}
         </div>
       </Field>
+      <DeskExtras desk={d} admin={admin} statuses={statuses} onChange={set} />
       {admin && (
         <div>
           <Button className="primary" onClick={save}>
@@ -823,6 +845,12 @@ function RequestTypeEditor({
                 </Field>
               )}
             </div>
+            {f?.type === "asset" && (
+              <AssetOptions
+                value={x.assets ?? []}
+                onChange={(assets) => setField(i, { assets })}
+              />
+            )}
             <label className="check">
               <input
                 type="checkbox"
@@ -1429,6 +1457,7 @@ export function RequestPanel({ issue }: { issue: Issue }) {
       )}
       <SLAChips states={sla} />
       <Participants issue={issue} />
+      <CustomerApprovals issue={issue} />
       {c && c.requests.length > 0 && (
         <>
           <h3 className="work-small-title">Other Requests</h3>
@@ -1514,6 +1543,7 @@ export default function WorkQueues({ project: open }: { project: Project }) {
   const [rows, setRows] = useState<IssueRow[] | null>(null);
   const [sla, setSla] = useState<Record<string, SLAState[]>>({});
   const [error, setError] = useState("");
+  const [raising, setRaising] = useState(false);
   const wqlOf = (q?: Queue) =>
     `project = ${project}` +
     (q?.wql ? ` AND (${q.wql})` : "") +
@@ -1571,7 +1601,16 @@ export default function WorkQueues({ project: open }: { project: Project }) {
     : ["key", "summary", "status", "assignee", "sla"];
   return (
     <div className="work-page">
-      <TabHead title="Queues" />
+      <TabHead title="Queues">
+        {open.desk && can(open, "create") && !open.archivedAt && (
+          <button type="button" onClick={() => setRaising(true)}>
+            Raise a Request
+          </button>
+        )}
+      </TabHead>
+      {raising && (
+        <RaiseRequest project={open} onClose={() => setRaising(false)} />
+      )}
       <ErrorBox error={error} />
       {!open.desk ? (
         <Empty title="No Service Desk">

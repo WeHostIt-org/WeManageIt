@@ -16957,6 +16957,72 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/work/links/{id}", {"id": id}), None, None)
 
+    def raise_request_for_customer(self, project: str, body: Any) -> Any:
+        """Raise a request for a customer.
+
+        Create permission on a project with an open desk. customer is a whole username or email address of someone who may use the desk; anyone else answers the same 400. The form is the request type's, as on the portal. The customer is the reporter and is told; the history names the caller. 30 a minute. Audited.
+
+        ``POST /api/work/projects/{project}/requests`` · requires any role.
+        Body schema: ``WorkCustomerRequestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/projects/{project}/requests", {"project": project}), None, body)
+
+    def read_project_s_notice_wording(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's notice wording.
+
+        Browse permission. The title and text a project gives each kind of notice; kinds lists them. Missing ones keep the usual words.
+
+        ``GET /api/work/projects/{project}/notice-texts`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/notice-texts", {"project": project}), query, None)
+
+    def change_project_s_notice_wording(self, project: str, body: Any) -> Any:
+        """Change a project's notice wording.
+
+        Project administrators. Replaces the wording. Both texts may hold {key}, {summary}, {actor}, {project} and {status}. Audited.
+
+        ``PUT /api/work/projects/{project}/notice-texts`` · requires any role.
+        Body schema: ``WorkNoticeTexts`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/notice-texts", {"project": project}), None, body)
+
+    def list_request_s_customer_approvals(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a request's customer approvals.
+
+        Browse permission. What customers were asked to approve, and their answers, newest first.
+
+        ``GET /api/work/issues/{issue}/customer-approvals`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/issues/{issue}/customer-approvals", {"issue": issue}), query, None)
+
+    def ask_customer_to_approve(self, issue: str, body: Any) -> Any:
+        """Ask a customer to approve.
+
+        Edit permission, customer requests only. person is a whole username or email address of someone who sees the request on the portal; empty asks whoever raised it. They answer on the portal. Audited.
+
+        ``POST /api/work/issues/{issue}/customer-approvals`` · requires any role.
+        Body schema: ``WorkCustomerApprovalInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/customer-approvals", {"issue": issue}), None, body)
+
+    def withdraw_customer_approval(self, issue: str, id: str) -> Any:
+        """Withdraw a customer approval.
+
+        Edit permission. Only a question still waiting. Audited.
+
+        ``DELETE /api/work/issues/{issue}/customer-approvals/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/work/issues/{issue}/customer-approvals/{id}", {"issue": issue, "id": id}), None, None)
+
+    def suggest_child_issues(self, issue: str) -> Any:
+        """Suggest child issues.
+
+        Create permission, and AI propose for Work issues. At most 10 suggestions as plain text; nothing is created. Audited as work.ai.breakdown.
+
+        ``POST /api/work/issues/{issue}/ai/breakdown`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/work/issues/{issue}/ai/breakdown", {"issue": issue}), None, None)
+
     def list_request_s_participants(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a request's participants.
 

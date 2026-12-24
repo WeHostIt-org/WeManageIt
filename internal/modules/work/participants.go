@@ -134,7 +134,7 @@ func (m *Module) addParticipant(ctx context.Context, r *http.Request, v Viewer, 
 		return platform.AuditTx(ctx, tx, r, "work.participant.add", x.key, "success", nil, map[string]string{"user": id})
 	})
 	if err == nil && added {
-		m.tellPortal(ctx, x.id, id, "You Were Added to a Request", v.UserID)
+		m.tellPortal(ctx, x.id, id, "participant", "You Were Added to a Request", v.UserID)
 	}
 	return err
 }

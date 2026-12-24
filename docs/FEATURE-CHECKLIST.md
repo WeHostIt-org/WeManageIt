@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 326 | 90 |
+| Platform | 334 | 91 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1833** | **333** |
+| **Total** | **1841** | **334** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2337,6 +2337,15 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3966 — Component lead as the default assignee of new issues
 - [x] WMI-3967 — Release a version: open issues, open merge requests and failed pipelines shown first, issues moved on, versions merged
 - [x] WMI-3968 — Releases across projects: versions of several projects with one date, released together
+- [x] WMI-3969 — Raise a request for a customer from the Queues tab, with the portal's form
+- [x] WMI-3970 — Customer approvals answered on the portal, and a workflow validator that requires them
+- [x] WMI-3971 — Portal announcements per desk, as information or a warning, until a chosen day
+- [x] WMI-3972 — Status names of their own for customers, on the portal and in notices
+- [x] WMI-3973 — Asset fields on request forms, offering only the assets the form lists
+- [x] WMI-3974 — Wording of a project's notices to staff and customers, with placeholders
+- [ ] WMI-3975 — A desk's own sending address for customer email (waits for a sender per message in Notifications)
+- [x] WMI-3976 — AI answers on the portal from the desk's published articles
+- [x] WMI-3977 — AI work breakdown: suggested child issues to pick, edit and create
 
 #### Performance
 
