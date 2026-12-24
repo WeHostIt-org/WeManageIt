@@ -1715,7 +1715,7 @@ impl Client {
 
     /// List DNS providers and their zones.
     ///
-    /// Connections of plugins that contribute network records (plugin API 19).
+    /// Connections of plugins that contribute network records (plugin API 22).
     ///
     /// `GET /api/ipam/dns/providers` · requires administrator.
     pub async fn list_d_n_s_providers_and_their_zones(&self, query: &[(&str, &str)]) -> Result<Value> {

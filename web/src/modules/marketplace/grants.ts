@@ -92,9 +92,9 @@ export function grants(m: Manifest) {
     for (const t of lc?.flowTemplates ?? []) out.push(`flow-template:${t.id}`);
     if (lc?.siteRoute) out.push("site-route");
   }
-  // API 19 (pluginkit grants19): DHCP leases and DNS records for the network
+  // API 22 (pluginkit grants22): DHCP leases and DNS records for the network
   // inventory.
-  if (m.api >= 19) {
+  if (m.api >= 22) {
     if (lc?.network?.leases) out.push("network:leases");
     if (lc?.network?.apply) out.push("network:dns");
   }

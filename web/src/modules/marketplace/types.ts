@@ -323,7 +323,7 @@ export type Contributes = {
   cutover?: { label: string } | null;
   /** API 17: routes for Docs public sites' own host names. */
   siteRoute?: { label: string; apply: string; remove: string } | null;
-  /** API 19: DHCP leases and DNS records for the network inventory. */
+  /** API 22: DHCP leases and DNS records for the network inventory. */
   network?: { label: string; leases?: string; records?: string } | null;
   /** API 20: read-only tools the assistant, MCP clients and the CLI run. */
   tools?: { id: string; label: string; description: string }[] | null;

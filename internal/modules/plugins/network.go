@@ -8,7 +8,7 @@ import (
 )
 
 // The network inventory (docs/NETWORK-INVENTORY.md): plugins that contribute
-// network (API 19) list DHCP leases and keep DNS records.
+// network (API 22) list DHCP leases and keep DNS records.
 
 // NetworkProvider is one plugin connection. ID is <plugin>|<connection>.
 type NetworkProvider struct {
@@ -76,7 +76,7 @@ func (m *Module) NetworkProviders(ctx context.Context) ([]NetworkProvider, error
 	for i := range list {
 		p := &list[i]
 		x := p.Manifest.Contributes.Network
-		if x == nil || p.Manifest.API < 19 {
+		if x == nil || p.Manifest.API < 22 {
 			continue
 		}
 		for _, c := range conns[p.ID] {
@@ -102,7 +102,7 @@ func (m *Module) networkRun(ctx context.Context, provider string, pick func(p *I
 	}
 	for i := range list {
 		p := &list[i]
-		if p.ID != plugin || p.Manifest.API < 19 || p.Manifest.Contributes.Network == nil || pick(p) == "" {
+		if p.ID != plugin || p.Manifest.API < 22 || p.Manifest.Contributes.Network == nil || pick(p) == "" {
 			continue
 		}
 		for _, c := range conns[p.ID] {

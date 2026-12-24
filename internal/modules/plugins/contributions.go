@@ -147,7 +147,7 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		if c.SiteRoute != nil && p.Manifest.API >= 17 {
 			add("siteRoute", "", c.SiteRoute.Label, nil)
 		}
-		if c.Network != nil && p.Manifest.API >= 19 {
+		if c.Network != nil && p.Manifest.API >= 22 {
 			add("network", "", c.Network.Label, nil)
 		}
 		for _, a := range c.Alerts {

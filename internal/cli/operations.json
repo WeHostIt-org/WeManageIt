@@ -2339,7 +2339,7 @@
     "Method": "GET",
     "Path": "/api/ipam/dns/providers",
     "Title": "List DNS providers and their zones",
-    "Note": "Connections of plugins that contribute network records (plugin API 19).",
+    "Note": "Connections of plugins that contribute network records (plugin API 22).",
     "Access": "admin",
     "Input": "",
     "Output": "NetworkDNSProvider[]",

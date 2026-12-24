@@ -3427,7 +3427,7 @@ export interface Operations {
   readDNSZonesAndChangeRequests(query?: Query): Promise<NetworkDNS>;
   /**
    * List DNS providers and their zones.
-   * Connections of plugins that contribute network records (plugin API 19).
+   * Connections of plugins that contribute network records (plugin API 22).
    * `GET /api/ipam/dns/providers` · requires administrator.
    */
   listDNSProvidersAndTheirZones(query?: Query): Promise<NetworkDNSProvider[]>;

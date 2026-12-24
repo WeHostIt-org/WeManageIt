@@ -1644,7 +1644,7 @@ class Operations:
     def list_d_n_s_providers_and_their_zones(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List DNS providers and their zones.
 
-        Connections of plugins that contribute network records (plugin API 19).
+        Connections of plugins that contribute network records (plugin API 22).
 
         ``GET /api/ipam/dns/providers`` · requires administrator.
         """

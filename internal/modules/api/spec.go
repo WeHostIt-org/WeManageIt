@@ -626,7 +626,7 @@ var catalog = []route{
 	{"POST", "/api/ipam/discovery/run", "Look around now", "", "NetworkDiscovery", "user", 200, "Needs the Inventory management right. Reads every source that is on and compares; answers when done."},
 	{"POST", "/api/ipam/findings/{id}", "Put a finding aside", "NetworkFindingInput", "OK", "user", 200, "Needs the Inventory management right. ignored with a reason, or false to show it again."},
 	{"GET", "/api/ipam/dns", "Read DNS zones and change requests", "", "NetworkDNS", "user", 200, "Needs the Inventory management right. The zones that follow the network inventory and the last 100 requests to change their records."},
-	{"GET", "/api/ipam/dns/providers", "List DNS providers and their zones", "", "NetworkDNSProvider[]", "admin", 200, "Connections of plugins that contribute network records (plugin API 19)."},
+	{"GET", "/api/ipam/dns/providers", "List DNS providers and their zones", "", "NetworkDNSProvider[]", "admin", 200, "Connections of plugins that contribute network records (plugin API 22)."},
 	{"PUT", "/api/ipam/dns/zones", "Follow a DNS zone", "NetworkDNSZone", "NetworkDNSZone", "admin", 200, "provider and zone as the provider lists them; its name comes from the provider. Nothing changes at the provider."},
 	{"DELETE", "/api/ipam/dns/zones/{id}", "Stop following a DNS zone", "", "OK", "admin", 200, "The provider keeps its records."},
 	{"GET", "/api/ipam/dns/drift", "Compare DNS records with the plan", "", "NetworkDrift", "user", 200, "Needs the Inventory management right. A, AAAA and PTR records that are missing, different, or extra; errors names zones that could not be read."},

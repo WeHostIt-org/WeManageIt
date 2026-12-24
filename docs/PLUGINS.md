@@ -1471,21 +1471,6 @@ The [event](#events) itself may add `actor`, who made the change in the service 
 - People see it when they may read that Server. Without a Server, only administrators and people who may read the audit trail see it.
 - Repeated events with the same `id` count once. Changes go when the events do, after 30 days.
 
-## DHCP leases and DNS records (API 19)
-
-`contributes.network` connects a DHCP server or a DNS provider to the [Network Inventory](NETWORK-INVENTORY.md). Core names no provider: each instance connection of a plugin that contributes it is offered there.
-
-```json
-"contributes": { "network": { "label": "Example DNS", "leases": "leases", "records": "records", "apply": "applyRecords" } }
-```
-
-- **`label`** (1 to 40 characters) names it, beside the connection's name. Give `leases`, or `records` with `apply`, or all three.
-- **`leases`**, a read handler, answers `{ "leases": [{ "address", "mac", "name" }] }`: the addresses in use now, at most 50,000. `mac` and `name` are optional.
-- **`records`**, a read handler, answers `{ "zones": [{ "id", "name", "records": [{ "id", "type", "name", "content", "ttl" }] }] }`: at most 500 zones and 50,000 records. Names are whole names (`web.example.com`), reverse zones included (`2.0.192.in-addr.arpa`). Core reads `A`, `AAAA` and `PTR` records and ignores the others.
-- **`apply`**, a write handler, gets `{ "key", "changes": [{ "zone", "id", "type", "name", "from", "to", "ttl" }] }` and answers `{ "results": [{ "ok", "error" }] }` in the same order. An empty `from` adds a record; otherwise the plugin changes the record `id` only while it still holds `from`, and says so when it does not. `key` is the same for every try of one request. Core never asks to delete a record.
-
-Only Core runs them: the plugin's page, nodes, Flows and the call route cannot. Core reads leases only once an administrator turns the source on, and calls `apply` only for records an administrator chose, by default after another administrator approved them. The plugin is listed for consent with `network:leases` and `network:dns`.
-
 ## Folders on a server and tools (API 20)
 
 `"api": 20` adds two things, both needed by plugins for software that reads its configuration from files, such as a reverse proxy.
@@ -1545,6 +1530,21 @@ Core holds a tool's run to reading, whatever its handler tries, since an AI clie
 - secrets are masked in its answer, its error and its logs, whoever asks: an AI client, the API or the command line. It hands out no files and reveals no secrets.
 
 A person runs up to 60 tools in any minute, counted over every Core of the installation, and an answer is at most 1 MiB. A service that changes something on a `GET` is beyond what Core can tell, so a tool must not ask for such an address.
+
+## DHCP leases and DNS records (API 22)
+
+`"api": 22` adds `contributes.network`, which connects a DHCP server or a DNS provider to the [Network Inventory](NETWORK-INVENTORY.md). Core names no provider: each instance connection of a plugin that contributes it is offered there.
+
+```json
+"contributes": { "network": { "label": "Example DNS", "leases": "leases", "records": "records", "apply": "applyRecords" } }
+```
+
+- **`label`** (1 to 40 characters) names it, beside the connection's name. Give `leases`, or `records` with `apply`, or all three.
+- **`leases`**, a read handler, answers `{ "leases": [{ "address", "mac", "name" }] }`: the addresses in use now, at most 50,000. `mac` and `name` are optional.
+- **`records`**, a read handler, answers `{ "zones": [{ "id", "name", "records": [{ "id", "type", "name", "content", "ttl" }] }] }`: at most 500 zones and 50,000 records. Names are whole names (`web.example.com`), reverse zones included (`2.0.192.in-addr.arpa`). Core reads `A`, `AAAA` and `PTR` records and ignores the others.
+- **`apply`**, a write handler, gets `{ "key", "changes": [{ "zone", "id", "type", "name", "from", "to", "ttl" }] }` and answers `{ "results": [{ "ok", "error" }] }` in the same order. An empty `from` adds a record; otherwise the plugin changes the record `id` only while it still holds `from`, and says so when it does not. `key` is the same for every try of one request. Core never asks to delete a record.
+
+Only Core runs them: the plugin's page, nodes, Flows and the call route cannot. Core reads leases only once an administrator turns the source on, and calls `apply` only for records an administrator chose, by default after another administrator approved them. The plugin is listed for consent with `network:leases` and `network:dns`.
 
 ## API
 

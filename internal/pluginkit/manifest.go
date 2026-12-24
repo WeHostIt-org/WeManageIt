@@ -47,11 +47,12 @@ import (
 // (see api17.go).
 // API 18 lets an event type be a change in WeManageIt's change timeline
 // (events[].change, see api18.go).
-// API 19 adds DHCP leases and DNS records for the network inventory (see
-// network.go).
 // API 20 adds folders a connection names on a server (folders.go) and
 // tools the assistant, MCP clients and the CLI may run (tools.go).
-const API = 20
+// API 22 adds DHCP leases and DNS records for the network inventory (see
+// network.go). 19 and 21 are kept for features that land beside it; it
+// does not need them.
+const API = 22
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"

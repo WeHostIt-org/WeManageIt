@@ -175,7 +175,7 @@ export interface SiteRouteMade { id: string; note?: string }
 /** What a site route's remove handler gets. */
 export interface SiteRouteRemoval { key: string; host: string; id: string }
 
-/** What a leases handler returns (contributes.network, API 19): the addresses in use now. */
+/** What a leases handler returns (contributes.network, API 22): the addresses in use now. */
 export interface NetworkLeases { leases: { address: string; mac?: string; name?: string }[] }
 
 /** What a records handler returns (contributes.network): the DNS zones it keeps, with whole names. */

@@ -2,7 +2,7 @@ package pluginkit
 
 import "strings"
 
-// Network (plugin API 19) lets the network inventory read a DHCP server's
+// Network (plugin API 22) lets the network inventory read a DHCP server's
 // leases and keep DNS records in step with the plan
 // (docs/NETWORK-INVENTORY.md). Core names no provider.
 //
@@ -32,8 +32,8 @@ func (m *Manifest) networkProblems(handler func(where, name, mode string), bad f
 		return
 	}
 	x := m.Contributes.Network
-	if m.API < 19 {
-		bad("contributes.network needs api 19")
+	if m.API < 22 {
+		bad("contributes.network needs api 22")
 	}
 	if l := strings.TrimSpace(x.Label); l == "" || len(l) > 40 {
 		bad("contributes.network: label is required, up to 40 characters")
@@ -57,18 +57,18 @@ func (m *Manifest) networkProblems(handler func(where, name, mode string), bad f
 
 // networkHandler says h is one of contributes.network's handlers.
 func (m *Manifest) networkHandler(h string) bool {
-	if m.API < 19 || m.Contributes == nil || m.Contributes.Network == nil || h == "" {
+	if m.API < 22 || m.Contributes == nil || m.Contributes.Network == nil || h == "" {
 		return false
 	}
 	x := m.Contributes.Network
 	return h == x.Leases || h == x.Records || h == x.Apply
 }
 
-// grants19 names what API 19 asks consent for: listing DHCP leases, and
+// grants22 names what API 22 asks consent for: listing DHCP leases, and
 // changing DNS records for the network inventory.
-func (m *Manifest) grants19() []string {
+func (m *Manifest) grants22() []string {
 	out := []string{}
-	if m.API < 19 || m.Contributes == nil || m.Contributes.Network == nil {
+	if m.API < 22 || m.Contributes == nil || m.Contributes.Network == nil {
 		return out
 	}
 	if m.Contributes.Network.Leases != "" {

@@ -430350,7 +430350,7 @@
     },
     "/api/ipam/dns/providers": {
       "get": {
-        "description": "Connections of plugins that contribute network records (plugin API 19).",
+        "description": "Connections of plugins that contribute network records (plugin API 22).",
         "operationId": "get_api_ipam_dns_providers",
         "parameters": [],
         "responses": {
