@@ -452,6 +452,7 @@ export type NamedConnection = {
   testedAt: string | null;
   testOk: boolean | null;
   testError: string;
+  testExplained?: import("../../lib/errorSummary").Explanation;
   lastReadAt?: string | null;
   reads?: HandlerRead[];
   // workspace owns the connection; absent for an instance connection.

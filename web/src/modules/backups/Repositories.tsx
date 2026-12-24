@@ -34,6 +34,7 @@ import { Bandwidth } from "./Bandwidth";
 import { KeysDialog } from "./Keys";
 import { ReplicationDialog } from "./Replication";
 import { formatDate, formatDateTime, shownZone } from "../../lib/datetime";
+import { ErrorSummary } from "../../components/ErrorSummary";
 import { HelpTip } from "../../components/HelpTip";
 
 type CheckSchedule = {
@@ -829,9 +830,10 @@ export default function Repositories({
                       </small>
                     )}
                     {r.syncError ? (
-                      <small className="error-text">
-                        Not synchronized: {r.syncError}
-                      </small>
+                      <>
+                        <small>Not synchronized</small>
+                        <ErrorSummary text={r.syncError} />
+                      </>
                     ) : (
                       r.syncedAt && (
                         <small>synchronized {formatDateTime(r.syncedAt)}</small>

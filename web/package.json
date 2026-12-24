@@ -96,6 +96,7 @@
     "test:tabs": "node tests/tab-strip.mjs",
     "test:setup": "node tests/setup-checklists.mjs",
     "test:notify-trace": "node tests/notify-trace.mjs",
+    "test:error-summary": "node tests/error-summary.mjs",
     "test:settings": "node tests/settings.mjs",
     "test:coediting": "node tests/coediting.mjs",
     "test:notifications": "node tests/notifications.mjs",

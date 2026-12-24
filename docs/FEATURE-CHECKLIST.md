@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 291 | 76 |
+| Platform | 294 | 73 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1856** | **324** |
+| **Total** | **1859** | **321** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3246,9 +3246,9 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P13 Readable Error Summaries With Expandable Detail**
 
-- [ ] WMI-3100 — Errors show a short summary and a fix link first, with the full original text expandable and copyable.
-- [ ] WMI-3101 — Core maps common errors (permission denied, network unreachable, repository locked, authentication failed) to plain summaries, with tests.
-- [ ] WMI-3102 — Backup failures show ages in readable units and the last successful recoverable snapshot.
+- [x] WMI-3100 — Errors show a short summary and a fix link first, with the full original text expandable and copyable.
+- [x] WMI-3101 — Core maps common errors (permission denied, network unreachable, repository locked, authentication failed) to plain summaries, with tests.
+- [x] WMI-3102 — Backup failures show ages in readable units and the last successful recoverable snapshot.
 
 **User Experience: UX-P14 Access and Permission Clarity**
 

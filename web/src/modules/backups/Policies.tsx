@@ -65,6 +65,8 @@ import {
 import { formatDateTime, shownZone } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { ReviewStep, useReview } from "../../components/ReviewStep";
+import { ErrorSummary } from "../../components/ErrorSummary";
+import type { Explanation } from "../../lib/errorSummary";
 import type { Review } from "../../lib/review";
 
 type Source = RecoverySource & {
@@ -92,6 +94,7 @@ type Run = {
   trigger: string;
   status: string;
   error: string;
+  explained?: Explanation;
   startedAt: string;
   finishedAt: string | null;
   added: string[];
@@ -1314,8 +1317,9 @@ function Runs({
                     <Badge tone={tones[r.status] ?? "neutral"}>
                       {r.status}
                     </Badge>
-                    <AgentOptionHint
+                    <ErrorSummary
                       text={r.error}
+                      explained={r.explained}
                       server={policy.environmentId}
                       serverName={policy.server}
                     />
@@ -1342,7 +1346,10 @@ function Runs({
                         {d.retention?.status === "skipped" &&
                           ", retention skipped"}
                         {d.retention?.status === "failed" &&
-                          ", retention failed: " + d.retention.error}
+                          ", retention failed"}
+                        {d.retention?.status === "failed" && (
+                          <ErrorSummary text={d.retention.error} />
+                        )}
                       </small>
                     ))}
                   </td>

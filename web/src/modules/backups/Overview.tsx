@@ -1,6 +1,6 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState } from "react";
-import { AgentOptionHint } from "../../components/AgentOptionBlock";
+import { ErrorSummary } from "../../components/ErrorSummary";
 import { api, message } from "../../lib/api";
 import {
   Ago,
@@ -18,6 +18,7 @@ import { HealthSummary, backupHealth } from "./layout/HealthSummary";
 import { HelpTip } from "../../components/HelpTip";
 import SetupChecklist, { NotSetUp } from "../../components/SetupChecklist";
 import { backupSteps } from "../../lib/setupsteps";
+import { seconds, type Explanation } from "../../lib/errorSummary";
 import { AIHelpButton, AIHelperButton } from "../ai/assistant/AIHelp";
 
 type Dashboard = {
@@ -43,6 +44,7 @@ type Dashboard = {
     trigger: string;
     status: string;
     error: string;
+    explained?: Explanation;
     startedAt: string;
     finishedAt: string | null;
     jobId: string;
@@ -54,6 +56,10 @@ type Dashboard = {
     server: string;
     reason: string;
     lastRun: string | null;
+    status?: string;
+    error?: string;
+    explained?: Explanation;
+    recoverable?: { time: string; repository: string };
   }[];
 };
 
@@ -68,6 +74,7 @@ type RestoreTest = {
   verified: number;
   verifiedBytes: number;
   error: string;
+  explained?: Explanation;
   startedAt: string;
   checks: { name: string; status: string }[];
   evidence: { totalSeconds: number; manifestDigest: string } | null;
@@ -387,10 +394,23 @@ export default function Overview({
                         a.reason.startsWith("Last run failed") ? "bad" : "warn"
                       }
                     >
-                      {a.reason}
+                      {a.status ? `Last run ${a.status}` : a.reason}
                     </Status>
                     {a.lastRun && <Ago at={a.lastRun} prefix="last run " />}
+                    {a.recoverable ? (
+                      <Ago
+                        at={a.recoverable.time}
+                        prefix={`can restore from ${a.recoverable.repository}, `}
+                      />
+                    ) : (
+                      "No snapshot to restore from"
+                    )}
                   </small>
+                  <ErrorSummary
+                    text={a.error}
+                    explained={a.explained}
+                    serverName={a.server}
+                  />
                 </div>
                 {a.reason.startsWith("Last run failed") && (
                   <AIHelpButton
@@ -671,13 +691,20 @@ export default function Overview({
                   <span>
                     {t.status === "passed"
                       ? `${t.verified} files (${size(t.verifiedBytes)}) read back on ${t.server}`
-                      : t.error || `on ${t.server}`}
+                      : `on ${t.server}`}
                     {t.evidence &&
-                      ` · recovered in ${t.evidence.totalSeconds.toFixed(1)}s` +
+                      ` · recovered in ${seconds(t.evidence.totalSeconds)}` +
                         (t.checks.length
                           ? `, ${t.checks.filter((c) => c.status === "passed").length} of ${t.checks.length} checks passed`
                           : "")}
                   </span>
+                  {t.status !== "passed" && (
+                    <ErrorSummary
+                      text={t.error}
+                      explained={t.explained}
+                      serverName={t.server}
+                    />
+                  )}
                   <small>
                     <Status
                       tone={
@@ -751,10 +778,10 @@ export default function Overview({
                       <Status tone={runTone[r.status] ?? "neutral"}>
                         {r.status}
                       </Status>
-                      <AgentOptionHint
+                      <ErrorSummary
                         text={r.error}
+                        explained={r.explained}
                         serverName={r.server}
-                        className="row-detail"
                       />
                     </td>
                     <td>{size(r.bytesAdded)}</td>

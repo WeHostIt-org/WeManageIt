@@ -10,6 +10,8 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { LogArchive } from "./LogArchive";
+import { ErrorSummary } from "../../components/ErrorSummary";
+import type { Explanation } from "../../lib/errorSummary";
 import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
 
@@ -19,6 +21,7 @@ type Line = {
   source: string;
   level: string;
   message: string;
+  explained?: Explanation;
 };
 type Filters = {
   source: string;
@@ -193,7 +196,11 @@ export default function ServiceLogs() {
                   </Badge>
                 </td>
                 <td>
-                  <code className="log-line">{l.message}</code>
+                  {l.explained ? (
+                    <ErrorSummary text={l.message} explained={l.explained} />
+                  ) : (
+                    <code className="log-line">{l.message}</code>
+                  )}
                 </td>
               </tr>
             ))}

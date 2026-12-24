@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/errsummary"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/shared"
 )
@@ -32,6 +33,9 @@ type Line struct {
 	Source  string    `json:"source"`
 	Level   string    `json:"level"`
 	Message string    `json:"message"`
+	// Explained is a warning or error in plain words, when it is a common
+	// one; it is worked out when lines are read.
+	Explained *errsummary.Explanation `json:"explained,omitempty"`
 }
 
 type Module struct {
@@ -270,6 +274,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var l Line
 		if rows.Scan(&l.ID, &l.At, &l.Source, &l.Level, &l.Message) == nil {
+			if l.Level == "error" || l.Level == "warn" {
+				l.Explained = errsummary.Explain(l.Message)
+			}
 			out = append(out, l)
 		}
 	}

@@ -45,6 +45,7 @@ import {
   type Tone,
 } from "../../components/workspace";
 import { DangerGroup } from "../../components/ActionGroup";
+import { ErrorSummary } from "../../components/ErrorSummary";
 import RowMenu, { splitActions } from "../../components/RowMenu";
 import { Blocks, ViewBlocks, type Block } from "./Blocks";
 import {
@@ -426,7 +427,13 @@ export default function PluginWorkspace({
           className="plugin-setup"
         >
           {current.testError && (
-            <Status tone="bad">Last test: {current.testError}</Status>
+            <>
+              <Status tone="bad">Last test failed</Status>
+              <ErrorSummary
+                text={current.testError}
+                explained={current.testExplained}
+              />
+            </>
           )}
           <button
             type="button"
@@ -576,7 +583,10 @@ function Setup({
           these settings. Secrets are encrypted and never shown again.
         </p>
         {plugin.testError && !error && (
-          <Status tone="bad">Last test: {plugin.testError}</Status>
+          <>
+            <Status tone="bad">Last test failed</Status>
+            <ErrorSummary text={plugin.testError} />
+          </>
         )}
         <FieldInputs
           fields={fields}

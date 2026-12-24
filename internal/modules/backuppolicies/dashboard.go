@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"wemanageit/internal/errsummary"
 	"wemanageit/internal/platform"
 )
 
@@ -37,17 +38,19 @@ type TrendDay struct {
 
 // RecentRun is a policy run, with its execution.
 type RecentRun struct {
-	ID         string     `json:"id"`
-	PolicyID   string     `json:"policyId"`
-	PolicyName string     `json:"policyName"`
-	Server     string     `json:"server"`
-	Trigger    string     `json:"trigger"`
-	Status     string     `json:"status"`
-	Error      string     `json:"error"`
-	StartedAt  time.Time  `json:"startedAt"`
-	FinishedAt *time.Time `json:"finishedAt"`
-	JobID      string     `json:"jobId"`
-	BytesAdded int64      `json:"bytesAdded"`
+	ID         string `json:"id"`
+	PolicyID   string `json:"policyId"`
+	PolicyName string `json:"policyName"`
+	Server     string `json:"server"`
+	Trigger    string `json:"trigger"`
+	Status     string `json:"status"`
+	Error      string `json:"error"`
+	// Explained is a common error in plain words.
+	Explained  *errsummary.Explanation `json:"explained,omitempty"`
+	StartedAt  time.Time               `json:"startedAt"`
+	FinishedAt *time.Time              `json:"finishedAt"`
+	JobID      string                  `json:"jobId"`
+	BytesAdded int64                   `json:"bytesAdded"`
 }
 
 // Attention is an enabled policy whose last run did not succeed, that has
@@ -58,6 +61,20 @@ type Attention struct {
 	Server     string     `json:"server"`
 	Reason     string     `json:"reason"`
 	LastRun    *time.Time `json:"lastRun"`
+	// Status and Error are the last run's, and Explained is a common error
+	// in plain words.
+	Status    string                  `json:"status,omitempty"`
+	Error     string                  `json:"error,omitempty"`
+	Explained *errsummary.Explanation `json:"explained,omitempty"`
+	// Recoverable is the newest snapshot that can still be restored: its
+	// repository did not fail its last integrity check.
+	Recoverable *RecoverableSnapshot `json:"recoverable,omitempty"`
+}
+
+// RecoverableSnapshot is a policy's newest snapshot to restore from.
+type RecoverableSnapshot struct {
+	Time       time.Time `json:"time"`
+	Repository string    `json:"repository"`
 }
 
 // BackupStatus summarizes backups for the workspace status: enabled
@@ -74,9 +91,10 @@ const bytesAdded = `COALESCE((SELECT sum((s->>'bytesAdded')::bigint) FROM jsonb_
 
 func (m *Module) attention(ctx context.Context) ([]Attention, error) {
 	rows, err := m.DB.Query(ctx, `SELECT p.id::text,p.name,e.name,l.status,l.error,l.started_at,
- (SELECT max(started_at) FROM backup_runs s WHERE s.policy_id=p.id AND s.status='succeeded')
+ (SELECT max(started_at) FROM backup_runs s WHERE s.policy_id=p.id AND s.status='succeeded'),c.time,c.name
  FROM backup_policies p JOIN environments e ON e.id=p.environment_id
  LEFT JOIN LATERAL (SELECT status,error,started_at FROM backup_runs r WHERE r.policy_id=p.id AND r.status<>'running' ORDER BY started_at DESC LIMIT 1) l ON true
+ LEFT JOIN LATERAL (SELECT s.time,b.name FROM backup_snapshots s JOIN backup_repositories b ON b.id=s.repository_id WHERE s.policy_id=p.id AND b.verify_status IN ('','ok') ORDER BY s.time DESC LIMIT 1) c ON true
  WHERE p.enabled ORDER BY p.name`)
 	if err != nil {
 		return nil, err
@@ -85,9 +103,9 @@ func (m *Module) attention(ctx context.Context) ([]Attention, error) {
 	out := []Attention{}
 	for rows.Next() {
 		var a Attention
-		var status, message *string
-		var lastSuccess *time.Time
-		if err := rows.Scan(&a.PolicyID, &a.PolicyName, &a.Server, &status, &message, &a.LastRun, &lastSuccess); err != nil {
+		var status, message, repository *string
+		var lastSuccess, snapshot *time.Time
+		if err := rows.Scan(&a.PolicyID, &a.PolicyName, &a.Server, &status, &message, &a.LastRun, &lastSuccess, &snapshot, &repository); err != nil {
 			return nil, err
 		}
 		switch {
@@ -95,6 +113,7 @@ func (m *Module) attention(ctx context.Context) ([]Attention, error) {
 			a.Reason = "Never ran"
 		case *status != "succeeded":
 			a.Reason = "Last run " + *status
+			a.Status, a.Error, a.Explained = *status, *message, errsummary.Explain(*message)
 			if *message != "" {
 				a.Reason += ": " + *message
 			}
@@ -102,6 +121,9 @@ func (m *Module) attention(ctx context.Context) ([]Attention, error) {
 			a.Reason = "No successful backup for 2 days"
 		default:
 			continue
+		}
+		if snapshot != nil && repository != nil {
+			a.Recoverable = &RecoverableSnapshot{*snapshot, *repository}
 		}
 		out = append(out, a)
 	}
@@ -173,6 +195,7 @@ func (m *Module) dashboard(w http.ResponseWriter, r *http.Request) {
 			fail()
 			return
 		}
+		run.Explained = errsummary.Explain(run.Error)
 		d.Recent = append(d.Recent, run)
 	}
 	rows.Close()

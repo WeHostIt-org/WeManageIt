@@ -15,6 +15,8 @@ import {
   type Values,
 } from "./Fields";
 import type { Action, Column, FileOut } from "./types";
+import { ErrorSummary } from "../../components/ErrorSummary";
+import { shortError } from "../../lib/errorSummary";
 import { noteRead } from "./reads";
 
 export type Row = Record<string, unknown>;
@@ -64,9 +66,12 @@ export function Failure({
   onRetry?: () => void;
 }) {
   const logs = (error as { logs?: string })?.logs;
+  const text = message(error);
+  const short = shortError(text).whole;
   return (
     <div className="plugin-failure" role="alert">
-      <Status tone="bad">{message(error)}</Status>
+      <Status tone="bad">{short ? text : "Could not finish this"}</Status>
+      {!short && <ErrorSummary text={text} />}
       {logs && (
         <details>
           <summary>Handler Output</summary>

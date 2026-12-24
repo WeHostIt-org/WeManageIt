@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/errsummary"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
@@ -189,11 +190,13 @@ type Destination struct {
 // Run is one execution of a policy. Added and removed list the volumes of
 // "volumes" sources that appeared or went away since the run before.
 type Run struct {
-	ID         string                      `json:"id"`
-	JobID      string                      `json:"jobId"`
-	Trigger    string                      `json:"trigger"`
-	Status     string                      `json:"status"`
-	Error      string                      `json:"error"`
+	ID      string `json:"id"`
+	JobID   string `json:"jobId"`
+	Trigger string `json:"trigger"`
+	Status  string `json:"status"`
+	Error   string `json:"error"`
+	// Explained is a common error in plain words.
+	Explained  *errsummary.Explanation     `json:"explained,omitempty"`
 	StartedAt  time.Time                   `json:"startedAt"`
 	FinishedAt *time.Time                  `json:"finishedAt"`
 	Added      []string                    `json:"added"`
