@@ -21,6 +21,7 @@ import { LogView } from "./LogView";
 import { formatDateTime, formatTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { RunHelp } from "./RunHelp";
+import { executions } from "./RunningExecutions";
 
 const tone = (job: Job) =>
   job.resolvedAt
@@ -54,6 +55,8 @@ export function JobDialog({
   // It polls for output while the execution runs, and reads it again at
   // once whenever its state changes: queued, started, finished, re-run.
   useLive([`job:${id}`, `api:/jobs/${id}`], () => setChanged((n) => n + 1));
+  // While it is open the header gives no notice of its end.
+  useEffect(() => executions.opened(id), [id]);
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -66,6 +69,7 @@ export function JobDialog({
             : [];
         if (live) {
           setJob(result);
+          executions.saw(result);
           setChildren(steps);
           setError("");
         }
@@ -154,8 +158,9 @@ export function JobDialog({
               </Badge>
             </div>
             <p className="notice">
-              You can close this window or leave the app. Accepted work
-              continues on the server. Find it again in Executions.
+              {active(job)
+                ? "You can close this window: the work continues on the server. The executions button in the header opens it again, and a notice says when it finishes."
+                : "Find this again in Executions."}
             </p>
             {job.interrupted && (
               <ErrorBox error="The server stopped during this execution. It was not retried. Inspect the engine before submitting it again." />

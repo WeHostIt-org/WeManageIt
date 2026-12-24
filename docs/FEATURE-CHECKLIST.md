@@ -11,8 +11,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 450 | 33 |
-| Automation | 294 | 70 |
+| Infrastructure | 455 | 33 |
+| Automation | 295 | 70 |
 | Git, GitOps and integrations | 225 | 35 |
 | Backup & recovery | 142 | 2 |
 | Security & access | 252 | 29 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 279 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1786** | **331** |
+| **Total** | **1792** | **331** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -204,6 +204,11 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-3127 — Relocate Stack preview: data size and free space, containers that stop, expected downtime, mounts that move or stay, and what is in the way, without changing anything.
 - [x] WMI-3128 — Relocate Stack options: checksum verification and keeping the Stack stopped after the move, and Relocate Stacks for one Server, one Stack after another.
 - [x] WMI-3129 — The old directory is kept after a move and removed only on request, by typing its path, and never while a Stack, container, volume or link still uses it.
+- [x] WMI-4080 — Compose Stacks shows the saved list or an empty state first; an editor for a new Stack opens only from New Compose Stack.
+- [x] WMI-4081 — Colour a Stack's .env contents in the script editor (keys, values, quotes, comments, variables, references), at AA contrast in both themes, labelled for screen readers and with Tab moving on.
+- [x] WMI-4082 — One line per service of an open Stack (name, state in words, image, ports, Logs) with every other action in a menu and its containers when opened; a search on long lists; no sideways scrolling at 320px or 200% text.
+- [x] WMI-4083 — Restart a Stack or one of its services as a tracked execution, with the rights, change windows, locks, queue and audit of Stop and Deploy; services the Stack does not have are refused.
+- [x] WMI-4084 — One Review Git Differences link per drifted Stack, on the Stack; the list keeps a marker.
 
 #### Images
 
@@ -724,6 +729,7 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1009 — Inspect server and worker service logs in the UI.
 - [x] WMI-1010 — Search job and service-log content.
 - [x] WMI-1011 — Configure run-history retention with no edition limits; severity-based log retention is WMI-1102.
+- [x] WMI-4085 — A header button counts, lists and reopens a person's own running and just finished executions, and a polite notice on any page says when one whose window is closed succeeded or failed.
 
 #### Actions
 

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { type User } from "../lib/api";
 import NotificationInbox from "./NotificationInbox";
+import { ExecutionsButton } from "../modules/jobs/RunningExecutions";
 import { AccessibilityButton, HelpButton } from "./AccessibilityPanel";
 import HeaderMore from "./HeaderMore";
 import { appearance, saveAppearance, useTheme } from "../lib/theme";
@@ -25,6 +26,7 @@ export default function AccountActions({
   onAlerts,
   onSettings,
   onEvents,
+  onExecutions,
   onLogout,
   fileShare = false,
   wikiOpen,
@@ -44,6 +46,7 @@ export default function AccountActions({
   onAlerts: () => void;
   onSettings: () => void;
   onEvents: () => void;
+  onExecutions: () => void;
   onLogout: () => void;
   // fileShare shows the File Share page link, for people with a grant.
   fileShare?: boolean;
@@ -87,6 +90,7 @@ export default function AccountActions({
       >
         <BookOpen size={20} />
       </a>
+      <ExecutionsButton onAll={onExecutions} />
       <NotificationInbox
         refreshSeconds={refreshSeconds}
         canEvents={user.role !== "viewer"}
