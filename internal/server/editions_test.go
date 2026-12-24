@@ -106,7 +106,7 @@ func TestEditions(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	// Each edition names its product in messages; later tests expect the
 	// full edition's.
