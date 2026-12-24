@@ -750,8 +750,10 @@ func (m *Module) flagIssue(w http.ResponseWriter, r *http.Request) {
 	m.respondIssue(w, ctx, v, x.id, 200)
 }
 
-func (m *Module) archiveIssue(w http.ResponseWriter, r *http.Request)   { m.setIssueArchived(w, r, true) }
-func (m *Module) unarchiveIssue(w http.ResponseWriter, r *http.Request) { m.setIssueArchived(w, r, false) }
+func (m *Module) archiveIssue(w http.ResponseWriter, r *http.Request) { m.setIssueArchived(w, r, true) }
+func (m *Module) unarchiveIssue(w http.ResponseWriter, r *http.Request) {
+	m.setIssueArchived(w, r, false)
+}
 
 // setIssueArchived takes a done issue out of lists, boards and searches, or puts
 // it back. It stays open by its key and in reports, read-only.

@@ -38,6 +38,12 @@ type SearchInput struct {
 	WQL    string `json:"wql"`
 	Offset int    `json:"offset"`
 	Limit  int    `json:"limit"`
+	// Sort (a field of ORDER BY) and Dir (asc or desc) sort the results in
+	// place of the query's ORDER BY.
+	Sort string `json:"sort"`
+	Dir  string `json:"dir"`
+	// Columns are more columns to answer, separated by commas.
+	Columns string `json:"columns"`
 }
 
 // scopeOf is who a request's query runs for.
@@ -151,6 +157,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 		in.WQL = q.Get("wql")
 		in.Offset, _ = strconv.Atoi(q.Get("offset"))
 		in.Limit, _ = strconv.Atoi(q.Get("limit"))
+		in.Sort, in.Dir, in.Columns = q.Get("sort"), q.Get("dir"), q.Get("columns")
 	}
 	if in.Limit <= 0 || in.Limit > 200 {
 		in.Limit = 50
@@ -172,7 +179,13 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 		failWQL(w, err)
 		return
 	}
+	if chosen, _ := sortOf(in.Sort, in.Dir); chosen != "" {
+		c.order = chosen
+	}
 	page, err := m.searchPage(ctx, c, in.Offset, in.Limit)
+	if err == nil {
+		err = m.addColumns(ctx, m.viewer(r), page.Items, columnsOf(in.Columns))
+	}
 	if err != nil {
 		fail(w, err, "Search")
 		return

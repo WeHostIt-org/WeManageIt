@@ -96769,10 +96769,14 @@ pub struct WorkBacklogBacklogItemsItem {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -96791,6 +96795,8 @@ pub struct WorkBacklogBacklogItemsItem {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -96884,10 +96890,14 @@ pub struct WorkBacklogSprintsItemItemsItem {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -96906,6 +96916,8 @@ pub struct WorkBacklogSprintsItemItemsItem {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -98592,10 +98604,14 @@ pub struct WorkGadgetDataItemsItem {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -98614,6 +98630,8 @@ pub struct WorkGadgetDataItemsItem {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -99257,12 +99275,16 @@ pub struct WorkIssue {
     pub component_ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "description")]
     pub description: ::std::string::String,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
     pub fields: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "fixVersionIds", skip_serializing_if = "::std::option::Option::is_none")]
@@ -99358,10 +99380,14 @@ pub struct WorkIssueChildrenItem {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -99380,6 +99406,8 @@ pub struct WorkIssueChildrenItem {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -99483,10 +99511,14 @@ pub struct WorkIssuePageItemsItem {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -99505,6 +99537,8 @@ pub struct WorkIssuePageItemsItem {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -99556,10 +99590,14 @@ pub struct WorkIssueParent {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -99578,6 +99616,8 @@ pub struct WorkIssueParent {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -99614,10 +99654,14 @@ pub struct WorkIssueRow {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -99636,6 +99680,8 @@ pub struct WorkIssueRow {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -99797,10 +99843,14 @@ pub struct WorkLinkIssue {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -99819,6 +99869,8 @@ pub struct WorkLinkIssue {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -100228,10 +100280,14 @@ pub struct WorkMyWorkAssignedItem {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -100250,6 +100306,8 @@ pub struct WorkMyWorkAssignedItem {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -100285,10 +100343,14 @@ pub struct WorkMyWorkRecentItem {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -100307,6 +100369,8 @@ pub struct WorkMyWorkRecentItem {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -100342,10 +100406,14 @@ pub struct WorkMyWorkWatchingItem {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -100364,6 +100432,8 @@ pub struct WorkMyWorkWatchingItem {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -100768,6 +100838,18 @@ pub struct WorkPortalFileInput {
     pub portal: ::std::option::Option<bool>,
 }
 
+/// `WorkPreferences` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkPreferences {
+    #[serde(rename = "columns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub columns: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "shortcuts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shortcuts: ::std::option::Option<bool>,
+    #[serde(rename = "view", skip_serializing_if = "::std::option::Option::is_none")]
+    pub view: ::std::option::Option<::std::string::String>,
+}
+
 /// `WorkPrincipals` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -100942,10 +101024,14 @@ pub struct WorkProjectOverviewDueItem {
     pub assignee_name: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "deletedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dueDate", skip_serializing_if = "::std::option::Option::is_none")]
     pub due_date: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "extra", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extra: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "id")]
@@ -100964,6 +101050,8 @@ pub struct WorkProjectOverviewDueItem {
     pub rank: ::std::string::String,
     #[serde(rename = "resolution")]
     pub resolution: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
     #[serde(rename = "size")]
     pub size: ::std::string::String,
     #[serde(rename = "sprintId")]
@@ -101680,10 +101768,16 @@ pub struct WorkScreenInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkSearchInput {
+    #[serde(rename = "columns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub columns: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "dir", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dir: ::std::option::Option<::std::string::String>,
     #[serde(rename = "limit", skip_serializing_if = "::std::option::Option::is_none")]
     pub limit: ::std::option::Option<i64>,
     #[serde(rename = "offset", skip_serializing_if = "::std::option::Option::is_none")]
     pub offset: ::std::option::Option<i64>,
+    #[serde(rename = "sort", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sort: ::std::option::Option<::std::string::String>,
     #[serde(rename = "wql", skip_serializing_if = "::std::option::Option::is_none")]
     pub wql: ::std::option::Option<::std::string::String>,
 }

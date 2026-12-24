@@ -192302,6 +192302,17 @@
                           "format": "date-time",
                           "type": "string"
                         },
+                        "custom": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": {},
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "deletedAt": {
                           "anyOf": [
                             {
@@ -192317,6 +192328,19 @@
                           "anyOf": [
                             {
                               "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "extra": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
                             },
                             {
                               "type": "null"
@@ -192359,6 +192383,9 @@
                         },
                         "resolution": {
                           "type": "string"
+                        },
+                        "revision": {
+                          "type": "integer"
                         },
                         "size": {
                           "type": "string"
@@ -192531,6 +192558,17 @@
                                 "format": "date-time",
                                 "type": "string"
                               },
+                              "custom": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": {},
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "deletedAt": {
                                 "anyOf": [
                                   {
@@ -192546,6 +192584,19 @@
                                 "anyOf": [
                                   {
                                     "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "extra": {
+                                "anyOf": [
+                                  {
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    },
+                                    "type": "object"
                                   },
                                   {
                                     "type": "null"
@@ -192588,6 +192639,9 @@
                               },
                               "resolution": {
                                 "type": "string"
+                              },
+                              "revision": {
+                                "type": "integer"
                               },
                               "size": {
                                 "type": "string"
@@ -196012,6 +196066,17 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "custom": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {},
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "deletedAt": {
                       "anyOf": [
                         {
@@ -196027,6 +196092,19 @@
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "extra": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
                         },
                         {
                           "type": "null"
@@ -196069,6 +196147,9 @@
                     },
                     "resolution": {
                       "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
                     },
                     "size": {
                       "type": "string"
@@ -197366,6 +197447,17 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "custom": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {},
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "deletedAt": {
                       "anyOf": [
                         {
@@ -197381,6 +197473,19 @@
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "extra": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
                         },
                         {
                           "type": "null"
@@ -197423,6 +197528,9 @@
                     },
                     "resolution": {
                       "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
                     },
                     "size": {
                       "type": "string"
@@ -197495,6 +197603,17 @@
             "format": "date-time",
             "type": "string"
           },
+          "custom": {
+            "anyOf": [
+              {
+                "additionalProperties": {},
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "deletedAt": {
             "anyOf": [
               {
@@ -197513,6 +197632,19 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
               },
               {
                 "type": "null"
@@ -197596,6 +197728,17 @@
                     "format": "date-time",
                     "type": "string"
                   },
+                  "custom": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": {},
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "deletedAt": {
                     "anyOf": [
                       {
@@ -197611,6 +197754,19 @@
                     "anyOf": [
                       {
                         "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "extra": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "type": "object"
                       },
                       {
                         "type": "null"
@@ -197653,6 +197809,9 @@
                   },
                   "resolution": {
                     "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer"
                   },
                   "size": {
                     "type": "string"
@@ -198001,6 +198160,17 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "custom": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {},
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "deletedAt": {
                       "anyOf": [
                         {
@@ -198016,6 +198186,19 @@
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "extra": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
                         },
                         {
                           "type": "null"
@@ -198058,6 +198241,9 @@
                     },
                     "resolution": {
                       "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
                     },
                     "size": {
                       "type": "string"
@@ -198166,6 +198352,17 @@
             "format": "date-time",
             "type": "string"
           },
+          "custom": {
+            "anyOf": [
+              {
+                "additionalProperties": {},
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "deletedAt": {
             "anyOf": [
               {
@@ -198181,6 +198378,19 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
               },
               {
                 "type": "null"
@@ -198223,6 +198433,9 @@
           },
           "resolution": {
             "type": "string"
+          },
+          "revision": {
+            "type": "integer"
           },
           "size": {
             "type": "string"
@@ -198609,6 +198822,17 @@
                 "format": "date-time",
                 "type": "string"
               },
+              "custom": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {},
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "deletedAt": {
                 "anyOf": [
                   {
@@ -198624,6 +198848,19 @@
                 "anyOf": [
                   {
                     "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "extra": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "type": "object"
                   },
                   {
                     "type": "null"
@@ -198666,6 +198903,9 @@
               },
               "resolution": {
                 "type": "string"
+              },
+              "revision": {
+                "type": "integer"
               },
               "size": {
                 "type": "string"
@@ -199417,6 +199657,17 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "custom": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {},
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "deletedAt": {
                       "anyOf": [
                         {
@@ -199432,6 +199683,19 @@
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "extra": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
                         },
                         {
                           "type": "null"
@@ -199474,6 +199738,9 @@
                     },
                     "resolution": {
                       "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
                     },
                     "size": {
                       "type": "string"
@@ -199545,6 +199812,17 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "custom": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {},
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "deletedAt": {
                       "anyOf": [
                         {
@@ -199560,6 +199838,19 @@
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "extra": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
                         },
                         {
                           "type": "null"
@@ -199602,6 +199893,9 @@
                     },
                     "resolution": {
                       "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
                     },
                     "size": {
                       "type": "string"
@@ -199673,6 +199967,17 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "custom": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {},
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "deletedAt": {
                       "anyOf": [
                         {
@@ -199688,6 +199993,19 @@
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "extra": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
                         },
                         {
                           "type": "null"
@@ -199730,6 +200048,9 @@
                     },
                     "resolution": {
                       "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
                     },
                     "size": {
                       "type": "string"
@@ -200483,6 +200804,31 @@
         },
         "type": "object"
       },
+      "WorkPreferences": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shortcuts": {
+            "type": "boolean"
+          },
+          "view": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "WorkPrincipals": {
         "additionalProperties": false,
         "properties": {
@@ -200804,6 +201150,17 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "custom": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {},
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "deletedAt": {
                       "anyOf": [
                         {
@@ -200819,6 +201176,19 @@
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "extra": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
                         },
                         {
                           "type": "null"
@@ -200861,6 +201231,9 @@
                     },
                     "resolution": {
                       "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
                     },
                     "size": {
                       "type": "string"
@@ -202200,11 +202573,20 @@
       "WorkSearchInput": {
         "additionalProperties": false,
         "properties": {
+          "columns": {
+            "type": "string"
+          },
+          "dir": {
+            "type": "string"
+          },
           "limit": {
             "type": "integer"
           },
           "offset": {
             "type": "integer"
+          },
+          "sort": {
+            "type": "string"
           },
           "wql": {
             "type": "string"
@@ -599012,7 +599394,7 @@
     },
     "/api/work/issues": {
       "get": {
-        "description": "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.",
+        "description": "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.",
         "operationId": "get_api_work_issues",
         "parameters": [],
         "responses": {
@@ -609707,6 +610089,269 @@
         "x-access": "user"
       }
     },
+    "/api/work/preferences": {
+      "get": {
+        "description": "The caller's own: list columns after Key and Summary, view (list or split) and whether single-key shortcuts work.",
+        "operationId": "get_api_work_preferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkPreferences"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read how you like Work",
+        "tags": [
+          "work"
+        ],
+        "x-access": "user"
+      },
+      "put": {
+        "description": "The caller's own. At most 30 columns; a custom field is cf: and its ID.",
+        "operationId": "put_api_work_preferences",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkPreferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkPreferences"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Change how you like Work",
+        "tags": [
+          "work"
+        ],
+        "x-access": "user"
+      }
+    },
     "/api/work/principals": {
       "get": {
         "description": "With project=, people who may browse that project (for assignees), to anyone who may browse it. Without, people and groups for rules, to administrators, project administrators and people who may create projects. q narrows by name; at most 50 of each.",
@@ -618761,7 +619406,7 @@
     },
     "/api/work/search": {
       "get": {
-        "description": "wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.",
+        "description": "wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200), sort and dir (in place of the query's ORDER BY) and columns (as for GET /api/work/issues). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.",
         "operationId": "get_api_work_search",
         "parameters": [],
         "responses": {

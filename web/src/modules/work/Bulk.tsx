@@ -42,6 +42,17 @@ const empty = {
   end: "",
 };
 
+/** bulkText says what a bulk change did. */
+export const bulkText = (r: BulkResult) =>
+  `Changed ${r.changed.length} ${r.changed.length === 1 ? "issue" : "issues"}` +
+  (r.failed.length
+    ? `; ${r.failed.length} not changed: ` +
+      r.failed
+        .slice(0, 5)
+        .map((f) => `${f.key} (${f.message})`)
+        .join(", ")
+    : ".");
+
 export function BulkChange({
   wql,
   keys,

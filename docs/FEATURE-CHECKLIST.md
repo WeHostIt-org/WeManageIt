@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 297 | 88 |
+| Platform | 300 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1804** | **331** |
+| **Total** | **1807** | **331** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2306,6 +2306,9 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3935 — Flag an issue as stuck with a note, shown on its page, in lists and on its card, and searchable.
 - [x] WMI-3936 — Archive done issues: read-only, out of lists, boards and searches, still in reports, and brought back at any time.
 - [x] WMI-3937 — Star boards, filters and dashboards: starred ones lead their pickers and show on Your Work with the ones opened lately; each person's own, and only what they may still open.
+- [x] WMI-3938 — Choose, order and sort the columns of issue lists and searches, custom fields included, kept per person
+- [x] WMI-3939 — Split View: the chosen issue beside its list on wide screens
+- [x] WMI-3940 — Change status, priority, assignee, labels, dates, points and size straight from a list, and tick rows for Bulk Change
 
 #### Performance
 

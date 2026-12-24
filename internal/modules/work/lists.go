@@ -1,0 +1,266 @@
+package work
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/platform"
+)
+
+// How a person likes their issue lists: the columns, the view beside them
+// and whether single-key shortcuts work.
+
+// schemaV23 adds the preferences.
+const schemaV23 = `
+CREATE TABLE IF NOT EXISTS work_preferences(
+ user_id text PRIMARY KEY,
+ columns text[] NOT NULL DEFAULT '{}' CHECK(cardinality(columns)<=30),
+ view text NOT NULL DEFAULT 'list' CHECK(view IN('list','split')),
+ shortcuts boolean NOT NULL DEFAULT true,
+ updated_at timestamptz NOT NULL DEFAULT now());
+INSERT INTO module_migrations VALUES('work',23) ON CONFLICT DO NOTHING;`
+
+// ListColumns are the columns a list may show beside the key and the
+// summary; a custom field is cf: and its ID.
+var ListColumns = []string{"type", "status", "resolution", "priority", "assignee", "reporter", "labels", "components", "fixVersions", "sprint", "parent",
+	"start", "due", "storyPoints", "size", "estimate", "spent", "created", "updated", "resolved"}
+
+// extraColumns are the ones a list row does not carry by itself.
+var extraColumns = []string{"reporter", "components", "fixVersions", "sprint", "parent", "start", "estimate", "spent", "resolved"}
+
+var defaultListColumns = []string{"status", "priority", "assignee", "updated"}
+
+const maxListColumns = 30
+
+// WorkPreferences is how the caller likes Work.
+type WorkPreferences struct {
+	// Columns are the list columns after Key and Summary, in order.
+	Columns []string `json:"columns"`
+	// View is list, or split: the chosen issue beside the list.
+	View string `json:"view"`
+	// Shortcuts says whether single-key shortcuts work.
+	Shortcuts bool `json:"shortcuts"`
+}
+
+func (m *Module) preferences(ctx context.Context, userID string) (WorkPreferences, error) {
+	p := WorkPreferences{Columns: slices.Clone(defaultListColumns), View: "list", Shortcuts: true}
+	err := m.DB.QueryRow(ctx, `SELECT columns,view,shortcuts FROM work_preferences WHERE tenant_id=$1 AND user_id=$2`, tenantOf(ctx), userID).Scan(&p.Columns, &p.View, &p.Shortcuts)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return p, err
+}
+
+func (m *Module) getPreferences(w http.ResponseWriter, r *http.Request) {
+	p, err := m.preferences(r.Context(), m.viewer(r).UserID)
+	if err != nil {
+		fail(w, err, "Preferences")
+		return
+	}
+	platform.JSON(w, 200, p)
+}
+
+func (m *Module) putPreferences(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := m.viewer(r)
+	var in WorkPreferences
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Columns = unique(in.Columns)
+	if len(in.Columns) > maxListColumns {
+		platform.Error(w, 400, "Choose at most "+itoa(maxListColumns)+" columns")
+		return
+	}
+	for _, c := range in.Columns {
+		if !validColumn(c) {
+			platform.Error(w, 400, "columns are "+strings.Join(ListColumns, ", ")+" and cf: with a custom field's ID")
+			return
+		}
+	}
+	if in.View != "list" && in.View != "split" {
+		platform.Error(w, 400, "view is list or split")
+		return
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO work_preferences(tenant_id,user_id,columns,view,shortcuts) VALUES($1,$2,$3,$4,$5)
+ ON CONFLICT(user_id) DO UPDATE SET columns=EXCLUDED.columns,view=EXCLUDED.view,shortcuts=EXCLUDED.shortcuts,updated_at=now()`, tenantOf(ctx), v.UserID, in.Columns, in.View, in.Shortcuts); err != nil {
+		fail(w, err, "Preferences")
+		return
+	}
+	platform.JSON(w, 200, in)
+}
+
+func validColumn(c string) bool {
+	id, custom := strings.CutPrefix(c, "cf:")
+	return custom && uuidPattern.MatchString(id) || slices.Contains(ListColumns, c)
+}
+
+// columnsOf reads the columns a request asks for, leaving out unknown ones.
+func columnsOf(list string) []string {
+	var out []string
+	for _, c := range strings.Split(list, ",") {
+		if c = strings.TrimSpace(c); validColumn(c) && len(out) < maxListColumns {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// addColumns fills rows with the columns asked for that a row does not carry:
+// names and dates as text in Extra, custom fields as stored in Custom. A
+// parent the caller may not see and a field they may not read stay out.
+func (m *Module) addColumns(ctx context.Context, v Viewer, items []IssueRow, columns []string) error {
+	if len(items) == 0 {
+		return nil
+	}
+	t := tenantOf(ctx)
+	at := make(map[string]*IssueRow, len(items))
+	ids := make([]string, len(items))
+	for i := range items {
+		at[items[i].ID], ids[i] = &items[i], items[i].ID
+	}
+	if slices.ContainsFunc(columns, func(c string) bool { return slices.Contains(extraColumns, c) }) {
+		rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.reporter_name,
+ COALESCE((SELECT string_agg(c.name,', ' ORDER BY c.name) FROM work_components c WHERE c.tenant_id=i.tenant_id AND c.id=ANY(i.component_ids)),''),
+ COALESCE((SELECT string_agg(x.name,', ' ORDER BY x.name) FROM work_versions x WHERE x.tenant_id=i.tenant_id AND x.id=ANY(i.fix_version_ids)),''),
+ COALESCE((SELECT s.name FROM work_sprints s WHERE s.tenant_id=i.tenant_id AND s.id=i.sprint_id),''),
+ COALESCE((SELECT p.key FROM work_issues p WHERE p.tenant_id=i.tenant_id AND p.id=i.parent_id AND p.deleted_at IS NULL AND `+v.sees("p")+`),''),
+ COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),i.original_estimate,i.time_spent,i.resolved_at
+ FROM work_issues i WHERE i.tenant_id=$1 AND i.id=ANY($2::uuid[])`, t, ids)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, reporter, components, versions, sprint, parent, start string
+			var estimate *int
+			var spent int
+			var resolved *time.Time
+			if err := rows.Scan(&id, &reporter, &components, &versions, &sprint, &parent, &start, &estimate, &spent, &resolved); err != nil {
+				return err
+			}
+			all := map[string]string{"reporter": reporter, "components": components, "fixVersions": versions, "sprint": sprint, "parent": parent, "start": start, "estimate": intString(estimate)}
+			if spent > 0 {
+				all["spent"] = strconv.Itoa(spent)
+			}
+			if resolved != nil {
+				all["resolved"] = resolved.UTC().Format(time.RFC3339)
+			}
+			x := at[id]
+			x.Extra = map[string]string{}
+			for _, c := range columns {
+				if all[c] != "" {
+					x.Extra[c] = all[c]
+				}
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		rows.Close()
+	}
+	var want []string
+	for _, c := range columns {
+		if id, ok := strings.CutPrefix(c, "cf:"); ok {
+			want = append(want, id)
+		}
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	fields, err := m.fields(ctx)
+	if err != nil {
+		return err
+	}
+	cans, _, err := m.browsable(ctx, v)
+	if err != nil {
+		return err
+	}
+	rows, err := m.DB.Query(ctx, `SELECT issue_id::text,field_id::text,value FROM work_field_values WHERE tenant_id=$1 AND issue_id=ANY($2::uuid[]) AND field_id=ANY($3::uuid[])`, t, ids, want)
+	if err != nil {
+		return err
+	}
+	type cell struct {
+		issue, field string
+		value        []byte
+	}
+	cells, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (cell, error) {
+		var c cell
+		return c, row.Scan(&c.issue, &c.field, &c.value)
+	})
+	if err != nil {
+		return err
+	}
+	// A person shows by name.
+	people := map[string]string{}
+	rows, err = m.DB.Query(ctx, `SELECT u.id::text,COALESCE(NULLIF(to_jsonb(u)->>'display_name',''),u.username) FROM users u
+ WHERE u.id::text IN(SELECT x.value#>>'{}' FROM work_field_values x WHERE x.tenant_id=$1 AND x.issue_id=ANY($2::uuid[]) AND x.field_id=ANY($3::uuid[]) AND jsonb_typeof(x.value)='string') AND `+memberOf, t, ids, want)
+	if err != nil {
+		return err
+	}
+	var id, name string
+	if _, err = pgx.ForEachRow(rows, []any{&id, &name}, func() error { people[id] = name; return nil }); err != nil {
+		return err
+	}
+	for _, c := range cells {
+		x := at[c.issue]
+		i := slices.IndexFunc(fields, func(f Field) bool { return f.ID == c.field })
+		if i < 0 || !fields[i].visible(cans[x.ProjectID]) {
+			continue
+		}
+		var who string
+		if fields[i].Type == "user" && json.Unmarshal(c.value, &who) == nil && people[who] != "" {
+			c.value, _ = json.Marshal(people[who])
+		}
+		if x.Custom == nil {
+			x.Custom = map[string]json.RawMessage{}
+		}
+		x.Custom[c.field] = c.value
+	}
+	return nil
+}
+
+// orderSQL sorts issues i, with their type t and status s, by a field of
+// orderFields. The caller adds what breaks ties.
+func orderSQL(field string, desc bool) []string {
+	dir := " ASC"
+	if desc {
+		dir = " DESC"
+	}
+	switch field {
+	case "priority":
+		return []string{"array_position(ARRAY['highest','high','medium','low','lowest'],i.priority)" + dir}
+	case "key":
+		return []string{"i.project_id" + dir, "i.number" + dir}
+	case "type":
+		return []string{"t.name" + dir}
+	case "status":
+		return []string{"s.name" + dir}
+	case "assignee", "reporter":
+		// Nobody comes last either way.
+		return []string{"(i." + field + "_name='')", "lower(i." + field + "_name)" + dir}
+	case "size":
+		return []string{"array_position(ARRAY['xs','s','m','l','xl','xxl'],i.size)" + dir + " NULLS LAST"}
+	case "rank":
+		return []string{`i.rank COLLATE "C"` + dir}
+	}
+	col := map[string]string{"created": "created_at", "updated": "updated_at", "summary": "summary", "due": "due_date", "start": "start_date", "resolved": "resolved_at", "storyPoints": "story_points"}[field]
+	return []string{"i." + col + dir + " NULLS LAST"}
+}
+
+// sortOf reads sort and dir from a request: the ORDER BY it names, or
+// nothing for a request without dir (each list keeps its own default).
+func sortOf(sort, dir string) (string, string) {
+	if dir != "asc" && dir != "desc" || !slices.Contains(orderFields, sort) {
+		return "", ""
+	}
+	return strings.Join(append(orderSQL(sort, dir == "desc"), "i.updated_at DESC", "i.id"), ","), sort
+}

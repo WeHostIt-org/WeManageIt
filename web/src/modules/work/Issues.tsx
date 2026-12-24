@@ -18,7 +18,9 @@ import {
   type Project,
   type Screen,
 } from "./model";
-import { CustomInput, IssueTable, TabHead, useCatalog, usePeople } from "./ui";
+import { IssueBrowser, ListOptions, listColumns, type Sort } from "./IssueGrid";
+import { usePreferences } from "./store";
+import { CustomInput, TabHead, useCatalog, usePeople } from "./ui";
 import { allIssuesHash, workHash } from "../../lib/workroute";
 import { ThreadDraft } from "./AIHelpers";
 import { SecurityField } from "./Security";
@@ -72,13 +74,18 @@ export function IssueList({ project: key = "" }: { project?: string }) {
   }, [filters, key]);
   const [page, setPage] = useState<IssuePage | null>(null);
   const [offset, setOffset] = useState(0);
+  const [sort, setSort] = useState<Sort>({ field: "updated", desc: true });
+  const [again, setAgain] = useState(0);
+  const columns = listColumns(usePreferences());
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   useEffect(() => {
     const p = new URLSearchParams({
       limit: String(pageSize),
       offset: String(offset),
-      sort: "updated",
+      sort: sort.field,
+      dir: sort.desc ? "desc" : "asc",
+      columns,
     });
     if (filters.project) p.set("project", filters.project);
     if (filters.q) p.set("q", filters.q);
@@ -99,7 +106,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
       filters.q ? 250 : 0,
     );
     return () => clearTimeout(t);
-  }, [filters, offset]);
+  }, [filters, offset, sort, columns, again]);
   const set = (change: Partial<typeof filters>) => {
     setOffset(0);
     setFilters({ ...filters, ...change });
@@ -118,6 +125,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
   return (
     <div className="work-page">
       <TabHead title={key ? "List" : "All Issues"}>
+        <ListOptions fields={catalog.fields} />
         {creatable.length > 0 && (
           <Button className="primary" onClick={() => setCreating(true)}>
             Create Issue
@@ -226,9 +234,17 @@ export function IssueList({ project: key = "" }: { project?: string }) {
           meta={`${page.total}`}
           flush
         >
-          <IssueTable
-            rows={page.items}
+          <IssueBrowser
+            page={page}
             label="Issues"
+            fields={catalog.fields}
+            projects={catalog.projects ?? []}
+            sort={sort}
+            onSort={(s) => {
+              setOffset(0);
+              setSort(s);
+            }}
+            onChanged={() => setAgain((n) => n + 1)}
             empty={
               <Empty
                 title={filtered ? "No Issues Match" : "No Issues Yet"}

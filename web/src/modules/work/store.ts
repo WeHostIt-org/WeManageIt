@@ -80,6 +80,49 @@ export function useMarks() {
   return marks;
 }
 
+/** Preferences are how the person likes Work: their list columns, the view
+ * and whether single-key shortcuts work. */
+export type Preferences = {
+  columns: string[];
+  view: "list" | "split";
+  shortcuts: boolean;
+};
+const preferencesEvent = "wmi-work-preferences";
+let preferences: Preferences = {
+  columns: ["status", "priority", "assignee", "updated"],
+  view: "list",
+  shortcuts: true,
+};
+let preferencesRead = false;
+
+const preferencesAre = (p: Preferences) => {
+  preferences = p;
+  window.dispatchEvent(new Event(preferencesEvent));
+};
+
+export function usePreferences() {
+  const [p, setP] = useState(preferences);
+  useEffect(() => {
+    const changed = () => setP(preferences);
+    window.addEventListener(preferencesEvent, changed);
+    changed();
+    if (!preferencesRead) {
+      preferencesRead = true;
+      api<Preferences>("/work/preferences")
+        .then(preferencesAre)
+        .catch(() => {
+          preferencesRead = false;
+        });
+    }
+    return () => window.removeEventListener(preferencesEvent, changed);
+  }, []);
+  return p;
+}
+
+export async function savePreferences(p: Preferences) {
+  preferencesAre(await api<Preferences>("/work/preferences", "PUT", p));
+}
+
 /** useWorkHash is the address's fragment, read again when it changes. A
  * page rewriting its own query with replaceState changes nothing here. */
 export function useWorkHash() {

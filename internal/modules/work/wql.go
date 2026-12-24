@@ -467,7 +467,7 @@ var fieldAliases = map[string]string{
 	"watchers": "watcher", "assets": "asset",
 }
 
-var orderFields = []string{"created", "updated", "resolved", "due", "priority", "key", "status", "summary", "assignee", "storyPoints", "rank"}
+var orderFields = []string{"created", "updated", "resolved", "due", "priority", "key", "type", "status", "summary", "assignee", "reporter", "start", "storyPoints", "size", "rank"}
 
 var wqlFunctions = []string{"currentuser", "opensprints", "closedsprints", "now", "startofday", "startofweek", "startofmonth", "startofyear", "endofday", "endofweek", "endofmonth", "assetsof"}
 
@@ -480,8 +480,10 @@ func canonicalField(s string) string {
 			return f
 		}
 	}
-	if strings.EqualFold(s, "rank") {
-		return "rank"
+	for _, f := range orderFields {
+		if strings.EqualFold(f, s) {
+			return f
+		}
 	}
 	return s
 }
@@ -604,30 +606,7 @@ func (m *Module) compileWQL(ctx context.Context, q *WQLQuery, s wqlScope) (compi
 	}
 	var order []string
 	for _, o := range q.order {
-		dir := " ASC"
-		if o.desc {
-			dir = " DESC"
-		}
-		switch o.field {
-		case "priority":
-			order = append(order, "array_position(ARRAY['highest','high','medium','low','lowest'],i.priority)"+dir)
-		case "key":
-			order = append(order, "i.project_id"+dir, "i.number"+dir)
-		case "status":
-			order = append(order, "s.name"+dir)
-		case "assignee":
-			order = append(order, "i.assignee_name"+dir)
-		case "due":
-			order = append(order, "i.due_date"+dir+" NULLS LAST")
-		case "resolved":
-			order = append(order, "i.resolved_at"+dir+" NULLS LAST")
-		case "storyPoints":
-			order = append(order, "i.story_points"+dir+" NULLS LAST")
-		case "rank":
-			order = append(order, "i.rank COLLATE \"C\""+dir)
-		default:
-			order = append(order, "i."+map[string]string{"created": "created_at", "updated": "updated_at", "summary": "summary"}[o.field]+dir)
-		}
+		order = append(order, orderSQL(o.field, o.desc)...)
 	}
 	order = append(order, "i.updated_at DESC", "i.id")
 	return compiled{where: where, args: c.args, order: strings.Join(order, ",")}, nil

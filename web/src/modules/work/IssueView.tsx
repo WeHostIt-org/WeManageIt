@@ -78,9 +78,41 @@ import "./work.css";
 
 const enc = encodeURIComponent;
 
+/** PaneTitle is an issue's heading beside a list. */
+function PaneTitle({
+  eyebrow,
+  title,
+  description,
+  action,
+}: Parameters<typeof SectionTitle>[0]) {
+  const key = eyebrow.split(" · ").pop() ?? "";
+  return (
+    <div className="work-pane-title">
+      <p className="work-muted">
+        <a className="work-key" href={issueHash(key)}>
+          {key}
+        </a>{" "}
+        {description}
+      </p>
+      <h3>{title}</h3>
+      {action}
+    </div>
+  );
+}
+
 /** IssueView shows one issue: its fields, description, comments, history,
  * work log, links, files and the infrastructure it names. */
-export default function IssueView({ issueKey }: { issueKey: string }) {
+export default function IssueView({
+  issueKey,
+  pane,
+  onChanged,
+}: {
+  issueKey: string;
+  /** pane shows the issue beside a list, under the page's own title. */
+  pane?: boolean;
+  /** onChanged says the open issue has a new revision. */
+  onChanged?: () => void;
+}) {
   const [issue, setIssue] = useState<Issue | null>(null);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -134,6 +166,13 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
       .catch(() => {});
   }, [issue?.projectKey]);
   const people = usePeople(issue?.projectKey ?? "");
+  const seen = useRef({ id: "", revision: 0 });
+  useEffect(() => {
+    if (!issue) return;
+    if (seen.current.id === issue.id && seen.current.revision < issue.revision)
+      onChanged?.();
+    seen.current = { id: issue.id, revision: issue.revision };
+  }, [issue?.id, issue?.revision]);
   async function act(run: () => Promise<unknown>) {
     setError("");
     try {
@@ -158,7 +197,7 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
   if (notFound)
     return (
       <div className="work-page">
-        <Breadcrumbs items={crumbs} />
+        {!pane && <Breadcrumbs items={crumbs} />}
         <Empty
           title="Issue Not Found"
           action={
@@ -174,7 +213,7 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
   if (!issue)
     return (
       <div className="work-page">
-        <Breadcrumbs items={crumbs} />
+        {!pane && <Breadcrumbs items={crumbs} />}
         <ErrorBox error={error} />
         {!error && <LoadingPlaceholder label="Loading the issue" />}
       </div>
@@ -184,10 +223,11 @@ export default function IssueView({ issueKey }: { issueKey: string }) {
     (f) => issue.fields && issue.fields[f.id] !== undefined,
   );
   const level = types.find((t) => t.id === issue.typeId)?.level ?? 0;
+  const Title = pane ? PaneTitle : SectionTitle;
   return (
     <div className="work-page">
-      <Breadcrumbs items={crumbs} />
-      <SectionTitle
+      {!pane && <Breadcrumbs items={crumbs} />}
+      <Title
         helpDoc="work"
         eyebrow={`${issue.typeName.toUpperCase()} · ${issue.key}`}
         title={issue.summary}

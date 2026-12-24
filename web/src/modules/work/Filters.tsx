@@ -11,7 +11,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
-import { BulkChange } from "./Bulk";
+import { BulkChange, bulkText } from "./Bulk";
 import {
   priorityLabels,
   searchApi,
@@ -21,8 +21,9 @@ import {
 } from "./model";
 import { IssueList } from "./Issues";
 import { ItemStar, MarkedOptions } from "./ProjectBadge";
-import { useVisit } from "./store";
-import { IssueTable } from "./ui";
+import { usePreferences, useVisit } from "./store";
+import { IssueBrowser, ListOptions, listColumns, type Sort } from "./IssueGrid";
+import { useCatalog } from "./ui";
 import { ShareEditor, shareSummary } from "./share";
 import { applySuggestion, basicToWQL, byteOffset, charIndex } from "./wql";
 import "./work.css";
@@ -63,6 +64,10 @@ export default function WorkFilters() {
   });
   const [page, setPage] = useState<IssuePage | null>(null);
   const [offset, setOffset] = useState(0);
+  // Without a chosen heading the query's own ORDER BY counts.
+  const [sort, setSort] = useState<Sort>({ field: "", desc: false });
+  const columns = listColumns(usePreferences());
+  const catalog = useCatalog();
   const [error, setError] = useState("");
   const [problem, setProblem] = useState<WQLProblem | null>(null);
   const [saving, setSaving] = useState<"save" | "saveAs" | null>(null);
@@ -91,7 +96,7 @@ export default function WorkFilters() {
 
   const run = (text = ran, at = offset) =>
     searchApi
-      .search(text, at, pageSize)
+      .search(text, at, pageSize, sort, columns)
       .then((p) => {
         setPage(p);
         setProblem(null);
@@ -115,7 +120,7 @@ export default function WorkFilters() {
           ? "#Work filters?wql=" + encodeURIComponent(ran)
           : "#Work filters",
     );
-  }, [ran, offset, every]);
+  }, [ran, offset, every, sort, columns]);
   const { stale, reload } = useLive(["api:/work/issues"], () => run(), {
     enabled: !every,
   });
@@ -257,6 +262,7 @@ export default function WorkFilters() {
             <Button onClick={() => setBulk(true)} disabled={!page?.total}>
               Bulk Change
             </Button>
+            <ListOptions fields={catalog.fields} />
           </div>
           <LiveNotice stale={stale} onReload={reload} />
           {!page ? (
@@ -273,9 +279,17 @@ export default function WorkFilters() {
                   ? "No issues match."
                   : `Issues ${offset + 1} to ${offset + page.items.length} of ${page.total}.`}
               </p>
-              <IssueTable
-                rows={page.items}
+              <IssueBrowser
+                page={page}
                 label="Search Results"
+                fields={catalog.fields}
+                projects={catalog.projects ?? []}
+                sort={sort}
+                onSort={(s) => {
+                  setOffset(0);
+                  setSort(s);
+                }}
+                onChanged={() => void run()}
                 empty={
                   <Empty title="No Matching Issues">
                     Change the query, or search with fewer clauses.
@@ -343,16 +357,7 @@ export default function WorkFilters() {
           onDone={(r) => {
             setBulk(false);
             void run();
-            say(
-              `Changed ${r.changed.length} issues` +
-                (r.failed.length
-                  ? `; ${r.failed.length} not changed: ` +
-                    r.failed
-                      .slice(0, 5)
-                      .map((f) => `${f.key} (${f.message})`)
-                      .join(", ")
-                  : "."),
-            );
+            say(bulkText(r));
           }}
         />
       )}

@@ -266,6 +266,14 @@ project = OPS AND assignee = currentUser() AND statusCategory != Done ORDER BY p
 
 Values with spaces go in double quotes. As you type, the editor suggests fields, operators, values you may see and keywords: the arrow keys choose, Tab or Enter takes one, and Ctrl+Enter searches. A query that does not parse says where and what may have been meant. A query holds at most 2,000 characters, 50 clauses, 100 values in a list, 500 values in all and three `assetsOf()` lookups. Each query runs read-only and stops after 5 seconds; a slower one asks you to narrow it down. Each person may search 120 times and ask for 600 suggestions a minute. Custom fields only administrators may read are offered, matched and hinted at only for people who administer a project.
 
+### Columns, Sorting and Editing in Lists
+
+Every issue list and search shows the columns you choose. Choose Columns to add, remove and order them, custom fields included; the choice is yours alone and every list uses it. Choose a heading to sort by it, and again to turn the order round. In search results a chosen heading takes the place of the query's `ORDER BY`.
+
+Status, priority, assignee, labels, dates, story points and size can change in the list: choose the value, change it, and press Enter or leave the cell to save; Escape keeps the old value. You need the same rights as on the issue. A status change that needs an approval or more fields has to be made on the issue.
+
+Tick issues to change them together with Bulk Change. On a wide screen, Split View opens the issue you choose beside the list.
+
 ### Saved Filters
 
 **Save Filter** keeps the query with a name and description. A filter is yours until you share it with **Everyone** or chosen people and groups. Sharing shares the query, never issues: each person sees only the issues they may browse. Only the owner changes or removes a filter, and only the owner sees who it is shared with. Each person keeps at most 100 filters.

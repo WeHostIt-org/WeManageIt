@@ -365,9 +365,14 @@ export type IssueRow = {
   sprintId?: string;
   rank?: string;
   flagged?: boolean;
+  revision: number;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;
+  /** Columns a list asked for that are not above, and custom field values by
+   * field ID. */
+  extra?: Record<string, string>;
+  custom?: Record<string, unknown>;
 };
 
 export type Issue = IssueRow & {
@@ -1214,8 +1219,21 @@ export type GadgetData = {
 };
 
 export const searchApi = {
-  search: (wql: string, offset = 0, limit = 50) =>
-    api<IssuePage>("/work/search", "POST", { wql, offset, limit }),
+  search: (
+    wql: string,
+    offset = 0,
+    limit = 50,
+    sort: { field: string; desc: boolean } | null = null,
+    columns = "",
+  ) =>
+    api<IssuePage>("/work/search", "POST", {
+      wql,
+      offset,
+      limit,
+      sort: sort?.field ?? "",
+      dir: sort?.field ? (sort.desc ? "desc" : "asc") : "",
+      columns,
+    }),
   suggest: (text: string, pos: number) =>
     api<WQLSuggestion>("/work/wql/suggest" + q({ q: text, pos: String(pos) })),
   bulk: (body: {

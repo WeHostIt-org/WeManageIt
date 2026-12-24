@@ -23739,7 +23739,7 @@
     "Method": "GET",
     "Path": "/api/work/issues",
     "Title": "List and search issues",
-    "Note": "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.",
+    "Note": "Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.",
     "Access": "user",
     "Input": "",
     "Output": "WorkIssuePage",
@@ -24940,7 +24940,7 @@
     "Method": "GET",
     "Path": "/api/work/search",
     "Title": "Search issues with WQL",
-    "Note": "wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.",
+    "Note": "wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200), sort and dir (in place of the query's ORDER BY) and columns (as for GET /api/work/issues). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.",
     "Access": "user",
     "Input": "",
     "Output": "WorkIssuePage",
@@ -26263,6 +26263,30 @@
     "Params": [
       "project"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "readHowYouLikeWork",
+    "Method": "GET",
+    "Path": "/api/work/preferences",
+    "Title": "Read how you like Work",
+    "Note": "The caller's own: list columns after Key and Summary, view (list or split) and whether single-key shortcuts work.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkPreferences",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeHowYouLikeWork",
+    "Method": "PUT",
+    "Path": "/api/work/preferences",
+    "Title": "Change how you like Work",
+    "Note": "The caller's own. At most 30 columns; a custom field is cf: and its ID.",
+    "Access": "user",
+    "Input": "WorkPreferences",
+    "Output": "WorkPreferences",
+    "Params": [],
     "Status": 200
   },
   {

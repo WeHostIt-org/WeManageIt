@@ -49,9 +49,14 @@ type IssueRow struct {
 	SprintID       string     `json:"sprintId"`
 	Rank           string     `json:"rank"`
 	Flagged        bool       `json:"flagged"`
+	Revision       int        `json:"revision"`
 	CreatedAt      time.Time  `json:"createdAt"`
 	UpdatedAt      time.Time  `json:"updatedAt"`
 	DeletedAt      *time.Time `json:"deletedAt,omitempty"`
+	// Extra and Custom hold the columns a list asked for that are not above:
+	// text by column name, and custom field values by field ID.
+	Extra  map[string]string          `json:"extra,omitempty"`
+	Custom map[string]json.RawMessage `json:"custom,omitempty"`
 }
 
 // Issue is one issue with every field the caller may see.
@@ -76,7 +81,6 @@ type Issue struct {
 	RemainingEstimate  *int                       `json:"remainingEstimate"`
 	TimeSpent          int                        `json:"timeSpent"`
 	Votes              int                        `json:"votes"`
-	Revision           int                        `json:"revision"`
 	ResolvedAt         *time.Time                 `json:"resolvedAt"`
 	Fields             map[string]json.RawMessage `json:"fields"`
 	Parent             *IssueRow                  `json:"parent"`
@@ -186,14 +190,14 @@ type MyWork struct {
 
 const rowColumns = `i.id::text,i.key,i.project_id::text,i.summary,i.type_id::text,t.name,t.icon,t.level,i.status_id::text,s.name,s.category,i.resolution,i.priority,
  i.assignee_id,i.assignee_name,i.labels,to_char(i.due_date,'YYYY-MM-DD'),COALESCE(i.parent_id::text,''),i.story_points::float8,i.size,COALESCE(i.sprint_id::text,''),i.rank,
- i.flagged_at IS NOT NULL,i.created_at,i.updated_at,i.deleted_at`
+ i.flagged_at IS NOT NULL,i.revision,i.created_at,i.updated_at,i.deleted_at`
 
 const rowJoins = ` FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id`
 
 func scanRow(row pgx.Row) (IssueRow, error) {
 	var x IssueRow
 	err := row.Scan(&x.ID, &x.Key, &x.ProjectID, &x.Summary, &x.TypeID, &x.TypeName, &x.TypeIcon, &x.TypeLevel, &x.StatusID, &x.StatusName, &x.StatusCategory,
-		&x.Resolution, &x.Priority, &x.AssigneeID, &x.AssigneeName, &x.Labels, &x.DueDate, &x.ParentID, &x.StoryPoints, &x.Size, &x.SprintID, &x.Rank, &x.Flagged, &x.CreatedAt, &x.UpdatedAt, &x.DeletedAt)
+		&x.Resolution, &x.Priority, &x.AssigneeID, &x.AssigneeName, &x.Labels, &x.DueDate, &x.ParentID, &x.StoryPoints, &x.Size, &x.SprintID, &x.Rank, &x.Flagged, &x.Revision, &x.CreatedAt, &x.UpdatedAt, &x.DeletedAt)
 	if x.Labels == nil {
 		x.Labels = []string{}
 	}
@@ -390,13 +394,20 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 	case "due":
 		order = "i.due_date NULLS LAST,i.id"
 	}
+	chosen, sorted := sortOf(q.Get("sort"), q.Get("dir"))
+	if chosen != "" {
+		order = chosen
+	}
 	where := " WHERE " + strings.Join(cond, " AND ")
 	// The page is chosen from the issues alone, so the newest-first and
 	// key indexes serve it; statuses are joined only when a condition
 	// names one. The page's rows are then read whole (WMI-1898).
 	from := ` FROM work_issues i`
-	if byStatus {
+	if byStatus || sorted == "status" {
 		from += ` JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id`
+	}
+	if sorted == "type" {
+		from += ` JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id`
 	}
 	var total int
 	if err := m.DB.QueryRow(ctx, `SELECT count(*)`+from+where, args...).Scan(&total); err != nil {
@@ -421,6 +432,7 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 			at[id] = n
 		}
 		slices.SortFunc(items, func(a, b IssueRow) int { return at[a.ID] - at[b.ID] })
+		err = m.addColumns(ctx, v, items, columnsOf(q.Get("columns")))
 	}
 	if err != nil {
 		fail(w, err, "Issues")
@@ -440,7 +452,7 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
  EXISTS(SELECT 1 FROM users u WHERE u.id::text=i.reporter_id AND to_jsonb(u)->>'kind'='customer')`+
 		rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2`, t, x.id)
 	err := row.Scan(&is.ID, &is.Key, &is.ProjectID, &is.Summary, &is.TypeID, &is.TypeName, &is.TypeIcon, &is.TypeLevel, &is.StatusID, &is.StatusName, &is.StatusCategory,
-		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.Flagged, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
+		&is.Resolution, &is.Priority, &is.AssigneeID, &is.AssigneeName, &is.Labels, &is.DueDate, &is.ParentID, &is.StoryPoints, &is.Size, &is.SprintID, &is.Rank, &is.Flagged, &is.Revision, &is.CreatedAt, &is.UpdatedAt, &is.DeletedAt,
 		&is.Description, &is.ReporterID, &is.ReporterName, &is.ComponentIDs, &is.FixVersionIDs, &is.AffectedVersionIDs, &is.OriginalEstimate, &is.RemainingEstimate,
 		&is.TimeSpent, &is.Votes, &is.Revision, &is.ResolvedAt, &is.RequestTypeID, &is.StartDate, &is.SecurityID, &is.SecurityName, &is.FlagNote, &is.ArchivedAt, &is.ReporterCustomer)
 	if err != nil {

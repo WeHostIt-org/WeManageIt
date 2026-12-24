@@ -16649,7 +16649,7 @@ class Operations:
     def list_and_search_issues(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List and search issues.
 
-        Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due), limit up to 200, offset.
+        Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.
 
         ``GET /api/work/issues`` · requires any role.
         """
@@ -17471,7 +17471,7 @@ class Operations:
     def search_issues_with_w_q_l(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Search issues with WQL.
 
-        wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.
+        wql (a WQL query, docs/WORK.md#wql, at most 2,000 characters), offset and limit (at most 200), sort and dir (in place of the query's ORDER BY) and columns (as for GET /api/work/issues). Only issues of projects the caller may browse; restricted custom fields only where the caller administers. A query that does not parse answers 400 with wql: message, pos (a byte offset) and suggestions.
 
         ``GET /api/work/search`` · requires any role.
         """
@@ -18398,6 +18398,25 @@ class Operations:
         Body schema: ``WorkMuteInput`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/work/projects/{project}/mute", {"project": project}), None, body)
+
+    def read_how_you_like_work(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read how you like Work.
+
+        The caller's own: list columns after Key and Summary, view (list or split) and whether single-key shortcuts work.
+
+        ``GET /api/work/preferences`` · requires any role.
+        """
+        return self.call("GET", "/api/work/preferences", query, None)
+
+    def change_how_you_like_work(self, body: Any) -> Any:
+        """Change how you like Work.
+
+        The caller's own. At most 30 columns; a custom field is cf: and its ID.
+
+        ``PUT /api/work/preferences`` · requires any role.
+        Body schema: ``WorkPreferences`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/work/preferences", None, body)
 
     def list_boards_filters_and_dashboards_you_starred_or_opened(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List the boards, filters and dashboards you starred or opened.

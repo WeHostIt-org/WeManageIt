@@ -203,6 +203,68 @@
 .work-summary {
   overflow-wrap: anywhere;
 }
+.work-flagged {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* A list's checkboxes, and cells that open a control in place. */
+.work-table .work-pick {
+  width: 1%;
+  white-space: nowrap;
+}
+.work-row-current {
+  background: var(--selected);
+}
+.work-cell-edit {
+  min-height: 24px;
+  min-width: 24px;
+  padding: 0 var(--space-4);
+  margin-left: calc(-1 * var(--space-4));
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.work-cell-edit:hover,
+.work-cell-edit:focus-visible {
+  border-color: var(--edge);
+}
+.work-browser {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+}
+/* The chosen issue beside its list, each scrolling by itself. */
+.work-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.work-split > * {
+  max-height: calc(100vh - 12rem);
+  overflow-y: auto;
+  min-width: 0;
+}
+.work-split-pane {
+  border-left: 1px solid var(--divider);
+  padding: var(--space-12) var(--space-16);
+}
+.work-split-pane .work-issue {
+  grid-template-columns: minmax(0, 1fr);
+}
+.work-pane-title {
+  display: grid;
+  gap: var(--space-8);
+}
+.work-pane-title h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .work-link {
   background: none;
   border: 0;
