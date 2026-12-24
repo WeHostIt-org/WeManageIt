@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -25,6 +26,21 @@ type PersonalNote struct {
 	// InboxAlways puts it in the inbox even below the person's minimum
 	// level (the inbox is quiet); a mute still stops it.
 	InboxAlways bool
+}
+
+// QuietUntil is when a person's quiet hours end, if they are on now.
+func (m *Module) QuietUntil(ctx context.Context, userID string, now time.Time) (time.Time, bool) {
+	sub, err := m.userSubscriber(ctx, m.DB, userID)
+	if err != nil {
+		return time.Time{}, false
+	}
+	prefs, err := preferences(ctx, m.DB, sub)
+	if err != nil || prefs.QuietHours == nil {
+		return time.Time{}, false
+	}
+	q := prefs.QuietHours
+	quiet, end := quietUntil(Step{Timezone: q.Timezone, Days: q.Days, Start: q.Start, End: q.End}, now)
+	return end, quiet
 }
 
 // Personal sends a person a note through their own preferences for its

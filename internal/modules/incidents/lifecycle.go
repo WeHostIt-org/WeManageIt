@@ -98,8 +98,9 @@ func (m *Module) transition(ctx context.Context, tx pgx.Tx, id, to string, a Act
 		return errState
 	}
 	var userID any
+	by := ""
 	if a.Kind == "user" || a.Kind == "ack_link" || a.Kind == "service_account" {
-		userID = a.ID
+		userID, by = a.ID, a.ID
 	}
 	var err error
 	switch to {
@@ -114,19 +115,19 @@ func (m *Module) transition(ctx context.Context, tx pgx.Tx, id, to string, a Act
 			_, err = tx.Exec(ctx, `UPDATE incident_responders SET acknowledged_at=COALESCE(acknowledged_at,now()) WHERE incident_id::text=$1 AND user_id::text=$2`, id, userID)
 		}
 		if err == nil {
-			err = m.cancelPages(ctx, tx, id)
+			err = m.cancelPages(ctx, tx, id, by)
 		}
 	case "investigating":
 		_, err = tx.Exec(ctx, `UPDATE incidents SET state='investigating',acknowledged_at=COALESCE(acknowledged_at,now()),acknowledged_by=COALESCE(acknowledged_by,$2),
  next_escalation_at=NULL,ack_timeout_at=NULL,version=version+1,updated_at=now() WHERE id::text=$1`, id, userID)
 		if err == nil {
-			err = m.cancelPages(ctx, tx, id)
+			err = m.cancelPages(ctx, tx, id, by)
 		}
 	case "mitigated":
 		_, err = tx.Exec(ctx, `UPDATE incidents SET state='mitigated',mitigated_at=COALESCE(mitigated_at,now()),acknowledged_at=COALESCE(acknowledged_at,now()),
  next_escalation_at=NULL,ack_timeout_at=NULL,version=version+1,updated_at=now() WHERE id::text=$1`, id)
 		if err == nil {
-			err = m.cancelPages(ctx, tx, id)
+			err = m.cancelPages(ctx, tx, id, "")
 		}
 	case "resolved":
 		if reason == "" {
@@ -135,7 +136,7 @@ func (m *Module) transition(ctx context.Context, tx pgx.Tx, id, to string, a Act
 		_, err = tx.Exec(ctx, `UPDATE incidents SET state='resolved',resolved_at=now(),resolved_by=$2,resolve_reason=$3,next_escalation_at=NULL,ack_timeout_at=NULL,
  version=version+1,updated_at=now() WHERE id::text=$1`, id, userID, reason)
 		if err == nil {
-			err = m.cancelPages(ctx, tx, id)
+			err = m.cancelPages(ctx, tx, id, "")
 		}
 		if err == nil {
 			err = m.openReview(ctx, tx, id)

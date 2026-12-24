@@ -9625,7 +9625,7 @@ class Operations:
     def create_onboarding_key(self, body: Any) -> Any:
         """Create an onboarding key.
 
-        days 1–365; maxUses=0 means unlimited. Key is returned once.
+        days 1–365; maxUses=0 means unlimited. autoApprove lets its servers receive work without approval; serverName (with maxUses 1) and serverKind (docker or kubernetes) are the only ones it enrolls; uptime makes them vantage points. Key is returned once.
 
         ``POST /api/agent-keys`` · requires administrator.
         Body schema: ``AgentKeyInput`` in the OpenAPI contract.
@@ -11117,7 +11117,7 @@ class Operations:
     def list_s_l_os(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List SLOs.
 
-        Service level objectives with their targets and windows.
+        Service level objectives with their targets, windows and standing: what was achieved, the error budget left (budgetRemaining: 1 is all of it, below 0 overspent), burn rates and when it is spent at this rate. folderId, serviceId and state (healthy, low, exhausted or unknown) filter. SLOs about a monitor, Flow, Action or backup policy you may not read are left out; hidden marks one that measures metrics you may not read, without its standing.
 
         ``GET /api/observe/slos`` · requires any role.
         """
@@ -11126,7 +11126,7 @@ class Operations:
     def create_s_l_o(self, body: Any) -> Any:
         """Create an SLO.
 
-        A ratio (good and total) or threshold SLI, a target and a window of 7, 28 or 30 days. Recording rules and multi-window burn-rate alert rules are generated.
+        sli.type is ratio (good and total) or threshold (query, op and threshold) over metrics, or uptime, latency (threshold in ms), flow, action or backup with ref, the ID of a monitor, Flow, Action or backup policy you may read. target is a ratio such as 0.999. window is rolling (windowDays 7, 28, 30 or 90) or calendar-month in timeZone. serviceId sends its alerts to that inventory service's on-call; exclusions.maintenance lists maintenance windows never held against it; public lets status pages show it. Multi-window burn-rate alert rules are generated: alerting.fast and alerting.slow replace their windows (5m to 3d), factor, wait and severity. Needs operator, or the Manage SLOs right. Audited.
 
         ``POST /api/observe/slos`` · requires operator or administrator.
         Body schema: ``ObserveSLOInput`` in the OpenAPI contract.
@@ -11136,7 +11136,7 @@ class Operations:
     def read_s_l_o(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read an SLO.
 
-        With its generated rules.
+        With its standing and generated rules.
 
         ``GET /api/observe/slos/{id}`` · requires any role.
         """
@@ -11145,7 +11145,7 @@ class Operations:
     def update_s_l_o(self, id: str, body: Any) -> Any:
         """Update an SLO.
 
-        Its generated rules are replaced.
+        Its generated rules are replaced; a changed indicator is counted again. Audited.
 
         ``PUT /api/observe/slos/{id}`` · requires operator or administrator.
         Body schema: ``ObserveSLOInput`` in the OpenAPI contract.
@@ -11155,11 +11155,57 @@ class Operations:
     def delete_s_l_o(self, id: str) -> Any:
         """Delete an SLO.
 
-        Its generated rules are removed.
+        Its generated rules, counts, exclusions and breaches are removed. Audited.
 
         ``DELETE /api/observe/slos/{id}`` · requires operator or administrator.
         """
         return self.call("DELETE", self._path("/api/observe/slos/{id}", {"id": id}), None, None)
+
+    def list_what_s_l_o_leaves_out(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what an SLO leaves out.
+
+        Times and incidents excluded one by one, with who did it and why. An incident's title shows only to people who may read it.
+
+        ``GET /api/observe/slos/{id}/exclusions`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/observe/slos/{id}/exclusions", {"id": id}), query, None)
+
+    def exclude_time_or_incident_from_s_l_o(self, id: str, body: Any) -> Any:
+        """Exclude a time or an incident from an SLO.
+
+        reason, and either incidentId (one you may read; followed until it is resolved) or startsAt and endsAt. Its events are left out at once. Audited.
+
+        ``POST /api/observe/slos/{id}/exclusions`` · requires operator or administrator.
+        Body schema: ``ObserveSLOExclusionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/observe/slos/{id}/exclusions", {"id": id}), None, body)
+
+    def count_excluded_time_again(self, id: str, exclusion: str) -> Any:
+        """Count an excluded time again.
+
+        Audited.
+
+        ``DELETE /api/observe/slos/{id}/exclusions/{exclusion}`` · requires operator or administrator.
+        """
+        return self.call("DELETE", self._path("/api/observe/slos/{id}/exclusions/{exclusion}", {"id": id, "exclusion": exclusion}), None, None)
+
+    def list_s_l_o_breaches(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List SLO breaches.
+
+        When error budgets were spent, newest first, with the worst budget reached. sloId and open=1 filter.
+
+        ``GET /api/observe/slo-breaches`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/slo-breaches", query, None)
+
+    def read_service_level_report(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a service level report.
+
+        What every SLO you may read achieved over month (YYYY-MM, in each SLO's time zone) or from and to (dates, at most a year; both included); this month so far by default. Says what was left out and why. serviceId and id filter; format=csv or format=pdf downloads it. Audited.
+
+        ``GET /api/observe/slo-reports`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/slo-reports", query, None)
 
     def read_s_l_o_s_report(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read an SLO's report.
@@ -12445,6 +12491,43 @@ class Operations:
         """
         return self.call("GET", self._path("/api/uptime/monitors/{id}/vantage", {"id": id}), query, None)
 
+    def list_journey_s_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a journey's runs.
+
+        For journey and browser-journey monitors: latest has the newest run from each vantage point in the last 7 days, runs the runs newest first with what each step did. Filters: state (passed or failed), vantage (core or a server's ID), before (an RFC 3339 time) and limit (1–100, default 30). Values of secrets are never in them.
+
+        ``GET /api/uptime/monitors/{id}/journey-runs`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/journey-runs", {"id": id}), query, None)
+
+    def read_journey_s_run(self, id: str, run: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a journey's run.
+
+        With, for a browser journey, the page's slowest and failed requests (without their query), console errors and hosts it was refused.
+
+        ``GET /api/uptime/monitors/{id}/journey-runs/{run}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/journey-runs/{run}", {"id": id, "run": run}), query, None)
+
+    def read_failed_run_s_screenshot(self, id: str, run: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a failed run's screenshot.
+
+        The page as JPEG when a step failed, for journeys that keep screenshots, until they expire. Sealed at rest; each read is audited. Needs write on the monitor.
+
+        ``GET /api/uptime/monitors/{id}/journey-runs/{run}/screenshot`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/uptime/monitors/{id}/journey-runs/{run}/screenshot", {"id": id, "run": run}), query, None)
+
+    def test_journey(self, body: Any) -> Any:
+        """Test a journey.
+
+        Runs a journey once from Core without saving it or telling anyone. type is journey or browser-journey and spec is as for a monitor. monitorId names a saved monitor (write needed) whose stored secrets are used where the draft leaves them empty, unless the draft reaches other hosts. image is the failed page as a base64 JPEG when the draft asks for screenshots. 429 while the limit of concurrent journeys is reached.
+
+        ``POST /api/uptime/journeys/test`` · requires administrator.
+        Body schema: ``UptimeJourneyTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/uptime/journeys/test", None, body)
+
     def read_last_screenshot(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the last screenshot.
 
@@ -12594,7 +12677,7 @@ class Operations:
     def create_status_page(self, body: Any) -> Any:
         """Create a status page.
 
-        title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
+        title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/<slug>: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, slos (IDs of up to 20 SLOs marked public, shown with their target and result), showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).
 
         ``POST /api/uptime/pages`` · requires administrator.
         Body schema: ``StatusPageInput`` in the OpenAPI contract.
@@ -18545,6 +18628,41 @@ class Operations:
         """
         return self.call("GET", "/api/changes/events", query, None)
 
+    def list_what_changed(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what changed.
+
+        The change timeline, newest first: deploys and other executions, audited changes, backups, upgrades, what the inventory saw appear and go, and changes plugins report, by reference and never with a value. from and to (dates or RFC 3339 times, at most 92 days; the last 24 hours by default), before (the next of the page before), limit (1–500, default 100), areas (comma-separated), server (ID), stack (ID or name), container (name), actor and q (words). People see changes to what they may read and their own; those who may read the audit trail see all. hidden counts the others on an unfiltered page. next is empty at the end; a page may be short, or empty, and still have a next.
+
+        ``GET /api/changes/timeline`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/timeline", query, None)
+
+    def read_what_changed_before_problem(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what changed before a problem.
+
+        Changes in the minutes (5–1440, the settings' lookback by default) before at (an RFC 3339 time; now by default) to object or near it on the service map, ranked by distance and time. object is <kind>:<ID> and may be repeated up to 20 times: server, stack, container (<Server ID>/<name>), uptime-monitor and other permission kinds, or asset (an inventory asset's ID). 404 when you may read none of them. limit (1–50, default 10). Likely related, not the cause. hidden counts near changes you may not read, others those elsewhere in the same time.
+
+        ``GET /api/changes/related`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/related", query, None)
+
+    def read_change_timeline_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read change timeline settings.
+
+        ``GET /api/changes/timeline/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/timeline/settings", query, None)
+
+    def save_change_timeline_settings(self, body: Any) -> Any:
+        """Save change timeline settings.
+
+        Administrators and the Change management right. lookbackMinutes (5–1440), depth (1–4 steps on the service map), notify adds the top notifyCount (1–5) changes to alert notifications and pages. Audited (change.timeline.settings).
+
+        ``PUT /api/changes/timeline/settings`` · requires administrator.
+        Body schema: ``ChangeTimelineSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/changes/timeline/settings", None, body)
+
     def list_change_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List change requests.
 
@@ -21132,6 +21250,184 @@ class Operations:
         """
         return self.call("POST", "/api/backup-gate/check", None, body)
 
+    def read_readiness_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the readiness overview.
+
+        Over the services the caller may see in the inventory: average score, how many reached each level and fall short of a rule, a heatmap by owner team and tier, the most common gaps, the services whose score or level fell within a week with the checks they lost, and the average score per day for 90 days.
+
+        ``GET /api/readiness/overview`` · requires any role.
+        """
+        return self.call("GET", "/api/readiness/overview", query, None)
+
+    def list_readiness_scorecards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List readiness scorecards.
+
+        One card per service: score (0 to 100, the weight of the checks met out of those that apply), level, next level and what it needs, and every check with its state (pass, fail, unknown, not-applicable, exempt, or hidden when the caller may not read what it reads), why, and how to fix it. What is unknown counts as not met. Filters: owner (a group ID, or none), tier (0 to 4), level (its ID, or none), check (services not meeting it), below=1 (short of a rule) and q.
+
+        ``GET /api/readiness/services`` · requires any role.
+        """
+        return self.call("GET", "/api/readiness/services", query, None)
+
+    def read_service_s_scorecard(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a service's scorecard.
+
+        id is the service's inventory asset. With its score per day and its exemptions, past ones included. 404 for a service the caller may not see.
+
+        ``GET /api/readiness/services/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/readiness/services/{id}", {"id": id}), query, None)
+
+    def export_readiness_scorecards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export readiness scorecards.
+
+        format=csv (the default) or json, with the filters of the list. Audited.
+
+        ``GET /api/readiness/export`` · requires any role.
+        """
+        return self.call("GET", "/api/readiness/export", query, None)
+
+    def evaluate_readiness_now(self) -> Any:
+        """Evaluate readiness now.
+
+        Collects facts, asks the custom checks and stores today's scores now instead of at the next interval, then raises and resolves readiness_shortfall and readiness_slipped alerts. Waits up to 30 seconds for one that runs already, then answers 409. Needs the readiness.manage right. Audited.
+
+        ``POST /api/readiness/evaluate`` · requires administrator.
+        """
+        return self.call("POST", "/api/readiness/evaluate", None, None)
+
+    def list_readiness_checks_and_levels(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List readiness checks and levels.
+
+        Every check with its weight, and the levels. custom holds the custom checks in full, only for people with the readiness.manage right.
+
+        ``GET /api/readiness/checks`` · requires any role.
+        """
+        return self.call("GET", "/api/readiness/checks", query, None)
+
+    def create_custom_readiness_check(self, body: Any) -> Any:
+        """Create a custom readiness check.
+
+        kind inventory asks query of the service or of every, any or none of its parts: up to 10 conditions on fields (see fields and comparisons in the list) that all have to hold. kind flow runs flowId every everyHours hours with the rights of the administrator who saved it last; the Flow gets {check, services: [{id, name, owner, tier, …}]} and ends with {results: {<service id>: true | {pass, detail}}}. Only administrators save Flow checks. Needs the readiness.manage right. Audited.
+
+        ``POST /api/readiness/checks`` · requires administrator.
+        Body schema: ``ReadinessCheckInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/readiness/checks", None, body)
+
+    def try_inventory_check(self, body: Any) -> Any:
+        """Try an inventory check.
+
+        What query answers now for each service the caller may see. Saves nothing. Needs the readiness.manage right.
+
+        ``POST /api/readiness/checks/preview`` · requires administrator.
+        Body schema: ``ReadinessPreviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/readiness/checks/preview", None, body)
+
+    def update_custom_readiness_check(self, id: str, body: Any) -> Any:
+        """Update a custom readiness check.
+
+        version is the one read; a newer one answers 409. A changed question forgets the old answers. Audited.
+
+        ``PUT /api/readiness/checks/{id}`` · requires administrator.
+        Body schema: ``ReadinessCheckInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/readiness/checks/{id}", {"id": id}), None, body)
+
+    def delete_custom_readiness_check(self, id: str) -> Any:
+        """Delete a custom readiness check.
+
+        409 while a level requires it. Audited.
+
+        ``DELETE /api/readiness/checks/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/readiness/checks/{id}", {"id": id}), None, None)
+
+    def list_readiness_exemptions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List readiness exemptions.
+
+        Of the services the caller may see, newest first, with who gave them and why. serviceId and state (active, expired or ended) filter.
+
+        ``GET /api/readiness/exemptions`` · requires any role.
+        """
+        return self.call("GET", "/api/readiness/exemptions", query, None)
+
+    def exempt_service_from_check(self, body: Any) -> Any:
+        """Exempt a service from a check.
+
+        reason and expiresAt (within a year) are required. The check is left out of the service's score until then; a new exemption replaces the one that applies. Needs the readiness.manage right. Audited.
+
+        ``POST /api/readiness/exemptions`` · requires administrator.
+        Body schema: ``ReadinessExemptionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/readiness/exemptions", None, body)
+
+    def end_readiness_exemption(self, id: str) -> Any:
+        """End a readiness exemption.
+
+        The check counts again at once; the exemption stays in the service's history. Audited.
+
+        ``DELETE /api/readiness/exemptions/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/readiness/exemptions/{id}", {"id": id}), None, None)
+
+    def list_readiness_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List readiness rules.
+
+        Needs the readiness.manage right.
+
+        ``GET /api/readiness/rules`` · requires administrator.
+        """
+        return self.call("GET", "/api/readiness/rules", query, None)
+
+    def create_readiness_rule(self, body: Any) -> Any:
+        """Create a readiness rule.
+
+        The services of tiers must reach the level levelId. alert raises a readiness_shortfall alert for each that does not, which a Work project can turn into an issue; block refuses to deploy the stacks and containers of such a service. Neither is on by itself. Needs the readiness.manage right. Audited.
+
+        ``POST /api/readiness/rules`` · requires administrator.
+        Body schema: ``ReadinessRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/readiness/rules", None, body)
+
+    def update_readiness_rule(self, id: str, body: Any) -> Any:
+        """Update a readiness rule.
+
+        version is the one read; a newer one answers 409. Audited.
+
+        ``PUT /api/readiness/rules/{id}`` · requires administrator.
+        Body schema: ``ReadinessRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/readiness/rules/{id}", {"id": id}), None, body)
+
+    def delete_readiness_rule(self, id: str) -> Any:
+        """Delete a readiness rule.
+
+        Its alerts resolve at the next evaluation. Audited.
+
+        ``DELETE /api/readiness/rules/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/readiness/rules/{id}", {"id": id}), None, None)
+
+    def read_readiness_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read readiness settings.
+
+        Needs the readiness.manage right.
+
+        ``GET /api/readiness/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/readiness/settings", query, None)
+
+    def change_readiness_settings(self, body: Any) -> Any:
+        """Change readiness settings.
+
+        weights of the built-in checks (0 to 100; 0 turns one off), 1 to 10 levels from the lowest score to the highest with the checks each requires, how recent backups and restore tests must be, how long certificates must last, how often to evaluate, how long daily scores are kept, and whether losing a level raises an alert. 409 when a rule asks for a level this removes. Audited.
+
+        ``PUT /api/readiness/settings`` · requires administrator.
+        Body schema: ``ReadinessSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/readiness/settings", None, body)
+
     def read_recovery_readiness(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read recovery readiness.
 
@@ -22698,6 +22994,136 @@ class Operations:
         """
         return self.call("GET", self._path("/api/compliance/findings/{id}", {"id": id}), query, None)
 
+    def list_deploy_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deploy policies.
+
+        Rule sets stacks and containers are checked against before they are deployed, with the open violations the caller may see. Rules only ever refuse more: the tenant workload policy and a server's own restrictions stay as they are. Closed to tenants.
+
+        ``GET /api/deploy-policies`` · requires any role.
+        """
+        return self.call("GET", "/api/deploy-policies", query, None)
+
+    def create_deploy_policy(self, body: Any) -> Any:
+        """Create a deploy policy.
+
+        rules name a rule (see /api/deploy-policies/rules), its mode (off, warn, approve or block), and values or max where the rule takes them. scope narrows it by server, server group, tag, project, asset or service label (name or name=value); tenants is empty (the platform's own work), all, or chosen with tenantIds. Needs the deploypolicy.manage right. Audited.
+
+        ``POST /api/deploy-policies`` · requires administrator.
+        Body schema: ``DeployPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/deploy-policies", None, body)
+
+    def list_deploy_policy_rules_and_packs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deploy policy rules and packs.
+
+        Every rule with what it asks, its fix and what it takes, and the ready-made packs: baseline, production and game-servers. A pack's rules start as warnings.
+
+        ``GET /api/deploy-policies/rules`` · requires any role.
+        """
+        return self.call("GET", "/api/deploy-policies/rules", query, None)
+
+    def check_compose_file(self, body: Any) -> Any:
+        """Check a Compose file.
+
+        Checks 1 to 16 Compose files (later ones over earlier ones) against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.
+
+        ``POST /api/deploy-policies/check`` · requires any role.
+        Body schema: ``DeployCheckInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/deploy-policies/check", None, body)
+
+    def check_what_runs(self) -> Any:
+        """Check what runs.
+
+        Queues a check of the containers on every server with an agent. It only reports. Also runs every six hours and after a stack is deployed.
+
+        ``POST /api/deploy-policies/run`` · requires operator or administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/deploy-policies/run", None, None)
+
+    def list_deploy_policy_violations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deploy policy violations.
+
+        What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. policy, rule and environment filter.
+
+        ``GET /api/deploy-policies/violations`` · requires any role.
+        """
+        return self.call("GET", "/api/deploy-policies/violations", query, None)
+
+    def list_deploy_policy_decisions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deploy policy decisions.
+
+        The last 200 deployments that broke a policy: warned, held for an approval, approved, blocked or overridden, with what they broke.
+
+        ``GET /api/deploy-policies/decisions`` · requires any role.
+        """
+        return self.call("GET", "/api/deploy-policies/decisions", query, None)
+
+    def override_held_deployment(self, id: str, body: Any) -> Any:
+        """Override a held deployment.
+
+        For emergencies: lets exactly the change that was held in the last 24 hours through, on that server, for an hour. Administrators only, with a recent sign-in and a reason of 10 to 1000 characters. Audited, and always raises an alert. It covers deploy policies only.
+
+        ``POST /api/deploy-policies/decisions/{id}/override`` · requires administrator.
+        Body schema: ``DeployOverride`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/deploy-policies/decisions/{id}/override", {"id": id}), None, body)
+
+    def list_deploy_policy_exceptions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deploy policy exceptions.
+
+        Exceptions on servers the caller may read, ended and expired ones included.
+
+        ``GET /api/deploy-policies/exceptions`` · requires any role.
+        """
+        return self.call("GET", "/api/deploy-policies/exceptions", query, None)
+
+    def create_deploy_policy_exception(self, body: Any) -> Any:
+        """Create a deploy policy exception.
+
+        Lets subjects (stack NAME or container NAME) break a policy, or one rule of it, until expiresAt, on environmentIds or everywhere. Needs a reason and an owner; how long it may last follows the Compliance settings. The owner is reminded before it ends. Needs the deploypolicy.manage right. Audited.
+
+        ``POST /api/deploy-policies/exceptions`` · requires administrator.
+        Body schema: ``DeployExceptionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/deploy-policies/exceptions", None, body)
+
+    def end_deploy_policy_exception(self, id: str) -> Any:
+        """End a deploy policy exception.
+
+        The policy counts again at once. Audited.
+
+        ``DELETE /api/deploy-policies/exceptions/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/deploy-policies/exceptions/{id}", {"id": id}), None, None)
+
+    def read_deploy_policy(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a deploy policy.
+
+        ``GET /api/deploy-policies/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/deploy-policies/{id}", {"id": id}), query, None)
+
+    def change_deploy_policy(self, id: str, body: Any) -> Any:
+        """Change a deploy policy.
+
+        version is the one read; a newer one answers 409. Audited.
+
+        ``PUT /api/deploy-policies/{id}`` · requires administrator.
+        Body schema: ``DeployPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/deploy-policies/{id}", {"id": id}), None, body)
+
+    def delete_deploy_policy(self, id: str) -> Any:
+        """Delete a deploy policy.
+
+        Its violations resolve. Audited.
+
+        ``DELETE /api/deploy-policies/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/deploy-policies/{id}", {"id": id}), None, None)
+
     def list_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List policies.
 
@@ -23882,7 +24308,7 @@ class Operations:
     def save_incident_settings(self, body: Any) -> Any:
         """Save incident settings.
 
-        groupMinutes and reopenMinutes 0–1440, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. Current version required.
+        groupMinutes and reopenMinutes 0–1440, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. pushConfirmSeconds 15–900 (default 60) is how long a push page waits for its device before the person's next method is used, 0 for never. holdLowUrgency holds low-urgency pages until a person's quiet hours end. officeStart, officeEnd (HH:MM), officeTimezone and officeWeekends decide what reports count as off-hours. Current version required.
 
         ``PUT /api/incidents/settings`` · requires administrator.
         Body schema: ``IncidentSettings`` in the OpenAPI contract.
@@ -24454,14 +24880,153 @@ class Operations:
         """
         return self.call("GET", "/api/oncall/now", query, None)
 
+    def page_on_call(self, body: Any) -> Any:
+        """Page on-call.
+
+        Opens an incident and pages: exactly one of escalationPolicyId (followed until someone acknowledges), scheduleId (whoever is on call) and userId. title (up to 200), summary, severity 1–4 (default 2), resources you may read, key: while an incident with the same key is open the page joins it, pages nobody again and answers 200 with joined true. 422 when nobody can be paged. Audited.
+
+        ``POST /api/oncall/page`` · requires operator or administrator.
+        Body schema: ``OnCallPageInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/oncall/page", None, body)
+
+    def ask_for_shift_swap(self, id: str, body: Any) -> Any:
+        """Ask for a shift swap.
+
+        Asks another participant (toUserId) to take a time you are on call for, from starts to ends, optionally for one of theirs (returnStarts, returnEnds). 409 when either does not hold the shift. Audited.
+
+        ``POST /api/oncall/schedules/{id}/swaps`` · requires any role.
+        Body schema: ``ShiftSwapInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/oncall/schedules/{id}/swaps", {"id": id}), None, body)
+
+    def answer_shift_swap(self, id: str, answer: str) -> Any:
+        """Answer a shift swap.
+
+        answer accept or decline (the person asked) or cancel (whoever asked). Accepting makes the overrides, and is refused with 409 when a shift changed hands since. Audited.
+
+        ``POST /api/oncall/swaps/{id}/{answer}`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/oncall/swaps/{id}/{answer}", {"id": id, "answer": answer}), None, None)
+
+    def list_handoff_notes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List handoff notes.
+
+        The newest 50; participants and managers.
+
+        ``GET /api/oncall/schedules/{id}/notes`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/oncall/schedules/{id}/notes", {"id": id}), query, None)
+
+    def add_handoff_note(self, id: str, body: Any) -> Any:
+        """Add a handoff note.
+
+        body, 1–4,000 characters. The next person to come on call gets the latest one with their shift notice.
+
+        ``POST /api/oncall/schedules/{id}/notes`` · requires any role.
+        Body schema: ``HandoffNoteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/oncall/schedules/{id}/notes", {"id": id}), None, body)
+
+    def remove_handoff_note(self, id: str, note: str) -> Any:
+        """Remove a handoff note.
+
+        Your own, or any for managers.
+
+        ``DELETE /api/oncall/schedules/{id}/notes/{note}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/oncall/schedules/{id}/notes/{note}", {"id": id, "note": note}), None, None)
+
+    def test_escalation_policy(self, id: str, body: Any) -> Any:
+        """Test an escalation policy.
+
+        Sends a message marked as a test to whoever a step (from 1, default the first) would page now, through the methods it would use at once, and says how each went, never an address. No incident opens. Managers; 3 in 10 minutes (429).
+
+        ``POST /api/escalation-policies/{id}/test`` · requires any role.
+        Body schema: ``PolicyTestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/escalation-policies/{id}/test", {"id": id}), None, body)
+
     def your_on_call(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Your on-call.
 
-        Your shifts for 30 days, open incidents you are on, and your open action items.
+        Your shifts for 30 days, open incidents you are on, your open action items, and whether you are unavailable now.
 
         ``GET /api/me/oncall`` · requires any role.
         """
         return self.call("GET", "/api/me/oncall", query, None)
+
+    def list_when_you_are_unavailable(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List when you are unavailable.
+
+        Now and ahead.
+
+        ``GET /api/me/oncall/unavailable`` · requires any role.
+        """
+        return self.call("GET", "/api/me/oncall/unavailable", query, None)
+
+    def mark_yourself_unavailable(self, body: Any) -> Any:
+        """Mark yourself unavailable.
+
+        starts (default now), ends (at most 93 days later), reason (only you see it). The next person of each rotation covers you, and escalation steps pass over you; warnings name schedules nobody covers. Audited.
+
+        ``POST /api/me/oncall/unavailable`` · requires any role.
+        Body schema: ``UnavailableInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/me/oncall/unavailable", None, body)
+
+    def remove_time_you_are_unavailable(self, id: str) -> Any:
+        """Remove a time you are unavailable.
+
+        ``DELETE /api/me/oncall/unavailable/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/me/oncall/unavailable/{id}", {"id": id}), None, None)
+
+    def list_your_shift_swaps(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List your shift swaps.
+
+        Requests you made or got: waiting ones, and those answered in the last 30 days.
+
+        ``GET /api/me/oncall/swaps`` · requires any role.
+        """
+        return self.call("GET", "/api/me/oncall/swaps", query, None)
+
+    def read_your_push_devices(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your push devices.
+
+        Whether push notifications are on for this install, the public key a browser subscribes with, and your devices. fingerprint is the SHA-256 of the browser's push address, by which a browser finds itself. Inside a tenant, the devices registered there.
+
+        ``GET /api/me/push`` · requires any role.
+        """
+        return self.call("GET", "/api/me/push", query, None)
+
+    def read_push_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read push settings.
+
+        The public key only; the private key never leaves Core.
+
+        ``GET /api/web-push/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/web-push/settings", query, None)
+
+    def save_push_settings(self, body: Any) -> Any:
+        """Save push settings.
+
+        enabled and contact (an email address push services may write to; empty uses this install's address). Current version required. Audited.
+
+        ``PUT /api/web-push/settings`` · requires administrator.
+        Body schema: ``PushSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/web-push/settings", None, body)
+
+    def replace_push_keys(self) -> Any:
+        """Replace the push keys.
+
+        Needs a recent sign-in. Every device is removed and its person told to turn push on again. Audited.
+
+        ``POST /api/web-push/settings/keys`` · requires administrator.
+        """
+        return self.call("POST", "/api/web-push/settings/keys", None, None)
 
     def list_escalation_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List escalation policies.
@@ -24473,7 +25038,7 @@ class Operations:
     def create_escalation_policy(self, body: Any) -> Any:
         """Create an escalation policy.
 
-        Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|group, id}] (1–10)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.
+        Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|next|group|managers, id}] (up to 10; next is who comes after the person on call on a schedule, managers a group's managers), methods (push, sms, email, chat; empty follows each person's rules), alerterIds (up to 5 Alerters, such as a voice call; administrators choose them)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.
 
         ``POST /api/escalation-policies`` · requires any role.
         Body schema: ``EscalationPolicy`` in the OpenAPI contract.

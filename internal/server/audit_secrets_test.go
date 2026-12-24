@@ -42,6 +42,8 @@ func TestAuditSecretsNeverReachTheTrail(t *testing.T) {
 		"POST /api/uptime/monitors":        `{"name":"api","type":"http","spec":{"url":"https://example.com","body":"{\"user\":\"SECRET-m1\"}","headers":{"Authorization":"SECRET-m2","X-API-Key":"SECRET-m3"}}}`,
 		"PUT /api/uptime/monitors/{id}": `{"name":"db","type":"postgres","spec":{"databaseConnectionString":"postgres://u:SECRET-m4@db/x","snmp":{"community":"SECRET-m5","authKey":"SECRET-m6","privKey":"SECRET-m7"},
 			"grpc":{"metadata":{"x-token":"SECRET-m8"},"body":"SECRET-m9"},"auth":{"tlsKey":"SECRET-m10"},"remoteBrowser":"ws://SECRET-m11"}}`,
+		"POST /api/uptime/journeys/test":    `{"type":"journey","spec":{"journey":{"steps":[{"name":"a","url":"https://example.com"}],"secrets":{"PASSWORD":"SECRET-j1"}}}}`,
+		"POST /api/uptime/monitors#journey": `{"name":"shop","type":"browser-journey","spec":{"remoteBrowser":"ws://SECRET-j2","journey":{"steps":[],"secrets":{"PASSWORD":"SECRET-j3"}}}}`,
 		// A review takes the body of what it reviews.
 		"POST /api/environments/{id}/containers/review":                     `{"name":"db","env":["POSTGRES_PASSWORD=SECRET-w11"],"command":["--password=SECRET-w12"],"args":["SECRET-w13"]}`,
 		"POST /api/environments/{id}/containers/{container}/replace/review": `{"name":"db","env":["POSTGRES_PASSWORD=SECRET-w14"]}`,

@@ -65,7 +65,9 @@ func (m *Module) responder(ctx context.Context, tx pgx.Tx, id string, in Respond
 	}
 	_, err := addEvent(ctx, tx, id, "assign", by, "", map[string]any{"userId": in.UserID, "username": username, "role": in.Role})
 	if err == nil && in.Page {
-		err = m.pagePerson(ctx, tx, id, in.UserID, "trigger", 0, 0)
+		if _, err = m.pagePerson(ctx, tx, id, in.UserID, "trigger", 0, 0, nil); errors.Is(err, errUnpageable) {
+			err = httpError{422, username + " has no verified contact method, so nobody can page them"}
+		}
 	}
 	return err
 }

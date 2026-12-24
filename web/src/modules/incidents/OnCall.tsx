@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { CalendarPlus, Plus } from "lucide-react";
+import { ArrowLeftRight, CalendarPlus, Plus, Siren } from "lucide-react";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, ResourceHeader, Status } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
-import type { OnCallStep, Policy, Schedule, Shift } from "./model";
+import type { OnCallStep, Policy, PolicyTest, Schedule, Shift } from "./model";
+import { HandoffNotes, RequestSwap, span } from "./OnCallPeople";
+import { PageNow, testLine } from "./PageNow";
+import { PolicyEditor } from "./PolicyEditor";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { formatDateTime, shownZone } from "../../lib/datetime";
 
 type User = { id: string; username: string };
@@ -29,7 +33,7 @@ const fmt = (s: string) =>
 
 // OnCall lists schedules with who is on call now, a schedule's next two
 // weeks, overrides and the private calendar feed.
-export function OnCall({ role }: { role: Role }) {
+export function OnCall({ role, userId }: { role: Role; userId: string }) {
   const [list, setList] = useState<Schedule[] | null>(null);
   const [selected, setSelected] = useState<string>(
     new URLSearchParams(location.hash.split("?")[1] ?? "").get("schedule") ??
@@ -39,6 +43,10 @@ export function OnCall({ role }: { role: Role }) {
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [override, setOverride] = useState(false);
+  const [swap, setSwap] = useState(false);
+  const [paging, setPaging] = useState(false);
+  const [policies, setPolicies] = useState<Policy[]>([]);
+  const [notice, setNotice] = useState("");
   const [feed, setFeed] = useState("");
   const users = useUsers();
   const load = useCallback(() => {
@@ -58,6 +66,11 @@ export function OnCall({ role }: { role: Role }) {
       .catch((e) => setError(message(e)));
   }, [current?.id, current?.version, current]);
   const admin = allows(role, "admin");
+  async function startPaging() {
+    // Someone who may not read policies still pages a schedule or a person.
+    setPolicies(await api<Policy[]>("/escalation-policies").catch(() => []));
+    setPaging(true);
+  }
   async function ics() {
     if (!current) return;
     try {
@@ -80,16 +93,24 @@ export function OnCall({ role }: { role: Role }) {
         title="On-Call"
         meta={list ? `${list.length} schedules` : "Loading…"}
         actions={
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setCreating(true)}
-          >
-            <Plus size={16} aria-hidden="true" /> New Schedule
-          </button>
+          <>
+            {allows(role, "operator") && (
+              <button type="button" onClick={startPaging}>
+                <Siren size={16} aria-hidden="true" /> Page On-Call
+              </button>
+            )}
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setCreating(true)}
+            >
+              <Plus size={16} aria-hidden="true" /> New Schedule
+            </button>
+          </>
         }
       />
       <ErrorBox error={error} />
+      {notice && <p role="status">{notice}</p>}
       {list && list.length === 0 ? (
         <Empty
           title="No Schedules"
@@ -137,6 +158,12 @@ export function OnCall({ role }: { role: Role }) {
                   <button type="button" onClick={() => setOverride(true)}>
                     <CalendarPlus size={16} aria-hidden="true" /> Override
                   </button>
+                  {shifts.some((s) => s.userId === userId) && (
+                    <button type="button" onClick={() => setSwap(true)}>
+                      <ArrowLeftRight size={16} aria-hidden="true" /> Swap a
+                      Shift
+                    </button>
+                  )}
                   <button type="button" onClick={ics}>
                     Calendar Feed
                   </button>
@@ -178,6 +205,19 @@ export function OnCall({ role }: { role: Role }) {
                   </ul>
                 </>
               )}
+              {current.unavailable && current.unavailable.length > 0 && (
+                <>
+                  <h3 className="inc-sub">Unavailable</h3>
+                  <ul className="inc-list">
+                    {current.unavailable.map((a) => (
+                      <li key={a.id}>
+                        {a.username}: {span(a)}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <HandoffNotes key={current.id} schedule={current} />
             </Panel>
           )}
         </div>
@@ -190,6 +230,28 @@ export function OnCall({ role }: { role: Role }) {
             setCreating(false);
             setSelected(s.id);
             load();
+          }}
+        />
+      )}
+      {paging && (
+        <PageNow
+          policies={policies}
+          schedules={list ?? []}
+          users={users.map((u) => ({ id: u.id, name: u.username }))}
+          onClose={() => setPaging(false)}
+        />
+      )}
+      {swap && current && (
+        <RequestSwap
+          schedule={current}
+          shifts={shifts}
+          me={userId}
+          onClose={() => setSwap(false)}
+          onSaved={() => {
+            setSwap(false);
+            setNotice(
+              "Asked for the swap. Your shift stays yours until they accept.",
+            );
           }}
         />
       )}
@@ -407,12 +469,16 @@ function NewOverride({
   );
 }
 
+const alerterCount = (n: number) => (n === 1 ? "1 Alerter" : `${n} Alerters`);
+
 // EscalationPolicies lists policies with who each step pages now.
 export function EscalationPolicies({ role }: { role: Role }) {
   const [list, setList] = useState<Policy[] | null>(null);
   const [open, setOpen] = useState<Policy | null>(null);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [creating, setCreating] = useState(false);
+  // editing is the policy open in the editor, "new" for one to be made.
+  const [editing, setEditing] = useState<Policy | "new" | null>(null);
+  const [tested, setTested] = useState<PolicyTest | null>(null);
   const [error, setError] = useState("");
   const load = useCallback(() => {
     api<Policy[]>("/escalation-policies")
@@ -424,13 +490,37 @@ export function EscalationPolicies({ role }: { role: Role }) {
   }, []);
   useEffect(load, [load]);
   async function show(id: string) {
+    setTested(null);
     try {
       setOpen(await api<Policy>("/escalation-policies/" + id));
     } catch (e) {
       setError(message(e));
     }
   }
-  void role;
+  async function test(p: Policy, s: OnCallStep) {
+    const who = [
+      ...s.people.map((x) => x.name),
+      ...(s.alerters ? [alerterCount(s.alerters)] : []),
+    ].join(", ");
+    if (
+      !(await confirmAction({
+        title: `Send a Test Page for Step ${s.position}?`,
+        body: `${who} gets a message marked as a test. No incident opens.`,
+        confirmLabel: "Send Test Page",
+      }))
+    )
+      return;
+    setError("");
+    try {
+      setTested(
+        await api<PolicyTest>(`/escalation-policies/${p.id}/test`, "POST", {
+          step: s.position,
+        }),
+      );
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   return (
     <div className="workspace-page inc-page">
       <ResourceHeader
@@ -440,7 +530,7 @@ export function EscalationPolicies({ role }: { role: Role }) {
           <button
             type="button"
             className="primary"
-            onClick={() => setCreating(true)}
+            onClick={() => setEditing("new")}
           >
             <Plus size={16} aria-hidden="true" /> New Policy
           </button>
@@ -469,7 +559,15 @@ export function EscalationPolicies({ role }: { role: Role }) {
           </ul>
         </Panel>
         {open && (
-          <Panel title={open.name} meta={open.team ?? ""}>
+          <Panel
+            title={open.name}
+            meta={open.team ?? ""}
+            action={
+              <button type="button" onClick={() => setEditing(open)}>
+                Edit
+              </button>
+            }
+          >
             {open.warnings?.map((w) => (
               <p key={w}>
                 <Status tone="warn">{w}</Status>
@@ -487,10 +585,40 @@ export function EscalationPolicies({ role }: { role: Role }) {
                         )
                         .join(", ")
                     : "nobody right now"}
-                  <small> · then waits {s.delayMinutes} min</small>
+                  {s.alerters > 0 && ` and ${alerterCount(s.alerters)}`}
+                  <small> · then waits {s.delayMinutes} min</small>{" "}
+                  {(s.people.length > 0 || s.alerters > 0) && (
+                    <button
+                      type="button"
+                      className="small"
+                      aria-label={`Test step ${s.position}`}
+                      onClick={() => test(open, s)}
+                    >
+                      Test
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>
+            {tested && (
+              <div role="status">
+                <h3 className="inc-sub">Test of Step {tested.step}</h3>
+                <ul className="inc-list">
+                  {tested.results.map((r, n) => (
+                    <li key={n}>
+                      <Status tone={r.ok ? "good" : "bad"}>
+                        {testLine(r)}
+                      </Status>
+                    </li>
+                  ))}
+                  {tested.problems.map((p) => (
+                    <li key={p}>
+                      <Status tone="warn">{p}</Status>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <p className="inc-quiet">
               {open.fallback === "admins"
                 ? "If nobody acknowledges, administrators are alerted."
@@ -501,113 +629,19 @@ export function EscalationPolicies({ role }: { role: Role }) {
           </Panel>
         )}
       </div>
-      {creating && (
-        <NewPolicy
+      {editing && (
+        <PolicyEditor
+          policy={editing === "new" ? null : editing}
           schedules={schedules}
-          onClose={() => setCreating(false)}
+          admin={allows(role, "admin")}
+          onClose={() => setEditing(null)}
           onSaved={(p) => {
-            setCreating(false);
+            setEditing(null);
             load();
             show(p.id);
           }}
         />
       )}
     </div>
-  );
-}
-
-function NewPolicy({
-  schedules,
-  onClose,
-  onSaved,
-}: {
-  schedules: Schedule[];
-  onClose: () => void;
-  onSaved: (p: Policy) => void;
-}) {
-  const [name, setName] = useState("");
-  const [first, setFirst] = useState(schedules[0]?.id ?? "");
-  const [second, setSecond] = useState("");
-  const [delay, setDelay] = useState(10);
-  const [error, setError] = useState("");
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const steps = [
-      { delayMinutes: delay, targets: [{ kind: "schedule", id: first }] },
-    ];
-    if (second)
-      steps.push({
-        delayMinutes: delay,
-        targets: [{ kind: "schedule", id: second }],
-      });
-    try {
-      onSaved(
-        await api<Policy>("/escalation-policies", "POST", {
-          name,
-          steps,
-          repeats: 1,
-          fallback: "admins",
-        }),
-      );
-    } catch (err) {
-      setError(message(err));
-    }
-  }
-  return (
-    <Modal title="New Escalation Policy" onClose={onClose}>
-      <form className="inc-form" onSubmit={save}>
-        <ErrorBox error={error} />
-        <Field label="Name">
-          <input
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </Field>
-        <Field label="Step 1 pages">
-          <select
-            required
-            value={first}
-            onChange={(e) => setFirst(e.target.value)}
-          >
-            <option value="">Choose a schedule</option>
-            {schedules.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Then, if nobody acknowledges">
-          <select value={second} onChange={(e) => setSecond(e.target.value)}>
-            <option value="">
-              Repeat step 1 once, then alert administrators
-            </option>
-            {schedules.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Minutes to wait for an acknowledgement">
-          <input
-            type="number"
-            min={1}
-            max={1440}
-            value={delay}
-            onChange={(e) => setDelay(Number(e.target.value))}
-          />
-        </Field>
-        <div className="form-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="primary">
-            Create
-          </button>
-        </div>
-      </form>
-    </Modal>
   );
 }

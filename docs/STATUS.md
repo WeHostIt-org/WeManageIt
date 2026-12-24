@@ -14,7 +14,7 @@ Status is separate from [Monitoring](MONITORING.md), which measures the CPU, mem
 |---|---|
 | **Status Overview** | A one-line verdict on the monitors (such as **All 8 monitors are up**), monitor counts by state, uptime over 24 hours, monitors that are down or retrying, certificates expiring within the warning days, maintenance now or within 7 days, and checks the scheduler had to skip |
 | **Monitors** | Every monitor with its state, its last 30 checks, uptime over 24 hours and latest response time. Groups show their members beneath them. Search by name, address or host, and filter by state, type and tag. Select monitors to pause, resume or delete them together |
-| **Monitor page** (`#monitor/<id>`) | State, uptime over 24 hours, 30 days and a year, average response time and certificate. **Overview** holds the last 100 checks, the response-time chart (1 hour to 1 year), the push URL or screenshot where they apply, and details. **Checks** shows each vantage point's latest result and the last decision. **Events** lists changes of state. **Settings** is the editor |
+| **Monitor page** (`#monitor/<id>`) | State, uptime over 24 hours, 30 days and a year, average response time and certificate. **Overview** holds the last 100 checks, the response-time chart (1 hour to 1 year), the push URL or screenshot where they apply, and details. **Checks** shows each vantage point's latest result and the last decision. **Runs**, for [journeys](JOURNEYS.md#runs), shows each run step by step. **Events** lists changes of state. **Settings** is the editor |
 | **Status Pages** | Public status pages and their editor (`#page/<id>`); see [Status pages](STATUS-PAGES.md) |
 | **Status Page Incidents** | Incidents shown to visitors on status pages; see [Status pages](STATUS-PAGES.md#incidents). These are separate from the [Incidents](INCIDENTS.md) area, where people own and are paged for problems |
 | **Maintenance** | One-off and recurring windows ([below](#maintenance)) |
@@ -32,7 +32,7 @@ Pick what to check under **What to Check**. Types are grouped as in the editor:
 | Group | Types |
 |---|---|
 | In WeManageIt | **Container** (running and healthy), **Compose stack** (every service running), **Server** (agent connected, or the Docker engine or cluster answering), **Kubernetes workload** (ready replicas match), **Swarm service** (running tasks match). Picked from lists of what you may read, never typed |
-| Web | **HTTP(s)**, **HTTP(s) keyword**, **HTTP(s) JSON query** (a [JSONata](https://jsonata.org) expression compared with an expected value), **Real browser** (Chromium loads the page; optional screenshot), **WebSocket upgrade** |
+| Web | **HTTP(s)**, **HTTP(s) keyword**, **HTTP(s) JSON query** (a [JSONata](https://jsonata.org) expression compared with an expected value), **Real browser** (Chromium loads the page; optional screenshot), **WebSocket upgrade**, **Journey** and **Browser Journey** (several steps in order, see [Journeys](JOURNEYS.md)) |
 | Network | **TCP port** (optionally with a TLS handshake or an expected TLS alert), **Ping**, **DNS** (A, AAAA, CAA, CNAME, MX, NS, PTR, SOA, SRV, TXT, from any resolver), **SMTP** (none, STARTTLS or TLS), **SIP OPTIONS**, **SNMP** (v1, v2c, v3 with MD5/SHA/SHA-256 and DES/AES), **RADIUS**, **NTP** (stratum, offset and dispersion thresholds), **SFTP** (a path exists; host key pinning), **Globalping** (probes worldwide) |
 | Databases and messaging | **PostgreSQL**, **MySQL/MariaDB**, **SQL Server**, **Oracle** (connect, then an optional query), **MongoDB** (a command, optionally with a JSONata check), **Redis** (PING), **Kafka producer**, **MQTT** (a message on a topic), **RabbitMQ** (no alarms), **gRPC** (the standard health check, or a call with a keyword in the reply) |
 | Games | **Game server** through [GameDig](https://github.com/gamedig/node-gamedig) (hundreds of games), **Steam game server** |
@@ -99,7 +99,7 @@ The editor's **Vantage Points** section chooses:
 - **Agreement:** *majority* (more than half fail, WeManageIt counted; the default), *all* (down only when every vantage point that answered fails) or *any* (one failure is enough, as Uptime Kuma does). Whatever the agreement, agents overrule WeManageIt's failed check only when at least two of them see the monitor up and they are a majority of the answers.
 - **Share credentials with agents:** off by default. A monitor with credentials (passwords, tokens, headers, bodies, a proxy password) is then checked only by trusted agents, or by WeManageIt alone when none is trusted. Turning it on sends them to every agent that checks the monitor.
 
-System service, PM2 and Tailscale ping monitors are always checked by agents. Push, group, manual and WeManageIt-resource monitors, containers, real browsers and GameDig are checked by WeManageIt only.
+System service, PM2 and Tailscale ping monitors are always checked by agents. Push, group, manual and WeManageIt-resource monitors, containers, real browsers and GameDig are checked by WeManageIt only. Agents check [browser journeys](JOURNEYS.md#several-places) only when they are chosen for it and the monitor has a browser runner.
 
 ### How agents check
 
@@ -150,7 +150,7 @@ Watchers tell people when WeManageIt itself is down or unreachable, which WeMana
 One Core runs the scheduler at a time, under a database lock, so a second Core replica would wait rather than check twice.
 
 - **Spread:** checks are spread over each monitor's interval, so a restart does not fire every monitor at once.
-- **Limits:** at most 256 checks run together (**Checks at once**, 8–4096). Some types have their own limit: real browsers 2, GameDig 8, ping 64, each database type 32. No single host:port gets more than 4 checks at a time.
+- **Limits:** at most 256 checks run together (**Checks at once**, 8–4096). Some types have their own limit: real browsers 2, browser journeys 2, journeys 32, GameDig 8, ping 64, each database type 32. No single host:port gets more than 4 checks at a time.
 - **Skipped checks:** a check still running when its next one is due skips that turn. The overview counts these, so an overloaded scheduler is visible instead of silently late.
 - **Writes:** results are written in batches every second. A change of state is written at once, with its event.
 
@@ -158,7 +158,7 @@ Real-browser checks start a local Chromium (**Status Settings**, or `UPTIME_CHRO
 
 ## History and retention
 
-Every check is kept for **14 days** by default (1–365). Statistics are kept longer: by minute for 26 hours, by hour for 92 days and by day for 5 years. Uptime over 24 hours, 30 days and a year, and the charts, read these statistics, so long ranges stay fast with many monitors. Old checks are pruned hourly in small batches. **Clear history** on a monitor removes its checks, its events only, or its statistics too.
+Every check is kept for **14 days** by default (1–365). Statistics are kept longer: by minute for 26 hours, by hour for 92 days and by day for 5 years. Uptime over 24 hours, 30 days and a year, and the charts, read these statistics, so long ranges stay fast with many monitors. Old checks are pruned hourly in small batches. **Clear history** on a monitor removes its checks, its events only, or its statistics too. The steps of [journeys](JOURNEYS.md#runs) have their own days: 3 for passed runs, 30 for failed ones.
 
 ## Maintenance
 
@@ -256,6 +256,7 @@ A **Container** monitor's **Server** list shows Docker socket hosts beside WeMan
 | Check now, pause and resume, set a manual monitor | No | Yes | Yes |
 | Create, change and delete maintenance windows | No | Yes | Yes |
 | Create, change, clone and delete monitors; tags, proxies and settings | No | No | Yes |
+| Test a journey; see its screenshots | No | No | Yes |
 | Docker socket hosts: add, change, test and delete | No | No | Yes |
 | See vantage points and watchers | Yes | Yes | Yes |
 | Change watchers, vantage defaults and canaries | No | No | Yes |
@@ -275,6 +276,7 @@ See the [OpenAPI contract](openapi.json) under *uptime*:
 - `/api/uptime/tags`, `/api/uptime/proxies`, `/api/uptime/maintenance`, `/api/uptime/settings` (with `canaries`)
 - `GET`/`POST /api/uptime/docker-hosts`, `PUT`/`DELETE /api/uptime/docker-hosts/{id}`, `POST /api/uptime/docker-hosts/{id}/test`, `GET /api/uptime/docker-hosts/{id}/containers`
 - `GET`/`PUT /api/uptime/vantage` (vantage points; the defaults), `GET`/`PUT /api/uptime/watchers`, `GET /api/uptime/monitors/{id}/vantage`
+- `GET /api/uptime/monitors/{id}/journey-runs`, `GET /api/uptime/monitors/{id}/journey-runs/{run}`, `POST /api/uptime/journeys/test` ([Journeys](JOURNEYS.md#api))
 - Agents: `POST /agent/v1/uptime/results` (signed), and the tasks `uptime-plan` and `uptime-probe`
 - `/api/uptime/imports` and `GET /api/uptime/export` (Uptime Kuma; see [IMPORT.md](IMPORT.md#uptime-kuma))
 - `GET`/`POST /api/push/{token}` (public)

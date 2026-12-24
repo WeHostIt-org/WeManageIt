@@ -89,6 +89,9 @@ type PagesSummary struct {
 	Sent    int `json:"sent"`
 	Pending int `json:"pending"`
 	Failed  int `json:"failed"`
+	// Delivered and Acknowledged are among the sent ones.
+	Delivered    int `json:"delivered"`
+	Acknowledged int `json:"acknowledged"`
 }
 
 // Event is one entry of an incident's own timeline.

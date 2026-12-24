@@ -34,6 +34,9 @@ func ValidateDestination(kind string, d Destination) error {
 // KindGroup is a destination kind's group (chat, push, sms, email …), or
 // "" for an unknown kind.
 func KindGroup(kind string) string {
+	if kind == WebPush {
+		return "push"
+	}
 	if g, ok := builtinGroups[kind]; ok && slices.Contains(builtinKinds, kind) {
 		return g
 	}
@@ -42,6 +45,11 @@ func KindGroup(kind string) string {
 	}
 	return ""
 }
+
+// WebPush is the contact method kind of a browser with push notifications
+// on (packages push and incidents). It is not a destination kind: only a
+// person's own device has it, never an Alerter or a Channel.
+const WebPush = "webpush"
 
 // AlerterByID returns an enabled Alerter with its destination, for posts
 // other modules send through it (incident channel posts).

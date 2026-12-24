@@ -461,13 +461,20 @@ await check(
         return png;
       },
     });
+    // Images answer in any order, and a retried one is pending again.
+    const pending = (n) =>
+      p.waitForFunction(
+        (n) => document.querySelectorAll(".asset-grid .skeleton").length === n,
+        n,
+      );
     await see(p, "Image Not Loaded");
-    assert.equal(await p.locator(".asset-grid .skeleton").count(), 1);
+    await pending(1);
     await shot(p, "assets-fallback");
     await p.getByRole("button", { name: "Retry the image bad.png" }).click();
     await p.getByText("Image Not Loaded").waitFor({ state: "detached" });
+    await pending(1);
     slow.open(png);
-    await p.locator(".asset-grid .skeleton").waitFor({ state: "detached" });
+    await pending(0);
     await p.close();
   },
 );

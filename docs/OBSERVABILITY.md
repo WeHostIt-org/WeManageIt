@@ -16,7 +16,7 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Alert Rules** | `#observe/rules` | Alerting and recording rules by folder and group, with their state, health and last evaluation ([Alerting](#alerting)) |
 | **Silences** | `#observe/silences` | Silences that keep matching alerts from notifying |
 | **Notification Policies** | `#observe/policies` | The tree that sends each firing alert to chosen Alerters by its labels, and the **Time Intervals** that mute a policy or say when it is active ([Notification policies](#notification-policies)) |
-| **SLOs** | `#observe/slos` | Service level objectives, what they achieved and the error budget left |
+| **SLOs** | `#observe/slos` | Service level objectives, what they achieved, the error budget left, breaches and reports ([SLOs](#slos)) |
 | **Data Sources** | `#observe/datasources` | The sources Explore, dashboards and rules read, with their health ([Data sources](#data-sources)) |
 | **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Host Health**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs**, **Profiles** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors), [Profiles](#profiles)) |
 | **Telemetry Storage** | `#observe/storage` | Administrators: thresholds, the engine per signal, installed storage add-ons and retention ([What WeManageIt stores](#what-wemanageit-stores)) |
@@ -59,7 +59,7 @@ WeObserveIt, the Observe edition as an app of its own, keeps every signal in Pos
 
 Every query runs as the person asking. WeManageIt's own data carries the server it came from (`wmi_environment`) and the workspace (`wmi_tenant`), set from the sender's identity, never from the payload; the query engine adds the caller's servers to every selector after parsing, so no query text can widen it. In resource mode you see the servers you may read; logs also need the logs permission on the server, as container logs do. External data sources list the people and groups who may query them (everyone with access to Observe when the list is empty); administrators can always query.
 
-Rights ([Permissions](PERMISSIONS.md)): **Observability administration** (`observability.admin`) manages data sources, ingestion, storage, correlations and migrations; **Alerting and SLOs** (`observability.write`) manages rules, silences, SLOs and organization-wide annotations. The Ingestion, Telemetry Storage and Correlations pages open for administrators only.
+Rights ([Permissions](PERMISSIONS.md)): **Observability administration** (`observability.admin`) manages data sources, ingestion, storage, correlations and migrations; **Alerting and SLOs** (`observability.write`) manages rules, silences, SLOs and organization-wide annotations; **Read SLOs** (`slo.read`) and **Manage SLOs** (`slo.manage`) cover SLOs alone. The Ingestion, Telemetry Storage and Correlations pages open for administrators only.
 
 ## Explore
 
@@ -126,6 +126,8 @@ Every Server, Stack and container page has an **Observe** tab. It needs no setup
 `wmi_environment` is the Server's ID, set from the sender (agent or ingest token). Agents label container logs with `container`, `compose_project` and `compose_service`, and container metrics cAdvisor-style (`name`, `container_label_com_docker_compose_project`). OpenTelemetry logs with the resource attribute `container.name` get the same `container` label. For traces, set `service.namespace` to the Stack's name (for example `OTEL_RESOURCE_ATTRIBUTES=service.namespace=shop`); the OpenTelemetry Docker resource detector sets `container.name`.
 
 The tab shows the last hour (change it with the time picker); it refreshes every 30 seconds or on the Server's refresh interval. Each panel has **Open in Explore** with the same query. The Stack and container **Logs** tabs, which read the engine live, also have **Open in Explore** for the stored lines.
+
+**All changes**: the events source's `changes` type reads [Recent Changes](CHANGE-TIMELINE.md) as the viewer, with the same `environment`, `stack` and `container` fields. On a **Telemetry** tab, **Mark All Changes** adds them to the charts.
 
 **Deploys**: the events source (`wmi-annotations`) has a `deploys` type: Compose operations, container creation and replacement, applied image updates, template deploys and moves. Its `environment` (a Server's ID or name), `stack` and `container` fields narrow it to one object; a container's deploys include its Stack's. The Observe tabs mark the object's deploys on their charts and list them under **Recent Deploys**. Every dashboard with Observe panels gets a **Deploys** annotation, on by default and switchable like the others; it follows a single-valued `server` (or `environment`, `wmi_environment`), `stack` (or `compose_project`) or `container` variable. Deploys and the `jobs` type need the right to list executions; without it they are empty rather than an error.
 
@@ -288,7 +290,40 @@ Every bundle has a **source**. What a bundle makes shows **Provisioned from** it
 
 Dashboards and folders marked as provisioned are read-only too, but bundles do not hold dashboards or data sources: import dashboards with **Manage Dashboards → Import**, and add data sources on **Data Sources**.
 
-**SLOs** take a good/total ratio or a threshold over any metric, a target and a window of 7 to 30 days; WeManageIt generates the recording rules and multi-window burn-rate alerts and reports the error budget.
+## SLOs
+
+A Service Level Objective (SLO) says how good a service must be, such as 99.9% of checks passing over 28 days. What may still fail is its **error budget**: 0.1% of 28 days is about 40 minutes.
+
+**What counts as good.** An SLO measures good events out of all valid ones:
+
+| Measure | A Good Event |
+|---|---|
+| Uptime of a Monitor | A check that passes, from Core or the agents together. Checks during the monitor's own maintenance do not count |
+| Response Time of a Monitor | A check that passes within the time you set. A failed check is never fast |
+| Runs of a Flow or an Action | A run that succeeds. Cancelled runs do not count |
+| Runs of a Backup Policy | A run that succeeds completely. A partial one is not good |
+| Metrics: Good and Total Events | Two counters, or PromQL that may use `$__window`. Metrics from plugins and your own services work like any other |
+| Metrics: Threshold on a Measurement | A minute in which the measurement is on the right side of the threshold |
+
+You can choose only what you may read yourself.
+
+**Target and window.** The window is the last 7, 28, 30 or 90 days, or a calendar month in a time zone you choose. In a month, the budget is that of the whole month from its first day. An SLO can also have a service from [Inventory](INVENTORY.md), an owner, a tier from 1 to 4 and a runbook, whose address its alerts carry.
+
+**Counting.** Core counts events every minute, in steps of five minutes, and goes back over the window, at least a month, when an SLO is new or what it measures changes, as far as there is data. Results are kept for 400 days. An SLO made before error budgets were counted says so: save it again to start.
+
+**The budget.** The SLOs page lists those nearest to running out first; **Group by Service** shows them by service. Opening one shows the budget left as a share, in minutes and in failures, its line over the window, burn rates over windows from 5 minutes to 3 days, and when it is spent at the rate of the last day. A burn rate of 1× spends the budget exactly over the window. The state is Healthy, Running Low (less than a quarter left), Exhausted or Unknown (nothing measured, which is never shown as perfect). Each time a budget is spent is listed under **Breaches** until it recovers.
+
+**Left out.** Choose planned maintenance windows that are never held against the SLO. A window started by hand is left out from the moment it is seen to be on. **Exclude Time** leaves out a time or an incident, with a reason; an open incident is left out until it is resolved. A step of five minutes that overlaps an excluded time is left out whole. Results always say how much was left out, and reports say why.
+
+**Alerts.** Two alert rules are made for each SLO: a fast burn (1 hour and 5 minutes, 14.4 times too fast, critical) and a slow burn (6 hours and 30 minutes, 6 times too fast, a warning). Each needs both windows, so it starts quickly and stops soon after the problem does. **Tune This Alert** changes the windows, rate, wait and severity. They are ordinary [alerts](ALERTS.md), held back during the SLO's maintenance windows. With a service chosen, the [incident](INCIDENTS.md) they open is about that service and follows its escalation policy.
+
+**Reports.** **Report** downloads a month as PDF or CSV: what each SLO achieved, whether it met its target, the minutes missed, and what was left out and why. The API also takes dates and returns JSON.
+
+**Status pages.** An SLO marked **Allow on Public Status Pages** can be shown on a [status page](STATUS-PAGES.md#service-levels) and has a badge. Anyone can then read its name, target and result, and nothing else.
+
+**Who sees them.** Everyone who may open Observe sees SLOs, except those about a monitor, Flow, Action or backup policy they may not read. When an SLO measures metrics from servers you may not read, its result is hidden and you see the numbers for what you may read. Operators and administrators, and people with **Manage SLOs** or **Alerting and SLOs**, change them. Every change, exclusion and report is in the audit trail. SLOs are the platform's: inside a [tenant](TENANCY.md) they are closed.
+
+**Elsewhere.** The [Get SLO Status](flow-nodes/get-slo-status.md) node holds a Flow while a budget is nearly spent, the **Error budgets** widget puts them on a [dashboard](DASHBOARDS.md), and `wmi slo` and the MCP tools `wmi_slo_list`, `wmi_slo_get`, `wmi_slo_breaches` and `wmi_slo_report` read them. API: `/api/observe/slos`, `/api/observe/slos/{id}/exclusions`, `/api/observe/slo-breaches` and `/api/observe/slo-reports`.
 
 ## Correlations
 

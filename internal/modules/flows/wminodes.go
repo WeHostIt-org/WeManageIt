@@ -20,8 +20,8 @@ import (
 // Approval covers them; the others run per item.
 
 func init() {
-	for _, t := range []NodeType{eventTrigger{}, notifyTrigger{}, procedureNode{}, stackNode{}, commandNode{}, incidentNode{}, alertNode{},
-		runbookNode{}, changeCheckNode{}, observeNode{}, observeWriteNode{}, inventoryNode{}, workIssueNode{}} {
+	for _, t := range []NodeType{eventTrigger{}, notifyTrigger{}, procedureNode{}, stackNode{}, commandNode{}, incidentNode{}, pageNode{}, alertNode{},
+		runbookNode{}, changeCheckNode{}, sloNode{}, readinessNode{}, observeNode{}, observeWriteNode{}, inventoryNode{}, workIssueNode{}} {
 		registerNode(t)
 	}
 }
@@ -661,6 +661,65 @@ func (incidentNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		return nil, fmt.Errorf("unknown operation %q", op)
 	}
 	if err != nil {
+		return nil, err
+	}
+	return one([]Item{{JSON: res}}), nil
+}
+
+// --- Page On-Call ----------------------------------------------------------
+
+type pageNode struct{}
+
+var pageTargets = []string{"policy", "schedule", "person"}
+
+func (pageNode) Spec() NodeSpec {
+	return NodeSpec{Type: "wmi.page", Version: 1, Title: "Page On-Call", Group: "wmi", Mode: "perItem", PerItem: true, Docs: "flow-nodes/page-on-call.md",
+		Description: "Pages an escalation policy, whoever is on call on a schedule, or a person, and opens the incident they are paged about.",
+		Parameters: []ParamSpec{
+			{Name: "target", Label: "Page", Type: "options", Options: pageTargets, Required: true, Default: "policy",
+				Description: "policy follows its steps until someone acknowledges; schedule and person page one person."},
+			{Name: "id", Label: "Policy, schedule or person", Type: "string", Required: true, Description: "Its ID, as its page or the API shows it."},
+			{Name: "title", Label: "Title", Type: "string", Required: true},
+			{Name: "summary", Label: "Summary", Type: "markdown"},
+			{Name: "severity", Label: "Severity", Type: "number", Default: 2, Description: "1 (most severe) to 4."},
+			{Name: "key", Label: "Key", Type: "string", Description: "While an incident with the same key is open, another page joins it and pages nobody again."},
+			{Name: "resources", Label: "Affected resources", Type: "object", Description: "A list of {kind, id, name}."},
+		}}
+}
+func (pageNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }
+func (pageNode) Check(n *Node, problem func(string, ...any)) {
+	if t := paramString(n, "target"); !strings.Contains(t, "{{") && !slices.Contains(pageTargets, t) {
+		problem("choose what to page: %s", strings.Join(pageTargets, ", "))
+	}
+	required(n, problem, "id", "say which policy, schedule or person to page")
+	required(n, problem, "title", "give the page a title")
+	if s, ok := num(n.Parameters["severity"]); ok && (s < 1 || s > 4) {
+		problem("severity is 1 to 4")
+	}
+}
+
+func (pageNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
+	u, err := c.r.wmiActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := c.Params()
+	if err != nil {
+		return nil, err
+	}
+	field, ok := map[string]string{"policy": "escalationPolicyId", "schedule": "scheduleId", "person": "userId"}[str(p["target"])]
+	if !ok {
+		return nil, fmt.Errorf("unknown target %q: use %s", str(p["target"]), strings.Join(pageTargets, ", "))
+	}
+	body := map[string]any{field: strings.TrimSpace(str(p["id"])), "title": str(p["title"]), "summary": str(p["summary"]), "key": str(p["key"])}
+	if s, ok := num(p["severity"]); ok {
+		body["severity"] = int(s)
+	}
+	if v, ok := p["resources"]; ok && v != nil {
+		body["resources"] = v
+	}
+	var res map[string]any
+	if err = c.r.api(ctx, u, http.MethodPost, "/api/oncall/page", body, &res); err != nil {
 		return nil, err
 	}
 	return one([]Item{{JSON: res}}), nil

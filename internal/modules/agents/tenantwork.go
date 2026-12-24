@@ -106,6 +106,12 @@ func (m *Module) tenantTask(ctx context.Context, id string, t tenant.ID, task ag
 			return task, &workload.Refused{What: "host port " + strconv.Itoa(p.Port) + "/" + p.Proto + ", which is in use on this server"}
 		}
 	}
+	// The operator's deploy policies come last and can only refuse more.
+	if m.TenantRules != nil {
+		if err := m.TenantRules(ctx, id, t, prepared); err != nil {
+			return task, err
+		}
+	}
 	return prepared, nil
 }
 

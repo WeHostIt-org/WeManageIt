@@ -211,7 +211,7 @@ func boolInt(b bool) int {
 // kumaExportable says whether Kuma has the monitor type.
 func kumaExportable(t string) bool {
 	switch t {
-	case TypeStack, TypeServer, TypeKubernetes, TypeSwarm, "system-service", "pm2", "oracledb":
+	case TypeStack, TypeServer, TypeKubernetes, TypeSwarm, "system-service", "pm2", "oracledb", probe.TypeJourney, probe.TypeBrowserJourney:
 		return false
 	}
 	return true

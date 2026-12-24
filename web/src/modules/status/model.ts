@@ -2,6 +2,7 @@
 // and history, tags, proxies, maintenance windows and settings.
 import type { Tone } from "../../components/workspace";
 import { currentEdition } from "../../lib/edition";
+import { firstHost, type Journey } from "./journey";
 
 export type MonitorStatus =
   "up" | "down" | "pending" | "maintenance" | "paused" | "unknown";
@@ -180,6 +181,9 @@ export type Settings = {
   // How old the last check may be, in minutes, before a status page says
   // its results may be out of date.
   staleMinutes: number;
+  // How long the steps of journeys' runs are kept, in days.
+  journeyPassedDays: number;
+  journeyFailedDays: number;
   version: number;
   updatedAt: string;
 };
@@ -431,6 +435,16 @@ export const typeGroups: { group: string; types: TypeInfo[] }[] = [
         hint: "Loads the page in Chromium",
       },
       {
+        type: "journey",
+        label: "Journey",
+        hint: "Requests in order, such as signing in and placing an order",
+      },
+      {
+        type: "browser-journey",
+        label: "Browser Journey",
+        hint: "Clicks and fills in pages in Chromium",
+      },
+      {
         type: "websocket-upgrade",
         label: "WebSocket upgrade",
         hint: "The handshake succeeds",
@@ -535,6 +549,7 @@ export const typeLabel = (t: string) =>
 export function target(m: Monitor) {
   const s = m.spec as Record<string, any>;
   if (m.resource) return m.resource.label || m.resource.name || m.resource.kind;
+  if (s.journey) return firstHost(s.journey as Journey);
   if (s.url) return String(s.url);
   if (s.hostname)
     return s.port ? `${s.hostname}:${s.port}` : String(s.hostname);
@@ -694,6 +709,15 @@ export const typeFields: Record<string, FieldDef[]> = {
       kind: "secret",
       placeholder: "wss://chrome.browserless.io?token=…",
       hint: "Optional; otherwise Core's Chromium (Status settings).",
+    },
+  ],
+  "browser-journey": [
+    {
+      path: "remoteBrowser",
+      label: "Remote Browser",
+      kind: "secret",
+      placeholder: "ws://browser:9222",
+      hint: "Optional; otherwise the Chromium in Status Settings. Agents need one.",
     },
   ],
   "websocket-upgrade": [
@@ -1137,6 +1161,8 @@ export type PageOptions = {
   // showDetails shows checks' own messages; off, failures read as generic
   // words such as "timed out".
   showDetails: boolean;
+  // slos are the public SLOs the page shows, in order.
+  slos?: string[];
 };
 
 export type PageMonitor = {

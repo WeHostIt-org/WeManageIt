@@ -1,0 +1,71 @@
+# Checks Compose files against the deploy policies that would apply.
+spec:
+  inputs:
+    url:
+      description: Core's address, such as https://wmi.example.com.
+    image:
+      description: Your Core's image, which holds the wmi command. Use the same release as Core.
+    stage:
+      description: The pipeline stage.
+      default: test
+    job-name:
+      description: The job's name.
+      default: wemanageit-policy-check
+    minutes:
+      description: Minutes the job's key lasts, at most 60 and at most what the token issuer allows.
+      type: number
+      default: 15
+    files:
+      description: Compose files, separated by commas.
+      default: compose.yaml
+    name:
+      description: The stack's name, for exceptions that name it.
+      default: ""
+    server:
+      description: The server it would run on, by name or ID.
+      default: ""
+    policy:
+      description: A policy file in the repository, or the ID of one policy, instead of the policies that would apply.
+      default: ""
+    fail-on:
+      description: The outcome the job fails from.
+      options: [warn, approve, block]
+      default: approve
+---
+"$[[ inputs.job-name ]]":
+  stage: "$[[ inputs.stage ]]"
+  image:
+    name: "$[[ inputs.image ]]"
+    entrypoint: [""]
+  id_tokens:
+    WMI_ID_TOKEN:
+      aud: "$[[ inputs.url ]]"
+  variables:
+    WMI_URL: "$[[ inputs.url ]]"
+    WMI_IN_MINUTES: "$[[ inputs.minutes ]]"
+    WMI_IN_FILES: "$[[ inputs.files ]]"
+    WMI_IN_NAME: "$[[ inputs.name ]]"
+    WMI_IN_SERVER: "$[[ inputs.server ]]"
+    WMI_IN_POLICY: "$[[ inputs.policy ]]"
+    WMI_IN_FAIL_ON: "$[[ inputs.fail-on ]]"
+  before_script:
+    # The job's own token is traded for a key that lasts minutes. The key
+    # stays in a variable and is never printed.
+    - WMI_API_KEY=$(wmi ci-token --minutes "$WMI_IN_MINUTES") || exit 1
+    - export WMI_API_KEY
+    - unset WMI_ID_TOKEN
+  script:
+    - |
+      set -- --fail-on "$WMI_IN_FAIL_ON"
+      if [ -n "$WMI_IN_NAME" ]; then set -- "$@" --name "$WMI_IN_NAME"; fi
+      if [ -n "$WMI_IN_SERVER" ]; then set -- "$@" --server "$WMI_IN_SERVER"; fi
+      if [ -n "$WMI_IN_POLICY" ]; then set -- "$@" --policy "$WMI_IN_POLICY"; fi
+      set -- "$@" --
+      rest="$WMI_IN_FILES,"
+      while [ -n "$rest" ]; do
+        file="${rest%%,*}"
+        rest="${rest#*,}"
+        file="${file# }"
+        if [ -n "$file" ]; then set -- "$@" "$file"; fi
+      done
+      wmi policy check "$@"

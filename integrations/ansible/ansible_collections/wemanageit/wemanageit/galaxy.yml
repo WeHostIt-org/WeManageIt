@@ -1,10 +1,10 @@
 namespace: wemanageit
 name: wemanageit
-version: 0.1.0
+version: 0.2.0
 readme: README.md
 authors:
   - WeManageIt contributors
-description: Manage WeManageIt environments and Compose stacks, call its API, and install its server agent.
+description: Manage WeManageIt from Ansible, list its Servers as an inventory, and install its server agent.
 license:
   - AGPL-3.0-only
 tags:
@@ -12,6 +12,7 @@ tags:
   - infrastructure
   - wemanageit
 dependencies: {}
-repository: https://git.wehostit.org/wehostit_staff/WeManageIt
+# The publisher sets this to where the collection's source is kept.
+repository: https://git.example.com/example/wemanageit
 build_ignore:
   - tests

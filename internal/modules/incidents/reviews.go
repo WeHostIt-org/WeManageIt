@@ -496,9 +496,11 @@ type IncidentReport struct {
 	To     time.Time     `json:"to"`
 	Total  ReportGroup   `json:"total"`
 	Groups []ReportGroup `json:"groups"`
-	// People are pages per person, with off-hours pages (outside 08:00–20:00
-	// UTC).
+	// People are pages per person, with those outside office hours.
 	People []PersonLoad `json:"people"`
+	// OfficeHours says what counted as office hours, such as
+	// "08:00–20:00 Europe/London, Monday to Friday".
+	OfficeHours string `json:"officeHours"`
 }
 
 // ReportGroup is one group's figures, in seconds.
@@ -518,8 +520,74 @@ type ReportGroup struct {
 // PersonLoad is a person's on-call load.
 type PersonLoad struct {
 	Username string `json:"username"`
-	Pages    int    `json:"pages"`
-	OffHours int    `json:"offHours"`
+	// Pages are messages; Incidents the incidents they were about.
+	Pages     int `json:"pages"`
+	Incidents int `json:"incidents"`
+	OffHours  int `json:"offHours"`
+	// OffHoursIncidents woke them outside office hours.
+	OffHoursIncidents int `json:"offHoursIncidents"`
+	// Acknowledged incidents, and the median seconds from the first page
+	// to acknowledging (0 without any).
+	Acknowledged int     `json:"acknowledged"`
+	MedianTTA    float64 `json:"medianTta"`
+	// Failed pages never got through.
+	Failed int `json:"failed"`
+}
+
+// loads sums up pages per person, most paged first.
+func loads(pages []pagedRow, s Settings) []PersonLoad {
+	type person struct {
+		PersonLoad
+		first, acked map[string]time.Time
+		off          map[string]bool
+	}
+	people := map[string]*person{}
+	for _, p := range pages {
+		x := people[p.user]
+		if x == nil {
+			x = &person{PersonLoad: PersonLoad{Username: p.user}, first: map[string]time.Time{}, acked: map[string]time.Time{}, off: map[string]bool{}}
+			people[p.user] = x
+		}
+		x.Pages++
+		if p.failed {
+			x.Failed++
+		}
+		if s.offHours(p.at) {
+			x.OffHours++
+			x.off[p.incident] = true
+		}
+		if at, ok := x.first[p.incident]; !ok || p.at.Before(at) {
+			x.first[p.incident] = p.at
+		}
+		if p.acknowledged != nil {
+			x.acked[p.incident] = *p.acknowledged
+		}
+	}
+	out := make([]PersonLoad, 0, len(people))
+	for _, x := range people {
+		x.Incidents, x.OffHoursIncidents, x.Acknowledged = len(x.first), len(x.off), len(x.acked)
+		took := []float64{}
+		for incident, at := range x.acked {
+			took = append(took, max(at.Sub(x.first[incident]).Seconds(), 0))
+		}
+		_, x.MedianTTA, _ = stats(took)
+		out = append(out, x.PersonLoad)
+	}
+	sort.Slice(out, func(a, b int) bool {
+		if out[a].Pages != out[b].Pages {
+			return out[a].Pages > out[b].Pages
+		}
+		return out[a].Username < out[b].Username
+	})
+	return out
+}
+
+// pagedRow is one page of the report.
+type pagedRow struct {
+	user, incident string
+	at             time.Time
+	acknowledged   *time.Time
+	failed         bool
 }
 
 func stats(values []float64) (mean, median, p90 float64) {
@@ -662,16 +730,25 @@ func (m *Module) reports(w http.ResponseWriter, r *http.Request) {
 	for _, i := range list {
 		ids = append(ids, i.ID)
 	}
-	prows, err := m.DB.Query(ctx, `SELECT u.username,count(*),count(*) FILTER (WHERE extract(hour FROM p.created_at AT TIME ZONE 'UTC') NOT BETWEEN 8 AND 19)
- FROM incident_pages p JOIN users u ON u.id=p.user_id WHERE p.incident_id::text=ANY($1) AND p.event IN ('trigger','escalate') GROUP BY u.username ORDER BY count(*) DESC`, ids)
+	set, err := m.settings(ctx, m.DB)
+	if err != nil {
+		platform.Error(w, 500, "Could not load incident settings")
+		return
+	}
+	out.OfficeHours = set.OfficeStart + "–" + set.OfficeEnd + " " + set.OfficeTimezone + map[bool]string{true: "", false: ", Monday to Friday"}[set.OfficeWeekends]
+	// Pages dropped before they went out, because someone took the
+	// incident first, disturbed nobody.
+	prows, err := m.DB.Query(ctx, `SELECT u.username,p.incident_id::text,COALESCE(p.sent_at,p.next_attempt),p.acknowledged_at,p.state='exhausted'
+ FROM incident_pages p JOIN users u ON u.id=p.user_id WHERE p.incident_id::text=ANY($1) AND p.event IN ('trigger','escalate') AND p.state NOT IN ('cancelled','scheduled')`, ids)
 	if err == nil {
-		for prows.Next() {
-			var pl PersonLoad
-			if prows.Scan(&pl.Username, &pl.Pages, &pl.OffHours) == nil {
-				out.People = append(out.People, pl)
-			}
+		list, err := pgx.CollectRows(prows, func(row pgx.CollectableRow) (pagedRow, error) {
+			var p pagedRow
+			err := row.Scan(&p.user, &p.incident, &p.at, &p.acknowledged, &p.failed)
+			return p, err
+		})
+		if err == nil {
+			out.People = loads(list, set)
 		}
-		prows.Close()
 	}
 	platform.JSON(w, 200, out)
 }

@@ -42,6 +42,16 @@ func (m *Module) Converge(ctx context.Context, env environments.Environment, tls
 			return err
 		}
 	}
+	if m.Gate != nil {
+		if err = m.Gate(ctx, env, in.Name, in.Image, out); err != nil {
+			return err
+		}
+	}
+	if m.Rules != nil {
+		if err = m.Rules(ctx, env, in.Name, config, out); err != nil {
+			return err
+		}
+	}
 	e, err := NewEngine(ctx, env, tls, m.agentTransport())
 	if err != nil {
 		return err
