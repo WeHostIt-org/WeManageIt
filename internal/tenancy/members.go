@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/onboarding"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/perfcache"
 	"wemanageit/internal/platform/tenant"
@@ -126,6 +127,11 @@ func (m *Module) apply(w http.ResponseWriter, r *http.Request, tx pgx.Tx, c chan
 	}
 	if c.role == "" {
 		if _, err := tx.Exec(ctx, `UPDATE tenant_members SET removed_at=now(),removed_by=$3,updated_at=now() WHERE tenant_id=$1 AND user_id=$2::uuid`, int64(c.id), c.userID, c.actor); err != nil {
+			platform.Error(w, 500, "Could not remove the member")
+			return false
+		}
+		// How far they were with getting started here goes with them.
+		if err := onboarding.Forget(ctx, tx, onboarding.Person{ID: c.userID, Tenant: c.id}); err != nil {
 			platform.Error(w, 500, "Could not remove the member")
 			return false
 		}

@@ -72,6 +72,8 @@ export const pageAreas = {
   Dashboard: "Dashboard",
   "Manage dashboards": "Dashboard",
   Overview: "Overview",
+  // Getting started (docs/ONBOARDING.md), also at /welcome.
+  Welcome: "Overview",
   // Search everything: #Search?q=â€¦ (docs/design/search.md Â§8.3).
   Search: "Overview",
   Resources: "Overview",
@@ -433,6 +435,13 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "shared queries",
   ],
   Overview: ["home", "summary", "health"],
+  Welcome: [
+    "getting started",
+    "onboarding",
+    "tour",
+    "setup checklist",
+    "first steps",
+  ],
   "AI overview": ["artificial intelligence", "llm", "assistant", "kill switch"],
   "My AI": [
     "api key",
@@ -1100,6 +1109,20 @@ export function clearAuthOutcome() {
     "",
     location.pathname + (rest ? "?" + rest : "") + location.hash,
   );
+}
+
+/** The page link of an address people can type or pass on: /welcome, and
+ * /tour/<id> for a tour (docs/ONBOARDING.md). null for any other. */
+export function friendlyHash(path: string): string | null {
+  if (/^\/welcome\/?$/.test(path)) return "#Welcome";
+  const tour = /^\/tour\/([a-z0-9][a-z0-9.:-]{0,79})\/?$/.exec(path);
+  return tour ? "#Welcome?tour=" + encodeURIComponent(tour[1]) : null;
+}
+
+/** Turns such an address into its page link before the app reads it. */
+export function followFriendlyPath() {
+  const hash = friendlyHash(location.pathname);
+  if (hash) history.replaceState(null, "", "/" + hash);
 }
 
 // pageFromLocation reads the page the address names; an address that names

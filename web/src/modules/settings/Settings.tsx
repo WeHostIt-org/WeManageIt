@@ -26,6 +26,7 @@ import {
 import { DateTimeDefaults, DateTimePreferences } from "./DateTime";
 import { SectionsPreferences } from "./Sections";
 import { MailServer } from "./MailServer";
+import { OnboardingPreferences, OnboardingSettingsCard } from "./Onboarding";
 import { Versions } from "./Versions";
 import { Telemetry } from "./Telemetry";
 import { OpenTelemetry } from "./OpenTelemetry";
@@ -200,6 +201,8 @@ export default function Settings({
     reading: <ReadingPreferences />,
     datetime: <DateTimePreferences />,
     sections: <SectionsPreferences />,
+    onboarding: <OnboardingSettingsCard />,
+    "my-onboarding": <OnboardingPreferences />,
     "datetime-defaults": <DateTimeDefaults />,
     password: <YourPassword />,
     "sign-in": <SignIn onOpen={onOpenPage} />,

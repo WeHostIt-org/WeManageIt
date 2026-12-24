@@ -88,7 +88,7 @@ A dashboard can show the four numbers with the **Delivery metrics** widget.
 
 ## Who sees what
 
-Everyone sees the services whose Stack or Server they may read, and numbers made of those only. Incidents they may not open count without their title. Services of webhook sources belong to no Server, so in resource mode only administrators and holders of the **Delivery metrics** right see them. The same people change services, sources and settings, and every change and export is in the [audit log](SECURITY.md).
+Everyone sees the services whose Stack or Server they may read, and numbers made of those only. Incidents they may not open count without their title. Services of webhook sources belong to no Server, so in resource mode only administrators and holders of the **Delivery metrics** right see them. The same people change services, sources and settings, and every change and export is in the audit log.
 
 Tenants do not have this page: it reads the platform's own Stacks and incidents.
 

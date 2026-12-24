@@ -104,4 +104,4 @@ A site can send its numbers every Monday or on the first of the month, as a **We
 | Holders of the **Read web analytics** right | Read the reports |
 | Members of a tenant | Read their tenant's sites. Its Owners and Admins manage them |
 
-Changes, exports, imports and share links are in the [audit log](SECURITY.md). AI assistants connected over [MCP](MCP.md) can read sites and reports, as the person they act for.
+Changes, exports, imports and share links are in the audit log. AI assistants connected over [MCP](MCP.md) can read sites and reports, as the person they act for.

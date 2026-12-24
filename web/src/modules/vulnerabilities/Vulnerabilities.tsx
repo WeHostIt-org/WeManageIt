@@ -956,6 +956,7 @@ export default function Vulnerabilities({
             {admin && (
               <button
                 className="primary"
+                data-tour="vulnerabilities-scan"
                 disabled={!servers.length}
                 onClick={() => setScanning(true)}
               >
@@ -1014,7 +1015,11 @@ export default function Vulnerabilities({
       )}
       {data && (
         <>
-          <section className="update-summary" aria-label="Open findings">
+          <section
+            className="update-summary"
+            aria-label="Open findings"
+            data-tour="vulnerabilities-summary"
+          >
             {buckets.map((b) => (
               <div key={b}>
                 <span>
@@ -1041,6 +1046,7 @@ export default function Vulnerabilities({
             className="host-tabs"
             role="tablist"
             aria-label="Vulnerability sections"
+            data-tour="vulnerabilities-tabs"
           >
             {(
               [
