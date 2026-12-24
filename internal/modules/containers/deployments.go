@@ -509,6 +509,11 @@ func (m *Module) executeContainer(ctx context.Context, raw json.RawMessage, out 
 			return err
 		}
 	}
+	if m.Rules != nil {
+		if err = m.Rules(ctx, in.Environment, in.Input.Name, in.Config, out); err != nil {
+			return err
+		}
+	}
 	if in.Original != nil && in.Input.Pull {
 		current, err := inspectContainer(ctx, e, in.Original.ID)
 		if err != nil {
@@ -694,6 +699,11 @@ func (m *Module) CreateNow(ctx context.Context, environmentID string, in CreateI
 			return "", err
 		}
 	}
+	if m.Rules != nil {
+		if err = m.Rules(ctx, env, in.Name, config, out); err != nil {
+			return "", err
+		}
+	}
 	id, err := createOnEngine(ctx, e, in.Name, config)
 	if err != nil {
 		return "", err
@@ -748,6 +758,11 @@ func (m *Module) ReplaceNow(ctx context.Context, environmentID string, in Create
 	}
 	if m.Gate != nil {
 		if err = m.Gate(ctx, env, in.Name, in.Image, out); err != nil {
+			return "", err
+		}
+	}
+	if m.Rules != nil {
+		if err = m.Rules(ctx, env, in.Name, config, out); err != nil {
 			return "", err
 		}
 	}

@@ -169,7 +169,7 @@ Each check writes the same generated series to Prometheus and to WeManageIt, run
 
 | Grafana feature | Verdict | How / why | Phase |
 |---|---|---|---|
-| SLOs (Grafana SLO app) | **Match** | `obs_slos`: ratio (good/total) or threshold SLIs over any metric query, target, window (7/28/30 d). Generates recording rules and multi-window, multi-burn-rate alert rules (fast 1 h/5 m at 14.4×, slow 6 h/30 m at 6×). SLO dashboard template. Uptime monitors become ready-made SLIs | O9 |
+| SLOs (Grafana SLO app) | **Match** | `obs_slos`: ratio (good/total) or threshold SLIs over any metric query, target, rolling window (7/28/30/90 d) or calendar month. Generates recording rules and multi-window, multi-burn-rate alert rules (fast 1 h/5 m at 14.4×, slow 6 h/30 m at 6×, both tunable). Error budgets with exclusions, breaches and reports. Uptime monitors, Flows, Actions and backup policies are ready-made SLIs | O9 |
 | Synthetic monitoring | **Match** (existing) | The Status workspace already runs HTTP, TCP, DNS, ping, keyword and certificate checks from Core and agent vantage points with consensus. New: its results as `wmi_uptime_*` series and probe-duration histograms, so they chart and alert like any metric. Scripted browser checks **Defer** | O2 |
 | Mimir (metrics backend) | **Replaced** | Postgres store, then optional VictoriaMetrics single-node (§4). Horizontal clustering **Skip**: not the deployment target | O1/O12 |
 | Loki | **Replaced** | Postgres log store, then optional VictoriaLogs | O4/O12 |

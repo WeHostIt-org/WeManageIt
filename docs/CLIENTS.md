@@ -9,8 +9,9 @@ WeManageIt can be driven from code, infrastructure-as-code tools and configurati
 | Python package `wemanageit` | [clients/python](../clients/python) | Python 3.8+, standard library only |
 | VS Code extension | [clients/vscode](../clients/vscode) | Editing, checking, deploying and running workspace definitions |
 | MCP server | [`/api/mcp`](MCP.md) | AI tools (Claude, editors, agents) running and developing items |
-| Terraform provider | [integrations/terraform](../integrations/terraform) | Environments, Compose stacks and environment lookups as Terraform resources |
-| Ansible collection `wemanageit.wemanageit` | [integrations/ansible](../integrations/ansible/ansible_collections/wemanageit/wemanageit) | Environment, stack and API modules, plus a role that installs and enrolls the server agent |
+| Terraform provider | [integrations/terraform](../integrations/terraform) | WeManageIt's own objects as Terraform and OpenTofu resources ([Manage WeManageIt from Code](MANAGE-FROM-CODE.md)) |
+| Ansible collection `wemanageit.wemanageit` | [integrations/ansible](../integrations/ansible/ansible_collections/wemanageit/wemanageit) | Modules for the same objects, an inventory of your Servers, and a role that installs and enrolls the server agent |
+| GitLab CI components | [integrations/gitlab](../integrations/gitlab) | Policy checks, deploys, runs, restore tests and Change Calendar entries from a pipeline |
 | `wmi import` | [CLI](CLI.md#migrating-from-komodo-or-portainer) | Converting Komodo and Portainer configuration into Resource Sync TOML |
 
 Other tools already available:
@@ -31,7 +32,7 @@ Each client adds request handling, typed errors (status, message and body), wait
 
 ## Terraform and Ansible
 
-The Terraform provider and the Ansible modules cover what is usually declared:
+The Terraform provider and the Ansible modules cover agent keys, Flows, alerting, monitors, status pages, tenants, plugin connections, section settings and Shared Configuration ([Manage WeManageIt from Code](MANAGE-FROM-CODE.md)), and:
 
 - directly connected environments (Docker over TLS, local sockets and Kubernetes clusters), with write-only credentials;
 - saved Compose stacks, optionally deployed after a change, with the result awaited.
@@ -79,8 +80,8 @@ WMI_PORTAINER_TOKEN=ptr_… wmi import portainer --url https://portainer.example
 
 ## Not included
 
-- **Publishing:** the npm package, the crate, the Python package, the VS Code extension, the Terraform Registry entry and Ansible Galaxy are not published yet. Install from this repository (`pip install ./clients/python`, `npx @vscode/vsce package` in `clients/vscode`).
-- **More resource types:** Terraform and Ansible resources for repositories, Procedures, schedules and the other resources. The clients and Ansible's `call` module reach them through the API.
+- **Publishing:** the npm package, the crate, the Python package, the VS Code extension, the Terraform Registry entry, Ansible Galaxy and the GitLab components are not published yet. Install from this repository (`pip install ./clients/python`, `npx @vscode/vsce package` in `clients/vscode`).
+- **More resource types:** Terraform and Ansible resources for repositories, Procedures, schedules and the other resources; and changing groups and roles, which needs a browser session. The clients and Ansible's `call` module reach them through the API.
 - **Applying imports directly:** imports always go through a Resource Sync's reviewed plan.
 
 ## Verification
@@ -89,8 +90,8 @@ WMI_PORTAINER_TOKEN=ptr_… wmi import portainer --url https://portainer.example
 - **Rust:** `cargo test` (unit, mock-server and documentation tests). `examples/live.rs` runs against a real workspace.
 - **Python:** `python -m unittest discover -s tests` (mock server).
 - **VS Code:** `npm test` (mock server).
-- **Terraform:** `TestAcceptance` drives the Terraform CLI against a real workspace: apply, no-change plan, update, recreating after outside deletion, import and destroy.
-- **Ansible:** `tests/integration/modules.yml` runs the modules against a real workspace (idempotency, check mode, updates, waits and errors). `tests/integration/role.yml` renders the agent role and checks files, modes and a no-change second run. The CI job checks syntax and module documentation.
+- **Terraform:** `go test` in `integrations/terraform` runs every resource over the plugin protocol, and `TestTerraformProvider` against a real Core. `internal/integrations` fails when a resource and the API contract drift apart. `TestAcceptance` drives the Terraform CLI against a real workspace: apply, no-change plan, update, recreating after outside deletion, import and destroy.
+- **Ansible:** `tests/unit/test_resources.py` checks the generated modules and the inventory. `tests/integration/modules.yml` runs the modules against a real workspace (idempotency, check mode, updates, waits and errors). `tests/integration/role.yml` renders the agent role and checks files, modes and a no-change second run. The CI job checks syntax and module documentation.
 - **Imports:** `internal/migrate` tests convert Komodo and Portainer fixtures and check that the output passes the Resource Sync parser. `internal/cli` covers `wmi import`.
 - **Generated code:** `TestClientsFresh` keeps it current.
 

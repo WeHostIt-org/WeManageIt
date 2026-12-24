@@ -126,6 +126,10 @@ Rights grant features rather than resources:
 | Worker management | Worker groups, tokens and events, and service log settings |
 | Observability administration | Data sources and their credentials, ingest tokens, scrape jobs, agent log collection, correlations, telemetry storage and retention, and Grafana migrations in [Observe](OBSERVABILITY.md) |
 | Alerting and SLOs | Alert and recording rules, silences, SLOs and organization-wide annotations in Observe |
+| Read SLOs (`slo.read`) | [Service Level Objectives](OBSERVABILITY.md#slos), their error budgets, breaches and reports; never one about a monitor, Flow, Action or backup policy its holder could not otherwise read |
+| Manage readiness (`readiness.manage`) | Levels, weights and settings, exemptions, custom checks over the inventory, and rules in [Readiness](READINESS.md); not checks that run a Flow, and no service its holder could not otherwise see |
+| Manage deploy policies (`deploypolicy.manage`) | Creating, changing and deleting [Deploy Policies](DEPLOY-POLICIES.md) and their exceptions; not the emergency override, which only administrators have |
+| Manage SLOs (`slo.manage`) | Creating, changing and deleting SLOs, excluding times and incidents from them, and choosing which ones status pages may show; not alert rules or silences |
 | Incident management | Incident rules, inbound integrations, on-call schedules, escalation policies, paging providers, asset incident settings and runbooks across every team ([Incidents](INCIDENTS.md)); it never shows incidents its holder could not otherwise see |
 | Read notifications | The [Notifications](NOTIFICATIONS.md) workspace: its overview, event types and events; it never shows events about servers or resources its holder could not otherwise read |
 | Read instance settings | General, HTTPS, encryption status, telemetry, terminal, job, audit and permission settings, read-only |
@@ -235,7 +239,7 @@ steps:
       WMI_URL=https://wmi.example.com WMI_API_KEY=$KEY wmi stacks deploy production
 ```
 
-`POST /api/auth/federation/token` accepts each token once (by its `jti`) and issues a key of the service account its rule names, lasting at most the issuer's exchange time (1–60 minutes, 15 by default), the requested `minutes` and the token's own expiry. Exchanges are rate-limited per address and audited. Revoking a subject or token also removes the keys exchanged from it, and removing the issuer removes all of them.
+`POST /api/auth/federation/token` accepts each token once (by its `jti`) and issues a key of the service account its rule names, lasting at most the issuer's exchange time (1–60 minutes, 15 by default), the requested `minutes` and the token's own expiry. Exchanges are rate-limited per address and audited. In a job with `wmi`, `WMI_API_KEY=$(wmi ci-token)` does the exchange with the token in `WMI_ID_TOKEN`; the [GitLab CI components](MANAGE-FROM-CODE.md#gitlab-ci) use it. Revoking a subject or token also removes the keys exchanged from it, and removing the issuer removes all of them.
 
 ## Who can do what
 

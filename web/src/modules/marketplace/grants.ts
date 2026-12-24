@@ -1,5 +1,5 @@
 import { nodeGrants, nodeUnguarded } from "./nodegrants";
-import type { Manifest } from "./types";
+import { folders, type Manifest } from "./types";
 // grants lists what a plugin may do, one key each, as Core does
 // (pluginkit.Manifest.Grants): an update that adds one is installed only
 // with the administrator's consent, which installing sends.
@@ -15,8 +15,8 @@ export function grants(m: Manifest) {
     if (h.actAs) out.push(`hook:${h.id}:actAs:${h.actAs}`);
   }
   // API 6 (pluginkit grants6 and grantsCore).
-  const six = m as Manifest & {
-    connection: {
+  const six = m as Omit<Manifest, "connection"> & {
+    connection?: Manifest["connection"] & {
       auth?: { host: string; type: string; path?: string }[];
       scopes?: unknown;
       share?: { kind: string; fields: Record<string, string> };
@@ -30,9 +30,9 @@ export function grants(m: Manifest) {
       complianceChecks?: unknown[];
     };
   };
-  for (const a of six.connection.auth ?? [])
+  for (const a of six.connection?.auth ?? [])
     out.push(`auth:${a.host}${a.path ?? ""}:${a.type}`);
-  if (six.connection.scopes) out.push("scopes");
+  if (six.connection?.scopes) out.push("scopes");
   for (const [name, h] of Object.entries(m.handlers))
     if ((h as { approval?: unknown }).approval) out.push(`approval:${name}`);
   const c = six.contributes;
@@ -40,7 +40,7 @@ export function grants(m: Manifest) {
   if (c?.costs) out.push("costs");
   for (const p of c?.provisioners ?? []) out.push(`provisioner:${p.id}`);
   for (const x of c?.imports ?? []) out.push(`import:${x.id}`);
-  const share = six.connection.share;
+  const share = six.connection?.share;
   if (share)
     for (const [target, source] of Object.entries(share.fields))
       out.push(`share:${share.kind}:${target}=${source}`);
@@ -99,7 +99,7 @@ export function grants(m: Manifest) {
   // API 20 (pluginkit folderGrants, toolGrants): each folder on a server,
   // writing it, and each tool the assistant and other clients may run.
   if (m.api >= 20) {
-    for (const f of m.connection.folders ?? []) {
+    for (const f of folders(m)) {
       const names = [...new Set(f.extensions)].sort().join("+");
       out.push(
         `folder:${f.id}:${f.file ? "file" : "folder"} at=${f.server}/${f.path} names=${names}`,
@@ -111,7 +111,7 @@ export function grants(m: Manifest) {
     }
     // The defaults a new connection may keep without a guarded field's
     // guards (pluginkit defaultGrants).
-    for (const f of m.connection.fields ?? []) {
+    for (const f of six.connection?.fields ?? []) {
       if (!f.guards?.length || f.default === undefined || f.default === null)
         continue;
       const v = String(f.default).trim();

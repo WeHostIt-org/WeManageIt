@@ -132,6 +132,8 @@ export const alertTypes: [string, string][] = [
   ["firewall_ids", "Firewall intrusion detection alert"],
   ["firewall_response", "Firewall active response problem"],
   ["database", "Database alert rule"],
+  ["readiness_shortfall", "Service below its readiness rule"],
+  ["readiness_slipped", "Service lost a readiness level"],
   ["recovery_rpo_breach", "Recovery RPO missed"],
   ["recovery_untested", "Recovery not restore-tested"],
   ["remote_break_glass", "Remote Access break-glass"],

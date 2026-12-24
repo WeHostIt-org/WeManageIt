@@ -220,4 +220,32 @@ CREATE INDEX incident_contact_tests_subscriber ON incident_contact_tests(subscri
 	`ALTER TABLE incident_signals ADD COLUMN notify_event_id bigint, ADD COLUMN resolved_at timestamptz;
 CREATE INDEX incident_signals_notify ON incident_signals(notify_event_id) WHERE notify_event_id IS NOT NULL;
 ALTER TABLE incidents ADD COLUMN notify_route text NOT NULL DEFAULT '';`,
+	// 8: paging, push and escalation. Pages say when they arrived and were
+	// acknowledged, and fall back to the next method (confirm.go); steps
+	// choose methods and Alerters; people mark themselves unavailable, swap
+	// shifts and leave handoff notes (oncall_people.go); reports use the
+	// team's office hours.
+	`ALTER TABLE incident_pages ADD COLUMN delivered_at timestamptz, ADD COLUMN acknowledged_at timestamptz,
+ ADD COLUMN confirm_by timestamptz, ADD COLUMN fell_back boolean NOT NULL DEFAULT false, ADD COLUMN held boolean NOT NULL DEFAULT false;
+CREATE INDEX incident_pages_confirm ON incident_pages(confirm_by) WHERE confirm_by IS NOT NULL;
+ALTER TABLE escalation_steps ADD COLUMN methods text[] NOT NULL DEFAULT '{}', ADD COLUMN alerter_ids uuid[] NOT NULL DEFAULT '{}';
+ALTER TABLE incident_settings ADD COLUMN push_confirm_seconds integer NOT NULL DEFAULT 60 CHECK(push_confirm_seconds BETWEEN 0 AND 900),
+ ADD COLUMN hold_low_urgency boolean NOT NULL DEFAULT false,
+ ADD COLUMN office_start text NOT NULL DEFAULT '08:00', ADD COLUMN office_end text NOT NULL DEFAULT '20:00',
+ ADD COLUMN office_timezone text NOT NULL DEFAULT 'UTC', ADD COLUMN office_weekends boolean NOT NULL DEFAULT true;
+ALTER TABLE oncall_schedules ADD COLUMN on_call_user uuid, ADD COLUMN on_call_since timestamptz;
+CREATE TABLE oncall_unavailable(id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ starts timestamptz NOT NULL, ends timestamptz NOT NULL, reason text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(), CHECK(ends>starts));
+CREATE INDEX oncall_unavailable_user ON oncall_unavailable(user_id, ends);
+CREATE TABLE oncall_swaps(id uuid PRIMARY KEY, schedule_id uuid NOT NULL REFERENCES oncall_schedules(id) ON DELETE CASCADE,
+ from_user uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, to_user uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ starts timestamptz NOT NULL, ends timestamptz NOT NULL, return_starts timestamptz, return_ends timestamptz,
+ note text NOT NULL DEFAULT '', state text NOT NULL DEFAULT 'requested' CHECK(state IN ('requested','accepted','declined','cancelled')),
+ created_at timestamptz NOT NULL DEFAULT now(), decided_at timestamptz, CHECK(ends>starts), CHECK((return_starts IS NULL)=(return_ends IS NULL)));
+CREATE INDEX oncall_swaps_schedule ON oncall_swaps(schedule_id, created_at DESC);
+CREATE TABLE oncall_notes(id uuid PRIMARY KEY, schedule_id uuid NOT NULL REFERENCES oncall_schedules(id) ON DELETE CASCADE,
+ body text NOT NULL CHECK(length(body) BETWEEN 1 AND 4000), created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ created_by_name text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX oncall_notes_schedule ON oncall_notes(schedule_id, created_at DESC);`,
 }

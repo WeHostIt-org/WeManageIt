@@ -618,6 +618,8 @@ WeManageIt records each event once per connection by its `id`, so an event that 
 2. starts the [triggers](TRIGGERS.md) of kind **Plugin event** that listen for it. Their Flow or Action gets the event: `plugin`, `pluginName`, `connection`, `connectionName`, `event`, `label`, `id`, `key`, `title`, `message`, `resolve`, `data` and `at`. A trigger can limit itself to one connection.
 3. records it in Activity as `plugin.event`, with what it did.
 
+An event type can also be a change in [Recent Changes](CHANGE-TIMELINE.md): see [Changes a plugin reports](#changes-a-plugin-reports-api-18).
+
 A source returns at most 100 events at a time, with titles up to 200 characters, messages up to 2000 and data up to 64 KiB each. Requests without the secret are answered 401, counted on the Events tab, and recorded in Activity as `plugin.webhook.rejected` at most once a minute per source.
 
 ### Flow steps
@@ -1447,6 +1449,27 @@ For a plugin with several connections (`connection.multiple`):
 - A plugin should refuse to take over or remove a route it did not make, and say so: Core shows the error and tries again after 15 minutes.
 
 Only Core runs them: the plugin's page, nodes, Flows and the call route cannot (`only WeManageIt runs it`), so they may not need step-up or approval. Core calls them only on instance connections, never a workspace's own, only for a site whose space is Public and online and whose host name is verified, and only when an instance administrator who administers the space chose the connection. Core removes the old route before it makes a new one, records the host name and connection before each `apply`, gives each call 30 seconds, asks the Change Calendar first (kind `docs.site.route`) and audits each call. The plugin is listed for consent with `site-route`.
+
+## Changes a plugin reports (API 18)
+
+An event type with `change` is a change in the service: a release, a restart, an edited rule. Each event of the type then also shows in [Recent Changes](CHANGE-TIMELINE.md) and, near the Server it names, in What Changed.
+
+```json
+"events": [{ "id": "released", "label": "Release published", "change": { "area": "deployments" } }]
+```
+
+`area` is one of `deployments`, `restarts`, `upgrades`, `automation`, `firewall`, `secrets`, `backups`, `cloud`, `access`, `monitoring`, `settings`, `plugins` and `other`.
+
+The [event](#events) itself may add `actor`, who made the change in the service (up to 120 characters):
+
+```ts
+{ type: "released", id: "release-42", title: "Shop 4.2 released", actor: "release-bot", environmentId: "…" }
+```
+
+- The list shows the event's `title`, time, `actor` and Server. It never shows its `message` or `data`. Do not put values, such as an old or new secret, in the title.
+- `environmentId` or `resource` names the Server, as for alerts. A workspace's own connection cannot name a Core Server.
+- People see it when they may read that Server. Without a Server, only administrators and people who may read the audit trail see it.
+- Repeated events with the same `id` count once. Changes go when the events do, after 30 days.
 
 ## Rotating provider tokens (API 19)
 

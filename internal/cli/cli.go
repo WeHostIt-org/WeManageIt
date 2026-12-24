@@ -86,6 +86,7 @@ Connection:
   login [--url URL]           Save the server URL and an API key (read without echo or from stdin)
   logout                      Forget the saved API key
   whoami                      Show the identity and effective role of the API key
+  ci-token [--minutes N]      Trade a CI job's OIDC token (WMI_ID_TOKEN) for a short-lived key and print it
   version                     Print the client version
 
 Resources:
@@ -120,6 +121,8 @@ Resources:
   repositories verify <repository> --server S [--mode metadata|sampled|full]
   repositories restore <repository> --server S --target DIR [--snapshot ID] [--path DIR]
   repositories keys <repository> --server S
+  repositories test-restore <repository> [--snapshot ID] [--server S] [--path P] [--detach]
+                              Restore a snapshot to a temporary folder, check it and remove it
   recovery overview | plans    Recovery readiness and plans (read only)
   recovery runs [--plan ID] [--kind live|drill] [--active] | run <id>
   recovery drills [--plan ID]  Measured RTO and RPO of drills
@@ -262,6 +265,51 @@ Secrets (read-only, metadata only, see docs/SECRETS.md):
   secrets access [NAME] [--json]
                               Who may use, bind, reveal or manage a secret, and where
 
+Recent Changes (see docs/CHANGE-TIMELINE.md):
+  changes list [--from T] [--to T] [--areas A] [--server ID] [--stack NAME] [--actor NAME] [--search WORDS] [--limit N]
+                              What changed, newest first (the last 24 hours by default)
+  changes related KIND:ID [--at T] [--minutes N] [--limit N]
+                              Changes shortly before a problem, to it or near it
+  changes announce TITLE [--minutes N] [--description TEXT] [--stack NAME]... [--server NAME]... [--tag TAG]...
+                              Show a change under way on the Change Calendar; it only warns
+
+Readiness (scorecards of the service catalog, see docs/READINESS.md):
+  readiness list [--team ID|none] [--tier N] [--below] [--json]
+                              Services with their score, level and what is missing
+  readiness show SERVICE [--json]
+                              One service's checks, with how to close its gaps
+  readiness overview [--json] The fleet: average, top gaps and what slipped this week
+  readiness export [--format csv|json] [--out FILE]
+                              Every scorecard you may see
+  readiness evaluate          Evaluate now instead of at the next interval
+
+Deploy policies (see docs/DEPLOY-POLICIES.md):
+  policy check FILE... [--server SERVER] [--name STACK] [--env-file FILE]
+               [--policy FILE|ID] [--fail-on block|approve|warn] [--json]
+                              Check Compose files; exits 1 when a policy would
+                              stop them. With a policy file, needs no Core
+  policy list | violations | decisions [--json]
+                              The policies, what runs and breaks them, and the
+                              latest deployments they held or warned about
+
+Journeys (see docs/JOURNEYS.md):
+  journeys list [--json]      The journey monitors and their state
+  journeys runs MONITOR [--failed] [--json]
+                              A journey's runs, newest first
+  journeys show MONITOR RUN [--json]
+                              What each step of a run did
+  journeys test FILE [--json] Run a journey from a file once, without saving
+                              it; exits 1 when it fails
+
+Service Level Objectives (read-only, see docs/OBSERVABILITY.md):
+  slo list [--service ID] [--state healthy|low|exhausted|unknown] [--json]
+                              SLOs with their target, result and error budget left
+  slo show ID [--json]        One SLO with its burn rates
+  slo breaches [--open] [--json]
+                              When error budgets were spent, newest first
+  slo report [--month YYYY-MM | --from DATE --to DATE] [--service ID] [--format json|csv|pdf] [--out FILE]
+                              Results over a period (this month so far by default)
+
 Change Calendar (see docs/CHANGE-CALENDAR.md):
   changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS]
                               Make your iCal feed address (shown once; revokes the old one)
@@ -346,6 +394,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.login(ctx, args[1:])
 	case "logout":
 		err = c.logout(args[1:])
+	case "ci-token":
+		err = c.ciToken(ctx, args[1:])
 	case "whoami":
 		err = c.whoami(ctx, args[1:])
 	case "ops":
@@ -423,6 +473,14 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.promotions(ctx, args[1:])
 	case "changes", "change":
 		err = c.changes(ctx, args[1:])
+	case "slo", "slos":
+		err = c.slo(ctx, args[1:])
+	case "readiness":
+		err = c.readiness(ctx, args[1:])
+	case "policy", "policies":
+		err = c.deployPolicy(ctx, args[1:])
+	case "journeys", "journey":
+		err = c.journeys(ctx, args[1:])
 	case "cloud":
 		err = c.cloud(ctx, args[1:])
 	case "instance":
@@ -455,21 +513,44 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 	}
 }
 
-// parse accepts flags before, between and after positional arguments.
+// parse accepts flags before, between and after positional arguments; what
+// follows a -- is never a flag.
 func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 	fs.SetOutput(io.Discard)
 	var positional []string
+	args, plain := untilDashes(fs, args)
 	for {
 		if err := fs.Parse(args); err != nil {
 			return nil, usageError(err.Error())
 		}
 		args = fs.Args()
 		if len(args) == 0 {
-			return positional, nil
+			return append(positional, plain...), nil
 		}
 		positional = append(positional, args[0])
 		args = args[1:]
 	}
+}
+
+// untilDashes splits args at the first -- that is not a flag's value.
+func untilDashes(fs *flag.FlagSet, args []string) (before, after []string) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			return args[:i], args[i+1:]
+		}
+		if len(a) < 2 || a[0] != '-' || strings.Contains(a, "=") {
+			continue
+		}
+		f := fs.Lookup(strings.TrimPrefix(a[1:], "-"))
+		if f == nil {
+			continue
+		}
+		if b, ok := f.Value.(interface{ IsBoolFlag() bool }); !ok || !b.IsBoolFlag() {
+			i++
+		}
+	}
+	return args, nil
 }
 
 // multi collects a repeated flag.

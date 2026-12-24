@@ -36,6 +36,9 @@ type Notification struct {
 	// and open links: every kind lists them in the text, ntfy shows them as
 	// buttons and webhooks receive them as links.
 	Links []Link `json:"links,omitempty"`
+	// Changes are likely related changes, in words: every kind lists them
+	// in the text. They are near in time and place, never the cause.
+	Changes []string `json:"changes,omitempty"`
 	// Attachments are files only email carries (see Attachment).
 	Attachments []Attachment `json:"-"`
 	// Key, when set, replaces wmi-<alert ID> as the deduplication key
@@ -100,7 +103,11 @@ func Preview(n Notification) (title, body string) { return n.title(), n.body() }
 
 func (n Notification) body() string {
 	if n.Body != "" {
-		return n.Body
+		// A template's own markup is left as it is.
+		if t := strings.TrimSpace(n.Body); len(n.Changes) == 0 || strings.HasPrefix(t, "<") || strings.HasPrefix(t, "{") {
+			return n.Body
+		}
+		return n.Body + "\n\n" + strings.Join(ChangeLines(n.Changes), "\n")
 	}
 	lines := []string{}
 	if n.Alert.Message != "" {
@@ -118,10 +125,24 @@ func (n Notification) body() string {
 		lines = append(lines, k+": "+n.Alert.Details[k])
 	}
 	lines = append(lines, "Time: "+n.when())
+	lines = append(lines, ChangeLines(n.Changes)...)
 	for _, l := range n.Links {
 		lines = append(lines, l.Label+": "+l.URL)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// ChangeLines are a notification's likely related changes as lines of
+// text, under a heading that does not call them the cause.
+func ChangeLines(changes []string) []string {
+	if len(changes) == 0 {
+		return nil
+	}
+	out := []string{"Likely related changes:"}
+	for _, c := range changes {
+		out = append(out, "- "+c)
+	}
+	return out
 }
 
 // recipientDates is how a delivery writes times: a person's own date and
@@ -196,6 +217,9 @@ func (m *Module) Deliver(ctx context.Context) error {
 				n = Notification{Event: d.event, Alert: a, Links: m.links(ctx)}
 			}
 			n.Dates = m.recipientDates(ctx, d.contact)
+			if err == nil && d.event == "open" && m.TopChanges != nil {
+				n.Changes = m.TopChanges(ctx, d.contact, n.Alert)
+			}
 			a := n.Alert
 			alerter, ok := byID[d.alerter]
 			switch {

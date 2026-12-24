@@ -180,6 +180,11 @@
           "pages": ["Inventory", "Service map", "Hardware"]
         },
         {
+          "file": "READINESS.md",
+          "label": "Readiness",
+          "pages": ["Readiness"]
+        },
+        {
           "file": "CLOUD.md",
           "label": "Cloud",
           "pages": ["Cloud"]
@@ -420,6 +425,11 @@
           "pages": ["Change calendar"]
         },
         {
+          "file": "CHANGE-TIMELINE.md",
+          "label": "Recent Changes",
+          "pages": ["Recent changes"]
+        },
+        {
           "file": "HTTP-ROUTES.md",
           "label": "HTTP routes",
           "pages": ["HTTP routes"]
@@ -653,6 +663,11 @@
           "file": "COMPLIANCE.md",
           "label": "Compliance and drift",
           "pages": ["Compliance"]
+        },
+        {
+          "file": "DEPLOY-POLICIES.md",
+          "label": "Deploy policies",
+          "pages": ["Deploy Policies"]
         }
       ]
     },
@@ -756,6 +771,10 @@
             "Vantage points",
             "Status settings"
           ]
+        },
+        {
+          "file": "JOURNEYS.md",
+          "label": "Journeys"
         },
         {
           "file": "STATUS-PAGES.md",
@@ -910,6 +929,10 @@
         {
           "file": "CLIENTS.md",
           "label": "Client libraries"
+        },
+        {
+          "file": "MANAGE-FROM-CODE.md",
+          "label": "Manage WeManageIt from code"
         },
         {
           "file": "MCP.md",

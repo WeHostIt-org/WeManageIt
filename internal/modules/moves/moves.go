@@ -44,6 +44,12 @@ type Module struct {
 	Upload func(ctx context.Context, agent, method, path, contentType, file string) (*http.Response, error)
 	// Pull pulls an image with registry credentials (containers.Module.Pull).
 	Pull func(ctx context.Context, environmentID, image string, out io.Writer) error
+	// Rules checks a container before it is created on the destination
+	// (deploy policies).
+	Rules func(ctx context.Context, env environments.Environment, name string, config map[string]any, out io.Writer) error
+	// Ready refuses to move a workload whose service is held back
+	// (docs/READINESS.md); kind and id are its key in the inventory.
+	Ready func(ctx context.Context, kind, id string) error
 	// StackCompose runs a Compose action for a saved stack and GitCompose
 	// for a Git deployment, inside the move's execution.
 	StackCompose func(ctx context.Context, id, action string, out io.Writer) error

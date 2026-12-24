@@ -377,3 +377,73 @@ func TestSettingsValidation(t *testing.T) {
 		t.Fatalf("%v %v", err, a.Tags)
 	}
 }
+
+// TestReadinessParts: what Readiness takes a service to be made of.
+func TestReadinessParts(t *testing.T) {
+	s := graphOf(map[string]string{"srv": "server", "web": "container", "db": "container", "stack": "stack", "unit": "stack-service", "svc": "service", "sub": "service", "subweb": "container",
+		"dom": "domain", "ep": "endpoint", "mon": "uptime-monitor", "pol": "backup-policy", "vol": "volume", "cert": "certificate", "reg": "registry", "other": "container"},
+		"web runs-on srv", "db runs-on srv", "other runs-on srv", "web part-of stack", "unit part-of stack", "web part-of unit", "stack part-of svc", "svc runs-on db", "sub part-of svc", "subweb part-of sub",
+		"dom routes-to web", "ep part-of dom", "ep depends-on cert", "ep monitored-by mon", "dom monitored-by mon", "db stores-on vol", "vol backed-up-by pol", "srv backed-up-by pol", "web depends-on reg")
+	s.nodes["cert"].facts = map[string]any{"notAfter": "2027-01-02T00:00:00Z", "valid": false}
+	parts, certs := s.readinessParts("svc", nil)
+	got := map[string]ReadinessPart{}
+	for _, p := range parts {
+		got[p.ID] = p
+	}
+	if parts[0].ID != "svc" || len(got) != 9 {
+		t.Fatalf("%d parts: %+v", len(got), got)
+	}
+	for _, id := range []string{"stack", "unit", "web", "db", "vol", "dom", "ep"} {
+		if p, ok := got[id]; !ok || p.Host {
+			t.Errorf("%s is not a part", id)
+		}
+	}
+	// The Server only runs it; another service, a registry, and what else
+	// runs there have no place in it.
+	if !got["srv"].Host {
+		t.Error("the Server is not a host")
+	}
+	if strings.Join(got["dom"].Monitors, ",") != "mon" || strings.Join(got["vol"].Policies, ",") != "pol" || strings.Join(got["db"].Volumes, ",") != "vol" || len(got["web"].In) != 2 {
+		t.Errorf("%+v", got)
+	}
+	if len(certs) != 1 || certs[0].Valid == nil || *certs[0].Valid || certs[0].NotAfter.Year() != 2027 {
+		t.Errorf("%+v", certs)
+	}
+}
+
+// TestRuntimeFacts: limits and health checks from Compose and Kubernetes,
+// kept as what is set, never as values.
+func TestRuntimeFacts(t *testing.T) {
+	var file composeFile
+	if err := yaml.Unmarshal([]byte(`services:
+  a: {image: x, mem_limit: 512m, healthcheck: {test: [CMD, "true"]}}
+  b: {image: x, deploy: {resources: {limits: {memory: 1g, cpus: "0.5"}}}, healthcheck: {disable: true}}
+  c: {image: x, cpus: 0.5, healthcheck: {test: [NONE]}}
+  d: {image: x, healthcheck: {interval: 5s}, mem_limit: 0}
+  e: {image: x}
+`), &file); err != nil {
+		t.Fatal(err)
+	}
+	for svc, want := range map[string]string{"a": "on memory", "b": "off memory,cpu", "c": "off cpu", "d": " ", "e": " "} {
+		health, limits := file.runtimeFacts(svc)
+		if got := health + " " + strings.Join(limits, ","); got != want {
+			t.Errorf("%s: %q, want %q", svc, got, want)
+		}
+	}
+	container := func(probe, limit bool) any {
+		c := map[string]any{"name": "x"}
+		if probe {
+			c["livenessProbe"] = map[string]any{}
+		}
+		if limit {
+			c["resources"] = map[string]any{"limits": map[string]any{"memory": "1Gi"}}
+		}
+		return c
+	}
+	for want, list := range map[string][]any{"on memory": {container(true, true), container(true, true)}, "off ": {container(true, true), container(false, false)}, " ": nil} {
+		health, limits := podFacts(map[string]any{"spec": map[string]any{"containers": list}})
+		if got := health + " " + strings.Join(limits, ","); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}

@@ -45,7 +45,8 @@ import (
 // API 17 adds Flow templates a plugin ships, backup state a plugin reads,
 // a form-login credential type and wider tables searched per connection
 // (see api17.go).
-// API 18 is kept for Operations Intelligence.
+// API 18 lets an event type be a change in WeManageIt's change timeline
+// (events[].change, see api18.go).
 // API 19 adds ways to rotate a provider's token for Secrets Management
 // (see api19.go).
 // API 20 adds folders a connection names on a server (folders.go) and
@@ -658,6 +659,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	}
 	m.api16Problems(handler, fields, bad)
 	m.api17Problems(files, bad)
+	m.api18Problems(bad)
 	m.api19Problems(handler, bad)
 	m.siteRouteProblems(handler, bad)
 	m.folderProblems(conn, bad)
