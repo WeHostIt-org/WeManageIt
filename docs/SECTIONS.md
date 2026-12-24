@@ -6,7 +6,7 @@ Hiding is a preference, not a permission. It changes what the app shows and whic
 
 ## Collapse the sidebar
 
-The button at the top left of every page, beside the search box, collapses the sidebar to a narrow rail of icons and expands it again. In the rail, each icon shows its page's name when you point at it, and screen readers read the name as before. The page uses the freed width.
+The button at the top left of every page collapses the sidebar to a narrow rail of icons and expands it again. In the rail, each icon shows its page's name when you point at it, and screen readers read the name as before. The page uses the freed width.
 
 Your choice is saved to your account, so it follows you to every browser, and is applied before the page draws, so nothing jumps while it loads. On a phone (800 pixels wide or less) the sidebar is a drawer behind the menu button as before, and the collapse button is not shown. When you ask for less motion (the operating system's setting, or **Motion: Minimal** in **Appearance & Reading**), the sidebar changes width without sliding.
 
@@ -20,7 +20,7 @@ Open **Settings → Your Account → Sections**. It lists every workspace you ca
 
 A hidden section leaves:
 
-- the sidebar and the workspace menu (a workspace whose pages you all hid leaves the menu);
+- the sidebar and the [workspace switcher](WORKSPACE-SWITCHER.md) (a workspace whose pages you all hid leaves it);
 - the command palette and search (pages, commands that open one, and every result of a type that lists on a hidden page). See [Overview and search](#overview-and-search);
 - **Needs Attention** on the Overview and dashboard, the summary counts, and the Infrastructure Overview's items and counts, except critical alerts;
 - dashboard widgets that read its data, which say **Hidden in your sections** instead;

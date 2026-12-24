@@ -1,0 +1,97 @@
+# Header and workspace switcher
+
+The header is on every page. It says where you are, takes you anywhere else, and shows what waits for you and what is running. Its workspace button opens the switcher, which fills most of the screen with your workspaces and leaves the page you were on blurred around it.
+
+Everyone gets them. If you prefer the header and menu from before, see [Use the classic header](#use-the-classic-header).
+
+## The header
+
+From left to right:
+
+- **Collapse Sidebar** (on a phone, the menu button). See [Sidebar and sections](SECTIONS.md#collapse-the-sidebar).
+- The **workspace button**: the icon and name of the workspace you are in. It opens the switcher.
+- Where you are: the page, and what is open on it.
+- **Search Or Jump To**: opens the switcher with the cursor in its search. **Ctrl+K** (or **/** when you are not typing) does the same.
+- **Add Environment**, on the pages that offer it and for those who may.
+- **Quick Access**: your starred pages ([Quick Access](QUICK-ACCESS.md)).
+- **Running Now**: your running executions with a count, and those that just finished ([Executions](JOBS.md)).
+- The bell: see [Needs You](#needs-you).
+- **Help**: Docs And Wiki, Help For This Page, Show Explanations, Take The Tour and Keyboard Shortcuts. Administrators also have **What's New**, which opens the version and its release notes and says when an update is available.
+- Your **account**: Account Settings, Sign-In And Security, Accessibility, the light or dark theme, Use Classic Header and Sign Out.
+
+In a narrow window, or with large text, the names go first, then the less used buttons move into your account menu. Nothing is lost at 320 pixels.
+
+## The switcher
+
+Workspaces are in groups by what you come to do: **Start Here**, **Run**, **Protect**, **Watch**, **Publish**, **Team** and **Connect**. Each has a line about what it is for. The one you are in is marked **You Are Here**. Choose one to go to it.
+
+It lists only workspaces you may open and have not hidden in [Sections](SECTIONS.md).
+
+### The status lines
+
+Under some workspaces a line says how things are now, for example **1 of 3 servers offline** or **All 12 monitors up**. A problem has an icon as well as a colour. The lines come from what WeManageIt knows at that moment and from what you may read:
+
+| Workspace | The line is about |
+|---|---|
+| Infrastructure | Servers that do not answer |
+| Automation | Approvals waiting for you, or your running executions |
+| Infrastructure as Code | Runs that failed in 24 hours or are running, or the number of projects |
+| Remote Access | Open sessions |
+| Backup & Recovery | The last run of each backup policy (administrators) |
+| Observe | SLOs low on, or out of, error budget |
+| Status | Monitors that are down |
+| Incidents | Open incidents |
+| Notifications | Your unread notifications |
+| Websites, Web Views, File Sharing, Integrations | How many you have |
+| Work | Issues assigned to you |
+
+A workspace without a line has nothing to report, or its answer could not be read. The lines are read when the switcher opens, and again at most every 30 seconds.
+
+### Pin a workspace
+
+Point at a workspace and choose the pin (**Pin Observe**, for example). Pinned workspaces are listed first, under **Pinned**, and stay in their own group too. Pins are saved to your account.
+
+### Jump Back In
+
+The last pages you opened in this browser, up to five.
+
+### Search
+
+Type to search workspaces, pages, servers and other resources, commands and the documentation. It is the same search as the [Search](SEARCH.md) page, with workspaces first. Clear the box to see the workspaces again.
+
+### Needs You
+
+Beside the workspaces, and under the bell:
+
+- approvals you can answer;
+- open incidents you may see;
+- unread notifications that need attention.
+
+The number on the bell counts the approvals and incidents. A dot means only unread notifications. Your whole [inbox](NOTIFICATIONS.md) is under the bell as well.
+
+Below it are **Running Now** and **Learn**, with your team's Docs and this wiki.
+
+## Keyboard
+
+| Key | Does |
+|---|---|
+| **Ctrl+K**, **/** | Opens the switcher in its search. Ctrl+K closes it again |
+| **Arrow keys** | Move through the workspaces, or the search results |
+| **Home**, **End** | First and last workspace |
+| **Enter** | Opens the workspace or result |
+| **Ctrl+Enter** | Opens the Search page with what you typed |
+| **Esc** | Clears the search, then closes the switcher |
+
+Tab stays inside the switcher while it is open, and closing it returns you to where you were. On a Mac, use **⌘** for Ctrl. **Help → Keyboard Shortcuts** lists these too. With [motion set to Minimal](ACCESSIBILITY.md), nothing slides or fades.
+
+## Use the classic header
+
+Choose **Use Classic Header** in your account menu, or **Settings → Your Account → Workspace Switcher**, then **Classic** under **Header And Switcher**. It brings back both the header and the workspace menu from before. Choose **New** in the same setting to return. The choice is saved to your account, so it follows you to every browser.
+
+### For administrators: the instance default
+
+**Settings → General → Workspace** has **Header And Switcher**. It decides for everyone who has not chosen for themselves. It is **New** unless you change it.
+
+## Security
+
+The switcher shows and links to what you may already open; it gives no access. Each status line is a request made as you, so what you may not read is left out, not counted. Pins and the header choice are stored with your account's other section preferences (`PUT /api/me/sections`, `switcher` and `pinnedAreas`), and only you can change them.

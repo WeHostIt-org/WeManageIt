@@ -1,6 +1,6 @@
 # Help and accessibility
 
-Two buttons in the header, on every page, control how much the app explains and how it looks and moves: **Help** and **Accessibility**. When the header has no room for their names they show as icons; hover over one to see its name.
+Two controls in the header, on every page, decide how much the app explains and how it looks and moves: **Help** and **Accessibility**. In the [new header](WORKSPACE-SWITCHER.md) they are **Help → Show Explanations** and **Accessibility** in your account menu; the rest of this page describes the classic header's two buttons, which do the same. When the header has no room for their names they show as icons; hover over one to see its name.
 
 ## The header
 
@@ -30,7 +30,7 @@ Some text always shows, whatever Help is set to:
 - Short hints a field needs, such as "One per line."
 - Everything in a confirmation dialog.
 
-The guide for each area is in the Wiki: choose the book icon in the header.
+The guide for each area is in the Wiki: choose **Help → Docs And Wiki** in the header (the book icon in the classic header).
 
 ## Accessibility
 
