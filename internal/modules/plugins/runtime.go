@@ -407,8 +407,11 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 	// Deno's cache keeps their compiled code; each call gets its own home
 	// directory, which holds a connection's CA certificates. Runs as nobody
 	// keep all three under a directory of their own (runtime_sandbox.go).
-	abilities := probeDeno(deno)
-	conf := confinement{Bwrap: abilities.bwrap, Nobody: !abilities.bwrap && runningAsRoot()}
+	denyRanges, bwrap := probeDeno(ctx, deno)
+	if ctx.Err() != nil {
+		return Result{Error: denoUnsure}, nil
+	}
+	conf := confinement{Bwrap: bwrap, Nobody: !bwrap && runningAsRoot()}
 	denoDir := m.DenoDir
 	if denoDir == "" {
 		denoDir = filepath.Join(os.TempDir(), "wemanageit-plugin-deno")
@@ -504,11 +507,14 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 		hosts = append(hosts, g.Host)
 	}
 	if len(hosts) > 0 {
-		if len(g.Direct) > 0 && !abilities.denyRanges {
+		if len(g.Direct) > 0 && denyRanges == unsure {
+			return Result{Error: denoUnsure}, nil
+		}
+		if len(g.Direct) > 0 && denyRanges != yes {
 			return Result{Error: "This Deno cannot keep plugins away from private and metadata addresses (--deny-net with address ranges); update Deno to run plugins that reach hosts directly"}, nil
 		}
 		flags = append(flags, "--allow-net="+strings.Join(hosts, ","))
-		if abilities.denyRanges {
+		if denyRanges == yes {
 			flags = append(flags, "--deny-net="+strings.Join(denyNet(hosts, g.Named), ","))
 		}
 	}
