@@ -17565,7 +17565,7 @@ class Operations:
     def list_project_s_webhooks(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a project's webhooks.
 
-        Project administrators. gitlab (GitLab events link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.
+        Project administrators. gitlab and github (events of GitLab, and of GitHub, Gitea or Forgejo, link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.
 
         ``GET /api/work/projects/{project}/hooks`` · requires any role.
         """
@@ -17574,7 +17574,7 @@ class Operations:
     def add_webhook(self, project: str, body: Any) -> Any:
         """Add a webhook.
 
-        Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
+        Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab and github: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
 
         ``POST /api/work/projects/{project}/hooks`` · requires any role.
         Body schema: ``WorkHookInput`` in the OpenAPI contract.
@@ -18398,6 +18398,53 @@ class Operations:
         Body schema: ``WorkMuteInput`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/work/projects/{project}/mute", {"project": project}), None, body)
+
+    def change_work_log(self, id: str, body: Any) -> Any:
+        """Change a work log.
+
+        The person who logged it with edit permission, or a project administrator. The issue's logged time follows; its remaining estimate stays. Audited.
+
+        ``PUT /api/work/worklogs/{id}`` · requires any role.
+        Body schema: ``WorkWorklogInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/worklogs/{id}", {"id": id}), None, body)
+
+    def report_logged_time(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Report logged time.
+
+        Time logged from and to (dates in UTC, this week by default, at most a year), by person and day, project and issue, on issues the caller may see. project, person (me or an ID); format=csv answers the entries as CSV, audited.
+
+        ``GET /api/work/time`` · requires any role.
+        """
+        return self.call("GET", "/api/work/time", query, None)
+
+    def read_development_rules(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the development rules.
+
+        Project administrators.
+
+        ``GET /api/work/projects/{project}/dev-rules`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/dev-rules", {"project": project}), query, None)
+
+    def change_development_rules(self, project: str, body: Any) -> Any:
+        """Change the development rules.
+
+        Project administrators. Replaces the rules: event (branch_created, merge_request_opened, merge_request_merged or deployment_succeeded), statusId, and environment for deployments. A Git webhook's event moves the issues it names there, as the webhook's person, when a transition they may use leads there and needs nothing more; finished issues stay. Audited.
+
+        ``PUT /api/work/projects/{project}/dev-rules`` · requires any role.
+        Body schema: ``WorkDevRule[]`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/work/projects/{project}/dev-rules", {"project": project}), None, body)
+
+    def read_delivery_measures(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read delivery measures.
+
+        Browse. days (7 to 365, 90 by default) and environment. Deployment frequency, lead time for changes, failures and time to restore, from the deployments the project's Git webhooks reported.
+
+        ``GET /api/work/projects/{project}/delivery`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/delivery", {"project": project}), query, None)
 
     def read_how_you_like_work(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read how you like Work.

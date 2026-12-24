@@ -15,6 +15,7 @@ import {
   categoryLabels,
   fieldTypeLabels,
   levelLabel,
+  setWorkday,
   workApi,
   type Field as WorkField,
   type FieldType,
@@ -144,6 +145,8 @@ function General({
         maxLevel: Number(form.maxLevel),
         absenceVisibility: form.absenceVisibility,
         importKeepDays: Number(form.importKeepDays),
+        hoursPerDay: Number(form.hoursPerDay),
+        daysPerWeek: Number(form.daysPerWeek),
         aiInternalComments: form.aiInternalComments,
         panelPlugins: form.panels
           .toLowerCase()
@@ -153,6 +156,7 @@ function General({
         version: settings.version,
       });
       setGrants(grantsText(s.pluginGrants));
+      setWorkday({ hours: s.hoursPerDay, days: s.daysPerWeek });
       onSaved(s);
       setForm({
         ...s,
@@ -237,6 +241,28 @@ function General({
               value={form.importKeepDays}
               onChange={(e) =>
                 setForm({ ...form, importKeepDays: Number(e.target.value) })
+              }
+            />
+          </Field>
+          <Field label="Hours in a Working Day" hint="What 1d means, 1 to 24.">
+            <input
+              type="number"
+              min={1}
+              max={24}
+              value={form.hoursPerDay}
+              onChange={(e) =>
+                setForm({ ...form, hoursPerDay: Number(e.target.value) })
+              }
+            />
+          </Field>
+          <Field label="Days in a Working Week" hint="What 1w means, 1 to 7.">
+            <input
+              type="number"
+              min={1}
+              max={7}
+              value={form.daysPerWeek}
+              onChange={(e) =>
+                setForm({ ...form, daysPerWeek: Number(e.target.value) })
               }
             />
           </Field>

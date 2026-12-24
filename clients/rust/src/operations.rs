@@ -18340,7 +18340,7 @@ impl Client {
 
     /// List a project's webhooks.
     ///
-    /// Project administrators. gitlab (GitLab events link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.
+    /// Project administrators. gitlab and github (events of GitLab, and of GitHub, Gitea or Forgejo, link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.
     ///
     /// `GET /api/work/projects/{project}/hooks` · requires any role.
     pub async fn list_project_s_webhooks(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -18349,7 +18349,7 @@ impl Client {
 
     /// Add a webhook.
     ///
-    /// Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
+    /// Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab and github: edit them), marked work.hook:<id> in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.
     ///
     /// `POST /api/work/projects/{project}/hooks` · requires any role.
     ///
@@ -19215,6 +19215,55 @@ impl Client {
     /// Body schema: `WorkMuteInput` in the OpenAPI contract.
     pub async fn mute_or_unmute_project<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/work/projects/{project}/mute", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a work log.
+    ///
+    /// The person who logged it with edit permission, or a project administrator. The issue's logged time follows; its remaining estimate stays. Audited.
+    ///
+    /// `PUT /api/work/worklogs/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkWorklogInput` in the OpenAPI contract.
+    pub async fn change_work_log<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/worklogs/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Report logged time.
+    ///
+    /// Time logged from and to (dates in UTC, this week by default, at most a year), by person and day, project and issue, on issues the caller may see. project, person (me or an ID); format=csv answers the entries as CSV, audited.
+    ///
+    /// `GET /api/work/time` · requires any role.
+    pub async fn report_logged_time(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/time", query, None).await
+    }
+
+    /// Read the development rules.
+    ///
+    /// Project administrators.
+    ///
+    /// `GET /api/work/projects/{project}/dev-rules` · requires any role.
+    pub async fn read_development_rules(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/dev-rules", &[("project", project)]), query, None).await
+    }
+
+    /// Change the development rules.
+    ///
+    /// Project administrators. Replaces the rules: event (branch_created, merge_request_opened, merge_request_merged or deployment_succeeded), statusId, and environment for deployments. A Git webhook's event moves the issues it names there, as the webhook's person, when a transition they may use leads there and needs nothing more; finished issues stay. Audited.
+    ///
+    /// `PUT /api/work/projects/{project}/dev-rules` · requires any role.
+    ///
+    /// Body schema: `WorkDevRule[]` in the OpenAPI contract.
+    pub async fn change_development_rules<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/projects/{project}/dev-rules", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read delivery measures.
+    ///
+    /// Browse. days (7 to 365, 90 by default) and environment. Deployment frequency, lead time for changes, failures and time to restore, from the deployments the project's Git webhooks reported.
+    ///
+    /// `GET /api/work/projects/{project}/delivery` · requires any role.
+    pub async fn read_delivery_measures(&self, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/projects/{project}/delivery", &[("project", project)]), query, None).await
     }
 
     /// Read how you like Work.

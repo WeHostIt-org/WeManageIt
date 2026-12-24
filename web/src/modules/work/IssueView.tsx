@@ -35,6 +35,7 @@ import {
   emojiNames,
   emojis,
   issueHash,
+  branchName,
   openIssue,
   parseDuration,
   priorities,
@@ -65,6 +66,7 @@ import { CreateIssue } from "./Issues";
 import { CannedPicker, RequestPanel } from "./ServiceDesk";
 import { CloneIssue, FlagIssue, MoveIssue } from "./Lifecycle";
 import { SecurityField } from "./Security";
+import { usePreferences } from "./store";
 import { ChangeReviewPanel } from "./ChangeReview";
 import { MajorIncidentPanel } from "./MajorIncident";
 import {
@@ -113,6 +115,7 @@ export default function IssueView({
   /** onChanged says the open issue has a new revision. */
   onChanged?: () => void;
 }) {
+  usePreferences(); // the working day durations are written in
   const [issue, setIssue] = useState<Issue | null>(null);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -1302,7 +1305,14 @@ function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
           ) : c.field === "created" ? (
             "created the issue"
           ) : c.field === "worklog" ? (
-            <>logged {duration(Number(c.to))}</>
+            c.from ? (
+              <>
+                changed logged work from {duration(Number(c.from))} to{" "}
+                {duration(Number(c.to))}
+              </>
+            ) : (
+              <>logged {duration(Number(c.to))}</>
+            )
           ) : (
             <>
               changed {name(c.field)}
@@ -1329,6 +1339,33 @@ function History({ issue, fields }: { issue: Issue; fields: WorkField[] }) {
   );
 }
 
+/** BranchName offers a branch named after the issue: a pushed branch with
+ * the key in its name links itself through the project's Git webhook. */
+function BranchName({ issue }: { issue: Issue }) {
+  const [open, setOpen] = useState(false);
+  const name = branchName(issue.key, issue.summary);
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)}>
+        Create Branch
+      </button>
+    );
+  return (
+    <Field
+      label="Create Branch"
+      hint="Run this where the code is checked out. The branch shows here once it is pushed."
+    >
+      <input
+        readOnly
+        autoFocus
+        className="work-mono"
+        value={"git switch -c " + name}
+        onFocus={(e) => e.target.select()}
+      />
+    </Field>
+  );
+}
+
 const show = (field: string, v: string) =>
   field === "resolution"
     ? (resolutionLabels[v] ?? v)
@@ -1352,6 +1389,9 @@ function WorkLog({
   const [list, setList] = useState<Worklog[] | null>(null);
   const [spent, setSpent] = useState("");
   const [note, setNote] = useState("");
+  const [date, setDate] = useState("");
+  // editing is the log the form changes; without one it adds.
+  const [editing, setEditing] = useState<Worklog | null>(null);
   const [error, setError] = useState("");
   const path = `/work/issues/${enc(issue.key)}/worklogs`;
   const load = () =>
@@ -1369,14 +1409,30 @@ function WorkLog({
       return;
     }
     try {
-      await api(path, "POST", { minutes, note });
-      setSpent("");
-      setNote("");
+      // A day without a time counts from its noon.
+      const startedAt =
+        date && date !== editing?.startedAt.slice(0, 10)
+          ? date + "T12:00:00Z"
+          : editing?.startedAt;
+      if (editing)
+        await api("/work/worklogs/" + editing.id, "PUT", {
+          minutes,
+          note,
+          startedAt,
+        });
+      else await api(path, "POST", { minutes, note, startedAt });
+      edit(null);
       await load();
       onChange();
     } catch (e) {
       setError(message(e));
     }
+  }
+  function edit(w: Worklog | null) {
+    setEditing(w);
+    setSpent(w ? duration(w.minutes) : "");
+    setNote(w?.note ?? "");
+    setDate(w?.startedAt.slice(0, 10) ?? "");
   }
   async function remove(w: Worklog) {
     setError("");
@@ -1405,7 +1461,16 @@ function WorkLog({
               </span>
               {w.note && <span className="work-summary">{w.note}</span>}
               {writable && (can(issue, "administer") || can(issue, "edit")) && (
-                <Button onClick={() => remove(w)}>Remove</Button>
+                <>
+                  <button
+                    type="button"
+                    aria-label={`Edit ${duration(w.minutes)} by ${w.userName}`}
+                    onClick={() => edit(w)}
+                  >
+                    Edit
+                  </button>
+                  <Button onClick={() => remove(w)}>Remove</Button>
+                </>
               )}
             </li>
           ))}
@@ -1420,6 +1485,13 @@ function WorkLog({
               onChange={(e) => setSpent(e.target.value)}
             />
           </Field>
+          <Field label="Date">
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </Field>
           <Field label="Note">
             <input
               value={note}
@@ -1427,10 +1499,15 @@ function WorkLog({
               onChange={(e) => setNote(e.target.value)}
             />
           </Field>
-          <div>
+          <div className="work-actions">
             <Button disabled={!spent.trim()} onClick={log}>
-              Log Work
+              {editing ? "Save Work Log" : "Log Work"}
             </Button>
+            {editing && (
+              <button type="button" onClick={() => edit(null)}>
+                Cancel
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1801,6 +1878,7 @@ function InfrastructurePanel({
           {infra.development.map(refItem)}
         </ul>
       )}
+      {editable && <BranchName issue={issue} />}
       {editable && (
         <div className="work-filters">
           <Field label="Kind">

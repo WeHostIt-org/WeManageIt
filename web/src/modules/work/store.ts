@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { routeEvent } from "../../lib/workroute";
-import type { Mark, Project } from "./model";
+import { setWorkday, type Mark, type Project, type Workday } from "./model";
 
 export const projectsEvent = "wmi-work-projects";
 
@@ -86,6 +86,8 @@ export type Preferences = {
   columns: string[];
   view: "list" | "split";
   shortcuts: boolean;
+  /** The tenant's working day and week; read-only here. */
+  workday?: Workday;
 };
 const preferencesEvent = "wmi-work-preferences";
 let preferences: Preferences = {
@@ -97,6 +99,7 @@ let preferencesRead = false;
 
 const preferencesAre = (p: Preferences) => {
   preferences = p;
+  if (p.workday) setWorkday(p.workday);
   window.dispatchEvent(new Event(preferencesEvent));
 };
 

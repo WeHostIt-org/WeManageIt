@@ -125,7 +125,7 @@ You watch the issues you create. Anyone who may browse an issue can watch it or 
 
 ## Work Log
 
-**Log Work** records time spent, written as `1d 2h 30m`, `90m` or `1.5h` (a day is 8 hours). The issue's remaining estimate goes down by the same amount. A log can be removed by the person who logged it or a project administrator.
+**Log Work** records time spent, written as `1d 2h 30m`, `90m` or `1.5h`. A day is 8 hours and a week 5 days unless **Work Settings** says otherwise. The issue's remaining estimate goes down by the same amount. The person who logged it, or a project administrator, can change a log's time, date and note, or remove it.
 
 ## Files
 
@@ -242,6 +242,10 @@ A project's **Reports** tab charts a board's work. Each counts only issues you m
 | Time in Status | Average days issues spent in each status |
 | Workload by Assignee | Open work by assignee |
 | Release Burndown | Work left in a release (a version), day by day |
+| Time Logged | A timesheet: time logged by person and day, by project, and by issue against its estimate |
+| Delivery | Deployments a week, lead time for changes, change failure rate and time to restore |
+
+**Time Logged** covers this project or all you may browse, one person or everyone, for a week, a month or dates you choose; **Export CSV** downloads the entries. **Delivery** reads the deployments the project's Git [webhooks](#webhooks) reported. Both belong to the project and need no board.
 
 Sprint reports are for scrum boards. Flow reports cover the last 7 to 180 days (30 by default) and read the newest 50,000 issues open in that period; a report cut short says so. Each person may ask for 30 reports a minute.
 
@@ -345,10 +349,15 @@ An instance administrator can post a project's issue events to a chat channel in
 **Project Settings**, **Integrations** (project administrators) holds webhooks. Each has a secret shown once, when it is made or renewed with **New Secret**; it is kept encrypted.
 
 - **GitLab Events**: point a GitLab project's webhook at the address shown, with the secret as its token. Pushes, merge requests, pipelines and deployments that name an issue key (`OPS-12`) in a branch, title or commit message are linked to that issue's Development panel.
+- **GitHub Events**: the same for GitHub, Gitea and Forgejo, with the secret as the webhook's secret and `application/json` as its content type. Send pushes, pull requests, workflow runs and deployment statuses.
 - **Incoming (Signed)**: other systems create issues or comment, posting JSON with three headers: `X-WMI-Timestamp` (Unix seconds), `X-WMI-Delivery` (a unique ID) and `X-WMI-Signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Deliveries older than 5 minutes are refused, and a delivery ID is taken once (a repeat answers 409).
 - **Outgoing (Signed)**: the project's issue events are posted to an `https` address with the same three headers, so the receiver can check them the same way. A failed delivery is tried again 5 times, waiting 2, 4, 8, 16 and 32 minutes.
 
-Incoming webhooks act as the person in **Act As** (you, unless an instance administrator chose someone else), with their rights; nothing in a delivery is taken as an identity. Their changes are recorded as that person "via work.hook:<id>" in the audit log and the issue history. GitLab hooks need a person who may edit issues, and one delivery links at most 20 issues; GitLab's `X-Gitlab-Event-UUID` is taken once. A wrong secret, an unknown webhook and one turned off all answer the same "not found". Deliveries are limited to 256 KB and 60 a minute per webhook.
+**Development Rules** move issues when Git does: choose a status for a branch created, a merge request opened, a merge request merged or a deployment succeeded (in any environment, or one you name). The issue moves as the webhook's person, only through a transition they may use that needs no approval and no more fields. A finished issue stays finished.
+
+**Create Branch** on an issue's Infrastructure panel gives a branch name with the issue's key, and the command that makes it, so the branch links itself once pushed.
+
+Incoming webhooks act as the person in **Act As** (you, unless an instance administrator chose someone else), with their rights; nothing in a delivery is taken as an identity. Their changes are recorded as that person "via work.hook:<id>" in the audit log and the issue history. Git hooks need a person who may edit issues, and one delivery links at most 20 issues; `X-Gitlab-Event-UUID` and `X-GitHub-Delivery` are taken once. A wrong secret, an unknown webhook and one turned off all answer the same "not found". Deliveries are limited to 256 KB and 60 a minute per webhook.
 
 ## Email In
 

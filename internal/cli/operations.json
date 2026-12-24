@@ -25068,7 +25068,7 @@
     "Method": "GET",
     "Path": "/api/work/projects/{project}/hooks",
     "Title": "List a project's webhooks",
-    "Note": "Project administrators. gitlab (GitLab events link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.",
+    "Note": "Project administrators. gitlab and github (events of GitLab, and of GitHub, Gitea or Forgejo, link pipelines, deployments, merge requests, branches and commits to the issues they name), generic (signed deliveries create issues or comment) and outbound (the project's issue events, signed, to an https address). Secrets are never listed.",
     "Access": "user",
     "Input": "",
     "Output": "WorkHook[]",
@@ -25082,7 +25082,7 @@
     "Method": "POST",
     "Path": "/api/work/projects/{project}/hooks",
     "Title": "Add a webhook",
-    "Note": "Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab: edit them), marked work.hook:\u003cid\u003e in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.",
+    "Note": "Project administrators. Inbound hooks act as actorId (the caller when empty; only instance administrators choose someone else), who must be able to create issues here (gitlab and github: edit them), marked work.hook:\u003cid\u003e in audit and history; outbound hooks take an https url and events. The answer carries the secret once. At most 20 a project. Audited as work.hook.create.",
     "Access": "user",
     "Input": "WorkHookInput",
     "Output": "WorkHook",
@@ -26260,6 +26260,74 @@
     "Access": "user",
     "Input": "WorkMuteInput",
     "Output": "WorkProjectNotifications",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeWorkLog",
+    "Method": "PUT",
+    "Path": "/api/work/worklogs/{id}",
+    "Title": "Change a work log",
+    "Note": "The person who logged it with edit permission, or a project administrator. The issue's logged time follows; its remaining estimate stays. Audited.",
+    "Access": "user",
+    "Input": "WorkWorklogInput",
+    "Output": "WorkWorklog",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "reportLoggedTime",
+    "Method": "GET",
+    "Path": "/api/work/time",
+    "Title": "Report logged time",
+    "Note": "Time logged from and to (dates in UTC, this week by default, at most a year), by person and day, project and issue, on issues the caller may see. project, person (me or an ID); format=csv answers the entries as CSV, audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkTimeReport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDevelopmentRules",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/dev-rules",
+    "Title": "Read the development rules",
+    "Note": "Project administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkDevRule[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDevelopmentRules",
+    "Method": "PUT",
+    "Path": "/api/work/projects/{project}/dev-rules",
+    "Title": "Change the development rules",
+    "Note": "Project administrators. Replaces the rules: event (branch_created, merge_request_opened, merge_request_merged or deployment_succeeded), statusId, and environment for deployments. A Git webhook's event moves the issues it names there, as the webhook's person, when a transition they may use leads there and needs nothing more; finished issues stay. Audited.",
+    "Access": "user",
+    "Input": "WorkDevRule[]",
+    "Output": "WorkDevRule[]",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDeliveryMeasures",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/delivery",
+    "Title": "Read delivery measures",
+    "Note": "Browse. days (7 to 365, 90 by default) and environment. Deployment frequency, lead time for changes, failures and time to restore, from the deployments the project's Git webhooks reported.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkDeliveryReport",
     "Params": [
       "project"
     ],

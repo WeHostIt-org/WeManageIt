@@ -10,6 +10,7 @@ import {
   type IssueType,
   type Principal,
   type Project,
+  type Status,
   type Version,
 } from "./model";
 
@@ -389,6 +390,7 @@ type Hook = {
 
 const hookKinds: Record<string, string> = {
   gitlab: "GitLab Events",
+  github: "GitHub Events",
   generic: "Incoming (Signed)",
   outbound: "Outgoing (Signed)",
 };
@@ -453,10 +455,11 @@ export function HooksPanel({ project }: { project: Project }) {
   return (
     <Panel title="Webhooks" meta={list ? String(list.length) : undefined}>
       <p className="help-text">
-        GitLab events link pipelines, deployments, merge requests and commits to
-        the issues they name. Incoming webhooks create issues or comments,
-        signed with the secret. Outgoing webhooks post this project's issue
-        events, signed the same way, to an https address.
+        GitLab and GitHub events link pipelines, deployments, merge requests and
+        commits to the issues they name; Gitea and Forgejo send GitHub events.
+        Incoming webhooks create issues or comments, signed with the secret.
+        Outgoing webhooks post this project's issue events, signed the same way,
+        to an https address.
       </p>
       {list && list.length > 0 && (
         <TableWrap label="Webhooks">
@@ -587,9 +590,10 @@ export function HooksPanel({ project }: { project: Project }) {
         >
           <p>
             Copy it now: it is not shown again. GitLab takes it as the secret
-            token; other systems sign "timestamp.body" with it (HMAC-SHA256, in
-            X-WMI-Signature, with X-WMI-Timestamp and a unique X-WMI-Delivery).
-            Deliveries older than 5 minutes are refused.
+            token and GitHub as the webhook's secret; other systems sign
+            "timestamp.body" with it (HMAC-SHA256, in X-WMI-Signature, with
+            X-WMI-Timestamp and a unique X-WMI-Delivery). Deliveries older than
+            5 minutes are refused.
           </p>
           <input
             readOnly
@@ -600,6 +604,119 @@ export function HooksPanel({ project }: { project: Project }) {
           />
         </Modal>
       )}
+    </Panel>
+  );
+}
+
+type DevRule = { event: string; statusId: string; environment: string };
+
+const devEvents: [string, string][] = [
+  ["branch_created", "Branch Created"],
+  ["merge_request_opened", "Merge Request Opened"],
+  ["merge_request_merged", "Merge Request Merged"],
+  ["deployment_succeeded", "Deployment Succeeded"],
+];
+
+/** DevRulesPanel moves issues when their code moves. */
+export function DevRulesPanel({ project }: { project: Project }) {
+  const [rules, setRules] = useState<DevRule[] | null>(null);
+  const [statuses, setStatuses] = useState<Status[]>([]);
+  const [error, setError] = useState("");
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    api<DevRule[]>(base(project) + "/dev-rules")
+      .then(setRules)
+      .catch((e) => setError(message(e)));
+    workApi
+      .statuses()
+      .then(setStatuses)
+      .catch(() => {});
+  }, [project.key]);
+  const set = (event: string, c: Partial<DevRule>) => {
+    const was = rules?.find((r) => r.event === event) ?? {
+      event,
+      statusId: "",
+      environment: "",
+    };
+    setSaid("");
+    setRules([
+      ...(rules ?? []).filter((r) => r.event !== event),
+      { ...was, ...c },
+    ]);
+  };
+  async function save() {
+    setError("");
+    try {
+      setRules(
+        await api<DevRule[]>(
+          base(project) + "/dev-rules",
+          "PUT",
+          (rules ?? []).filter((r) => r.statusId),
+        ),
+      );
+      setSaid("Saved the development rules.");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  return (
+    <Panel title="Development Rules">
+      <p className="help-text">
+        Move an issue when a GitLab or GitHub webhook names it. The issue moves
+        as the webhook's person, through a transition they may use; finished
+        issues stay finished.
+      </p>
+      {!rules ? (
+        !error && <LoadingPlaceholder label="Loading the rules" />
+      ) : (
+        <>
+          <div className="work-form">
+            {devEvents.map(([event, label]) => (
+              <Field key={event} label={label}>
+                <select
+                  value={rules.find((r) => r.event === event)?.statusId ?? ""}
+                  onChange={(e) => set(event, { statusId: e.target.value })}
+                >
+                  <option value="">Do Not Move</option>
+                  {statuses
+                    .filter((s) => !s.archived)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        Move to {s.name}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+            ))}
+            {rules.some(
+              (r) => r.event === "deployment_succeeded" && r.statusId,
+            ) && (
+              <Field label="Environment" hint="Empty takes every one.">
+                <input
+                  value={
+                    rules.find((r) => r.event === "deployment_succeeded")
+                      ?.environment ?? ""
+                  }
+                  maxLength={100}
+                  placeholder="production"
+                  onChange={(e) =>
+                    set("deployment_succeeded", { environment: e.target.value })
+                  }
+                />
+              </Field>
+            )}
+          </div>
+          <Button className="primary" onClick={save}>
+            Save Rules
+          </Button>
+        </>
+      )}
+      {said && (
+        <p className="work-note" role="status">
+          {said}
+        </p>
+      )}
+      <ErrorBox error={error} />
     </Panel>
   );
 }

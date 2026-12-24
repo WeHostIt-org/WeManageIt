@@ -4,7 +4,7 @@ import { useLive } from "../../lib/live";
 import BarChart from "../../components/BarChart";
 import LineChart from "../../components/LineChart";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import { Empty, ErrorBox, Field, TableWrap } from "../../components/ui";
+import { ErrorBox, Field, TableWrap } from "../../components/ui";
 import { Panel } from "../../components/workspace";
 import {
   boardApi,
@@ -17,6 +17,7 @@ import {
 } from "./model";
 import { api } from "../../lib/api";
 import { workHash } from "../../lib/workroute";
+import { Delivery, projectReports, TimeLogged } from "./ProjectReports";
 import { TabHead } from "./ui";
 import "./work.css";
 
@@ -69,16 +70,18 @@ export default function WorkReports({ project }: { project: Project }) {
         const list = all.filter((b) => b.projectKey === project.key);
         setBoards(list);
         if (!list.some((b) => b.id === id)) setId(list[0]?.id ?? "");
+        if (list.length === 0 && !projectReports[kind]) setKind("time");
       })
       .catch((e) => setError(message(e)));
   }, []);
   const board = boards?.find((b) => b.id === id);
-  const usable = kinds.filter(
-    (k) => board?.kind === "scrum" || !sprintKinds.includes(k),
-  );
+  const own = !!projectReports[kind];
+  const usable = board
+    ? kinds.filter((k) => board.kind === "scrum" || !sprintKinds.includes(k))
+    : [];
   useEffect(() => {
     if (!board) return;
-    if (!usable.includes(kind)) setKind("cumulative-flow");
+    if (!own && !usable.includes(kind)) setKind("cumulative-flow");
     if (board.kind === "scrum")
       boardApi
         .sprints(board.id)
@@ -107,11 +110,15 @@ export default function WorkReports({ project }: { project: Project }) {
   useEffect(() => {
     setReport(null);
     void load();
-    if (board)
+    if (board || (boards && own))
       history.replaceState(
         null,
         "",
-        workHash(project.key, "reports", { board: board.id, kind, sprint }),
+        workHash(project.key, "reports", {
+          board: board?.id ?? "",
+          kind,
+          sprint,
+        }),
       );
   }, [board?.id, kind, sprint, version, days]);
   useLive(["api:/work/boards", "api:/work/sprints", "api:/work/issues"], load, {
@@ -132,34 +139,37 @@ export default function WorkReports({ project }: { project: Project }) {
       <ErrorBox error={error} />
       {!boards ? (
         !error && <LoadingPlaceholder label="Loading boards" />
-      ) : boards.length === 0 ? (
-        <Empty
-          title="No Boards Yet"
-          action={
-            <a className="button" href={workHash(project.key, "board")}>
-              Open Board
-            </a>
-          }
-        >
-          Reports belong to a board. Create one in this project's Board tab.
-        </Empty>
       ) : (
         <>
           <div className="work-toolbar">
-            <Field label="Board">
-              <select value={id} onChange={(e) => setId(e.target.value)}>
-                {boards.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Report">
+            {!own && (
+              <Field label="Board">
+                <select value={id} onChange={(e) => setId(e.target.value)}>
+                  {boards.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            <Field
+              label="Report"
+              hint={
+                boards.length === 0
+                  ? "Sprint and flow reports need a board; create one in the Board tab."
+                  : undefined
+              }
+            >
               <select value={kind} onChange={(e) => setKind(e.target.value)}>
                 {usable.map((k) => (
                   <option key={k} value={k}>
                     {reportLabels[k]}
+                  </option>
+                ))}
+                {Object.entries(projectReports).map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {l}
                   </option>
                 ))}
               </select>
@@ -213,14 +223,20 @@ export default function WorkReports({ project }: { project: Project }) {
               </Field>
             )}
           </div>
-          <Panel title={reportLabels[kind] ?? kind}>
-            <p className="help-text">{reportHelp[kind]}</p>
-            {!report ? (
-              !error && <LoadingPlaceholder label="Loading the report" />
-            ) : (
-              <ReportBody report={report} />
-            )}
-          </Panel>
+          {kind === "time" ? (
+            <TimeLogged project={project} />
+          ) : kind === "delivery" ? (
+            <Delivery project={project} />
+          ) : (
+            <Panel title={reportLabels[kind] ?? kind}>
+              <p className="help-text">{reportHelp[kind]}</p>
+              {!report ? (
+                !error && <LoadingPlaceholder label="Loading the report" />
+              ) : (
+                <ReportBody report={report} />
+              )}
+            </Panel>
+          )}
         </>
       )}
     </div>

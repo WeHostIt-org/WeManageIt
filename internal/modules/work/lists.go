@@ -48,6 +48,9 @@ type WorkPreferences struct {
 	View string `json:"view"`
 	// Shortcuts says whether single-key shortcuts work.
 	Shortcuts bool `json:"shortcuts"`
+	// Workday is the tenant's working day and week, for writing durations;
+	// it changes in Work settings, not here.
+	Workday Workday `json:"workday"`
 }
 
 func (m *Module) preferences(ctx context.Context, userID string) (WorkPreferences, error) {
@@ -55,6 +58,9 @@ func (m *Module) preferences(ctx context.Context, userID string) (WorkPreference
 	err := m.DB.QueryRow(ctx, `SELECT columns,view,shortcuts FROM work_preferences WHERE tenant_id=$1 AND user_id=$2`, tenantOf(ctx), userID).Scan(&p.Columns, &p.View, &p.Shortcuts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
+	}
+	if err == nil {
+		p.Workday, err = m.workday(ctx)
 	}
 	return p, err
 }
@@ -95,6 +101,7 @@ func (m *Module) putPreferences(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Preferences")
 		return
 	}
+	in.Workday, _ = m.workday(ctx)
 	platform.JSON(w, 200, in)
 }
 

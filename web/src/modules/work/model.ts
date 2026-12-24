@@ -124,6 +124,8 @@ export type WorkSettings = {
   maxLevel: number;
   absenceVisibility: "team" | "everyone";
   importKeepDays: number;
+  hoursPerDay: number;
+  daysPerWeek: number;
   panelPlugins: string[] | null;
   pluginGrants?: PluginGrants;
   aiInternalComments: boolean;
@@ -643,24 +645,35 @@ export const levelLabel = (level: number) =>
 export function duration(minutes: number | null | undefined) {
   if (minutes === null || minutes === undefined) return "";
   if (minutes === 0) return "0m";
-  const d = Math.floor(minutes / 480),
-    h = Math.floor((minutes % 480) / 60),
+  const day = workday.hours * 60,
+    d = Math.floor(minutes / day),
+    h = Math.floor((minutes % day) / 60),
     m = minutes % 60;
   return [d && `${d}d`, h && `${h}h`, m && `${m}m`].filter(Boolean).join(" ");
 }
 
-/** parseDuration reads 1d 2h 30m, 90m or 1.5h into minutes; NaN if it
+export type Workday = { hours: number; days: number };
+let workday: Workday = { hours: 8, days: 5 };
+
+/** setWorkday says how long a day and a week of an estimate are. */
+export const setWorkday = (w: Workday) => {
+  workday = w;
+};
+
+/** parseDuration reads 1w 1d 2h 30m, 90m or 1.5h into minutes; NaN if it
  * cannot. */
 export function parseDuration(text: string) {
   const s = text.trim().toLowerCase();
   if (!s) return NaN;
   if (/^\d+$/.test(s)) return Number(s);
   let total = 0;
-  const re = /(\d+(?:\.\d+)?)\s*([dhm])/g;
+  const re = /(\d+(?:\.\d+)?)\s*([wdhm])/g;
   let rest = s;
   for (const m of s.matchAll(re)) {
     const n = Number(m[1]);
-    total += m[2] === "d" ? n * 480 : m[2] === "h" ? n * 60 : n;
+    const day = workday.hours * 60;
+    total +=
+      n * { w: day * workday.days, d: day, h: 60, m: 1 }[m[2] as "w" | "d"]!;
     rest = rest.replace(m[0], "");
   }
   return rest.trim() ? NaN : Math.round(total);
@@ -673,6 +686,19 @@ export const can = (
 
 /** issueHash is the link of an issue. */
 export const issueHash = (key: string) => "#work/" + encodeURIComponent(key);
+
+/** branchName is a branch for an issue: its key, then its summary in plain
+ * lower-case words that need no quoting. */
+export function branchName(key: string, summary: string) {
+  const words = summary
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 50)
+    .replace(/^-+|-+$/g, "");
+  return words ? `${key}-${words}` : key;
+}
 
 /** openIssue shows an issue over its project. */
 export function openIssue(key: string) {

@@ -34,9 +34,12 @@ type Settings struct {
 	// PluginGrants are the plugins granted each other Work extension
 	// (plugin API 16).
 	PluginGrants PluginGrants `json:"pluginGrants"`
-	Version      int          `json:"version"`
-	UpdatedBy    string       `json:"updatedBy"`
-	UpdatedAt    time.Time    `json:"updatedAt"`
+	// HoursPerDay and DaysPerWeek are what 1d and 1w mean in estimates.
+	HoursPerDay int       `json:"hoursPerDay"`
+	DaysPerWeek int       `json:"daysPerWeek"`
+	Version     int       `json:"version"`
+	UpdatedBy   string    `json:"updatedBy"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 	// What the caller may do.
 	CanCreateProjects bool `json:"canCreateProjects"`
 	CanAdminister     bool `json:"canAdminister"`
@@ -59,7 +62,10 @@ type SettingsInput struct {
 	// stored lists stay as they are.
 	PanelPlugins []string      `json:"panelPlugins"`
 	PluginGrants *PluginGrants `json:"pluginGrants"`
-	Version      int           `json:"version"`
+	// HoursPerDay is 1 to 24 and DaysPerWeek 1 to 7; 0 keeps them.
+	HoursPerDay int `json:"hoursPerDay"`
+	DaysPerWeek int `json:"daysPerWeek"`
+	Version     int `json:"version"`
 }
 
 // IssueType is a kind of issue at a level of the hierarchy: -1 for
@@ -225,8 +231,8 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 	}
 	var s Settings
 	var grants []byte
-	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,absence_visibility,ai_internal_comments,import_keep_days,panel_plugins,plugin_grants,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
-		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.AbsenceVisibility, &s.AIInternalComments, &s.ImportKeepDays, &s.PanelPlugins, &grants, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+	err := m.DB.QueryRow(ctx, `SELECT create_role,max_attachment_mb,attachment_types,max_level,absence_visibility,ai_internal_comments,import_keep_days,panel_plugins,plugin_grants,hours_per_day,days_per_week,version,updated_by,updated_at FROM work_settings WHERE tenant_id=$1`,
+		tenantOf(ctx)).Scan(&s.CreateRole, &s.MaxAttachmentMb, &s.AttachmentTypes, &s.MaxLevel, &s.AbsenceVisibility, &s.AIInternalComments, &s.ImportKeepDays, &s.PanelPlugins, &grants, &s.HoursPerDay, &s.DaysPerWeek, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
 	_ = json.Unmarshal(grants, &s.PluginGrants)
 	s.PluginGrants, _ = s.PluginGrants.clean()
 	return s, err
@@ -278,6 +284,10 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.ImportKeepDays < 1 || in.ImportKeepDays > 365 {
 		platform.Error(w, 400, "importKeepDays must be between 1 and 365")
+		return
+	}
+	if in.HoursPerDay < 0 || in.HoursPerDay > 24 || in.DaysPerWeek < 0 || in.DaysPerWeek > 7 {
+		platform.Error(w, 400, "hoursPerDay is 1 to 24 and daysPerWeek 1 to 7")
 		return
 	}
 	plugins := []string{}
@@ -338,8 +348,8 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		if top > in.MaxLevel {
 			return refuse(409, "An issue type uses a higher level; archive it or lower its level first")
 		}
-		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,absence_visibility=$8,ai_internal_comments=$9,import_keep_days=$10,panel_plugins=COALESCE($11,panel_plugins),plugin_grants=COALESCE($12::jsonb,plugin_grants),version=version+1,updated_by=$6,updated_at=now()
- WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version, in.AbsenceVisibility, in.AIInternalComments, in.ImportKeepDays, panels, grantsJSON)
+		tag, err := tx.Exec(ctx, `UPDATE work_settings SET create_role=$2,max_attachment_mb=$3,attachment_types=$4,max_level=$5,absence_visibility=$8,ai_internal_comments=$9,import_keep_days=$10,panel_plugins=COALESCE($11,panel_plugins),plugin_grants=COALESCE($12::jsonb,plugin_grants),hours_per_day=COALESCE(NULLIF($13::int,0),hours_per_day),days_per_week=COALESCE(NULLIF($14::int,0),days_per_week),version=version+1,updated_by=$6,updated_at=now()
+ WHERE tenant_id=$1 AND version=$7`, tenantOf(ctx), in.CreateRole, in.MaxAttachmentMb, types, in.MaxLevel, u.Username, in.Version, in.AbsenceVisibility, in.AIInternalComments, in.ImportKeepDays, panels, grantsJSON, in.HoursPerDay, in.DaysPerWeek)
 		if err != nil {
 			return err
 		}

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 300 | 88 |
+| Platform | 306 | 90 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1807** | **331** |
+| **Total** | **1813** | **333** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2309,6 +2309,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3938 — Choose, order and sort the columns of issue lists and searches, custom fields included, kept per person
 - [x] WMI-3939 — Split View: the chosen issue beside its list on wide screens
 - [x] WMI-3940 — Change status, priority, assignee, labels, dates, points and size straight from a list, and tick rows for Bulk Change
+- [x] WMI-3941 — Development rules move issues when a branch is made, a merge request opens or merges, or a deployment succeeds
+- [x] WMI-3942 — GitHub Events webhook, also for Gitea and Forgejo, and Create Branch on an issue with a ready branch name
+- [x] WMI-3943 — Delivery report: deployments a week, lead time for changes, change failure rate and time to restore
+- [ ] WMI-3944 — Take development events from the Git providers of the Delivery Metrics add-on, without a webhook of Work's own
+- [ ] WMI-3945 — Create Branch makes the branch on the forge through its API
+- [x] WMI-3946 — Change a work log's time, date and note
+- [x] WMI-3947 — Time Logged report: timesheets by person and day, by project and by issue against its estimate, with CSV export
+- [x] WMI-3948 — Set the hours of a working day and the days of a working week for estimates
 
 #### Performance
 

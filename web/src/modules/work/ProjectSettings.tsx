@@ -30,6 +30,7 @@ import {
 } from "./model";
 import {
   AlertIntakePanel,
+  DevRulesPanel,
   EmailInPanel,
   HooksPanel,
   ChatPanel,
@@ -128,6 +129,7 @@ export default function ProjectSettings({
         {current.id === "integrations" && (
           <>
             <HooksPanel project={project} />
+            <DevRulesPanel project={project} />
             <ChatPanel project={project} />
             <EmailInPanel project={project} types={types} />
             <PluginPanelsSwitch project={project} />
