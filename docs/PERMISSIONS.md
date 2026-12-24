@@ -243,6 +243,17 @@ steps:
 
 - **Who Can Access** (a tab of Identity & Access) shows who can reach a resource. A person's page lists their groups (with where each membership comes from), every permission and right with its source and expiry, and the super administrator and DevOps switches. `GET /api/iam/users/me/effective` gives anyone their own.
 - `GET /api/iam/access?kind=server&id=…` lists everyone who can reach one resource, their level, specific permissions and where each comes from.
+- To check one person and one operation, choose **An operation** on the same tab, find the operation and use **Check One Person**: pick the person and, where the operation is on one item, the item. The answer is **allowed** or **denied**, the rule that decided it, where the person has it from and, for a denied operation, what would allow it. Core asks the same checks a real request takes and runs nothing. The rules are:
+  - **Role**: the person's role is enough.
+  - **Right**: a [right](#rights) allows it.
+  - **Permission**: a [resource permission](#resource-permissions) allows it.
+  - **Workspace Role**: their role in a workspace allows it.
+  - **Filtered List**: the list opens and shows only what they may read.
+  - **Separation of Duties** or **Resource Mode**: the [mode](#modes) refuses what the role alone would allow.
+  - **Account Status**: the account is suspended, expired or not active.
+  - **No rule allows it**: nothing gives them the operation.
+- An operation can still ask for more when it runs, such as a recent sign-in or an Approval.
+- The **Permissions** tab can be searched by person, group or resource, and narrowed to people or groups and to one kind.
 - Every change to groups, members, permissions, templates, assignments and settings is audited with before and after values, and rotates the session tokens of the people it reaches (not the person making it).
 
 ## API
@@ -257,6 +268,7 @@ steps:
 | `GET`/`POST /api/iam/roles`, `PUT`/`DELETE …/{id}`, `POST …/{id}/assignments`, `DELETE …/{id}/assignments/{principal}` | Role templates |
 | `PUT /api/iam/users/{id}/super-admin`, `PUT …/devops`, `GET …/effective` | People |
 | `GET /api/iam/access` | Who can reach a resource |
+| `GET /api/iam/users/{id}/trace?method=…&path=…` | Whether a person may do an operation, and the rule that decided it; `server` names the Server a new item would go on |
 | `GET`/`POST /api/iam/service-accounts`, `PUT …/{id}`, `GET`/`POST …/{id}/keys`, `POST …/{id}/keys/{key}/rotate`, `DELETE …/{id}/keys/{key}` | Service accounts and their keys |
 | `GET`/`POST /api/iam/jwt-issuers`, `PUT`/`DELETE …/{id}`, `POST …/{id}/test`, `GET`/`POST …/{id}/revocations` | Trusted token issuers |
 | `POST /api/auth/federation/token` | Exchange a CI token for a key (public) |

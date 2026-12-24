@@ -47,6 +47,8 @@ Open **Security & Access → Identity & Access → Sections** (also linked from 
 | **Always Shown** | Shown, and the person cannot hide it. A page that is Always Shown keeps its workspace shown too. |
 | **Always Hidden** | Hidden, and the person cannot show it. A workspace that is Always Hidden hides all its pages. |
 
+**Search Sections** finds a page or workspace by name, **In Workspace** keeps one workspace, and **Only what is set** keeps the sections with a setting. Each page names the workspace it is in, because several workspaces have a page of the same name.
+
 Change the settings you want and choose **Save Sections**. Every save is in the audit log as `settings.sections`, with the settings before and after.
 
 ### Which setting wins

@@ -11,6 +11,7 @@ import { Button } from "../../components/Button";
 import { HelpTip } from "../../components/HelpTip";
 import { pageHash } from "../../lib/workspaces";
 import { AIClients, OAuthClients } from "./AIClients";
+import { AIPresets } from "./AIPresets";
 import {
   byDomain,
   tierText,
@@ -133,6 +134,9 @@ export default function AIToolsAccess({ admin }: { admin: boolean }) {
           </details>
         ))}
       </Panel>
+      {admin && preview && (
+        <AIPresets tools={preview.tools} onChange={() => void load()} />
+      )}
       <Panel title={admin ? "AI Requests" : "Your AI Requests"}>
         {requests.length === 0 ? (
           <p className="muted">

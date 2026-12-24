@@ -3341,6 +3341,38 @@ pub struct AccessSettings {
     pub version: ::std::option::Option<i64>,
 }
 
+/// `AccessTrace` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AccessTrace {
+    #[serde(rename = "allowed")]
+    pub allowed: bool,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "needs")]
+    pub needs: ::std::string::String,
+    #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "operation")]
+    pub operation: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "rule")]
+    pub rule: ::std::string::String,
+    #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "userId")]
+    pub user_id: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+    #[serde(rename = "ways", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ways: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
 /// `Account` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

@@ -7,6 +7,7 @@ import { confirmAction } from "../../components/ConfirmDialog";
 import { Panel, Status, Tabs } from "../../components/workspace";
 import { formatDate, formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import "../../components/section-filter.css";
 
 // Groups, resource permissions, rights and role templates (see
 // docs/PERMISSIONS.md). Everything here is enforced on the server.
@@ -584,6 +585,24 @@ function GrantFields({
   );
 }
 
+/** filterPermissions keeps the permissions of people or groups, on a kind,
+ * whose person, target, level or note has every word. */
+export function filterPermissions(
+  list: Permission[],
+  f: { query: string; who: string; kind: string },
+  catalog: Catalog | null,
+) {
+  const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
+  return list.filter((p) => {
+    if (f.who && !p.principal.startsWith(f.who + ":")) return false;
+    if (f.kind && p.kind !== f.kind) return false;
+    const text = [p.principalName, grantWords(p, catalog), p.note, p.createdBy]
+      .join(" ")
+      .toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}
+
 function Permissions({
   catalog,
   people,
@@ -602,8 +621,10 @@ function Permissions({
     }),
     [expires, setExpires] = useState(""),
     [note, setNote] = useState(""),
+    [filter, setFilter] = useState({ query: "", who: "", kind: "" }),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
+  const shown = filterPermissions(list, filter, catalog);
   async function load() {
     try {
       const [p, g] = await Promise.all([
@@ -689,6 +710,42 @@ function Permissions({
           </div>
         </form>
       )}
+      <div className="permission-filter" role="search">
+        <Field label="Search Permissions">
+          <input
+            type="search"
+            value={filter.query}
+            placeholder="A person, group or resource"
+            onChange={(e) => setFilter({ ...filter, query: e.target.value })}
+          />
+        </Field>
+        <Field label="Held By">
+          <select
+            value={filter.who}
+            onChange={(e) => setFilter({ ...filter, who: e.target.value })}
+          >
+            <option value="">People and Groups</option>
+            <option value="user">People</option>
+            <option value="group">Groups</option>
+          </select>
+        </Field>
+        <Field label="On">
+          <select
+            value={filter.kind}
+            onChange={(e) => setFilter({ ...filter, kind: e.target.value })}
+          >
+            <option value="">Every Kind</option>
+            {catalog?.kinds.map((k) => (
+              <option key={k.name} value={k.name}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <span role="status" className="muted">
+          {shown.length} of {list.length}
+        </span>
+      </div>
       <TableWrap>
         <table>
           <thead>
@@ -703,7 +760,16 @@ function Permissions({
             </tr>
           </thead>
           <tbody>
-            {list.map((p) => (
+            {shown.length === 0 && (
+              <tr>
+                <td colSpan={5}>
+                  {list.length
+                    ? "No permission matches."
+                    : "No permissions yet."}
+                </td>
+              </tr>
+            )}
+            {shown.map((p) => (
               <tr key={p.id}>
                 <td>
                   {p.principal.startsWith("group:") ? "Group " : ""}
@@ -922,7 +988,13 @@ function TemplateForm({
   onSaved: () => void;
 }) {
   const [t, setT] = useState(template),
+    [find, setFind] = useState(""),
     [error, setError] = useState("");
+  const rights = catalog.rights.filter((r) =>
+    (r.label + " " + r.description)
+      .toLowerCase()
+      .includes(find.trim().toLowerCase()),
+  );
   async function save(e: FormEvent) {
     e.preventDefault();
     try {
@@ -968,7 +1040,15 @@ function TemplateForm({
         </Field>
         <fieldset>
           <legend>Rights</legend>
-          {catalog.rights.map((r) => (
+          <Field label="Search Rights">
+            <input
+              type="search"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+            />
+          </Field>
+          {rights.length === 0 && <p className="muted">No right matches.</p>}
+          {rights.map((r) => (
             <label className="check" key={r.name}>
               <input
                 type="checkbox"

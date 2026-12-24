@@ -401,7 +401,14 @@ export default function Identity() {
             <IdentityTab key={c.plugin} contribution={c} />
           ))}
         {tab === "inspector" && (
-          <AccessInspector workspaces={workspaces} onOpenUser={setOpen} />
+          <AccessInspector
+            workspaces={workspaces}
+            people={(users ?? []).map((u) => ({
+              id: u.id,
+              username: u.username,
+            }))}
+            onOpenUser={setOpen}
+          />
         )}
       </Tabs>
     </>

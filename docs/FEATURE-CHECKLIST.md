@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 294 | 73 |
+| Platform | 297 | 70 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1859** | **321** |
+| **Total** | **1862** | **318** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3252,9 +3252,9 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P14 Access and Permission Clarity**
 
-- [ ] WMI-3103 — Permission pages can be searched and filtered, and label every section with its workspace.
-- [ ] WMI-3104 — Effective access for a person and an operation can be traced to the rule that allowed or denied it.
-- [ ] WMI-3105 — AI tools and access offer role presets with a preview of what each allows.
+- [x] WMI-3103 — Permission pages can be searched and filtered, and label every section with its workspace.
+- [x] WMI-3104 — Effective access for a person and an operation can be traced to the rule that allowed or denied it.
+- [x] WMI-3105 — AI tools and access offer role presets with a preview of what each allows.
 
 **User Experience: UX-P15 Compact Tables, List Views and Filters**
 
