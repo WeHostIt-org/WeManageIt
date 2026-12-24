@@ -498,7 +498,7 @@ type Ctx = {
 - **Backups**: `plan(id)` reads a reviewed restore plan and `restore(id, digest, confirm)` runs it once.
 - **Legacy**: for official plugins that were part of an earlier WeManageIt: read its former tables (`tables`, `rows`, `unseal`) and recreate a connection under its old ID (`connection(id, name, values)`).
 
-Functions that change something (`store.put` and `delete`, `secrets.put` and `delete`, `identity.grant` and `revoke`, `containers`, `backups` and `legacy.connection`) need an administrator when someone calls the handler, and a read handler someone calls cannot use them; read handlers that run in the background (schedules, Core's own reads) may still keep their storage. `containers.deploy` and `remove` change only servers the connection's agent fields name, the `environmentId` an administrator passed, or servers an administrator chose for the connection before, and refuse privileged containers, the host's namespaces and network, added capabilities and devices, and binds of `/`, system directories or a container engine's socket. `legacy.unseal` opens only values the plugin's former tables hold.
+Functions that change something (`store.put` and `delete`, `secrets.put` and `delete`, `identity.grant` and `revoke`, `containers`, `backups` and `legacy.connection`) need an administrator when someone calls the handler, and a read handler someone calls cannot use them; read handlers that run in the background (schedules, Core's own reads) may still keep their storage. `containers.deploy` and `remove` change only servers the connection's agent fields name, the `environmentId` an administrator passed, or servers an administrator chose for the connection before, and refuse privileged containers, the host's namespaces and network, added capabilities and devices, binds of `/`, of system directories, anything in them or a folder that holds one (`/etc/localtime`, `/etc/timezone` and `/etc/ssl/certs` are allowed), of the folders where the agent keeps files with secrets, or of a container engine's socket, and shared values (`bindings`): name a secret in the plugin's connection instead. `legacy.unseal` opens only values the plugin's former tables hold.
 
 Host functions travel over the handler's own stdin and stdout, so they need no network access and work in schedules and hooks.
 
@@ -1503,6 +1503,11 @@ the version it began with.
 - Only Core runs them: the page, nodes, Flows and the call route cannot. They act for nobody and get no connection.
 - The plugin and the provider get the secret itself. Installing the plugin asks for consent to that, the approval of a
   rotation names where the value goes, and where a reveal needs a second administrator the rotation waits for one.
+- A rotator is trusted with the value: Core cannot stop a plugin from sending it, in any form, to a host the rotator may
+  reach. Install one only from a publisher you would give the token to. To keep the value from ending up elsewhere, these
+  handlers read the plugin's own storage and nothing else: they write no storage, secrets, search entries, telemetry,
+  alerts or audit entries, and use no server folder. What they log is dropped, and what they say when they fail is replaced
+  by a fixed sentence.
 - A rotation goes on only with the plugin version it began with.
 - When `create` fails after the provider made a token, end that token at the provider: Core never saw it. A plugin should
   give tokens a recognisable name for this.

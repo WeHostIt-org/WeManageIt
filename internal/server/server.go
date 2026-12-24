@@ -3191,6 +3191,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	secretsModule.StepUp, secretsModule.Limited = a.Recent, a.Limited
+	pluginModule.Host.SecretFolders = secretsModule.Folders
 	secretsModule.Raise, secretsModule.Resolve, secretsModule.Remind = alertModule.Raise, alertModule.Resolve, alertModule.Notify
 	secretsModule.Containers = func(ctx context.Context, environmentID string) ([]secrets.Container, error) {
 		list, err := containerModule.SharedBindings(ctx, environmentID)

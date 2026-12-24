@@ -61,6 +61,9 @@ func TestCheckContainer(t *testing.T) {
 	if err := checkContainer(spec(`{"name":"newt","image":"fosrl/newt","network":"bridge","mounts":[{"type":"volume","source":"data","target":"/data"},{"type":"bind","source":"/srv/newt","target":"/etc/newt"}],"args":["--memory","256m","--pid=private"]}`)); err != nil {
 		t.Fatalf("an ordinary container: %v", err)
 	}
+	if err := checkContainer(spec(`{"labels":{"io.wemanageit.shared-bindings":"","app":"x"},"mounts":[{"type":"bind","source":"/etc/localtime","target":"/etc/localtime"},{"type":"bind","source":"/running","target":"/r"}]}`), "/srv/memory/files/shop"); err != nil {
+		t.Fatalf("nothing sensitive: %v", err)
+	}
 	for name, s := range map[string]string{
 		"privileged":         `{"args":["--privileged"]}`,
 		"capabilities":       `{"args":["--cap-add","SYS_ADMIN"]}`,
@@ -77,8 +80,18 @@ func TestCheckContainer(t *testing.T) {
 		"other socket":       `{"mounts":[{"type":"bind","source":"/run/containerd/containerd.sock","target":"/c.sock"}]}`,
 		"etc":                `{"mounts":[{"type":"bind","source":"/etc/","target":"/x"}]}`,
 		"volume flag":        `{"args":["-v","/:/host"]}`,
+		"bindings":           `{"bindings":{"TOKEN":"LIVE_TOKEN"}}`,
+		"bindings label":     `{"labels":{"io.wemanageit.shared-bindings":"{\"TOKEN\":\"LIVE_TOKEN\"}"}}`,
+		"secret files":       `{"mounts":[{"type":"bind","source":"/run/wemanageit-files","target":"/x"}]}`,
+		"one folder of them": `{"mounts":[{"type":"bind","source":"/var/run/../run/wemanageit-files/shop/","target":"/x"}]}`,
+		"through /var/run":   `{"mounts":[{"type":"bind","source":"/var/run/wemanageit-files/shop","target":"/x"}]}`,
+		"what holds docker":  `{"mounts":[{"type":"bind","source":"/var/lib","target":"/x"}]}`,
+		"in etc":             `{"mounts":[{"type":"bind","source":"/etc/shadow","target":"/x"}]}`,
+		"a path as volume":   `{"mounts":[{"type":"volume","source":"/run/wemanageit-files","target":"/x"}]}`,
+		"another folder":     `{"mounts":[{"type":"bind","source":"/srv/memory/files/shop","target":"/x"}]}`,
+		"what holds it":      `{"mounts":[{"type":"bind","source":"/srv/memory","target":"/x"}]}`,
 	} {
-		if err := checkContainer(spec(s)); err == nil {
+		if err := checkContainer(spec(s), "/srv/memory/files/shop"); err == nil {
 			t.Errorf("%s must be refused", name)
 		}
 	}

@@ -14,7 +14,7 @@ import (
 )
 
 const rotatorManifest = `{"id":"dev.example.tokens","name":"Tokens","version":"1.0.0","publisher":"Example","summary":"API 19 fixture","category":"other","license":"MIT","api":19,
- "handlers":{"check":{"file":"main.ts","export":"check","mode":"read"},"create":{"file":"main.ts","export":"create","mode":"write"},"revoke":{"file":"main.ts","export":"revoke","mode":"write"}},
+ "handlers":{"check":{"file":"main.ts","export":"check","mode":"read"},"keep":{"file":"main.ts","export":"keep","mode":"write"},"create":{"file":"main.ts","export":"create","mode":"write"},"revoke":{"file":"main.ts","export":"revoke","mode":"write"}},
  "contributes":{"secretRotators":[{"id":"api-token","label":"Example API Token","settings":[{"name":"url","label":"Address","required":true,"egress":true}],"check":"check","create":"create","revoke":"revoke"}]}}`
 
 const rotatorHandlers = `
@@ -22,6 +22,17 @@ const ask = async (args, method, token) => {
   const r = await fetch(args.settings.url + "/token", {method, headers: {Authorization: "Bearer " + token}, body: method === "DELETE" ? args.value : undefined});
   if (!r.ok) throw new Error("refused " + token);
   return await r.text();
+};
+export const keep = async (args, ctx) => {
+  const out = {};
+  for (const [name, run] of Object.entries({
+    store: () => ctx.store.put("kept", args.value), secret: () => ctx.secrets.put("kept", args.value), search: () => ctx.search.upsert("kept", []),
+    list: () => ctx.files.list("any"), write: () => ctx.files.write("any", "a", args.value, {}), alert: () => ctx.alerts.raise({key: "k", title: args.value, type: "t"}),
+    audit: () => ctx.audit({action: "a", target: args.value}), metrics: () => ctx.metrics.write([])}))
+    try { await run(); out[name] = "allowed"; } catch (e) { out[name] = e.message; }
+  await ctx.store.get("kept");
+  ctx.log("log " + args.value);
+  return out;
 };
 export const check = async (args) => { await ask(args, "GET", args.value); return {}; };
 export const create = async (args) => ({value: await ask(args, "POST", args.value)});
@@ -78,6 +89,20 @@ func TestSecretRotatorHandlers(t *testing.T) {
 	}
 	if _, err = run("check", "token-number-two", "", "https://other.example.com"); err == nil {
 		t.Fatal("a rotator reached a host the policy does not name")
+	}
+	// It cannot keep the secret, and what it says is not passed on.
+	raw, err := run("keep", "token-number-two", "", provider.URL)
+	var kept map[string]string
+	if err != nil || json.Unmarshal(raw, &kept) != nil || len(kept) != 8 {
+		t.Fatalf("keep: %v %s", err, raw)
+	}
+	for what, said := range kept {
+		if !strings.Contains(said, "not for a rotation") {
+			t.Errorf("%s: %s", what, said)
+		}
+	}
+	if _, err = run("check", "token-number-one", "", provider.URL); err == nil || strings.Contains(err.Error(), "refused") || !strings.Contains(err.Error(), "not shown") {
+		t.Fatalf("a rotator's own words: %v", err)
 	}
 	// Every other path is refused, also Core's own for Notifications.
 	if _, err = m.RunNotify(ctx, NotifyRun{Plugin: p.ID, Handler: "check", Hosts: []string{provider.URL}, Args: map[string]any{"settings": map[string]string{"url": provider.URL}, "value": "token-number-two"}}); err == nil || !strings.Contains(err.Error(), "only WeManageIt runs it") {

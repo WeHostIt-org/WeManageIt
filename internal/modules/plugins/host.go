@@ -157,6 +157,9 @@ type Alert struct {
 // Host is what Core lends plugins beyond their storage. Server wiring
 // fills it; a nil function makes that host function unavailable.
 type Host struct {
+	// SecretFolders are where a server's agent keeps files with secrets;
+	// no plugin's container gets one.
+	SecretFolders func(ctx context.Context, environmentID string) ([]string, error)
 	// Raise raises an alert of type "plugin:<plugin>:<type>"; Resolve
 	// resolves it by key.
 	Raise   func(ctx context.Context, plugin string, a Alert) error
@@ -285,6 +288,9 @@ func hookGroup(fn string) string {
 // allowed says whether this run may call fn at all, before the manifest's
 // own host list is checked.
 func (inv invocation) allowed(fn string) error {
+	if inv.Contribution == rotatorRun && !rotatorReads[fn] {
+		return fmt.Errorf("%s is not for a rotation: it was given a secret, and may only answer with it", fn)
+	}
 	if inv.Tool && !toolReads[fn] {
 		return fmt.Errorf("%s is not for tools, which only read what the plugin's service answers", fn)
 	}
@@ -335,6 +341,9 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 	}
 	switch c.Fn {
 	case "log":
+		if inv.Contribution == rotatorRun {
+			return nil, nil
+		}
 		w := inv.Log
 		if w == nil {
 			w = logs
@@ -528,7 +537,14 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 			if len(c.Args) > 1 {
 				spec = c.Args[1]
 			}
-			if err := checkContainer(spec); err != nil {
+			var folders []string
+			if m.Host.SecretFolders != nil {
+				var err error
+				if folders, err = m.Host.SecretFolders(ctx, c.str(0)); err != nil {
+					return nil, errors.New("containers.deploy: could not check where the server keeps files with secrets")
+				}
+			}
+			if err := checkContainer(spec, folders...); err != nil {
 				return nil, err
 			}
 			backup, err := m.Host.DeployContainer(ctx, c.str(0), spec, w)
@@ -586,17 +602,42 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 
 var auditAction = regexp.MustCompile(`^[a-z][a-z0-9.-]{0,79}$`)
 
-// sensitiveBinds are host paths a plugin's container may not bind: the
-// whole filesystem, the kernel's and the container engine's.
-var sensitiveBinds = []string{"/", "/proc", "/sys", "/dev", "/boot", "/root", "/etc", "/run", "/var/run", "/var/lib/docker", "/var/run/docker.sock", "/run/docker.sock"}
+// sensitiveBinds are host folders a plugin's container may not bind, nor
+// anything in them, nor a folder they are in: the kernel's, the container
+// engine's, and those in memory, where the agent keeps files with secrets.
+var sensitiveBinds = []string{"/proc", "/sys", "/dev", "/boot", "/root", "/etc", "/run", "/run/wemanageit-files", "/var/run", "/var/lib/docker", "/var/lib/wemanageit-agent"}
+
+// harmlessBinds are what containers commonly take from /etc.
+var harmlessBinds = []string{"/etc/localtime", "/etc/timezone", "/etc/ssl/certs"}
+
+// sensitiveBind says whether binding a clean path gives a container one of
+// the sensitive folders, or one of more.
+func sensitiveBind(clean string, more []string) bool {
+	if slices.Contains(harmlessBinds, clean) {
+		return false
+	}
+	within := func(p, folder string) bool {
+		return p == folder || strings.HasPrefix(p, strings.TrimSuffix(folder, "/")+"/")
+	}
+	for _, folder := range append(slices.Clone(sensitiveBinds), more...) {
+		if folder = path.Clean("/" + folder); folder != "/" && (within(clean, folder) || within(folder, clean)) {
+			return true
+		}
+	}
+	return clean == "/"
+}
 
 // checkContainer refuses what a plugin's container could take the server
 // with: privileged mode and added capabilities, the host's namespaces, and
-// binds of / or the container engine's socket.
-func checkContainer(raw json.RawMessage) error {
+// binds of sensitive folders. It also refuses Shared Configuration: a
+// plugin gets a secret only through its connection, where an administrator
+// named it. secretFolders are where the server's agent keeps files.
+func checkContainer(raw json.RawMessage, secretFolders ...string) error {
 	var in struct {
-		Network string `json:"network"`
-		Mounts  []struct {
+		Bindings map[string]string `json:"bindings"`
+		Labels   map[string]string `json:"labels"`
+		Network  string            `json:"network"`
+		Mounts   []struct {
 			Type   string `json:"type"`
 			Source string `json:"source"`
 		} `json:"mounts"`
@@ -611,12 +652,18 @@ func checkContainer(raw json.RawMessage) error {
 	if in.Network == "host" || strings.HasPrefix(in.Network, "container:") {
 		return refuse("the host's or another container's network")
 	}
+	if len(in.Bindings) > 0 {
+		return refuse("shared values; name the secret in the plugin's connection")
+	}
+	if in.Labels["io.wemanageit.shared-bindings"] != "" {
+		return refuse("shared values in a label")
+	}
 	for _, mt := range in.Mounts {
-		if mt.Type != "" && mt.Type != "bind" {
+		if mt.Type != "" && mt.Type != "bind" && !strings.HasPrefix(strings.TrimSpace(mt.Source), "/") {
 			continue
 		}
 		clean := path.Clean("/" + strings.TrimSpace(mt.Source))
-		if slices.Contains(sensitiveBinds, clean) || strings.HasSuffix(clean, ".sock") || strings.Contains(clean, "docker.sock") {
+		if sensitiveBind(clean, secretFolders) || strings.HasSuffix(clean, ".sock") || strings.Contains(clean, "docker.sock") {
 			return refuse("a bind of " + clean)
 		}
 	}

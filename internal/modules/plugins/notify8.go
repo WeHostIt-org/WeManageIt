@@ -159,10 +159,15 @@ func (m *Module) runForCore(ctx context.Context, run NotifyRun, contribution str
 		err = errors.New(res.Error)
 	}
 	if err != nil {
-		return nil, errors.New(scrubNotify(err.Error(), run.Secrets))
+		return nil, handlerError(scrubNotify(err.Error(), run.Secrets))
 	}
 	return res.Result, nil
 }
+
+// handlerError is what a handler, or running it, said went wrong.
+type handlerError string
+
+func (e handlerError) Error() string { return string(e) }
 
 // scrubNotify replaces secrets in a message.
 func scrubNotify(msg string, secrets []string) string {
