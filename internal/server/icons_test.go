@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"wemanageit/internal/edition"
@@ -32,6 +33,13 @@ func TestEditionIcons(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
+			return rec
+		}
+		// The built page is beside the icons; here it is in web/ itself.
+		built := Security(webFiles(filepath.Dir(web), ed))
+		page := func(path string) *httptest.ResponseRecorder {
+			rec := httptest.NewRecorder()
+			built.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
 			return rec
 		}
 		dir := filepath.Join(web, "icons")
@@ -67,6 +75,21 @@ func TestEditionIcons(t *testing.T) {
 			}
 		}
 		tags[id] = tag
+
+		// The page itself: the tab has the edition's name before any script
+		// runs, on every path the app answers.
+		title := "<title>" + ed.Product + "</title>"
+		if id == edition.Full {
+			title = "<title>WeManageIt · Infrastructure, together</title>"
+		}
+		for _, path := range []string{"/", "/settings/people"} {
+			rec := page(path)
+			body := rec.Body.String()
+			if rec.Code != 200 || !strings.Contains(body, title) || !strings.Contains(body, `-app-title" content="`+ed.Product+`"`) || !strings.Contains(body, `og:title" content="`+ed.Product+`"`) ||
+				rec.Header().Get("Cache-Control") != revalidate || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
+				t.Errorf("%s %s: %d %v %.900s", id, path, rec.Code, rec.Header(), body)
+			}
+		}
 
 		rec := get("/manifest.webmanifest")
 		var manifest struct {

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 285 | 88 |
+| Platform | 287 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1850** | **336** |
+| **Total** | **1852** | **336** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3154,6 +3154,8 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-4132 — A changed icon reaches browsers and installed apps' offline copy at the next visit, and `/favicon.ico` answers with the icon.
 - [x] WMI-4133 — WeManageIt Desktop's Windows program has the product icon.
 - [x] WMI-4134 — WeManageIt Desktop's window shows the icon of the connected server's edition.
+- [x] WMI-4136 — The edition's icon stands beside its name in the sidebar, on sign-in and in first-run setup, and alone in a collapsed sidebar.
+- [x] WMI-4137 — A standalone app's browser tab has the app's own name before sign-in.
 - [ ] WMI-4135 — WeManageIt Desktop's Windows installer, macOS app and Linux packages have the product icon, in every size the system asks for.
 
 #### User Experience

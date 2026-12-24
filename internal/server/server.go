@@ -3893,7 +3893,7 @@ func webFiles(webDir string, ed edition.Edition) http.HandlerFunc {
 			return
 		}
 		p := filepath.Join(webDir, clean)
-		if _, err := os.Stat(p); err != nil || urlPath == "/files" || urlPath == "/support" {
+		if _, err := os.Stat(p); err != nil || urlPath == "/" || urlPath == "/files" || urlPath == "/support" {
 			// The File Share page (/files/…) is its own small app.
 			page, cache := "index.html", revalidate
 			if urlPath == "/files" || strings.HasPrefix(urlPath, "/files/") {
@@ -3911,6 +3911,9 @@ func webFiles(webDir string, ed edition.Edition) http.HandlerFunc {
 			}
 			w.Header().Set("Cache-Control", cache)
 			compressStatic(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if page == "index.html" && servePage(webDir, ed, w, r) {
+					return
+				}
 				http.ServeFile(w, r, filepath.Join(webDir, page))
 			})).ServeHTTP(w, r)
 			return

@@ -33,26 +33,23 @@ import { splitRequestId } from "../lib/api";
 import { fieldErrorEvent, relayTarget } from "../lib/formErrors";
 import { isStandalone, productParts, useEdition } from "../lib/edition";
 import { useWorkPane } from "../lib/workpane";
-/** Brand is the wordmark: WeManageIt, or a standalone app's own name
- * (lib/edition) with a quiet line saying it is part of WeManageIt. */
+/** BrandMark is the product's own icon at the height of the wordmark. Core
+ * answers its address with the running edition's (internal/server/icons.go).
+ * It is decoration: the wordmark beside it says the name. */
+export const BrandMark = () => (
+  <img
+    className="brand-mark"
+    src="/icons/favicon.svg"
+    alt=""
+    width={24}
+    height={24}
+  />
+);
+/** Brand is the icon and the wordmark: WeManageIt, or a standalone app's own
+ * name (lib/edition) with a quiet line saying it is part of WeManageIt. home
+ * makes it the link to the start page. */
 export function Brand({ home = false }: { home?: boolean }) {
   const edition = useEdition();
-  if (!isStandalone(edition)) {
-    const mark = (
-      <span>
-        We<span className="brand-manage">Manage</span>
-        <span className="brand-it">It</span>
-      </span>
-    );
-    // home makes the wordmark the link to the start page.
-    return home ? (
-      <a className="brand" href="/" aria-label="WeManageIt home">
-        {mark}
-      </a>
-    ) : (
-      <div className="brand">{mark}</div>
-    );
-  }
   const [we, middle, it] = productParts(edition.product);
   // The pixel wordmark is sized for ten glyphs; longer names step down.
   const wide = edition.product.length > 10;
@@ -62,11 +59,14 @@ export function Brand({ home = false }: { home?: boolean }) {
       className={"brand" + (wide ? " brand-wide" : "")}
       {...(home ? { href: "/", "aria-label": edition.product + " home" } : {})}
     >
+      <BrandMark />
       <span>
         {we}
         <span className="brand-manage">{middle}</span>
         <span className="brand-it">{it}</span>
-        <small className="brand-family">Part Of {edition.family}</small>
+        {isStandalone(edition) && (
+          <small className="brand-family">Part Of {edition.family}</small>
+        )}
       </span>
     </Tag>
   );

@@ -1114,13 +1114,6 @@ export default function App() {
     !(standalone && settings.instanceName === "WeManageIt")
       ? settings.instanceName
       : edition.product;
-  // The name iOS suggests for Add to Home Screen; Core names the app in
-  // the manifest itself (internal/server/icons.go).
-  useEffect(() => {
-    document
-      .querySelector('meta[name="apple-mobile-web-app-title"]')
-      ?.setAttribute("content", edition.product);
-  }, [edition.product]);
   useEffect(() => {
     if (!user || wiki) return;
     const parts = missing
