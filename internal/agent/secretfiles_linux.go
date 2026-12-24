@@ -18,7 +18,9 @@ func inMemory(dir string) error {
 	if err := unix.Statfs(dir, &s); err != nil {
 		return errors.New("The agent cannot read the file system of its directory for configuration files")
 	}
-	if s.Type != unix.TMPFS_MAGIC && s.Type != unix.RAMFS_MAGIC {
+	// Type is signed and 32 bits wide on some platforms, where RAMFS_MAGIC
+	// does not fit.
+	if t := uint32(s.Type); t != unix.TMPFS_MAGIC && t != unix.RAMFS_MAGIC {
 		return errors.New("The directory set with -secret-files is on a disk. Choose one in memory (tmpfs), such as /run/wemanageit-files. Nothing was written.")
 	}
 	return nil
