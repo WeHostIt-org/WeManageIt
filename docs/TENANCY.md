@@ -23,7 +23,7 @@ None of this knows about tenants yet. In TN1 there is one tenant, so every check
 
 ## Table inventory
 
-Generated from the schema a full Core creates (859 tables in its schema, PostgreSQL 18) and kept in [`internal/tenancy/registry.go`](../internal/tenancy/registry.go). `TestTenancyInventory` builds Core and fails when a table is missing from the registry or the registry names a table Core no longer creates, so a new table must be classified in the same change.
+Generated from the schema a full Core creates (890 tables in its schema, PostgreSQL 18) and kept in [`internal/tenancy/registry.go`](../internal/tenancy/registry.go). `TestTenancyInventory` builds Core and fails when a table is missing from the registry or the registry names a table Core no longer creates, so a new table must be classified in the same change.
 
 | Class | Count | Meaning |
 | --- | --- | --- |
