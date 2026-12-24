@@ -30,6 +30,7 @@ var labelReaders = map[string]string{
 	"modules/containers/runargs.go:readRunArgs":                 "Extra docker run options and the build link: ignored and dropped on a tenant's container",
 	"modules/observability/profiles.go:containerProfileTargets": "Profile scraping: a tenant's container is never scraped, whatever its labels",
 	"modules/webviews/discover.go:discover":                     "Web addresses and names: WeManageIt's own labels are ignored on a tenant's container (other projects' labels, such as Homepage's, are shown as found and are the container's own claim)",
+	"modules/plugins/host.go:checkContainer":                    "What a plugin asks for, not a container's label: a container with shared bindings in its labels is refused, for everybody",
 	"modules/search/types_core.go:label":                        "The tenant label itself, Core's mark: read only with the container's name (workload.OwnerOf)",
 	"modules/swarm/objects.go:baseName":                         "Swarm config and secret rotation: Swarm is refused inside tenants (workload policy), so no tenant object carries it",
 	"agent/tenantpolicy.go:othersPorts":                         "The tenant label, Core's mark, read with the name: whose running containers hold a host port",
