@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/backup"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/intake"
 	"wemanageit/internal/platform/tenant"
@@ -757,4 +758,49 @@ func TestLimits(t *testing.T) {
 	}
 	s.Revision = 1
 	read[any](b, b.as("admin", tenant.Platform, "PUT", "/settings", s), 409)
+}
+
+// A database backup refuses identity columns, so projects made with one
+// move to a sequence and keep their numbers; none is given twice.
+func TestNumbering(t *testing.T) {
+	b := newBench(t)
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := b.db.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`ALTER TABLE error_projects ALTER COLUMN number DROP DEFAULT,ALTER COLUMN number ADD GENERATED ALWAYS AS IDENTITY;
+DROP SEQUENCE error_project_number`)
+	add := func(name string) (n int64) {
+		t.Helper()
+		if err := b.db.QueryRow(t.Context(), `INSERT INTO error_projects(id,name,salt) VALUES($1,$2,'') RETURNING number`, platform.ID(), name).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if add("one") != 1 || add("two") != 2 {
+		t.Fatal("numbered otherwise")
+	}
+	exec(`DELETE FROM error_projects WHERE name='two'`)
+	for range 2 {
+		if _, err := New(t.Context(), b.db, b.m.Vault); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := add("three"); n != 3 {
+		t.Fatalf("the next project is number %d", n)
+	}
+	var one int64
+	if err := b.db.QueryRow(t.Context(), `SELECT number FROM error_projects WHERE name='one'`).Scan(&one); err != nil || one != 1 {
+		t.Fatal(one, err)
+	}
+	conn, err := b.db.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err = backup.Dump(t.Context(), conn.Conn(), io.Discard, "test"); err != nil {
+		t.Fatal(err)
+	}
 }

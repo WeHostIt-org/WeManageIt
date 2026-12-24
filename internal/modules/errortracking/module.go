@@ -29,7 +29,10 @@ import (
 	"wemanageit/internal/tenancy"
 )
 
-const schema = `CREATE TABLE IF NOT EXISTS error_projects(id uuid PRIMARY KEY,number bigint GENERATED ALWAYS AS IDENTITY UNIQUE,name text NOT NULL,platform text NOT NULL DEFAULT '',
+// Projects are numbered from a sequence of their own, not an identity column,
+// which database backups refuse.
+const schema = `CREATE SEQUENCE IF NOT EXISTS error_project_number;
+CREATE TABLE IF NOT EXISTS error_projects(id uuid PRIMARY KEY,number bigint NOT NULL DEFAULT nextval('error_project_number') UNIQUE,name text NOT NULL,platform text NOT NULL DEFAULT '',
  enabled boolean NOT NULL DEFAULT true,settings jsonb NOT NULL DEFAULT '{}',salt text NOT NULL,last_issue integer NOT NULL DEFAULT 0,refusal text NOT NULL DEFAULT '',refused_at timestamptz,
  revision integer NOT NULL DEFAULT 1,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),updated_by text NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS error_keys(id uuid PRIMARY KEY,project_id uuid NOT NULL REFERENCES error_projects(id) ON DELETE CASCADE,name text NOT NULL,digest text NOT NULL UNIQUE,key text NOT NULL,
@@ -57,6 +60,12 @@ CREATE TABLE IF NOT EXISTS error_hours(project_id uuid NOT NULL REFERENCES error
 CREATE INDEX IF NOT EXISTS error_hours_project ON error_hours(project_id,hour);
 CREATE TABLE IF NOT EXISTS error_people(issue_id uuid NOT NULL REFERENCES error_issues(id) ON DELETE CASCADE,person bytea NOT NULL,PRIMARY KEY(issue_id,person));
 CREATE TABLE IF NOT EXISTS error_usage(project_id uuid NOT NULL REFERENCES error_projects(id) ON DELETE CASCADE,month date NOT NULL,events bigint NOT NULL DEFAULT 0,filtered bigint NOT NULL DEFAULT 0,refused bigint NOT NULL DEFAULT 0,PRIMARY KEY(project_id,month));`
+
+// numbering moves a table made with an identity column to the sequence. It
+// carries on where the identity was, so a deleted project's number, which an
+// application may still send to, is never given to another.
+const numbering = `SELECT setval('error_project_number',nextval(pg_get_serial_sequence('error_projects','number')),false);
+ALTER TABLE error_projects ALTER COLUMN number DROP IDENTITY,ALTER COLUMN number SET DEFAULT nextval('error_project_number');`
 
 // Tables are the module's tables, all tenant-owned.
 var Tables = []string{"error_projects", "error_keys", "error_releases", "error_sourcemaps", "error_issues", "error_groups", "error_events", "error_hours", "error_people", "error_usage"}
@@ -127,6 +136,15 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	}
 	if _, err = tx.Exec(ctx, schema); err != nil {
 		return nil, err
+	}
+	var identity bool
+	if err = tx.QueryRow(ctx, `SELECT attidentity<>'' FROM pg_attribute WHERE attrelid='error_projects'::regclass AND attname='number'`).Scan(&identity); err != nil {
+		return nil, err
+	}
+	if identity {
+		if _, err = tx.Exec(ctx, numbering); err != nil {
+			return nil, err
+		}
 	}
 	for _, t := range Tables {
 		if err = tenancy.Own(ctx, tx, t); err != nil {
