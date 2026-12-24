@@ -121,6 +121,7 @@
     },
     {
       "title": "Overview",
+      "lead": "RESOURCES.md",
       "entries": [
         {
           "file": "RESOURCES.md",
@@ -173,6 +174,7 @@
     },
     {
       "title": "Infrastructure",
+      "lead": "INVENTORY.md",
       "entries": [
         {
           "file": "INVENTORY.md",
@@ -357,6 +359,7 @@
     },
     {
       "title": "Automation",
+      "lead": "WORKSPACES.md",
       "entries": [
         {
           "file": "WORKSPACES.md",
@@ -561,6 +564,7 @@
     },
     {
       "title": "Security & access",
+      "lead": "SECURITY-ANALYTICS.md",
       "entries": [
         {
           "file": "AUTHENTICATION.md",
@@ -673,6 +677,7 @@
     },
     {
       "title": "Integrations",
+      "lead": "PLUGINS.md",
       "entries": [
         {
           "file": "REGISTRIES.md",
@@ -904,6 +909,7 @@
     },
     {
       "title": "API & tools",
+      "lead": "CLIENTS.md",
       "entries": [
         {
           "file": "API-INTEGRATION.md",
