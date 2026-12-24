@@ -226,6 +226,101 @@ class Operations:
         """
         return self.call("GET", "/api/me/quick-access", query, None)
 
+    def read_your_onboarding(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your onboarding.
+
+        How far you are with getting started: whether the welcome page or What's New should open by itself, your goals, the setup checklist for your role (only items whose section you see, each open, done or skipped; detected says the instance itself shows it is done, whoever did it) and what you did with each tour, with the administrator's welcome message and links (plain text; http and https links only). Kept on this server for your account only (docs/ONBOARDING.md).
+
+        ``GET /api/me/onboarding`` · requires any role.
+        """
+        return self.call("GET", "/api/me/onboarding", query, None)
+
+    def change_your_onboarding(self, body: Any) -> Any:
+        """Change your onboarding.
+
+        Changes only the fields sent: welcomeSeen, goals (monitor, containers, backup, automate, secure, explore), checklistDismissed, hints (tour banners on pages) and newsSeen (true marks everything in What's New seen).
+
+        ``PUT /api/me/onboarding`` · requires any role.
+        Body schema: ``OnboardingChange`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/me/onboarding", None, body)
+
+    def reset_your_onboarding(self) -> Any:
+        """Reset your onboarding.
+
+        Starts again as on your first day: the welcome page opens by itself, and tours, goals, marks and banners are forgotten. What's New stays seen.
+
+        ``DELETE /api/me/onboarding`` · requires any role.
+        """
+        return self.call("DELETE", "/api/me/onboarding", None, None)
+
+    def mark_checklist_item(self, key: str, body: Any) -> Any:
+        """Mark a checklist item.
+
+        state done or skipped marks the item for you alone; auto goes back to what the instance shows. An item the instance shows done stays done. 400 for an item that does not exist.
+
+        ``PUT /api/me/onboarding/items/{key}`` · requires any role.
+        Body schema: ``OnboardingItemInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/me/onboarding/items/{key}", {"key": key}), None, body)
+
+    def record_tour(self, id: str, body: Any) -> Any:
+        """Record a tour.
+
+        Remembers that you completed, skipped or dismissed a version of a tour, such as core or page:flows. A completed version stays completed. At most 200 tours are remembered.
+
+        ``PUT /api/me/onboarding/tours/{id}`` · requires any role.
+        Body schema: ``OnboardingTourInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/me/onboarding/tours/{id}", {"id": id}), None, body)
+
+    def read_what_s_new(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read What's New.
+
+        The changes you have not seen, for your role, newest first; when you have seen them all, the latest ten. The entries ship with Core: nothing is fetched. updated is when this instance first ran the version, for administrators only.
+
+        ``GET /api/me/onboarding/whats-new`` · requires any role.
+        """
+        return self.call("GET", "/api/me/onboarding/whats-new", query, None)
+
+    def check_install(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check the install.
+
+        The welcome page's checks: database, cache, address (the web address and its certificate), time-zone, email and core-backup, each ready, setup (not set up yet) or problem. Read when asked; makes no request to another host.
+
+        ``GET /api/onboarding/health`` · requires administrator.
+        """
+        return self.call("GET", "/api/onboarding/health", query, None)
+
+    def read_onboarding_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the onboarding settings.
+
+        Whether onboarding opens by itself, the welcome message and links, and what is hidden for everyone.
+
+        ``GET /api/onboarding/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/onboarding/settings", query, None)
+
+    def change_onboarding_settings(self, body: Any) -> Any:
+        """Change the onboarding settings.
+
+        message is plain text up to 2000 characters. links: up to 10, http or https only, without user names or passwords. hiddenCards and hiddenItems leave out parts of the welcome page and checklist items for everyone. requireTour starts the main tour at each sign-in until it is finished. Fields left out take their default, but version, the one read, is required: 409 when someone saved since. Audited as settings.onboarding.
+
+        ``PUT /api/onboarding/settings`` · requires administrator.
+        Body schema: ``OnboardingSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/onboarding/settings", None, body)
+
+    def reset_onboarding_for_person_or_everyone(self, body: Any) -> Any:
+        """Reset onboarding for a person or everyone.
+
+        scope user with userId, or everyone. Their welcome page opens by itself again and tours are offered again; nothing else changes. 404 for a person that does not exist. Audited as settings.onboarding-reset.
+
+        ``POST /api/onboarding/reset`` · requires administrator.
+        Body schema: ``OnboardingResetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/onboarding/reset", None, body)
+
     def save_your_quick_access(self, body: Any) -> Any:
         """Save your Quick Access.
 

@@ -109,6 +109,13 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	private.HandleFunc("DELETE /api/tenant/domains/{id}", m.RemoveDomain)
 	private.HandleFunc("GET /api/tenant/onboarding", m.GetOnboarding)
 	private.HandleFunc("PUT /api/tenant/onboarding", m.PutOnboarding)
+	private.HandleFunc("GET /api/tenant/my-onboarding", m.MyOnboarding)
+	private.HandleFunc("PUT /api/tenant/my-onboarding", m.PutMyOnboarding)
+	private.HandleFunc("DELETE /api/tenant/my-onboarding", m.ResetMyOnboarding)
+	private.HandleFunc("PUT /api/tenant/my-onboarding/tours/{id}", m.PutMyTour)
+	private.HandleFunc("GET /api/tenant/onboarding-settings", m.OnboardingSettings)
+	private.HandleFunc("PUT /api/tenant/onboarding-settings", m.PutOnboardingSettings)
+	private.HandleFunc("POST /api/tenant/onboarding-reset", m.ResetOnboarding)
 	// Platform staff: a tenant's domains, and taking one down.
 	private.HandleFunc("GET /api/tenants/{id}/domains", m.PlatformDomains)
 	private.HandleFunc("DELETE /api/tenants/{id}/domains/{domain}", m.PlatformRemoveDomain)
