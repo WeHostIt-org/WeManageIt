@@ -100,6 +100,7 @@ export default function WorkspaceSwitcher({
   return (
     <div
       className="workspace-switcher"
+      data-tour="workspaces"
       ref={host}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
