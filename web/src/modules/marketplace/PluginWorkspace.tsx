@@ -505,7 +505,7 @@ function Setup({
     [error, setError] = useState<unknown>(null),
     [result, setResult] = useState<string>(""),
     [confirmed, setConfirmed] = useState("");
-  const guarded = changedGuarded(fields, values, plugin.values);
+  const guarded = changedGuarded(fields, values, plugin.values, m.api);
   async function save(e: FormEvent) {
     e.preventDefault();
     const gap = missing(fields, values, plugin.saved);
@@ -612,7 +612,7 @@ function NamedSetup({
     [error, setError] = useState<unknown>(null),
     [confirmed, setConfirmed] = useState(""),
     [held, setHeld] = useState("");
-  const guarded = changedGuarded(fields, values, connection?.values);
+  const guarded = changedGuarded(fields, values, connection?.values, m.api);
   async function save(e: FormEvent) {
     e.preventDefault();
     const gap = missing(fields, values, connection?.saved);

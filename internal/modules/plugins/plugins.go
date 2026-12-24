@@ -113,7 +113,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.plugins.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema+api6Schema+credentialsSchema+approvalsSchema+importsSchema+managedSchema+nodesSchema+areaSchema+readsSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema+api6Schema+credentialsSchema+approvalsSchema+importsSchema+managedSchema+nodesSchema+areaSchema+readsSchema+toolSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

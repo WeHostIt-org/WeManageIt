@@ -51,6 +51,7 @@ type ConnectionRef struct {
 
 func (m *Module) registerContributions(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/plugins/contributions", m.listContributions)
+	m.registerTools(mux)
 	mux.HandleFunc("POST /api/plugins/{id}/identity-tab", m.identityTab)
 	// Under /api/environments/{id}, so the server's own access rules apply.
 	mux.HandleFunc("POST /api/environments/{id}/plugin-panels/{plugin}", m.containerPanel)

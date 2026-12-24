@@ -247,6 +247,10 @@ The connection takes an Application API key and, for live usage, an optional Cli
 
 Its actions are power (one server, or up to 10 with a dry run), console commands, suspend and unsuspend, reinstall, limits, ports, startup values and the image, schedules, creating, restoring, downloading and deleting backups, the presets Save And Stop and Announce And Restart, and deleting a server. Each kind is off until an administrator turns it on in the connection, and each needs one of the plugin's fourteen rights, which role templates offer as **Pterodactyl: Game Server Power** and so on. WeManageIt enforces these as [guarded actions](#guarded-actions-api-11): it asks the Change Calendar, records who did what to which server, asks for the name typed and a recent sign-in before reinstalling, restoring, changing startup values or the image, or deleting, a recent sign-in before showing a backup's download link (which the panel issues; the file never passes through WeManageIt), and for another administrator's approval before deleting a server. The plugin also refuses a server that is not the connection's own, and changes nothing when the panel's answer is about another server. Moving a server to another node is not offered: the panel's API has no call for it. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
 
+### Traefik
+
+Shows where every request goes in [Traefik](https://doc.traefik.io/traefik/) 2 or 3, one connection per instance, and changes it through plans (version 1.0.0, plugin API 20). A plan shows its difference, needs a right, a switch and by default another administrator's approval, and is written to one file of WeManageIt's own on the server; when Traefik does not run it, the earlier file is put back. It has middleware templates and presets, routers and services, client certificates, a rule tester, traffic and alerts, and Traefik plugins with a maintenance window. See [Traefik](TRAEFIK.md).
+
 ### Cloudflare
 
 Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cannot reach api.cloudflare.com itself, choose a server under **Reach Cloudflare through**; requests then leave from that server, whose agent must run with `-plugin-relay`. Its tabs:
@@ -291,7 +295,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4; `cloud`, `security` and `access` API 6; `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` API 9. `access` is deprecated: use `identity`. |
 | `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below); `20` for [Folders on a server and tools](#folders-on-a-server-and-tools-api-20). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -446,7 +450,7 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | Field | |
 | --- | --- |
 | `connection.multiple` | Several named connections, such as one per organization. The page gets a connection picker; handlers get the chosen one as `ctx.connection` and `ctx.connectionId`; schedules, start-up handlers and hooks run per connection. |
-| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only); API 6 adds `search`, `logs` and `metrics`; API 17 adds `backups.read`. |
+| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only); API 6 adds `search`, `logs` and `metrics`; API 17 adds `backups.read`; API 20 adds `files`. |
 | `schedules` | `[{ "handler", "every" }]`: run a read or job handler every 1 minute to 24 hours, per connection. One instance claims each run. |
 | `startup` | A handler run when Core starts, per connection, such as one marking interrupted work. |
 | `install` | A handler run after each install or update, before there is a connection, as part of the install's Execution. Its `{ "message" }` is logged; a failure is reported and the plugin stays installed. |
@@ -1332,7 +1336,7 @@ A panel shows only after an administrator adds the plugin to **Plugins With Issu
                  "ports": [443, 8080, 8443], "portsField": "consolePorts" }]
   ```
 
-- **Guarded settings.** A connection field's `guards` names write handlers whose behaviour the field decides, such as a field mapping that names the request a platform's terminate sends. Whoever may change the connection could otherwise point a mild action (suspend, without approval) at a destructive request. A change to such a field therefore needs what those actions need:
+- **Guarded settings.** A connection field's `guards` names write handlers (from API 20 job handlers too) whose behaviour the field decides, such as a field mapping that names the request a platform's terminate sends. Whoever may change the connection could otherwise point a mild action (suspend, without approval) at a destructive request. A change to such a field therefore needs what those actions need (from API 20, a new connection that leaves the field at its declared default changes nothing, so a connection that only reads does not wait):
   - the connection's name typed (**Type the Connection Name to Confirm**: an existing connection's saved name, not a new one) and a recent sign-in, always;
   - another administrator's approval when one of the handlers it names needs an approval, given in the app with a recent sign-in like every plugin approval. Core keeps the change, sealed, opens an Approval that shows the field before and after, and saves exactly that change when someone else approves it. If the connection or the plugin changed meanwhile, or a check a save runs no longer passes for the person who asked, nothing is saved and the request says so. The approval is the strictest of the handlers' own: Core administrators when one of them asks for administrators, the groups they name, and the shortest wait; a workspace's administrators approve only when every one of those handlers allows them.
 
@@ -1476,12 +1480,72 @@ the version it began with.
 - Only Core runs them: the page, nodes, Flows and the call route cannot. They act for nobody and get no connection.
 - The plugin and the provider get the secret itself. Installing the plugin asks for consent to that, the approval of a
   rotation names where the value goes, and where a reveal needs a second administrator the rotation waits for one.
-- A rotation goes on only with the plugin version it began with. Do not update the plugin while one waits, runs or is in
-  its grace period.
+- A rotation goes on only with the plugin version it began with.
 - When `create` fails after the provider made a token, end that token at the provider: Core never saw it. A plugin should
   give tokens a recognisable name for this.
 
+## Folders on a server and tools (API 20)
+
+`"api": 20` adds two things, both needed by plugins for software that reads its configuration from files, such as a reverse proxy.
+
+### Folders a connection names
+
+```json
+"host": ["files"],
+"rights": [{ "id": "apply", "label": "Apply Changes", "description": "…" }],
+"connection": { "fields": [
+    { "id": "server", "label": "Server", "type": "agent", "guards": ["applyPlan"] },
+    { "id": "folder", "label": "Configuration Folder", "type": "text", "guards": ["applyPlan"] }],
+  "folders": [{ "id": "dynamic", "label": "Configuration Folder", "server": "server", "path": "folder",
+                "extensions": [".yml", ".yaml"], "write": "apply", "prefix": "wemanageit" }] }
+```
+
+An administrator types an absolute path and chooses its server; handlers use it by its `id`, through that server's agent, and never see or choose another path:
+
+- `ctx.files.list(folder)` returns `[{ name, size, modified }]`: regular files with the folder's `extensions`. Links are left out.
+- `ctx.files.read(folder, name)` returns `{ content, sha256 }`, or `null` when the file is not there. Text up to 1 MiB.
+- `ctx.files.write(folder, name, content, { expect, mode, backup })` replaces the file whole, or creates it, and returns `{ sha256 }`. `expect` is the `sha256` last read: a file changed since is refused, and without `expect` the file must not exist. `mode` (`0600`, `0640` or `0644`; `0640` by default) is a new file's; a replaced file keeps its mode and owner. `backup: true` keeps the replaced content beside it as `<name>.wmi-backup`.
+- There is no way to delete a file. Write one without content that matters instead.
+- `"file": true` makes the path one file rather than a folder; its handlers give no name (`""`).
+
+What Core checks:
+
+- **The path**: absolute, with no `.` or `..` segments, and never the root, the kernel's, a container engine's or a system folder (such as `/etc/ssh`, `/usr` or `/run`), nor one that holds keys, credentials, a container runtime's socket or the agent's own files (such as `/etc/wireguard`, `/root/.docker`, `/etc/letsencrypt` or a `.ssh` folder). It is checked when the connection is saved and on every call, and the agent checks it again where the path really leads: a link to a folder is followed and what it leads to is checked, a link in place of a file is refused, and nothing swapped in between is followed. An agent from before API 20 refuses folder requests until it is updated.
+- **The server**: Host Management must be on for it, and **Allow File Changes** too for a write.
+- **Who reads**: an administrator calling the plugin, or background work of an instance connection. Never a [tool](#tools). A workspace's connection or view, a person who is not an administrator, and public requests are refused.
+- **Who writes**: only a guarded action (a write or job handler with a `right`, `enabledBy` or `change`, or a guarded node operation), whose person is an administrator and also holds the folder's `write` right. The right alone is not enough, also after an approval, so say so in its description. The file's name must start with the folder's `prefix` (3 to 32 characters), so files people wrote are never touched.
+- **The fields**: the `server` and `path` fields of a written folder must be [guarded settings](#more-rights-console-ports-and-guarded-settings-api-15), since they decide what is written and where.
+- **The record**: Core writes `plugin.<id>.files.write` to the audit trail itself, with the server, the path and the SHA-256 before and after, and never the content.
+
+Consent lists `host:files`, and for each folder everything that decides which files those are: `folder:<id>:<folder or file> at=<server field>/<path field> names=<extensions>` and `folder:<id>:write right=<right> prefix=<prefix>`. An update that changes any of it asks again. So does one that changes the default of a guarded field (`guarded-default:<field>=<value>`), since a new connection may keep a default without its guards.
+
+### Tools
+
+```json
+"contributes": { "tools": [{ "id": "explain", "label": "Explain A Request",
+  "description": "Says which route answers an address, and why.", "handler": "explain",
+  "inputs": [{ "id": "url", "label": "Address", "type": "text", "required": true }] }] }
+```
+
+A tool is a read handler people reach by name outside the plugin's page:
+
+- the assistant and MCP clients, with `wmi_plugins_list_tools` and `wmi_plugins_run_tool` ([MCP.md](MCP.md#read-tools)); secrets in the answer are masked;
+- the command line, with `wmi plugin tools` and `wmi plugin tool <plugin> <tool> name=value --connection <name>` ([CLI.md](CLI.md#plugins));
+- the API, with `GET /api/plugins/tools` and `POST /api/plugins/{id}/tools/{tool}`.
+
+Core runs it as the page would run the handler: for administrators, on the connection named, with only the declared `inputs` (`text`, `url`, `number`, `boolean`, or `select` with fixed options), each checked for its type. Up to 20 tools. Consent lists `tool:<id>`.
+
+Core holds a tool's run to reading, whatever its handler tries, since an AI client may start it:
+
+- its requests to the connection's hosts all go through Core, which sends only `GET` and `HEAD`, with no body and no header or query parameter that asks for another method (such as `X-HTTP-Method-Override` or `_method`), and opens no WebSocket. An address on a private network is reached only while the connection's switch for it is on. They trust public certificate authorities and a pinned certificate, not a certificate authority kept in the connection;
+- of `ctx.wmi` it gets only the declared operations that are `GET`;
+- of the host functions it gets `log`, `store.get`, `store.list`, `secrets.get`, `session.baseUrl` and `backupState.read`. `ctx.files` is refused.
+- secrets are masked in its answer, its error and its logs, whoever asks: an AI client, the API or the command line. It hands out no files and reveals no secrets.
+
+A person runs up to 60 tools in any minute, counted over every Core of the installation, and an answer is at most 1 MiB. A service that changes something on a `GET` is beyond what Core can tell, so a tool must not ask for such an address.
+
 ## API
+
 | Route | Does |
 | --- | --- |
 | `GET /api/marketplace` | Offers, installed plugins, catalogs, notes, and categories with their labels, definitions and headings |
@@ -1498,6 +1562,7 @@ the version it began with.
 | `GET /api/plugins/{id}/schedules` | Each schedule's last run per connection |
 | `GET /api/plugins/legacy` | Settings from formerly built-in integrations (Pangolin, Proxmox Backup Server) waiting for their plugin |
 | `GET /api/plugins/contributions` | What installed plugins add outside their pages |
+| `GET /api/plugins/tools`, `POST /api/plugins/{id}/tools/{tool}` | Read-only tools plugins offer, and running one (API 20; `{ args, connection }`) |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
 | `POST /api/work/issues/{issue}/plugin-panels/{plugin}` | A Work issue panel's blocks (API 13; browse permission on the issue) |
 | `POST /api/work/projects/{project}/card-badges`, `POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin` | Work card badges and a plugin gadget's blocks (API 16) |

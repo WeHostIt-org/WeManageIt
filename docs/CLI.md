@@ -321,7 +321,11 @@ wmi plugin install site/my-plugin-1.0.0.wmip        # prints the review
 wmi plugin install site/my-plugin-1.0.0.wmip --yes  # installs and follows the execution
 wmi plugin install wemanageit.mailcow --yes         # from the Marketplace
 wmi plugin uninstall wemanageit.mailcow --yes
+wmi plugin tools                                        # read-only tools installed plugins offer
+wmi plugin tool wemanageit.traefik explain url=https://app.example.com/ --connection Edge
 ```
+
+`wmi plugin tools` lists the read-only tools of installed plugins, with their inputs (optional ones in brackets), and `wmi plugin tool <plugin> <tool> name=value …` runs one and prints its answer as JSON. `--connection` names one of the plugin's connections and is needed only when it has several. A tool never changes anything. See [Tools](PLUGINS.md#tools).
 
 ### Flow Builder Node Plugins (API 7)
 

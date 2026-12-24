@@ -1750,6 +1750,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// -file-connector, and its short "file-connector-info" task.
 	fileshareModule.Connect, fileshareModule.AgentCall = agentModule.Terminal, agentModule.Call
 	filesModule.Share = fileshareModule
+	pluginModule.Host.Files = filesModule
 	lead("fileshare", func(ctx context.Context) error { fileshareModule.Start(ctx); return nil })
 	// File Sharing (docs/FILE-SHARING.md): shares on servers' folders,
 	// mounts and Docker volumes, grants, and the File Share page's API.
@@ -1904,6 +1905,30 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	approvalModule.Base = actionModule.PublicURL
+	approvalModule.Channels = func(ctx context.Context) ([]approvals.Channel, error) {
+		list, err := alertModule.EnabledAlerters(ctx)
+		out := make([]approvals.Channel, 0, len(list))
+		for _, a := range list {
+			out = append(out, approvals.Channel{ID: a.ID, Name: a.Name, Kind: a.Kind, Version: a.Version})
+		}
+		return out, err
+	}
+	approvalModule.Notify = func(ctx context.Context, n approvals.Notice) error {
+		e := alerts.Event{Key: n.Key, Type: alerts.Identity, Level: "warning", Title: n.Title, Message: n.Text, Details: n.Details, Must: true}
+		if n.AlerterID != "" {
+			e.Route = []string{n.AlerterID}
+		}
+		return alertModule.Notify(ctx, e)
+	}
+	approvalModule.SendTest = func(ctx context.Context, id, title, text string) error {
+		a, ok := alertModule.AlerterByID(ctx, id)
+		if !ok {
+			return errors.New("the Alerter is gone or turned off")
+		}
+		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		return alertModule.SendThrough(ctx, a, alerts.Notification{Event: "test", Key: "wmi-approval-notice-test", Alert: alerts.Alert{Type: alerts.Test, Level: "info", Title: title, Message: text, StartedAt: time.Now()}})
+	}
 	// Remote Access's access requests are answered here (RA3), and a
 	// break-glass use raises a critical alert.
 	remoteModule.RegisterApprovals(approvalModule)

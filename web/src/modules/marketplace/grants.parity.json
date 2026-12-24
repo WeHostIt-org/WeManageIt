@@ -9,17 +9,23 @@
     "egress:api.example.com",
     "egress:{url}",
     "flow-template:safe-update",
+    "folder:config:folder at=server/path names=.yaml+.yml",
+    "folder:config:write right=power prefix=wemanageit",
+    "guarded-default:mode=always",
+    "guarded-default:size=1500000",
     "hook:inbound",
     "hook:inbound:authorization",
     "hook:inbound:host:alerts",
     "host:alerts",
     "host:audit",
     "host:backups.read",
+    "host:files",
     "mesh",
     "operation:servers.read",
     "publish",
     "secret-rotator:api-token",
     "site-route",
+    "tool:explain",
     "unguarded:loose:change",
     "unguarded:loose:right",
     "unguarded:loose:switch",
@@ -36,11 +42,11 @@
     "summary": "Every kind of grant Core and the web both list.",
     "category": "cloud",
     "license": "MIT",
-    "api": 19,
+    "api": 20,
     "permissions": {
       "operations": ["servers.read"]
     },
-    "host": ["alerts", "audit", "backups.read"],
+    "host": ["alerts", "audit", "backups.read", "files"],
     "egress": ["{url}", "api.example.com"],
     "hooks": [
       {
@@ -63,9 +69,34 @@
           "type": "url"
         },
         {
+          "id": "mode",
+          "label": "Mode",
+          "type": "text",
+          "default": " always ",
+          "guards": ["power"]
+        },
+        {
+          "id": "size",
+          "label": "Size",
+          "type": "number",
+          "default": 1500000,
+          "guards": ["power"]
+        },
+        {
           "id": "allowPower",
           "label": "Allow Power",
           "type": "boolean"
+        }
+      ],
+      "folders": [
+        {
+          "id": "config",
+          "label": "Configuration",
+          "server": "server",
+          "path": "path",
+          "extensions": [".yml", ".yaml"],
+          "write": "power",
+          "prefix": "wemanageit"
         }
       ],
       "auth": [
@@ -145,6 +176,14 @@
         {
           "id": "safe-update",
           "file": "templates/safe-update.json"
+        }
+      ],
+      "tools": [
+        {
+          "id": "explain",
+          "label": "Explain",
+          "description": "Says why.",
+          "handler": "view"
         }
       ],
       "siteRoute": {

@@ -71,6 +71,7 @@ export function grants(m: Manifest) {
       flowTemplates?: { id: string }[];
       siteRoute?: unknown;
       secretRotators?: { id: string }[];
+      tools?: { id: string }[];
     };
   };
   const lc = later.contributes;
@@ -95,6 +96,29 @@ export function grants(m: Manifest) {
   if (m.api >= 19)
     for (const r of lc?.secretRotators ?? [])
       out.push(`secret-rotator:${r.id}`);
+  // API 20 (pluginkit folderGrants, toolGrants): each folder on a server,
+  // writing it, and each tool the assistant and other clients may run.
+  if (m.api >= 20) {
+    for (const f of m.connection.folders ?? []) {
+      const names = [...new Set(f.extensions)].sort().join("+");
+      out.push(
+        `folder:${f.id}:${f.file ? "file" : "folder"} at=${f.server}/${f.path} names=${names}`,
+      );
+      if (f.write)
+        out.push(
+          `folder:${f.id}:write right=${f.write} prefix=${f.prefix ?? ""}`,
+        );
+    }
+    // The defaults a new connection may keep without a guarded field's
+    // guards (pluginkit defaultGrants).
+    for (const f of m.connection.fields ?? []) {
+      if (!f.guards?.length || f.default === undefined || f.default === null)
+        continue;
+      const v = String(f.default).trim();
+      if (v) out.push(`guarded-default:${f.id}=${v}`);
+    }
+    for (const t of lc?.tools ?? []) out.push(`tool:${t.id}`);
+  }
   // API 15 (pluginkit grants15): each action given the caller's email.
   for (const name of callerEmailHandlers(m)) out.push(`caller-email:${name}`);
   return out.sort();

@@ -100,6 +100,9 @@ type Contributes struct {
 	// SecretRotators rotate tokens a provider issues, for Secrets
 	// Management (API 19, api19.go).
 	SecretRotators []SecretRotator `json:"secretRotators,omitempty"`
+	// Tools are read handlers the assistant, MCP clients and the CLI may
+	// run by name (API 20, tools.go).
+	Tools []Tool `json:"tools,omitempty"`
 	// Apps are applications the plugin manages and knows the releases of,
 	// such as Mailcow, so a release that fixes vulnerability findings can
 	// be offered (API 5).
@@ -230,6 +233,7 @@ var HostFunctions = map[string]string{
 	"identity.roles":  "Grant and revoke viewer or operator roles (never administrator)",
 	"logs":            "Write log lines to the Observability log store, labelled with the plugin and connection",
 	"metrics":         "Write metric samples to the Observability metric store, labelled with the plugin and connection",
+	"files":           "Read, and with its own right write, files in the folders its connection names on a server, through that server's agent",
 	"legacy":          "Read its settings from an earlier WeManageIt that had it built in, and recreate its connections",
 }
 
@@ -282,6 +286,9 @@ func (m *Manifest) Grants() []string {
 	out = append(out, m.grants16()...)
 	out = append(out, m.grants17()...)
 	out = append(out, m.grants19()...)
+	out = append(out, m.folderGrants()...)
+	out = append(out, m.toolGrants()...)
+	out = append(out, m.defaultGrants()...)
 	sort.Strings(out)
 	return out
 }
