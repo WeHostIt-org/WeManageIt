@@ -4,14 +4,19 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/imageref"
+	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/kubernetes"
@@ -22,6 +27,8 @@ import (
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/vulnerabilities"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/tenancy/workload"
 )
 
 // supplyChainSources are the modules the supply chain reads.
@@ -35,6 +42,7 @@ type supplyChainSources struct {
 	swarm        *swarm.Module
 	kubernetes   *kubernetes.Module
 	vulns        *vulnerabilities.Module
+	agents       *agents.Module
 	software     *software.Module
 }
 
@@ -139,6 +147,87 @@ func (s supplyChainSources) wire(m *supplychain.Module) {
 			return []supplychain.Candidate{{Reference: image}}, nil
 		}, out)
 		return checked[image], err
+	}
+	s.agents.TenantAdmit = s.tenantAdmission(m)
+}
+
+// tenantAdmission checks a tenant's prepared task (agents.Module.TenantAdmit).
+// A tenant may only use images that are on the server already, so exactly
+// those are checked, and the task then names what was checked. The tenant
+// learns which images are not accepted, never the rules or what a registry
+// answered.
+func (s supplyChainSources) tenantAdmission(m *supplychain.Module) func(context.Context, string, tenant.ID, agentprotocol.Task) (agentprotocol.Task, error) {
+	return func(ctx context.Context, id string, _ tenant.ID, task agentprotocol.Task) (agentprotocol.Task, error) {
+		subject, compose := "", false
+		switch {
+		case task.Kind == workload.KindCompose && (task.Action == "deploy" || task.Action == "create"):
+			subject, compose = "stack "+task.Project, true
+		case task.Kind == workload.KindDocker && task.Method == "POST":
+			path, query, _ := strings.Cut(task.Path, "?")
+			if !strings.HasSuffix(path, "/containers/create") {
+				return task, nil
+			}
+			q, _ := url.ParseQuery(query)
+			subject = "container " + q.Get("name")
+		default:
+			return task, nil
+		}
+		ctx = tenant.With(ctx, tenant.Platform)
+		failed := errors.New("Your provider's supply chain rules could not be checked; try again later")
+		if on, err := m.Enforced(ctx); err != nil {
+			return task, failed
+		} else if !on {
+			return task, nil
+		}
+		env, _, err := s.environments.Get(ctx, id)
+		if err != nil {
+			return task, failed
+		}
+		refs := []string{}
+		if compose {
+			if _, err = workload.MapImages(task.Definition, func(image string) string {
+				if !slices.Contains(refs, image) {
+					refs = append(refs, image)
+				}
+				return image
+			}); err != nil {
+				return task, err
+			}
+		} else {
+			refs = append(refs, workload.ImageOf(task.Body))
+		}
+		checked, err := m.Gate(ctx, env, subject, func() ([]supplychain.Candidate, error) {
+			list := []supplychain.Candidate{}
+			for _, ref := range refs {
+				list = append(list, supplychain.Candidate{Reference: ref})
+			}
+			return list, nil
+		}, io.Discard)
+		if errors.Is(err, supplychain.ErrBlocked) {
+			return task, &workload.Refused{What: "an image your provider's supply chain rules do not accept (" + strings.Join(refs[:min(10, len(refs))], ", ") + ")"}
+		}
+		if err != nil {
+			return task, failed
+		}
+		if !compose {
+			if want := checked[refs[0]]; want != "" {
+				task.Body, err = workload.WithImage(task.Body, want)
+			}
+			return task, err
+		}
+		pins := map[string]string{}
+		for ref, content := range checked {
+			if pins[ref], err = m.Pinned(ctx, env, ref, content); err != nil {
+				return task, failed
+			}
+		}
+		task.Definition, err = workload.MapImages(task.Definition, func(image string) string {
+			if pin := pins[image]; pin != "" {
+				return pin
+			}
+			return image
+		})
+		return task, err
 	}
 }
 

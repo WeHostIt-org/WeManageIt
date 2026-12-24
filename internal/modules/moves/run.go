@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"wemanageit/internal/modules/containers"
+	"wemanageit/internal/modules/environments"
 )
 
 func decodeBase64(s string) ([]byte, error) { return base64.StdEncoding.DecodeString(s) }
@@ -140,6 +141,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	}
 	if len(p.Blockers) > 0 {
 		return errors.New("The move can no longer run: " + strings.Join(p.Blockers, "; "))
+	}
+	// Asked before anything stops: creating it on the destination would be
+	// refused.
+	if err := m.ready(ctx, in, p); err != nil {
+		return err
 	}
 	env, _, _ := m.Environments.Get(ctx, in.Destination)
 	p.destinationURL = env.Endpoint
@@ -539,6 +545,18 @@ func (r *mover) stack() error {
 	return nil
 }
 
+func (m *Module) ready(ctx context.Context, in Request, p Plan) error {
+	switch {
+	case m.Ready == nil:
+		return nil
+	case in.Kind == "container":
+		return m.Ready(ctx, "container", in.EnvironmentID+"/"+p.Name)
+	case in.Kind == "stack" && p.Deployed:
+		return m.Ready(ctx, "stack", in.ID)
+	}
+	return nil
+}
+
 func (r *mover) container() error {
 	p := r.plan
 	c := p.containers[0]
@@ -562,6 +580,12 @@ func (r *mover) container() error {
 	}
 	config := createConfig(c)
 	name := strings.TrimPrefix(c.in.Name, "/")
+	// The deploy policies, then the supply chain rules, as for a new container.
+	if r.m.Rules != nil {
+		if err := r.m.Rules(r.ctx, environments.Environment{ID: r.in.Destination, Name: p.Destination.Name}, name, config, r.out); err != nil {
+			return err
+		}
+	}
 	content := ""
 	if r.m.Check != nil {
 		var err error

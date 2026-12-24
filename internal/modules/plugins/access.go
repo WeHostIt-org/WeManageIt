@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -228,6 +229,12 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 				// here instead.
 				return g, fmt.Errorf("%s is on a private network; turn on the connection's private network switch to reach it", r.Host)
 			}
+			if inv.Tool {
+				// Core sends a tool's requests itself, to hold them to
+				// reading (relayCall).
+				relay[r.Host] = corePrefix
+				continue
+			}
 			g.Direct = append(g.Direct, hostPort(r.Host, http))
 			continue
 		}
@@ -243,6 +250,9 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	ops, err := m.operations(mf.Operations())
 	if err != nil {
 		return g, err
+	}
+	if inv.Tool {
+		ops = slices.DeleteFunc(ops, func(o Operation) bool { return o.Method != http.MethodGet })
 	}
 	user := platform.ContextUser(ctx)
 	if inv.Hook != nil && user.ID == "" {
@@ -283,8 +293,8 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	if user.ID != "" {
 		holder = user.ID
 	}
-	if _, err := m.DB.Exec(ctx, `INSERT INTO plugin_tokens(digest,plugin_id,user_id,operations,relay,expires_at,connection,login,credential) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-		tokenDigest(token), id, holder, opsJSON, relayJSON, expires, inv.Connection, inv.Login, credentialOf(inv)); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO plugin_tokens(digest,plugin_id,user_id,operations,relay,expires_at,connection,login,credential,tool) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		tokenDigest(token), id, holder, opsJSON, relayJSON, expires, inv.Connection, inv.Login, credentialOf(inv), inv.Tool); err != nil {
 		return g, errors.New("Could not issue the plugin's credentials")
 	}
 	byName := map[string]map[string]string{}
@@ -297,7 +307,7 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 	}
 	sockets := []string{}
 	for h, route := range relay {
-		if strings.HasPrefix(route, pinPrefix) || route == corePrefix {
+		if !inv.Tool && (strings.HasPrefix(route, pinPrefix) || route == corePrefix) {
 			sockets = append(sockets, h)
 		}
 	}
@@ -397,8 +407,8 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 	}
 	var raw []byte
 	var plugin, conn, credential string
-	var login bool
-	if err := m.DB.QueryRow(r.Context(), `SELECT relay,plugin_id,connection,login,credential FROM plugin_tokens WHERE digest=$1 AND expires_at>now()`, tokenDigest(token)).Scan(&raw, &plugin, &conn, &login, &credential); err != nil {
+	var login, tool bool
+	if err := m.DB.QueryRow(r.Context(), `SELECT relay,plugin_id,connection,login,credential,tool FROM plugin_tokens WHERE digest=$1 AND expires_at>now()`, tokenDigest(token)).Scan(&raw, &plugin, &conn, &login, &credential, &tool); err != nil {
 		platform.Error(w, 401, "Plugin credentials expired with their call")
 		return
 	}
@@ -407,6 +417,10 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 3<<20)
 	var in RelayInput
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	if tool && !readsOnly(in) {
+		platform.Error(w, 403, "A plugin's tool only reads: it sends GET and HEAD requests without a body or a method override")
 		return
 	}
 	target, err := url.Parse(in.URL)
@@ -453,6 +467,50 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.writeRelayed(w, res)
+}
+
+// readsOnly says a relayed request is a plain read: GET or HEAD, with no
+// body and no header or query parameter that asks the service for another
+// method.
+func readsOnly(in RelayInput) bool {
+	if (in.Method != http.MethodGet && in.Method != http.MethodHead) || in.Body != "" {
+		return false
+	}
+	for _, kv := range in.Headers {
+		if len(kv) > 0 && overridesMethod(kv[0]) {
+			return false
+		}
+	}
+	u, err := url.Parse(in.URL)
+	if err != nil {
+		return false
+	}
+	// A query that does not parse may still mean something to the service.
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return false
+	}
+	for k := range query {
+		if overridesMethod(k) {
+			return false
+		}
+	}
+	return true
+}
+
+// overridesMethod says a header or a query parameter is one frameworks read
+// a request's real method from, however it is written: X-HTTP-Method-Override,
+// x_http_method_override, _method, _method[].
+func overridesMethod(name string) bool {
+	name, _, _ = strings.Cut(strings.ToLower(strings.TrimSpace(name)), "[")
+	switch strings.Trim(strings.ReplaceAll(name, "_", "-"), "-") {
+	case "http-method-override", "x-http-method-override", "x-http-method", "x-method-override", "x-original-method", "x-forwarded-method", "http-method", "method-override":
+		return true
+	case "method":
+		// Only as _method: a plain "method" is an ordinary filter.
+		return strings.HasPrefix(name, "_")
+	}
+	return false
 }
 
 // defaultPort says a URL names no port or its scheme's own.

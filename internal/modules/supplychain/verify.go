@@ -397,6 +397,9 @@ func (m *Module) rules(ctx context.Context) ([]Rule, error) {
 // the Server, when it is known already; the name is looked up otherwise.
 type Candidate struct{ Reference, ID string }
 
+// ErrBlocked is a deployment that a rule stopped.
+var ErrBlocked = errors.New("Blocked by the supply chain rules")
+
 // Contents are the images that met a blocking rule: what each name stood
 // for when it was checked, as the image's ID on the Server or its digest in
 // the registry. The caller must run exactly that. Names that only a warning
@@ -568,7 +571,7 @@ func (m *Module) judge(ctx context.Context, env environments.Environment, subjec
 	}
 	switch outcome {
 	case "blocked":
-		return nil, errors.New("Blocked by the supply chain rules: " + strings.Join(reasons[:min(3, len(reasons))], "; "))
+		return nil, fmt.Errorf("%w: %s", ErrBlocked, strings.Join(reasons[:min(3, len(reasons))], "; "))
 	case "warned":
 		fmt.Fprintln(out, "Supply chain rules: warnings only; continuing.")
 	default:
@@ -592,6 +595,20 @@ func (m *Module) meets(ctx context.Context, env string, r Rule, s source) string
 		return "it could not be checked: " + err.Error()
 	}
 	return r.refuses(c)
+}
+
+// Pinned names an image on a Server by the digest of the content that was
+// checked, when it was pulled under that name; otherwise by its ID.
+func (m *Module) Pinned(ctx context.Context, env environments.Environment, ref, id string) (string, error) {
+	image, err := m.Inspect(ctx, env, id)
+	if err != nil {
+		return "", err
+	}
+	if digest := digestIn(image.Digests, repositoryOf(ref)); digest != "" {
+		name, tag, _ := imageref.Split(ref)
+		return imageref.Join(name, tag, digest), nil
+	}
+	return id, nil
 }
 
 // imageID is an image named by its content instead of a repository.

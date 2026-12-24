@@ -28,7 +28,8 @@ import (
 // adds at egress, or the plugin's own connection, used as API 4–6 Flow
 // steps use it but with the run owner's own rights in the workspace.
 
-const nodesSchema = `ALTER TABLE plugin_tokens ADD COLUMN IF NOT EXISTS credential text NOT NULL DEFAULT '';`
+const nodesSchema = `ALTER TABLE plugin_tokens ADD COLUMN IF NOT EXISTS credential text NOT NULL DEFAULT '';
+ALTER TABLE plugin_tokens ADD COLUMN IF NOT EXISTS tool boolean NOT NULL DEFAULT false;`
 
 // credentialPrefix marks a relayed host Core reaches with the node's
 // Credential, through Credentials v2.

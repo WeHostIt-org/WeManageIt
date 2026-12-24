@@ -16,11 +16,19 @@ import (
 // the rules checked: its tag moved in between.
 var ErrOtherContent = errors.New("The image changed while it was checked, so the container was not started. Try again")
 
-// check asks every gate about an image and returns the ID of the content
-// that was checked, when one of them holds to it.
-func (m *Module) check(ctx context.Context, env environments.Environment, container, image string, out io.Writer) (string, error) {
+// check asks everything that may refuse a container before it is created,
+// always in this order: readiness and the vulnerability gate (Gate), the
+// deploy policies (Rules), then the supply chain rules (Admit). Each of them
+// can refuse on its own and none stands in for another. It returns the ID of
+// the content that was checked, when the supply chain rules hold to it.
+func (m *Module) check(ctx context.Context, env environments.Environment, container, image string, config map[string]any, out io.Writer) (string, error) {
 	if m.Gate != nil {
 		if err := m.Gate(ctx, env, container, image, out); err != nil {
+			return "", err
+		}
+	}
+	if m.Rules != nil {
+		if err := m.Rules(ctx, env, container, config, out); err != nil {
 			return "", err
 		}
 	}

@@ -595,3 +595,27 @@ func TestNoRawSockets(t *testing.T) {
 		t.Fatal("compose NET_RAW added back")
 	}
 }
+
+// TestMapImages: naming the content that was checked keeps a prepared file
+// valid and changes nothing else.
+func TestMapImages(t *testing.T) {
+	definition, err := PrepareCompose(7, "services:\n  web:\n    image: example/web:1\n    mem_limit: 64m\n    cpus: 1\n    pids_limit: 10\n  db:\n    image: example/db:1\n    mem_limit: 64m\n    cpus: 1\n    pids_limit: 10\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if same, err := MapImages(definition, func(image string) string { return image }); err != nil || same != definition {
+		t.Fatalf("%v\n%s", err, same)
+	}
+	pinned, err := MapImages(definition, func(image string) string {
+		if image == "example/web:1" {
+			return image + "@sha256:" + strings.Repeat("a", 64)
+		}
+		return image
+	})
+	if err != nil || !strings.Contains(pinned, "example/web:1@sha256:"+strings.Repeat("a", 64)) || !strings.Contains(pinned, "image: example/db:1") {
+		t.Fatalf("%v\n%s", err, pinned)
+	}
+	if _, err = CheckCompose(7, pinned); err != nil {
+		t.Fatal(err)
+	}
+}

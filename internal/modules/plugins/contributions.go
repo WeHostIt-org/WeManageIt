@@ -51,6 +51,7 @@ type ConnectionRef struct {
 
 func (m *Module) registerContributions(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/plugins/contributions", m.listContributions)
+	m.registerTools(mux)
 	mux.HandleFunc("POST /api/plugins/{id}/identity-tab", m.identityTab)
 	// Under /api/environments/{id}, so the server's own access rules apply.
 	mux.HandleFunc("POST /api/environments/{id}/plugin-panels/{plugin}", m.containerPanel)
@@ -146,7 +147,7 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		if c.SiteRoute != nil && p.Manifest.API >= 17 {
 			add("siteRoute", "", c.SiteRoute.Label, nil)
 		}
-		if c.Network != nil && p.Manifest.API >= 18 {
+		if c.Network != nil && p.Manifest.API >= 19 {
 			add("network", "", c.Network.Label, nil)
 		}
 		for _, a := range c.Alerts {

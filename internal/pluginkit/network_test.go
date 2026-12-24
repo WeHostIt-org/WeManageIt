@@ -11,7 +11,7 @@ import (
 func TestNetworkContribution(t *testing.T) {
 	good := func() Manifest {
 		m := siteRouteManifest()
-		m.API = 18
+		m.API = 19
 		m.Contributes.SiteRoute = nil
 		m.Contributes.Network = &Network{Label: "Example DNS", Leases: "publishOptions", Records: "publishOptions", Apply: "routeApply"}
 		return m
@@ -27,7 +27,7 @@ func TestNetworkContribution(t *testing.T) {
 		t.Fatal("the apply handler can be reached without Core")
 	}
 	for want, change := range map[string]func(*Manifest){
-		"needs api 18":               func(m *Manifest) { m.API = 17 },
+		"needs api 19":               func(m *Manifest) { m.API = 18 },
 		"label is required":          func(m *Manifest) { m.Contributes.Network.Label = "" },
 		"records and apply go":       func(m *Manifest) { m.Contributes.Network.Apply = "" },
 		"name leases, or records":    func(m *Manifest) { *m.Contributes.Network = Network{Label: "Empty"} },

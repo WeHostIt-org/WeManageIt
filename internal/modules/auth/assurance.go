@@ -678,14 +678,11 @@ func (m *Module) backchannelLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = m.DB.Exec(r.Context(), `DELETE FROM auth_logout_tokens WHERE expires_at<now()`)
-	var ended int64
+	var ended int
 	if claims.SID != "" {
-		tag, err = m.DB.Exec(r.Context(), `DELETE FROM sessions WHERE provider_id=$1 AND sso_sid=$2`, p.ID, claims.SID)
+		ended, _ = m.endSessions(r.Context(), `provider_id=$1 AND sso_sid=$2`, p.ID, claims.SID)
 	} else {
-		tag, err = m.DB.Exec(r.Context(), `DELETE FROM sessions WHERE provider_id=$1 AND user_id IN (SELECT user_id FROM auth_identities WHERE provider_id=$1 AND subject=$2)`, p.ID, token.Subject)
-	}
-	if err == nil {
-		ended = tag.RowsAffected()
+		ended, _ = m.endSessions(r.Context(), `provider_id=$1 AND user_id IN (SELECT user_id FROM auth_identities WHERE provider_id=$1 AND subject=$2)`, p.ID, token.Subject)
 	}
 	_, _ = m.DB.Exec(r.Context(), `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'auth.backchannel-logout',$2,$3)`, "provider:"+p.Name, p.ID, fmt.Sprintf("%d sessions ended", ended))
 	w.WriteHeader(200)
@@ -730,6 +727,9 @@ func (m *Module) revokeSession(w http.ResponseWriter, r *http.Request) {
 	if err := m.DB.QueryRow(r.Context(), `DELETE FROM sessions WHERE id::text=$1 AND token_hash<>$2 RETURNING user_id::text`, r.PathValue("id"), digest(cookieValue(r, "wmi_session"))).Scan(&user); err != nil {
 		platform.Error(w, 404, "Session not found")
 		return
+	}
+	if m.SignedOut != nil {
+		m.SignedOut(r.Context(), []string{r.PathValue("id")})
 	}
 	platform.Audit(m.DB, r, "auth.session.revoke", user, "session "+r.PathValue("id"))
 	platform.JSON(w, 200, map[string]bool{"ok": true})

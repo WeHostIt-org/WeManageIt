@@ -63,8 +63,9 @@ func checkTarget(v any) string {
 // keptAcrossHosts lists the stored secrets an update would keep (left empty
 // and not cleared) although the monitor now connects somewhere else than
 // oldSpec did: they must be entered again, so a secret is never sent to a
-// host it was not entered for.
-func keptAcrossHosts(oldSpec json.RawMessage, in *MonitorInput, stored map[string]any) []string {
+// host it was not entered for. For a journey another proxy is another place
+// as well.
+func keptAcrossHosts(oldSpec json.RawMessage, oldProxy *string, in *MonitorInput, stored map[string]any) []string {
 	if len(stored) == 0 {
 		return nil
 	}
@@ -75,6 +76,9 @@ func keptAcrossHosts(oldSpec json.RawMessage, in *MonitorInput, stored map[strin
 	}
 	given := splitSecrets(next)
 	splitSecrets(old)
+	if isJourney(in.Type) {
+		return journeyKept(old, next, given, stored, in.ClearSecrets, deref(oldProxy) != deref(in.ProxyID))
+	}
 	a, b := checkTargets(old), checkTargets(next)
 	if len(a) == len(b) && func() bool {
 		for k, v := range a {
@@ -94,4 +98,11 @@ func keptAcrossHosts(oldSpec json.RawMessage, in *MonitorInput, stored map[strin
 	}
 	slices.Sort(kept)
 	return kept
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

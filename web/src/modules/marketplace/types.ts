@@ -216,7 +216,25 @@ export type Manifest = {
     | null;
   // Credential types (API 7) and the hosts each is sent to.
   credentials?: { id: string; hosts?: string[] | null }[] | null;
-  connection: { fields: Field[] | null; test?: string; multiple?: boolean };
+  connection: {
+    fields: Field[] | null;
+    test?: string;
+    multiple?: boolean;
+    // API 20: folders or files on a server handlers read and write.
+    folders?:
+      | {
+          id: string;
+          label: string;
+          // The connection fields that say which server and where.
+          server: string;
+          path: string;
+          extensions: string[];
+          file?: boolean;
+          write?: string;
+          prefix?: string;
+        }[]
+      | null;
+  };
   egress: string[] | null;
   permissions?: { operations?: string[] | null } | null;
   page?: {
@@ -305,8 +323,10 @@ export type Contributes = {
   cutover?: { label: string } | null;
   /** API 17: routes for Docs public sites' own host names. */
   siteRoute?: { label: string; apply: string; remove: string } | null;
-  /** API 18: DHCP leases and DNS records for the network inventory. */
+  /** API 19: DHCP leases and DNS records for the network inventory. */
   network?: { label: string; leases?: string; records?: string } | null;
+  /** API 20: read-only tools the assistant, MCP clients and the CLI run. */
+  tools?: { id: string; label: string; description: string }[] | null;
   containment?: {
     label: string;
     fields: Field[] | null;
@@ -333,6 +353,8 @@ export const hostLabels: Record<string, string> = {
   "backups.restore": "Read and run reviewed backup restore plans",
   containers:
     "Deploy, replace and remove containers on Servers, as the administrator using it",
+  files:
+    "Read, and with its own right write, files in the folders its connection names on a server",
   exposure: "Tell vulnerability priorities how workloads are reached",
   "identity.read":
     "Read people, their status, identity-provider subjects and groups",
@@ -341,11 +363,28 @@ export const hostLabels: Record<string, string> = {
   legacy: "Read its settings from an earlier WeManageIt that had it built in",
 };
 
+// folders are the server folders a plugin's connection names (API 20). Most
+// plugins have none, and Core leaves the field out then; a manifest without
+// a connection has none either.
+export function folders(m: Manifest) {
+  return (m.connection as Manifest["connection"] | undefined)?.folders ?? [];
+}
+
 // contributionLabels describe where an API 3 plugin shows up outside its
 // page.
 export function contributionLabels(m: Manifest) {
   const c = m.contributes;
   const out: string[] = [];
+  for (const f of folders(m))
+    out.push(
+      `Servers › ${f.label}: reads ${f.file ? "this file" : `the ${f.extensions.join(", ")} files in this folder`}${
+        f.write
+          ? f.file
+            ? " and replaces it in actions that need its right"
+            : `, and writes files named ${f.prefix}… in actions that need its right`
+          : ""
+      }`,
+    );
   if (!c) return out;
   if (c.containerPanel)
     out.push(`Containers › ${c.containerPanel.label} on every container`);
@@ -375,6 +414,8 @@ export function contributionLabels(m: Manifest) {
     out.push(
       `Network Inventory › ${c.network.label}: ${[c.network.leases && "lists DHCP leases", c.network.records && "reads and changes DNS records an administrator asks for"].filter(Boolean).join(", ")}`,
     );
+  for (const t of c.tools ?? [])
+    out.push(`Assistant, MCP clients and CLI › ${t.label} (reads only)`);
   return out;
 }
 

@@ -93,6 +93,21 @@ Whatever the kind, and whichever way it is answered (the Approvals page, a run v
 - **A person rejects too.** Rejecting follows the same rule as approving, for every kind: a person in the app, with their own role; API keys, run and plugin tokens and AI clients are refused wherever they could not approve. Rejecting needs no recent sign-in. Whoever asked may still withdraw their own request as before.
 - **Your own role.** Who may answer goes by the role you hold. A role raised for one request by a permission or a right does not count; a temporary elevation you were granted does.
 - **Not your own.** "Whoever started it" is compared by account, so renaming an account does not let its owner approve their own request, and a new account given an old name is someone else.
+- **The only administrator.** Where another administrator has to approve and there is none (for plugins' actions and guarded settings, and for the settings below), the only administrator may approve their own request, once that is turned on. It is off on every installation until then, and a request it holds up says where to turn it on. They approve in the app, with a recent sign-in and a written reason of 10 to 1,000 characters. The audit entry (`approval.approved`, with the reason) and the notice are kept before anything runs; when either cannot be, nothing is approved.
+
+  With another active administrator the second approver stays required. So it does with anyone else who could answer that request: a member of the workspace holding a role it names, a member of its groups, or someone with a temporary elevation. Service accounts, accounts still waiting to be let in, invitations nobody accepted and a tenant's own administrators do not count as administrators of the installation. **Emergency accounts do not count either**, since they are for outages and not for daily approvals; the settings name the ones there are. Who else could approve is decided when the request opens and again as it is approved, in one step with the approval: a request opened while someone else could approve keeps waiting for them, and a new administrator ends the exception for requests that wait.
+
+  **Removing the other administrator does not help.** For 7 days (1 to 90, a setting) after an administrator was suspended, demoted, deleted, expired or made an emergency account, by a person, SCIM, a directory or the command line, the one left cannot approve their own requests, turn the rule on, choose another Alerter or shorten the wait. The refusal names who was removed, when, and until when it holds. Administrators suspended before an upgrade to this version count as well where the date is known; ones demoted or deleted before it do not.
+
+  **Automation > Approvals > Approval Settings** shows administrators all of this and changes it:
+
+  | Setting | |
+  |---|---|
+  | **The Only Administrator May Approve Their Own Requests** | Off by default. |
+  | **Days to Wait After an Administrator Is Removed** | 7 by default. |
+  | **Tell People Through** | The Alerter that gets each notice outside the app. The rule needs one that is turned on and got a **Send Test Notice** since it last changed; editing the Alerter means testing it again. Every administrator also gets the notice in the app, whatever their notification settings. A test shows that the destination accepted the notice, not that someone read it: choose a place other people see. |
+
+  A change needs a recent sign-in, a reason and, when there is another administrator, their approval within 72 hours. If that administrator is gone meanwhile, a new change replaces the one that waits. Changes are audited (`approval.settings`) and announced to the Alerter before and after.
 - **A recent sign-in.** Approving any kind except workflow and Flow approvals needs a sign-in in the last five minutes, or confirming it's you with your second factor or password when asked. A Flow approval needs one when its node's **Require Recent Sign-In** is on (off by default on **Approval** nodes, which then also need a signed-in member, so the resume link cannot answer them). Nodes that change infrastructure (**Run Action**, **Run Procedure**, **Stack**, **Run Command on Server**, [Create Proxmox Guest](flow-nodes/create-proxmox-guest.md), [SSH](flow-nodes/ssh.md) and [SFTP](flow-nodes/sftp.md)) always ask for it, and show the switch on and locked; Flows saved before keep working, their approvers are simply asked for a recent sign-in.
 - **Who sees it.** Approvals are listed to members of their workspace and to administrators. Approvals of a Flow, a workflow or a script on Server hosts are hidden from members who may not read that Flow or Action.
 
@@ -111,7 +126,10 @@ Each approval waits up to 30 days (7 by default) and then expires. Responses are
 |---|---|
 | `GET /api/approvals` | Approvals in your workspaces: waiting by default, `state=all` for recent ones; `workspace` and `run` filter. `canRespond` and `why` say whether you may answer. |
 | `GET /api/approvals/{id}` | One approval, with its `urls`. |
-| `POST /api/approvals/{id}/approve` | `{payload}`; needs a person's session (see [Rules for every approval](#rules-for-every-approval)) and, for every kind but workflow and Flow, a recent sign-in. 403 when you may not respond, 409 when already answered or expired. |
+| `GET /api/approvals/settings` | Whether the only administrator may approve their own requests, whether there are others, the Alerters, a recent removal and a change that waits. Administrators. |
+| `PUT /api/approvals/settings` | `{soleAdministrator, changeDays, alerterId, reason, version}`; a person's session with a recent sign-in. 200 when saved, 202 when another administrator has to approve it. |
+| `POST /api/approvals/settings/test` | `{alerterId}`: sends a test notice, which the rule needs. |
+| `POST /api/approvals/{id}/approve` | `{payload}`, and `reason` when `soleAdmin` is true; needs a person's session (see [Rules for every approval](#rules-for-every-approval)) and, for every kind but workflow and Flow, a recent sign-in. 403 when you may not respond, 409 when already answered or expired. |
 | `POST /api/approvals/{id}/reject` | `{message}`; needs a person's session like approving (403 for API keys and tokens where they could not approve), but no recent sign-in. |
 | `GET /hooks/approvals/{kind}/{run}/{key}?token=` | What the approval page shows. |
 | `POST /hooks/approvals/{kind}/{run}/{key}/resume?token=` | Approve with the body as the response. |

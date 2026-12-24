@@ -169,6 +169,10 @@ The **Alerts** page lists open alerts, critical first and then the newest.
 
 Core filters, sorts, groups and counts, 50 rows a page, so the numbers are exact however many alerts are open. Alerts about a server or resource you cannot read are neither listed nor counted.
 
+## What Changed Before an Alert
+
+**What Changed** under an alert lists the changes shortly before it, to what it is about or near it on the service map. They are likely related, not the cause. An administrator can also have new alerts list the top ones in their notifications. See [Recent Changes](CHANGE-TIMELINE.md#what-changed).
+
 ## Roles
 
 Everyone can see alerts. Operators and administrators can resolve them. Only administrators manage Alerters. Changes, tests and manual resolutions are recorded in Activity.

@@ -15,12 +15,15 @@ import (
 	"testing"
 	"time"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/software"
 	"wemanageit/internal/modules/supplychain"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/signing/signtest"
 	"wemanageit/internal/supplytest"
 	"wemanageit/internal/tenancy"
+	"wemanageit/internal/tenancy/workload"
 	"wemanageit/internal/vulnscan"
 )
 
@@ -321,6 +324,37 @@ func TestSupplyChain(t *testing.T) {
 	}
 	if outcomes["blocked"] != 3 || outcomes["warned"] != 1 || outcomes["passed"] != 2 {
 		t.Fatalf("decisions %+v", decisions)
+	}
+
+	// Tenants: the same rules, on the way to the server, after the deploy
+	// policies. What was checked is what the task names.
+	tenantWork := func(task agentprotocol.Task) (agentprotocol.Task, error) {
+		t.Helper()
+		return core.app.Agents.TenantAdmit(tenant.With(ctx, tenant.ID(7)), env, 7, task)
+	}
+	stack := func(image string) agentprotocol.Task {
+		return agentprotocol.Task{Kind: "compose", Action: "deploy", Project: "t7-app", Definition: "services:\n  web:\n    image: " + image + "\n", Tenant: "7"}
+	}
+	single := func(image string) agentprotocol.Task {
+		return agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/v1.45/containers/create?name=t7-web", Body: []byte(`{"Image":"` + image + `","HostConfig":{"Memory":9007199254740993}}`), Tenant: "7"}
+	}
+	if task, err := tenantWork(stack(web + ":1")); err != nil || !strings.Contains(task.Definition, web+":1@"+digest) {
+		t.Fatalf("a tenant's stack: %v\n%s", err, task.Definition)
+	}
+	if task, err := tenantWork(single(web + ":1")); err != nil || workload.ImageOf(task.Body) != image || !strings.Contains(string(task.Body), "9007199254740993") {
+		t.Fatalf("a tenant's container: %v\n%s", err, task.Body)
+	}
+	for _, task := range []agentprotocol.Task{stack(registry.Host + "/team/other:1"), single(registry.Host + "/team/other:1")} {
+		if _, err := tenantWork(task); !workload.IsRefused(err) || !strings.Contains(err.Error(), "/team/other:1") || strings.Contains(err.Error(), "Signed by us") {
+			t.Fatalf("a tenant's image that does not meet the rule: %v", err)
+		}
+	}
+	if task, err := tenantWork(agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/containers/x/stop", Tenant: "7"}); err != nil || task.Path != "/containers/x/stop" {
+		t.Fatalf("other tenant work: %v", err)
+	}
+	var asked int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM supply_decisions WHERE subject IN ('stack t7-app','container t7-web') AND outcome IN ('passed','blocked')`).Scan(&asked); err != nil || asked != 4 {
+		t.Fatalf("tenant decisions: %d %v", asked, err)
 	}
 
 	// An image no rule names is recorded, and refused when everything else is

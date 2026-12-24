@@ -1,6 +1,7 @@
 package workload
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -1048,6 +1049,18 @@ func ImageLabels(body []byte, labels map[string]string, ref string) ([]byte, err
 		return nil, refuse("an unreadable container configuration")
 	}
 	c["Image"] = ref
+	return json.Marshal(c)
+}
+
+// WithImage is a container create body that names another image.
+func WithImage(body []byte, image string) ([]byte, error) {
+	c := map[string]any{}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	if err := dec.Decode(&c); err != nil {
+		return nil, err
+	}
+	c["Image"] = image
 	return json.Marshal(c)
 }
 

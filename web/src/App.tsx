@@ -21,6 +21,7 @@ import {
   BookOpenCheck,
   CalendarClock,
   CalendarRange,
+  FileClock,
   CalendarDays,
   ChartGantt,
   Milestone,
@@ -199,6 +200,7 @@ import {
 } from "./lib/quickaccess";
 import FavouritesBlock from "./components/FavouritesBlock";
 import { useLive } from "./lib/live";
+import { forgetBrowser, refreshDevice } from "./lib/push";
 import GlobalSearch from "./modules/resources/GlobalSearch";
 // Overview is the default landing page, so it ships with the shell.
 import Overview from "./modules/resources/Overview";
@@ -255,6 +257,7 @@ import {
 import { poll } from "./lib/poll";
 import { healthOptions, useEnvironmentHealth } from "./lib/healthpoll";
 import { setCacheScope } from "./lib/pagecache";
+import { usePageTiming } from "./lib/pagetiming";
 import { PageLayer, routeWidth, useOpenViews } from "./lib/pagewidth";
 import {
   backupServers,
@@ -368,6 +371,7 @@ const NetworkInventory = lazy(
   () => import("./modules/network/NetworkInventory"),
 );
 const Devices = lazy(() => import("./modules/devices/Devices"));
+const Readiness = lazy(() => import("./modules/readiness/Readiness"));
 const RelatedPanel = lazy(() => import("./modules/inventory/RelatedPanel"));
 const SearchPage = lazy(() => import("./modules/search/SearchPage"));
 const Security = lazy(() => import("./modules/auth/Security"));
@@ -589,6 +593,9 @@ const Vulnerabilities = lazy(
 const Software = lazy(() => import("./modules/software/Software"));
 const SupplyChain = lazy(() => import("./modules/supplychain/SupplyChain"));
 const Compliance = lazy(() => import("./modules/compliance/Compliance"));
+const DeployPolicies = lazy(
+  () => import("./modules/deploypolicies/DeployPolicies"),
+);
 const Fail2banPage = lazy(() => import("./modules/fail2ban/Fail2ban"));
 const FirewallPage = lazy(() => import("./modules/firewall/Firewall"));
 const DetectionsPage = lazy(() => import("./modules/detections/Detections"));
@@ -650,6 +657,7 @@ const Wiki = lazy(() => import("./modules/wiki/Wiki"));
 // on first use too.
 const Runbooks = lazy(() => import("./modules/runbooks/Runbooks"));
 const ChangeCalendar = lazy(() => import("./modules/changes/ChangeCalendar"));
+const RecentChanges = lazy(() => import("./modules/changes/RecentChanges"));
 // Observe pages load on first use; Explore and the panels pull in Monaco,
 // uPlot and Apache Arrow, which stay out of the main bundle.
 const ObserveExplore = lazy(() => import("./modules/observe/pages/Explore"));
@@ -910,6 +918,17 @@ export default function App() {
   // The open page's title gets the Quick Access star; a resource page, the
   // Wiki and Page Not Found have none.
   useStarPage(user && !detail && !wiki && !missing ? page : null);
+  // How long each page takes to show its data, kept in this browser
+  // (lib/pagetiming.ts; Settings, Performance).
+  usePageTiming(
+    !user || missing
+      ? null
+      : wiki
+        ? "Wiki"
+        : detail
+          ? "Resource page: " + detail.kind
+          : page,
+  );
   // A sign-in's ?auth= outcome is spent once someone is signed in; link
   // outcomes are shown, then removed, by Account & security.
   useEffect(() => {
@@ -1236,6 +1255,10 @@ export default function App() {
       window.removeEventListener(maintenanceEvent, maintaining);
     };
   }, []);
+  // This browser's push registration stays current (lib/push.ts).
+  useEffect(() => {
+    if (user?.id) void refreshDevice();
+  }, [user?.id]);
   // fresh checks every environment's health now; the timer checks only what
   // is due. Neither waits for the answers (lib/healthpoll.ts).
   async function refresh(fresh = true) {
@@ -2035,6 +2058,7 @@ export default function App() {
   async function logout() {
     try {
       await api("/auth/logout", "POST");
+      await forgetBrowser();
       window.dispatchEvent(new Event("session-expired"));
     } catch (e) {
       setError(message(e));
@@ -2143,6 +2167,7 @@ export default function App() {
     ["Network inventory", Waypoints],
     ["Service map", Network],
     ["Hardware", Cpu],
+    ["Readiness", BadgeCheck],
     ["Fleets", Satellite],
     ["App templates", LayoutTemplate],
     ...(clusters.length ? [["Kubernetes", Ship] as [Page, typeof Server]] : []),
@@ -2170,6 +2195,7 @@ export default function App() {
     ["Software", PackageSearch],
     ["Supply chain", Signature],
     ["Compliance", ShieldCheck],
+    ["Deploy Policies", ShieldCheck],
     ["Fail2ban", ShieldBan],
     ["Firewall", BrickWall],
     ["Detections", Radar],
@@ -2385,6 +2411,7 @@ export default function App() {
       : []),
     // After the workspace pages, so Automation still opens on Workspace home.
     ["Change calendar", CalendarRange],
+    ["Recent changes", FileClock],
     ...(admin || automation.length > 0
       ? ([
           ["Approvals", BadgeCheck],
@@ -2949,6 +2976,7 @@ export default function App() {
                 {page === "Network inventory" && (
                   <NetworkInventory admin={admin} />
                 )}
+                {page === "Readiness" && <Readiness admin={admin} />}
                 {page === "Environments" && (
                   <Environments
                     environments={environments}
@@ -3122,6 +3150,13 @@ export default function App() {
                     <ChangeCalendar role={user.role} />
                   </Suspense>
                 )}
+                {page === "Recent changes" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading recent changes…" />}
+                  >
+                    <RecentChanges role={user.role} servers={environments} />
+                  </Suspense>
+                )}
                 {page === "Runbooks" && (
                   <Suspense
                     fallback={<RouteLoading label="Loading Runbooks…" />}
@@ -3259,7 +3294,10 @@ export default function App() {
                   />
                 )}
                 {page === "Approvals" && (admin || automation.length > 0) && (
-                  <Approvals workspace={workspaceId || undefined} />
+                  <Approvals
+                    workspace={workspaceId || undefined}
+                    admin={admin}
+                  />
                 )}
                 {page === "Git webhooks" && admin && <Webhooks />}
                 {page === "Security" && <Security user={user} />}
@@ -3509,11 +3547,13 @@ export default function App() {
                   <IncidentsOverview role={user.role} />
                 )}
                 {page === "Incidents" && <IncidentsRoute role={user.role} />}
-                {page === "On-call" && <OnCall role={user.role} />}
+                {page === "On-call" && (
+                  <OnCall role={user.role} userId={user.id} />
+                )}
                 {page === "Escalation policies" && (
                   <EscalationPolicies role={user.role} />
                 )}
-                {page === "My on-call" && <MyOnCall />}
+                {page === "My on-call" && <MyOnCall userId={user.id} />}
                 {page === "Incident reports" && <IncidentReports />}
                 {page === "Incident rules" && admin && <IncidentRules />}
                 {page === "Inbound integrations" && admin && (
@@ -3584,6 +3624,13 @@ export default function App() {
                 {page === "Azure containers" && <AzureContainers user={user} />}
                 {page === "Compliance" && (
                   <Compliance role={user.role} userId={user.id} />
+                )}
+                {page === "Deploy Policies" && (
+                  <DeployPolicies
+                    environments={environments}
+                    operator={user.role !== "viewer"}
+                    admin={admin}
+                  />
                 )}
                 {page === "Software" && <Software onOpen={openDetail} />}
                 {page === "Supply chain" && (

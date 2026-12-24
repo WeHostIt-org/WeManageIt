@@ -74,9 +74,15 @@ type Approval struct {
 	CanRespond bool `json:"canRespond"`
 	// Why says why the caller may not respond.
 	Why string `json:"why,omitempty"`
+	// SoleAdmin: the caller asked for it and may approve it only as the
+	// installation's only administrator, with a written reason (sole.go).
+	SoleAdmin bool `json:"soleAdmin,omitempty"`
 	// URLs are its links, for those who can see it.
 	URLs      *URLs `json:"urls,omitempty"`
 	startedID string
+	// soleOpened: the kind allows the only administrator to answer their
+	// own request, and nobody else could answer it when it opened.
+	soleOpened bool
 	// approvers are who belonged to Groups when it opened (snapshot is
 	// false for approvals from before they were kept).
 	approvers []string
@@ -131,6 +137,11 @@ type Request struct {
 	// StepUp asks the approver for a recent sign-in whatever the kind: for
 	// a Flow step whose Approval stands in for the person's own sign-in.
 	StepUp bool
+	// SoleAdmin lets whoever asked approve it when they are the
+	// installation's only administrator and nobody else could, despite
+	// DisallowSelf: with a recent sign-in, a written reason, an audit entry
+	// and a notice, while the approval settings allow it (sole.go).
+	SoleAdmin bool
 }
 
 type Module struct {
@@ -146,6 +157,9 @@ type Module struct {
 	// Answered is told about every approval someone answers, whatever its
 	// kind, for WeManageIt Event triggers.
 	Answered func(ctx context.Context, a Approval)
+	// Opened is told about every new approval and the people who may
+	// answer it, so they hear that it waits for them.
+	Opened func(ctx context.Context, a Approval, people []string)
 	// Separated reports whether someone may use a right separated from
 	// administration (always, while duties are not separated); nil does
 	// not check.
@@ -158,7 +172,14 @@ type Module struct {
 	// plugin token, a service account's token or an AI client. Nil checks
 	// only for AI clients and an Authorization header.
 	Session func(ctx context.Context) bool
-	kinds   map[string]Kind
+	// Notify queues a notice about what the only administrator approved
+	// for themselves or a change to the approval settings, for every
+	// administrator and the Alerter it names; Channels lists the Alerters
+	// that are turned on, and SendTest sends through one at once.
+	Notify   func(ctx context.Context, n Notice) error
+	Channels func(ctx context.Context) ([]Channel, error)
+	SendTest func(ctx context.Context, id, title, text string) error
+	kinds    map[string]Kind
 }
 
 // Kind is what a module that opens approvals of its own kind adds: who
@@ -275,10 +296,15 @@ INSERT INTO module_migrations VALUES('approvals',4);`); err != nil {
 	if _, err = tx.Exec(ctx, `ALTER TABLE approvals ADD COLUMN IF NOT EXISTS step_up boolean NOT NULL DEFAULT false`); err != nil {
 		return nil, err
 	}
+	if _, err = tx.Exec(ctx, soleSchema); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault}, nil
+	m := &Module{DB: db, Vault: vault}
+	m.RegisterKind(SettingsKind, Kind{StepUp: true, Resolved: m.settingsResolved})
+	return m, nil
 }
 
 // separatedRight is the right a kind of approval needs under separation of
@@ -302,14 +328,14 @@ func separatedRight(a Approval) (string, string) {
 // expired.
 const columns = `id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,
  COALESCE(started_by::text,''),started_by_name,CASE WHEN state='waiting' AND expires_at<now() THEN 'expired' ELSE state END,
- response,message,responder,created_at,expires_at,resolved_at,roles,approvers IS NOT NULL,COALESCE(approvers::text[],'{}'),responder_id,step_up`
+ response,message,responder,created_at,expires_at,resolved_at,roles,approvers IS NOT NULL,COALESCE(approvers::text[],'{}'),responder_id,step_up,sole_admin`
 
 func scan(row pgx.Row) (Approval, error) {
 	var a Approval
 	var form, resp []byte
 	err := row.Scan(&a.ID, &a.WorkspaceID, &a.Kind, &a.RunID, &a.Key, &a.SourceID, &a.SourceName, &a.Title, &a.Description, &form, &a.RequireAuth,
 		&a.DisallowSelf, &a.Groups, &a.startedID, &a.StartedBy, &a.State, &resp, &a.Message, &a.Responder, &a.CreatedAt, &a.ExpiresAt, &a.ResolvedAt, &a.Roles,
-		&a.snapshot, &a.approvers, &a.ResponderID, &a.StepUp)
+		&a.snapshot, &a.approvers, &a.ResponderID, &a.StepUp, &a.soleOpened)
 	if len(form) > 0 && string(form) != "null" {
 		a.Form = form
 	}
@@ -376,7 +402,7 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	}
 	// Who may answer is decided now: joining a group later does not make
 	// someone an approver of an approval already waiting.
-	_, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles,step_up,approvers)
+	tag, err := m.DB.Exec(ctx, `INSERT INTO approvals(id,workspace_id,kind,run_id,key,source_id,source_name,title,description,form,require_auth,disallow_self,groups,started_by,started_by_name,expires_at,roles,step_up,approvers)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,now()+make_interval(secs => $16),$17,$18,
  ARRAY(SELECT DISTINCT unnest(g.members) FROM workspace_groups g WHERE g.workspace_id=$2 AND lower(g.name)=ANY(SELECT lower(x) FROM unnest($13::text[]) x)))
  ON CONFLICT (kind,run_id,key) DO NOTHING`,
@@ -385,7 +411,54 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	if err != nil {
 		return Approval{}, err
 	}
-	return m.Get(ctx, q.Kind, q.RunID, q.Key)
+	a, err := m.Get(ctx, q.Kind, q.RunID, q.Key)
+	if err != nil || tag.RowsAffected() == 0 {
+		return a, err
+	}
+	if q.SoleAdmin && q.DisallowSelf && q.StartedBy.ID != "" {
+		// When it cannot be told, someone else must answer.
+		if n, err := others(ctx, m.DB, a, a.startedID); err == nil && n == 0 {
+			if _, err = m.DB.Exec(ctx, `UPDATE approvals SET sole_admin=true WHERE id=$1`, a.ID); err == nil {
+				a.soleOpened = true
+			}
+		}
+	}
+	if m.Opened != nil {
+		// Whoever opened it does not wait for the messages, and who may
+		// answer is each person's own right, not the opener's.
+		go m.tellApprovers(a)
+	}
+	return a, nil
+}
+
+// tellApprovers tells the people who may answer an approval that it waits: its
+// groups' members, else the people with its roles, else administrators.
+func (m *Module) tellApprovers(a Approval) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	rows, err := m.DB.Query(ctx, `SELECT u.id::text,u.username,u.role FROM users u WHERE u.kind='person' AND u.status='active' AND CASE WHEN $4='ai' THEN u.id::text=$5
+ WHEN cardinality($1::text[])>0 THEN u.id::text=ANY($2) WHEN cardinality($3::text[])>0 THEN u.role=ANY($3) ELSE u.role='admin' END ORDER BY lower(u.username) LIMIT 50`,
+		a.Groups, a.approvers, a.Roles, a.Kind, a.startedID)
+	if err != nil {
+		return
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (platform.User, error) {
+		var u platform.User
+		err := row.Scan(&u.ID, &u.Username, &u.Role)
+		return u, err
+	})
+	if err != nil {
+		return
+	}
+	people := []string{}
+	for _, u := range list {
+		if ok, _ := m.permit(ctx, a, u); ok && !m.hidden(ctx, a, u) {
+			people = append(people, u.ID)
+		}
+	}
+	if len(people) > 0 {
+		m.Opened(ctx, a, people)
+	}
 }
 
 // Get reads an approval by its run and key.
@@ -549,9 +622,13 @@ func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool,
 		return false, "This needs " + label + ", which is separated from administration"
 	}
 	if a.DisallowSelf && u.ID == a.startedID {
-		return false, "You started this run; someone else must approve it"
+		ok, why := m.soleMay(ctx, a, u)
+		if !ok {
+			return false, why
+		}
+		a.SoleAdmin = true
 	}
-	if len(a.Groups) > 0 {
+	if len(a.Groups) > 0 && !a.SoleAdmin {
 		member := slices.Contains(a.approvers, u.ID)
 		if !a.snapshot {
 			member = workspaces.InGroups(ctx, m.DB, a.WorkspaceID, u.ID, a.Groups)
@@ -611,8 +688,11 @@ var (
 )
 
 // respond resolves an approval: approved with a response, or rejected
-// with a message. Responder is a user name, or "" for a token.
-func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload map[string]any, message, responder string) (Approval, error) {
+// with a message. Responder is a user name, or "" for a token. entry is the
+// answer's audit entry: it is written first, in the transaction that
+// answers, and nothing happens without it. What waits for the answer is
+// told once that is done.
+func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload map[string]any, message, responder string, entry platform.AuditEntry) (Approval, error) {
 	state := "rejected"
 	var resp any
 	if approve {
@@ -633,7 +713,7 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 		}
 		resp = string(raw)
 	}
-	if len(message) > 2000 {
+	if len([]rune(message)) > 2000 {
 		return a, errors.New("Use a message of up to 2000 characters")
 	}
 	responderID := ""
@@ -643,13 +723,46 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 	if responder == "" {
 		responder = "resume link"
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE approvals SET state=$2,response=$3::jsonb,message=$4,responder=$5,responder_id=$6,resolved_at=now() WHERE id=$1 AND state='waiting' AND expires_at>=now()`,
-		a.ID, state, resp, message, responder, responderID)
+	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		var alerter string
+		own := a.SoleAdmin && approve
+		if own {
+			// Who else could approve is counted, and the approval given,
+			// while nobody can join or leave.
+			if err := holdPeople(ctx, tx); err != nil {
+				return err
+			}
+			why, err := m.sole(ctx, tx, a, responderID)
+			if err != nil {
+				return err
+			}
+			if why != "" {
+				return refusal{403, why}
+			}
+			if err = tx.QueryRow(ctx, `SELECT alerter_id FROM approval_settings WHERE id=1`).Scan(&alerter); err != nil {
+				return err
+			}
+		}
+		if err := recorded(ctx, platform.WriteAudit(ctx, tx, entry)); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE approvals SET state=$2,response=$3::jsonb,message=$4,responder=$5,responder_id=$6,resolved_at=now() WHERE id=$1 AND state='waiting' AND expires_at>=now()`,
+			a.ID, state, resp, message, responder, responderID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errChanged
+		}
+		if own {
+			return m.announce(ctx, Notice{Key: "approvals.sole:" + a.ID, Title: "An administrator approved their own request", AlerterID: alerter,
+				Text:    responder + " is the only administrator and approved what they asked for: " + a.Title + ". " + message,
+				Details: map[string]string{"user": responder, "approval": a.ID}})
+		}
+		return nil
+	})
 	if err != nil {
 		return a, err
-	}
-	if tag.RowsAffected() == 0 {
-		return a, errChanged
 	}
 	out, err := m.ByID(ctx, a.ID)
 	// A registered kind's Resolved replaces the single Resolved hook.

@@ -42,6 +42,8 @@ Agents report their machine identity while **host management** is on for the ser
 - **Criticality**: 1 (critical) to 4 (low). **Effective criticality** includes what depends on the asset: a server running a critical service is critical.
 - **Stage**: production, staging, development or test, set by hand or from a `stage:` or `env:` tag.
 
+[Readiness](READINESS.md) uses a service's owner as its team and its criticality as its tier, and scores how ready the service is for production.
+
 ## Hardware
 
 **Infrastructure → Hardware** lists servers and equipment with manufacturer, model, serial, asset tag, site and rack, lifecycle, warranty, end of life and cost centre: the model with its manufacturer under it, the serial with its asset tag, and the lifecycle with its warranty and end-of-life dates. Discovered values fill the fields; a value you change is kept as an override, shown beside what discovery reports. Warranty alerts fire 90 and 30 days before the end (configurable under **Sources and Settings → Warranty and Ownership**). **Import CSV** checks the file before importing; **Export CSV** exports the list.
@@ -49,6 +51,8 @@ Agents report their machine identity while **host management** is on for the ser
 ## Service map
 
 **Infrastructure → Service map** draws the estate left to right: entry points, then workloads, compute and storage. Focus on an asset with a depth and direction, or group the whole estate by kind, project, owner, stage, server, workspace or site and expand groups. Filters narrow it by owner, project and stage. Layers add incidents, compliance findings and recent changes, and the **Network Paths** layer how each Server is reached, with filters by path, Server, network and finding ([Network Paths](NETWORK-PATHS.md#on-the-service-map)). Health is shown by icon and word: down, degraded, maintenance, OK or unknown, and an outline marks assets at risk because something they rely on is down. Arrow keys move along relationships; **Table** shows the same map as a table. Views can be saved and shared with a group or the organization.
+
+An asset's page also shows [What Changed](CHANGE-TIMELINE.md#what-changed): the latest changes to it or near it on the map.
 
 ## Impact before disruptive actions
 

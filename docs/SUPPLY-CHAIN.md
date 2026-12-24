@@ -99,6 +99,16 @@ Rules from before this requirement that named no signers show **Needs Signers**.
 | Containers: create, replace, move and relocate | The same |
 | Swarm: services and stacks | The service is pinned to the digest that was checked |
 | Kubernetes: manifests, Helm charts, image changes and the API proxy | Under a blocking rule the image must be written with its digest, because the cluster pulls it itself |
+| [Tenants](TENANCY.md): stacks and containers | On the way to the server. A tenant only uses images that are there already; the work is pinned to what was checked. A tenant learns which image was refused, not the rule |
+
+These rules never replace another check, and no other check replaces them. A deployment has to pass each one, in this order, and the first that refuses ends it:
+
+1. The server's own restrictions, or the tenant's limits
+2. [Readiness](READINESS.md) rules
+3. [Deploy Policies](DEPLOY-POLICIES.md) and [vulnerability](VULNERABILITIES.md) rules. For a Stack the policies come first, since they only read its file; for a container the vulnerability rules do
+4. Supply chain rules, last, on the images as they are then
+
+An override or an exception in Deploy Policies does not skip the supply chain rules.
 
 What runs is exactly the content that was checked: a container is created from its ID, and a Stack is compared after it starts. A tag that moves in between stops the deployment.
 

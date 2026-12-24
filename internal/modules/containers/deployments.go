@@ -485,7 +485,7 @@ func (m *Module) executeContainer(ctx context.Context, raw json.RawMessage, out 
 			return err
 		}
 	}
-	if in.content, err = m.check(ctx, in.Environment, in.Input.Name, in.Input.Image, out); err != nil {
+	if in.content, err = m.check(ctx, in.Environment, in.Input.Name, in.Input.Image, in.Config, out); err != nil {
 		return err
 	}
 	if in.Original != nil && in.Input.Pull {
@@ -668,7 +668,7 @@ func (m *Module) CreateNow(ctx context.Context, environmentID string, in CreateI
 			return "", err
 		}
 	}
-	content, err := m.check(ctx, env, in.Name, in.Image, out)
+	content, err := m.check(ctx, env, in.Name, in.Image, config, out)
 	if err != nil {
 		return "", err
 	}
@@ -724,7 +724,7 @@ func (m *Module) ReplaceNow(ctx context.Context, environmentID string, in Create
 			return "", err
 		}
 	}
-	content, err := m.check(ctx, env, in.Name, in.Image, out)
+	content, err := m.check(ctx, env, in.Name, in.Image, config, out)
 	if err != nil {
 		return "", err
 	}

@@ -1623,6 +1623,14 @@ function changes(
       out.push(
         `Hook ${g.split(":")[1]} may now ${g.split(":").slice(2).join(" ")}`,
       );
+  const defaults = new Set(grants(prev));
+  for (const f of next.connection.fields ?? []) {
+    const own = `guarded-default:${f.id}=`;
+    if (grants(next).some((g) => g.startsWith(own) && !defaults.has(g)))
+      out.push(
+        `New connections now start with ${f.label} as ${String(f.default)}, which they keep without the approval a change needs`,
+      );
+  }
   const schedules = new Set((prev.schedules ?? []).map((s) => s.handler));
   for (const s of next.schedules ?? [])
     if (!schedules.has(s.handler))

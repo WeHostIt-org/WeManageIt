@@ -106,11 +106,13 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | --- | --- |
 | Network Inventory | `wmi_network_search` (an address, MAC address or name) and `wmi_network_prefixes` (how full each prefix is): see [Network Inventory](NETWORK-INVENTORY.md) |
 | Devices | `wmi_devices_list` (state, system, updates and policy results of each device) and `wmi_devices_policies`: see [Devices](DEVICES.md) |
-| Inventory and Service Map | `wmi_inventory_list_assets`, `wmi_inventory_get_asset`, `wmi_inventory_service_map` |
+| Inventory and Service Map | `wmi_inventory_list_assets`, `wmi_inventory_get_asset`, `wmi_inventory_service_map`; [readiness](READINESS.md): `wmi_readiness_overview`, `wmi_readiness_list`, `wmi_readiness_get` |
+| Deploy Policies | [`wmi_deploy_policies_list`, `wmi_deploy_policies_violations`, `wmi_deploy_policies_decisions`](DEPLOY-POLICIES.md) |
+| Status | `wmi_monitors_list`, [`wmi_journey_runs`](JOURNEYS.md) |
 | Servers | `wmi_servers_list`, `wmi_servers_host_status` |
 | Containers | `wmi_containers_list`, `wmi_containers_summary`, `wmi_updates_list_proposals` (image [update proposals](UPDATE-PROPOSALS.md); AI never applies them) |
 | Logs | `wmi_containers_logs` (decided by the container read, by name, and its Server; at most the AI policy's lines and window; counted against the person's hourly AI log reads; audited as `ai.logs.read`; secrets masked) |
-| Observe | `wmi_observe_query` (PromQL, LogQL or TraceQL on a data source, decided by the kind of source: see below), `wmi_observe_list_datasources`, `wmi_observe_list_alert_rules`, `wmi_observe_rule_state`, `wmi_observe_get_trace` |
+| Observe | `wmi_observe_query` (PromQL, LogQL or TraceQL on a data source, decided by the kind of source: see below), `wmi_observe_list_datasources`, `wmi_observe_list_alert_rules`, `wmi_observe_rule_state`, `wmi_observe_get_trace`, `wmi_slo_list`, `wmi_slo_get`, `wmi_slo_breaches`, `wmi_slo_report` |
 | Dashboards | `wmi_dashboards_list` |
 | Alerts | `wmi_alerts_list` |
 | Incidents and On-Call | `wmi_incidents_list`, `wmi_incidents_get`, `wmi_incidents_timeline`, `wmi_oncall_now` |
@@ -118,6 +120,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Recovery | `wmi_recovery_overview`, `wmi_recovery_plans_list`, `wmi_recovery_plans_get`, `wmi_recovery_runs_list`, `wmi_recovery_runs_get`, `wmi_recovery_drill_results`, `wmi_recovery_report`: read only, as you; AI never starts, approves or decides runs or drills, and sees no cutover records or values |
 | Audit Trail | `wmi_audit_list` |
 | Change Calendar | `wmi_changes_calendar` |
+| Recent Changes | `wmi_changes_list`, `wmi_changes_related` |
 | Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings`, `wmi_supply_chain_search` (what uses a component) and `wmi_supply_chain_images` (signatures and base images): see [Supply Chain](SUPPLY-CHAIN.md) |
 | Cost | `wmi_cost_summary` |
 | Notifications | `wmi_notifications_inbox` |
@@ -126,12 +129,13 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Docs Spaces | `wmi_docs_list_spaces`, `wmi_docs_search_pages`, `wmi_docs_get_page`: the Docs spaces and pages you may read, through the space and page rules as you, secrets masked |
 | Infrastructure as Code | `wmi_iac_list_projects` (without variables), `wmi_iac_list_runs`, `wmi_iac_get_run` (masked output), `wmi_iac_list_drift`, `wmi_iac_list_resources`. There is no tool to plan or apply, or to read state, outputs or plan files |
 | Proxmox | `wmi_proxmox_list_provisions`: a cluster's recent guest creations; `wmi_proxmox_plan_guest`: what creating a guest would do (name, node, address, actions, the bootstrap steps with secrets masked), creating nothing. No AI tool creates, changes or deletes a guest |
+| Plugins | `wmi_plugins_list_tools`: the read-only tools installed plugins offer; `wmi_plugins_run_tool`: run one, such as asking a reverse proxy plugin which route answers an address. WeManageIt lets a tool send only `GET` and `HEAD` requests to the connection's own addresses and keeps it from servers' files. Secrets in the answer and in errors are masked. No AI tool runs a plugin's actions |
 | Remote Access | `wmi_remote_list_connections`: the remote connections you may see, with the stored credential's name, never the credential; `wmi_remote_list_sessions`: the sessions you may see (who, where, when), never their content; `wmi_remote_list_requests`: your access requests. AI clients never watch, join or open a session, move files, forward ports or read a recording's content; no setting enables it |
 | Plans | `wmi_requests_status`: the state of a propose or act request the client made |
 
 The Automation, Cloud, Firewall and Security analytics read tools described below are listed for AI clients too, in their own domains.
 
-A read tool's calls can only read: anything but `GET` (and the read-only Observe query and Proxmox plan) is refused.
+A read tool's calls can only read: anything but `GET` (and the read-only Observe query, Proxmox plan and plugin tools) is refused.
 
 `wmi_docs_get_page` is also decided for the page itself (item `page` with its ID), so a rule on one page applies. `get_run` is decided for the run itself (item `execution` with its ID on **Executions**), so a rule on one run applies to its output. `wmi_observe_query` on a logs source is a log read for AI like any other: it needs **Let AI read logs people can read**, reads at most the policy's lines from a window cut to its minutes, counts against the person's hourly AI log reads and is audited as `ai.logs.read`. `wmi_observe_query` is decided by the kind of data source it reads, besides Explore's `read.metrics`: a logs source (Loki, Elasticsearch and the like) needs the `logs` capability on the Logs browser and the **Logs** domain, traces need `read.state` on Traces, profiles `read.metrics` on Profiles, and SQL and other table sources, whose rows can hold anything, need `read.personal`. Its results are masked for secrets like container logs. Run output from `get_run` and `list_runs` is masked too, and `list_runs`'s text search reads only the masked output.
 

@@ -47,7 +47,7 @@ func (m *Manifest) ContributionHandlers() map[string]bool {
 		add(c.SiteRoute.Apply)
 		add(c.SiteRoute.Remove)
 	}
-	if m.API >= 18 && c.Network != nil {
+	if m.API >= 19 && c.Network != nil {
 		add(c.Network.Leases)
 		add(c.Network.Records)
 		add(c.Network.Apply)

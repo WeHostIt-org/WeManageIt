@@ -31,6 +31,9 @@ type Module struct {
 	// supply chain rules, after Gate. after, when not nil, compares what came
 	// up with what was checked.
 	Admit func(ctx context.Context, env environments.Environment, project, action string, compose func(action string, out io.Writer) error, out io.Writer) (after func(ctx context.Context, out io.Writer) error, err error)
+	// Ready, when set, refuses to deploy, create or start a project whose
+	// service is held back (docs/READINESS.md), before anything else runs.
+	Ready func(ctx context.Context, env environments.Environment, project string) error
 	// Owner reports the Resource Sync or Git repository managing a stack.
 	Owner OwnerLookup
 	// ProjectsDir holds the files of projects deployed with their
@@ -47,6 +50,9 @@ type Module struct {
 	// Policy, when set, checks a deployment's Compose files against the
 	// governance policies of the environment's groups before deploying.
 	Policy func(ctx context.Context, env environments.Environment, project string, files []string, out io.Writer) error
+	// Rules checks everything known about a deployment, with the values its
+	// variables will have, before Compose creates anything (deploy policies).
+	Rules func(ctx context.Context, env environments.Environment, d Deployment, out io.Writer) error
 	// GitFetch fetches Git Stacks' commits on Core; GitRepository checks a
 	// Git Stack's repository when it is saved. The git module sets both.
 	GitFetch      GitFetch

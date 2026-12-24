@@ -25,7 +25,7 @@ import (
 // plugins builds, signs and publishes plugins, and installs them on Core.
 func (c *CLI) plugins(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return usageError("plugin init|check|node|pack|keygen|index|list|install|uninstall")
+		return usageError("plugin init|check|node|pack|keygen|index|list|tools|tool|install|uninstall")
 	}
 	rest, flags := splitFlags(args[1:])
 	switch args[0] {
@@ -122,6 +122,13 @@ func (c *CLI) plugins(ctx context.Context, args []string) error {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%v\n", p.ID, p.Manifest.Name, p.Version, p.Tier, p.SourceName, p.Configured)
 		}
 		return tw.Flush()
+	case "tools":
+		return c.pluginTools(ctx, flags["json"] == "true")
+	case "tool":
+		if len(rest) < 2 {
+			return usageError("plugin tool <plugin> <tool> [input=value ...] [--connection NAME]")
+		}
+		return c.pluginTool(ctx, rest[0], rest[1], rest[2:], flags["connection"])
 	case "install":
 		if len(rest) != 1 {
 			return usageError("plugin install <file.wmip|id> [--yes] [--detach]")

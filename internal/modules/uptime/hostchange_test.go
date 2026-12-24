@@ -22,17 +22,17 @@ func TestKeptAcrossHosts(t *testing.T) {
 		{"new host, secrets re-entered or cleared", `{"url":"https://evil.example.net/","headers":{"A":"b"},"auth":{"method":"oauth2","tokenUrl":"https://login.example.com/token"}}`, []string{"auth.clientSecret"}, []string{}},
 	} {
 		in := &MonitorInput{Spec: json.RawMessage(c.spec), ClearSecrets: c.clear}
-		got := keptAcrossHosts(old, in, stored)
+		got := keptAcrossHosts(old, nil, in, stored)
 		if !slices.Equal(got, c.want) && !(len(got) == 0 && len(c.want) == 0) {
 			t.Errorf("%s: kept %v, want %v", c.name, got, c.want)
 		}
 	}
 	tcp := json.RawMessage(`{"hostname":"db.example.com","port":5432}`)
 	in := &MonitorInput{Spec: json.RawMessage(`{"hostname":"db.evil.net","port":5432}`)}
-	if got := keptAcrossHosts(tcp, in, map[string]any{"databaseConnectionString": "postgres://u:p@db.example.com/x"}); len(got) != 1 {
+	if got := keptAcrossHosts(tcp, nil, in, map[string]any{"databaseConnectionString": "postgres://u:p@db.example.com/x"}); len(got) != 1 {
 		t.Fatalf("hostname change kept %v", got)
 	}
-	if got := keptAcrossHosts(tcp, in, nil); len(got) != 0 {
+	if got := keptAcrossHosts(tcp, nil, in, nil); len(got) != 0 {
 		t.Fatalf("nothing stored: %v", got)
 	}
 }

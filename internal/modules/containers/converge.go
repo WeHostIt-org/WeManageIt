@@ -42,15 +42,15 @@ func (m *Module) Converge(ctx context.Context, env environments.Environment, tls
 			return err
 		}
 	}
+	content, err := m.check(ctx, env, in.Name, in.Image, config, out)
+	if err != nil {
+		return err
+	}
 	e, err := NewEngine(ctx, env, tls, m.agentTransport())
 	if err != nil {
 		return err
 	}
 	defer e.Close()
-	content, err := m.admit(ctx, env, in.Name, in.Image, out)
-	if err != nil {
-		return err
-	}
 	return converge(ctx, e, containerExecution{Input: in, Environment: env, TLS: tls, Config: config, content: content}, out)
 }
 

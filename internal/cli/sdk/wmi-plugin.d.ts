@@ -98,6 +98,25 @@ export interface Context<Connection = Record<string, unknown>> {
   // API 17
   /** Host backups.read: backup coverage of the servers named (every server when none, at most 200). */
   backups: { state(servers?: string[]): Promise<BackupCoverage> };
+  // API 20
+  /** Host files: the folders connection.folders declares, on the server the connection chose. */
+  files: {
+    /** The files with the folder's extensions; links are left out. */
+    list(folder: string): Promise<{ name: string; size: number; modified: string }[]>;
+    /** A file as text, or null when it is not there. No name for a one-file folder. */
+    read(folder: string, name?: string): Promise<{ content: string; sha256: string } | null>;
+    /**
+     * Replaces the file whole, or creates it, in a guarded action only.
+     * expect is the sha256 last read; without it the file must not exist.
+     * backup keeps the replaced content beside it as <name>.wmi-backup.
+     */
+    write(
+      folder: string,
+      name: string,
+      content: string,
+      o?: { expect?: string; mode?: "0600" | "0640" | "0644"; backup?: boolean },
+    ): Promise<{ sha256: string }>;
+  };
 }
 
 /** Backup coverage (API 17, host backups.read), trimmed for plugins: no
@@ -156,7 +175,7 @@ export interface SiteRouteMade { id: string; note?: string }
 /** What a site route's remove handler gets. */
 export interface SiteRouteRemoval { key: string; host: string; id: string }
 
-/** What a leases handler returns (contributes.network, API 18): the addresses in use now. */
+/** What a leases handler returns (contributes.network, API 19): the addresses in use now. */
 export interface NetworkLeases { leases: { address: string; mac?: string; name?: string }[] }
 
 /** What a records handler returns (contributes.network): the DNS zones it keeps, with whole names. */

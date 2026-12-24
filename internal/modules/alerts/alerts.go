@@ -241,6 +241,12 @@ const (
 	// cleared; an unknown service resolves nothing.
 	RecoveryRPOBreach = "recovery_rpo_breach"
 	RecoveryUntested  = "recovery_untested"
+	// ReadinessShortfall is a service below the level a readiness rule asks
+	// of its tier (warning, key readiness_shortfall:<rule>:<service>);
+	// ReadinessSlipped one that lost a level within a week (warning, key
+	// readiness_slipped:<service>).
+	ReadinessShortfall = "readiness_shortfall"
+	ReadinessSlipped   = "readiness_slipped"
 	// RemoteBreakGlass is a break-glass use in Remote Access (critical,
 	// already resolved: one notification per use).
 	RemoteBreakGlass = "remote_break_glass"
@@ -266,7 +272,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, UpdateProposal}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, UpdateProposal}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -303,6 +309,11 @@ type Event struct {
 	// of their rules (an uptime monitor's chosen Alerters); each still
 	// applies its minimum level and send-resolved setting.
 	Route []string
+	// Must marks a notice nobody's settings may silence, about how this
+	// installation is administered: every administrator's notifications get
+	// it whatever they chose, the Alerters in Route whatever their minimum
+	// level, and other Alerters by their rules as usual.
+	Must bool
 	// Tags are the tag IDs of the monitor an uptime alert is about, for
 	// allowlists and blocklists of monitor tags.
 	Tags []string
@@ -443,6 +454,11 @@ type Module struct {
 	// RunbookLink is the best Runbook for an alert sent through an Alerter
 	// (package runbooks): its name and absolute address, or "".
 	RunbookLink func(ctx context.Context, alerter, alertType string) (name, url string)
+	// TopChanges are the changes shortly before an alert and near what it
+	// is about, in words, for its notification (package changes). contact
+	// is the contact method it goes to, whose person sees only what they
+	// may read, or empty for a Channel. Nil or empty adds nothing.
+	TopChanges func(ctx context.Context, contact string, a Alert) []string
 	// ChatPost sends a notification to a channel of a ChatOps connection
 	// (package chatops).
 	ChatPost func(ctx context.Context, channel string, n Notification) error
@@ -645,7 +661,10 @@ func (m *Module) signal() {
 
 // matches reports whether an Alerter's rules select an alert.
 func (a Alerter) matches(e Event) bool {
-	if len(e.Route) > 0 {
+	if e.Must && a.Enabled && slices.Contains(e.Route, a.ID) {
+		return true
+	}
+	if len(e.Route) > 0 && !e.Must {
 		// A scheduled report goes to the Alerters it names whatever their
 		// minimum level: it is info, and choosing them was the point.
 		return a.Enabled && slices.Contains(e.Route, a.ID) && (levels[e.Level] >= levels[a.MinLevel] || e.Type == ObservabilityReport)
@@ -964,8 +983,9 @@ var permissionKinds = map[string]string{"environment": "server", "stack": "stack
 
 // AdminOnlyKinds are resource kinds of alerts about no Server that only
 // administrators see: Proxmox clusters and backup servers, and Network
-// Paths findings without a Server (a guest with no outbound path).
-var AdminOnlyKinds = map[string]bool{"proxmox": true, "proxmox-backup-server": true, "network-path": true}
+// Paths findings without a Server (a guest with no outbound path), and
+// readiness, whose alerts name a service of the inventory.
+var AdminOnlyKinds = map[string]bool{"proxmox": true, "proxmox-backup-server": true, "network-path": true, "readiness": true}
 
 // scoped keeps the alerts about resources reach allows: the server an
 // alert names, and the stack, swarm or monitor it is about. Alerts about

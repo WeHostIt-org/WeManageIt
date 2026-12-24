@@ -24,10 +24,18 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/perfcache"
+	"wemanageit/internal/platform/tenant"
 )
 
 type Module struct {
 	DB *pgxpool.Pool
+	// TenantRules checks a tenant's prepared work against the operator's
+	// deploy policies, after the tenant workload policy.
+	TenantRules func(ctx context.Context, serverID string, t tenant.ID, task agentprotocol.Task) error
+	// TenantAdmit checks the images of a tenant's prepared work by the supply
+	// chain rules, after TenantRules, and returns the task to send: naming
+	// exactly the content that was checked where a rule holds to it.
+	TenantAdmit func(ctx context.Context, serverID string, t tenant.ID, task agentprotocol.Task) (agentprotocol.Task, error)
 	// Perf, when set, holds agents' last-seen times in Valkey for batched
 	// writes (docs/PERFORMANCE.md); seenWrites is what this Core last
 	// wrote to the agents table for each agent.

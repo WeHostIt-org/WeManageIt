@@ -56,6 +56,7 @@ test("the sections Core maps notifications to exist", () => {
     "observe/query-library",
     "automation",
     "automation/change-calendar",
+    "automation/recent-changes",
     "ai/ai-usage",
     "automation/executions",
     "automation/procedures",

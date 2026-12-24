@@ -29,6 +29,7 @@ import {
 } from "./shared";
 import { TabStrip, tabKeys } from "../../components/workspace";
 import { serves, useEdition } from "../../lib/edition";
+import WhatChanged from "../changes/WhatChanged";
 import { AssetDocs } from "../docs/Live";
 
 type Tab =
@@ -236,6 +237,7 @@ function Overview({
           </p>
         )}
       </section>
+      <WhatChanged objects={["asset:" + asset.id]} />
       {asset.description && <p>{asset.description}</p>}
       {serves(edition, "docs") && <AssetDocs assetId={asset.id} />}
       {asset.links.length > 0 && (

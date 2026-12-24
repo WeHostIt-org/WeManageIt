@@ -76,7 +76,7 @@ func TestStatusDesign(t *testing.T) {
 		}
 	}
 	f.decode(f.call(f.admin, "GET", base, nil, 200), &design)
-	if design.Published != nil || design.Draft != nil || len(design.Starters) != 5 || design.Starters[0].ID != "graphite" || len(design.Reference.Slots) != 15 ||
+	if design.Published != nil || design.Draft != nil || len(design.Starters) != 5 || design.Starters[0].ID != "graphite" || len(design.Reference.Slots) != 16 ||
 		len(design.Reference.Classes) < 50 || len(design.Reference.Variables) < 15 || design.Reference.Slots[0].Attributes == nil {
 		t.Fatalf("empty design %+v", design)
 	}

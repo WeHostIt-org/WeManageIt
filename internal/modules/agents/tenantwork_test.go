@@ -262,6 +262,50 @@ func TestTenantWorkDelivered(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The operator's deploy policies see the prepared task and can refuse it.
+	m.TenantRules = func(_ context.Context, id string, t tenant.ID, task agentprotocol.Task) error {
+		if id != h.shared.ID || t != tenantA || !strings.Contains(task.Path, "name=t7-web") {
+			return errors.New("not the prepared task")
+		}
+		return &workload.Refused{What: "an image without a version"}
+	}
+	if _, err := m.start(ctx, h.shared.ID, agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/containers/create?name=web", Body: []byte(body)}); !workload.IsRefused(err) || !strings.Contains(err.Error(), "an image without a version") {
+		t.Fatalf("deploy policies were not asked: %v", err)
+	}
+
+	// The supply chain rules come after them: not asked once the policies
+	// refuse, able to refuse by themselves, and able to pin the image, but
+	// not to turn the task into something the workload policy refuses.
+	create := agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/containers/create?name=web", Body: []byte(body)}
+	asked, become := 0, ""
+	m.TenantAdmit = func(_ context.Context, id string, t tenant.ID, task agentprotocol.Task) (agentprotocol.Task, error) {
+		asked++
+		if id != h.shared.ID || t != tenantA || !strings.Contains(task.Path, "name=t7-web") {
+			return task, errors.New("not the prepared task")
+		}
+		if become == "" {
+			return task, &workload.Refused{What: "an unsigned image"}
+		}
+		task.Body = []byte(strings.Replace(string(task.Body), `"nginx"`, become, 1))
+		return task, nil
+	}
+	if _, err := m.start(ctx, h.shared.ID, create); err == nil || asked != 0 {
+		t.Fatalf("the supply chain rules replaced the deploy policies: asked %d, %v", asked, err)
+	}
+	m.TenantRules = func(context.Context, string, tenant.ID, agentprotocol.Task) error { return nil }
+	if _, err := m.start(ctx, h.shared.ID, create); !workload.IsRefused(err) || !strings.Contains(err.Error(), "an unsigned image") || asked != 1 {
+		t.Fatalf("the supply chain rules were not asked: asked %d, %v", asked, err)
+	}
+	become = `"sha256:checked"`
+	if sent, err := m.tenantTask(ctx, h.shared.ID, tenantA, create); err != nil || !strings.Contains(string(sent.Body), become) {
+		t.Fatalf("the pinned image was not sent: %v %s", err, sent.Body)
+	}
+	become = `"nginx","HostConfig":{"Privileged":true}`
+	if _, err := m.tenantTask(ctx, h.shared.ID, tenantA, create); err == nil {
+		t.Fatal("a task changed after the check was not checked again")
+	}
+	m.TenantRules, m.TenantAdmit = nil, nil
+
 	// A port another tenant publishes: Core asks the agent (as the
 	// platform), then refuses without sending the create.
 	withPort := `{"Image":"nginx","HostConfig":{"Memory":1000000,"NanoCpus":1000,"PidsLimit":10,"NetworkMode":"t7-net","PortBindings":{"80/tcp":[{"HostPort":"8080"}]}}}`
