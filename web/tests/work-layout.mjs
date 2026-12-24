@@ -377,12 +377,18 @@ try {
   ]) {
     await page.goto(base + "/#Your%20work");
     await expect(page.getByRole("tab", { name: /^Assigned/ })).toBeVisible();
+    // The next link needs this visit recorded, which happens after opening.
+    const visited = want.startsWith("#work-project/")
+      ? page.waitForResponse((r) =>
+          r.url().endsWith(`/projects/${want.split("/")[1]}/visit`),
+        )
+      : null;
     await page.goto(base + "/" + old);
     await expect
       .poll(hash, { message: old })
       .toContain(want.replace("%20", " ").replace("+", " "));
     await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    await visited;
   }
   await expect(page.getByLabel("Saved Filter")).toHaveValue("all");
   await expect(page.getByLabel("Assignee")).toHaveValue("me");
