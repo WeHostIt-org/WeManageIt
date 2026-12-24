@@ -7,16 +7,43 @@
 .running-executions .inbox-popover {
   width: min(360px, calc(100vw - 32px));
 }
-.running-executions .inbox-popover h2 {
+.running-executions .inbox-popover li:not(.unread) {
+  opacity: 1;
+}
+/* The list stands by itself, in the header's panel or elsewhere. */
+.running-list :is(h2, h3, h4) {
   margin: var(--space-8) var(--space-12) var(--space-4);
   font-size: var(--text-detail);
   color: var(--secondary);
 }
-.running-executions .inbox-popover p {
+.running-list p {
   margin: 0 var(--space-12) var(--space-8);
 }
-.running-executions .inbox-popover li:not(.unread) {
-  opacity: 1;
+.running-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.running-list li button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-8) var(--space-12);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--foreground);
+  text-align: left;
+}
+.running-list li button:hover {
+  background: var(--panel-raised);
+}
+.running-list :is(strong, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.running-list small {
+  color: var(--secondary);
 }
 .running-foot {
   display: flex;

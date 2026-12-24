@@ -1,69 +1,33 @@
 // The header's executions button, with how many of the person's executions
 // run now, and the notice that says one finished, on whatever page they are
 // (docs/JOBS.md, Closing The Window). tracker.ts decides what is in both.
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Activity, X } from "lucide-react";
-import { api, executionStartedEvent } from "../../lib/api";
+import { executionStartedEvent } from "../../lib/api";
 import { feed } from "../../lib/live";
-import { inBackground } from "../../lib/loading";
 import { poll } from "../../lib/poll";
 import ErrorBoundary from "../../components/ErrorBoundary";
-import { Ago, Status } from "../../components/workspace";
+import { Status } from "../../components/workspace";
 import { stateWords, toneOf, type Job } from "./model";
-import { ExecutionTracker, retry } from "./tracker";
+import {
+  executions,
+  executionWindow,
+  RunningList,
+  showExecution,
+  useExecutions,
+  whatRan,
+} from "./RunningList";
+import { retry } from "./tracker";
 import "./running.css";
 
 const JobDialog = lazy(() =>
   import("./JobDialog").then((m) => ({ default: m.JobDialog })),
 );
 
-/** executions is the app's one tracker. */
-export const executions = new ExecutionTracker({
-  read: (path) => inBackground(() => api(path)),
-  setTimer: (fn, ms) => setTimeout(fn, ms),
-  clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
-  // Storage can be off or full; then a reload starts afresh.
-  load: (key) => {
-    try {
-      return sessionStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  save: (key, value) => {
-    try {
-      sessionStorage.setItem(key, value);
-    } catch {
-      /* As above. */
-    }
-  },
-});
-const useExecutions = () =>
-  useSyncExternalStore(
-    executions.subscribe,
-    executions.snapshot,
-    executions.snapshot,
-  );
-
 /** countName is the button's name, with what it counts. */
 export function countName(running: number, more = false) {
   if (!running) return "Your executions, none running";
   return `Your executions, ${running}${more ? " or more" : ""} running`;
-}
-/** whatRan names an execution. A Stack's label is its name and Server, so
- * its action goes first. */
-export function whatRan(job: Job) {
-  const action = /^compose\.(\w+)$/.exec(job.kind)?.[1];
-  return action
-    ? `${action[0].toUpperCase()}${action.slice(1)} ${job.label}`
-    : job.label;
 }
 /** outcome is a finished execution in one sentence. */
 export const outcome = (job: Job) =>
@@ -76,22 +40,6 @@ export const outcome = (job: Job) =>
           ? "was cancelled"
           : "failed"
   }.`;
-
-function Row({ job, onOpen }: { job: Job; onOpen: (id: string) => void }) {
-  return (
-    <li>
-      <button type="button" onClick={() => onOpen(job.id)}>
-        <span>
-          <strong>{whatRan(job)}</strong>
-          <small>
-            <Status tone={toneOf(job)}>{stateWords(job)}</Status>{" "}
-            <Ago at={job.finishedAt ?? job.startedAt ?? job.createdAt} />
-          </small>
-        </span>
-      </button>
-    </li>
-  );
-}
 
 /** ExecutionsButton shows only while there is something in it. */
 export function ExecutionsButton({ onAll }: { onAll: () => void }) {
@@ -122,10 +70,6 @@ export function ExecutionsButton({ onAll }: { onAll: () => void }) {
     panel.current.open = false;
     panel.current.querySelector("summary")?.focus();
   };
-  const open = (id: string) => {
-    close();
-    showExecution(id);
-  };
   return (
     <details
       className="account-menu notification-inbox running-executions"
@@ -149,26 +93,7 @@ export function ExecutionsButton({ onAll }: { onAll: () => void }) {
         role="group"
         aria-label="Your Executions"
       >
-        <h2>Running</h2>
-        {running.length ? (
-          <ul>
-            {running.map((j) => (
-              <Row key={j.id} job={j} onOpen={open} />
-            ))}
-          </ul>
-        ) : (
-          <p className="muted small">Nothing is running.</p>
-        )}
-        {finished.length > 0 && (
-          <>
-            <h2>Just Finished</h2>
-            <ul>
-              {finished.map((j) => (
-                <Row key={j.id} job={j} onOpen={open} />
-              ))}
-            </ul>
-          </>
-        )}
+        <RunningList onOpen={close} />
         <div className="running-foot">
           <button
             type="button"
@@ -195,11 +120,6 @@ export function ExecutionsButton({ onAll }: { onAll: () => void }) {
     </details>
   );
 }
-
-// The host below shows the window, so it outlives the button and the notice
-// it was opened from.
-let show: (id: string) => void = () => {};
-export const showExecution = (id: string) => show(id);
 
 // A success goes away by itself after this long, unless it is pointed at or
 // has focus; it stays in the button's list. Anything else stays.
@@ -274,9 +194,9 @@ export function ExecutionWatch({
       stopPoll = undefined;
       if (s === "down") stopPoll = poll(() => executions.read(), retry);
     });
-    show = setId;
+    executionWindow.show = setId;
     return () => {
-      show = () => {};
+      executionWindow.show = () => {};
       window.removeEventListener(executionStartedEvent, started);
       stopPoll?.();
       unwatch();

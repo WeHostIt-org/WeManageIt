@@ -21,7 +21,7 @@ import { LogView } from "./LogView";
 import { formatDateTime, formatTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { RunHelp } from "./RunHelp";
-import { executions } from "./RunningExecutions";
+import { executions } from "./RunningList";
 
 const tone = (job: Job) =>
   job.resolvedAt
