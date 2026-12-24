@@ -1338,6 +1338,9 @@
 }
 
 /* The select-all box is as large as the rows' and level with the names. */
+.work-table th.work-pick {
+  vertical-align: middle;
+}
 .work-table th.work-pick > input[type="checkbox"] {
   width: 1rem;
   height: 1rem;
