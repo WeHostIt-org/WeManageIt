@@ -138,7 +138,7 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 ## Comments, Watchers and Votes
 
-Comments are **internal** (your team) or **public** (also for customers, in a project with a [service desk](#service-desk)). **Visible To** can also limit an internal comment to a group you are in, to people who may edit issues, or to project administrators. Its author, the project lead and administrators always read it; for everyone else it does not exist, and it tells nobody but the people it mentions who may read it. An image pasted into a comment follows the comment: only you see it until you post, and then the people who may read the comment do. Their authors and project administrators can edit or remove them; a removed comment is hidden, not erased. Reactions are a fixed set of six.
+Comments are **internal** (your team) or **public** (also for customers, in a project with a [service desk](#service-desk)). **Visible To** can also limit an internal comment to a group you are in, to people who may edit issues, or to project administrators. Its author, the project lead and administrators always read it; for everyone else it does not exist, and it tells nobody but the people it mentions who may read it. An image pasted into a comment follows the comment: only you see it until you post, and then the people who may read the comment do. If you do not post within a day, the image is removed; add it again. Their authors and project administrators can edit or remove them; a removed comment is hidden, not erased. Reactions are a fixed set of six.
 
 Mention someone with `@username` in a description or comment. They get a notification only if they may browse the project when it is sent. People also hear when an issue is assigned to them. Who else hears of a change is set per project: see [Notifications](#notifications).
 
@@ -150,7 +150,7 @@ You watch the issues you create. Anyone who may browse an issue can watch it or 
 
 ## Files
 
-Files attach to an issue up to the size set in **Work Settings** (10 MB by default), and only of the types listed there. Pages, scripts, programs, shortcuts and Office files with macros (such as `.html`, `.mhtml`, `.svg`, `.js`, `.php`, `.exe`, `.dll`, `.lnk`, `.reg` and `.docm`) are never accepted, whatever the list says. A file's type is read from its bytes, and files always download; they never open as a page in the browser. At most 100 files an issue. A person moves at most three files at once (uploads and downloads), and the server a dozen; past that, try again shortly. A removed file is hidden, not erased.
+Files attach to an issue up to the size set in **Work Settings** (10 MB by default), and only of the types listed there. Pages, scripts, programs, shortcuts and Office files with macros (such as `.html`, `.mhtml`, `.svg`, `.js`, `.php`, `.exe`, `.dll`, `.lnk`, `.reg` and `.docm`) are never accepted, whatever the list says. A file's type is read from its bytes, and files always download; they never open as a page in the browser. At most 100 files an issue; images in comments you have not posted do not count, and you can have 50 of those. A person moves at most three files at once (uploads and downloads), and the server a dozen; past that, try again shortly. A removed file is hidden, not erased.
 
 ## Links and the Infrastructure Panel
 

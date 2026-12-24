@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"wemanageit/internal/platform"
 )
 
 // audited is the newest audit entry's details for an action.
@@ -250,6 +252,121 @@ func TestCommentFiles(t *testing.T) {
 	}
 	if a := x.audited("work.comment.update"); !strings.Contains(a, `"limit": {"id": "", "kind": "", "name": ""}`) || !strings.Contains(a, `"kind": "permission"`) {
 		t.Fatalf("the comment's audit %s", a)
+	}
+}
+
+// TestDraftFiles: files of comments not posted take no room on the issue,
+// count once posted, are few for one person and last a day.
+func TestDraftFiles(t *testing.T) {
+	x := newPlanner(t, "WAIT")
+	is := x.issue(nil)
+	path := "/api/work/issues/" + is.Key
+	add := func(who person, query string, status int) (a Attachment) {
+		t.Helper()
+		raw := x.call(who, "POST", path+"/attachments?name=a.txt"+query, []byte("words"), status)
+		if status == 201 {
+			a = decode[Attachment](t, raw)
+		}
+		return
+	}
+	fill := func(n int, draft bool, who person) {
+		t.Helper()
+		if _, err := x.m.DB.Exec(x.ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name,draft)
+ SELECT 1,gen_random_uuid(),$1::uuid,'f.txt','text/plain',1,'',$2,'x',$3 FROM generate_series(1,$4::int)`, is.ID, who.id, draft, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := func(a Attachment) CommentInput {
+		return CommentInput{Body: "![x](/api/work/attachments/" + a.ID + "?inline=true)"}
+	}
+	age := func(a Attachment) {
+		t.Helper()
+		if _, err := x.m.DB.Exec(x.ctx, `UPDATE work_attachments SET created_at=now()-interval '25 hours' WHERE id::text=$1`, a.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := func(a Attachment) (yes bool) {
+		t.Helper()
+		if err := x.m.DB.QueryRow(x.ctx, `SELECT deleted_at IS NOT NULL FROM work_attachments WHERE id::text=$1`, a.ID).Scan(&yes); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	for _, c := range []struct {
+		who    person
+		status int
+	}{{x.viewer, 403}, {x.out, 404}, {x.tenant, 404}} {
+		add(c.who, "&draft=true", c.status)
+	}
+
+	// 98 files and 48 drafts leave room for two files.
+	fill(98, false, x.admin)
+	fill(48, true, x.op)
+	first, second := add(x.op, "&draft=true", 201), add(x.op, "&draft=true", 201)
+	add(x.op, "&draft=true", 409)
+	third := add(x.admin, "&draft=true", 201)
+	add(x.admin, "", 201)
+	c := decode[Comment](t, x.call(x.op, "POST", path+"/comments", body(first), 201))
+	add(x.admin, "", 409)
+	add(x.admin, "&draft=true", 409)
+	x.call(x.op, "POST", path+"/comments", body(second), 409)
+	x.call(x.op, "PUT", "/api/work/comments/"+c.ID, body(second), 409)
+	// A comment that shows no draft is posted on a full issue.
+	x.call(x.op, "PUT", "/api/work/comments/"+c.ID, body(first), 200)
+
+	// A day later the draft is gone, also before the sweep.
+	if _, err := x.m.DB.Exec(x.ctx, `UPDATE work_attachments SET deleted_at=now() WHERE name='f.txt'`); err != nil {
+		t.Fatal(err)
+	}
+	age(first)
+	age(second)
+	x.call(x.op, "GET", "/api/work/attachments/"+second.ID, nil, 404)
+	if raw := string(x.call(x.op, "GET", path+"/attachments", nil, 200)); strings.Contains(raw, second.ID) || !strings.Contains(raw, first.ID) {
+		t.Fatalf("the files %s", raw)
+	}
+	x.call(x.op, "POST", path+"/comments", body(second), 409)
+	x.m.SweepDrafts(context.Background())
+	if gone(first) || !gone(second) || gone(third) {
+		t.Fatal("the sweep removes drafts older than a day, and nothing else")
+	}
+	x.call(x.op, "POST", path+"/comments", body(second), 409)
+	x.call(x.admin, "POST", path+"/comments", body(third), 201)
+}
+
+// TestSuggestedPeople: suggestions name nobody who works only on issues the
+// person may not see.
+func TestSuggestedPeople(t *testing.T) {
+	x := newPlanner(t, "PICK")
+	level := decode[SecurityLevel](t, x.call(x.admin, "POST", "/api/work/projects/PICK/security-levels", SecurityLevelInput{Name: "Few", Members: []SecurityMember{{Kind: "user", ID: x.admin.id}}}, 201))
+	open, secret := x.issue(nil), x.issue(map[string]any{"securityId": level.ID})
+	for key, who := range map[string]person{open.Key: x.op, secret.Key: x.viewer} {
+		if _, err := x.m.DB.Exec(x.ctx, `UPDATE work_issues SET assignee_id=$2,assignee_name=$2 WHERE key=$1`, key, who.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		who  person
+		role string
+		want []string
+	}{{x.op, "operator", []string{x.op.id}}, {x.admin, "admin", []string{x.op.id, x.viewer.id}}} {
+		v := x.m.viewerOf(x.ctx, platform.User{ID: c.who.id, Role: c.role})
+		p, _, err := x.m.project(x.ctx, v, "PICK")
+		if err != nil {
+			t.Fatal(err)
+		}
+		people, _, err := x.m.suggestChoices(x.ctx, v, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := []string{}
+		for _, one := range people {
+			got = append(got, one.id)
+		}
+		slices.Sort(got)
+		slices.Sort(c.want)
+		if !slices.Equal(got, c.want) {
+			t.Fatalf("%s is offered %v, want %v", c.role, got, c.want)
+		}
 	}
 }
 

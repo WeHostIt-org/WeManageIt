@@ -774,11 +774,42 @@ func cleanName(name string) string {
 	return name
 }
 
+const (
+	// maxFiles is how many files an issue holds. Drafts do not count until
+	// their comment is posted; a person has at most maxDrafts waiting.
+	maxFiles  = 100
+	maxDrafts = 50
+	// freshDraft is the SQL condition for a draft, under the alias a, that
+	// can still be posted: one lasts a day.
+	freshDraft = `(a.draft AND a.created_at>now()-interval '1 day')`
+)
+
+// roomTx refuses more files than an issue holds. The issue's row is locked
+// before it is called.
+func roomTx(ctx context.Context, tx pgx.Tx, issueID string, adding int) error {
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_attachments WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL AND NOT draft`, tenantOf(ctx), issueID).Scan(&n); err != nil {
+		return err
+	}
+	if n+adding > maxFiles {
+		return refuse(409, "An issue holds at most 100 files")
+	}
+	return nil
+}
+
+// SweepDrafts removes the files of comments nobody posted within a day, in
+// every tenant. Like other removed files they are hidden, not erased.
+func (m *Module) SweepDrafts(ctx context.Context) {
+	if _, err := m.DB.Exec(ctx, `UPDATE work_attachments a SET deleted_at=now(),deleted_by='WeManageIt' WHERE a.draft AND a.deleted_at IS NULL AND NOT `+freshDraft); err != nil {
+		slog.Warn("work: removing unposted files failed", "error", err)
+	}
+}
+
 // files lists an issue's files the person may read, or the one named: a file
 // pasted into a comment follows the comment, and a draft is its author's.
 func (m *Module) files(ctx context.Context, v Viewer, can Can, issueID, only string) ([]Attachment, error) {
 	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.issue_id::text,a.name,a.content_type,a.size,a.sha256,a.created_by,a.created_by_name,a.created_at,a.portal,COALESCE(a.comment_id::text,'') FROM work_attachments a
- WHERE a.tenant_id=$1 AND a.issue_id::text=$2 AND a.deleted_at IS NULL AND ($3='' OR a.id::text=$3) AND CASE WHEN a.draft THEN a.created_by=$5 WHEN a.comment_id IS NULL THEN true
+ WHERE a.tenant_id=$1 AND a.issue_id::text=$2 AND a.deleted_at IS NULL AND ($3='' OR a.id::text=$3) AND CASE WHEN a.draft THEN a.created_by=$5 AND `+freshDraft+` WHEN a.comment_id IS NULL THEN true
   ELSE EXISTS(SELECT 1 FROM work_comments c WHERE c.tenant_id=a.tenant_id AND c.id=a.comment_id AND `+hears+`) END ORDER BY a.created_at,a.id`,
 		append([]any{tenantOf(ctx), issueID, only}, hearsArgs(v, can)...)...)
 	if err != nil {
@@ -797,7 +828,28 @@ func claimFilesTx(ctx context.Context, tx pgx.Tx, v Viewer, issueID, commentID, 
 	for _, f := range filePattern.FindAllStringSubmatch(body, -1) {
 		ids = append(ids, f[1])
 	}
-	rows, err := tx.Query(ctx, `UPDATE work_attachments SET comment_id=$3::uuid,draft=false WHERE tenant_id=$1 AND issue_id::text=$2 AND draft AND created_by=$4 AND deleted_at IS NULL AND id::text=ANY($5) RETURNING name`,
+	if len(ids) > 0 {
+		// Counted under the issue's lock, as uploads are. This lock lets the
+		// comments being added at the same time finish.
+		var one int
+		if err := tx.QueryRow(ctx, `SELECT 1 FROM work_issues WHERE tenant_id=$1 AND id::text=$2 FOR NO KEY UPDATE`, tenantOf(ctx), issueID).Scan(&one); err != nil {
+			return err
+		}
+		var fresh, old int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE a.deleted_at IS NULL AND `+freshDraft+`),count(*) FILTER (WHERE NOT `+freshDraft+`) FROM work_attachments a
+ WHERE a.tenant_id=$1 AND a.issue_id::text=$2 AND a.draft AND a.created_by=$3 AND a.id::text=ANY($4)`, tenantOf(ctx), issueID, v.UserID, ids).Scan(&fresh, &old); err != nil {
+			return err
+		}
+		if old > 0 {
+			return refuse(409, "An image in this comment was added more than a day ago and is gone; add it again")
+		}
+		if fresh > 0 {
+			if err := roomTx(ctx, tx, issueID, fresh); err != nil {
+				return err
+			}
+		}
+	}
+	rows, err := tx.Query(ctx, `UPDATE work_attachments a SET comment_id=$3::uuid,draft=false WHERE a.tenant_id=$1 AND a.issue_id::text=$2 AND `+freshDraft+` AND a.created_by=$4 AND a.deleted_at IS NULL AND a.id::text=ANY($5) RETURNING a.name`,
 		tenantOf(ctx), issueID, commentID, v.UserID, ids)
 	if err != nil {
 		return err
@@ -931,12 +983,17 @@ func (m *Module) storeUpload(w http.ResponseWriter, r *http.Request, v Viewer, x
 		if err := lockIssue(ctx, tx, x.id); err != nil {
 			return err
 		}
-		var n int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_attachments WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL`, t, x.id).Scan(&n); err != nil {
+		if err := roomTx(ctx, tx, x.id, 1); err != nil {
 			return err
 		}
-		if n >= 100 {
-			return refuse(409, "An issue holds at most 100 files")
+		if draft {
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_attachments a WHERE a.tenant_id=$1 AND a.created_by=$2 AND a.deleted_at IS NULL AND `+freshDraft, t, v.UserID).Scan(&n); err != nil {
+				return err
+			}
+			if n >= maxDrafts {
+				return refuse(409, "You have 50 files in comments you have not posted; post them or remove the files first")
+			}
 		}
 		if portal {
 			if err := m.portalQuota(ctx, tx, x.projectID, v.UserID, size); err != nil {

@@ -13140,7 +13140,7 @@ export interface Operations {
   listIssueSFiles(issue: string, query?: Query): Promise<WorkAttachment[]>;
   /**
    * Attach a file.
-   * Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. With draft=true only the uploader sees the file until a comment of theirs that shows it (/api/work/attachments/{id} in its text) is saved; then the people who may read that comment do. Audited.
+   * Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. With draft=true only the uploader sees the file until a comment of theirs that shows it (/api/work/attachments/{id} in its text) is saved; then the people who may read that comment do. A draft counts towards the 100 files only then (409 when the issue is full), a person has at most 50 waiting, and one not posted within a day is removed. Audited.
    * `POST /api/work/issues/{issue}/attachments` · requires any role.
    */
   attachFile(issue: string, body: WebsiteImage): Promise<WorkAttachment>;

@@ -1171,6 +1171,10 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV34 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=34)`).Scan(&appliedV34); err != nil {
+		return nil, err
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1266,6 +1270,11 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV33 {
 		if _, err = tx.Exec(ctx, indexesV33); err != nil {
+			return nil, err
+		}
+	}
+	if !appliedV34 {
+		if _, err = tx.Exec(ctx, indexesV34); err != nil {
 			return nil, err
 		}
 	}

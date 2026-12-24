@@ -119,6 +119,19 @@ func TestIssueLifecycle(t *testing.T) {
 	h.call(worker, "POST", "/api/work/issues/"+secret.Key+"/move", MoveIssueInput{ProjectID: "TWO", Revision: secret.Revision}, 400)
 	h.call(worker, "POST", "/api/work/issues/"+secret.Key+"/move", MoveIssueInput{ProjectID: "TWO", Revision: secret.Revision, SecurityID: level.ID}, 400)
 
+	// The audit log keeps the old and the new level, of its sub-tasks too.
+	opened := decode[SecurityLevel](t, h.call(admin, "POST", "/api/work/projects/TWO/security-levels", SecurityLevelInput{Name: "Inner", Members: []SecurityMember{{Kind: "user", ID: worker.id}}}, 201))
+	quiet := issue(worker, IssueInput{ProjectID: "ONE", TypeID: types["Sub-task"], Summary: "Quiet", ParentID: secret.Key, SecurityID: level.ID})
+	secret = get(worker, secret.Key)
+	inner := decode[Issue](t, h.call(worker, "POST", "/api/work/issues/"+secret.Key+"/move", MoveIssueInput{ProjectID: "TWO", Revision: secret.Revision, SecurityID: opened.ID}, 200))
+	if a := h.audited("work.issue.move"); !strings.Contains(a, `"before": {"security": "Closed", "subTaskSecurity": {"`+quiet.Key+`": "Closed"}}`) || !strings.Contains(a, `"security": "Inner"`) {
+		t.Fatalf("the move's audit %s", a)
+	}
+	h.call(worker, "POST", "/api/work/issues/"+inner.Key+"/move", MoveIssueInput{ProjectID: "ONE", Revision: inner.Revision, SecurityID: "none"}, 200)
+	if a := h.audited("work.issue.move"); !strings.Contains(a, `"security": "Inner"`) || !strings.Contains(a, `"security": ""`) {
+		t.Fatalf("the move's audit %s", a)
+	}
+
 	// Flag.
 	flagged := decode[Issue](t, h.call(worker, "PUT", "/api/work/issues/"+moved.Key+"/flag", FlagInput{Flagged: true, Note: "Waiting for a supplier"}, 200))
 	if !flagged.Flagged || flagged.FlagNote != "Waiting for a supplier" || flagged.StatusID != moved.StatusID {

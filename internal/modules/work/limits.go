@@ -48,6 +48,11 @@ ALTER TABLE work_preferences ADD PRIMARY KEY(tenant_id,user_id);
 ALTER TABLE work_marks DROP CONSTRAINT IF EXISTS work_marks_pkey;
 ALTER TABLE work_marks ADD PRIMARY KEY(tenant_id,user_id,kind,item_id);`
 
+// indexesV34 finds the drafts a person has waiting, and those too old.
+const indexesV34 = `
+CREATE INDEX IF NOT EXISTS work_attachments_drafts ON work_attachments(tenant_id,created_by) WHERE draft AND deleted_at IS NULL;
+INSERT INTO module_migrations VALUES('work',34) ON CONFLICT DO NOTHING;`
+
 // CommentLimit narrows who reads an internal comment: the members of a
 // group, or the people with a right in the project (edit or administer).
 // An empty kind is no limit.

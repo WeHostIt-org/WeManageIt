@@ -607,10 +607,16 @@ func (m *Module) moveIssue(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		// The audit log keeps the levels a move takes off or gives.
+		before := map[string]any{"security": mv.issue.SecurityName}
+		subLevels := map[string]string{}
 		for _, id := range mv.subTasks {
-			var typ, status string
-			if err := tx.QueryRow(ctx, `SELECT type_id::text,status_id::text FROM work_issues WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`, t, id).Scan(&typ, &status); err != nil {
+			var typ, status, subKey, was string
+			if err := tx.QueryRow(ctx, `SELECT i.type_id::text,i.status_id::text,i.key,COALESCE((SELECT l.name FROM work_security_levels l WHERE l.tenant_id=i.tenant_id AND l.id=i.security_id),'') FROM work_issues i WHERE i.tenant_id=$1 AND i.id::text=$2 FOR UPDATE OF i`, t, id).Scan(&typ, &status, &subKey, &was); err != nil {
 				return err
+			}
+			if was != "" {
+				subLevels[subKey] = was
 			}
 			if _, err := m.rehomeTx(ctx, tx, v, id, mv.target, typ, status, level); err != nil {
 				return err
@@ -624,7 +630,16 @@ func (m *Module) moveIssue(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		return platform.AuditTx(ctx, tx, r, "work.issue.move", x.key, "success", nil, map[string]any{"to": newKey, "subTasks": len(mv.subTasks)})
+		if len(subLevels) > 0 {
+			before["subTaskSecurity"] = subLevels
+		}
+		to := ""
+		for _, l := range mv.plan.Levels {
+			if level != nil && l.ID == *level {
+				to = l.Name
+			}
+		}
+		return platform.AuditTx(ctx, tx, r, "work.issue.move", x.key, "success", before, map[string]any{"to": newKey, "subTasks": len(mv.subTasks), "security": to})
 	})
 	if err != nil {
 		fail(w, err, "Issue")
