@@ -615,7 +615,7 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, err.Error())
 		return
 	}
-	if err = m.checkObjects(r.Context(), e.ID, a, []map[string]any{clean(o)}); err != nil {
+	if err = m.checkWrite(r.Context(), e.ID, a, []map[string]any{clean(o)}); err != nil {
 		platform.Error(w, 409, err.Error())
 		return
 	}

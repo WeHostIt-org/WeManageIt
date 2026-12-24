@@ -27,7 +27,7 @@ import (
 )
 
 // Deploy policies are rule sets (internal/deploypolicy) that stacks and
-// containers are checked against before they are deployed, and that what
+// containers, and what clusters run (cluster.go), are checked against before they are deployed, and that what
 // already runs is reported on. They share the admission record, approvals,
 // waivers and alerts with the policies written in CEL, which are the way to
 // write a rule the sets do not have.
@@ -179,9 +179,13 @@ func breachesOf(policies []DeployPolicy, a AssetInfo, t tenant.ID, items []deplo
 			out = append(out, Breach{Policy: deployPrefix + p.ID, Name: p.Name, Version: p.Version, Mode: modeNames[v.Mode], Severity: v.Severity, Message: v.String(), Rule: v.Rule, Item: v.Item, Fix: v.Fix})
 		}
 	}
-	strict := map[string]int{"enforce": 0, "approve": 1, "warn": 2}
-	sort.SliceStable(out, func(i, j int) bool { return strict[out[i].Mode] < strict[out[j].Mode] })
+	strictestFirst(out)
 	return out
+}
+
+func strictestFirst(list []Breach) {
+	strict := map[string]int{"enforce": 0, "approve": 1, "warn": 2}
+	sort.SliceStable(list, func(i, j int) bool { return strict[list[i].Mode] < strict[list[j].Mode] })
 }
 
 // deploySubject describes what a deployment changes, for a policy's scope:
@@ -471,6 +475,13 @@ func (m *Module) reportRunning(ctx context.Context, envID string, policies []Dep
 				continue
 			}
 			if project := text("com.docker.compose.project"); project != "" && admissionWaiver(waivers, b, envID, "stack "+project, "") != "" {
+				continue
+			}
+			// Or for the Swarm service or stack whose task it is.
+			if service := text("com.docker.swarm.service.name"); service != "" && admissionWaiver(waivers, b, envID, "swarm-service "+service, "") != "" {
+				continue
+			}
+			if stack := text("com.docker.stack.namespace"); stack != "" && admissionWaiver(waivers, b, envID, "swarm-stack "+stack, "") != "" {
 				continue
 			}
 			check := deployCheck + strings.TrimPrefix(b.Policy, deployPrefix) + "." + b.Rule

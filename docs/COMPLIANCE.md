@@ -80,7 +80,7 @@ Admission covers:
 - Kubernetes manifests (forms, YAML, Helm, GitOps, kubectl proxy);
 - delivery promotions.
 
-It runs after Fleets governance and the vulnerability gate. [Deploy Policies](DEPLOY-POLICIES.md) are ready-made rules for stacks and containers that need no CEL; they are checked at the same moments and share approvals, waivers and this log.
+It runs after Fleets governance and the vulnerability gate. [Deploy Policies](DEPLOY-POLICIES.md) are ready-made rules for stacks, containers, Swarm services and Kubernetes workloads that need no CEL; they are checked at the same moments, and before Swarm deployments, and share approvals, waivers and this log.
 
 Continuous policies are evaluated after scans, every 6 hours, and when you save them. Fleets governance policies are shown read-only. **Convert** creates equivalent CEL policies, but only when they report the same as Fleets on current stacks, and then switches the Fleets policy to report only.
 

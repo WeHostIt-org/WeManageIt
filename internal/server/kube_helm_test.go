@@ -226,6 +226,13 @@ func TestKubernetesHelm(t *testing.T) {
 		t.Fatal(msg)
 	}
 
+	// So do deploy policies, before helm installs anything.
+	f.clusterPolicy("Pinned", "image-tag", "block", map[string]any{"environments": []string{cluster}}, "latest")
+	k.Reset()
+	if msg := string(f.call(dev, "POST", base+"/namespaces/shop/helm/releases", map[string]any{"name": "web", "source": release["source"], "values": "image: nginx:latest\n"}, 409)); !strings.Contains(msg, "Blocked by deploy policy") || len(k.Writes()) != 0 {
+		t.Fatal(msg, k.Writes())
+	}
+
 	// Install, then upgrade; the release and its source are recorded.
 	var installed struct{ Version, Output string }
 	f.decode(f.call(dev, "POST", base+"/namespaces/shop/helm/releases", map[string]any{"name": "web", "source": release["source"], "values": release["values"]}, 200), &installed)

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os/exec"
@@ -55,6 +56,9 @@ type Module struct {
 	// ContainerDefinition reads a container's settings as the container
 	// editor's form, by ID or name.
 	ContainerDefinition func(ctx context.Context, environmentID, container string) (containers.CreateInput, error)
+	// Admit decides whether a stack or service may be deployed (readiness
+	// rules and deploy policies); what it warns about goes to out.
+	Admit func(ctx context.Context, d Deployment, out io.Writer) error
 	// Vault seals saved stack variables.
 	Vault *platform.Vault
 	// Now is replaced in tests.
@@ -418,7 +422,10 @@ func (m *Module) conn(w http.ResponseWriter, r *http.Request) *Conn {
 func engineStatus(err error) int {
 	var e *containers.EngineError
 	var restricted *environments.Restricted
+	var refused *held
 	switch {
+	case errors.As(err, &refused):
+		return 409
 	case errors.As(err, &restricted):
 		return 403
 	case errors.As(err, &e):

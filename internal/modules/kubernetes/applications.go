@@ -703,7 +703,7 @@ func (m *Module) saveApplication(w http.ResponseWriter, r *http.Request) {
 	res := AppResult{Removed: []AppObject{}, Kept: []AppObject{}, DryRun: in.DryRun}
 	reveal := a.Can(VerbSecrets, ns)
 	if res.Changes, err = m.ApplyObjects(ctx, e.ID, objects, ApplyOptions{DryRun: in.DryRun, Show: true, Reveal: reveal}, nil); err != nil {
-		platform.Error(w, 502, err.Error())
+		platform.Error(w, writeStatus(err), err.Error())
 		return
 	}
 	if !create {

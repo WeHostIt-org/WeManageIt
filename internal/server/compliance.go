@@ -33,6 +33,7 @@ import (
 	"wemanageit/internal/modules/kubernetes"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/probe"
 )
 
@@ -43,6 +44,7 @@ type complianceSources struct {
 	env          *environments.Module
 	agents       *agents.Module
 	kubernetes   *kubernetes.Module
+	swarm        *swarm.Module
 	stacks       *stacks.Module
 	containers   *containers.Module
 	builds       *builds.Module
@@ -159,8 +161,9 @@ func (s complianceSources) wire(c *compliance.Module) {
 		}, host, port, roots, time.Now())
 	}
 
-	// Deploy policies: every stack and container Core creates, a tenant's
-	// work where it is sent to a server, and Resource Sync plans.
+	// Deploy policies: every stack and container Core creates, what it
+	// deploys to Swarms and Kubernetes clusters, a tenant's work where it is
+	// sent to a server, and Resource Sync plans.
 	deployment := func(d stacks.Deployment) compliance.Deployment {
 		return compliance.Deployment{Project: d.Project, Source: deploypolicy.Source{Files: d.Files, Variables: d.Variables, Partial: d.Partial, Services: d.Services, Missing: d.Missing}}
 	}
@@ -169,6 +172,13 @@ func (s complianceSources) wire(c *compliance.Module) {
 	}
 	s.containers.Rules = c.ContainerAdmission
 	s.agents.TenantRules = c.TenantAdmission
+	s.swarm.Admit = func(ctx context.Context, d swarm.Deployment, out io.Writer) error {
+		if d.Service == "" {
+			return c.SwarmStackAdmission(ctx, d.Swarm.ManagerIDs(), d.Swarm.ID, compliance.Deployment{Project: d.Stack, Source: deploypolicy.Source{Files: []string{d.Compose}, Variables: d.Variables}}, out)
+		}
+		return c.SwarmServiceAdmission(ctx, d.Swarm.ManagerIDs(), d.Swarm.ID, d.Service, d.Spec, d.Networks, out)
+	}
+	s.kubernetes.Admit, s.kubernetes.Gated = c.WorkloadAdmission, c.DeployPoliciesOn
 	s.gitops.Rules = gitopsRules{c, deployment}
 
 	// Admission: after Fleets' rules and the vulnerability gate.

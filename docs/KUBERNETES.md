@@ -191,6 +191,7 @@ Before anything is sent, every object is checked:
 
 - **Your role in its namespace:** creating and changing namespaced objects needs the user role there. Cluster-scoped objects (Namespaces, ClusterRoles and bindings, CRDs, StorageClasses, admission policies…) and Roles, RoleBindings, ResourceQuotas and LimitRanges need a cluster administrator.
 - **The cluster's rules** (below) and the enforced Kubernetes **governance policies** of the environment's groups ([Fleets](FLEETS.md)); a refusal names the object and the rule.
+- **Deploy Policies** and blocking readiness rules, when you apply (not in a preview): see [Deploy Policies](DEPLOY-POLICIES.md#on-clusters) and [Readiness](READINESS.md). The application form, templates, Helm, GitOps deployments, webhooks and kubectl are held to them too.
 
 Objects can also be read as YAML (`GET …/namespaces/{ns}/objects/{kind}/{name}`) and deleted. Deleting or changing an object a controller manages (Helm, Argo CD, Flux) asks you to confirm the override, since the controller may undo it and its source drifts.
 
@@ -391,7 +392,7 @@ Cluster administrators can install [OPA Gatekeeper](https://open-policy-agent.gi
 
 The **kubectl** tab runs kubectl commands in the browser, and gives a kubeconfig for kubectl on your own computer. Both go through Core's Kubernetes API proxy, which sends each request to the cluster **as you**: it impersonates the user `wemanageit:<username>` with groups for your roles (see [Roles in the cluster](#roles-in-the-cluster)), so the cluster's own authorization enforces your role and namespaces. Any `Authorization` and `Impersonate-*` headers a client sends are dropped. Because of that, kubectl needs **role bindings** switched on in Access; clusters connected through an agent have no kubectl.
 
-- **Writes** that send whole objects (create, replace, server-side apply) also pass the cluster's networking and storage rules and the governance policies of its environment groups, exactly like the forms; other patches (scale, label, restart) are left to the cluster's authorization. Every write through the proxy is audited as `kubernetes.proxy`, with the method, path and result.
+- **Writes** that send whole objects (create, replace, server-side apply) also pass the cluster's networking and storage rules and the governance policies of its environment groups, exactly like the forms. While a [deploy policy](DEPLOY-POLICIES.md#on-clusters) or a blocking readiness rule is on, those writes are held to it, and so are patches that change what a workload runs: the patch is first tried as a dry run, as you. Other patches (scale, label, restart) are left to the cluster's authorization. Every write through the proxy is audited as `kubernetes.proxy`, with the method, path and result.
 - **exec, attach and port forwarding** follow the terminal settings, like pod consoles.
 
 ### In the browser

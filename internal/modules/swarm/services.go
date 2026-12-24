@@ -1066,6 +1066,10 @@ func (m *Module) create(ctx context.Context, c *Conn, in ServiceInput, base map[
 	if err := in.apply(spec, m.resolver(ctx, c)); err != nil {
 		return "", nil, err
 	}
+	notes, err := m.admitService(ctx, c, in.Name, spec)
+	if err != nil {
+		return "", nil, err
+	}
 	header, err := m.registryHeader(ctx, c, in.Image)
 	if err != nil {
 		return "", nil, err
@@ -1082,7 +1086,7 @@ func (m *Module) create(ctx context.Context, c *Conn, in ServiceInput, base map[
 	if out.Warnings == nil {
 		out.Warnings = []string{}
 	}
-	return out.ID, out.Warnings, nil
+	return out.ID, append(out.Warnings, notes...), nil
 }
 
 // update sends a changed spec at the version it was read at.
@@ -1156,14 +1160,18 @@ func (m *Module) updateService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resource := c.Swarm.ID + "/service/" + str(s.Spec["Name"])
-	warnings, err := m.update(r.Context(), c, s, spec, "")
+	notes, err := m.admitService(r.Context(), c, str(s.Spec["Name"]), spec)
+	warnings := []string{}
+	if err == nil {
+		warnings, err = m.update(r.Context(), c, s, spec, "")
+	}
 	if err != nil {
 		platform.Audit(m.DB, r, "swarm.service.update", resource, "failure")
 		platform.Error(w, engineStatus(err), err.Error())
 		return
 	}
 	platform.Audit(m.DB, r, "swarm.service.update", resource, "success")
-	platform.JSON(w, 200, map[string]any{"warnings": warnings})
+	platform.JSON(w, 200, map[string]any{"warnings": append(warnings, notes...)})
 }
 
 func (m *Module) removeService(w http.ResponseWriter, r *http.Request) {
@@ -1219,14 +1227,22 @@ func (m *Module) operate(w http.ResponseWriter, r *http.Request, action string, 
 		return
 	}
 	resource := c.Swarm.ID + "/service/" + str(s.Spec["Name"])
-	warnings, err := m.update(r.Context(), c, s, s.Spec, query)
+	// Restarting and scaling run what was deployed; a rollback deploys the
+	// definition before it.
+	notes, warnings := []string{}, []string{}
+	if action == "rollback" {
+		notes, err = m.admitService(r.Context(), c, str(s.Spec["Name"]), s.PreviousSpec)
+	}
+	if err == nil {
+		warnings, err = m.update(r.Context(), c, s, s.Spec, query)
+	}
 	if err != nil {
 		platform.Audit(m.DB, r, "swarm.service."+action, resource, "failure")
 		platform.Error(w, engineStatus(err), err.Error())
 		return
 	}
 	platform.Audit(m.DB, r, "swarm.service."+action, resource, "success")
-	platform.JSON(w, 200, map[string]any{"warnings": warnings})
+	platform.JSON(w, 200, map[string]any{"warnings": append(warnings, notes...)})
 }
 
 func (m *Module) scaleService(w http.ResponseWriter, r *http.Request) {

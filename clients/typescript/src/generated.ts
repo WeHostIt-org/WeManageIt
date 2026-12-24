@@ -16879,7 +16879,7 @@ export interface Operations {
   readFinding2(id: string, query?: Query): Promise<ComplianceFinding>;
   /**
    * List deploy policies.
-   * Rule sets stacks and containers are checked against before they are deployed, with the open violations the caller may see. Rules only ever refuse more: the tenant workload policy and a server's own restrictions stay as they are. Closed to tenants.
+   * Rule sets that stacks, containers, Swarm services and Kubernetes workloads are checked against before they are deployed, with the open violations the caller may see. Rules only ever refuse more: the tenant workload policy and a server's own restrictions stay as they are. Closed to tenants.
    * `GET /api/deploy-policies` · requires any role.
    */
   listDeployPolicies(query?: Query): Promise<DeployPolicy[]>;
@@ -16933,7 +16933,7 @@ export interface Operations {
   listDeployPolicyExceptions(query?: Query): Promise<DeployException[]>;
   /**
    * Create a deploy policy exception.
-   * Lets subjects (stack NAME or container NAME) break a policy, or one rule of it, until expiresAt, on environmentIds or everywhere. Needs a reason and an owner; how long it may last follows the Compliance settings. The owner is reminded before it ends. Needs the deploypolicy.manage right. Audited.
+   * Lets subjects (stack NAME, container NAME, swarm-stack NAME, swarm-service NAME or workload NAMESPACE/NAME) break a policy, or one rule of it, until expiresAt, on environmentIds or everywhere. Needs a reason and an owner; how long it may last follows the Compliance settings. The owner is reminded before it ends. Needs the deploypolicy.manage right. Audited.
    * `POST /api/deploy-policies/exceptions` · requires administrator.
    */
   createDeployPolicyException(body: DeployExceptionInput): Promise<DeployException>;

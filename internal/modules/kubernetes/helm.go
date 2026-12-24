@@ -433,7 +433,7 @@ func (m *Module) deploy(ctx context.Context, e environments.Environment, c *envi
 	if err := authorizeObjects(a, objects); err != nil {
 		return ReleaseResult{}, 403, err
 	}
-	if err := m.checkObjects(ctx, e.ID, a, objects); err != nil {
+	if err := m.checkWrite(platform.WithUser(ctx, owner), e.ID, a, objects); err != nil {
 		return ReleaseResult{}, 409, err
 	}
 	installed, hooks := installedManifest(manifest)

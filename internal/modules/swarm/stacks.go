@@ -445,6 +445,9 @@ func (m *Module) executeStack(ctx context.Context, raw json.RawMessage, out io.W
 	if err = c.Security.CheckComposeProject(c.Swarm.Name, in.Name, []string{in.Compose}, in.Variables); err != nil {
 		return err
 	}
+	if err = m.admitStack(ctx, c, in.StackInput, out); err != nil {
+		return err
+	}
 	env, creds, err := m.Environments.Get(ctx, c.Manager.EnvironmentID)
 	if err != nil {
 		return err

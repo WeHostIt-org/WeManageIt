@@ -13,7 +13,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 457 | 34 |
 | Automation | 294 | 70 |
-| Git, GitOps and integrations | 238 | 37 |
+| Git, GitOps and integrations | 240 | 37 |
 | Backup & recovery | 142 | 2 |
 | Security & access | 252 | 29 |
 | Websites | 22 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 18 | 72 |
 | Platform | 280 | 87 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1846** | **335** |
+| **Total** | **1848** | **335** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2710,6 +2710,8 @@ Lives in the plugins repository. Check first whether it already exists.
 - [x] WMI-3239 — Violations page with links to the fix, notifications on new violations, and a report on what is already running.
 - [x] WMI-3240 — Audited break-glass override of a deploy policy with a recent sign-in.
 - [x] WMI-3241 — Generic policy packs for hardening, production and game servers, with rights, API, CLI and MCP.
+- [x] WMI-4162 — Swarm stacks and services held to deploy policies, approvals, exceptions and blocking readiness rules before Docker is asked, whichever manager answers.
+- [x] WMI-4163 — Kubernetes workloads held to deploy policies, approvals, exceptions and blocking readiness rules on every way WeManageIt sends them: forms, YAML, templates, Helm, GitOps, webhooks and kubectl, patches included.
 
 #### WeManageIt as a deployment target
 

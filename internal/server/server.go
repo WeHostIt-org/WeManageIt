@@ -2613,7 +2613,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	complianceSources{db: db, queue: queue, env: env, agents: agentModule, kubernetes: kubernetesModule, stacks: stackModule, containers: containerModule, builds: buildModule,
+	complianceSources{db: db, queue: queue, env: env, agents: agentModule, kubernetes: kubernetesModule, swarm: swarmModule, stacks: stackModule, containers: containerModule, builds: buildModule,
 		gitops: syncModule, git: gitModule, fleets: fleetModule, alerts: alertModule, approvals: approvalModule, procedures: procedureModule, policies: &policyModule,
 		certificates: certificateModule, delivery: deliveryModule}.wire(complianceModule)
 	complianceModule.HasRight, complianceModule.StepUp = a.HasRight, a.Recent
@@ -3503,7 +3503,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	readinessSources{db: db, auth: a, inventory: inventoryModule, recovery: recoveryModule, vulns: vulnModule, flows: flowModule, alerts: alertModule,
+	readinessSources{db: db, auth: a, inventory: inventoryModule, recovery: recoveryModule, vulns: vulnModule, flows: flowModule, alerts: alertModule, swarm: swarmModule, kubernetes: kubernetesModule,
 		stacks: stackModule, containers: containerModule, moves: moveModule, has: has}.wire(readinessModule)
 	readinessModule.Register(route("readiness", private))
 	lead("readiness", func(ctx context.Context) error { readinessModule.Start(ctx); return nil })

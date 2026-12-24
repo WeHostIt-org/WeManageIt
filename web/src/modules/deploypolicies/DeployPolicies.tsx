@@ -1,5 +1,5 @@
-// Deploy Policies (#deploy-policies): rules every stack and container is
-// checked against before it is deployed, what already runs and breaks them,
+// Deploy Policies (#deploy-policies): rules every stack, container and
+// cluster workload is checked against before it is deployed, what already runs and breaks them,
 // what was held, and exceptions. The policy form is in PolicyDialog.tsx and
 // Check Policy in CheckPolicy.tsx.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -113,8 +113,9 @@ export default function DeployPolicies({
         }
       />
       <HelpTip className="help-text" doc="deploy-policies">
-        Stacks and containers are checked against these rules before they are
-        deployed. A rule warns, asks for an approval or blocks.
+        Stacks, containers, Swarm services and Kubernetes workloads are checked
+        against these rules before they are deployed. A rule warns, asks for an
+        approval or blocks.
       </HelpTip>
       <ErrorBox error={error} />
       {note && <p role="status">{note}</p>}
@@ -749,8 +750,8 @@ function ExceptionsView({
         loading="Loading exceptions…"
         empty={
           <Empty title="No Exceptions" action={add}>
-            An exception lets one stack or container break a rule until a day
-            you choose.
+            An exception lets one stack, container, service or workload break a
+            rule until a day you choose.
           </Empty>
         }
       >
@@ -895,9 +896,9 @@ export function ExceptionDialog({
     <Modal title="New Exception" onClose={onClose}>
       <form onSubmit={submit}>
         <Field
-          label="Stacks or Containers"
+          label="What It Is For"
           required
-          hint="One per line, as “stack NAME” or “container NAME”"
+          hint="One per line: stack NAME, container NAME, swarm-stack NAME, swarm-service NAME or workload NAMESPACE/NAME"
           keepHint
         >
           <textarea

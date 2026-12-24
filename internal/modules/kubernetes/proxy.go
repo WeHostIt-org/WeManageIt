@@ -160,6 +160,16 @@ func (m *Module) serveProxy(w http.ResponseWriter, r *http.Request, e environmen
 		platform.Error(w, 502, err.Error())
 		return
 	}
+	if done, err := m.checkPatch(w, e, c, r, path, header); done {
+		details["error"] = "the cluster refused the change"
+		m.proxyAudit(e.ID, a, "failure", details)
+		return
+	} else if err != nil {
+		details["error"] = err.Error()
+		m.proxyAudit(e.ID, a, "denied", details)
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	target, err := url.Parse(strings.TrimRight(e.Endpoint, "/"))
 	if err != nil {
 		platform.Error(w, 502, "Invalid cluster address")
@@ -233,7 +243,7 @@ func secureProxyResponse(h http.Header) {
 
 // checkBody applies the cluster's WeManageIt rules and governance policies
 // to writes of whole objects: creates, replacements and server-side apply.
-// Other patches change fields the cluster's own authorization covers.
+// Other patches go through checkPatch.
 func (m *Module) checkBody(ctx context.Context, env string, a Access, r *http.Request, path string, body []byte) error {
 	ct := strings.ToLower(r.Header.Get("Content-Type"))
 	whole := r.Method == http.MethodPost || r.Method == http.MethodPut || strings.HasPrefix(ct, "application/apply-patch")
@@ -272,7 +282,16 @@ func (m *Module) checkBody(ctx context.Context, env string, a Access, r *http.Re
 			md["namespace"] = ns
 		}
 	}
-	return m.checkObjects(ctx, env, a, objects)
+	for _, o := range objects {
+		// The cluster takes a missing kind from the address.
+		if kind, _ := o["kind"].(string); kind == "" {
+			o["kind"] = pathKind(path)
+		}
+	}
+	if r.URL.Query().Get("dryRun") == "All" {
+		return m.checkObjects(ctx, env, a, objects)
+	}
+	return m.checkWrite(ctx, env, a, objects)
 }
 
 func (m *Module) proxyAudit(env string, a Access, outcome string, details map[string]any) {

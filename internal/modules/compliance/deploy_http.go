@@ -608,7 +608,7 @@ func (m *Module) deployExceptions(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-var exceptionSubject = regexp.MustCompile(`^(stack|container) [A-Za-z0-9][A-Za-z0-9_.-]{0,254}$`)
+var exceptionSubject = regexp.MustCompile(`^((stack|container|swarm-stack|swarm-service) [A-Za-z0-9][A-Za-z0-9_.-]{0,254}|workload [a-z0-9][a-z0-9-]{0,62}/[a-z0-9][a-z0-9.-]{0,252})$`)
 
 func (m *Module) createException(w http.ResponseWriter, r *http.Request) {
 	var in DeployExceptionInput
@@ -617,12 +617,12 @@ func (m *Module) createException(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, u := r.Context(), platform.CurrentUser(r)
 	if len(in.Environments) > 200 || len(in.Subjects) == 0 || len(in.Subjects) > 200 {
-		platform.Error(w, 400, "Name the stacks or containers the exception is for")
+		platform.Error(w, 400, "Name what the exception is for")
 		return
 	}
 	for _, s := range in.Subjects {
 		if !exceptionSubject.MatchString(s) {
-			platform.Error(w, 400, `Name each as "stack name" or "container name"`)
+			platform.Error(w, 400, `Name each as "stack NAME", "container NAME", "swarm-stack NAME", "swarm-service NAME" or "workload NAMESPACE/NAME"`)
 			return
 		}
 	}

@@ -24,7 +24,7 @@ type named struct {
 // Item is one service or container, reduced to what the rules ask about.
 type Item struct {
 	Name string
-	// Kind is service or container, for messages.
+	// Kind is service, container or workload, for messages.
 	Kind           string
 	Image          value
 	Built          bool
@@ -125,12 +125,12 @@ func Check(rules []Rule, items []Item, missing []string) []Violation {
 		if !ok || r.Mode == Off || r.Mode == "" {
 			continue
 		}
-		add := func(item, message string, unknown bool) {
-			out = append(out, Violation{Rule: r.Rule, Name: info.Name, Mode: r.Mode, Severity: info.Severity, Item: item, Message: message, Fix: info.Fix, Unknown: unknown})
+		add := func(item, message, fix string, unknown bool) {
+			out = append(out, Violation{Rule: r.Rule, Name: info.Name, Mode: r.Mode, Severity: info.Severity, Item: item, Message: message, Fix: fix, Unknown: unknown})
 		}
 		if r.Rule == "checkable" {
 			for _, m := range missing {
-				add("", "not everything can be checked: "+m, false)
+				add("", "not everything can be checked: "+m, info.Fix, false)
 			}
 			continue
 		}
@@ -139,7 +139,7 @@ func Check(rules []Rule, items []Item, missing []string) []Violation {
 				continue
 			}
 			for _, m := range it.breaks(r) {
-				add(it.Name, m.text, m.unknown)
+				add(it.Name, m.text, it.fix(info), m.unknown)
 			}
 		}
 	}
@@ -479,13 +479,18 @@ func FromFacts(c map[string]any) Item {
 		it.Devices = c["devices"] == true
 	}
 	it.Restart = known(c["restart"])
+	if text(labels["com.docker.swarm.service.name"]) != "" {
+		// Swarm starts a new task instead of restarting a container.
+		it.Unknown["restart-policy"] = true
+	}
 	it.Ports = len(anyList(c["publishedPorts"]))
 	if need("networks", "networks") {
-		project := text(labels["com.docker.compose.project"])
+		project, stack := text(labels["com.docker.compose.project"]), text(labels["com.docker.stack.namespace"])
 		for _, n := range texts(c["networks"]) {
 			switch {
 			case n == "bridge" || n == "none" || n == "host":
 			case project != "" && strings.HasPrefix(n, project+"_"):
+			case n == "ingress" || stack != "" && strings.HasPrefix(n, stack+"_"):
 			default:
 				it.Networks = append(it.Networks, known(n))
 			}

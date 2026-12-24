@@ -75,6 +75,8 @@ Changing a service keeps everything the editor does not show (health checks, DNS
 
 The security restrictions of every manager server apply to services, the strictest winning, since tasks can run on any node: bind mounts, the host network, added capabilities and sysctls, and unconfined seccomp or AppArmor profiles can be refused.
 
+[Deploy Policies](DEPLOY-POLICIES.md#on-clusters) and blocking [readiness rules](READINESS.md) are checked before a service is created, changed or rolled back; a refusal names the rule. Warnings are shown with the result.
+
 ### Operating services
 
 Operators and administrators:
@@ -110,6 +112,8 @@ A stack's page has tabs for its **Services** (each opens its service page), **Ta
 - **Remove services left out** adds `--prune`.
 
 The deployment goes through the first reachable manager server: directly over its local socket or Docker over TLS, and for agent-managed servers through a loopback proxy that only answers under a random path, so other local processes cannot use it. Registry credentials that apply to the manager server are passed with `--with-registry-auth`, so every node can pull private images. The security restrictions of every manager server are checked against the Compose file before the deployment is queued and again when it runs. **Edit and Redeploy** reopens the saved definition.
+
+[Deploy Policies](DEPLOY-POLICIES.md#on-clusters) and blocking [readiness rules](READINESS.md) are checked when the deployment runs, before Docker is asked. When a rule needs an approval, the execution stops; redeploy the same definition once it is approved.
 
 **Remove** deletes the stack's services, then its networks, configs and secrets, as `docker stack rm` does, and forgets the saved definition. Volumes stay. Docker can refuse to remove a network while tasks are still stopping; the page lists what was refused, and removing again finishes the job.
 

@@ -50,6 +50,14 @@ type Module struct {
 	// Policy checks objects against the governance policies of the
 	// environment's groups and returns what they refuse.
 	Policy func(ctx context.Context, environmentID string, objects []map[string]any) ([]string, error)
+	// Admit decides whether objects may be sent to the cluster (readiness
+	// rules and deploy policies). It is asked right before a write, never
+	// for a preview, because it may open an approval; what it warns about
+	// goes to out.
+	Admit func(ctx context.Context, environmentID string, objects []map[string]any, out io.Writer) error
+	// Gated reports whether any such rule is on, so that kubectl patches
+	// cost a dry run only then; nil always checks them.
+	Gated func(ctx context.Context) bool
 	// Secure requires https WebSocket origins.
 	Secure bool
 	// Live holds open consoles so they close when access goes; nil uses
