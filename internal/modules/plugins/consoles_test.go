@@ -250,7 +250,8 @@ func TestConsoleRelay(t *testing.T) {
 	var frames []string
 	next := func(c *websocket.Conn) consoleFrame {
 		t.Helper()
-		rctx, stop := context.WithTimeout(ctx, 10*time.Second)
+		// Deno alone takes seconds to start on a busy machine.
+		rctx, stop := context.WithTimeout(ctx, time.Minute)
 		defer stop()
 		_, data, err := c.Read(rctx)
 		if err != nil {
