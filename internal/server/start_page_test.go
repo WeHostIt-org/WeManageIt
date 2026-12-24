@@ -295,7 +295,8 @@ func TestStartPage(t *testing.T) {
 	if res.Header.Get("X-Frame-Options") != "DENY" || !strings.Contains(res.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 		t.Errorf("a wall may be framed: %v", res.Header)
 	}
-	for range 25 {
+	// A minute may end on the way, which starts the count again.
+	for i := 0; i < 60 && res.StatusCode != 429; i++ {
 		res = guess()
 	}
 	if res.StatusCode != 429 || res.Header.Get("Retry-After") == "" {
