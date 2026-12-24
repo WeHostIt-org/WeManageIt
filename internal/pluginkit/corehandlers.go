@@ -7,7 +7,7 @@ package pluginkit
 // gives, the cutover handlers of API 12 (Recovery runs them for a
 // published plan's approved live run), the publish and mesh handlers of
 // API 14, the siteRoute handlers of API 17 and the network handlers of API
-// 18 (CoreContribution), which
+// 19 (CoreContribution), which
 // Core runs after its own checks (plugins/cutover.go, plugins/publish.go,
 // plugins/siteroute.go). The generic
 // handler call route refuses every one of them, so none can be reached
