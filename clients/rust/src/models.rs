@@ -54621,6 +54621,8 @@ pub struct MarketplaceInstalledItemManifestPage {
     pub tabs: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestPageTabsItem>>,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
+    #[serde(rename = "tour", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tour: ::std::option::Option<MarketplaceInstalledItemManifestPageTour>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -54790,6 +54792,26 @@ pub struct MarketplaceInstalledItemManifestPageTabsItemSectionsItemToolbarItem {
     pub values: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "when", skip_serializing_if = "::std::option::Option::is_none")]
     pub when: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestPageTour {
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestPageTourStepsItem>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestPageTourStepsItem {
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -56584,6 +56606,8 @@ pub struct MarketplaceOffersItemManifestPage {
     pub tabs: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestPageTabsItem>>,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
+    #[serde(rename = "tour", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tour: ::std::option::Option<MarketplaceOffersItemManifestPageTour>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -56753,6 +56777,26 @@ pub struct MarketplaceOffersItemManifestPageTabsItemSectionsItemToolbarItem {
     pub values: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "when", skip_serializing_if = "::std::option::Option::is_none")]
     pub when: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestPageTour {
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestPageTourStepsItem>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestPageTourStepsItem {
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -64640,6 +64684,221 @@ pub struct OnCallScheduleUnavailableItem {
     pub username: ::std::option::Option<::std::string::String>,
 }
 
+/// `OnboardingChange` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingChange {
+    #[serde(rename = "checklistDismissed", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checklist_dismissed: ::std::option::Option<bool>,
+    #[serde(rename = "goals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goals: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hints: ::std::option::Option<bool>,
+    #[serde(rename = "newsSeen", skip_serializing_if = "::std::option::Option::is_none")]
+    pub news_seen: ::std::option::Option<bool>,
+    #[serde(rename = "welcomeSeen", skip_serializing_if = "::std::option::Option::is_none")]
+    pub welcome_seen: ::std::option::Option<bool>,
+}
+
+/// `OnboardingHealth` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingHealth {
+    #[serde(rename = "checks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checks: ::std::option::Option<::std::vec::Vec<OnboardingHealthChecksItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingHealthChecksItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+/// `OnboardingItemInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingItemInput {
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+/// `OnboardingNews` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingNews {
+    #[serde(rename = "entries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub entries: ::std::option::Option<::std::vec::Vec<OnboardingNewsEntriesItem>>,
+    #[serde(rename = "updated", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version")]
+    pub version: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingNewsEntriesItem {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
+    #[serde(rename = "date")]
+    pub date: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "new")]
+    pub new: bool,
+    #[serde(rename = "number")]
+    pub number: i64,
+    #[serde(rename = "page")]
+    pub page: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `OnboardingResetInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingResetInput {
+    #[serde(rename = "scope")]
+    pub scope: ::std::string::String,
+    #[serde(rename = "userId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub user_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `OnboardingResetResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingResetResult {
+    #[serde(rename = "people")]
+    pub people: i64,
+}
+
+/// `OnboardingSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingSettings {
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "hiddenCards", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hidden_cards: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hiddenItems", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hidden_items: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "links", skip_serializing_if = "::std::option::Option::is_none")]
+    pub links: ::std::option::Option<::std::vec::Vec<OnboardingSettingsLinksItem>>,
+    #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pageTours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub page_tours: ::std::option::Option<bool>,
+    #[serde(rename = "requireTour", skip_serializing_if = "::std::option::Option::is_none")]
+    pub require_tour: ::std::option::Option<bool>,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "whatsNew", skip_serializing_if = "::std::option::Option::is_none")]
+    pub whats_new: ::std::option::Option<bool>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingSettingsLinksItem {
+    #[serde(rename = "label", skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
+    pub url: ::std::option::Option<::std::string::String>,
+}
+
+/// `OnboardingState` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingState {
+    #[serde(rename = "checklist")]
+    pub checklist: OnboardingStateChecklist,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "goals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goals: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hiddenCards", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hidden_cards: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hints")]
+    pub hints: bool,
+    #[serde(rename = "links", skip_serializing_if = "::std::option::Option::is_none")]
+    pub links: ::std::option::Option<::std::vec::Vec<OnboardingStateLinksItem>>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "news")]
+    pub news: bool,
+    #[serde(rename = "requireTour")]
+    pub require_tour: bool,
+    #[serde(rename = "setup")]
+    pub setup: bool,
+    #[serde(rename = "showNews")]
+    pub show_news: bool,
+    #[serde(rename = "showWelcome")]
+    pub show_welcome: bool,
+    #[serde(rename = "tours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tours: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, OnboardingStateToursValue>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingStateChecklist {
+    #[serde(rename = "dismissed")]
+    pub dismissed: bool,
+    #[serde(rename = "finished")]
+    pub finished: i64,
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<OnboardingStateChecklistItemsItem>>,
+    #[serde(rename = "total")]
+    pub total: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingStateChecklistItemsItem {
+    #[serde(rename = "detected")]
+    pub detected: bool,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingStateLinksItem {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingStateToursValue {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "outcome")]
+    pub outcome: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `OnboardingTourInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct OnboardingTourInput {
+    #[serde(rename = "outcome")]
+    pub outcome: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
 pub type OpenAPI = ::serde_json::Map<::std::string::String, ::serde_json::Value>;
 
 /// `OpenBaoInit` in the OpenAPI contract.
@@ -68406,6 +68665,8 @@ pub struct PluginManifestPage {
     pub tabs: ::std::option::Option<::std::vec::Vec<PluginManifestPageTabsItem>>,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
+    #[serde(rename = "tour", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tour: ::std::option::Option<PluginManifestPageTour>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -68575,6 +68836,26 @@ pub struct PluginManifestPageTabsItemSectionsItemToolbarItem {
     pub values: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "when", skip_serializing_if = "::std::option::Option::is_none")]
     pub when: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestPageTour {
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<PluginManifestPageTourStepsItem>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestPageTourStepsItem {
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -70711,6 +70992,8 @@ pub struct PluginUploadManifestPage {
     pub tabs: ::std::option::Option<::std::vec::Vec<PluginUploadManifestPageTabsItem>>,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
+    #[serde(rename = "tour", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tour: ::std::option::Option<PluginUploadManifestPageTour>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -70880,6 +71163,26 @@ pub struct PluginUploadManifestPageTabsItemSectionsItemToolbarItem {
     pub values: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "when", skip_serializing_if = "::std::option::Option::is_none")]
     pub when: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestPageTour {
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<PluginUploadManifestPageTourStepsItem>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestPageTourStepsItem {
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

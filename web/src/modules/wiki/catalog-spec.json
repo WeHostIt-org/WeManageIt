@@ -18,6 +18,11 @@
           "pages": ["Overview"]
         },
         {
+          "file": "ONBOARDING.md",
+          "label": "Welcome page and tours",
+          "pages": ["Welcome"]
+        },
+        {
           "file": "ACCESSIBILITY.md",
           "label": "Help and accessibility"
         },
