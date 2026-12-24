@@ -8,6 +8,7 @@ import { Modal } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import {
   exploreFor,
+  loadChanges,
   loadDeploys,
   refFromLabels,
   refKey,
@@ -40,6 +41,97 @@ export function useDeploys(refs: ObjectRef[], range: Range, tick = 0) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return { annotations, error };
+}
+
+const allChangesKey = "wmi-mark-all-changes";
+
+// useChangeMarkers adds what else changed to the deploys on charts, when
+// the person asked for it; the browser remembers the choice.
+export function useChangeMarkers(
+  refs: ObjectRef[],
+  range: Range,
+  deploys: Annotation[],
+  tick = 0,
+) {
+  const served = serves(currentEdition(), "changes");
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem(allChangesKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [changes, setChanges] = useState<Annotation[]>([]);
+  const [error, setError] = useState("");
+  const wanted = served && on && refs.length > 0;
+  const key = JSON.stringify([
+    wanted,
+    refs.map(refKey),
+    range.from,
+    range.to,
+    tick,
+  ]);
+  useEffect(() => {
+    if (!wanted) {
+      setChanges([]);
+      setError("");
+      return;
+    }
+    const ctl = new AbortController();
+    loadChanges(refs, range, ctl.signal)
+      .then((a) => (setChanges(a), setError("")))
+      .catch((e) => (e as Error).name !== "AbortError" && setError(message(e)));
+    return () => ctl.abort();
+    // key stands for the inputs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const annotations = useMemo(
+    () => (changes.length ? [...deploys, ...changes] : deploys),
+    [deploys, changes],
+  );
+  const toggle = served && (
+    <ChangeMarkersToggle
+      on={on}
+      error={error}
+      onChange={(next) => {
+        setOn(next);
+        try {
+          localStorage.setItem(allChangesKey, next ? "1" : "0");
+        } catch {
+          // The choice lasts as long as the page.
+        }
+      }}
+    />
+  );
+  return { annotations, toggle };
+}
+
+export function ChangeMarkersToggle({
+  on,
+  error,
+  onChange,
+}: {
+  on: boolean;
+  error: string;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        Mark All Changes
+      </label>
+      {error && (
+        <span className="small" role="alert">
+          Changes could not be read: {error}
+        </span>
+      )}
+    </>
+  );
 }
 
 // refsOf lists the distinct objects series labels name.

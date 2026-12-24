@@ -29,17 +29,17 @@ const virtualDocs = {
   },
 };
 
-// The code editor needs a browser. Tests only render pages up to it, so it
-// is left out: pages load it lazily, and its workers are Vite's own.
-const noEditor = {
-  name: "no-editor",
+// The code editor's Web Workers are Vite imports ("…?worker"); pages that
+// load the editor lazily can still be tested, without it.
+const noWorkers = {
+  name: "no-workers",
   setup(b) {
-    b.onResolve({ filter: /^monaco-editor\// }, () => ({
-      path: "monaco",
-      namespace: "no-editor",
+    b.onResolve({ filter: /\?worker$/ }, () => ({
+      path: "worker",
+      namespace: "worker",
     }));
-    b.onLoad({ filter: /.*/, namespace: "no-editor" }, () => ({
-      contents: "module.exports = {};",
+    b.onLoad({ filter: /.*/, namespace: "worker" }, () => ({
+      contents: "export default class {}",
       loader: "js",
     }));
   },
@@ -85,7 +85,7 @@ for (const file of files) {
       jsx: "automatic",
       loader: { ".css": "empty" },
       logLevel: "error",
-      plugins: [virtualDocs, noEditor],
+      plugins: [virtualDocs, noWorkers],
       banner: {
         js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
       },

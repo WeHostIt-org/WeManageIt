@@ -13826,7 +13826,7 @@
     "Method": "POST",
     "Path": "/api/agent-keys",
     "Title": "Create an onboarding key",
-    "Note": "days 1–365; maxUses=0 means unlimited. Key is returned once.",
+    "Note": "days 1–365; maxUses=0 means unlimited. autoApprove lets its servers receive work without approval; serverName (with maxUses 1) and serverKind (docker or kubernetes) are the only ones it enrolls; uptime makes them vantage points. Key is returned once.",
     "Access": "admin",
     "Input": "AgentKeyInput",
     "Output": "NewKey",
@@ -15951,7 +15951,7 @@
     "Method": "GET",
     "Path": "/api/observe/slos",
     "Title": "List SLOs",
-    "Note": "Service level objectives with their targets and windows.",
+    "Note": "Service level objectives with their targets, windows and standing: what was achieved, the error budget left (budgetRemaining: 1 is all of it, below 0 overspent), burn rates and when it is spent at this rate. folderId, serviceId and state (healthy, low, exhausted or unknown) filter. SLOs about a monitor, Flow, Action or backup policy you may not read are left out; hidden marks one that measures metrics you may not read, without its standing.",
     "Access": "user",
     "Input": "",
     "Output": "ObserveSLO[]",
@@ -15963,7 +15963,7 @@
     "Method": "POST",
     "Path": "/api/observe/slos",
     "Title": "Create an SLO",
-    "Note": "A ratio (good and total) or threshold SLI, a target and a window of 7, 28 or 30 days. Recording rules and multi-window burn-rate alert rules are generated.",
+    "Note": "sli.type is ratio (good and total) or threshold (query, op and threshold) over metrics, or uptime, latency (threshold in ms), flow, action or backup with ref, the ID of a monitor, Flow, Action or backup policy you may read. target is a ratio such as 0.999. window is rolling (windowDays 7, 28, 30 or 90) or calendar-month in timeZone. serviceId sends its alerts to that inventory service's on-call; exclusions.maintenance lists maintenance windows never held against it; public lets status pages show it. Multi-window burn-rate alert rules are generated: alerting.fast and alerting.slow replace their windows (5m to 3d), factor, wait and severity. Needs operator, or the Manage SLOs right. Audited.",
     "Access": "operator",
     "Input": "ObserveSLOInput",
     "Output": "ObserveSLO",
@@ -15975,7 +15975,7 @@
     "Method": "GET",
     "Path": "/api/observe/slos/{id}",
     "Title": "Read an SLO",
-    "Note": "With its generated rules.",
+    "Note": "With its standing and generated rules.",
     "Access": "user",
     "Input": "",
     "Output": "ObserveSLO",
@@ -15989,7 +15989,7 @@
     "Method": "PUT",
     "Path": "/api/observe/slos/{id}",
     "Title": "Update an SLO",
-    "Note": "Its generated rules are replaced.",
+    "Note": "Its generated rules are replaced; a changed indicator is counted again. Audited.",
     "Access": "operator",
     "Input": "ObserveSLOInput",
     "Output": "ObserveSLO",
@@ -16003,13 +16003,80 @@
     "Method": "DELETE",
     "Path": "/api/observe/slos/{id}",
     "Title": "Delete an SLO",
-    "Note": "Its generated rules are removed.",
+    "Note": "Its generated rules, counts, exclusions and breaches are removed. Audited.",
     "Access": "operator",
     "Input": "",
     "Output": "OK",
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatSLOLeavesOut",
+    "Method": "GET",
+    "Path": "/api/observe/slos/{id}/exclusions",
+    "Title": "List what an SLO leaves out",
+    "Note": "Times and incidents excluded one by one, with who did it and why. An incident's title shows only to people who may read it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSLOExclusion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "excludeTimeOrIncidentFromSLO",
+    "Method": "POST",
+    "Path": "/api/observe/slos/{id}/exclusions",
+    "Title": "Exclude a time or an incident from an SLO",
+    "Note": "reason, and either incidentId (one you may read; followed until it is resolved) or startsAt and endsAt. Its events are left out at once. Audited.",
+    "Access": "operator",
+    "Input": "ObserveSLOExclusionInput",
+    "Output": "ObserveSLOExclusion",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "countExcludedTimeAgain",
+    "Method": "DELETE",
+    "Path": "/api/observe/slos/{id}/exclusions/{exclusion}",
+    "Title": "Count an excluded time again",
+    "Note": "Audited.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "exclusion"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSLOBreaches",
+    "Method": "GET",
+    "Path": "/api/observe/slo-breaches",
+    "Title": "List SLO breaches",
+    "Note": "When error budgets were spent, newest first, with the worst budget reached. sloId and open=1 filter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSLOBreach[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServiceLevelReport",
+    "Method": "GET",
+    "Path": "/api/observe/slo-reports",
+    "Title": "Read a service level report",
+    "Note": "What every SLO you may read achieved over month (YYYY-MM, in each SLO's time zone) or from and to (dates, at most a year; both included); this month so far by default. Says what was left out and why. serviceId and id filter; format=csv or format=pdf downloads it. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveServiceLevelReport",
+    "Params": [],
     "Status": 200
   },
   {
@@ -17772,6 +17839,62 @@
     "Status": 200
   },
   {
+    "Name": "listJourneySRuns",
+    "Method": "GET",
+    "Path": "/api/uptime/monitors/{id}/journey-runs",
+    "Title": "List a journey's runs",
+    "Note": "For journey and browser-journey monitors: latest has the newest run from each vantage point in the last 7 days, runs the runs newest first with what each step did. Filters: state (passed or failed), vantage (core or a server's ID), before (an RFC 3339 time) and limit (1–100, default 30). Values of secrets are never in them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeJourneyRuns",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readJourneySRun",
+    "Method": "GET",
+    "Path": "/api/uptime/monitors/{id}/journey-runs/{run}",
+    "Title": "Read a journey's run",
+    "Note": "With, for a browser journey, the page's slowest and failed requests (without their query), console errors and hosts it was refused.",
+    "Access": "user",
+    "Input": "",
+    "Output": "UptimeJourneyRun",
+    "Params": [
+      "id",
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readFailedRunSScreenshot",
+    "Method": "GET",
+    "Path": "/api/uptime/monitors/{id}/journey-runs/{run}/screenshot",
+    "Title": "Read a failed run's screenshot",
+    "Note": "The page as JPEG when a step failed, for journeys that keep screenshots, until they expire. Sealed at rest; each read is audited. Needs write on the monitor.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "UptimeScreenshot",
+    "Params": [
+      "id",
+      "run"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testJourney",
+    "Method": "POST",
+    "Path": "/api/uptime/journeys/test",
+    "Title": "Test a journey",
+    "Note": "Runs a journey once from Core without saving it or telling anyone. type is journey or browser-journey and spec is as for a monitor. monitorId names a saved monitor (write needed) whose stored secrets are used where the draft leaves them empty, unless the draft reaches other hosts. image is the failed page as a base64 JPEG when the draft asks for screenshots. 429 while the limit of concurrent journeys is reached.",
+    "Access": "admin",
+    "Input": "UptimeJourneyTest",
+    "Output": "UptimeJourneyTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readLastScreenshot",
     "Method": "GET",
     "Path": "/api/uptime/monitors/{id}/screenshot",
@@ -17984,7 +18107,7 @@
     "Method": "POST",
     "Path": "/api/uptime/pages",
     "Title": "Create a status page",
-    "Note": "title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/\u003cslug\u003e: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).",
+    "Note": "title (up to 150 characters), name (internal, unique; defaults to the title), slug (the address /status/\u003cslug\u003e: 1–64 lower-case letters, digits and dashes, unique), description and footer (Markdown), logo (one of the page's images), theme auto, dark or light, published, options (showTags, showPoweredBy, showCertExpiry, refreshSeconds 0 or 20–86400, noindex, externalImages, incidentDays 1–365, embed, slos (IDs of up to 20 SLOs marked public, shown with their target and result), showDetails (show checks' own messages instead of generic words), analytics {provider google, umami, plausible or matomo, id, url, integrity: the script's SRI hash, required for a self-hosted server}), css (sanitized on save; up to 256 KiB) and groups of monitors ({id, name, monitors: [{monitorId, displayName, showUrl}]}).",
     "Access": "admin",
     "Input": "StatusPageInput",
     "Output": "StatusPage",
@@ -26472,6 +26595,54 @@
     "Status": 200
   },
   {
+    "Name": "listWhatChanged",
+    "Method": "GET",
+    "Path": "/api/changes/timeline",
+    "Title": "List what changed",
+    "Note": "The change timeline, newest first: deploys and other executions, audited changes, backups, upgrades, what the inventory saw appear and go, and changes plugins report, by reference and never with a value. from and to (dates or RFC 3339 times, at most 92 days; the last 24 hours by default), before (the next of the page before), limit (1–500, default 100), areas (comma-separated), server (ID), stack (ID or name), container (name), actor and q (words). People see changes to what they may read and their own; those who may read the audit trail see all. hidden counts the others on an unfiltered page. next is empty at the end; a page may be short, or empty, and still have a next.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangePage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatChangedBeforeProblem",
+    "Method": "GET",
+    "Path": "/api/changes/related",
+    "Title": "Read what changed before a problem",
+    "Note": "Changes in the minutes (5–1440, the settings' lookback by default) before at (an RFC 3339 time; now by default) to object or near it on the service map, ranked by distance and time. object is \u003ckind\u003e:\u003cID\u003e and may be repeated up to 20 times: server, stack, container (\u003cServer ID\u003e/\u003cname\u003e), uptime-monitor and other permission kinds, or asset (an inventory asset's ID). 404 when you may read none of them. limit (1–50, default 10). Likely related, not the cause. hidden counts near changes you may not read, others those elsewhere in the same time.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RelatedChanges",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readChangeTimelineSettings",
+    "Method": "GET",
+    "Path": "/api/changes/timeline/settings",
+    "Title": "Read change timeline settings",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChangeTimelineSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveChangeTimelineSettings",
+    "Method": "PUT",
+    "Path": "/api/changes/timeline/settings",
+    "Title": "Save change timeline settings",
+    "Note": "Administrators and the Change management right. lookbackMinutes (5–1440), depth (1–4 steps on the service map), notify adds the top notifyCount (1–5) changes to alert notifications and pages. Audited (change.timeline.settings).",
+    "Access": "admin",
+    "Input": "ChangeTimelineSettings",
+    "Output": "ChangeTimelineSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listChangeRequests",
     "Method": "GET",
     "Path": "/api/changes/requests",
@@ -30117,6 +30288,246 @@
     "Status": 200
   },
   {
+    "Name": "readReadinessOverview",
+    "Method": "GET",
+    "Path": "/api/readiness/overview",
+    "Title": "Read the readiness overview",
+    "Note": "Over the services the caller may see in the inventory: average score, how many reached each level and fall short of a rule, a heatmap by owner team and tier, the most common gaps, the services whose score or level fell within a week with the checks they lost, and the average score per day for 90 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listReadinessScorecards",
+    "Method": "GET",
+    "Path": "/api/readiness/services",
+    "Title": "List readiness scorecards",
+    "Note": "One card per service: score (0 to 100, the weight of the checks met out of those that apply), level, next level and what it needs, and every check with its state (pass, fail, unknown, not-applicable, exempt, or hidden when the caller may not read what it reads), why, and how to fix it. What is unknown counts as not met. Filters: owner (a group ID, or none), tier (0 to 4), level (its ID, or none), check (services not meeting it), below=1 (short of a rule) and q.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessCard[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServiceSScorecard",
+    "Method": "GET",
+    "Path": "/api/readiness/services/{id}",
+    "Title": "Read a service's scorecard",
+    "Note": "id is the service's inventory asset. With its score per day and its exemptions, past ones included. 404 for a service the caller may not see.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessService",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportReadinessScorecards",
+    "Method": "GET",
+    "Path": "/api/readiness/export",
+    "Title": "Export readiness scorecards",
+    "Note": "format=csv (the default) or json, with the filters of the list. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessCard[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "evaluateReadinessNow",
+    "Method": "POST",
+    "Path": "/api/readiness/evaluate",
+    "Title": "Evaluate readiness now",
+    "Note": "Collects facts, asks the custom checks and stores today's scores now instead of at the next interval, then raises and resolves readiness_shortfall and readiness_slipped alerts. Waits up to 30 seconds for one that runs already, then answers 409. Needs the readiness.manage right. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ReadinessEvaluated",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listReadinessChecksAndLevels",
+    "Method": "GET",
+    "Path": "/api/readiness/checks",
+    "Title": "List readiness checks and levels",
+    "Note": "Every check with its weight, and the levels. custom holds the custom checks in full, only for people with the readiness.manage right.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessCatalog",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createCustomReadinessCheck",
+    "Method": "POST",
+    "Path": "/api/readiness/checks",
+    "Title": "Create a custom readiness check",
+    "Note": "kind inventory asks query of the service or of every, any or none of its parts: up to 10 conditions on fields (see fields and comparisons in the list) that all have to hold. kind flow runs flowId every everyHours hours with the rights of the administrator who saved it last; the Flow gets {check, services: [{id, name, owner, tier, …}]} and ends with {results: {\u003cservice id\u003e: true | {pass, detail}}}. Only administrators save Flow checks. Needs the readiness.manage right. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessCheckInput",
+    "Output": "ReadinessCheck",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "tryInventoryCheck",
+    "Method": "POST",
+    "Path": "/api/readiness/checks/preview",
+    "Title": "Try an inventory check",
+    "Note": "What query answers now for each service the caller may see. Saves nothing. Needs the readiness.manage right.",
+    "Access": "admin",
+    "Input": "ReadinessPreviewInput",
+    "Output": "ReadinessPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateCustomReadinessCheck",
+    "Method": "PUT",
+    "Path": "/api/readiness/checks/{id}",
+    "Title": "Update a custom readiness check",
+    "Note": "version is the one read; a newer one answers 409. A changed question forgets the old answers. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessCheckInput",
+    "Output": "ReadinessCheck",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteCustomReadinessCheck",
+    "Method": "DELETE",
+    "Path": "/api/readiness/checks/{id}",
+    "Title": "Delete a custom readiness check",
+    "Note": "409 while a level requires it. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listReadinessExemptions",
+    "Method": "GET",
+    "Path": "/api/readiness/exemptions",
+    "Title": "List readiness exemptions",
+    "Note": "Of the services the caller may see, newest first, with who gave them and why. serviceId and state (active, expired or ended) filter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ReadinessExemption[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "exemptServiceFromCheck",
+    "Method": "POST",
+    "Path": "/api/readiness/exemptions",
+    "Title": "Exempt a service from a check",
+    "Note": "reason and expiresAt (within a year) are required. The check is left out of the service's score until then; a new exemption replaces the one that applies. Needs the readiness.manage right. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessExemptionInput",
+    "Output": "ReadinessExemption",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "endReadinessExemption",
+    "Method": "DELETE",
+    "Path": "/api/readiness/exemptions/{id}",
+    "Title": "End a readiness exemption",
+    "Note": "The check counts again at once; the exemption stays in the service's history. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listReadinessRules",
+    "Method": "GET",
+    "Path": "/api/readiness/rules",
+    "Title": "List readiness rules",
+    "Note": "Needs the readiness.manage right.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ReadinessRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createReadinessRule",
+    "Method": "POST",
+    "Path": "/api/readiness/rules",
+    "Title": "Create a readiness rule",
+    "Note": "The services of tiers must reach the level levelId. alert raises a readiness_shortfall alert for each that does not, which a Work project can turn into an issue; block refuses to deploy the stacks and containers of such a service. Neither is on by itself. Needs the readiness.manage right. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessRuleInput",
+    "Output": "ReadinessRule",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateReadinessRule",
+    "Method": "PUT",
+    "Path": "/api/readiness/rules/{id}",
+    "Title": "Update a readiness rule",
+    "Note": "version is the one read; a newer one answers 409. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessRuleInput",
+    "Output": "ReadinessRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteReadinessRule",
+    "Method": "DELETE",
+    "Path": "/api/readiness/rules/{id}",
+    "Title": "Delete a readiness rule",
+    "Note": "Its alerts resolve at the next evaluation. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readReadinessSettings",
+    "Method": "GET",
+    "Path": "/api/readiness/settings",
+    "Title": "Read readiness settings",
+    "Note": "Needs the readiness.manage right.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ReadinessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeReadinessSettings",
+    "Method": "PUT",
+    "Path": "/api/readiness/settings",
+    "Title": "Change readiness settings",
+    "Note": "weights of the built-in checks (0 to 100; 0 turns one off), 1 to 10 levels from the lowest score to the highest with the checks each requires, how recent backups and restore tests must be, how long certificates must last, how often to evaluate, how long daily scores are kept, and whether losing a level raises an alert. 409 when a rule asks for a level this removes. Audited.",
+    "Access": "admin",
+    "Input": "ReadinessSettings",
+    "Output": "ReadinessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readRecoveryReadiness",
     "Method": "GET",
     "Path": "/api/recovery/overview",
@@ -32281,6 +32692,184 @@
     "Status": 200
   },
   {
+    "Name": "listDeployPolicies",
+    "Method": "GET",
+    "Path": "/api/deploy-policies",
+    "Title": "List deploy policies",
+    "Note": "Rule sets stacks and containers are checked against before they are deployed, with the open violations the caller may see. Rules only ever refuse more: the tenant workload policy and a server's own restrictions stay as they are. Closed to tenants.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeployPolicy[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDeployPolicy",
+    "Method": "POST",
+    "Path": "/api/deploy-policies",
+    "Title": "Create a deploy policy",
+    "Note": "rules name a rule (see /api/deploy-policies/rules), its mode (off, warn, approve or block), and values or max where the rule takes them. scope narrows it by server, server group, tag, project, asset or service label (name or name=value); tenants is empty (the platform's own work), all, or chosen with tenantIds. Needs the deploypolicy.manage right. Audited.",
+    "Access": "admin",
+    "Input": "DeployPolicyInput",
+    "Output": "DeployPolicy",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "listDeployPolicyRulesAndPacks",
+    "Method": "GET",
+    "Path": "/api/deploy-policies/rules",
+    "Title": "List deploy policy rules and packs",
+    "Note": "Every rule with what it asks, its fix and what it takes, and the ready-made packs: baseline, production and game-servers. A pack's rules start as warnings.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeployPolicyRules",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkComposeFile",
+    "Method": "POST",
+    "Path": "/api/deploy-policies/check",
+    "Title": "Check a Compose file",
+    "Note": "Checks 1 to 16 Compose files (later ones over earlier ones) against the policies in force, one policy (policyId) or a draft, and answers pass, warn, approve or block with every violation. Changes nothing and records nothing. Values from envFile fill in variables and never show; a rule that needs a variable without a value counts as broken.",
+    "Access": "user",
+    "Input": "DeployCheckInput",
+    "Output": "DeployCheckResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkWhatRuns",
+    "Method": "POST",
+    "Path": "/api/deploy-policies/run",
+    "Title": "Check what runs",
+    "Note": "Queues a check of the containers on every server with an agent. It only reports. Also runs every six hours and after a stack is deployed.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "listDeployPolicyViolations",
+    "Method": "GET",
+    "Path": "/api/deploy-policies/violations",
+    "Title": "List deploy policy violations",
+    "Note": "What already runs and breaks a policy, on the servers the caller may read, with the fix and the stack to change. policy, rule and environment filter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeployViolation[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDeployPolicyDecisions",
+    "Method": "GET",
+    "Path": "/api/deploy-policies/decisions",
+    "Title": "List deploy policy decisions",
+    "Note": "The last 200 deployments that broke a policy: warned, held for an approval, approved, blocked or overridden, with what they broke.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ComplianceAdmission[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "overrideHeldDeployment",
+    "Method": "POST",
+    "Path": "/api/deploy-policies/decisions/{id}/override",
+    "Title": "Override a held deployment",
+    "Note": "For emergencies: lets exactly the change that was held in the last 24 hours through, on that server, for an hour. Administrators only, with a recent sign-in and a reason of 10 to 1000 characters. Audited, and always raises an alert. It covers deploy policies only.",
+    "Access": "admin",
+    "Input": "DeployOverride",
+    "Output": "ComplianceAdmission",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "listDeployPolicyExceptions",
+    "Method": "GET",
+    "Path": "/api/deploy-policies/exceptions",
+    "Title": "List deploy policy exceptions",
+    "Note": "Exceptions on servers the caller may read, ended and expired ones included.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeployException[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDeployPolicyException",
+    "Method": "POST",
+    "Path": "/api/deploy-policies/exceptions",
+    "Title": "Create a deploy policy exception",
+    "Note": "Lets subjects (stack NAME or container NAME) break a policy, or one rule of it, until expiresAt, on environmentIds or everywhere. Needs a reason and an owner; how long it may last follows the Compliance settings. The owner is reminded before it ends. Needs the deploypolicy.manage right. Audited.",
+    "Access": "admin",
+    "Input": "DeployExceptionInput",
+    "Output": "DeployException",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "endDeployPolicyException",
+    "Method": "DELETE",
+    "Path": "/api/deploy-policies/exceptions/{id}",
+    "Title": "End a deploy policy exception",
+    "Note": "The policy counts again at once. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDeployPolicy",
+    "Method": "GET",
+    "Path": "/api/deploy-policies/{id}",
+    "Title": "Read a deploy policy",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeployPolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDeployPolicy",
+    "Method": "PUT",
+    "Path": "/api/deploy-policies/{id}",
+    "Title": "Change a deploy policy",
+    "Note": "version is the one read; a newer one answers 409. Audited.",
+    "Access": "admin",
+    "Input": "DeployPolicyInput",
+    "Output": "DeployPolicy",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteDeployPolicy",
+    "Method": "DELETE",
+    "Path": "/api/deploy-policies/{id}",
+    "Title": "Delete a deploy policy",
+    "Note": "Its violations resolve. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listPolicies",
     "Method": "GET",
     "Path": "/api/compliance/policies",
@@ -33946,7 +34535,7 @@
     "Method": "PUT",
     "Path": "/api/incidents/settings",
     "Title": "Save incident settings",
-    "Note": "groupMinutes and reopenMinutes 0–1440, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. Current version required.",
+    "Note": "groupMinutes and reopenMinutes 0–1440, linkHours 1–168, retentionDays 90–3650 (default 730), timelineAuditDetails. pushConfirmSeconds 15–900 (default 60) is how long a push page waits for its device before the person's next method is used, 0 for never. holdLowUrgency holds low-urgency pages until a person's quiet hours end. officeStart, officeEnd (HH:MM), officeTimezone and officeWeekends decide what reports count as off-hours. Current version required.",
     "Access": "admin",
     "Input": "IncidentSettings",
     "Output": "IncidentSettings",
@@ -34807,14 +35396,210 @@
     "Status": 200
   },
   {
+    "Name": "pageOnCall",
+    "Method": "POST",
+    "Path": "/api/oncall/page",
+    "Title": "Page on-call",
+    "Note": "Opens an incident and pages: exactly one of escalationPolicyId (followed until someone acknowledges), scheduleId (whoever is on call) and userId. title (up to 200), summary, severity 1–4 (default 2), resources you may read, key: while an incident with the same key is open the page joins it, pages nobody again and answers 200 with joined true. 422 when nobody can be paged. Audited.",
+    "Access": "operator",
+    "Input": "OnCallPageInput",
+    "Output": "OnCallPage",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "askForShiftSwap",
+    "Method": "POST",
+    "Path": "/api/oncall/schedules/{id}/swaps",
+    "Title": "Ask for a shift swap",
+    "Note": "Asks another participant (toUserId) to take a time you are on call for, from starts to ends, optionally for one of theirs (returnStarts, returnEnds). 409 when either does not hold the shift. Audited.",
+    "Access": "user",
+    "Input": "ShiftSwapInput",
+    "Output": "ShiftSwap",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "answerShiftSwap",
+    "Method": "POST",
+    "Path": "/api/oncall/swaps/{id}/{answer}",
+    "Title": "Answer a shift swap",
+    "Note": "answer accept or decline (the person asked) or cancel (whoever asked). Accepting makes the overrides, and is refused with 409 when a shift changed hands since. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShiftSwap",
+    "Params": [
+      "id",
+      "answer"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listHandoffNotes",
+    "Method": "GET",
+    "Path": "/api/oncall/schedules/{id}/notes",
+    "Title": "List handoff notes",
+    "Note": "The newest 50; participants and managers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "HandoffNote[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addHandoffNote",
+    "Method": "POST",
+    "Path": "/api/oncall/schedules/{id}/notes",
+    "Title": "Add a handoff note",
+    "Note": "body, 1–4,000 characters. The next person to come on call gets the latest one with their shift notice.",
+    "Access": "user",
+    "Input": "HandoffNoteInput",
+    "Output": "HandoffNote",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeHandoffNote",
+    "Method": "DELETE",
+    "Path": "/api/oncall/schedules/{id}/notes/{note}",
+    "Title": "Remove a handoff note",
+    "Note": "Your own, or any for managers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "note"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testEscalationPolicy",
+    "Method": "POST",
+    "Path": "/api/escalation-policies/{id}/test",
+    "Title": "Test an escalation policy",
+    "Note": "Sends a message marked as a test to whoever a step (from 1, default the first) would page now, through the methods it would use at once, and says how each went, never an address. No incident opens. Managers; 3 in 10 minutes (429).",
+    "Access": "user",
+    "Input": "PolicyTestInput",
+    "Output": "PolicyTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "yourOnCall",
     "Method": "GET",
     "Path": "/api/me/oncall",
     "Title": "Your on-call",
-    "Note": "Your shifts for 30 days, open incidents you are on, and your open action items.",
+    "Note": "Your shifts for 30 days, open incidents you are on, your open action items, and whether you are unavailable now.",
     "Access": "user",
     "Input": "",
     "Output": "MyOnCall",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhenYouAreUnavailable",
+    "Method": "GET",
+    "Path": "/api/me/oncall/unavailable",
+    "Title": "List when you are unavailable",
+    "Note": "Now and ahead.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Unavailable[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "markYourselfUnavailable",
+    "Method": "POST",
+    "Path": "/api/me/oncall/unavailable",
+    "Title": "Mark yourself unavailable",
+    "Note": "starts (default now), ends (at most 93 days later), reason (only you see it). The next person of each rotation covers you, and escalation steps pass over you; warnings name schedules nobody covers. Audited.",
+    "Access": "user",
+    "Input": "UnavailableInput",
+    "Output": "UnavailableResult",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "removeTimeYouAreUnavailable",
+    "Method": "DELETE",
+    "Path": "/api/me/oncall/unavailable/{id}",
+    "Title": "Remove a time you are unavailable",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listYourShiftSwaps",
+    "Method": "GET",
+    "Path": "/api/me/oncall/swaps",
+    "Title": "List your shift swaps",
+    "Note": "Requests you made or got: waiting ones, and those answered in the last 30 days.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ShiftSwap[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readYourPushDevices",
+    "Method": "GET",
+    "Path": "/api/me/push",
+    "Title": "Read your push devices",
+    "Note": "Whether push notifications are on for this install, the public key a browser subscribes with, and your devices. fingerprint is the SHA-256 of the browser's push address, by which a browser finds itself. Inside a tenant, the devices registered there.",
+    "Access": "user",
+    "Input": "",
+    "Output": "PushState",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readPushSettings",
+    "Method": "GET",
+    "Path": "/api/web-push/settings",
+    "Title": "Read push settings",
+    "Note": "The public key only; the private key never leaves Core.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PushSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "savePushSettings",
+    "Method": "PUT",
+    "Path": "/api/web-push/settings",
+    "Title": "Save push settings",
+    "Note": "enabled and contact (an email address push services may write to; empty uses this install's address). Current version required. Audited.",
+    "Access": "admin",
+    "Input": "PushSettings",
+    "Output": "PushSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "replacePushKeys",
+    "Method": "POST",
+    "Path": "/api/web-push/settings/keys",
+    "Title": "Replace the push keys",
+    "Note": "Needs a recent sign-in. Every device is removed and its person told to turn push on again. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PushSettings",
     "Params": [],
     "Status": 200
   },
@@ -34835,7 +35620,7 @@
     "Method": "POST",
     "Path": "/api/escalation-policies",
     "Title": "Create an escalation policy",
-    "Note": "Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|group, id}] (1–10)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.",
+    "Note": "Incident management, administrators, or a manager of teamId. steps [{delayMinutes 1–1440, targets [{kind user|schedule|next|group|managers, id}] (up to 10; next is who comes after the person on call on a schedule, managers a group's managers), methods (push, sms, email, chat; empty follows each person's rules), alerterIds (up to 5 Alerters, such as a voice call; administrators choose them)}] (1–20), repeats 0–9, ackTimeoutMinutes 0–1440, alerterIds (channel posts; administrators choose them), fallback admins or none.",
     "Access": "user",
     "Input": "EscalationPolicy",
     "Output": "EscalationPolicy",

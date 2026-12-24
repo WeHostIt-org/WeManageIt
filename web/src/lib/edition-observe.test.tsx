@@ -69,9 +69,11 @@ test("dashboards in WeObserveIt leave out widgets of absent modules", () => {
   assert.deepEqual(left.sort(), [
     "approvals",
     "monitors",
+    "readiness",
     "servers",
     "verdict",
   ]);
+  assert.ok(widgetServed(observeIt, "slos"));
   assert.ok(Object.keys(views).every((t) => widgetServed(fullEdition, t)));
   // Every widget that needs a module is one the dashboard can draw.
   for (const t of Object.keys(widgetModules)) assert.ok(views[t], t);

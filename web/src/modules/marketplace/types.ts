@@ -361,12 +361,19 @@ export const hostLabels: Record<string, string> = {
   legacy: "Read its settings from an earlier WeManageIt that had it built in",
 };
 
+// folders are the server folders a plugin's connection names (API 20). Most
+// plugins have none, and Core leaves the field out then; a manifest without
+// a connection has none either.
+export function folders(m: Manifest) {
+  return (m.connection as Manifest["connection"] | undefined)?.folders ?? [];
+}
+
 // contributionLabels describe where an API 3 plugin shows up outside its
 // page.
 export function contributionLabels(m: Manifest) {
   const c = m.contributes;
   const out: string[] = [];
-  for (const f of m.connection.folders ?? [])
+  for (const f of folders(m))
     out.push(
       `Servers › ${f.label}: reads ${f.file ? "this file" : `the ${f.extensions.join(", ")} files in this folder`}${
         f.write

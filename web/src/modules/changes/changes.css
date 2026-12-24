@@ -28,6 +28,43 @@
   align-self: center;
 }
 
+/* Recent Changes and What Changed. */
+.change-filters {
+  margin-bottom: var(--space-12);
+}
+.change-filter-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: var(--space-12);
+}
+.change-result a {
+  margin-left: var(--space-8);
+}
+.change-hidden {
+  margin: var(--space-12) 0;
+}
+.change-notify {
+  width: fit-content;
+}
+.change-related {
+  list-style: none;
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  display: grid;
+  gap: var(--space-12);
+}
+.change-related li {
+  display: grid;
+  gap: var(--space-4);
+}
+.change-related-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  overflow-wrap: anywhere;
+}
+
 .change-toolbar {
   display: flex;
   align-items: center;

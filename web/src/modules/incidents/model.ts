@@ -105,7 +105,13 @@ export type Incident = {
   responders: Responder[];
   can?: string[];
   runbooks?: Runbook[];
-  pages?: { sent: number; pending: number; failed: number };
+  pages?: {
+    sent: number;
+    pending: number;
+    failed: number;
+    delivered: number;
+    acknowledged: number;
+  };
   commander?: string;
 };
 
@@ -189,21 +195,102 @@ export type Schedule = {
   next?: Shift;
   warnings?: string[];
   overrides?: Override[];
+  unavailable?: Unavailable[];
 };
 
-export type Target = { kind: "user" | "schedule" | "group"; id: string };
+/** A span someone cannot be on call; only they see the reason. */
+export type Unavailable = {
+  id: string;
+  userId: string;
+  username: string;
+  starts: string;
+  ends: string;
+  reason?: string;
+};
+
+export type Swap = {
+  id: string;
+  scheduleId: string;
+  schedule: string;
+  fromUserId: string;
+  from: string;
+  toUserId: string;
+  to: string;
+  starts: string;
+  ends: string;
+  returnStarts: string | null;
+  returnEnds: string | null;
+  note: string;
+  state: "requested" | "accepted" | "declined" | "cancelled";
+  createdAt: string;
+};
+
+export type HandoffNote = {
+  id: string;
+  body: string;
+  by: string;
+  createdAt: string;
+};
+
+export type Target = {
+  kind: "user" | "schedule" | "next" | "group" | "managers";
+  id: string;
+};
+
+export type StepMethod = "push" | "sms" | "email" | "chat";
 
 export type Step = {
   position?: number;
   delayMinutes: number;
   targets: Target[];
+  /** How the step pages; empty follows each person's own rules. */
+  methods: StepMethod[];
+  alerterIds: string[];
 };
+
+/** A page's stage (Delivery in the API). */
+export type Delivery =
+  | "queued"
+  | "held"
+  | "retrying"
+  | "sent"
+  | "delivered"
+  | "acknowledged"
+  | "failed"
+  | "cancelled";
+
+export const deliveryWord: Record<Delivery, string> = {
+  queued: "Queued",
+  held: "Held for Quiet Hours",
+  retrying: "Retrying",
+  sent: "Sent",
+  delivered: "Delivered",
+  acknowledged: "Acknowledged",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
+export const deliveryTone: Record<Delivery, Tone> = {
+  queued: "neutral",
+  held: "neutral",
+  retrying: "warn",
+  sent: "neutral",
+  delivered: "good",
+  acknowledged: "good",
+  failed: "bad",
+  cancelled: "neutral",
+};
+
+/** kindWord names a contact method's kind where it is not a word. */
+export const kindWord = (kind: string) => (kind === "webpush" ? "Push" : kind);
 
 export type OnCallStep = {
   position: number;
   delayMinutes: number;
   people: Person[];
   problems: string[];
+  /** How many Alerters the step posts to. */
+  alerters: number;
 };
 
 export type Policy = {
@@ -220,6 +307,19 @@ export type Policy = {
   version: number;
   now?: OnCallStep[];
   warnings?: string[];
+};
+
+/** How a test page of one policy step went. */
+export type PolicyTest = {
+  step: number;
+  results: {
+    username?: string;
+    alerter?: string;
+    kind: string;
+    ok: boolean;
+    message: string;
+  }[];
+  problems: string[];
 };
 
 export type ContactMethod = {
@@ -268,7 +368,20 @@ export type Report = {
   to: string;
   total: ReportGroup;
   groups: ReportGroup[];
-  people: { username: string; pages: number; offHours: number }[];
+  people: PersonLoad[];
+  /** What counted as office hours, in words. */
+  officeHours: string;
+};
+
+export type PersonLoad = {
+  username: string;
+  pages: number;
+  incidents: number;
+  offHours: number;
+  offHoursIncidents: number;
+  acknowledged: number;
+  medianTta: number;
+  failed: number;
 };
 
 // duration describes seconds in the largest sensible unit.

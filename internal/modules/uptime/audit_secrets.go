@@ -13,6 +13,7 @@ var _ = func() bool {
 	}
 	platform.AuditSecrets("POST /api/uptime/monitors", spec...)
 	platform.AuditSecrets("PUT /api/uptime/monitors/{id}", spec...)
+	platform.AuditSecrets("POST /api/uptime/journeys/test", spec...)
 	platform.AuditSecrets("POST /api/uptime/monitors/review", spec...)
 	return true
 }()

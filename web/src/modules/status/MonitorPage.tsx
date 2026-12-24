@@ -21,10 +21,13 @@ import {
   type Environment,
   type Role,
 } from "../../lib/api";
+import WhatChanged from "../changes/WhatChanged";
 import BeatBar from "./BeatBar";
 import { NewIncident } from "./Incidents";
 import MonitorEditor from "./MonitorEditor";
 import MonitorChecks from "./MonitorChecks";
+import JourneyRuns from "./JourneyRuns";
+import { isJourney } from "./journey";
 import {
   beatStatus,
   every,
@@ -327,6 +330,7 @@ export default function MonitorPage({
         onChange={onTab}
         tabs={[
           { id: "overview", label: "Overview" },
+          ...(isJourney(m.type) ? [{ id: "runs", label: "Runs" }] : []),
           { id: "checks", label: "Checks" },
           { id: "events", label: "Events" },
           {
@@ -494,6 +498,10 @@ export default function MonitorPage({
                   />
                 </Panel>
               )}
+              <WhatChanged
+                objects={["uptime-monitor:" + m.id]}
+                at={m.state.lastChange ?? ""}
+              />
             </div>
             <Panel title="Details">
               <Facts
@@ -555,6 +563,9 @@ export default function MonitorPage({
               />
             </Panel>
           </div>
+        )}
+        {tab === "runs" && isJourney(m.type) && (
+          <JourneyRuns id={m.id} admin={admin} lastCheck={m.state.lastCheck} />
         )}
         {tab === "checks" && (
           <MonitorChecks id={m.id} lastCheck={m.state.lastCheck} />

@@ -252,7 +252,89 @@ type composeFile struct {
 		DependsOn   yaml.Node `yaml:"depends_on"`
 		Environment yaml.Node `yaml:"environment"`
 		Volumes     []any     `yaml:"volumes"`
+		Healthcheck *struct {
+			Disable any       `yaml:"disable"`
+			Test    yaml.Node `yaml:"test"`
+		} `yaml:"healthcheck"`
+		MemLimit any `yaml:"mem_limit"`
+		CPUs     any `yaml:"cpus"`
+		Deploy   struct {
+			Resources struct {
+				Limits struct {
+					Memory any `yaml:"memory"`
+					CPUs   any `yaml:"cpus"`
+				} `yaml:"limits"`
+			} `yaml:"resources"`
+		} `yaml:"deploy"`
 	} `yaml:"services"`
+}
+
+// runtimeFacts are what a Compose service says about how it runs, for
+// Readiness: whether it has a health check of its own ("off" when it turns
+// the image's off), and which resources it limits. Only that a limit is
+// set is kept, not its size.
+func (f composeFile) runtimeFacts(svc string) (health string, limits []string) {
+	s := f.Services[svc]
+	set := func(v any) bool {
+		t := strings.TrimSpace(fmt.Sprint(v))
+		return v != nil && t != "" && t != "0"
+	}
+	if h := s.Healthcheck; h != nil {
+		health = "on"
+		none := h.Test.Kind == yaml.SequenceNode && len(h.Test.Content) == 1 && strings.EqualFold(h.Test.Content[0].Value, "NONE")
+		if d := fmt.Sprint(h.Disable); d == "true" || none {
+			health = "off"
+		} else if h.Test.Kind == 0 {
+			// Only its timing is changed: the image decides.
+			health = ""
+		}
+	}
+	limits = []string{}
+	if set(s.MemLimit) || set(s.Deploy.Resources.Limits.Memory) {
+		limits = append(limits, "memory")
+	}
+	if set(s.CPUs) || set(s.Deploy.Resources.Limits.CPUs) {
+		limits = append(limits, "cpu")
+	}
+	return health, limits
+}
+
+// podFacts are the same for a Kubernetes workload: health is on when every
+// container has a readiness or liveness probe, and a resource is limited
+// when every container limits it.
+func podFacts(template map[string]any) (health string, limits []string) {
+	spec, _ := template["spec"].(map[string]any)
+	list, _ := spec["containers"].([]any)
+	limits = []string{}
+	if len(list) == 0 {
+		return "", limits
+	}
+	probed, memory, cpu := 0, 0, 0
+	for _, c := range list {
+		cm, _ := c.(map[string]any)
+		if cm["readinessProbe"] != nil || cm["livenessProbe"] != nil {
+			probed++
+		}
+		res, _ := cm["resources"].(map[string]any)
+		lim, _ := res["limits"].(map[string]any)
+		if lim["memory"] != nil {
+			memory++
+		}
+		if lim["cpu"] != nil {
+			cpu++
+		}
+	}
+	health = "off"
+	if probed == len(list) {
+		health = "on"
+	}
+	if memory == len(list) {
+		limits = append(limits, "memory")
+	}
+	if cpu == len(list) {
+		limits = append(limits, "cpu")
+	}
+	return health, limits
 }
 
 // dependsOn reads depends_on as a list or a map.
@@ -369,8 +451,13 @@ func (m *Module) collectStacks(ctx context.Context, live Live) (Batch, error) {
 		for _, svc := range names {
 			s := file.Services[svc]
 			skey := "stack-service:" + id + "/" + svc
-			b.Assets = append(b.Assets, Asset{Key: skey, Kind: "stack-service", Name: name + "/" + svc, Ref: id, PermKind: "stack", PermID: id, Scope: env,
-				Facts: map[string]any{"image": s.Image, "stack": name}})
+			facts := map[string]any{"image": s.Image, "stack": name}
+			health, limits := file.runtimeFacts(svc)
+			facts["limits"] = limits
+			if health != "" {
+				facts["healthcheck"] = health
+			}
+			b.Assets = append(b.Assets, Asset{Key: skey, Kind: "stack-service", Name: name + "/" + svc, Ref: id, PermKind: "stack", PermID: id, Scope: env, Facts: facts})
 			b.Edges = append(b.Edges, Edge{From: skey, To: key, Type: PartOf, Rule: "compose.service"})
 			for _, dep := range dependsOn(s.DependsOn) {
 				if _, ok := file.Services[dep]; ok {
@@ -631,6 +718,18 @@ func (m *Module) collectKubernetes(ctx context.Context, live Live) (Batch, error
 					facts["readyReplicas"] = 0
 				}
 				tmpl, _ := spec["template"].(map[string]any)
+				pod := tmpl
+				if kind == "CronJob" {
+					job, _ := spec["jobTemplate"].(map[string]any)
+					jspec, _ := job["spec"].(map[string]any)
+					pod, _ = jspec["template"].(map[string]any)
+				}
+				if health, limits := podFacts(pod); health != "" {
+					facts["limits"] = limits
+					if kind != "CronJob" {
+						facts["healthcheck"] = health
+					}
+				}
 				tmeta, _ := tmpl["metadata"].(map[string]any)
 				podLabels, _ := tmeta["labels"].(map[string]any)
 				b.Assets = append(b.Assets, Asset{Key: objKey, Kind: "k8s-object", Name: ns + "/" + name, Ref: name, PermKind: "server", PermID: e.id, Scope: e.id, Facts: facts})

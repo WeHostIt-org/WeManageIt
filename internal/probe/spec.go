@@ -106,6 +106,9 @@ type Spec struct {
 	// Docker container: the engine is resolved by the caller into
 	// Env.Docker; Container is the name or ID.
 	Container string `json:"container,omitempty"`
+
+	// Journey is a journey's or browser journey's steps (journey.go).
+	Journey *Journey `json:"journey,omitempty"`
 }
 
 // Auth is HTTP authentication.

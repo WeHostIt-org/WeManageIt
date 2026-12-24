@@ -473,6 +473,28 @@ terraform-provider:
     - cd integrations/terraform
     - go vet ./...
     - go build ./...
+    # Every resource over the plugin protocol, against an API in memory.
+    - go test ./...
+
+# The provider's resources against a throwaway Core with a real database:
+# create, change, import and destroy.
+terraform-provider-acceptance:
+  extends: .go-test
+  timeout: 60m
+  variables:
+    WMI_PROVIDER_TEST: "1"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - changes:
+        paths:
+          - integrations/terraform/**/*
+          - internal/integrations/**/*
+          - docs/openapi.json
+          - .gitlab-ci.yml
+        compare_to: refs/heads/main
+  script:
+    - sh scripts/go-mod-download.sh integrations/terraform
+    - go test ./internal/server -run '^TestTerraformProvider$' -count=1 -v -timeout 50m
 
 # Known vulnerabilities in the Go modules and the npm packages. Allowed to
 # fail until the current findings are triaged; see
@@ -527,7 +549,9 @@ ansible-collection:
     - export ANSIBLE_COLLECTIONS_PATH=$CI_PROJECT_DIR/integrations/ansible
     - cd integrations/ansible/ansible_collections/wemanageit/wemanageit
     - ansible-playbook --syntax-check tests/integration/modules.yml tests/integration/role.yml
-    - for m in environment stack call; do ansible-doc -t module wemanageit.wemanageit.$m > /dev/null; done
+    - python tests/unit/test_resources.py
+    - for m in plugins/modules/*.py; do ansible-doc -t module wemanageit.wemanageit.$(basename $m .py) > /dev/null; done
+    - ansible-doc -t inventory wemanageit.wemanageit.servers > /dev/null
 
 # Desktop ---------------------------------------------------------------------
 #

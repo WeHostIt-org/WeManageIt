@@ -15,6 +15,7 @@ import RelocateDialog, {
   RemoveOldDirectory,
 } from "./Relocate";
 import PullImages from "./PullImages";
+import { CheckDialog } from "../deploypolicies/CheckPolicy";
 import { BulkBar, BulkDialog } from "./BulkStacks";
 import RepositoryMove from "../git/RepositoryMove";
 import { DriftNotice } from "./GitDrift";
@@ -254,6 +255,8 @@ export default function Stacks({
     [rehoming, setRehoming] = useState(false);
   // pulling holds the services Pull Images opens with (all when empty).
   const [pulling, setPulling] = useState<string[] | null>(null);
+  // Check Policy, over what the editor holds, saved or not.
+  const [checking, setChecking] = useState(false);
   const [services, setServices] = useState<Service[]>([]),
     [health, setHealth] = useState("unknown"),
     [serviceError, setServiceError] = useState(""),
@@ -639,6 +642,15 @@ export default function Stacks({
     environments.find((e) => e.id === env)?.name ?? "Unknown environment";
   return (
     <>
+      {checking && (
+        <CheckDialog
+          name={name}
+          files={[definition]}
+          envFile={configuration.envFile}
+          environmentId={env}
+          onClose={() => setChecking(false)}
+        />
+      )}
       {pulling && current && (
         <PullImages
           stack={current.id}
@@ -1395,6 +1407,16 @@ export default function Stacks({
                       : "Save Definition"}
                 </button>
                 {only && dirty && <Badge tone="warn">Unsaved Changes</Badge>}
+                {configuration.source === "editor" && (
+                  <button
+                    type="button"
+                    title="See what the deploy policies say, without deploying"
+                    disabled={busy || !env || !definition.trim()}
+                    onClick={() => setChecking(true)}
+                  >
+                    Check Policy
+                  </button>
+                )}
                 {!selected && (
                   <button type="button" disabled={busy} onClick={() => close()}>
                     Cancel

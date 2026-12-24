@@ -88,6 +88,10 @@ func (m *Module) StackJobEnded(ctx context.Context, stackID, kind, state string)
 			// again soon, after that one.
 			m.MarkDue(asset)
 		}
+		var env string
+		if m.DB.QueryRow(ctx, `SELECT environment_id::text FROM stacks WHERE id::text=$1`, stackID).Scan(&env) == nil {
+			_ = m.queueDeploy(ctx, u, env)
+		}
 	case "compose.start", "compose.stop", "compose.restart", "compose.down":
 		m.MarkDue(asset)
 	}
@@ -117,7 +121,7 @@ func (m *Module) Start(ctx context.Context) {
 
 var last = struct {
 	sync.Mutex
-	drift, evaluate, snapshot, retention time.Time
+	drift, evaluate, deploy, snapshot, retention time.Time
 }{}
 
 func (m *Module) tick(ctx context.Context) {
@@ -181,6 +185,11 @@ func (m *Module) tick(ctx context.Context) {
 	if now.Sub(last.evaluate) >= 6*time.Hour {
 		if _, err := m.Jobs.Enqueue(ctx, u, "compliance.evaluate", "compliance-evaluate", "Evaluate compliance policies", struct{ Subjects []string }{}); err == nil || errors.Is(err, jobs.ErrBusy) {
 			last.evaluate = now
+		}
+	}
+	if now.Sub(last.deploy) >= 6*time.Hour {
+		if err := m.queueDeploy(ctx, u, ""); err == nil || errors.Is(err, jobs.ErrBusy) {
+			last.deploy = now
 		}
 	}
 	if now.Sub(last.snapshot) >= time.Hour {
