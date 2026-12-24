@@ -56,7 +56,7 @@ An asset's page also shows [What Changed](CHANGE-TIMELINE.md#what-changed): the 
 
 ## Impact before disruptive actions
 
-Stopping, restarting or removing a container, and stopping, deploying or taking down a stack, show what else goes down, is interrupted, at risk, unprotected or will alert, who owns it and who is on call. Assets you may not see are counted, never named. Missing impact never blocks the action. **Sources and Settings → Impact Policy** can require typing the name or giving a reason; it is off by default and never replaces step-up or approvals. `POST /api/inventory/impact` answers the same for any asset and operation.
+Stopping, restarting or removing a container, and stopping, deploying or taking down a stack, show what else goes down, is interrupted, at risk, unprotected or will alert, who owns it and who is on call. Each running thing is listed and counted once: a Stack's service, or a database found in a container, stands behind its container. Assets you may not see are counted, never named. Missing impact never blocks the action. **Sources and Settings → Impact Policy** can require typing the name or giving a reason; it is off by default and never replaces step-up or approvals. `POST /api/inventory/impact` answers the same for any asset and operation.
 
 ## Backstage import
 
