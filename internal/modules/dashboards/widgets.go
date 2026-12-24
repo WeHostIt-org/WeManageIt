@@ -261,6 +261,49 @@ var specs = []Spec{
 			n, _ := limit(c, 200, 25)
 			return []string{"/api/alerts?state=open&limit=" + strconv.Itoa(n)}
 		}},
+	{Type: "readiness", Category: "Status", Name: "Readiness",
+		Description: "Services with their readiness score and level, the least ready first",
+		MinW:        4, MinH: 4, W: 6, H: 8, Role: "viewer",
+		check: func(c config) error {
+			owner, err := c.text("owner", 36)
+			if owner != "" && owner != "none" && !uuidish.MatchString(owner) {
+				err = errors.Join(err, errors.New("owner must be a team's ID or none"))
+			}
+			return checkAll(c.allow("owner", "tier", "below", "limit"), err, ignore(c.choice("tier", "", "0", "1", "2", "3", "4")), c.flag("below"), ignore(limit(c, 100, 10)))
+		},
+		keys: func(c config) []string {
+			q := url.Values{}
+			for _, k := range []string{"owner", "tier"} {
+				if v, _ := c.text(k, 36); v != "" {
+					q.Set(k, v)
+				}
+			}
+			if on, _ := c["below"].(bool); on {
+				q.Set("below", "1")
+			}
+			path := "/api/readiness/services"
+			if len(q) > 0 {
+				path += "?" + q.Encode()
+			}
+			return []string{path}
+		}, needs: []string{"readiness"}},
+	{Type: "slos", Category: "Status", Name: "Error budgets",
+		Description: "Service level objectives with their target, result and the error budget left",
+		MinW:        4, MinH: 4, W: 6, H: 8, Role: "viewer",
+		check: func(c config) error {
+			service, err := c.text("service", 36)
+			if service != "" && !uuidish.MatchString(service) {
+				err = errors.Join(err, errors.New("service must be an inventory service's ID"))
+			}
+			return checkAll(c.allow("service", "states", "limit"), err, ignore(c.oneOf("states", "healthy", "low", "exhausted", "unknown")), ignore(limit(c, 100, 10)))
+		},
+		keys: func(c config) []string {
+			path := "/api/observe/slos"
+			if service, _ := c.text("service", 36); service != "" {
+				path += "?serviceId=" + service
+			}
+			return []string{path}
+		}, needs: []string{"observability"}},
 	{Type: "monitors", Category: "Status", Name: "Monitor list",
 		Description: "Uptime monitors with their state, recent checks, uptime and response time",
 		MinW:        4, MinH: 5, W: 6, H: 10, Role: "viewer",

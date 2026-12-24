@@ -13,6 +13,7 @@ import { ActivityPanel, InvitationsPanel, MembersPanel } from "./panels";
 import { ChatOpsPanels } from "../chatops/ChatOps";
 import { requestIn } from "../chatops/model";
 import { APIKeysPanel, NotificationsPanel, SectionsPanel } from "./open";
+import { PushPanel } from "../notify/PushPanel";
 import { OwnUsagePanel } from "./quotas";
 import { OwnBillingPanel } from "./billing";
 import { LogsPanel, ServersPanel } from "./workloads";
@@ -349,7 +350,10 @@ export function TenantShell({
             <Errors user={user} tenant readOnly={readOnly} />
           )}
           {active === "notifications" && (
-            <NotificationsPanel readOnly={readOnly} />
+            <>
+              <NotificationsPanel readOnly={readOnly} />
+              <PushPanel />
+            </>
           )}
           {active === "members" && (
             <MembersPanel

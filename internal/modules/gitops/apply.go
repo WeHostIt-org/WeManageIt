@@ -90,6 +90,9 @@ func report(out io.Writer, plan *Plan) {
 			deploy = " (deploy)"
 		}
 		fmt.Fprintf(out, "  %-9s %s %s%s%s\n", step.Action, step.Kind, step.Name, where, deploy)
+		for _, p := range step.Policy {
+			fmt.Fprintf(out, "            deploy policy (%s) %s\n", p.Mode, p.Message)
+		}
 	}
 }
 func (m *Module) storedPlan(ctx context.Context, id string) (*Plan, error) {
@@ -138,6 +141,9 @@ func (m *Module) executeApply(ctx context.Context, raw json.RawMessage, out io.W
 	defer ws.Close()
 	if plan.Digest != in.Digest {
 		return errors.New("Definitions or current configuration changed since the plan was reviewed. Nothing was applied; refresh and review the new plan")
+	}
+	if err = m.checkPolicies(ctx, plan, out); err != nil {
+		return err
 	}
 	return m.applyPlan(ctx, s, plan, ws, in.Actor, out)
 }

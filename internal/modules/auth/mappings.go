@@ -1739,8 +1739,8 @@ func (m *Module) mySessions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) revokeMySession(w http.ResponseWriter, r *http.Request) {
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM sessions WHERE id::text=$1 AND user_id=$2`, r.PathValue("id"), platform.CurrentUser(r).ID)
-	if err != nil || tag.RowsAffected() == 0 {
+	n, err := m.endSessions(r.Context(), `id::text=$1 AND user_id=$2`, r.PathValue("id"), platform.CurrentUser(r).ID)
+	if err != nil || n == 0 {
 		platform.Error(w, 404, "Session not found")
 		return
 	}
@@ -1756,6 +1756,12 @@ func (m *Module) revokeUserSessions(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	tag, err := m.DB.Exec(r.Context(), `DELETE FROM sessions WHERE user_id::text=$1 AND token_hash<>$2`, id, digest(cookieValue(r, "wmi_session")))
 	if err != nil {
+		platform.Error(w, 500, "Could not revoke sessions")
+		return
+	}
+	// A new epoch ends sign-ins under way, and what browsers whose session
+	// ran out earlier still get (push notifications).
+	if _, err = m.DB.Exec(r.Context(), `UPDATE users SET auth_epoch=auth_epoch+1 WHERE id::text=$1`, id); err != nil {
 		platform.Error(w, 500, "Could not revoke sessions")
 		return
 	}

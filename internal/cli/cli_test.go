@@ -29,6 +29,23 @@ func TestParseAcceptsInterleavedFlags(t *testing.T) {
 	}
 }
 
+func TestParseStopsAtDashes(t *testing.T) {
+	for _, c := range []struct{ args, rest, name string }{
+		{"check --name x -- --detach -f", "check --detach -f", "x"},
+		{"check -- a --name y", "check a --name y", ""},
+		{"--name -- file --detach", "file", "--"},
+		{"--detach -- --", "--", ""},
+	} {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		fs.Bool("detach", false, "")
+		name := fs.String("name", "", "")
+		rest, err := parse(fs, strings.Fields(c.args))
+		if err != nil || strings.Join(rest, " ") != c.rest || *name != c.name {
+			t.Errorf("%s: rest %q, name %q, %v", c.args, rest, *name, err)
+		}
+	}
+}
+
 func TestNewOutputFollowsTruncatedTail(t *testing.T) {
 	if got := newOutput("one\n", "one\ntwo\n"); got != "two\n" {
 		t.Fatalf("append: %q", got)
@@ -60,6 +77,155 @@ func TestOperationsMatchActionsClient(t *testing.T) {
 	for _, n := range []string{"listEnvironments", "runAction", "queueComposeAction", "queueProcedure", "cancelExecution"} {
 		if !names[n] {
 			t.Fatalf("missing %s", n)
+		}
+	}
+}
+
+// TestChangesTimeline lists what changed and what changed before a problem.
+func TestChangesTimeline(t *testing.T) {
+	calls := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.URL.String())
+		w.Write([]byte(`{"minutes":120,"hidden":2,"next":"c1","changes":[{"at":"2026-12-01T10:00:00Z","area":"restarts","summary":"Container restarted","actor":"ada","state":"succeeded","why":"On this object, 5 minutes before"}]}`))
+	}))
+	defer srv.Close()
+	run := func(args ...string) (int, string, string) {
+		env := map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test", "WMI_CONFIG": filepath.Join(t.TempDir(), "c.json")}
+		var stdout, stderr bytes.Buffer
+		c := &CLI{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return env[k] }}
+		return c.Run(context.Background(), args), stdout.String(), stderr.String()
+	}
+	code, out, errs := run("changes", "list", "--areas", "restarts", "--search", "web", "--limit", "5")
+	if code != 0 || !strings.Contains(out, "restarts\tContainer restarted\tada\tsucceeded") || !strings.Contains(errs, "2 more you may not read") || !strings.Contains(errs, "older ones") {
+		t.Fatalf("list %d %q %q", code, out, errs)
+	}
+	code, out, errs = run("changes", "related", "stack:x", "--minutes", "30")
+	if code != 0 || !strings.Contains(out, "On this object, 5 minutes before") || !strings.Contains(errs, "not known to be the cause") {
+		t.Fatalf("related %d %q %q", code, out, errs)
+	}
+	if len(calls) != 2 || calls[0] != "/api/changes/timeline?areas=restarts&limit=5&q=web" || calls[1] != "/api/changes/related?minutes=30&object=stack%3Ax" {
+		t.Fatalf("calls %q", calls)
+	}
+	for _, bad := range [][]string{{"changes", "related"}, {"changes", "related", "stack"}, {"changes", "list", "extra"}} {
+		if code, _, _ = run(bad...); code != 2 {
+			t.Fatalf("%v: %d", bad, code)
+		}
+	}
+}
+
+// TestSLO lists SLOs, reads one, its breaches and a report.
+func TestSLO(t *testing.T) {
+	calls := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.String())
+		one := `{"id":"s1","name":"Shop","serviceName":"Checkout","target":0.999,"standing":{"state":"low","achieved":0.9992,"budgetRemaining":0.2,"remainingMinutes":8.6,"burnRates":{"1h":2.5,"6h":null}}}`
+		switch {
+		case r.URL.Path == "/api/observe/slos":
+			w.Write([]byte("[" + one + `,{"id":"s2","name":"Secret","target":0.9,"hidden":true,"standing":null}]`))
+		case r.URL.Path == "/api/observe/slos/s1":
+			w.Write([]byte(one))
+		case r.URL.Path == "/api/observe/slo-breaches":
+			w.Write([]byte(`[{"slo":"Shop","startedAt":"2026-11-01T10:00:00Z","endedAt":null,"worst":-0.5}]`))
+		case r.URL.Query().Get("format") == "csv":
+			w.Write([]byte("SLO,Target\nShop,99.9%\n"))
+		case r.URL.Query().Get("format") == "pdf":
+			w.Write([]byte("%PDF-1.3"))
+		default:
+			w.Write([]byte(`{"period":"2026-11","items":[]}`))
+		}
+	}))
+	defer srv.Close()
+	run := func(args ...string) (int, string, string) {
+		env := map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test", "WMI_CONFIG": filepath.Join(t.TempDir(), "c.json")}
+		var stdout, stderr bytes.Buffer
+		c := &CLI{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return env[k] }}
+		return c.Run(context.Background(), args), stdout.String(), stderr.String()
+	}
+	file := filepath.Join(t.TempDir(), "report.pdf")
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"slo", "list", "--state", "low"}, "Shop\tlow\ttarget 99.900%\tachieved 99.920%\tbudget left 20.000%\tCheckout"},
+		{[]string{"slo", "list"}, "Secret\thidden\ttarget 90.000%\tachieved -"},
+		{[]string{"slo", "show", "s1"}, "Burn rate 1h\t2.50x"},
+		{[]string{"slo", "show", "s1", "--json"}, `"budgetRemaining"`},
+		{[]string{"slo", "breaches", "--open"}, "still going on\tShop\tworst -50.000%"},
+		{[]string{"slo", "report", "--month", "2026-11"}, `"period"`},
+		{[]string{"slo", "report", "--format", "csv"}, "Shop,99.9%"},
+		{[]string{"slo", "report", "--format", "pdf", "--out", file}, ""},
+	} {
+		if code, out, errs := run(c.args...); code != 0 || !strings.Contains(out, c.want) {
+			t.Fatalf("%v: %d %q %q", c.args, code, out, errs)
+		}
+	}
+	if b, err := os.ReadFile(file); err != nil || !strings.HasPrefix(string(b), "%PDF") {
+		t.Fatalf("%q %v", b, err)
+	}
+	if calls[0] != "GET /api/observe/slos?state=low" || calls[4] != "GET /api/observe/slo-breaches?open=1" || calls[5] != "GET /api/observe/slo-reports?month=2026-11" {
+		t.Fatalf("calls %q", calls)
+	}
+	for _, bad := range [][]string{{"slo"}, {"slo", "delete", "s1"}, {"slo", "show"}, {"slo", "list", "extra"}, {"slo", "report", "--format", "xml"}, {"slo", "report", "--format", "pdf"}} {
+		if code, _, _ := run(bad...); code != 2 {
+			t.Fatalf("%v: %d", bad, code)
+		}
+	}
+}
+
+// TestReadiness lists scorecards, reads one and the overview, exports and
+// evaluates.
+func TestReadiness(t *testing.T) {
+	calls := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.String())
+		one := `{"id":"s1","name":"Shop","ownerName":"Payments","tier":1,"score":55,"change":-12,"level":{"id":"level-1","name":"Started"},"checks":[{"name":"Runbook","state":"fail","detail":"None","fix":"Attach one"},{"name":"Owner","state":"pass"}],"shortfalls":[{"rule":"Tier 1","level":"Ready","blocks":true}]}`
+		switch r.URL.Path {
+		case "/api/readiness/services":
+			w.Write([]byte("[" + one + `,{"id":"s2","name":"Blog","score":0,"level":null,"checks":[],"shortfalls":[]}]`))
+		case "/api/readiness/services/s1":
+			w.Write([]byte(one))
+		case "/api/readiness/export":
+			w.Write([]byte("Service,Score\nShop,55\n"))
+		case "/api/readiness/evaluate":
+			w.Write([]byte(`{"evaluatedAt":"2026-12-20T10:00:00Z"}`))
+		default:
+			w.Write([]byte(`{"services":2,"score":27,"below":1,"gaps":[{"name":"Runbook","services":1,"applies":2}],"slipped":[{"name":"Shop","from":67,"to":55,"lost":["Runbook"]}]}`))
+		}
+	}))
+	defer srv.Close()
+	run := func(args ...string) (int, string, string) {
+		env := map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test", "WMI_CONFIG": filepath.Join(t.TempDir(), "c.json")}
+		var stdout, stderr bytes.Buffer
+		c := &CLI{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return env[k] }}
+		return c.Run(context.Background(), args), stdout.String(), stderr.String()
+	}
+	file := filepath.Join(t.TempDir(), "readiness.csv")
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"readiness", "list", "--tier", "1", "--below"}, "s1\tShop\t55\tStarted\ttier 1\tPayments\t1 not met\tbelow Tier 1"},
+		{[]string{"readiness", "list"}, "s2\tBlog\t0\tno level\tno tier"},
+		{[]string{"readiness", "show", "s1"}, "fail\tRunbook\tNone\tAttach one"},
+		{[]string{"readiness", "show", "s1", "--json"}, `"score"`},
+		{[]string{"readiness", "overview"}, "Slipped this week\tShop\t67 to 55\tRunbook"},
+		{[]string{"readiness", "export"}, "Shop,55"},
+		{[]string{"readiness", "export", "--format", "json", "--out", file}, ""},
+		{[]string{"readiness", "evaluate"}, ""},
+	} {
+		if code, out, errs := run(c.args...); code != 0 || !strings.Contains(out, c.want) {
+			t.Fatalf("%v: %d %q %q", c.args, code, out, errs)
+		}
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Fatal(err)
+	}
+	if calls[0] != "GET /api/readiness/services?below=1&tier=1" || calls[6] != "GET /api/readiness/export?format=json" || calls[7] != "POST /api/readiness/evaluate" {
+		t.Fatalf("calls %q", calls)
+	}
+	for _, bad := range [][]string{{"readiness"}, {"readiness", "delete"}, {"readiness", "show"}, {"readiness", "list", "extra"}, {"readiness", "export", "--format", "pdf"}} {
+		if code, _, _ := run(bad...); code != 2 {
+			t.Fatalf("%v: %d", bad, code)
 		}
 	}
 }

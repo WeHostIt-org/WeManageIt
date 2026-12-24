@@ -11,16 +11,19 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
 )
 
 // QueueAlert is the alerts module's OnChange hook: it records the change
 // in the alert's own transaction, and rules run later in the background,
-// so a slow rule never blocks an alert.
+// so a slow rule never blocks an alert. Incidents' own alert, that nobody
+// could be paged for one, is left out: a rule for critical alerts would open
+// an incident about it, which nobody can be paged for either, and so on.
 func (m *Module) QueueAlert(ctx context.Context, tx pgx.Tx, id int64, event string) error {
 	// The level is kept as it was now: by the time the signal is handled
 	// the alert may have changed again.
-	_, err := tx.Exec(ctx, `INSERT INTO incident_signal_queue(kind,ref,event,level) SELECT 'alert',$1,$2,level FROM alerts WHERE id=$3`, strconv.FormatInt(id, 10), event, id)
+	_, err := tx.Exec(ctx, `INSERT INTO incident_signal_queue(kind,ref,event,level) SELECT 'alert',$1,$2,level FROM alerts WHERE id=$3 AND type<>$4`, strconv.FormatInt(id, 10), event, id, alerts.IncidentUnrouted)
 	if err == nil {
 		m.signal()
 	}
@@ -156,6 +159,8 @@ func alertResources(envID, env, kind, id, name string) []Resource {
 		out = append(out, Resource{Kind: kind, ID: id, Name: name, EnvironmentID: envID})
 	case "monitor":
 		out = append(out, Resource{Kind: "uptime-monitor", ID: id, Name: name})
+	case "service":
+		out = append(out, Resource{Kind: "service", ID: id, Name: name})
 	case "container":
 		if envID != "" {
 			out[0].Name = env
@@ -199,6 +204,9 @@ func assetKey(r Resource) string {
 		return "container:" + r.ID
 	case "backup-policy":
 		return "backup-policy:" + r.ID
+	case "service":
+		// An SLO's service, by its inventory ID.
+		return r.ID
 	}
 	return ""
 }

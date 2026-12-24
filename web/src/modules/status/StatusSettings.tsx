@@ -204,6 +204,30 @@ export default function StatusSettings({ role }: { role: Role }) {
                   }
                 />
               </Field>
+              <Field label="Keep Passed Journey Runs for (Days)">
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  required
+                  value={s.journeyPassedDays}
+                  onChange={(e) =>
+                    set({ journeyPassedDays: Number(e.target.value) })
+                  }
+                />
+              </Field>
+              <Field label="Keep Failed Journey Runs for (Days)">
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  required
+                  value={s.journeyFailedDays}
+                  onChange={(e) =>
+                    set({ journeyFailedDays: Number(e.target.value) })
+                  }
+                />
+              </Field>
               <Field
                 helpDoc="status"
                 label="Chromium for real-browser checks"

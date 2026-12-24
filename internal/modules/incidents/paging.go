@@ -43,9 +43,11 @@ func (m *Module) background(ctx context.Context) {
 	m.lapseAcknowledgements(ctx)
 	m.endMaintenance(ctx)
 	m.sweepSources(ctx)
+	m.confirmPages(ctx)
 	if err := m.deliverPages(ctx); err != nil && ctx.Err() == nil {
 		slog.ErrorContext(ctx, "Incidents: delivering pages failed", "error", err)
 	}
+	m.startShifts(ctx)
 }
 
 // EscalateNow runs due escalations and sends due pages once, for tests and
@@ -143,17 +145,38 @@ func (m *Module) escalate(ctx context.Context, tx pgx.Tx, id, policyID string, s
 		}
 		s := policy.Steps[step]
 		people, problems := m.resolveTargets(ctx, tx, s.Targets)
-		paged := 0
+		paged, event := 0, map[bool]string{true: "trigger", false: "escalate"}[step == 0 && round == 0]
+		// The wait starts when the first message goes out: a step whose
+		// people are all in quiet hours does not run out while they sleep.
+		from := time.Time{}
+		posted, err := m.stepPosts(ctx, tx, id, s.AlerterIDs, event, step, round)
+		if err != nil {
+			return false, err
+		}
+		if posted > 0 {
+			paged, from = posted, m.now()
+		}
 		for _, person := range people {
-			if err = m.pagePerson(ctx, tx, id, person.ID, map[bool]string{true: "trigger", false: "escalate"}[step == 0 && round == 0], step, round); err != nil {
+			held, err := m.pagePerson(ctx, tx, id, person.ID, event, step, round, s.Methods)
+			if err != nil {
 				if errors.Is(err, errUnpageable) {
 					problems = append(problems, person.Name+" has no verified contact method")
 					continue
 				}
 				return false, err
 			}
+			if held.IsZero() {
+				held = m.now()
+			}
+			if from.IsZero() || held.Before(from) {
+				from = held
+			}
 			paged++
-			if _, err = addEvent(ctx, tx, id, "page", system, "", map[string]any{"userId": person.ID, "username": person.Name, "step": step + 1, "round": round + 1, "schedule": person.Schedule}); err != nil {
+			data := map[string]any{"userId": person.ID, "username": person.Name, "step": step + 1, "round": round + 1, "schedule": person.Schedule}
+			if held.After(m.now()) {
+				data["heldUntil"] = held
+			}
+			if _, err = addEvent(ctx, tx, id, "page", system, "", data); err != nil {
 				return false, err
 			}
 		}
@@ -169,7 +192,7 @@ func (m *Module) escalate(ctx context.Context, tx pgx.Tx, id, policyID string, s
 			continue
 		}
 		_, err = tx.Exec(ctx, `UPDATE incidents SET escalation_step=$2,escalation_round=$3,next_escalation_at=$4,updated_at=now() WHERE id::text=$1`,
-			id, step+1, round, m.now().Add(time.Duration(s.DelayMinutes)*time.Minute))
+			id, step+1, round, from.Add(time.Duration(s.DelayMinutes)*time.Minute))
 		m.afterCommit(ctx, "incident.escalated", id)
 		return false, err
 	}
@@ -186,41 +209,32 @@ func (m *Module) pageable(ctx context.Context, q querier, userID string) bool {
 	return ok
 }
 
-// pagePerson queues pages for one person by their notification rules for
-// the incident's urgency: at once, or scheduled after a delay. Without
-// rules every verified method is paged at once.
-func (m *Module) pagePerson(ctx context.Context, tx pgx.Tx, id, userID, event string, step, round int) error {
-	var urgency string
-	if err := tx.QueryRow(ctx, `SELECT urgency FROM incidents WHERE id::text=$1`, id).Scan(&urgency); err != nil {
-		return err
+// cancelPages drops pages not sent yet once an incident is acknowledged
+// or resolved, so nobody gets an SMS for an incident a colleague took. The
+// pages of whoever took it (by, "" for nobody) count as acknowledged.
+func (m *Module) cancelPages(ctx context.Context, tx pgx.Tx, id, by string) error {
+	_, err := tx.Exec(ctx, `UPDATE incident_pages SET state='cancelled' WHERE incident_id::text=$1 AND state IN ('scheduled','pending','failed') AND event IN ('trigger','escalate','reminder')`, id)
+	if err == nil {
+		_, err = tx.Exec(ctx, `UPDATE incident_pages SET confirm_by=NULL,acknowledged_at=CASE WHEN user_id::text=$2 THEN COALESCE(acknowledged_at,$3) ELSE acknowledged_at END
+ WHERE incident_id::text=$1 AND state='sent' AND event IN ('trigger','escalate','reminder')`, id, by, m.now())
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO incident_pages(incident_id,user_id,contact_method_id,event,step,round,state,next_attempt)
- SELECT $1::uuid,$2::uuid,r.contact_method_id,$3,$4,$5,CASE WHEN r.delay_minutes=0 THEN 'pending' ELSE 'scheduled' END,now()+make_interval(mins=>r.delay_minutes)
- FROM notification_rules r JOIN contact_methods c ON c.id=r.contact_method_id WHERE r.user_id=$2::uuid AND r.urgency=$6 AND c.verified_at IS NOT NULL`, id, userID, event, step, round, urgency)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		tag, err = tx.Exec(ctx, `INSERT INTO incident_pages(incident_id,user_id,contact_method_id,event,step,round)
- SELECT $1::uuid,$2::uuid,c.id,$3,$4,$5 FROM contact_methods c WHERE c.user_id=$2::uuid AND c.verified_at IS NOT NULL
- AND NOT EXISTS(SELECT 1 FROM notification_rules r WHERE r.user_id=$2::uuid AND r.urgency=$6)`, id, userID, event, step, round, urgency)
-		if err != nil {
-			return err
-		}
-	}
-	if tag.RowsAffected() == 0 {
-		return errUnpageable
-	}
-	_, err = tx.Exec(ctx, `INSERT INTO incident_responders(incident_id,user_id,role,added_by) VALUES($1,$2,'paged','escalation') ON CONFLICT DO NOTHING`, id, userID)
-	m.signal()
 	return err
 }
 
-// cancelPages drops pages not sent yet once an incident is acknowledged
-// or resolved, so nobody gets an SMS for an incident a colleague took.
-func (m *Module) cancelPages(ctx context.Context, tx pgx.Tx, id string) error {
-	_, err := tx.Exec(ctx, `UPDATE incident_pages SET state='cancelled' WHERE incident_id::text=$1 AND state IN ('scheduled','pending','failed') AND event IN ('trigger','escalate','reminder')`, id)
-	return err
+// stepPosts queues a step's own Alerters, such as a voice call or a
+// team's channel, and says how many there were.
+func (m *Module) stepPosts(ctx context.Context, tx pgx.Tx, id string, alerterIDs []string, event string, step, round int) (int, error) {
+	if len(alerterIDs) == 0 {
+		return 0, nil
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO incident_pages(incident_id,alerter_id,event,step,round,next_attempt) SELECT $1::uuid,a.id,$3,$4,$5,$6 FROM alerters a WHERE a.id::text=ANY($2) AND a.enabled`,
+		id, alerterIDs, event, step, round, m.now())
+	if err != nil || tag.RowsAffected() == 0 {
+		return 0, err
+	}
+	m.signal()
+	_, err = addEvent(ctx, tx, id, "page", system, "", map[string]any{"alerters": tag.RowsAffected(), "step": step + 1, "round": round + 1})
+	return int(tag.RowsAffected()), err
 }
 
 // channelPosts queues posts to the policy's channel Alerters.

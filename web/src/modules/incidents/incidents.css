@@ -182,6 +182,27 @@
 .inc-steps {
   padding-left: 20px;
 }
+.inc-policy-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inc-target,
+.inc-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.inc-target select {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.inc-minutes {
+  width: 6rem;
+}
 .inc-quiet {
   color: var(--secondary);
 }

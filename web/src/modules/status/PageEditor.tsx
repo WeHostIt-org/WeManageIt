@@ -43,7 +43,8 @@ import {
   type PageOptions,
   type StatusPage,
 } from "./model";
-import { currentEdition } from "../../lib/edition";
+import { currentEdition, serves } from "../../lib/edition";
+import { PageSLOs } from "./PageSLOs";
 import { HelpTip } from "../../components/HelpTip";
 
 const MiB = 1 << 20;
@@ -792,6 +793,12 @@ export default function PageEditor({
                   />
                 </Field>
               </div>
+              {serves(currentEdition(), "observability") && (
+                <PageSLOs
+                  value={d.options.slos ?? []}
+                  onChange={(slos) => setOpt({ slos })}
+                />
+              )}
               <h3 className="st-subhead">Analytics</h3>
               <HelpTip doc="status.pages" className="st-quiet">
                 Core writes the provider's snippet from its site ID; pasted code

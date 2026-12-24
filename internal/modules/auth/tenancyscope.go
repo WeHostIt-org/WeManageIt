@@ -59,6 +59,10 @@ var rightScopes = map[string]Scope{
 	"errors.manage":          TenantSafe,   // the tenant's own projects, without the platform's Alerters
 	"webanalytics.read":      TenantSafe,   // the tenant's own sites
 	"webanalytics.manage":    TenantSafe,   // the tenant's own sites, without the platform's access logs and Alerters
+	"slo.read":               PlatformOnly, // SLOs measure the platform's telemetry, monitors, Flows and backups
+	"slo.manage":             PlatformOnly,
+	"deploypolicy.manage":    PlatformOnly, // deploy policies are the operator's, on top of the tenant workload policy
+	"readiness.manage":       PlatformOnly, // Readiness judges the platform's service catalog, which tenants do not see
 	"settings.read":          PlatformOnly,
 	"servers.create":         PlatformOnly,
 	"builds.create":          TenantSafe,

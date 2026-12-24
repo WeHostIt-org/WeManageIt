@@ -238,7 +238,7 @@ func (c *configCapture) flush() {
 
 // recordDeployment keeps a successful Git Stack deploy's record.
 func (m *Module) recordDeployment(ctx context.Context, in execution, checkout *GitCheckout, capture *configCapture) {
-	if m.DB == nil || in.StackID == "" {
+	if inAgent || m.DB == nil || in.StackID == "" {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)

@@ -173,6 +173,12 @@ All keys are under `wmi:<schema>:perf:v1:`, so Cores of other installations shar
 
 Every Core writes batches, as each keeps its own requests; writes are idempotent, so two Cores writing the same time is harmless. Cached answers and live state are shared: an answer one Core read serves pages on all of them.
 
+## Time to usable data
+
+Settings, Performance also shows how long each page takes until its data is usable, as the 50th and 95th percentile of **first visits** (the first since the app was opened or reloaded, which loads the page's code) and **repeat visits** (which can show data the page cache kept). A visit starts at the click that opened the page and ends when no loading placeholder is left and no request the page waits for is still running. A visit is not counted when you open another page or hide the tab first, or after 60 seconds.
+
+The browser measures this for itself and keeps the last 100 visits of each kind per page in its own storage: page names and milliseconds only. Nothing is sent to Core or anywhere else, and **Clear Times** forgets them. To see where a slow page's time goes, open the browser's developer tools: each API response carries a `Server-Timing` header and a request ID.
+
 ## Desktop client
 
 The desktop client shows the same Performance settings and status through the API (`GET` and `PUT /api/performance/settings`, `GET /api/performance/status`), and sends `X-WMI-Refresh: 1` from its Refresh buttons.

@@ -25,7 +25,7 @@ func TestObserveWidgets(t *testing.T) {
 	for _, s := range m.catalog("admin") {
 		delete(left, s.Type)
 	}
-	for _, want := range []string{"monitors", "verdict", "approvals", "servers", "delivery"} {
+	for _, want := range []string{"monitors", "verdict", "approvals", "servers", "delivery", "readiness"} {
 		if !left[want] {
 			t.Errorf("WeObserveIt offers %s", want)
 		}

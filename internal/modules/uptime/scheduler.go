@@ -161,7 +161,7 @@ type stateRow struct {
 }
 
 // Per-type limits on checks running at once.
-var kindLimits = map[string]int{"real-browser": 2, "gamedig": 8, "ping": 64,
+var kindLimits = map[string]int{"real-browser": 2, probe.TypeBrowserJourney: 2, probe.TypeJourney: 32, "gamedig": 8, "ping": 64,
 	"postgres": 32, "mysql": 32, "sqlserver": 32, "oracledb": 32, "mongodb": 32, "redis": 32}
 
 const perHost = 4
@@ -350,16 +350,8 @@ func (s *scheduler) read(ctx context.Context, id string) (*live, error) {
 		return nil, err
 	}
 	mergeSecrets(full, secrets)
-	if proxyID != nil {
-		var p probe.Proxy
-		var password string
-		if err := s.m.DB.QueryRow(ctx, `SELECT protocol,host,port,username,password FROM uptime_proxies WHERE id::text=$1`, *proxyID).
-			Scan(&p.Protocol, &p.Host, &p.Port, &p.Username, &password); err == nil {
-			if password != "" {
-				p.Password, _ = s.m.Vault.Open(password)
-			}
-			full["proxy"] = p
-		}
+	if p, ok := s.m.proxyOf(ctx, proxyID); ok {
+		full["proxy"] = p
 	}
 	full["type"] = l.typ
 	b, _ := json.Marshal(full)
@@ -546,6 +538,12 @@ func (s *scheduler) dispatchDue(ctx context.Context) {
 
 // targetHost is the host:port a check talks to, for per-target limits.
 func targetHost(s *probe.Spec) string {
+	if s.Journey != nil {
+		if hosts := s.Journey.AllowedHosts(); len(hosts) > 0 {
+			return hosts[0]
+		}
+		return ""
+	}
 	if s.URL != "" {
 		if u, err := url.Parse(s.URL); err == nil {
 			return strings.ToLower(u.Host)
@@ -635,9 +633,18 @@ func (s *scheduler) runOne(ctx context.Context, id string) error {
 				spec.Container = resource.Name
 			}
 		}
-		r = probe.Run(ctx, &spec, &env)
+		if err := s.m.fillJourney(ctx, &spec); err != nil {
+			r = probe.Result{Message: sentence(err.Error())}
+		} else {
+			r = probe.Run(ctx, &spec, &env)
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if r.Journey != nil {
+			s.m.storeRun(ctx, id, "core", now, false, &r, spec.Journey.ScreenshotDays)
+			// The run keeps the picture, for as long as the journey says.
+			r.Screenshot = nil
 		}
 		// Agents verify Core's failures (consensus), and Core's own
 		// failures do not count while its network is degraded.

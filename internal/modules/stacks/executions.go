@@ -284,6 +284,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			return err
 		}
 	}
+	// Start counts too: containers may have been created before the rule.
+	if m.Ready != nil && (in.Action == "deploy" || in.Action == "create" || in.Action == "start") {
+		if err := m.Ready(ctx, in.Environment, in.Name); err != nil {
+			return err
+		}
+	}
 	// Governance policies check the definition and its inline override
 	// files (a Git Stack's Compose files); host files are read on the
 	// server and cannot be checked here.
@@ -298,6 +304,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			files = in.gitFiles
 		}
 		if err := m.Policy(ctx, in.Environment, in.Name, files, output); err != nil {
+			return err
+		}
+	}
+	if (in.Action == "deploy" || in.Action == "create") && m.Rules != nil {
+		if err := m.Rules(ctx, in.Environment, deploymentOf(in, isScript), output); err != nil {
 			return err
 		}
 	}
@@ -581,6 +592,51 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		}
 	}
 	return nil
+}
+
+// Deployment is what Compose is about to be given: its files, the values
+// of its variables and what of it Core cannot see.
+type Deployment struct {
+	Project   string
+	Files     []string
+	Variables map[string]string
+	// Partial says env files on the server may set more variables.
+	Partial  bool
+	Services []string
+	Missing  []string
+}
+
+func deploymentOf(in execution, script bool) Deployment {
+	d := Deployment{Project: in.Name, Variables: map[string]string{}}
+	if in.Definition != "" {
+		d.Files = append(d.Files, in.Definition)
+	}
+	if in.Options == nil {
+		return d
+	}
+	c := in.Options.Configuration
+	d.Services = in.Options.Services
+	for _, f := range c.Files {
+		d.Files = append(d.Files, f.Content)
+	}
+	if len(in.gitFiles) > 0 {
+		d.Files = in.gitFiles
+	}
+	for k, v := range parseEnv(c.EnvFile) {
+		d.Variables[k] = v
+	}
+	for k, v := range in.Options.Variables {
+		d.Variables[k] = v
+	}
+	d.Partial = c.Source == "git" || len(c.HostEnvFiles) > 0 || len(c.AdditionalEnvFiles) > 0
+	if c.Source == "host" {
+		d.Partial = true
+		d.Missing = append(d.Missing, "its Compose files are kept on the server")
+	}
+	if script {
+		d.Missing = append(d.Missing, "it deploys with a command of its own")
+	}
+	return d
 }
 
 // dockerConfig returns registry credentials for this run: resolved on Core,

@@ -31,6 +31,7 @@ func (m *Module) RegisterStatus(mux *http.ServeMux) {
 	mux.HandleFunc("GET /status/{slug}/feed.atom", m.statusFeed)
 	mux.HandleFunc("GET /api/status-page/{slug}", m.kumaStatusPage)
 	mux.HandleFunc("GET /api/status-page/heartbeat/{slug}", m.kumaHeartbeats)
+	mux.HandleFunc("GET /api/badge/slo/{id}", m.sloBadge)
 	mux.HandleFunc("GET /api/badge/{id}/{kind}", m.badge)
 	mux.HandleFunc("GET /api/badge/{id}/{kind}/{duration}", m.badge)
 }

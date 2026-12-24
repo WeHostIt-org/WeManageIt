@@ -84,6 +84,7 @@ export const pageAreas = {
   Inventory: "Infrastructure",
   "Service map": "Infrastructure",
   Hardware: "Infrastructure",
+  Readiness: "Infrastructure",
   Environments: "Infrastructure",
   Fleets: "Infrastructure",
   "App templates": "Infrastructure",
@@ -114,6 +115,7 @@ export const pageAreas = {
   Runbooks: "Automation",
   "Change calendar": "Automation",
   "Delivery metrics": "Automation",
+  "Recent changes": "Automation",
   Actions: "Automation",
   Flows: "Automation",
   Apps: "Automation",
@@ -147,6 +149,7 @@ export const pageAreas = {
   Vulnerabilities: "Security & access",
   Software: "Security & access",
   Compliance: "Security & access",
+  "Deploy Policies": "Security & access",
   Fail2ban: "Security & access",
   Tenants: "Security & access",
   Firewall: "Security & access",
@@ -659,6 +662,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "vzdump",
     "garbage collection",
   ],
+  Readiness: ["scorecard", "production readiness", "maturity", "exemptions"],
   Recovery: ["disaster recovery", "readiness", "dr"],
   "Recovery objectives": ["rto", "rpo", "coverage", "restore tests"],
   "Recovery plans": ["dr plan", "runbook", "failover", "stages"],
@@ -862,6 +866,18 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "assigned to me",
     "settings",
   ],
+  "Deploy Policies": [
+    "check policy",
+    "policy sets",
+    "privileged",
+    "latest tag",
+    "allowed registries",
+    "resource limits",
+    "violations",
+    "exceptions",
+    "override",
+    "guardrails",
+  ],
   Assessments: [
     "configuration assessment",
     "hardening",
@@ -1020,6 +1036,14 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "override",
     "change window",
   ],
+  "Recent changes": [
+    "what changed",
+    "timeline",
+    "history",
+    "deploys",
+    "restarts",
+    "audit",
+  ],
 };
 
 // Observe pages have their own links, #observe/<slug>, which may carry the
@@ -1114,6 +1138,10 @@ function routeFromLocation(): Page | null {
   if (location.hash.startsWith("#inventory/map")) return "Service map";
   if (location.hash.startsWith("#inventory/hardware")) return "Hardware";
   if (location.hash.startsWith("#inventory")) return "Inventory";
+  // Readiness: #readiness/<id> is a service's scorecard.
+  if (/^#readiness([/?]|$)/i.test(location.hash)) return "Readiness";
+  if (/^#deploy-policies([/?]|$)/i.test(location.hash))
+    return "Deploy Policies";
   // Settings: #settings, #settings/<category>, and the older #Settings.
   if (/^#settings(\/|\?|$)/i.test(location.hash)) return "Settings";
   if (location.hash.startsWith("#observe/")) {

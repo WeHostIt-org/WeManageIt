@@ -262,6 +262,18 @@ func TestTenantWorkDelivered(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The operator's deploy policies see the prepared task and can refuse it.
+	m.TenantRules = func(_ context.Context, id string, t tenant.ID, task agentprotocol.Task) error {
+		if id != h.shared.ID || t != tenantA || !strings.Contains(task.Path, "name=t7-web") {
+			return errors.New("not the prepared task")
+		}
+		return &workload.Refused{What: "an image without a version"}
+	}
+	if _, err := m.start(ctx, h.shared.ID, agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/containers/create?name=web", Body: []byte(body)}); !workload.IsRefused(err) || !strings.Contains(err.Error(), "an image without a version") {
+		t.Fatalf("deploy policies were not asked: %v", err)
+	}
+	m.TenantRules = nil
+
 	// A port another tenant publishes: Core asks the agent (as the
 	// platform), then refuses without sending the create.
 	withPort := `{"Image":"nginx","HostConfig":{"Memory":1000000,"NanoCpus":1000,"PidsLimit":10,"NetworkMode":"t7-net","PortBindings":{"80/tcp":[{"HostPort":"8080"}]}}}`

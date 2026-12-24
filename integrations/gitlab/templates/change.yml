@@ -1,0 +1,65 @@
+# Shows a change under way on the Change Calendar. It only warns; nothing is held.
+spec:
+  inputs:
+    url:
+      description: Core's address, such as https://wmi.example.com.
+    image:
+      description: Your Core's image, which holds the wmi command. Use the same release as Core.
+    stage:
+      description: The pipeline stage.
+      default: deploy
+    job-name:
+      description: The job's name.
+      default: wemanageit-change
+    minutes:
+      description: Minutes the job's key lasts, at most 60 and at most what the token issuer allows.
+      type: number
+      default: 15
+    title:
+      description: What the calendar shows.
+      default: "$CI_PROJECT_NAME $CI_COMMIT_REF_NAME"
+    description:
+      description: What is changing and where to look.
+      default: "$CI_PIPELINE_URL"
+    duration:
+      description: Minutes it lasts from now, 1 to 1440.
+      default: "30"
+    stacks:
+      description: Stacks it touches, by name, separated by commas.
+      default: ""
+    servers:
+      description: Servers it touches, by name, separated by commas. Give at least one stack or server.
+      default: ""
+---
+"$[[ inputs.job-name ]]":
+  stage: "$[[ inputs.stage ]]"
+  image:
+    name: "$[[ inputs.image ]]"
+    entrypoint: [""]
+  id_tokens:
+    WMI_ID_TOKEN:
+      aud: "$[[ inputs.url ]]"
+  variables:
+    GIT_STRATEGY: none
+    WMI_URL: "$[[ inputs.url ]]"
+    WMI_IN_MINUTES: "$[[ inputs.minutes ]]"
+    WMI_IN_TITLE: "$[[ inputs.title ]]"
+    WMI_IN_DESCRIPTION: "$[[ inputs.description ]]"
+    WMI_IN_DURATION: "$[[ inputs.duration ]]"
+    WMI_IN_STACKS: "$[[ inputs.stacks ]]"
+    WMI_IN_SERVERS: "$[[ inputs.servers ]]"
+  before_script:
+    # The job's own token is traded for a key that lasts minutes. The key
+    # stays in a variable and is never printed.
+    - WMI_API_KEY=$(wmi ci-token --minutes "$WMI_IN_MINUTES") || exit 1
+    - export WMI_API_KEY
+    - unset WMI_ID_TOKEN
+  script:
+    - |
+      set -f
+      set -- --minutes "$WMI_IN_DURATION" --description "$WMI_IN_DESCRIPTION"
+      IFS=,
+      for s in $WMI_IN_STACKS; do set -- "$@" --stack "$s"; done
+      for s in $WMI_IN_SERVERS; do set -- "$@" --server "$s"; done
+      unset IFS
+      wmi changes announce "$@" -- "$WMI_IN_TITLE"

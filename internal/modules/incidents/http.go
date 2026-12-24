@@ -454,6 +454,9 @@ type httpError struct {
 
 func (e httpError) Error() string { return e.message }
 
+// Status is the HTTP status, for other modules that call this one.
+func (e httpError) Status() int { return e.status }
+
 func (m *Module) writeErr(w http.ResponseWriter, err error) {
 	var he httpError
 	switch {

@@ -767,8 +767,15 @@ type postureInspect struct {
 		CapDrop        []string
 		ReadonlyRootfs bool
 		Memory         int64
+		NanoCpus       int64
+		CpuQuota       int64
+		Devices        []json.RawMessage
+		DeviceRequests []json.RawMessage
+		DeviceRules    []string `json:"DeviceCgroupRules"`
 		PidsLimit      *int64
 		NetworkMode    string
+		UsernsMode     string
+		CgroupnsMode   string
 		PidMode        string
 		IpcMode        string
 		UTSMode        string
@@ -782,6 +789,9 @@ type postureInspect struct {
 	Mounts []struct {
 		Type, Source, Destination string
 		RW                        bool
+	}
+	NetworkSettings struct {
+		Networks map[string]json.RawMessage
 	}
 	State struct{ Running bool }
 }
@@ -826,10 +836,18 @@ func (in postureInspect) fact() map[string]any {
 	if restart == "" {
 		restart = "no"
 	}
+	networks := []string{}
+	for n := range in.NetworkSettings.Networks {
+		networks = append(networks, n)
+	}
+	sort.Strings(networks)
 	return map[string]any{"name": strings.TrimPrefix(in.Name, "/"), "image": in.Config.Image, "user": in.Config.User, "privileged": in.HostConfig.Privileged,
 		"capAdd": list(in.HostConfig.CapAdd), "capDrop": list(in.HostConfig.CapDrop), "readOnly": in.HostConfig.ReadonlyRootfs, "memory": in.HostConfig.Memory,
 		"pidsLimit": pids, "networkMode": in.HostConfig.NetworkMode, "pidMode": in.HostConfig.PidMode, "ipcMode": in.HostConfig.IpcMode, "utsMode": in.HostConfig.UTSMode,
 		"mounts": mounts, "publishedPorts": ports, "securityOpt": list(in.HostConfig.SecurityOpt), "restart": restart,
 		"healthcheck": in.Config.Healthcheck != nil && len(in.Config.Healthcheck.Test) > 0 && in.Config.Healthcheck.Test[0] != "NONE",
-		"labels":      labels, "envNames": envNames, "running": in.State.Running}
+		"labels":      labels, "envNames": envNames, "running": in.State.Running,
+		"cpuLimited": in.HostConfig.NanoCpus > 0 || in.HostConfig.CpuQuota > 0,
+		"devices":    len(in.HostConfig.Devices)+len(in.HostConfig.DeviceRequests)+len(in.HostConfig.DeviceRules) > 0,
+		"usernsMode": in.HostConfig.UsernsMode, "cgroupnsMode": in.HostConfig.CgroupnsMode, "networks": list(networks)}
 }

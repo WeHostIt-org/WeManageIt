@@ -288,7 +288,7 @@ These modules have their own documentation; their routes, roles and fields are i
 | `/api/crowdsec`, `/api/intrusion` | [CrowdSec](CROWDSEC.md): decisions, alerts, connections, ban and unban requests, settings; Intrusion Protection and the Never Ban list |
 | `/api/costs` | [Cost](COST.md) |
 | `/api/cloud` | [Cloud](CLOUD.md): provider connections, catalogs, cloud servers and settings |
-| `/api/changes` | [Change Calendar](CHANGE-CALENDAR.md): freeze windows, overrides, change requests and the ledger |
+| `/api/changes` | [Change Calendar](CHANGE-CALENDAR.md): freeze windows, overrides, change requests and the ledger; [Recent Changes](CHANGE-TIMELINE.md): what changed, and what changed before a problem |
 | `/api/runbooks` | [Runbooks](RUNBOOKS.md) |
 | `/api/chatops` | [ChatOps](CHATOPS.md): connections, linked chat accounts, waiting requests and activity |
 | `/api/notify` | [Notifications](NOTIFICATIONS.md): event types and events |

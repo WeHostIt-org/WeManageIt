@@ -25,6 +25,7 @@ import (
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/probe"
+	"wemanageit/internal/webpush"
 )
 
 // ContactMethod is one of a person's own destinations for pages. Its
@@ -129,6 +130,9 @@ func hintOf(kind string, f map[string]string) string {
 // against the SSRF guard: no private or metadata addresses unless an
 // administrator allowed the host.
 func (m *Module) checkContact(ctx context.Context, kind string, f map[string]string) error {
+	if kind == alerts.WebPush {
+		return errors.New("turn push notifications on in the browser that is to get them")
+	}
 	if !slices.Contains(contactKinds, kind) {
 		return errors.New("kind must be one of " + strings.Join(contactKinds, ", "))
 	}
@@ -189,6 +193,13 @@ func (m *Module) guardHost(ctx context.Context, host string) error {
 	}
 	return nil
 }
+
+// GuardHost is guardHost for the push module.
+func (m *Module) GuardHost(ctx context.Context, host string) error { return m.guardHost(ctx, host) }
+
+// Client is pageClient for the push module, which sends to addresses
+// browsers give.
+func (m *Module) Client(ctx context.Context) *http.Client { return m.pageClient(ctx) }
 
 // pageClient sends pages: every connection is checked against the
 // address it actually reaches, after name resolution.
@@ -309,6 +320,10 @@ func (m *Module) saveContactOf(w http.ResponseWriter, r *http.Request, o owner, 
 			platform.Error(w, 409, "The contact method changed since you loaded it")
 			return
 		}
+		if kind == alerts.WebPush {
+			platform.Error(w, 400, "Change this device under Push Notifications")
+			return
+		}
 		if in.Kind == "" {
 			in.Kind = kind
 		}
@@ -344,7 +359,7 @@ func (m *Module) saveContactOf(w http.ResponseWriter, r *http.Request, o owner, 
 		var err error
 		if id == "" {
 			var n int
-			if err = tx.QueryRow(ctx, `SELECT count(*) FROM contact_methods WHERE `+o.col+`::text=$1`, o.id).Scan(&n); err != nil {
+			if err = tx.QueryRow(ctx, `SELECT count(*) FROM contact_methods WHERE `+o.col+`::text=$1 AND kind<>$2`, o.id, alerts.WebPush).Scan(&n); err != nil {
 				return err
 			}
 			if n >= 10 {
@@ -385,10 +400,10 @@ func (m *Module) deleteContactOf(w http.ResponseWriter, r *http.Request, o owner
 		if err := tx.QueryRow(ctx, `SELECT verified_at IS NOT NULL FROM contact_methods WHERE id::text=$1 AND `+o.col+`::text=$2`, id, o.id).Scan(&verified); err != nil {
 			return httpError{404, "Contact method not found"}
 		}
-		var others int
-		_ = tx.QueryRow(ctx, `SELECT count(*) FROM contact_methods WHERE `+o.col+`::text=$1 AND verified_at IS NOT NULL AND id::text<>$2`, o.id, id).Scan(&others)
-		if o.col == "user_id" && verified && others == 0 && m.onSchedule(ctx, tx, o.id) {
-			return httpError{409, "You are on an on-call schedule; add another verified method before removing your last one"}
+		if o.col == "user_id" && verified {
+			if err := m.lastMethod(ctx, tx, o.id, id); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM contact_methods WHERE id::text=$1`, id); err != nil {
 			return err
@@ -470,7 +485,7 @@ func (m *Module) testContactOf(w http.ResponseWriter, r *http.Request, o owner, 
 		return
 	}
 	var recent int
-	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM incident_contact_tests WHERE `+o.col+`::text=$1 AND at>now()-interval '1 hour'`, o.id).Scan(&recent)
+	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM incident_contact_tests WHERE `+o.col+`::text=$1 AND contact_method_id IS NOT NULL AND at>now()-interval '1 hour'`, o.id).Scan(&recent)
 	if recent >= 5 {
 		platform.Error(w, 429, "At most 5 tests an hour")
 		return
@@ -532,6 +547,17 @@ func scrub(s string) string {
 // email and SMS through the paging provider that applies, others to their
 // own destination, always through the guarded client.
 func (m *Module) sendContact(ctx context.Context, userID, incidentID, kind string, f map[string]string, n alerts.Notification) error {
+	if kind == alerts.WebPush {
+		if m.Push == nil {
+			return errPermanent
+		}
+		err := m.Push(ctx, userID, f["device"], n)
+		var refused webpush.StatusError
+		if errors.Is(err, webpush.ErrGone) || (errors.As(err, &refused) && refused.Permanent()) {
+			return fmt.Errorf("%w: %w", err, errPermanent)
+		}
+		return err
+	}
 	client := m.pageClient(ctx)
 	if kind == "email" || kind == "sms" {
 		p, err := m.providerFor(ctx, incidentID, kind)
@@ -580,6 +606,7 @@ func bodyOf(n alerts.Notification) string {
 	if n.Alert.Message != "" {
 		lines = append(lines, n.Alert.Message)
 	}
+	lines = append(lines, alerts.ChangeLines(n.Changes)...)
 	for _, l := range n.Links {
 		lines = append(lines, l.Label+": "+l.URL)
 	}
