@@ -152,6 +152,9 @@ type RefInput struct {
 	Ref   string `json:"ref"`
 	Title string `json:"title"`
 	URL   string `json:"url"`
+	// State is how a merge request (open, merged or closed) or a pipeline
+	// (running, succeeded or failed) stands; empty keeps what is known.
+	State string `json:"state"`
 }
 
 // Infrastructure is the live state of what an issue names, read as the
@@ -1427,6 +1430,10 @@ func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	if !slices.Contains(refStates, in.State) {
+		platform.Error(w, 400, "state is open, merged, closed, running, succeeded or failed")
+		return
+	}
 	in.Ref = strings.TrimSpace(in.Ref)
 	if !refPattern.MatchString(in.Ref) {
 		platform.Error(w, 400, "ref is an ID of at most 300 letters, digits and _ . : / @ # + = -")
@@ -1469,8 +1476,9 @@ func (m *Module) addRef(w http.ResponseWriter, r *http.Request) {
 		if n >= 200 {
 			return refuse(409, "An issue has at most 200 references")
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO work_refs(tenant_id,issue_id,kind,ref,title,url,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(issue_id,kind,ref) DO UPDATE SET title=EXCLUDED.title,url=EXCLUDED.url`,
-			tenantOf(ctx), x.id, in.Kind, in.Ref, in.Title, in.URL, v.Name); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_refs(tenant_id,issue_id,kind,ref,title,url,created_by,state) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(issue_id,kind,ref) DO UPDATE SET title=EXCLUDED.title,url=EXCLUDED.url,
+ state=CASE WHEN EXCLUDED.state='' THEN work_refs.state ELSE EXCLUDED.state END`,
+			tenantOf(ctx), x.id, in.Kind, in.Ref, in.Title, in.URL, v.Name, in.State); err != nil {
 			return err
 		}
 		if err := historyTx(ctx, tx, x.id, v, in.Kind, "", in.Ref); err != nil {

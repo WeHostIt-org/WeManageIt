@@ -13,6 +13,7 @@ import {
 } from "../../components/ui";
 import { AskSearch } from "./AIHelpers";
 import { BulkChange, bulkText } from "./Bulk";
+import { PrintIssues } from "./Print";
 import {
   priorityLabels,
   searchApi,
@@ -74,6 +75,7 @@ export default function WorkFilters() {
   const [saving, setSaving] = useState<"save" | "saveAs" | null>(null);
   const [subscribing, setSubscribing] = useState(false);
   const [bulk, setBulk] = useState(false);
+  const [printing, setPrinting] = useState<IssuePage | null>(null);
   const [notice, setNotice] = useState("");
 
   useVisit("filter", current?.id);
@@ -260,9 +262,26 @@ export default function WorkFilters() {
             <a className="button" href={exportHref("csv")} download>
               Export CSV
             </a>
+            <a className="button" href={exportHref("xlsx")} download>
+              Export Spreadsheet
+            </a>
             <a className="button" href={exportHref("json")} download>
               Export JSON
             </a>
+            <Button
+              disabled={!page?.total}
+              onClick={async () => {
+                try {
+                  setPrinting(
+                    await searchApi.search(ran, 0, 200, sort, columns),
+                  );
+                } catch (e) {
+                  setError(message(e));
+                }
+              }}
+            >
+              Print
+            </Button>
             <Button onClick={() => setBulk(true)} disabled={!page?.total}>
               Bulk Change
             </Button>
@@ -351,6 +370,13 @@ export default function WorkFilters() {
             setCurrent(f);
             say(text);
           }}
+        />
+      )}
+      {printing && (
+        <PrintIssues
+          title={current?.name ?? "Issues"}
+          page={printing}
+          onDone={() => setPrinting(null)}
         />
       )}
       {bulk && page && (

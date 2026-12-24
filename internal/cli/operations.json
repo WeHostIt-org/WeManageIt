@@ -23451,7 +23451,7 @@
     "Method": "POST",
     "Path": "/api/work/projects/{project}/components",
     "Title": "Add a component",
-    "Note": "Administer permission. Audited.",
+    "Note": "Administer permission. assignLead gives the lead new issues of the component that nobody was chosen for. Audited.",
     "Access": "user",
     "Input": "WorkComponentInput",
     "Output": "WorkComponent",
@@ -24842,7 +24842,7 @@
     "Method": "PUT",
     "Path": "/api/work/boards/{id}",
     "Title": "Change a board",
-    "Note": "Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.",
+    "Note": "Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. backlog names the statuses a kanban board keeps in its backlog; parallelSprints lets a scrum board run up to 5 sprints at once; colours (name, WQL and colour: red, amber, green, blue, violet or grey; at most 10) colour the cards they match. version required, 409 when it changed.",
     "Access": "user",
     "Input": "WorkBoardInput",
     "Output": "WorkBoard",
@@ -24856,7 +24856,7 @@
     "Method": "GET",
     "Path": "/api/work/boards/{id}/cards",
     "Title": "Read a board's cards",
-    "Note": "Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint; a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).",
+    "Note": "Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint, or the active one sprint names (sprints lists them); a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).",
     "Access": "user",
     "Input": "",
     "Output": "WorkBoardView",
@@ -24912,7 +24912,7 @@
     "Method": "GET",
     "Path": "/api/work/boards/{id}/backlog",
     "Title": "Read a board's backlog",
-    "Note": "Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics with progress. epic and q filter.",
+    "Note": "Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics and unreleased versions with progress. A kanban board's backlog holds the statuses it keeps off the board. epic, version (IDs) and q filter.",
     "Access": "user",
     "Input": "",
     "Output": "WorkBacklog",
@@ -24926,7 +24926,7 @@
     "Method": "GET",
     "Path": "/api/work/boards/{id}/reports/{kind}",
     "Title": "Read a board report",
-    "Note": "Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).",
+    "Note": "Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload, release-burndown, epic or version. epic (a key or ID) picks the epic; an epic or version report has a forecast from the pace of the last six weeks. sprint picks a sprint (the active or last closed by default), version a version for release-burndown and version (the next unreleased one by default), days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).",
     "Access": "user",
     "Input": "",
     "Output": "WorkReport",
@@ -25035,6 +25035,86 @@
     "Status": 204
   },
   {
+    "Name": "checkVersionBeforeItsRelease",
+    "Method": "GET",
+    "Path": "/api/work/versions/{id}/release",
+    "Title": "Check a version before its release",
+    "Note": "Administer permission in its project. The issues not done (at most 50 listed), linked merge requests still open, and issues whose latest pipeline failed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkReleaseCheck",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "releaseVersion",
+    "Method": "POST",
+    "Path": "/api/work/versions/{id}/release",
+    "Title": "Release a version",
+    "Note": "Administer permission. date is today by default. moveTo is where the issues not done go: another unreleased version, none (out of the version) or empty (they stay). 409 when it is released already. Audited as work.version.release.",
+    "Access": "user",
+    "Input": "WorkReleaseInput",
+    "Output": "WorkVersionMoved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "mergeVersionIntoAnother",
+    "Method": "POST",
+    "Path": "/api/work/versions/{id}/merge",
+    "Title": "Merge a version into another",
+    "Note": "Administer permission. Every issue that names the version names into instead, and the version is archived. Neither may be released. Audited as work.version.merge.",
+    "Access": "user",
+    "Input": "WorkMergeVersionInput",
+    "Output": "WorkVersionMoved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listReleasesAcrossProjects",
+    "Method": "GET",
+    "Path": "/api/work/releases",
+    "Title": "List releases across projects",
+    "Note": "Releases with a version of a project the caller may browse, with those versions only and the progress of the issues they may see. canEdit says whether they administer every project in it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkSharedRelease[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createReleaseAcrossProjects",
+    "Method": "POST",
+    "Path": "/api/work/releases",
+    "Title": "Create a release across projects",
+    "Note": "Administer permission in the project of every version (1 to 50). release marks it and its versions released today. Audited.",
+    "Access": "user",
+    "Input": "WorkSharedReleaseInput",
+    "Output": "WorkSharedRelease",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeReleaseAcrossProjects",
+    "Method": "PUT",
+    "Path": "/api/work/releases/{id}",
+    "Title": "Change a release across projects",
+    "Note": "Administer permission in every project it holds, before and after. version required, 409 when it changed. Audited.",
+    "Access": "user",
+    "Input": "WorkSharedReleaseInput",
+    "Output": "WorkSharedRelease",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readPrioritiesAndResolutions",
     "Method": "GET",
     "Path": "/api/work/choices",
@@ -25111,7 +25191,7 @@
     "Method": "GET",
     "Path": "/api/work/search/export",
     "Title": "Export a search",
-    "Note": "format csv or json, wql. At most 10,000 issues, audited. Cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).",
+    "Note": "format csv, json or xlsx, wql. At most 10,000 issues, audited. CSV cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).",
     "Access": "user",
     "Input": "",
     "Output": "WorkIssueRow[]",

@@ -17,6 +17,8 @@ import {
   cardEstimate,
   estimationLabels,
   issueHash,
+  cardColourLabels,
+  priorities,
   priorityLabels,
   workApi,
   type Board,
@@ -110,10 +112,11 @@ export default function WorkBoards({ project }: { project: Project }) {
       .then(setStatuses)
       .catch(() => {});
   }, []);
+  const [sprint, setSprint] = useState("");
   const load = () =>
     id
       ? boardApi
-          .cards(id)
+          .cards(id, sprint)
           .then((v) => {
             setView(v);
             setError("");
@@ -132,7 +135,7 @@ export default function WorkBoards({ project }: { project: Project }) {
         "",
         workHash(project.key, "board", { board: id }),
       );
-  }, [id]);
+  }, [id, sprint]);
   // Other people's moves show within seconds.
   const live = useLive(["api:/work/boards", "api:/work/issues"], load, {
     enabled: !!id,
@@ -259,14 +262,16 @@ export default function WorkBoards({ project }: { project: Project }) {
   return (
     <div className="work-page">
       <TabHead title="Board">
-        {board?.kind === "scrum" && (
-          <a
-            className="button"
-            href={workHash(project.key, "backlog", { board: board.id })}
-          >
-            Open Backlog
-          </a>
-        )}
+        {board &&
+          (board.kind === "scrum" ||
+            (board.config.backlog ?? []).length > 0) && (
+            <a
+              className="button"
+              href={workHash(project.key, "backlog", { board: board.id })}
+            >
+              Open Backlog
+            </a>
+          )}
         {board && (
           <a
             className="button"
@@ -317,7 +322,13 @@ export default function WorkBoards({ project }: { project: Project }) {
         <>
           <div className="work-toolbar">
             <Field label="Board">
-              <select value={id} onChange={(e) => setId(e.target.value)}>
+              <select
+                value={id}
+                onChange={(e) => {
+                  setSprint("");
+                  setId(e.target.value);
+                }}
+              >
                 <MarkedOptions
                   kind="board"
                   items={boards.map((b) => ({ id: b.id, label: b.name }))}
@@ -325,6 +336,20 @@ export default function WorkBoards({ project }: { project: Project }) {
               </select>
             </Field>
             {board && <ItemStar kind="board" id={board.id} name={board.name} />}
+            {(view?.sprints ?? []).length > 1 && (
+              <Field label="Sprint">
+                <select
+                  value={view?.sprint?.id ?? ""}
+                  onChange={(e) => setSprint(e.target.value)}
+                >
+                  {view?.sprints?.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <Field label="Filter Cards">
               <input
                 type="search"
@@ -555,6 +580,10 @@ export function ProjectBoards({ project }: { project: Project }) {
   );
 }
 
+/** colourOf is the board's rule that colours a card. */
+const colourOf = (c: Card, config: BoardConfig) =>
+  config.colours?.[c.colour ?? -1];
+
 /** BoardGrid draws the columns, in swimlanes when the board has them. */
 function BoardGrid({
   view,
@@ -730,6 +759,9 @@ function BoardGrid({
                         key={c.id}
                         className={
                           "work-board-card" +
+                          (colourOf(c, board.config)
+                            ? " work-tint-" + colourOf(c, board.config)?.colour
+                            : "") +
                           (picked?.card.id === c.id ? " picked" : "") +
                           (picked &&
                           picked.card.id !== c.id &&
@@ -852,6 +884,12 @@ function CardBody({
       </div>
       <p className="work-board-card-summary">{c.summary}</p>
       <div className="work-board-card-facts">
+        {colourOf(c, config) && (
+          <span className="work-tint-name">
+            <span className="work-tint-swatch" aria-hidden="true" />
+            {colourOf(c, config)?.name}
+          </span>
+        )}
         {show("priority") && (
           <span>{priorityLabels[c.priority] ?? c.priority}</span>
         )}
@@ -1263,6 +1301,122 @@ function BoardSettings({
               </button>
             )}
           </fieldset>
+        )}
+        <fieldset className="work-fieldset">
+          <legend>Card Colours</legend>
+          <p className="help-text">
+            Each card takes the colour of the first WQL query it matches, and
+            shows that rule's name. At most 10.
+          </p>
+          {(config.colours ?? []).map((x, i) => {
+            const put = (p: Partial<typeof x>) =>
+              set({
+                colours: (config.colours ?? []).map((y, j) =>
+                  j === i ? { ...y, ...p } : y,
+                ),
+              });
+            return (
+              <div key={i} className="work-lane-row">
+                <Field label={`Rule ${i + 1} Name`}>
+                  <input
+                    value={x.name}
+                    maxLength={40}
+                    onChange={(e) => put({ name: e.target.value })}
+                  />
+                </Field>
+                <Field label={`Rule ${i + 1} Colour`}>
+                  <select
+                    value={x.colour}
+                    onChange={(e) => put({ colour: e.target.value })}
+                  >
+                    {Object.entries(cardColourLabels).map(([k, l]) => (
+                      <option key={k} value={k}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={`Rule ${i + 1} Query`}>
+                  <input
+                    value={x.wql}
+                    maxLength={2000}
+                    spellCheck={false}
+                    onChange={(e) => put({ wql: e.target.value })}
+                  />
+                </Field>
+                <button
+                  type="button"
+                  onClick={() =>
+                    set({
+                      colours: (config.colours ?? []).filter((_, j) => j !== i),
+                    })
+                  }
+                >
+                  Remove Rule
+                </button>
+              </div>
+            );
+          })}
+          {(config.colours ?? []).length < 10 && (
+            <button
+              type="button"
+              onClick={() =>
+                set({
+                  colours: [
+                    ...(config.colours ?? []),
+                    {
+                      name: priorityLabels[priorities[0]],
+                      wql: "priority = " + priorities[0],
+                      colour: "red",
+                    },
+                  ],
+                })
+              }
+            >
+              Add Card Colour
+            </button>
+          )}
+        </fieldset>
+        {board.kind === "scrum" && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!config.parallelSprints}
+              onChange={(e) => set({ parallelSprints: e.target.checked })}
+            />
+            Run more than one sprint at once
+          </label>
+        )}
+        {board.kind === "kanban" && (
+          <Field
+            label="Backlog Statuses"
+            hint="Issues in these statuses stay off the board, in its Backlog tab, until someone moves them to a column."
+          >
+            <select
+              multiple
+              value={config.backlog ?? []}
+              onChange={(e) => {
+                const backlog = Array.from(
+                  e.target.selectedOptions,
+                  (o) => o.value,
+                );
+                // A status is in the backlog or in a column, not in both.
+                set({
+                  backlog,
+                  columns: config.columns.map((c) => ({
+                    ...c,
+                    statusIds: c.statusIds.filter((s) => !backlog.includes(s)),
+                  })),
+                });
+              }}
+            >
+              {live.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </Field>
         )}
         <Field
           label="Board Filter"

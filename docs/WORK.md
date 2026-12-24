@@ -31,7 +31,7 @@ A project opens with its name and key over these tabs. Star it with the star bes
 |---|---|
 | Summary | What is open, created, done, due soon, overdue and unassigned; issues by status, priority, type and person; what is due next and what changed lately (see [Project Summary](#project-summary)) |
 | Timeline | Planned work over days: issues with start and due dates, progress, blockers and releases |
-| Backlog | A scrum board's ranked backlog, its sprints, epics and retrospectives |
+| Backlog | A board's ranked backlog, with a scrum board's sprints, the epics, the versions and retrospectives |
 | Board | The project's issues in columns: kanban boards, and scrum boards' active sprints |
 | List | The project's issues, with search and filters; an issue opens at `#work/<KEY>` |
 | Calendar | Due dates, sprints and releases by month, and a subscription for calendar apps |
@@ -224,6 +224,9 @@ A new board has a column per status of the project's workflows. **Board Settings
 - **Swimlanes**: none, or rows by assignee, epic or priority, or **Queries**: up to 10 named swimlanes, each a [WQL](#wql) query. A card goes in the first swimlane it matches; the rest go in **Everything Else**.
 - **Board Filter**: a WQL query the cards must also match, such as `labels = frontend`. It runs with the rights of whoever looks at the board. When a board filter or swimlane query stops working (a field it names was removed, say), the board loads without it and its administrators see a notice naming it.
 - **Other Projects** (kanban): up to 20 more projects whose issues the board shows. Each person sees the cards of the projects they may browse, and moves a card with their rights in its project and through its workflow. Name every project's statuses in the columns. Cards keep the rank they have in their own project. The board's reports, and **Create Issue** under its first column, stay with its own project.
+- **Backlog Statuses** (kanban): statuses kept off the board, in a list on the **Backlog** tab. Rank the issues there and move them to a column when they are ready.
+- **Parallel Sprints** (scrum): lets the board run up to 5 sprints at once. The board shows one at a time; choose it above the columns.
+- **Card Colours**: up to 10 rules, each a name, a [WQL](#wql) query and a colour. A card takes the first rule it matches, and shows the rule's name beside the colour.
 - **Quick Filters**: up to 20 buttons over the board, each on a field: assignee (`me`, `none` or a person's ID), label, priority, issue type, component, epic, or updated in the last days.
 - **Card Fields**: what each card shows besides its key and summary.
 - **Estimation**: story points, time, T-shirt sizes or issue count. It is the unit of sprint totals and reports.
@@ -237,9 +240,11 @@ A board shows its first 5,000 cards; narrow larger boards with a quick filter or
 
 ## Backlog and Sprints
 
-The **Backlog** tab belongs to a scrum board. It lists the sprints not yet closed, then the backlog: open issues in no sprint, in rank order. **Up**, **Down** and each issue's **Move To** menu rank issues and move them between sprints and the backlog. Moving issues in and out of future sprints needs **Edit Issues**; adding to or taking out of the active sprint changes its scope and needs **Manage Sprints**. An issue moved to the trash leaves its active sprint (a scope change) and comes back when restored.
+The **Backlog** tab belongs to a scrum board, or to a kanban board that keeps statuses in its backlog. Drag an issue to rank it, or onto a sprint or a version; the buttons and menus beside each issue do the same. **Versions** lists the unreleased versions with their progress: choose one to see only its issues.
 
-People with **Manage Sprints** choose **Create Sprint** and give it a name, a goal, dates and a capacity. Each sprint shows its issues, its estimate, what is done and, past its capacity, **over capacity**. **Start Sprint** starts one future sprint; a board has one active sprint at a time. **Complete Sprint** closes it and moves the issues not done to the backlog, a new sprint or a future sprint you choose. Completing keeps a sprint report: what was committed at the start, added, removed, completed and not completed.
+For a scrum board it lists the sprints not yet closed, then the backlog: open issues in no sprint, in rank order. **Up**, **Down** and each issue's **Move To** menu rank issues and move them between sprints and the backlog. Moving issues in and out of future sprints needs **Edit Issues**; adding to or taking out of the active sprint changes its scope and needs **Manage Sprints**. An issue moved to the trash leaves its active sprint (a scope change) and comes back when restored.
+
+People with **Manage Sprints** choose **Create Sprint** and give it a name, a goal, dates and a capacity. Each sprint shows its issues, its estimate, what is done and, past its capacity, **over capacity**. **Start Sprint** starts one future sprint; a board has one active sprint at a time, unless **Parallel Sprints** is on. **Complete Sprint** closes it and moves the issues not done to the backlog, a new sprint or a future sprint you choose. Completing keeps a sprint report: what was committed at the start, added, removed, completed and not completed.
 
 Closed sprints list under **Closed Sprints**, with their **Sprint Report** and a **Retrospective**: what went well, what to improve and actions.
 
@@ -266,6 +271,9 @@ A project's **Reports** tab charts a board's work. Each counts only issues you m
 | Time in Status | Average days issues spent in each status |
 | Workload by Assignee | Open work by assignee |
 | Release Burndown | Work left in a release (a version), day by day |
+| Epic Report, Version Report | Work done against all the work in an epic or version, with a forecast |
+
+A forecast takes the pace of the last six weeks: the likely day, the days at the best and slowest pace, and a warning when the likely day is past the version's release date or the epic's due date. Issues without an estimate count for nothing, and the report says how many there are.
 | Time Logged | A timesheet: time logged by person and day, by project, and by issue against its estimate |
 | Delivery | Deployments a week, lead time for changes, change failure rate and time to restore |
 
@@ -326,7 +334,7 @@ Tick issues to change them together with Bulk Change. On a wide screen, Split Vi
 
 ### Export and Bulk Changes
 
-**Export CSV** and **Export JSON** download the results, at most 10,000 issues. Cells that a spreadsheet would read as a formula, even after leading spaces, start with an apostrophe. Each export is audited, and each person may export 10 times a minute.
+**Export CSV**, **Export Spreadsheet** (an `.xlsx` file) and **Export JSON** download the results, at most 10,000 issues. **Print** prints the first 200 as a table. In a CSV file, cells that a spreadsheet would read as a formula, even after leading spaces, start with an apostrophe. Each export is audited, and each person may export 10 times a minute.
 
 **Bulk Change** makes one change to a search's issues, at most 200 at once: status (through each issue's workflow), priority, assignee, labels, dates, story points, component, fix version, a custom field, the flag, watching, moving to another project, archiving or the trash. People, components and versions are offered when the issues shown are all of one project. Each issue changes as if you had done it yourself, with its own rights check, history and audit entry; issues that cannot change are listed with the reason. When one part of the change is refused, the parts before it stay and the list says **Partly changed**. AI clients may not change issues in bulk.
 
@@ -534,7 +542,7 @@ To reschedule, drag a bar, or focus it and press the left or right arrow key to 
 
 ### Teams and Absences
 
-Administrators add teams on **Teams**: their members and each member's hours a week. A component may name the team that owns it (**Project Settings**, **Components**). Everyone records their own **Absences** there; administrators may record anyone's. Notes on absences are shown only to the person and to administrators.
+Administrators add teams on **Teams**: their members and each member's hours a week. A component may name its lead and assign new issues to them: with **Assign New Issues to the Lead** on, an issue created with that component and no assignee goes to the lead, when they may work on the project's issues. A component may also name the team that owns it (**Project Settings**, **Components**). Everyone records their own **Absences** there; administrators may record anyone's. Notes on absences are shown only to the person and to administrators.
 
 Who sees the dates of an absence is set on **Work Settings**, **General**, **Who Sees Absence Dates**:
 
@@ -659,6 +667,10 @@ Plugins written for plugin API 16 may also add ([Plugins](PLUGINS.md#work-extens
 Each kind has its own list in **Work Settings**, **General** (**Plugins With Field Types**, **Card Badges**, **Dashboard Gadgets** and **Request Forms**), and shows only in projects whose plugin switch is on. Taking a plugin off a list stops it everywhere at once: its fields refuse new values, its badges and gadgets disappear and its request types leave the portal.
 
 ## Releases
+
+**Release** on a version (**Project Settings**, **Versions**) shows what is not done, linked merge requests still open and issues whose latest pipeline failed. Choose whether the issues not done move to another version, leave the version or stay, then release. The warnings do not stop a release. **Merge Into** puts a version's issues in another version and archives the first.
+
+**Releases Across Projects**, below the versions, ties versions of several projects into one release with one date. People see the versions of the projects they may browse; those who administer every project in it change it. **Release All** releases every version in it; issues not done stay in their versions.
 
 **Release Notes** on a version (**Project Settings**, **Versions**) gives Markdown of the resolved issues with that fix version that you may browse, grouped by issue type. `wmi work notes <VERSION-ID>` prints the same. Versions with a release date that are not released yet show on the [Change Calendar](CHANGE-CALENDAR.md) as planned releases; only administrators see them there, as they name no Server or Stack.
 

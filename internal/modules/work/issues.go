@@ -768,6 +768,9 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
+	if c.assigneeID == "" {
+		c.assigneeID, c.assigneeName = m.componentLead(ctx, p, c.components)
+	}
 	switch in.SecurityID {
 	case "":
 	case "none":

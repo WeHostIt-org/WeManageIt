@@ -50,6 +50,13 @@ type BoardConfig struct {
 	// ProjectIDs are more projects whose issues a kanban board shows, beside
 	// its own. Each person sees those of the projects they may browse.
 	ProjectIDs []string `json:"projectIds"`
+	// Backlog are the statuses a kanban board keeps in its backlog, off the
+	// board; none is no backlog.
+	Backlog []string `json:"backlog"`
+	// ParallelSprints lets a scrum board run more than one sprint at once.
+	ParallelSprints bool `json:"parallelSprints"`
+	// Colours colour the cards their queries match, the first match winning.
+	Colours []CardColour `json:"colours"`
 }
 
 // QueryLane is a swimlane holding the cards a WQL query matches.
@@ -115,14 +122,19 @@ type Card struct {
 	// Lane is the query swimlane the card is in (len(lanes) for
 	// Everything Else); 0 on other swimlanes.
 	Lane int `json:"lane" db:"-"`
+	// Colour is the board's card colour the card matches (its position), or
+	// -1 for none.
+	Colour int `json:"colour" db:"-"`
 }
 
 // BoardView is a board with its cards in rank order. Columns count the
 // cards in them; Over says a limit is passed. A scrum board shows its
 // active sprint (Sprint nil when none has started).
 type BoardView struct {
-	Board     Board        `json:"board"`
-	Sprint    *Sprint      `json:"sprint"`
+	Board  Board   `json:"board"`
+	Sprint *Sprint `json:"sprint"`
+	// Sprints are the active sprints, when the board runs several.
+	Sprints   []Sprint     `json:"sprints"`
 	Columns   []ColumnView `json:"columns"`
 	Cards     []Card       `json:"cards"`
 	Truncated bool         `json:"truncated"`
@@ -210,6 +222,12 @@ func filled(c BoardConfig, kind string) BoardConfig {
 	}
 	if c.ProjectIDs == nil {
 		c.ProjectIDs = []string{}
+	}
+	if c.Backlog == nil {
+		c.Backlog = []string{}
+	}
+	if c.Colours == nil {
+		c.Colours = []CardColour{}
 	}
 	return c
 }
@@ -390,6 +408,9 @@ func (m *Module) checkConfig(ctx context.Context, c BoardConfig, kind string) (B
 		if col.Min < 0 || col.Max < 0 || col.Min > 1000 || col.Max > 1000 || (col.Max > 0 && col.Min > col.Max) {
 			return c, refuse(400, "Column limits are 0 to 1000, the least no more than the most")
 		}
+	}
+	if err := checkPlanning(&c, kind, statuses); err != nil {
+		return c, err
 	}
 	if !slices.Contains(swimlanes, c.Swimlane) {
 		return c, refuse(400, "swimlane is "+strings.Join(swimlanes, ", "))
@@ -616,7 +637,7 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Board")
 		return
 	}
-	out := BoardView{Board: b, Cards: []Card{}, Me: platform.CurrentUser(r).ID}
+	out := BoardView{Board: b, Sprints: []Sprint{}, Cards: []Card{}, Me: platform.CurrentUser(r).ID}
 	t := tenantOf(ctx)
 	var statusIDs []string
 	for _, c := range b.Config.Columns {
@@ -639,7 +660,10 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 			platform.JSON(w, 200, out)
 			return
 		}
-		out.Sprint = &sprints[0]
+		out.Sprint, out.Sprints = &sprints[0], sprints
+		if i := slices.IndexFunc(sprints, func(s Sprint) bool { return s.ID == r.URL.Query().Get("sprint") }); i >= 0 {
+			out.Sprint = &sprints[i]
+		}
 		args = append(args, out.Sprint.ID)
 		cond += ` AND i.sprint_id=$` + itoa(len(args)) + `::uuid`
 	} else {
@@ -692,7 +716,10 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 // is skipped and named in broken, so the board still loads.
 func (m *Module) queryCards(ctx context.Context, r *http.Request, c BoardConfig, cards []Card) ([]Card, []string, error) {
 	lanes := c.Swimlane == "query" && len(c.Lanes) > 0
-	if (c.Filter == "" && !lanes) || len(cards) == 0 {
+	for i := range cards {
+		cards[i].Colour = -1
+	}
+	if (c.Filter == "" && !lanes && len(c.Colours) == 0) || len(cards) == 0 {
 		return cards, nil, nil
 	}
 	s, err := m.scopeOf(ctx, r, m.viewer(r))
@@ -735,6 +762,21 @@ func (m *Module) queryCards(ctx context.Context, r *http.Request, c BoardConfig,
 			return nil, nil, err
 		default:
 			cards = slices.DeleteFunc(cards, func(x Card) bool { return !keep[x.ID] })
+		}
+	}
+	for ci := len(c.Colours) - 1; ci >= 0; ci-- {
+		in, err := matching(c.Colours[ci].WQL)
+		if errors.As(err, &we) {
+			broken = append(broken, "Card Colour "+c.Colours[ci].Name+": "+we.Message)
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		for i := range cards {
+			if in[cards[i].ID] {
+				cards[i].Colour = ci
+			}
 		}
 	}
 	if lanes {

@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 317 | 90 |
+| Platform | 326 | 90 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1824** | **333** |
+| **Total** | **1833** | **333** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2328,6 +2328,15 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3957 — WQL history clauses: WAS, WAS NOT, WAS IN and CHANGED, narrowed by person and time
 - [x] WMI-3958 — WQL functions for members of a team or group, linked, watched and voted issues, approvals, versions and future sprints
 - [x] WMI-3959 — Search issues in your own words: AI writes the WQL query to check and run
+- [x] WMI-3960 — Work search exports to a spreadsheet file and prints as a table
+- [x] WMI-3961 — Kanban backlog: statuses kept off the board in a ranked list
+- [x] WMI-3962 — Parallel sprints: up to 5 active sprints on a scrum board, with a choice of the one shown
+- [x] WMI-3963 — Card colours by query, with the rule's name on the card
+- [x] WMI-3964 — Versions panel in the backlog, and dragging issues to rank them or onto a sprint or version, with menus that do the same
+- [x] WMI-3965 — Epic and version reports with a forecast from the pace of the last six weeks
+- [x] WMI-3966 — Component lead as the default assignee of new issues
+- [x] WMI-3967 — Release a version: open issues, open merge requests and failed pipelines shown first, issues moved on, versions merged
+- [x] WMI-3968 — Releases across projects: versions of several projects with one date, released together
 
 #### Performance
 

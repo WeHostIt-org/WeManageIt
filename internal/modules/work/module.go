@@ -52,7 +52,7 @@ var Tables = []string{"work_settings", "work_projects", "work_project_rules", "w
 	"work_request_types", "work_orgs", "work_org_members", "work_desk_access", "work_queues", "work_sla_calendars", "work_slas", "work_sla_timers",
 	"work_canned", "work_csat", "work_kb_feedback",
 	"work_teams", "work_team_members", "work_absences", "work_plans", "work_plan_scenarios", "work_plan_changes", "work_plan_risks", "work_goals", "work_goal_issues", "work_import_jobs", "work_import_refs",
-	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks", "work_preferences", "work_dev_rules", "work_deployments", "work_participants", "work_issue_templates"}
+	"work_project_marks", "work_security_levels", "work_issue_keys", "work_marks", "work_preferences", "work_dev_rules", "work_deployments", "work_participants", "work_issue_templates", "work_releases", "work_release_versions"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after (indexesV1).
@@ -450,7 +450,6 @@ UPDATE work_issues SET rank='h'||lpad(number::text,12,'0');`
 const indexesV4 = `
 CREATE UNIQUE INDEX work_boards_name ON work_boards(tenant_id,project_id,lower(name));
 CREATE INDEX work_sprints_board ON work_sprints(tenant_id,board_id,state,position);
-CREATE UNIQUE INDEX work_sprints_active ON work_sprints(tenant_id,board_id) WHERE state='active';
 CREATE INDEX work_sprint_events_sprint ON work_sprint_events(tenant_id,sprint_id,at);
 CREATE INDEX work_status_log_project ON work_status_log(tenant_id,project_id,at);
 CREATE INDEX work_status_log_issue ON work_status_log(tenant_id,issue_id,at);
@@ -1127,6 +1126,24 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	var appliedV29 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=29)`).Scan(&appliedV29); err != nil {
+		return nil, err
+	}
+	if !appliedV29 {
+		if _, err = tx.Exec(ctx, schemaV29); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV30 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=30)`).Scan(&appliedV30); err != nil {
+		return nil, err
+	}
+	if !appliedV30 {
+		if _, err = tx.Exec(ctx, schemaV30); err != nil {
+			return nil, err
+		}
+	}
 	// Every start: the tables are the tenant's (tenant_id and its policies).
 	for _, t := range Tables {
 		var exists bool
@@ -1238,6 +1255,12 @@ func (m *Module) RegisterPublic(mux *http.ServeMux) {
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/work/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/work/settings", m.putSettings)
+	mux.HandleFunc("GET /api/work/versions/{id}/release", m.releaseCheck)
+	mux.HandleFunc("POST /api/work/versions/{id}/release", m.releaseVersion)
+	mux.HandleFunc("POST /api/work/versions/{id}/merge", m.mergeVersion)
+	mux.HandleFunc("GET /api/work/releases", m.listSharedReleases)
+	mux.HandleFunc("POST /api/work/releases", m.putSharedRelease)
+	mux.HandleFunc("PUT /api/work/releases/{id}", m.putSharedRelease)
 	mux.HandleFunc("GET /api/work/choices", m.getChoices)
 	mux.HandleFunc("PUT /api/work/choices", m.putChoices)
 	mux.HandleFunc("GET /api/work/ai/search", m.askAllowed)

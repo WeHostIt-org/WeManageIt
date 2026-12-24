@@ -40,7 +40,8 @@ import {
 import { SecurityLevels } from "./Security";
 import { ServiceDeskPanel } from "./ServiceDesk";
 import { IssueTemplates } from "./Templates";
-import { SettingsNav, TabHead } from "./ui";
+import { MergeVersion, ReleaseVersion, SharedReleases } from "./Releasing";
+import { SettingsNav, TabHead, usePeople } from "./ui";
 import "./work.css";
 
 type Section = { id: string; label: string; admin?: boolean };
@@ -530,6 +531,7 @@ function Components({ project }: { project: Project }) {
       setError(message(e));
     }
   }
+  const people = usePeople(project.key);
   const [teams, setTeams] = useState<Team[]>([]);
   useEffect(() => {
     planApi
@@ -580,6 +582,48 @@ function Components({ project }: { project: Project }) {
             <li key={c.id}>
               <strong>{c.name}</strong>
               {c.archived && <Badge>Archived</Badge>}
+              {!admin && c.leadName && (
+                <span className="work-muted">Led by {c.leadName}</span>
+              )}
+              {admin && (
+                <>
+                  <select
+                    aria-label={`Lead of ${c.name}`}
+                    value={c.leadId}
+                    onChange={(e) =>
+                      update(c, {
+                        leadId: e.target.value,
+                        ...(e.target.value ? {} : { assignLead: false }),
+                      })
+                    }
+                  >
+                    <option value="">No Lead</option>
+                    {c.leadId && !people.some((p) => p.id === c.leadId) && (
+                      <option value={c.leadId}>{c.leadName}</option>
+                    )}
+                    {people.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  {c.leadId && (
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={!!c.assignLead}
+                        onChange={(e) =>
+                          update(c, { assignLead: e.target.checked })
+                        }
+                      />
+                      <span>
+                        Assign New Issues to the Lead
+                        <span className="sr-only"> of {c.name}</span>
+                      </span>
+                    </label>
+                  )}
+                </>
+              )}
               {admin && teams.length > 0 && (
                 <select
                   aria-label={`Team for ${c.name}`}
@@ -752,6 +796,15 @@ function Versions({ project }: { project: Project }) {
   const [list, setList] = useState<Version[] | null>(null);
   const [form, setForm] = useState({ name: "", releaseDate: "" });
   const [error, setError] = useState("");
+  const [releasing, setReleasing] = useState<Version | null>(null);
+  const [merging, setMerging] = useState<Version | null>(null);
+  const [said, setSaid] = useState("");
+  const finished = (text: string) => {
+    setReleasing(null);
+    setMerging(null);
+    setSaid(text);
+    void load();
+  };
   const admin = can(project, "administer");
   const path = `/work/projects/${encodeURIComponent(project.key)}/versions`;
   const load = () =>
@@ -784,67 +837,108 @@ function Versions({ project }: { project: Project }) {
     }
   }
   return (
-    <Panel title="Versions" meta={list ? String(list.length) : undefined}>
-      <p className="help-text">Releases issues are fixed in or found in.</p>
-      {list && list.length > 0 && (
-        <ul className="work-list">
-          {list.map((v) => (
-            <li key={v.id}>
-              <strong>{v.name}</strong>
-              {v.releaseDate && (
-                <span className="work-muted">{v.releaseDate}</span>
-              )}
-              {v.released && <Badge tone="good">Released</Badge>}
-              {v.archived && <Badge>Archived</Badge>}
-              {admin && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => update(v, { released: !v.released })}
-                  >
-                    {v.released ? "Mark Unreleased" : "Mark Released"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => update(v, { archived: !v.archived })}
-                  >
-                    {v.archived ? "Restore" : "Archive"}
-                  </button>
-                </>
-              )}
-              <ReleaseNotesButton version={v} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {list?.length === 0 && <p className="muted">No versions yet.</p>}
-      {admin && (
-        <div className="work-filters">
-          <Field label="New Version">
-            <input
-              value={form.name}
-              maxLength={120}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-          </Field>
-          <Field label="Release Date">
-            <input
-              type="date"
-              value={form.releaseDate}
-              onChange={(e) =>
-                setForm({ ...form, releaseDate: e.target.value })
-              }
-            />
-          </Field>
-          <div>
-            <Button disabled={!form.name.trim()} onClick={add}>
-              Add Version
-            </Button>
+    <>
+      <Panel title="Versions" meta={list ? String(list.length) : undefined}>
+        <p className="help-text">Releases issues are fixed in or found in.</p>
+        <p className="work-note" role="status">
+          {said}
+        </p>
+        {list && list.length > 0 && (
+          <ul className="work-list">
+            {list.map((v) => (
+              <li key={v.id}>
+                <strong>{v.name}</strong>
+                {v.releaseDate && (
+                  <span className="work-muted">{v.releaseDate}</span>
+                )}
+                {v.released && <Badge tone="good">Released</Badge>}
+                {v.archived && <Badge>Archived</Badge>}
+                {admin && (
+                  <>
+                    {v.released ? (
+                      <button
+                        type="button"
+                        onClick={() => update(v, { released: false })}
+                      >
+                        Mark Unreleased
+                      </button>
+                    ) : (
+                      !v.archived && (
+                        <button type="button" onClick={() => setReleasing(v)}>
+                          Release
+                          <span className="sr-only"> {v.name}</span>
+                        </button>
+                      )
+                    )}
+                    {!v.released &&
+                      !v.archived &&
+                      list.some(
+                        (x) => x.id !== v.id && !x.released && !x.archived,
+                      ) && (
+                        <button type="button" onClick={() => setMerging(v)}>
+                          Merge Into
+                          <span className="sr-only"> another: {v.name}</span>
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      onClick={() => update(v, { archived: !v.archived })}
+                    >
+                      {v.archived ? "Restore" : "Archive"}
+                    </button>
+                  </>
+                )}
+                <ReleaseNotesButton version={v} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {list?.length === 0 && <p className="muted">No versions yet.</p>}
+        {admin && (
+          <div className="work-filters">
+            <Field label="New Version">
+              <input
+                value={form.name}
+                maxLength={120}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+            </Field>
+            <Field label="Release Date">
+              <input
+                type="date"
+                value={form.releaseDate}
+                onChange={(e) =>
+                  setForm({ ...form, releaseDate: e.target.value })
+                }
+              />
+            </Field>
+            <div>
+              <Button disabled={!form.name.trim()} onClick={add}>
+                Add Version
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
-      <ErrorBox error={error} />
-    </Panel>
+        )}
+        <ErrorBox error={error} />
+        {releasing && list && (
+          <ReleaseVersion
+            version={releasing}
+            versions={list}
+            onClose={() => setReleasing(null)}
+            onDone={finished}
+          />
+        )}
+        {merging && list && (
+          <MergeVersion
+            version={merging}
+            versions={list}
+            onClose={() => setMerging(null)}
+            onDone={finished}
+          />
+        )}
+      </Panel>
+      <SharedReleases project={project} />
+    </>
   );
 }
 

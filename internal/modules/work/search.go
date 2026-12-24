@@ -210,8 +210,8 @@ func (m *Module) export(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := r.URL.Query()
 	format := q.Get("format")
-	if format != "csv" && format != "json" {
-		platform.Error(w, 400, "format is csv or json")
+	if format != "csv" && format != "json" && format != "xlsx" {
+		platform.Error(w, 400, "format is csv, json or xlsx")
 		return
 	}
 	v := m.viewer(r)
@@ -241,10 +241,22 @@ func (m *Module) export(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, page.Items)
 		return
 	}
+	head := []string{"Key", "Summary", "Type", "Status", "Priority", "Assignee", "Labels", "Story Points", "Size", "Due", "Created", "Updated"}
+	if format == "xlsx" {
+		rows := make([][]xlsxCell, len(page.Items))
+		for i, x := range page.Items {
+			rows[i] = []xlsxCell{cellText(x.Key), cellText(x.Summary), cellText(x.TypeName), cellText(x.StatusName), cellText(x.Priority), cellText(x.AssigneeName),
+				cellText(strings.Join(x.Labels, " ")), {num: x.StoryPoints}, cellText(x.Size), cellText(deref(x.DueDate)), cellText(x.CreatedAt.UTC().Format(time.RFC3339)), cellText(x.UpdatedAt.UTC().Format(time.RFC3339))}
+		}
+		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.xlsx"`)
+		_ = writeXLSX(w, "Issues", head, rows)
+		return
+	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.csv"`)
 	out := csv.NewWriter(w)
-	_ = out.Write([]string{"Key", "Summary", "Type", "Status", "Priority", "Assignee", "Labels", "Story Points", "Size", "Due", "Created", "Updated"})
+	_ = out.Write(head)
 	for _, x := range page.Items {
 		_ = out.Write([]string{csvCell(x.Key), csvCell(x.Summary), csvCell(x.TypeName), csvCell(x.StatusName), x.Priority, csvCell(x.AssigneeName),
 			csvCell(strings.Join(x.Labels, " ")), floatString(x.StoryPoints), x.Size, deref(x.DueDate), x.CreatedAt.UTC().Format(time.RFC3339), x.UpdatedAt.UTC().Format(time.RFC3339)})

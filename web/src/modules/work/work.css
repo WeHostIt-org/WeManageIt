@@ -704,6 +704,39 @@
 .work-board-card.drop-before {
   box-shadow: 0 -3px 0 var(--cyan);
 }
+/* A card's colour is a rule's, whose name the card shows. */
+.work-tint-red {
+  --tint: var(--status-bad);
+}
+.work-tint-amber {
+  --tint: var(--status-warn);
+}
+.work-tint-green {
+  --tint: var(--status-good);
+}
+.work-tint-blue {
+  --tint: var(--cyan);
+}
+.work-tint-violet {
+  --tint: var(--pink);
+}
+.work-tint-grey {
+  --tint: var(--muted);
+}
+[class*="work-tint-"].work-board-card:not(.picked) {
+  border-color: var(--tint);
+}
+.work-tint-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.work-tint-swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--radius-tag);
+  background: var(--tint);
+}
 .work-board-card-top {
   display: flex;
   gap: var(--space-6);
@@ -801,6 +834,49 @@
   align-items: center;
   padding: var(--space-6) 0;
   border-bottom: 1px solid var(--divider);
+  min-width: 0;
+}
+/* The printed list stands beside the page and shows only on paper. */
+.work-print {
+  display: none;
+}
+@media print {
+  body:has(> .work-print) > :not(.work-print) {
+    display: none !important;
+  }
+  .work-print {
+    display: block;
+  }
+  .work-print table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .work-print th,
+  .work-print td {
+    padding: var(--space-4) var(--space-6);
+    border-bottom: 1px solid var(--edge);
+    text-align: left;
+    vertical-align: top;
+  }
+  .work-print tr {
+    break-inside: avoid;
+  }
+}
+.work-release {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-10) 0;
+  border-top: 1px solid var(--divider);
+}
+.work-drop {
+  outline: 2px dashed var(--cyan);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+.work-backlog-epics {
+  display: grid;
+  gap: var(--space-16);
+  align-content: start;
   min-width: 0;
 }
 .work-backlog-summary {

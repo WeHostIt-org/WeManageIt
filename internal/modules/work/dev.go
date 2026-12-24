@@ -59,7 +59,9 @@ type DevRule struct {
 // keys are read from, and the event it is, when it may move an issue.
 type devRef struct {
 	kind, ref, title, url, text string
-	event, environment          string
+	// state is how a merge request or pipeline stands (RefInput).
+	state              string
+	event, environment string
 	// sha finds a deployment's issues through its commit, when its text
 	// names none; finished says the deployment ended, and how.
 	sha                 string
@@ -115,7 +117,7 @@ func gitlabRefs(body []byte) ([]devRef, error) {
 	switch e.ObjectKind {
 	case "pipeline":
 		id := strconv.FormatInt(a.ID, 10)
-		return []devRef{{kind: "pipeline", ref: id, title: "Pipeline " + id + " " + a.Status, url: e.Project.WebURL + "/-/pipelines/" + id, text: a.Ref + " " + e.Commit.Message}}, nil
+		return []devRef{{kind: "pipeline", state: pipelineState(a.Status), ref: id, title: "Pipeline " + id + " " + a.Status, url: e.Project.WebURL + "/-/pipelines/" + id, text: a.Ref + " " + e.Commit.Message}}, nil
 	case "deployment":
 		x := devRef{kind: "deployment", ref: strconv.FormatInt(e.DeploymentID, 10), title: "Deployment to " + e.Environment + " " + e.Status, url: e.DeployableURL,
 			text: e.Ref + " " + e.CommitTitle, environment: e.Environment, sha: e.CommitURL[strings.LastIndex(e.CommitURL, "/")+1:]}
@@ -126,9 +128,11 @@ func gitlabRefs(body []byte) ([]devRef, error) {
 		x := devRef{kind: "merge_request", ref: id, title: "!" + id + " " + a.Title, url: a.URL, text: a.Title + " " + a.Source}
 		switch a.Action {
 		case "open", "reopen":
-			x.event = "merge_request_opened"
+			x.event, x.state = "merge_request_opened", "open"
 		case "merge":
-			x.event = "merge_request_merged"
+			x.event, x.state = "merge_request_merged", "merged"
+		case "close":
+			x.state = "closed"
 		}
 		return []devRef{x}, nil
 	case "push":
@@ -220,9 +224,11 @@ func githubRefs(event string, body []byte) ([]devRef, error) {
 		x := devRef{kind: "merge_request", ref: id, title: "#" + id + " " + p.Title, url: p.HTMLURL, text: p.Title + " " + p.Head.Ref}
 		switch {
 		case e.Action == "opened" || e.Action == "reopened":
-			x.event = "merge_request_opened"
+			x.event, x.state = "merge_request_opened", "open"
 		case e.Action == "closed" && p.Merged:
-			x.event = "merge_request_merged"
+			x.event, x.state = "merge_request_merged", "merged"
+		case e.Action == "closed":
+			x.state = "closed"
 		}
 		return []devRef{x}, nil
 	case "workflow_run":
@@ -231,7 +237,7 @@ func githubRefs(event string, body []byte) ([]devRef, error) {
 		if state == "" {
 			state = run.Status
 		}
-		return []devRef{{kind: "pipeline", ref: strconv.FormatInt(run.ID, 10), title: run.Name + " " + state, url: run.HTMLURL, text: run.HeadBranch + " " + run.HeadCommit.Message}}, nil
+		return []devRef{{kind: "pipeline", state: pipelineState(state), ref: strconv.FormatInt(run.ID, 10), title: run.Name + " " + state, url: run.HTMLURL, text: run.HeadBranch + " " + run.HeadCommit.Message}}, nil
 	case "deployment_status":
 		d, state := e.Deployment, e.DeploymentStatus.State
 		x := devRef{kind: "deployment", ref: strconv.FormatInt(d.ID, 10), title: "Deployment to " + d.Environment + " " + state, url: e.DeploymentStatus.TargetURL,
@@ -240,6 +246,17 @@ func githubRefs(event string, body []byte) ([]devRef, error) {
 		return []devRef{x}, nil
 	}
 	return nil, nil
+}
+
+// pipelineState reads a forge's word for how a pipeline stands.
+func pipelineState(s string) string {
+	switch s {
+	case "success":
+		return "succeeded"
+	case "failed", "failure", "timed_out", "startup_failure":
+		return "failed"
+	}
+	return "running"
 }
 
 func (x *devRef) outcome(succeeded, failed bool) {
@@ -284,7 +301,7 @@ func (m *Module) devEvent(ctx context.Context, r *http.Request, projectID, key s
 				seen[k] = true
 			}
 			code, _, err := m.callJSON(ctx, r, "POST", "/api/work/issues/"+url.PathEscape(k)+"/refs",
-				map[string]any{"kind": x.kind, "ref": Cut(x.ref, 300), "title": Cut(x.title, 300), "url": Cut(x.url, 2000)})
+				map[string]any{"kind": x.kind, "ref": Cut(x.ref, 300), "title": Cut(x.title, 300), "url": Cut(x.url, 2000), "state": x.state})
 			if err != nil || code >= 300 {
 				continue
 			}

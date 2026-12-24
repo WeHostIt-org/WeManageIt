@@ -108,7 +108,9 @@ type Backlog struct {
 	Sprints []SprintIssueList `json:"sprints"`
 	Backlog IssuePage         `json:"backlog"`
 	Epics   []Epic            `json:"epics"`
-	Unit    string            `json:"unit"`
+	// Versions are the project's unreleased versions.
+	Versions []BacklogVersion `json:"versions"`
+	Unit     string           `json:"unit"`
 }
 
 // SprintIssueList is a sprint with its issues in rank order (at most 500).
@@ -596,11 +598,18 @@ func (m *Module) startSprint(w http.ResponseWriter, r *http.Request) {
 	t := tenantOf(ctx)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		var active int
+		// One start at a time, so the count holds.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM work_boards WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`, t, b.ID); err != nil {
+			return err
+		}
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_sprints WHERE tenant_id=$1 AND board_id::text=$2 AND state='active'`, t, b.ID).Scan(&active); err != nil {
 			return err
 		}
-		if active > 0 {
+		if active > 0 && !b.Config.ParallelSprints {
 			return refuse(409, "Complete the board's active sprint first")
+		}
+		if active >= maxActiveSprints {
+			return refuse(409, "A board runs at most 5 sprints at once")
 		}
 		tag, err := tx.Exec(ctx, `UPDATE work_sprints SET state='active',starts_on=$4,ends_on=$5,started_at=now(),version=version+1 WHERE tenant_id=$1 AND id::text=$2 AND version=$3 AND state='future'`,
 			t, s.ID, in.Version, chk.StartsOn, chk.EndsOn)
@@ -1070,6 +1079,10 @@ func (m *Module) backlog(w http.ResponseWriter, r *http.Request) {
 		args = append(args, epic)
 		cond = append(cond, fmt.Sprintf("i.parent_id::text=$%d", len(args)))
 	}
+	if version := q.Get("version"); version != "" {
+		args = append(args, version)
+		cond = append(cond, fmt.Sprintf("$%d=ANY(i.fix_version_ids::text[])", len(args)))
+	}
 	if text := strings.TrimSpace(q.Get("q")); text != "" {
 		args = append(args, Cut(text, 200))
 		cond = append(cond, fmt.Sprintf("(i.search @@ plainto_tsquery('simple',$%d) OR i.key=upper($%d))", len(args), len(args)))
@@ -1096,6 +1109,11 @@ func (m *Module) backlog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	bw := where + " AND i.sprint_id IS NULL AND s.category<>'done'"
+	if b.Kind == "kanban" {
+		// A kanban board's backlog is what its columns do not show.
+		args = append(args, b.Config.Backlog)
+		bw = where + fmt.Sprintf(" AND i.status_id=ANY($%d::uuid[])", len(args))
+	}
 	if err := m.DB.QueryRow(ctx, `SELECT count(*)`+rowJoins+` WHERE `+bw, args...).Scan(&out.Backlog.Total); err != nil {
 		fail(w, err, "Backlog")
 		return
@@ -1123,6 +1141,10 @@ func (m *Module) backlog(w http.ResponseWriter, r *http.Request) {
 	}
 	if out.Epics == nil {
 		out.Epics = []Epic{}
+	}
+	if out.Versions, err = m.backlogVersions(ctx, v, b); err != nil {
+		fail(w, err, "Backlog")
+		return
 	}
 	platform.JSON(w, 200, out)
 }

@@ -24,6 +24,8 @@ type Report struct {
 	Sprint     *SprintReport  `json:"sprint,omitempty"`
 	// SprintID is the sprint a sprint chart shows.
 	SprintID string `json:"sprintId,omitempty"`
+	// Forecast is an epic or version report's.
+	Forecast *Forecast `json:"forecast,omitempty"`
 	// Note explains an empty or partial report.
 	Note string `json:"note,omitempty"`
 }
@@ -47,7 +49,7 @@ type ReportBars struct {
 }
 
 // ReportKinds are the reports a board offers.
-var ReportKinds = []string{"burndown", "burnup", "velocity", "sprint", "cumulative-flow", "control", "created-resolved", "age", "time-in-status", "workload", "release-burndown"}
+var ReportKinds = []string{"burndown", "burnup", "velocity", "sprint", "cumulative-flow", "control", "created-resolved", "age", "time-in-status", "workload", "release-burndown", "epic", "version"}
 
 // Limits of what a report reads (variables for tests).
 var (
@@ -88,6 +90,8 @@ func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 		err = m.velocity(ctx, b, &out)
 	case "release-burndown":
 		err = m.releaseBurndown(ctx, v, b, p, q.Get("version"), days, &out)
+	case "epic", "version":
+		err = m.progressReport(ctx, v, b, p, q.Get("epic"), q.Get("version"), &out)
 	case "workload":
 		err = m.workload(ctx, v, b, p, &out)
 	case "created-resolved":
@@ -344,7 +348,7 @@ func (m *Module) createdResolved(ctx context.Context, v Viewer, b Board, p proje
 
 // releaseBurndown is what remains of a version's issues each day.
 func (m *Module) releaseBurndown(ctx context.Context, v Viewer, b Board, p projectRow, version string, days int, out *Report) error {
-	if !uuidPattern.MatchString(version) {
+	if version, _ = m.versionOr(ctx, p, version); version == "" {
 		out.Note = "Choose a version."
 		return nil
 	}

@@ -248,6 +248,8 @@ export type Component = {
   leadId: string;
   leadName: string;
   teamId?: string;
+  /** New issues nobody was chosen for go to the lead. */
+  assignLead?: boolean;
   archived: boolean;
 };
 
@@ -921,6 +923,22 @@ export type BoardConfig = {
   lanes?: QueryLane[];
   /** More projects whose issues a kanban board shows, by ID. */
   projectIds?: string[];
+  /** Statuses a kanban board keeps in its backlog, off the board. */
+  backlog?: string[];
+  /** A scrum board runs more than one sprint at once. */
+  parallelSprints?: boolean;
+  /** Colours for the cards their WQL matches, the first match winning. */
+  colours?: CardColour[];
+};
+
+export type CardColour = { name: string; wql: string; colour: string };
+export const cardColourLabels: Record<string, string> = {
+  red: "Red",
+  amber: "Amber",
+  green: "Green",
+  blue: "Blue",
+  violet: "Violet",
+  grey: "Grey",
 };
 
 export type QueryLane = { name: string; wql: string };
@@ -943,6 +961,8 @@ export type Card = {
   id: string;
   /** The query swimlane it is in (lanes.length for Everything Else). */
   lane?: number;
+  /** The board's card colour it matches (a position), or -1. */
+  colour?: number;
   key: string;
   summary: string;
   typeId: string;
@@ -977,6 +997,8 @@ export type ColumnView = BoardColumn & {
 export type BoardView = {
   board: Board;
   sprint: Sprint | null;
+  /** The active sprints, when the board runs several. */
+  sprints?: Sprint[];
   columns: ColumnView[];
   cards: Card[];
   truncated: boolean;
@@ -992,6 +1014,19 @@ export type SprintReportIssue = {
   done: boolean;
   added: boolean;
   removed: boolean;
+};
+
+/** When an epic or version finishes at the pace of the last weeks. */
+export type Forecast = {
+  total: number;
+  done: number;
+  remaining: number;
+  perWeek: number;
+  unestimated: number;
+  date: string;
+  early: string;
+  late: string;
+  target: string;
 };
 
 export type SprintReport = {
@@ -1046,7 +1081,17 @@ export type Backlog = {
   sprints: (Sprint & { items: IssueRow[] })[];
   backlog: IssuePage;
   epics: Epic[];
+  versions: BacklogVersion[];
   unit: string;
+};
+
+export type BacklogVersion = {
+  id: string;
+  name: string;
+  releaseDate: string | null;
+  open: number;
+  done: number;
+  estimate: number;
 };
 
 export type ReportSeries = {
@@ -1062,6 +1107,7 @@ export type WorkReport = {
   bars: { label: string; values: number[] }[];
   sprint?: SprintReport;
   sprintId?: string;
+  forecast?: Forecast;
   note?: string;
 };
 
@@ -1084,6 +1130,8 @@ export const reportLabels: Record<string, string> = {
   "time-in-status": "Time in Status",
   workload: "Workload by Assignee",
   "release-burndown": "Release Burndown",
+  epic: "Epic Report",
+  version: "Version Report",
 };
 
 /** A card's estimate in its board's unit, as text. */
@@ -1104,8 +1152,10 @@ const q = (o: Record<string, string | number | undefined>) => {
 
 export const boardApi = {
   list: (project = "") => api<Board[]>("/work/boards" + q({ project })),
-  cards: (id: string) =>
-    api<BoardView>(`/work/boards/${encodeURIComponent(id)}/cards`),
+  cards: (id: string, sprint = "") =>
+    api<BoardView>(
+      `/work/boards/${encodeURIComponent(id)}/cards` + q({ sprint }),
+    ),
   move: (
     id: string,
     body: {
@@ -1122,20 +1172,32 @@ export const boardApi = {
     ),
   backlog: (
     id: string,
-    o: { offset?: number; limit?: number; epic?: string; q?: string } = {},
+    o: {
+      offset?: number;
+      limit?: number;
+      epic?: string;
+      version?: string;
+      q?: string;
+    } = {},
   ) =>
     api<Backlog>(
       `/work/boards/${encodeURIComponent(id)}/backlog` +
-        q({ offset: o.offset, limit: o.limit, epic: o.epic, q: o.q }),
+        q({
+          offset: o.offset,
+          limit: o.limit,
+          epic: o.epic,
+          version: o.version,
+          q: o.q,
+        }),
     ),
   report: (
     id: string,
     kind: string,
-    o: { sprint?: string; version?: string; days?: number } = {},
+    o: { sprint?: string; version?: string; epic?: string; days?: number } = {},
   ) =>
     api<WorkReport>(
       `/work/boards/${encodeURIComponent(id)}/reports/${encodeURIComponent(kind)}` +
-        q({ sprint: o.sprint, version: o.version, days: o.days }),
+        q({ sprint: o.sprint, version: o.version, epic: o.epic, days: o.days }),
     ),
   rank: (key: string, body: { before?: string; after?: string }) =>
     api<void>(`/work/issues/${encodeURIComponent(key)}/rank`, "POST", body),

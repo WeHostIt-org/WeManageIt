@@ -17153,7 +17153,7 @@ impl Client {
 
     /// Add a component.
     ///
-    /// Administer permission. Audited.
+    /// Administer permission. assignLead gives the lead new issues of the component that nobody was chosen for. Audited.
     ///
     /// `POST /api/work/projects/{project}/components` · requires any role.
     ///
@@ -18167,7 +18167,7 @@ impl Client {
 
     /// Change a board.
     ///
-    /// Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. version required, 409 when it changed.
+    /// Project administrators. Columns map statuses, with minimum and maximum work in progress (limits warn, they do not refuse); swimlane is none, assignee, epic, priority or query (lanes: name and WQL, at most 10, a card in the first it matches); filter (WQL the cards must also match, run for whoever looks); quick filters, card fields, estimation (points, time, size or count), days done cards stay on a kanban board, and issue types. backlog names the statuses a kanban board keeps in its backlog; parallelSprints lets a scrum board run up to 5 sprints at once; colours (name, WQL and colour: red, amber, green, blue, violet or grey; at most 10) colour the cards they match. version required, 409 when it changed.
     ///
     /// `PUT /api/work/boards/{id}` · requires any role.
     ///
@@ -18178,7 +18178,7 @@ impl Client {
 
     /// Read a board's cards.
     ///
-    /// Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint; a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
+    /// Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint, or the active one sprint names (sprints lists them); a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
     ///
     /// `GET /api/work/boards/{id}/cards` · requires any role.
     pub async fn read_board_s_cards(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -18218,7 +18218,7 @@ impl Client {
 
     /// Read a board's backlog.
     ///
-    /// Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics with progress. epic and q filter.
+    /// Browse permission. The sprints not closed with their issues (at most 500 each), then a page of the backlog in rank order (limit up to 500, offset), and the project's open epics and unreleased versions with progress. A kanban board's backlog holds the statuses it keeps off the board. epic, version (IDs) and q filter.
     ///
     /// `GET /api/work/boards/{id}/backlog` · requires any role.
     pub async fn read_board_s_backlog(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -18227,7 +18227,7 @@ impl Client {
 
     /// Read a board report.
     ///
-    /// Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload or release-burndown. sprint picks a sprint (the active or last closed by default), version a version for release-burndown, days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).
+    /// Browse permission. kind is burndown, burnup, velocity, sprint, cumulative-flow, control, created-resolved, age, time-in-status, workload, release-burndown, epic or version. epic (a key or ID) picks the epic; an epic or version report has a forecast from the pace of the last six weeks. sprint picks a sprint (the active or last closed by default), version a version for release-burndown and version (the next unreleased one by default), days the period (7 to 180, 30 by default). Flow reports read the newest 50,000 issues open in the period, and note when a limit cut them short. 30 reports a minute per person (429).
     ///
     /// `GET /api/work/boards/{id}/reports/{kind}` · requires any role.
     pub async fn read_board_report(&self, id: &str, kind: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -18309,6 +18309,68 @@ impl Client {
         self.call("POST", &crate::path("/api/work/issues/{issue}/rank", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Check a version before its release.
+    ///
+    /// Administer permission in its project. The issues not done (at most 50 listed), linked merge requests still open, and issues whose latest pipeline failed.
+    ///
+    /// `GET /api/work/versions/{id}/release` · requires any role.
+    pub async fn check_version_before_its_release(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/work/versions/{id}/release", &[("id", id)]), query, None).await
+    }
+
+    /// Release a version.
+    ///
+    /// Administer permission. date is today by default. moveTo is where the issues not done go: another unreleased version, none (out of the version) or empty (they stay). 409 when it is released already. Audited as work.version.release.
+    ///
+    /// `POST /api/work/versions/{id}/release` · requires any role.
+    ///
+    /// Body schema: `WorkReleaseInput` in the OpenAPI contract.
+    pub async fn release_version<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/versions/{id}/release", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Merge a version into another.
+    ///
+    /// Administer permission. Every issue that names the version names into instead, and the version is archived. Neither may be released. Audited as work.version.merge.
+    ///
+    /// `POST /api/work/versions/{id}/merge` · requires any role.
+    ///
+    /// Body schema: `WorkMergeVersionInput` in the OpenAPI contract.
+    pub async fn merge_version_into_another<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/work/versions/{id}/merge", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List releases across projects.
+    ///
+    /// Releases with a version of a project the caller may browse, with those versions only and the progress of the issues they may see. canEdit says whether they administer every project in it.
+    ///
+    /// `GET /api/work/releases` · requires any role.
+    pub async fn list_releases_across_projects(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/releases", query, None).await
+    }
+
+    /// Create a release across projects.
+    ///
+    /// Administer permission in the project of every version (1 to 50). release marks it and its versions released today. Audited.
+    ///
+    /// `POST /api/work/releases` · requires any role.
+    ///
+    /// Body schema: `WorkSharedReleaseInput` in the OpenAPI contract.
+    pub async fn create_release_across_projects<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/releases", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a release across projects.
+    ///
+    /// Administer permission in every project it holds, before and after. version required, 409 when it changed. Audited.
+    ///
+    /// `PUT /api/work/releases/{id}` · requires any role.
+    ///
+    /// Body schema: `WorkSharedReleaseInput` in the OpenAPI contract.
+    pub async fn change_release_across_projects<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/work/releases/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the priorities and resolutions.
     ///
     /// Everyone signed in who uses Work. Priorities are highest first. Issues, queries and rules hold the id, which never changes; archived ones stay where they are used and are no longer offered.
@@ -18371,7 +18433,7 @@ impl Client {
 
     /// Export a search.
     ///
-    /// format csv or json, wql. At most 10,000 issues, audited. Cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).
+    /// format csv, json or xlsx, wql. At most 10,000 issues, audited. CSV cells that would start a spreadsheet formula are prefixed with an apostrophe. 10 exports a minute per person (429).
     ///
     /// `GET /api/work/search/export` · requires any role.
     pub async fn export_search(&self, query: &[(&str, &str)]) -> Result<Value> {

@@ -10,6 +10,8 @@ import {
   boardApi,
   reportLabels,
   type Board,
+  type Epic,
+  type Forecast,
   type Project,
   type Sprint,
   type Version,
@@ -38,6 +40,9 @@ const reportHelp: Record<string, string> = {
   "time-in-status": "Average days issues spent in each status.",
   workload: "Open work by assignee, in the board's estimation.",
   "release-burndown": "Work left in a release, day by day.",
+  epic: "Work done against all the work in an epic, and when it finishes at the pace of the last six weeks.",
+  version:
+    "Work done against all the work in a version, and when it finishes at the pace of the last six weeks.",
 };
 
 function fromHash() {
@@ -58,6 +63,20 @@ export default function WorkReports({ project }: { project: Project }) {
   const [kind, setKind] = useState(start.kind || "cumulative-flow");
   const [sprint, setSprint] = useState(start.sprint);
   const [version, setVersion] = useState("");
+  const [epic, setEpic] = useState("");
+  const [epics, setEpics] = useState<Epic[]>([]);
+  useEffect(() => {
+    if (kind !== "epic" || !id) return;
+    boardApi
+      .backlog(id, { limit: 1 })
+      .then((b) => {
+        setEpics(b.epics);
+        setEpic((e) =>
+          b.epics.some((x) => x.id === e) ? e : (b.epics[0]?.id ?? ""),
+        );
+      })
+      .catch(() => setEpics([]));
+  }, [kind, id]);
   const [days, setDays] = useState(30);
   const [sprints, setSprints] = useState<Sprint[]>([]);
   const [versions, setVersions] = useState<Version[]>([]);
@@ -97,7 +116,7 @@ export default function WorkReports({ project }: { project: Project }) {
   const load = () =>
     board && usable.includes(kind)
       ? boardApi
-          .report(board.id, kind, { sprint, version, days })
+          .report(board.id, kind, { sprint, version, epic, days })
           .then((r) => {
             setReport(r);
             setError("");
@@ -120,7 +139,7 @@ export default function WorkReports({ project }: { project: Project }) {
           sprint,
         }),
       );
-  }, [board?.id, kind, sprint, version, days]);
+  }, [board?.id, kind, sprint, version, epic, days]);
   useLive(["api:/work/boards", "api:/work/sprints", "api:/work/issues"], load, {
     enabled: !!board,
   });
@@ -191,7 +210,21 @@ export default function WorkReports({ project }: { project: Project }) {
                 </select>
               </Field>
             )}
-            {kind === "release-burndown" && (
+            {kind === "epic" && (
+              <Field label="Epic">
+                <select value={epic} onChange={(e) => setEpic(e.target.value)}>
+                  {epics.length === 0 && (
+                    <option value="">No Open Epics</option>
+                  )}
+                  {epics.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.key} {e.summary}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {(kind === "release-burndown" || kind === "version") && (
               <Field label="Release">
                 <select
                   value={version}
@@ -243,11 +276,60 @@ export default function WorkReports({ project }: { project: Project }) {
   );
 }
 
+/** ForecastFacts says how far an epic or version is and when it may
+ * finish. */
+function ForecastFacts({ f }: { f: Forecast }) {
+  const n = (x: number) => String(Math.round(x * 10) / 10);
+  const late = f.target && f.date && f.date > f.target;
+  return (
+    <>
+      <dl className="work-totals">
+        {(
+          [
+            ["Done", `${n(f.done)} of ${n(f.total)}`],
+            ["Remaining", n(f.remaining)],
+            ["Done a Week", n(f.perWeek)],
+            [
+              "Forecast",
+              f.remaining <= 0 ? "Finished" : f.date || "No pace yet",
+            ],
+            ["Target", f.target || "None"],
+          ] as const
+        ).map(([l, v]) => (
+          <div key={l}>
+            <dt>{l}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {f.date && f.early !== f.late && (
+        <p className="work-note">
+          Between {f.early || "an unknown day"} at the best pace and{" "}
+          {f.late || "an unknown day"} at the slowest.
+        </p>
+      )}
+      {late && (
+        <p className="work-warning">
+          At this pace it finishes after its target date.
+        </p>
+      )}
+      {f.unestimated > 0 && (
+        <p className="work-note">
+          {f.unestimated} open{" "}
+          {f.unestimated === 1 ? "issue has" : "issues have"} no estimate and
+          count for nothing here.
+        </p>
+      )}
+    </>
+  );
+}
+
 function ReportBody({ report }: { report: WorkReport }) {
   const unit = report.unit === "count" ? "" : report.unit;
   return (
     <>
       {report.note && <p className="help-text">{report.note}</p>}
+      {report.forecast && <ForecastFacts f={report.forecast} />}
       {report.series.length > 0 && (
         <LineChart
           label={reportLabels[report.kind] ?? report.kind}
