@@ -12,39 +12,19 @@
 }
 /* The list stands by itself, in the header's panel or elsewhere. */
 .running-list :is(h2, h3, h4) {
-  margin: var(--space-8) var(--space-12) var(--space-4);
+  margin: var(--space-8) var(--space-8) var(--space-4);
   font-size: var(--text-detail);
   color: var(--secondary);
 }
 .running-list p {
-  margin: 0 var(--space-12) var(--space-8);
+  margin: 0 var(--space-8) var(--space-8);
 }
-.running-list ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.running-list li button {
-  display: flex;
-  justify-content: flex-start;
-  width: 100%;
-  min-height: 44px;
-  padding: var(--space-8) var(--space-12);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--foreground);
-  text-align: left;
-}
-.running-list li button:hover {
-  background: var(--panel-raised);
-}
-.running-list :is(strong, small) {
-  display: block;
-  overflow-wrap: anywhere;
-}
+/* A script can report a long message; the window shows all of it. */
 .running-list small {
-  color: var(--secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .running-foot {
   display: flex;

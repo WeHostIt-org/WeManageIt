@@ -430,6 +430,16 @@ export function formatRelative(v: When, now = Date.now()): string {
   return say(Math.round(hours / 24), "day");
 }
 
+/** formatRelativeShort is formatRelative for a narrow column: "now", "12m",
+ * "3h" or "2d", and "in 5m" for a moment to come. Give the full words to
+ * assistive technology beside it. */
+export function formatRelativeShort(v: When, now = Date.now()): string {
+  const words = formatRelative(v, now);
+  if (!words || words === "just now") return words && "now";
+  const [, n, unit] = /(\d+) (\w)/.exec(words)!;
+  return (words.startsWith("in ") ? "in " : "") + n + unit;
+}
+
 // zoneLabel names a zone with its current offset, such as
 // "Europe/Berlin (UTC+01:00)".
 export function zoneLabel(zone: string, at = new Date()): string {

@@ -222,7 +222,20 @@ function core({ role = "admin", sections = {}, answers = {} } = {}) {
       const states = new URL(req.url()).searchParams.get("state") || "";
       return {
         json: {
-          items: states.includes("running") ? [job("j1")] : [],
+          items: states.includes("running")
+            ? [
+                job("j1", {
+                  sequence: 3,
+                  progress: { percent: 57, message: "Step 4 of 7", events: 4 },
+                }),
+                job("j2", { sequence: 2, label: "Prune images" }),
+                job("j3", {
+                  label: "Update build-01",
+                  state: "pending",
+                  startedAt: null,
+                }),
+              ]
+            : [],
           nextCursor: 0,
         },
       };
@@ -439,10 +452,90 @@ for (const theme of ["dark", "light"])
       await d.getByText("Disk nearly full").waitFor();
       await d.getByRole("heading", { name: "Running Now" }).waitFor();
       await d.getByText("Rotate logs").waitFor();
+      await d.getByText("Running 57% · Step 4 of 7").waitFor();
+      // Every row there has the same shape, and none that runs warns.
+      const rows = await d
+        .locator(".area-side ul.need-list > li")
+        .evaluateAll((all) =>
+          all.map((li) => {
+            const row = li.firstElementChild,
+              x = (s) => row.querySelector(s)?.getBoundingClientRect();
+            return {
+              text: row.querySelector(".need-text").firstChild.textContent,
+              parts: [...row.children].map((e) => e.className || e.tagName),
+              icon: Math.round(x(".need-icon").left),
+              title: Math.round(x(".need-text").left),
+              end: Math.round(x("time")?.right ?? 0),
+              lines: row.querySelectorAll("small").length,
+              spinner: !!row.querySelector(".spinner"),
+              bar: row.querySelector("progress")?.value,
+              warn: !!row.querySelector(".warn"),
+            };
+          }),
+        );
+      const timed = rows.filter((r) => !["Docs", "Wiki"].includes(r.text));
+      assert.equal(timed.length, 6);
+      for (const r of timed) {
+        assert.deepEqual(r.parts, ["need-icon", "need-text", "TIME"], r.text);
+        assert.equal(r.lines, 1, r.text);
+        assert.equal(r.warn, r.text === "Disk nearly full", r.text);
+        assert.equal(
+          r.spinner,
+          ["Rotate logs", "Prune images"].includes(r.text),
+          r.text,
+        );
+        assert.equal(r.bar, r.text === "Rotate logs" ? 57 : undefined);
+      }
+      for (const k of ["icon", "title"])
+        assert.equal(new Set(rows.map((r) => r[k])).size, 1, k);
+      assert.equal(new Set(timed.map((r) => r.end)).size, 1);
+      await d.getByText("Infrastructure As Code", { exact: true }).waitFor();
+      assert.deepEqual(await d.locator(".area-hints > span").allTextContents(), [
+        "↑↓ Move",
+        "Enter Open",
+        "Esc Close",
+      ]);
+      const foot = d.locator(".area-foot");
+      for (const name of [
+        "Account",
+        "Accessibility",
+        theme === "dark" ? "Use Light Theme" : "Use Dark Theme",
+        "Settings",
+        "Sign Out",
+      ])
+        await button(foot, name).waitFor();
       await fits(p, ".area-dialog");
       await shot(p, `switcher-${theme}`);
     },
   );
+
+for (const width of [1920, 1440, 1280, 1100, 900, 768, 375])
+  await check(`Tiles fill every row at ${width}px`, async () => {
+    const p = await open(core(), { width });
+    const d = await openSwitcher(p);
+    const groups = await d.locator(".area-tiles").evaluateAll((all) =>
+      all.map((g) => {
+        const box = g.getBoundingClientRect(),
+          rows = {};
+        for (const c of g.children) {
+          const r = c.getBoundingClientRect();
+          (rows[Math.round(r.top)] ??= []).push(r);
+        }
+        return Object.values(rows).map((r) => ({
+          n: r.length,
+          gap: Math.round(box.right - r.at(-1).right),
+        }));
+      }),
+    );
+    assert.equal(groups.length, 7);
+    for (const rows of groups) {
+      for (const r of rows) assert.ok(Math.abs(r.gap) <= 1, "a gap: " + r.gap);
+      // One alone only in a single column, or as an odd one across two.
+      const total = rows.reduce((n, r) => n + r.n, 0);
+      if (total % 2 === 0) assert.equal(new Set(rows.map((r) => r.n)).size, 1);
+    }
+    await shot(p, `tiles-${width}`);
+  });
 
 await check("Ctrl+K opens and closes, Escape steps back", async () => {
   const p = await open(core());
@@ -570,7 +663,7 @@ await check("The header's menus reach everything", async () => {
   await p.getByRole("tab", { name: /^Unread/ }).waitFor();
   await shot(p, "bell");
   await p.keyboard.press("Escape");
-  await p.getByLabel("Your executions, 1 running").click();
+  await p.getByLabel("Your executions, 3 running").click();
   await p.getByRole("heading", { name: "Running Now" }).waitFor();
   await shot(p, "running");
   await p.keyboard.press("Escape");

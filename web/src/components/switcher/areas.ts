@@ -99,6 +99,14 @@ export function shownGroups(
   ].filter((g) => g.areas.length > 0);
 }
 
+/** columnsFor is how many tiles of a group go in a row where `room` fit:
+ * as many as possible without leaving one alone on the last row. Where that
+ * cannot be, the last one takes the whole row. */
+export function columnsFor(tiles: number, room: number) {
+  for (let c = Math.min(tiles, room); c > 1; c--) if (tiles % c !== 1) return c;
+  return Math.max(1, Math.min(tiles, room));
+}
+
 /** togglePin pins or unpins a workspace. Pins of workspaces the person
  * cannot see at the moment are kept. */
 export function togglePin(pinned: readonly string[], area: WorkspaceArea) {

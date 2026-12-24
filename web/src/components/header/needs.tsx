@@ -4,7 +4,7 @@
 // asked only when they can open its page, and one that cannot be read is
 // left out and said so.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ShieldCheck, Siren } from "lucide-react";
+import { Bell, ShieldCheck, Siren } from "lucide-react";
 import { api, type User } from "../../lib/api";
 import { inBackground } from "../../lib/loading";
 import { useLive } from "../../lib/live";
@@ -18,8 +18,8 @@ import {
   type Inbox,
   type InboxItem,
 } from "../../modules/notify/myModel";
-import { Ago, Status } from "../workspace";
-import "./needs.css";
+import { PanelRow } from "../PanelRow";
+import { toneIcons } from "../workspace";
 
 // What is read of an approval and of an incident.
 export type Waiting = {
@@ -27,6 +27,7 @@ export type Waiting = {
   title: string;
   sourceName: string;
   canRespond: boolean;
+  createdAt: string;
 };
 export type OpenIncident = {
   id: string;
@@ -149,19 +150,23 @@ export function NeedsList({
                 onPage("Approvals");
               }}
             >
-              <ShieldCheck size={18} aria-hidden="true" />
-              <span>
-                {waiting.length === 1
-                  ? "1 Approval Waiting"
-                  : `${waiting.length} Approvals Waiting`}
-                <small>
-                  {waiting
+              <PanelRow
+                icon={<ShieldCheck size={18} aria-hidden="true" />}
+                title={
+                  waiting.length === 1
+                    ? "1 Approval Waiting"
+                    : `${waiting.length} Approvals Waiting`
+                }
+                meta={
+                  waiting
                     .slice(0, 2)
                     .map((w) => w.title || w.sourceName)
-                    .join(", ")}
-                  {waiting.length > 2 && ` and ${waiting.length - 2} more`}
-                </small>
-              </span>
+                    .join(", ") +
+                  (waiting.length > 2 ? ` and ${waiting.length - 2} more` : "")
+                }
+                // How long the first of them has waited.
+                at={waiting.map((w) => w.createdAt).sort()[0]}
+              />
             </button>
           </li>
         )}
@@ -172,13 +177,12 @@ export function NeedsList({
               href={incidentHash(i.number)}
               onClick={onLeave}
             >
-              <Siren size={18} aria-hidden="true" />
-              <span>
-                {i.title}
-                <small>
-                  Open incident, <Ago at={i.triggeredAt} />
-                </small>
-              </span>
+              <PanelRow
+                icon={<Siren size={18} aria-hidden="true" />}
+                title={i.title}
+                meta="Open incident"
+                at={i.triggeredAt}
+              />
             </a>
           </li>
         ))}
@@ -191,25 +195,23 @@ export function NeedsList({
                 onPage("Incidents");
               }}
             >
-              All Open Incidents
+              <PanelRow
+                icon={<Siren size={18} aria-hidden="true" />}
+                title="All Open Incidents"
+              />
             </button>
           </li>
         )}
         {items.map((i) => {
           const tone = itemTone(i),
-            level = itemLevel(i);
+            Icon = tone === "info" ? Bell : toneIcons[tone];
           const text = (
-            <span>
-              {itemTitle(i)}
-              <small>
-                {level && tone !== "info" && (
-                  <>
-                    <Status tone={tone}>{level}</Status>{" "}
-                  </>
-                )}
-                {i.environment} <Ago at={i.createdAt} />
-              </small>
-            </span>
+            <PanelRow
+              icon={<Icon size={18} className={tone} aria-hidden="true" />}
+              title={itemTitle(i)}
+              meta={[itemLevel(i), i.environment].filter(Boolean).join(" · ")}
+              at={i.createdAt}
+            />
           );
           return (
             <li key={"n" + i.id}>

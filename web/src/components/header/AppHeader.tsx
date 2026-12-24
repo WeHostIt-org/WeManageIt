@@ -293,6 +293,7 @@ export default function AppHeader(props: AppHeaderProps) {
                 search={search}
                 needs={needs}
                 onPage={props.onPage}
+                onAccount={() => props.onSettings("account")}
                 onAccessibility={() => props.onSettings("account", "reading")}
                 onLogout={props.onLogout}
                 open={open}

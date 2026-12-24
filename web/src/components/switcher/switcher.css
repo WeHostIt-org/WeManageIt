@@ -191,14 +191,40 @@
   font-size: 0.875rem;
   font-weight: 400;
 }
+/* As many tiles in a row as fit, fewer where one would be left alone
+   (columnsFor in areas.ts), and every row filled to its end. */
+.area-group {
+  container: tiles / inline-size;
+}
 .area-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(17.5rem, 100%), 1fr));
+  --columns: 1;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-12);
+}
+@container tiles (min-width: 35.75rem) {
+  .area-tiles {
+    --columns: var(--of-2);
+  }
+}
+@container tiles (min-width: 54rem) {
+  .area-tiles {
+    --columns: var(--of-3);
+  }
+}
+@container tiles (min-width: 72.25rem) {
+  .area-tiles {
+    --columns: var(--of-4);
+  }
 }
 .area-cell {
   position: relative;
   display: grid;
+  box-sizing: border-box;
+  /* A hair less than its share, so rounding never wraps the last one. */
+  flex: 1 1
+    calc((100% - (var(--columns) - 1) * var(--space-12)) / var(--columns) - 1px);
+  min-width: 0;
 }
 .area-dialog .area-tile {
   display: flex;
@@ -341,11 +367,8 @@
 .area-running {
   position: relative;
 }
-.area-running .running-list {
-  margin-inline: calc(-1 * var(--space-8));
-}
 .area-running .running-list h3 {
-  margin: 0 var(--space-8) var(--space-8);
+  margin: 0 0 var(--space-8);
   color: var(--foreground);
   font-size: 0.9375rem;
 }
@@ -355,10 +378,7 @@
   font-size: 0.8125rem;
 }
 .area-running .running-list p {
-  margin-inline: var(--space-8);
-}
-.area-running .running-list li button {
-  padding-inline: var(--space-8);
+  margin-inline: 0;
 }
 
 /* ---- the person and the keys --------------------------------------------- */
@@ -436,7 +456,7 @@
     monospace;
 }
 
-@container area (max-width: 76rem) {
+@container area (max-width: 82rem) {
   .area-hints {
     display: none;
   }

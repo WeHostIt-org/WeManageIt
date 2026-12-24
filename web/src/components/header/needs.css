@@ -1,6 +1,7 @@
-/* The rows of Needs You (needs.tsx) and of the switcher's Learn: an icon,
-   a name and a quiet line, the same in the bell's panel and in the
-   switcher. The selectors outweigh the panel's own button rules. */
+/* The rows of Needs You, Running Now and the switcher's Learn: an icon
+   column, a name, a quiet line and the time (PanelRow.tsx), the same in the
+   header's panels and in the switcher. The selectors outweigh the panels'
+   own button rules. */
 ul.need-list {
   margin: 0;
   padding: 0;
@@ -36,20 +37,70 @@ ul.need-list > li > :is(a, button, div) {
     background: var(--panel-raised);
   }
 }
-ul.need-list svg {
+ul.need-list .need-icon {
   flex: none;
-}
-ul.need-list > li > * > svg {
+  display: grid;
+  place-items: center;
+  width: 1.125rem;
   color: var(--secondary);
+}
+ul.need-list .need-icon > .good {
+  color: var(--status-good);
+}
+ul.need-list .need-icon > .warn {
+  color: var(--status-warn);
+}
+ul.need-list .need-icon > .bad {
+  color: var(--status-bad);
+}
+ul.need-list .need-icon > .spinner {
+  width: 1rem;
+  height: 1rem;
+  color: var(--cyan);
+}
+ul.need-list .need-text {
+  flex: 1;
+  min-width: 0;
+}
+ul.need-list time {
+  flex: none;
+  align-self: flex-start;
+  color: var(--secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+ul.need-list progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 0.25rem;
+  margin-top: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--panel-raised);
+  overflow: hidden;
+}
+ul.need-list progress::-webkit-progress-bar {
+  background: var(--panel-raised);
+}
+ul.need-list progress::-webkit-progress-value {
+  background: var(--cyan);
+}
+ul.need-list progress::-moz-progress-bar {
+  background: var(--cyan);
+}
+@media (hover: hover) {
+  /* The bar's track stays apart from the row pointed at. */
+  ul.need-list :is(a, button):hover progress,
+  ul.need-list :is(a, button):hover progress::-webkit-progress-bar {
+    background: var(--canvas);
+  }
 }
 ul.need-list span > small {
   display: block;
   color: var(--secondary);
   font-size: 0.8125rem;
-}
-ul.need-list .status-text {
-  display: inline-flex;
-  font-size: inherit;
 }
 /* With the largest text on the smallest phone the inbox's rows wrap. */
 .app-header .inbox-popover :is(.inbox-heading, .inbox-tabs) {

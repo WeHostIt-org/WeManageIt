@@ -35,7 +35,7 @@ Under some workspaces a line says how things are now, for example **1 of 3 serve
 |---|---|
 | Infrastructure | Servers that do not answer |
 | Automation | Approvals waiting for you, or your running executions |
-| Infrastructure as Code | Runs that failed in 24 hours or are running, or the number of projects |
+| Infrastructure As Code | Runs that failed in 24 hours or are running, or the number of projects |
 | Remote Access | Open sessions |
 | Backup & Recovery | The last run of each backup policy (administrators) |
 | Observe | SLOs low on, or out of, error budget |
@@ -69,7 +69,11 @@ Beside the workspaces, and under the bell:
 
 The number on the bell counts the approvals and incidents. A dot means only unread notifications. Your whole [inbox](NOTIFICATIONS.md) is under the bell as well.
 
-Below it are **Running Now** and **Learn**, with your team's Docs and this wiki.
+Below it are **Running Now** and **Learn**, with your team's Docs and this wiki. A running execution shows a turning ring, one that waits shows a clock, and one that reports its progress shows it with a bar, read again every 5 seconds while you look.
+
+### The footer
+
+Your name and **Account** open your account settings. Beside them are **Accessibility**, the light or dark theme, **Settings** and **Sign Out**.
 
 ## Keyboard
 

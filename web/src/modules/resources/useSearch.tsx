@@ -878,13 +878,13 @@ export function SearchHints({ id, back }: { id: string; back: boolean }) {
             <kbd aria-hidden="true">↓</kbd>
             <span className="sr-only">Up or down arrow</span>
           </dt>
-          <dd>move</dd>
+          <dd>Move</dd>
         </div>
         <div>
           <dt>
             <kbd>Enter</kbd>
           </dt>
-          <dd>open</dd>
+          <dd>Open</dd>
         </div>
         <div>
           <dt>
@@ -892,19 +892,19 @@ export function SearchHints({ id, back }: { id: string; back: boolean }) {
             <span aria-hidden="true">+</span>
             <kbd>Enter</kbd>
           </dt>
-          <dd>search page</dd>
+          <dd>Search Page</dd>
         </div>
         <div>
           <dt>
             <kbd>Tab</kbd>
           </dt>
-          <dd>actions</dd>
+          <dd>Actions</dd>
         </div>
         <div>
           <dt>
             <kbd>Esc</kbd>
           </dt>
-          <dd>{back ? "back" : "close"}</dd>
+          <dd>{back ? "Back" : "Close"}</dd>
         </div>
       </dl>
       <span

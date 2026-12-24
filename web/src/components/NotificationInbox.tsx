@@ -262,7 +262,7 @@ export default function NotificationInbox({
               show(tab, { ...filters, level: e.target.value as Level | "" })
             }
           >
-            <option value="">All severities</option>
+            <option value="">All Severities</option>
             {(["critical", "warning", "info"] as const).map((l) => (
               <option key={l} value={l}>
                 {levelLabels[l]}
@@ -275,7 +275,7 @@ export default function NotificationInbox({
             value={filters.type}
             onChange={(e) => show(tab, { ...filters, type: e.target.value })}
           >
-            <option value="">All types</option>
+            <option value="">All Types</option>
             {inbox?.types.map((x) => (
               <option key={x.type} value={x.type}>
                 {typeName(x.type)} ({x.unread.toLocaleString()} unread)

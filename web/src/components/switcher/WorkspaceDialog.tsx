@@ -10,6 +10,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -22,6 +23,7 @@ import {
   Settings,
   Sun,
   PersonStanding,
+  UserRound,
   X,
 } from "lucide-react";
 import type { User } from "../../lib/api";
@@ -44,10 +46,12 @@ import {
 } from "../../modules/resources/useSearch";
 import { NeedsList, type NeedsYou } from "../header/needs";
 import { initials } from "../header/initials";
+import { PanelRow } from "../PanelRow";
 import { Status } from "../workspace";
 import { areaIcons } from "../WorkspaceSwitcher";
 import {
   areaLines,
+  columnsFor,
   matchAreas,
   nextStop,
   shownGroups,
@@ -68,6 +72,7 @@ export type WorkspaceDialogProps = {
   search: SearchProps;
   needs: NeedsYou;
   onPage: (p: Page) => void;
+  onAccount: () => void;
   onAccessibility: () => void;
   onLogout: () => void;
   open: boolean;
@@ -253,7 +258,16 @@ export default function WorkspaceDialog(props: WorkspaceDialogProps) {
                     <h3>
                       {g.title} <span>{g.about}</span>
                     </h3>
-                    <div className="area-tiles">
+                    <div
+                      className="area-tiles"
+                      style={
+                        {
+                          "--of-2": columnsFor(g.areas.length, 2),
+                          "--of-3": columnsFor(g.areas.length, 3),
+                          "--of-4": columnsFor(g.areas.length, 4),
+                        } as CSSProperties
+                      }
+                    >
                       {g.areas.map((a) => (
                         <Tile
                           key={a}
@@ -319,11 +333,11 @@ export default function WorkspaceDialog(props: WorkspaceDialogProps) {
                         type="button"
                         onClick={() => leave(() => onArea("Docs"))}
                       >
-                        <BookText size={18} aria-hidden="true" />
-                        <span>
-                          Docs
-                          <small>Your team's pages</small>
-                        </span>
+                        <PanelRow
+                          icon={<BookText size={18} aria-hidden="true" />}
+                          title="Docs"
+                          meta="Your team's pages"
+                        />
                       </button>
                     </li>
                   )}
@@ -333,11 +347,11 @@ export default function WorkspaceDialog(props: WorkspaceDialogProps) {
                       href={wikiHash()}
                       onClick={onClose}
                     >
-                      <BookOpen size={18} aria-hidden="true" />
-                      <span>
-                        Wiki
-                        <small>How WeManageIt works</small>
-                      </span>
+                      <PanelRow
+                        icon={<BookOpen size={18} aria-hidden="true" />}
+                        title="Wiki"
+                        meta="How WeManageIt works"
+                      />
                     </a>
                   </li>
                 </ul>
@@ -432,6 +446,7 @@ function Foot({
   place,
   leave,
   onPage,
+  onAccount,
   onAccessibility,
   onLogout,
   id,
@@ -444,8 +459,8 @@ function Foot({
       <button
         type="button"
         className="area-me"
-        title="Account and Security"
-        onClick={() => leave(() => onPage("Security"))}
+        title="Account Settings"
+        onClick={() => leave(onAccount)}
       >
         <span className="area-avatar" aria-hidden="true">
           {initials(name)}
@@ -456,6 +471,10 @@ function Foot({
             {[titleCase(user.role), place].filter(Boolean).join(" · ")}
           </small>
         </span>
+      </button>
+      <button type="button" onClick={() => leave(onAccount)}>
+        <UserRound size={18} aria-hidden="true" />
+        <span>Account</span>
       </button>
       <button type="button" onClick={() => leave(onAccessibility)}>
         <PersonStanding size={18} aria-hidden="true" />
@@ -481,13 +500,13 @@ function Foot({
       <p className="area-hints" id={id + "-hints"}>
         <span>
           <kbd>↑</kbd>
-          <kbd>↓</kbd> move
+          <kbd>↓</kbd> Move
         </span>
         <span>
-          <kbd>Enter</kbd> open
+          <kbd>Enter</kbd> Open
         </span>
         <span>
-          <kbd>Esc</kbd> close
+          <kbd>Esc</kbd> Close
         </span>
       </p>
       <button type="button" onClick={() => leave(onLogout)}>

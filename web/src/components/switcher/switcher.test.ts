@@ -2,6 +2,7 @@ import { assert, test } from "../../modules/observe/lib/testing";
 import { areaIds, workspaceAreas } from "../../lib/workspaces";
 import {
   areaGroups,
+  columnsFor,
   matchAreas,
   nextStop,
   shownGroups,
@@ -38,6 +39,19 @@ test("groups hold what a person can open, and pins stay in both places", () => {
     "observe",
   ]);
   assert.deepEqual(togglePin(["docs", "observe"], "Docs"), ["observe"]);
+});
+
+test("a group never leaves one tile alone where rows can be even", () => {
+  assert.deepEqual(
+    [1, 2, 3, 4].map((room) => columnsFor(4, room)),
+    [1, 2, 2, 4],
+  );
+  assert.deepEqual(
+    [1, 2, 3, 4, 5, 6, 7].map((n) => columnsFor(n, 3)),
+    [1, 2, 3, 2, 3, 3, 3],
+  );
+  assert.equal(columnsFor(3, 2), 2);
+  assert.equal(columnsFor(5, 4), 3);
 });
 
 test("search finds a workspace by name before what it is for", () => {

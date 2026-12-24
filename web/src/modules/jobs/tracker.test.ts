@@ -88,6 +88,19 @@ test("it asks for the person's own executions only", async () => {
   assert.deepEqual(f.ids("running"), ["j1"]);
 });
 
+test("a list on screen reads progress, and nothing when none runs", async () => {
+  const f = fake();
+  await f.tracker.start("ada", "u1");
+  f.tracker.refresh();
+  assert.deepEqual(f.waits(), []);
+  f.jobs.set("j1", job("j1"));
+  await f.tracker.read();
+  f.jobs.set("j1", job("j1", { progress: { percent: 40, events: 1 } }));
+  f.tracker.refresh();
+  await f.run();
+  assert.equal(f.tracker.snapshot().running[0].progress?.percent, 40);
+});
+
 test("a closed window's execution gives a notice when it ends", async () => {
   const f = fake();
   await f.tracker.start("ada", "u1");

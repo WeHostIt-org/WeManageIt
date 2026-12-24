@@ -1383,7 +1383,7 @@ assert.ok(await cloudServers.getByText("Managed By IaC").isVisible());
 assert.ok(await cloudServers.getByText("network / staging").isVisible());
 await page.getByRole("button", { name: "Filters", exact: true }).click();
 await page
-  .getByRole("combobox", { name: "Infrastructure as Code" })
+  .getByRole("combobox", { name: "Infrastructure As Code" })
   .selectOption("unmanaged");
 await cloudServers.getByText("old-db").waitFor();
 assert.equal(await cloudServers.getByText("web-1").count(), 0);

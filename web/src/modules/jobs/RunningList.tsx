@@ -1,11 +1,14 @@
 // The person's running and just finished executions as a list that any page
 // or panel can show, with its data hook. The header's button is one user
 // (RunningExecutions.tsx); tracker.ts decides what is in it.
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { Clock } from "lucide-react";
 import { api } from "../../lib/api";
 import { inBackground } from "../../lib/loading";
-import { Ago, Status } from "../../components/workspace";
-import { stateWords, toneOf, type Job } from "./model";
+import { poll } from "../../lib/poll";
+import { PanelRow } from "../../components/PanelRow";
+import { toneIcons } from "../../components/workspace";
+import { active, stateWords, toneOf, type Job } from "./model";
 import { ExecutionTracker } from "./tracker";
 import "./running.css";
 
@@ -55,17 +58,47 @@ export function whatRan(job: Job) {
     : job.label;
 }
 
+/** progressWords is a row's line: the state, then how far it is while it
+ * runs, when the execution reports that. */
+export function progressWords(job: Job) {
+  const p = active(job) ? job.progress : undefined;
+  const state =
+    stateWords(job) +
+    (p?.percent === undefined ? "" : ` ${Math.round(p.percent)}%`);
+  return p?.message ? `${state} · ${p.message}` : state;
+}
+
+// A running one turns, a waiting one shows a clock: neither is a problem,
+// so neither has a warning's icon or colour.
+function StateIcon({ job }: { job: Job }) {
+  if (job.state === "running" && !job.interrupted)
+    return <span className="spinner" aria-hidden="true" />;
+  const tone = toneOf(job),
+    Icon = active(job) ? Clock : toneIcons[tone];
+  return (
+    <Icon
+      size={18}
+      className={active(job) ? undefined : tone}
+      aria-hidden="true"
+    />
+  );
+}
+
 function Row({ job, onOpen }: { job: Job; onOpen: (id: string) => void }) {
   return (
     <li>
       <button type="button" onClick={() => onOpen(job.id)}>
-        <span>
-          <strong>{whatRan(job)}</strong>
-          <small>
-            <Status tone={toneOf(job)}>{stateWords(job)}</Status>{" "}
-            <Ago at={job.finishedAt ?? job.startedAt ?? job.createdAt} />
-          </small>
-        </span>
+        <PanelRow
+          icon={<StateIcon job={job} />}
+          title={whatRan(job)}
+          meta={progressWords(job)}
+          at={job.finishedAt ?? job.startedAt ?? job.createdAt}
+        >
+          {/* The line above says it in words. */}
+          {active(job) && job.progress?.percent !== undefined && (
+            <progress max={100} value={job.progress.percent} aria-hidden />
+          )}
+        </PanelRow>
       </button>
     </li>
   );
@@ -85,15 +118,25 @@ export function RunningList({
   finished?: boolean;
 }) {
   const { running, finished } = useExecutions();
+  const list = useRef<HTMLDivElement>(null);
+  // The event stream says when an execution starts and ends, not how far it
+  // is, so that is read again while the list is on screen.
+  useEffect(
+    () =>
+      poll(() => {
+        if (list.current?.checkVisibility()) executions.refresh();
+      }, 5000),
+    [],
+  );
   const open = (id: string) => {
     onOpen?.();
     showExecution(id);
   };
   return (
-    <div className="running-list">
+    <div className="running-list" ref={list}>
       <Heading>{title}</Heading>
       {running.length ? (
-        <ul>
+        <ul className="need-list">
           {running.map((j) => (
             <Row key={j.id} job={j} onOpen={open} />
           ))}
@@ -104,7 +147,7 @@ export function RunningList({
       {withFinished && finished.length > 0 && (
         <>
           <Heading>Just Finished</Heading>
-          <ul>
+          <ul className="need-list">
             {finished.map((j) => (
               <Row key={j.id} job={j} onOpen={open} />
             ))}
