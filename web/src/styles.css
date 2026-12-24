@@ -1196,6 +1196,8 @@ form
   max-width: calc(100vw - 30px);
   max-height: 90vh;
   color: var(--ink);
+  /* The browser's own dialog colour is another grey than the head and foot. */
+  background: var(--panel);
   box-shadow: 0 25px 100px var(--border-142c2b33);
   /* Dialogs opened from table cells must not inherit their nowrap. */
   white-space: normal;
@@ -1214,8 +1216,8 @@ form
 .modal .sticky-actions {
   position: sticky;
   bottom: -27px;
-  margin-bottom: -27px;
-  padding-bottom: 27px;
+  margin: var(--space-16) -27px -27px;
+  padding: var(--space-16) 27px;
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
@@ -1237,21 +1239,28 @@ form
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
+/* The foot runs from edge to edge, like the head: it takes back the
+   dialog's padding on three sides and brings its own. A hidden step after
+   it (a form kept while its review shows) does not count. */
 .modal > .form-actions:last-child,
-.modal > :is(form, .review-step):last-child > .form-actions:last-child {
+.modal
+  > :is(form, .review-step):not(:has(~ :not([hidden])))
+  > .form-actions:last-child {
   position: sticky;
   bottom: -27px;
   z-index: 1;
-  margin-bottom: -27px;
-  padding-bottom: 27px;
+  margin: var(--space-16) -27px -27px;
+  padding: var(--space-16) 27px;
   background: var(--panel);
 }
 /* A medium modal holds a pick-list: the head and intro stay put while the
-   list scrolls. */
+   list scrolls. Without a part that scrolls on its own, the dialog does. */
 .modal.medium {
   width: min(90vw, 760px);
 }
-.modal.medium[open] {
+.modal.medium[open]:has(
+    > :is(.pick-list, .agent-options-dialog, .review-step, .modal-scroll, form)
+  ) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -5461,18 +5470,28 @@ pre.draft {
 .modal.medium > form {
   flex-shrink: 1;
   min-height: 0;
+  /* It scrolls between the dialog's edges, so its foot reaches them too. */
+  margin: 0 -27px -27px;
+  padding: 0 27px 27px;
   overflow-y: auto;
-  padding-right: 8px;
   scroll-padding-block: 1rem 6rem;
 }
-.modal.medium .modal-scroll > * > .form-actions:last-child,
-.modal.medium .modal-scroll > .form-actions:last-child,
-.modal.medium > :is(form, .review-step) > .form-actions:last-child {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
+/* What still follows it keeps the dialog's own padding. */
+.modal.medium
+  > :is(.agent-options-dialog, .review-step, .modal-scroll, form):has(
+    ~ :not([hidden])
+  ) {
   margin-bottom: 0;
-  padding-bottom: 2px;
+  padding-bottom: 0;
+}
+.modal.medium > .agent-options-dialog > .form-actions:last-child,
+.modal.medium .modal-scroll > * > .form-actions:last-child,
+.modal.medium .modal-scroll > .form-actions:last-child {
+  position: sticky;
+  bottom: -27px;
+  z-index: 1;
+  margin: var(--space-16) -27px -27px;
+  padding: var(--space-16) 27px;
   background: var(--panel);
 }
 .agent-block {

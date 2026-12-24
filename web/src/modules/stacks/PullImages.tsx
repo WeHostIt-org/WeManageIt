@@ -2,7 +2,7 @@ import { Button } from "../../components/Button";
 // PullImages pulls a Stack's images again on its Server and shows each
 // service's image arriving, then what changed: the image the reference
 // named before and after, and the services still running an older one,
-// which Recreate moves to what was pulled. Pull and Redeploy does both at
+// which Recreate moves to what was pulled. Pull And Redeploy does both at
 // once. Everything follows live updates: the execution's progress and
 // result, and the Stack itself.
 import { useEffect, useState } from "react";
@@ -135,7 +135,7 @@ export default function PullImages({
   const recreate = recreatable(result);
   return (
     <Modal
-      title={`Pull Images for ${name}`}
+      title={`Pull Images For ${name}`}
       onClose={onClose}
       wide={!!result}
       medium={!result}
@@ -166,7 +166,7 @@ export default function PullImages({
           )}
           {all && scripts?.update && (
             <p className="notice" role="note">
-              Pull and Redeploy runs the Stack&apos;s script instead of Compose:{" "}
+              Pull And Redeploy runs the Stack&apos;s script instead of Compose:{" "}
               <code>{scripts.update}</code>
             </p>
           )}
@@ -191,7 +191,7 @@ export default function PullImages({
               onClick={() => void redeploy({ services: selection, pull: true })}
             >
               <Upload size={16} />
-              Pull and Redeploy
+              Pull And Redeploy
             </button>
             <Button
               busyLabel="Pulling…"

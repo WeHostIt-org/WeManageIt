@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 462 | 34 |
+| Infrastructure | 463 | 34 |
 | Automation | 295 | 70 |
 | Git, GitOps and integrations | 238 | 37 |
 | Backup & recovery | 142 | 2 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 18 | 72 |
 | Platform | 280 | 87 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1851** | **335** |
+| **Total** | **1852** | **335** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -209,6 +209,7 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-4082 — One line per service of an open Stack (name, state in words, image, ports, Logs) with every other action in a menu and its containers when opened; a search on long lists; no sideways scrolling at 320px or 200% text.
 - [x] WMI-4083 — Restart a Stack or one of its services as a tracked execution, with the rights, change windows, locks, queue and audit of Stop and Deploy; services the Stack does not have are refused.
 - [x] WMI-4084 — One Review Git Differences link per drifted Stack, on the Stack; the list keeps a marker.
+- [x] WMI-4086 — A dialog's buttons sit in a foot that runs edge to edge in the dialog's own colour, in every kind of dialog, and an impact lists each running thing once (a Stack's service or a found database stands behind its container).
 
 #### Images
 
