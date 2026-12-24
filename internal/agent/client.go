@@ -1762,7 +1762,7 @@ func (c *Client) hostChange(ctx context.Context, task agentprotocol.Task) (int, 
 		return fail(400, "Invalid file change")
 	}
 	var src io.Reader = strings.NewReader("")
-	if task.Action == "write" {
+	if task.Action == "write" || task.Action == hostinfo.FolderWrite {
 		if !task.Artifact || task.ArtifactSHA256 == "" {
 			return fail(400, "A file write needs its content from Core")
 		}

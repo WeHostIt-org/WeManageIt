@@ -4749,6 +4749,33 @@
     "Status": 200
   },
   {
+    "Name": "listPluginTools",
+    "Method": "GET",
+    "Path": "/api/plugins/tools",
+    "Title": "List plugin tools",
+    "Note": "The read-only tools installed API 20 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "PluginTool[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "runPluginTool",
+    "Method": "POST",
+    "Path": "/api/plugins/{id}/tools/{tool}",
+    "Title": "Run a plugin tool",
+    "Note": "Runs the tool's read handler as the plugin's page would, with only the inputs the tool declares (400 for another input or a value of the wrong type). connection names one of a plugin's several connections. A tool never changes anything. The handler's own failure is returned as error.",
+    "Access": "admin",
+    "Input": "PluginToolInput",
+    "Output": "PluginResult",
+    "Params": [
+      "id",
+      "tool"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listPluginSConnections",
     "Method": "GET",
     "Path": "/api/plugins/{id}/connections",
@@ -20990,6 +21017,42 @@
     "Status": 200
   },
   {
+    "Name": "readApprovalSettings",
+    "Method": "GET",
+    "Path": "/api/approvals/settings",
+    "Title": "Read the approval settings",
+    "Note": "soleAdministrator (off unless turned on) lets an installation's only administrator approve their own requests, where the module that asks allows it (plugins do), with a recent sign-in and a written reason. changeDays is how long that waits after another administrator was suspended, demoted or deleted, and recentChange such a removal that holds it back now. alerterId is the Alerter told each time and channels the ones that are turned on, tested when a test notice reached them since they last changed. otherAdministrators says whether another must approve a change; emergencyAccounts names active emergency administrators, who do not count. pending is a change that waits; noApprover when nobody is left to approve it, so that a new change replaces it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ApprovalSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveApprovalSettings",
+    "Method": "PUT",
+    "Path": "/api/approvals/settings",
+    "Title": "Save the approval settings",
+    "Note": "Current version and a reason of 10 to 1,000 characters required; changeDays 1 to 90. Needs a person signed in to the web app or the desktop client, and a recent sign-in. Turning soleAdministrator on needs an alerterId whose test notice arrived (400). While there is another administrator it answers 202 with pending: they approve the change under Approvals (72 hours). Otherwise it takes effect at once, unless it allows more within changeDays of another administrator's removal (403). Audited and announced first: 503 when either is not possible. 409 when the settings changed or a change already waits.",
+    "Access": "admin",
+    "Input": "ApprovalSettingsInput",
+    "Output": "ApprovalSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testApprovalNotice",
+    "Method": "POST",
+    "Path": "/api/approvals/settings/test",
+    "Title": "Test the approval notice",
+    "Note": "Sends a test notice through the Alerter alerterId and remembers that it was accepted until the Alerter changes. Needs a person signed in to the web app or the desktop client. 502 reports the destination's error.",
+    "Access": "admin",
+    "Input": "ApprovalNoticeTestInput",
+    "Output": "ApprovalSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readApproval",
     "Method": "GET",
     "Path": "/api/approvals/{id}",
@@ -21008,7 +21071,7 @@
     "Method": "POST",
     "Path": "/api/approvals/{id}/approve",
     "Title": "Approve",
-    "Note": "payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, outside its groups or roles); 409 when already answered or expired.",
+    "Note": "payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, unless soleAdmin says they are the only administrator, who then sends a reason of 10 to 1,000 characters; outside its groups or roles); 409 when already answered or expired.",
     "Access": "user",
     "Input": "ApproveInput",
     "Output": "Approval",

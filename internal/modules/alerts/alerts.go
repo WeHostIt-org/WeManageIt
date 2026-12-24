@@ -312,6 +312,11 @@ type Event struct {
 	// of their rules (an uptime monitor's chosen Alerters); each still
 	// applies its minimum level and send-resolved setting.
 	Route []string
+	// Must marks a notice nobody's settings may silence, about how this
+	// installation is administered: every administrator's notifications get
+	// it whatever they chose, the Alerters in Route whatever their minimum
+	// level, and other Alerters by their rules as usual.
+	Must bool
 	// Tags are the tag IDs of the monitor an uptime alert is about, for
 	// allowlists and blocklists of monitor tags.
 	Tags []string
@@ -654,7 +659,10 @@ func (m *Module) signal() {
 
 // matches reports whether an Alerter's rules select an alert.
 func (a Alerter) matches(e Event) bool {
-	if len(e.Route) > 0 {
+	if e.Must && a.Enabled && slices.Contains(e.Route, a.ID) {
+		return true
+	}
+	if len(e.Route) > 0 && !e.Must {
 		// A scheduled report goes to the Alerters it names whatever their
 		// minimum level: it is info, and choosing them was the point.
 		return a.Enabled && slices.Contains(e.Route, a.ID) && (levels[e.Level] >= levels[a.MinLevel] || e.Type == ObservabilityReport)

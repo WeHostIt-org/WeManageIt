@@ -7357,6 +7357,8 @@ pub struct Approval {
     pub roles: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "runId")]
     pub run_id: ::std::string::String,
+    #[serde(rename = "soleAdmin")]
+    pub sole_admin: bool,
     #[serde(rename = "sourceId")]
     pub source_id: ::std::string::String,
     #[serde(rename = "sourceName")]
@@ -7377,6 +7379,110 @@ pub struct Approval {
     pub workspace_id: ::std::string::String,
 }
 
+/// `ApprovalNoticeTestInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalNoticeTestInput {
+    #[serde(rename = "alerterId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alerter_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `ApprovalSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettings {
+    #[serde(rename = "alerterId")]
+    pub alerter_id: ::std::string::String,
+    #[serde(rename = "changeDays")]
+    pub change_days: i64,
+    #[serde(rename = "channels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub channels: ::std::option::Option<::std::vec::Vec<ApprovalSettingsChannelsItem>>,
+    #[serde(rename = "emergencyAccounts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub emergency_accounts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "otherAdministrators")]
+    pub other_administrators: bool,
+    #[serde(rename = "pending", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending: ::std::option::Option<ApprovalSettingsPending>,
+    #[serde(rename = "recentChange", skip_serializing_if = "::std::option::Option::is_none")]
+    pub recent_change: ::std::option::Option<ApprovalSettingsRecentChange>,
+    #[serde(rename = "soleAdministrator")]
+    pub sole_administrator: bool,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettingsChannelsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "tested")]
+    pub tested: bool,
+}
+
+/// `ApprovalSettingsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettingsInput {
+    #[serde(rename = "alerterId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alerter_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "changeDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub change_days: ::std::option::Option<i64>,
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "soleAdministrator", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sole_administrator: ::std::option::Option<bool>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettingsPending {
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "noApprover")]
+    pub no_approver: bool,
+    #[serde(rename = "requestedBy")]
+    pub requested_by: ::std::string::String,
+    #[serde(rename = "wanted")]
+    pub wanted: ApprovalSettingsPendingWanted,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettingsPendingWanted {
+    #[serde(rename = "alerterId")]
+    pub alerter_id: ::std::string::String,
+    #[serde(rename = "changeDays")]
+    pub change_days: i64,
+    #[serde(rename = "soleAdministrator")]
+    pub sole_administrator: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ApprovalSettingsRecentChange {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "change")]
+    pub change: ::std::string::String,
+    #[serde(rename = "until")]
+    pub until: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+}
+
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ApprovalUrls {
@@ -7394,6 +7500,8 @@ pub struct ApprovalUrls {
 pub struct ApproveInput {
     #[serde(rename = "payload", skip_serializing_if = "::std::option::Option::is_none")]
     pub payload: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
 }
 
 /// `ArtifactDetail` in the OpenAPI contract.
@@ -54280,6 +54388,8 @@ pub struct MarketplaceInstalledItemManifestConnection {
     pub auth: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestConnectionAuthItem>>,
     #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
     pub fields: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "folders", skip_serializing_if = "::std::option::Option::is_none")]
+    pub folders: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestConnectionFoldersItem>>,
     #[serde(rename = "multiple")]
     pub multiple: bool,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -54446,6 +54556,27 @@ pub struct MarketplaceInstalledItemManifestConnectionAuthItemTokenUrl {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceInstalledItemManifestConnectionFoldersItem {
+    #[serde(rename = "extensions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extensions: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "file")]
+    pub file: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "prefix")]
+    pub prefix: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "write")]
+    pub write: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceInstalledItemManifestConnectionScopes {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
@@ -54551,6 +54682,8 @@ pub struct MarketplaceInstalledItemManifestContributes {
     pub site_route: ::std::option::Option<MarketplaceInstalledItemManifestContributesSiteRoute>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesSyncKindsItem>>,
+    #[serde(rename = "tools", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tools: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesToolsItem>>,
     #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
     pub work_card_badges: ::std::option::Option<MarketplaceInstalledItemManifestContributesWorkCardBadges>,
     #[serde(rename = "workFieldTypes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -55138,6 +55271,21 @@ pub struct MarketplaceInstalledItemManifestContributesSyncKindsItem {
     pub plan: ::std::string::String,
     #[serde(rename = "release")]
     pub release: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestContributesToolsItem {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "handler")]
+    pub handler: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "inputs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub inputs: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -56194,6 +56342,8 @@ pub struct MarketplaceOffersItemManifestConnection {
     pub auth: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestConnectionAuthItem>>,
     #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
     pub fields: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "folders", skip_serializing_if = "::std::option::Option::is_none")]
+    pub folders: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestConnectionFoldersItem>>,
     #[serde(rename = "multiple")]
     pub multiple: bool,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -56360,6 +56510,27 @@ pub struct MarketplaceOffersItemManifestConnectionAuthItemTokenUrl {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceOffersItemManifestConnectionFoldersItem {
+    #[serde(rename = "extensions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extensions: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "file")]
+    pub file: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "prefix")]
+    pub prefix: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "write")]
+    pub write: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceOffersItemManifestConnectionScopes {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
@@ -56465,6 +56636,8 @@ pub struct MarketplaceOffersItemManifestContributes {
     pub site_route: ::std::option::Option<MarketplaceOffersItemManifestContributesSiteRoute>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesSyncKindsItem>>,
+    #[serde(rename = "tools", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tools: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesToolsItem>>,
     #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
     pub work_card_badges: ::std::option::Option<MarketplaceOffersItemManifestContributesWorkCardBadges>,
     #[serde(rename = "workFieldTypes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -57052,6 +57225,21 @@ pub struct MarketplaceOffersItemManifestContributesSyncKindsItem {
     pub plan: ::std::string::String,
     #[serde(rename = "release")]
     pub release: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestContributesToolsItem {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "handler")]
+    pub handler: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "inputs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub inputs: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -67962,6 +68150,8 @@ pub struct PluginManifestConnection {
     pub auth: ::std::option::Option<::std::vec::Vec<PluginManifestConnectionAuthItem>>,
     #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
     pub fields: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "folders", skip_serializing_if = "::std::option::Option::is_none")]
+    pub folders: ::std::option::Option<::std::vec::Vec<PluginManifestConnectionFoldersItem>>,
     #[serde(rename = "multiple")]
     pub multiple: bool,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -68128,6 +68318,27 @@ pub struct PluginManifestConnectionAuthItemTokenUrl {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginManifestConnectionFoldersItem {
+    #[serde(rename = "extensions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extensions: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "file")]
+    pub file: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "prefix")]
+    pub prefix: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "write")]
+    pub write: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginManifestConnectionScopes {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
@@ -68233,6 +68444,8 @@ pub struct PluginManifestContributes {
     pub site_route: ::std::option::Option<PluginManifestContributesSiteRoute>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<PluginManifestContributesSyncKindsItem>>,
+    #[serde(rename = "tools", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tools: ::std::option::Option<::std::vec::Vec<PluginManifestContributesToolsItem>>,
     #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
     pub work_card_badges: ::std::option::Option<PluginManifestContributesWorkCardBadges>,
     #[serde(rename = "workFieldTypes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -68820,6 +69033,21 @@ pub struct PluginManifestContributesSyncKindsItem {
     pub plan: ::std::string::String,
     #[serde(rename = "release")]
     pub release: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestContributesToolsItem {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "handler")]
+    pub handler: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "inputs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub inputs: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -70081,6 +70309,47 @@ pub struct PluginTokenInput {
     pub token_type: ::std::option::Option<::std::string::String>,
 }
 
+/// `PluginTool` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginTool {
+    #[serde(rename = "connections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connections: ::std::option::Option<::std::vec::Vec<PluginToolConnectionsItem>>,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "inputs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub inputs: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "plugin")]
+    pub plugin: ::std::string::String,
+    #[serde(rename = "pluginName")]
+    pub plugin_name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginToolConnectionsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `PluginToolInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginToolInput {
+    #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
+    pub args: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(rename = "connection", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connection: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "scope", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scope: ::std::option::Option<::std::string::String>,
+}
+
 /// `PluginUpload` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -70177,6 +70446,8 @@ pub struct PluginUploadManifestConnection {
     pub auth: ::std::option::Option<::std::vec::Vec<PluginUploadManifestConnectionAuthItem>>,
     #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
     pub fields: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "folders", skip_serializing_if = "::std::option::Option::is_none")]
+    pub folders: ::std::option::Option<::std::vec::Vec<PluginUploadManifestConnectionFoldersItem>>,
     #[serde(rename = "multiple")]
     pub multiple: bool,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -70343,6 +70614,27 @@ pub struct PluginUploadManifestConnectionAuthItemTokenUrl {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginUploadManifestConnectionFoldersItem {
+    #[serde(rename = "extensions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub extensions: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "file")]
+    pub file: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "prefix")]
+    pub prefix: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "write")]
+    pub write: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginUploadManifestConnectionScopes {
     #[serde(rename = "label")]
     pub label: ::std::string::String,
@@ -70448,6 +70740,8 @@ pub struct PluginUploadManifestContributes {
     pub site_route: ::std::option::Option<PluginUploadManifestContributesSiteRoute>,
     #[serde(rename = "syncKinds", skip_serializing_if = "::std::option::Option::is_none")]
     pub sync_kinds: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesSyncKindsItem>>,
+    #[serde(rename = "tools", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tools: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesToolsItem>>,
     #[serde(rename = "workCardBadges", skip_serializing_if = "::std::option::Option::is_none")]
     pub work_card_badges: ::std::option::Option<PluginUploadManifestContributesWorkCardBadges>,
     #[serde(rename = "workFieldTypes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -71035,6 +71329,21 @@ pub struct PluginUploadManifestContributesSyncKindsItem {
     pub plan: ::std::string::String,
     #[serde(rename = "release")]
     pub release: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestContributesToolsItem {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "handler")]
+    pub handler: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "inputs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub inputs: ::std::option::Option<::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>>,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

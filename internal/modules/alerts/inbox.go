@@ -162,7 +162,9 @@ func (m *Module) inbox(ctx context.Context, tx pgx.Tx, id int64, e Event, event 
 			member = e.Details["userId"]
 		}
 	}
-	if m.Prefs != nil {
+	if e.Must {
+		tag, err = tx.Exec(ctx, `INSERT INTO user_notifications(user_id,alert_id,event,created_at) SELECT id,$1,$2,$3 FROM users WHERE status='active' AND role='admin'`, id, event, m.now())
+	} else if m.Prefs != nil {
 		var users []string
 		if users, err = m.Prefs.InboxUsers(ctx, tx, e.Level, e.Type); err != nil {
 			return err

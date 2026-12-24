@@ -3200,6 +3200,25 @@ class Operations:
         """
         return self.call("GET", "/api/plugins/contributions", query, None)
 
+    def list_plugin_tools(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List plugin tools.
+
+        The read-only tools installed API 20 plugins declare (contributes.tools), with their inputs and the configured connections each can answer for.
+
+        ``GET /api/plugins/tools`` · requires administrator.
+        """
+        return self.call("GET", "/api/plugins/tools", query, None)
+
+    def run_plugin_tool(self, id: str, tool: str, body: Any) -> Any:
+        """Run a plugin tool.
+
+        Runs the tool's read handler as the plugin's page would, with only the inputs the tool declares (400 for another input or a value of the wrong type). connection names one of a plugin's several connections. A tool never changes anything. The handler's own failure is returned as error.
+
+        ``POST /api/plugins/{id}/tools/{tool}`` · requires administrator.
+        Body schema: ``PluginToolInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/tools/{tool}", {"id": id, "tool": tool}), None, body)
+
     def list_plugin_s_connections(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a plugin's connections.
 
@@ -14712,6 +14731,35 @@ class Operations:
         """
         return self.call("GET", "/api/approvals", query, None)
 
+    def read_approval_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the approval settings.
+
+        soleAdministrator (off unless turned on) lets an installation's only administrator approve their own requests, where the module that asks allows it (plugins do), with a recent sign-in and a written reason. changeDays is how long that waits after another administrator was suspended, demoted or deleted, and recentChange such a removal that holds it back now. alerterId is the Alerter told each time and channels the ones that are turned on, tested when a test notice reached them since they last changed. otherAdministrators says whether another must approve a change; emergencyAccounts names active emergency administrators, who do not count. pending is a change that waits; noApprover when nobody is left to approve it, so that a new change replaces it.
+
+        ``GET /api/approvals/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/approvals/settings", query, None)
+
+    def save_approval_settings(self, body: Any) -> Any:
+        """Save the approval settings.
+
+        Current version and a reason of 10 to 1,000 characters required; changeDays 1 to 90. Needs a person signed in to the web app or the desktop client, and a recent sign-in. Turning soleAdministrator on needs an alerterId whose test notice arrived (400). While there is another administrator it answers 202 with pending: they approve the change under Approvals (72 hours). Otherwise it takes effect at once, unless it allows more within changeDays of another administrator's removal (403). Audited and announced first: 503 when either is not possible. 409 when the settings changed or a change already waits.
+
+        ``PUT /api/approvals/settings`` · requires administrator.
+        Body schema: ``ApprovalSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/approvals/settings", None, body)
+
+    def test_approval_notice(self, body: Any) -> Any:
+        """Test the approval notice.
+
+        Sends a test notice through the Alerter alerterId and remembers that it was accepted until the Alerter changes. Needs a person signed in to the web app or the desktop client. 502 reports the destination's error.
+
+        ``POST /api/approvals/settings/test`` · requires administrator.
+        Body schema: ``ApprovalNoticeTestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/approvals/settings/test", None, body)
+
     def read_approval(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read an approval.
 
@@ -14724,7 +14772,7 @@ class Operations:
     def approve(self, id: str, body: Any) -> Any:
         """Approve.
 
-        payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, outside its groups or roles); 409 when already answered or expired.
+        payload is checked against the approval's form and passed to the run. Needs a person signed in to the web app or the desktop client: API keys, tokens, calls Core makes in process and AI clients cannot approve, except an open workflow or Flow approval that its resume link answers anyway. Your own role counts, not one raised for this request; the run's starter is told apart by account. Every kind but workflow and Flow needs a recent sign-in (403 with stepUp). 403 when you may not respond (not a member, the run's starter when self-approval is off, unless soleAdmin says they are the only administrator, who then sends a reason of 10 to 1,000 characters; outside its groups or roles); 409 when already answered or expired.
 
         ``POST /api/approvals/{id}/approve`` · requires any role.
         Body schema: ``ApproveInput`` in the OpenAPI contract.

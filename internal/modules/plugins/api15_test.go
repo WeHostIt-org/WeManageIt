@@ -370,3 +370,83 @@ func TestDescribeInputHides(t *testing.T) {
 		t.Fatalf("description: %s", got)
 	}
 }
+
+// TestOnlyAdministratorApprovesOwnChange: with nobody else to approve, the
+// only administrator approves the guarded change they asked for, with a
+// reason; Core then applies it.
+func TestOnlyAdministratorApprovesOwnChange(t *testing.T) {
+	m, db := testModule(t)
+	path := deno(t)
+	m.Deno = func() string { return path }
+	m.BundleDir = t.TempDir()
+	ctx := context.Background()
+	for _, s := range []string{
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'`,
+		`CREATE TABLE IF NOT EXISTS workspace_groups(workspace_id uuid,name text,members uuid[])`,
+		`CREATE TABLE IF NOT EXISTS workspace_members(workspace_id uuid,user_id uuid,role text)`,
+	} {
+		if _, err := db.Exec(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO users(id,username,password_hash,role) VALUES($1,$2,'x','admin') ON CONFLICT DO NOTHING`, admin.ID, admin.Username); err != nil {
+		t.Fatal(err)
+	}
+	ap, err := approvals.New(ctx, db, m.Vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notices := 0
+	ap.Notify = func(context.Context, approvals.Notice) error { notices++; return nil }
+	ap.Channels = func(context.Context) ([]approvals.Channel, error) {
+		return []approvals.Channel{{ID: "mail", Name: "Mail"}}, nil
+	}
+	stepped := 0
+	step := func(http.ResponseWriter, *http.Request) bool { stepped++; return true }
+	m.RegisterApprovals(ap)
+	ap.StepUp, m.Host.StepUp = step, step
+	mux := http.NewServeMux()
+	ap.Register(mux, http.NewServeMux())
+	b, err := pluginkit.Load(fstest.MapFS{"plugin.json": {Data: []byte(api15Manifest)}, "main.ts": {Data: []byte(api15Handlers)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := installBundle(t, m, b)
+	values := map[string]string{"url": "https://panel.example.invalid", "consolePorts": "8080", "mapping": `{"a":1}`}
+	w := serve(t, m.saveNamedConnection, "POST", "/", NamedConnectionInput{Name: "Main", Values: values, Confirmed: "Main"}, map[string]string{"id": p.ID})
+	if w.Code != 202 || !strings.Contains(w.Body.String(), "Approval Settings") {
+		t.Fatalf("while the rule is off, the answer must say where to turn it on: %d %s", w.Code, w.Body)
+	}
+	var queued struct{ Approval struct{ ID, Request string } }
+	json.Unmarshal(w.Body.Bytes(), &queued)
+	answer := func(body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "http://wmi.example/api/approvals/"+queued.Approval.ID+"/approve", strings.NewReader(body)).WithContext(platform.WithUser(ctx, admin))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	if w := answer(`{"reason":"First setup of this panel"}`); w.Code != 403 || !strings.Contains(w.Body.String(), "Approval Settings") {
+		t.Fatalf("approved while the rule is off: %d %s", w.Code, w.Body)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO approval_notice_tests(alerter_id,version,tested_by) VALUES('mail',0,'admin')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE approval_settings SET sole_administrator=true,alerter_id='mail'`); err != nil {
+		t.Fatal(err)
+	}
+	if w := answer(`{}`); w.Code != 400 {
+		t.Fatalf("without a reason: %d %s", w.Code, w.Body)
+	}
+	if w := answer(`{"reason":"First setup of this panel"}`); w.Code != 200 || stepped < 2 || notices != 1 {
+		t.Fatalf("with a reason: %d %s, asked to sign in %d times", w.Code, w.Body, stepped)
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		q, _, _, _ := m.loadRequest(ctx, queued.Approval.Request)
+		if q.State == "done" {
+			break
+		}
+		if q.State == "failed" || time.Now().After(deadline) {
+			t.Fatalf("%+v", q)
+		}
+	}
+}

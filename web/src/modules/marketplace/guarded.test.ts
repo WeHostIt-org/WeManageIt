@@ -30,6 +30,16 @@ test("only a changed guarded field asks for the name", () => {
   ]);
 });
 
+test("a new connection may keep a guarded default from API 20", () => {
+  const withDefault = [{ ...fields[1], default: "{}" }];
+  const changed = (value: string, before?: Record<string, string>, api = 20) =>
+    changedGuarded(withDefault, { mapping: value }, before, api).length;
+  assert.equal(changed("{}"), 0);
+  assert.equal(changed("{x}"), 1);
+  assert.equal(changed("{}", { mapping: "{x}" }), 1);
+  assert.equal(changed("{}", undefined, 17), 1);
+});
+
 test("a held change says it waits", () => {
   assert.equal(heldMessage({ id: "c1", revision: 2 }), null);
   assert.equal(
