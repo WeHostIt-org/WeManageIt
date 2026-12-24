@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -16,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -409,5 +411,46 @@ func TestBrowserLaunch(t *testing.T) {
 	r = Run(context.Background(), &s, &Env{Chromium: bad})
 	if r.Up || !strings.Contains(r.Message, "libnss3.so") {
 		t.Fatalf("got up=%v %q, want the start error", r.Up, r.Message)
+	}
+}
+
+// slowConn holds each write back while slow is set.
+type slowConn struct {
+	net.Conn
+	slow *atomic.Bool
+}
+
+func (c slowConn) Write(b []byte) (int, error) {
+	if c.slow.Load() {
+		time.Sleep(200 * time.Millisecond)
+	}
+	return c.Conn.Write(b)
+}
+
+// A check whose time ends while it writes to the browser keeps its
+// connection, so what follows can still close the page.
+func TestBrowserSendOutlastsDeadline(t *testing.T) {
+	srv := httptest.NewServer(&fakeCDP{status: 200})
+	defer srv.Close()
+	var slow atomic.Bool
+	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		return slowConn{c, &slow}, err
+	}}}
+	ws, _, err := websocket.Dial(context.Background(), srv.URL+"/devtools", &websocket.DialOptions{HTTPClient: client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newCDPConn(&wsTransport{ws}, nil)
+	defer c.t.close(true)
+	slow.Store(true)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err := c.call(ctx, "", "Runtime.enable", map[string]any{}, nil); err == nil {
+		t.Fatal("the call was not held back past its deadline")
+	}
+	slow.Store(false)
+	if err := c.call(context.Background(), "", "Target.disposeBrowserContext", map[string]any{}, nil); err != nil {
+		t.Fatalf("the connection was dropped: %v", err)
 	}
 }
