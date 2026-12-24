@@ -133,12 +133,12 @@ func TestKubernetesDashboard(t *testing.T) {
 		t.Fatalf("filtered volumes %+v", storage.Volumes)
 	}
 	// Kinds the connection cannot list are named, not fatal.
-	k.Deny = func(r *http.Request) string {
+	k.Deny(func(r *http.Request) string {
 		if strings.Contains(r.URL.Path, "cronjobs") {
 			return "cronjobs is forbidden"
 		}
 		return ""
-	}
+	})
 	f.decode(f.call(viewer, "GET", base+"workloads", nil, 200), &wl)
 	if len(wl.Missing) != 1 || wl.Missing[0] != "CronJob" {
 		t.Fatalf("missing %v", wl.Missing)
