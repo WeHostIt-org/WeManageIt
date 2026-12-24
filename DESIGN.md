@@ -113,7 +113,7 @@ components:
 
 **Creative North Star: "Graphite: the resource is the anchor"**
 
-The approved Graphite direction uses neutral charcoal surfaces, cyan primary actions and active navigation, and restrained magenta brand details. The wordmark is text-only: WeManageIt, without the company/server icon. The interface supports infrastructure operators managing real servers, containers, deployments, backups and automation.
+The approved Graphite direction uses neutral charcoal surfaces, cyan primary actions and active navigation, and restrained magenta brand details. The wordmark is text-only: WeManageIt, without the company/server icon. The product icons (a pixel-art server box, one per edition) are for places outside the page: the browser tab, an installed app, push notifications and WeManageIt Desktop's window and packages. They have one drawing for both themes. The interface supports infrastructure operators managing real servers, containers, deployments, backups and automation.
 
 The Graphite evolution (October 2026) refined this world rather than replacing it. Every server, stack and container has one linkable page that says what it is, how fresh that knowledge is, and what you may do to it; lists lead into those pages and Back returns you where you were. Measurements sit in a strip divided by rules, not in a wall of cards, and state is always written in words beside an icon. Quiet dividers that separate content are distinct from the stronger control boundaries that mark what you can operate.
 

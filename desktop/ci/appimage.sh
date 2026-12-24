@@ -11,12 +11,15 @@ esac
 version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
 appdir="target/AppDir-$arch"
 rm -rf "$appdir"
-mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps"
+mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications"
 cp "$bin" "$appdir/usr/bin/"
 cp packaging/linux/wemanageit-desktop.desktop "$appdir/"
 cp packaging/linux/wemanageit-desktop.desktop "$appdir/usr/share/applications/"
-cp target/icon.png "$appdir/wemanageit-desktop.png"
-cp target/icon.png "$appdir/usr/share/icons/hicolor/256x256/apps/wemanageit-desktop.png"
+cp packaging/icons/256.png "$appdir/wemanageit-desktop.png"
+for size in 16 24 32 48 64 128 256 512; do
+  mkdir -p "$appdir/usr/share/icons/hicolor/${size}x$size/apps"
+  cp "packaging/icons/$size.png" "$appdir/usr/share/icons/hicolor/${size}x$size/apps/wemanageit-desktop.png"
+done
 printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/wemanageit-desktop" "$@"\n' > "$appdir/AppRun"
 chmod +x "$appdir/AppRun"
 # appimagetool runs on the build machine (x86_64) for either target.

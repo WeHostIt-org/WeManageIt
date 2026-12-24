@@ -3,7 +3,7 @@
 // caches or answers API, agent, webhook, sign-in or app requests: what a
 // signed-in person sees always comes from Core, and nothing of theirs is
 // stored by the worker.
-const CACHE = "wmi-shell-v1";
+const CACHE = "wmi-shell-v2";
 const SHELL = "/";
 
 self.addEventListener("install", (event) => {
@@ -136,10 +136,27 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
+  if (url.pathname.startsWith("/icons/")) {
+    // Icons keep their names when they change (a new release, another
+    // edition), so Core is asked first; offline, the kept one shows.
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches.match(request).then((kept) => kept || Response.error()),
+        ),
+    );
+    return;
+  }
   if (
     url.pathname.startsWith("/assets/") ||
-    url.pathname.startsWith("/fonts/") ||
-    url.pathname.startsWith("/icons/")
+    url.pathname.startsWith("/fonts/")
   ) {
     // Built assets have content hashes in their names: cache first.
     event.respondWith(

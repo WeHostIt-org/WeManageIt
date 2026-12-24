@@ -7,6 +7,9 @@
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" Description="WeManageIt Desktop" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of WeManageIt Desktop is already installed." />
     <Media Id="1" Cabinet="app.cab" EmbedCab="yes" />
+    <!-- The icon in Installed Apps; the shortcut shows the program's own. -->
+    <Icon Id="AppIcon.ico" SourceFile="packaging/icons/wemanageit-desktop.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLDIR" Name="WeManageIt Desktop">

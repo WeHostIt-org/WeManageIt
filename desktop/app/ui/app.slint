@@ -36,6 +36,13 @@ export component AppWindow inherits Window {
     // The open page first, as the web's window title, so a screen reader
     // and the task switcher say where you are.
     title: AppState.page == Page.shell ? (AppState.list-title != "" ? AppState.list-title + " · " : "") + AppState.edition-product + " — " + AppState.server-label + " (" + AppState.server-host + ")" : "WeManageIt";
+    // The icon of the server's edition, as the browser tab's (rendered by
+    // web/scripts/icons.mjs). Wayland takes it from the .desktop entry.
+    icon: AppState.edition-product == "WeMonitorIt" ? @image-url("../icons/app/status.png")
+        : AppState.edition-product == "WeObserveIt" ? @image-url("../icons/app/observe.png")
+        : AppState.edition-product == "WeSecureIt" ? @image-url("../icons/app/vulnerabilities.png")
+        : AppState.edition-product == "WeRecoverIt" ? @image-url("../icons/app/backup.png")
+        : @image-url("../icons/app/full.png");
     preferred-width: 1400px;
     preferred-height: 860px;
     min-width: 960px;

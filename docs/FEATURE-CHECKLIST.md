@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 280 | 87 |
+| Platform | 285 | 88 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1845** | **335** |
+| **Total** | **1850** | **336** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3146,6 +3146,15 @@ Lives in the plugins repository. Check first whether it already exists.
 **Work management: WK9**
 
 - [ ] WMI-1899 — Work management in the desktop client.
+
+#### App icons
+
+- [x] WMI-4130 — The web app's tab icon, Apple touch icon, installed-app icons and push notification icon are the product's own server-box icon, in every size.
+- [x] WMI-4131 — Each edition shows its own icon in the browser tab, the installed app and push notifications, and its own name on the installed app, chosen by Core before any script runs.
+- [x] WMI-4132 — A changed icon reaches browsers and installed apps' offline copy at the next visit, and `/favicon.ico` answers with the icon.
+- [x] WMI-4133 — WeManageIt Desktop's Windows program has the product icon.
+- [x] WMI-4134 — WeManageIt Desktop's window shows the icon of the connected server's edition.
+- [ ] WMI-4135 — WeManageIt Desktop's Windows installer, macOS app and Linux packages have the product icon, in every size the system asks for.
 
 #### User Experience
 
