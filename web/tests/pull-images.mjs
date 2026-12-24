@@ -219,7 +219,7 @@ try {
     .getByRole("button", { name: "More actions for web", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Pull Image" }).click();
-  const dialog = page.getByRole("dialog", { name: "Pull Images for shop" });
+  const dialog = page.getByRole("dialog", { name: "Pull Images For shop" });
   await expect(dialog.getByLabel(fieldLabel("web"))).toBeChecked();
   await expect(dialog.getByLabel(fieldLabel("db"))).not.toBeChecked();
   await dialog.getByLabel(fieldLabel("db")).check();
@@ -299,7 +299,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Pull Images", exact: true }).click();
   await expect(
-    page.getByRole("dialog", { name: "Pull Images for shop" }),
+    page.getByRole("dialog", { name: "Pull Images For shop" }),
   ).toBeVisible();
   assert.ok(
     await page.evaluate(

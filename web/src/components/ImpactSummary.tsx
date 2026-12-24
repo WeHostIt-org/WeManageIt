@@ -62,11 +62,11 @@ export default function ImpactSummary({
   const groups: [string, ImpactItem[]][] = [
     ["Down", impact.down],
     ["Interrupted", impact.interrupted],
-    ["Reduced capacity", impact.reduced],
-    ["At risk", impact.atRisk],
+    ["Reduced Capacity", impact.reduced],
+    ["At Risk", impact.atRisk],
     ["Unprotected", impact.unprotected],
-    ["Will alert", impact.willAlert],
-    ["Provisioned by", impact.provisionedBy],
+    ["Will Alert", impact.willAlert],
+    ["Provisioned By", impact.provisionedBy],
   ];
   const empty = groups.every(([, l]) => !l.length) && !impact.hidden;
   return (
