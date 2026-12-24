@@ -8,6 +8,12 @@ import { Ago, Facts, Status } from "../../components/workspace";
 import { HelpTip } from "../../components/HelpTip";
 import { poll } from "../../lib/poll";
 import {
+  clearTimes,
+  formatMs,
+  pageRows,
+  readTimes,
+} from "../../lib/pagetiming";
+import {
   allKinds,
   answerKinds,
   computedKinds,
@@ -413,6 +419,75 @@ export function Performance() {
           )}
         </>
       )}
+      <PageTiming />
     </section>
+  );
+}
+
+// PageTiming shows how long pages took to show their data in this browser
+// (lib/pagetiming.ts).
+export function PageTiming() {
+  const [rows, setRows] = useState(() => pageRows(readTimes()));
+  return (
+    <>
+      <h4>Time to Usable Data</h4>
+      <p className="help-text muted small">
+        Measured in this browser, from opening a page until its data shows. A
+        first visit is the first since the app was opened or reloaded. The last
+        100 visits of each kind are kept in this browser and never sent
+        anywhere.
+      </p>
+      {rows.length === 0 ? (
+        <p className="muted">No pages measured yet.</p>
+      ) : (
+        <>
+          <TableWrap>
+            <table aria-label="Time to usable data by page">
+              <thead>
+                <tr>
+                  <th scope="col">PAGE</th>
+                  <th scope="col">FIRST VISITS</th>
+                  <th scope="col">FIRST P50</th>
+                  <th scope="col">FIRST P95</th>
+                  <th scope="col">REPEAT VISITS</th>
+                  <th scope="col">REPEAT P50</th>
+                  <th scope="col">REPEAT P95</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.page}>
+                    <th scope="row">{r.page}</th>
+                    <td>{r.first.count}</td>
+                    <td>{formatMs(r.first.p50)}</td>
+                    <td>{formatMs(r.first.p95)}</td>
+                    <td>{r.repeat.count}</td>
+                    <td>{formatMs(r.repeat.p50)}</td>
+                    <td>{formatMs(r.repeat.p95)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+          <div className="button-row">
+            <button
+              type="button"
+              onClick={() => setRows(pageRows(readTimes()))}
+            >
+              Refresh Times
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearTimes();
+                setRows([]);
+              }}
+            >
+              Clear Times
+            </button>
+          </div>
+        </>
+      )}
+    </>
   );
 }

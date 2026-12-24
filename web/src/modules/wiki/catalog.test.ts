@@ -1,5 +1,6 @@
 import { assert, test } from "../observe/lib/testing";
 import { build, headingOf, summaryOf } from "./catalog";
+import spec from "./catalog-spec.json";
 
 const fenced = [
   "Some opening words that are long enough to be read as a summary.",
@@ -32,4 +33,9 @@ test("the Introduction has its own title and summary", () => {
   assert.ok(by("introduction").summary.startsWith("What WeManageIt does"));
   assert.equal(by("git").title, "Git");
   assert.equal(by("new").title, "NEW.md");
+});
+
+test("every page in the catalog has a label", () => {
+  for (const s of spec.sections)
+    for (const e of s.entries) assert.ok(e.label, e.file);
 });

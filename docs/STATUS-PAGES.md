@@ -20,6 +20,10 @@ A status page tells your users how your services are doing, without signing in: 
 
 The page shows an overall verdict (*All systems operational*, *Partial outage*, *Major outage*, *Under maintenance*), each group's monitors with their state in words, a bar of recent checks drawn by shape, uptime over 24 hours and 90 days with a day-by-day strip (a key under each group says what its colours and shapes mean: up, degraded, down, maintenance or no data; **Day by day** lists each day in words), and, as chosen, response times, certificate expiry and tags. Below the verdict are two times: **Last check**, when the services were last checked, and **Page updated**, when the page was made. When the last check is older than **Mark status pages as out of date after (minutes)** in **Status Settings** (10 minutes unless changed), the page says that its results may be out of date. A page whose monitors all check less often than that waits for two of their intervals. Open incidents come first, then those resolved within the chosen days, and maintenance windows that are on or coming up for the page's monitors.
 
+### Service Levels
+
+Under **Service Levels** in the page's settings, choose up to 20 [SLOs](OBSERVABILITY.md#slos) to show. Only SLOs marked **Allow on Public Status Pages** are offered. The page shows each one's name, what it achieved, its target and its window, and whether the target is met: never the service, the numbers behind it or its error budget. Take the mark off an SLO, or delete it, and every page and badge stops showing it.
+
 ## Custom domains
 
 A page can answer on any number of your own names, such as `status.example.com`, `status.example.org`, `status.acme.test` and `status.example.net`. Each name belongs to one page. Add them in the page editor's **Domains** section.
@@ -149,6 +153,7 @@ A template is ordinary HTML with **slots**: `<wmi-…>` elements that WeManageIt
 | `<wmi-uptime monitor range>`, `<wmi-status monitor>`, `<wmi-response monitor>` | One value, for your own layout |
 | `<wmi-chart monitor range>` | A response-time chart drawn by Core, with no script |
 | `<wmi-incidents limit state>`, `<wmi-maintenance>` | Incidents with their timelines; maintenance on now or coming up |
+| `<wmi-slos>` | The page's service levels |
 | `<wmi-text field>` | The title, description or footer |
 | `<wmi-logo>`, `<wmi-updated>`, `<wmi-powered-by>`, `<wmi-feed-links>` | The logo, when the services were last checked and the page was made, the attribution and the feed links |
 
@@ -198,6 +203,7 @@ A status page is public and styled by you, so it is kept away from WeManageIt's 
   - **Paths:** `/api/badge/<monitor>/status`, `/uptime/<hours>`, `/ping/<hours>`, `/avg-response/<hours>`, `/cert-exp` and `/response`.
   - **Parameters:** `label`, `labelPrefix`, `labelSuffix`, `prefix`, `suffix`, `color`, `labelColor`, the per-state colours and `style` (flat, flat-square, plastic, for-the-badge, social).
   - **Which monitors:** only monitors shown on a published page have badges.
+  - **Service levels:** `/api/badge/slo/<SLO>` shows what a [service level](#service-levels) achieved, green while its target is met, for SLOs a published page shows.
 - **JSON:** `/api/status-page/<slug>` and `/api/status-page/heartbeat/<slug>` answer in Uptime Kuma's shapes, for tools built for Kuma.
 
 ## Who can do what

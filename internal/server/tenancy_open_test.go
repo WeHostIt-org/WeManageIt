@@ -237,6 +237,83 @@ func TestTenancyOpenModules(t *testing.T) {
 	if err := db.QueryRow(f.ctx, `SELECT count(*) FROM auth_api_keys WHERE id::text=ANY($1)`, []string{bravoKeyID, duoBravoKeyID, staffPlatformKeyID}).Scan(&left); err != nil || left != 3 {
 		t.Fatalf("keys deleted across tenants: %d of 3 left (%v)", left, err)
 	}
+	// Push devices belong to the tenant they were turned on in: one person
+	// has other devices in each, and nobody reaches another's.
+	cover("GET /api/me/push", "POST /api/me/push/devices", "PATCH /api/me/push/devices/{id}", "DELETE /api/me/push/devices/{id}", "POST /api/me/push/devices/{id}/test")
+	// The administrator allows the test's private push service.
+	var paging map[string]any
+	f.decode(f.expect(f.admin, "GET", "/api/incidents/settings", nil, nil, 200, ""), &paging)
+	paging["privateHosts"] = []string{"127.0.0.1"}
+	f.expect(f.admin, "PUT", "/api/incidents/settings", paging, nil, 200, "")
+	// The key and secret are the example subscription of RFC 8291.
+	device := func(c *http.Client, name string) string {
+		t.Helper()
+		var d struct{ ID, ContactMethodID string }
+		f.decode(f.expect(c, "POST", "/api/me/push/devices", map[string]any{"endpoint": "https://127.0.0.1:1/" + name, "name": name,
+			"keys": map[string]string{"p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", "auth": "BTBZMqHH6r4Tts7J_aSIgg"}}, nil, 201, ""), &d)
+		if d.ContactMethodID != "" {
+			t.Fatalf("a tenant's device became a contact method of the platform: %+v", d)
+		}
+		return d.ID
+	}
+	bravoDevice := device(ben, "bravo-secret phone")
+	annDevice := device(ann, "alpha phone")
+	f.expect(duo, "POST", "/api/tenancy/switch", map[string]string{"tenant": "bravo"}, nil, 200, "")
+	duoBravoDevice := device(duo, "bravo-secret duo phone")
+	f.expect(duo, "POST", "/api/tenancy/switch", map[string]string{"tenant": "alpha"}, nil, 200, "")
+	for _, c := range []*http.Client{ann, duo, vera} {
+		clean("alpha", "GET /api/me/push", f.expect(c, "GET", "/api/me/push", nil, nil, 200, ""))
+		for _, id := range []string{bravoDevice, duoBravoDevice, "00000000-0000-0000-0000-000000000000"} {
+			f.expect(c, "PATCH", "/api/me/push/devices/"+id, map[string]any{"name": "taken"}, nil, 404, "Device not found")
+			f.expect(c, "POST", "/api/me/push/devices/"+id+"/test", nil, nil, 404, "Device not found")
+			f.expect(c, "DELETE", "/api/me/push/devices/"+id, nil, nil, 404, "Device not found")
+		}
+	}
+	f.expect(ann, "PATCH", "/api/me/push/devices/"+annDevice, map[string]any{"name": "My phone"}, nil, 200, "")
+	clean("alpha", "a push test", f.expect(ann, "POST", "/api/me/push/devices/"+annDevice+"/test", nil, nil, 200, ""))
+	f.expect(ann, "DELETE", "/api/me/push/devices/"+annDevice, nil, nil, 200, "")
+	if err := db.QueryRow(f.ctx, `SELECT count(*) FROM push_devices WHERE tenant_id=$1`, bravo.Tenant.ID).Scan(&left); err != nil || left != 2 {
+		t.Fatalf("bravo's devices: %d of 2 left (%v)", left, err)
+	}
+	f.expect(ann, "GET", "/api/web-push/settings", nil, nil, 404, "")
+	// The change timeline ranks by the platform's service map: closed.
+	for _, path := range []string{"/api/changes/timeline", "/api/changes/related?object=server:" + platform.ID(), "/api/changes/timeline/settings"} {
+		f.expect(ann, "GET", path, nil, nil, 404, "")
+	}
+	// Readiness judges the platform's service catalog: closed.
+	ready := "/api/readiness/"
+	for _, path := range []string{"overview", "services", "services/" + platform.ID(), "export", "checks", "exemptions", "rules", "settings"} {
+		f.expect(ann, "GET", ready+path, nil, nil, 404, "")
+	}
+	for _, path := range []string{"evaluate", "checks", "checks/preview", "exemptions", "rules"} {
+		f.expect(ann, "POST", ready+path, map[string]any{"name": "x"}, nil, 404, "")
+	}
+	f.expect(ann, "PUT", ready+"settings", map[string]any{}, nil, 404, "")
+	f.expect(ann, "DELETE", ready+"exemptions/"+platform.ID(), nil, nil, 404, "")
+	// Deploy policies are the operator's, tenants' work included: closed.
+	rules := "/api/deploy-policies"
+	for _, path := range []string{"", "/rules", "/violations", "/decisions", "/exceptions", "/" + platform.ID()} {
+		f.expect(ann, "GET", rules+path, nil, nil, 404, "")
+	}
+	for _, path := range []string{"", "/check", "/run", "/exceptions", "/decisions/" + platform.ID() + "/override"} {
+		f.expect(ann, "POST", rules+path, map[string]any{"name": "x"}, nil, 404, "")
+	}
+	f.expect(ann, "PUT", rules+"/"+platform.ID(), map[string]any{"name": "x"}, nil, 404, "")
+	f.expect(ann, "DELETE", rules+"/exceptions/"+platform.ID(), nil, nil, 404, "")
+	// Journeys run from the platform's network, like every monitor: closed.
+	for _, path := range []string{"", "/" + platform.ID(), "/" + platform.ID() + "/screenshot"} {
+		f.expect(ann, "GET", "/api/uptime/monitors/"+platform.ID()+"/journey-runs"+path, nil, nil, 404, "")
+	}
+	f.expect(ann, "POST", "/api/uptime/journeys/test", map[string]any{"type": "journey", "spec": map[string]any{}}, nil, 404, "")
+	// SLOs measure the platform's telemetry, monitors, Flows and backups:
+	// closed.
+	slo := "/api/observe/slos/" + platform.ID()
+	for _, path := range []string{"/api/observe/slos", slo, slo + "/report", slo + "/exclusions", "/api/observe/slo-breaches", "/api/observe/slo-reports", "/api/observe/slo-reports?format=csv"} {
+		f.expect(ann, "GET", path, nil, nil, 404, "")
+	}
+	f.expect(ann, "POST", "/api/observe/slos", map[string]any{"name": "x"}, nil, 404, "")
+	f.expect(ann, "POST", slo+"/exclusions", map[string]any{"reason": "x"}, nil, 404, "")
+	f.expect(ann, "DELETE", slo, nil, nil, 404, "")
 	timing := func(name string, fn func(int) time.Duration) {
 		t.Helper()
 		const rounds = 9

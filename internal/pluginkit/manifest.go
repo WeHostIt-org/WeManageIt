@@ -45,9 +45,11 @@ import (
 // API 17 adds Flow templates a plugin ships, backup state a plugin reads,
 // a form-login credential type and wider tables searched per connection
 // (see api17.go).
+// API 18 lets an event type be a change in WeManageIt's change timeline
+// (events[].change, see api18.go).
 // API 20 adds folders a connection names on a server (folders.go) and
-// tools the assistant, MCP clients and the CLI may run (tools.go). 18 and
-// 19 are kept for features that land beside it; it needs neither.
+// tools the assistant, MCP clients and the CLI may run (tools.go). 19 is
+// kept for a feature that lands beside it; it does not need it.
 // API 21 adds a tour of the plugin's page (tour.go).
 const API = 21
 
@@ -659,6 +661,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	}
 	m.api16Problems(handler, fields, bad)
 	m.api17Problems(files, bad)
+	m.api18Problems(bad)
 	m.siteRouteProblems(handler, bad)
 	m.folderProblems(conn, bad)
 	m.toolProblems(handler, fields, bad)

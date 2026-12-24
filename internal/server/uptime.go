@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"wemanageit/internal/modules/agents"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/certificates"
+	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
@@ -34,6 +36,7 @@ type uptimeSources struct {
 	stacks     *stacks.Module
 	kubernetes *kubernetes.Module
 	swarm      *swarm.Module
+	conns      *connresources.Module
 	alerts     *alerts.Module
 	certs      *certificates.Module
 }
@@ -41,6 +44,9 @@ type uptimeSources struct {
 func (s uptimeSources) wire(m *uptime.Module) {
 	m.Container = s.container
 	m.Resource = s.resource
+	if s.conns != nil {
+		m.Credential = s.credential
+	}
 	event := func(a uptime.Alert) alerts.Event {
 		return alerts.Event{Key: a.Key, Type: a.Type, Level: a.Level, Title: a.Title, Message: a.Message, Details: a.Details,
 			ResourceKind: "monitor", ResourceID: a.MonitorID, ResourceName: a.Monitor, Route: a.Route, Tags: a.Tags}
@@ -94,6 +100,24 @@ func (s uptimeSources) wire(m *uptime.Module) {
 	if m.Env.Deno == "" {
 		m.Env.Deno = "deno"
 	}
+}
+
+// credential reads a field of a Credential for a journey, as the person
+// who chose it: losing access to the Credential ends the journey's.
+func (s uptimeSources) credential(ctx context.Context, c probe.JourneyCredential) (string, error) {
+	values, _, err := s.conns.ResolveAs(ctx, c.Workspace, c.User, "", c.Credential)
+	if err != nil {
+		return "", err
+	}
+	switch v := values[c.Field].(type) {
+	case string:
+		if v != "" {
+			return v, nil
+		}
+	case float64, bool:
+		return fmt.Sprint(v), nil
+	}
+	return "", errors.New("it has no such field")
 }
 
 func (s uptimeSources) container(ctx context.Context, environmentID, name string) (probe.ContainerState, error) {

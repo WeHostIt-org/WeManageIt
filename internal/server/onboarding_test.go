@@ -281,7 +281,7 @@ func (f tenancyFixture) tenantOwnOnboarding(cover func(...string), clean func(st
 		f.expect(c, "POST", "/api/tenant/onboarding-reset", map[string]any{}, nil, 403, "")
 	}
 	f.expect(ann, "PUT", "/api/tenant/onboarding-settings", map[string]any{"message": "alpha note", "version": 1}, nil, 200, "")
-	f.expect(ann, "PUT", "/api/tenant/onboarding-settings", map[string]any{"message": "older", "version": 1}, nil, 409, "The settings changed since you opened them")
+	f.expect(ann, "PUT", "/api/tenant/onboarding-settings", map[string]any{"message": "older", "version": 1}, nil, 409, "The settings changed since you opened them; reload and try again")
 	f.expect(ann, "PUT", "/api/tenant/onboarding-settings", map[string]any{"links": []map[string]string{{"label": "x", "url": "data:text/html,x"}}}, nil, 400, "")
 	f.expect(vera, "PUT", "/api/tenant/my-onboarding", map[string]any{"welcomeSeen": true}, nil, 200, "")
 	f.expect(vera, "PUT", "/api/tenant/my-onboarding/tours/tenant", map[string]any{"version": 1, "outcome": "completed"}, nil, 200, "")

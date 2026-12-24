@@ -180,6 +180,22 @@ var opened = []Opened{
 		},
 	},
 	{
+		// Push notifications about the tenant's own notifications: a device
+		// registered here gets what lands in the person's inbox here. Core
+		// sends as itself, with the install's key, of which tenants read the
+		// public half only.
+		Key: "push", Section: "tenant/notifications", Confined: true,
+		Tables: []string{"push_devices"},
+		Uses:   map[string]string{"push_settings": "SELECT(id,enabled,public_key)"},
+		Routes: []Route{
+			{"GET /api/me/push", "viewer"},
+			{"POST /api/me/push/devices", "viewer"},
+			{"PATCH /api/me/push/devices/{id}", "viewer"},
+			{"DELETE /api/me/push/devices/{id}", "viewer"},
+			{"POST /api/me/push/devices/{id}/test", "viewer"},
+		},
+	},
+	{
 		Key: "api-keys", Section: "tenant/api-keys", Confined: true,
 		Tables: []string{"auth_api_keys"},
 		Routes: []Route{

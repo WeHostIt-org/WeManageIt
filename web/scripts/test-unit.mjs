@@ -29,6 +29,22 @@ const virtualDocs = {
   },
 };
 
+// The code editor's Web Workers are Vite imports ("…?worker"); pages that
+// load the editor lazily can still be tested, without it.
+const noWorkers = {
+  name: "no-workers",
+  setup(b) {
+    b.onResolve({ filter: /\?worker$/ }, () => ({
+      path: "worker",
+      namespace: "worker",
+    }));
+    b.onLoad({ filter: /.*/, namespace: "worker" }, () => ({
+      contents: "export default class {}",
+      loader: "js",
+    }));
+  },
+};
+
 function find(dir) {
   const found = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -69,7 +85,7 @@ for (const file of files) {
       jsx: "automatic",
       loader: { ".css": "empty" },
       logLevel: "error",
-      plugins: [virtualDocs],
+      plugins: [virtualDocs, noWorkers],
       banner: {
         js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
       },

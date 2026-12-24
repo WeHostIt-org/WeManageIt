@@ -766,7 +766,19 @@ func (m *Module) storeAgentBeats(ctx context.Context, agentID string, results []
 	_, err := m.DB.Exec(ctx, `INSERT INTO uptime_beats(monitor_id,at,status,latency_ms,message,vantage,important,late)
  SELECT u.id,u.at,u.status,u.latency,u.message,$7,false,u.late FROM unnest($1::uuid[],$2::timestamptz[],$3::smallint[],$4::integer[],$5::text[],$6::boolean[]) u(id,at,status,latency,message,late)
  JOIN uptime_monitors m ON m.id=u.id`, ids, ats, statuses, latencies, messages, lates, agentID)
-	return err
+	if err != nil {
+		return err
+	}
+	runs := 0
+	for i, r := range results {
+		var j probe.JourneyResult
+		if len(r.Journey) == 0 || len(r.Journey) > journeyDetailMax || runs == agentprotocol.MaxUptimeJourneys || json.Unmarshal(r.Journey, &j) != nil || len(j.Steps) == 0 {
+			continue
+		}
+		runs++
+		m.storeRun(ctx, r.Monitor, agentID, ats[i], r.Late, &probe.Result{Up: r.Up, Latency: time.Duration(max(r.LatencyMs, 0)) * time.Millisecond, Message: r.Message, Journey: &j}, 0)
+	}
+	return nil
 }
 
 // uptimeAgent is a server known as an uptime vantage point. Only enabled
@@ -844,7 +856,9 @@ func effective(id, typ string, v Vantage, secrets bool, agents []uptimeAgent, de
 		live = append(live, a)
 	}
 	switch {
-	case !agentCapable(typ):
+	case !agentCapable(typ), typ == probe.TypeBrowserJourney && v.Where == "":
+		// Agents run browser journeys only when asked to: each needs a
+		// browser runner it can reach.
 		p.where = WhereCore
 	case probe.AgentOnly(typ):
 		p.where = WhereAgents
@@ -1018,7 +1032,7 @@ func (m *Module) buildPlans(ctx context.Context) error {
 	// A monitor has credentials when it has sealed settings or a proxy
 	// with a password.
 	rows, err := m.DB.Query(ctx, `SELECT m.id::text,m.type,m.active,m.vantage,
- (m.secrets<>'' OR EXISTS(SELECT 1 FROM uptime_proxies p WHERE p.id=m.proxy_id AND p.password<>'')) FROM uptime_monitors m ORDER BY m.id`)
+ (m.secrets<>'' OR COALESCE(jsonb_array_length(NULLIF(m.spec->'journey'->'credentials','null')),0)>0 OR EXISTS(SELECT 1 FROM uptime_proxies p WHERE p.id=m.proxy_id AND p.password<>'')) FROM uptime_monitors m ORDER BY m.id`)
 	if err != nil {
 		return err
 	}
@@ -1094,6 +1108,11 @@ func (m *Module) buildPlans(ctx context.Context) error {
 			}
 			l, err := m.sched.read(ctx, id)
 			if err != nil {
+				continue
+			}
+			if m.fillJourney(ctx, &l.spec) != nil {
+				// Without its Credentials no agent checks it: that is no
+				// answer rather than a false down.
 				continue
 			}
 			spec, _ := json.Marshal(l.spec)

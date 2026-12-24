@@ -40,6 +40,9 @@ type Event struct {
 	// Fields describe the event's data, for whoever builds a Flow on it.
 	Fields []Output    `json:"fields,omitempty"`
 	Alert  *EventAlert `json:"alert,omitempty"`
+	// Change makes each event of this type a change in the change timeline
+	// (API 18, api18.go).
+	Change *EventChange `json:"change,omitempty"`
 }
 
 // EventAlert is the alert an event raises: info, warning or critical.

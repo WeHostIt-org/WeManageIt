@@ -34,7 +34,9 @@ type Module struct {
 	Stacks       *stacks.Module
 	Containers   *containers.Module
 	// Plugins plans and applies the tables installed plugins add.
-	Plugins     PluginSyncs
+	Plugins PluginSyncs
+	// Rules shows and checks the deploy policies; nil leaves them out.
+	Rules       DeployRules
 	open        func(context.Context, gitmodule.Source, string) (Tree, error)
 	deployStack func(context.Context, string, string, environments.Environment, *environments.TLSCredentials, io.Writer) error
 	converge    func(context.Context, environments.Environment, *environments.TLSCredentials, containers.CreateInput, io.Writer) error

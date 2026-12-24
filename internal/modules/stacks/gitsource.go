@@ -269,7 +269,7 @@ func deploySteps(c Configuration, services []string, local bool) [][]string {
 // fetchGit fetches a Git Stack's commit for an execution on Core. skip
 // reports a push of the deployed commit, which deploys nothing.
 func (m *Module) fetchGit(ctx context.Context, in execution, out io.Writer) (*GitCheckout, bool, error) {
-	if m.GitFetch == nil {
+	if inAgent || m.GitFetch == nil {
 		return nil, false, errors.New("Git Stacks are fetched by Core; this task has no repository files")
 	}
 	checkout, err := m.GitFetch(ctx, *in.Options.Configuration.Git, in.Options.Configuration.repositoryEnvFiles(), out)
@@ -295,7 +295,7 @@ func (m *Module) fetchGit(ctx context.Context, in execution, out io.Writer) (*Gi
 // recordGit saves the commit a Git Stack was deployed at, with its first
 // Compose file as the stack's definition, or the latest commit fetched.
 func (m *Module) recordGit(ctx context.Context, id, commit, definition string, deployed bool) {
-	if m.DB == nil {
+	if inAgent || m.DB == nil {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)

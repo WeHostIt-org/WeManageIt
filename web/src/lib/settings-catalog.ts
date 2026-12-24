@@ -414,8 +414,14 @@ export const settingsCategories: SettingsCategory[] = [
       away(
         "Incident Settings",
         "Incident settings",
-        "Grouping and reopen windows, acknowledgement links and retention.",
-        ["paging", "acknowledge"],
+        "Grouping and reopen windows, acknowledgement links, push confirmation, office hours and retention.",
+        ["paging", "acknowledge", "office hours", "off-hours"],
+      ),
+      away(
+        "Push Notifications",
+        "Notification settings",
+        "Push to browsers and phones: on or off, contact and keys.",
+        ["push", "browser", "phone", "vapid"],
       ),
       away(
         "Incident Rules",
