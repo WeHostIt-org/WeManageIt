@@ -26,7 +26,8 @@ func TestSecretsConsumers(t *testing.T) {
 	f.secret("TEST_TOKEN", plain)
 	f.planted = append(f.planted, base64.StdEncoding.EncodeToString([]byte(live))[:24])
 	f.setting("productionApprover", true)
-	third := f.user("third-admin", "admin")
+	// Adding people needs a recent sign-in, which a slow run outlives.
+	third, viewer := f.user("third-admin", "admin"), f.user("viewer-1", "viewer")
 
 	type saved struct {
 		ID      string
@@ -138,7 +139,6 @@ func TestSecretsConsumers(t *testing.T) {
 	if len(list) != 4 || list[0].Secret != "LIVE_TOKEN" || list[0].Consumer != "the Action sends it" || list[0].Approver != "third-admin" || list[0].UsedAt == nil {
 		t.Fatalf("%+v", list)
 	}
-	viewer := f.user("viewer-1", "viewer")
 	f.call(viewer, "GET", "/api/secret-handovers", nil, 403)
 	f.call(viewer, "DELETE", "/api/secret-handovers/"+list[0].ID, nil, 403)
 	f.call(f.admin, "DELETE", "/api/secret-handovers/"+list[0].ID, nil, 200)
