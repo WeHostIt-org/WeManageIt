@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 279 | 88 |
+| Platform | 297 | 91 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1786** | **331** |
+| **Total** | **1804** | **334** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2153,6 +2153,29 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1702 — Pinned views in the popover and sidebar block with a pin icon and a text label.
 - [x] WMI-1703 — Default favourites seeded by admins with Applies To; entries a user removes stay removed, and admin changes are audited.
 
+#### Welcome page and tours
+
+[Welcome page and tours](ONBOARDING.md)
+
+- [x] WMI-4020 — A welcome page that opens by itself once, at the first sign-in of an account made after it arrived, and stays at `/welcome` and under Help; a link to another page goes there instead.
+- [x] WMI-4021 — An administrator's welcome page: what is healthy about this install (database, cache, web address, time zone, email and Core's own backup) read from its own state, goals that order the page, quick start cards that open the real forms, and theme, spacing and time zone.
+- [x] WMI-4022 — An invited person's welcome page: what their role can do and where to start, naming only pages they are offered.
+- [x] WMI-4023 — A setup checklist per role that ticks itself from what the server has, without items of modules or pages a person does not have; each person may mark, skip, dismiss and bring back.
+- [x] WMI-4024 — The checklist on the Dashboard and as a progress ring in the sidebar until finished or dismissed, and one checklist component shared with a tenant's getting started list.
+- [x] WMI-4025 — Onboarding state per account and tenant, deleted with the account, never sent anywhere.
+- [x] WMI-4026 — A tour engine: tours as versioned data pointing at `data-tour` attributes, with steps left out by page, role, module or a target not on the screen, and a test that every target exists in the source.
+- [x] WMI-4027 — The main tour, whose example page follows the person's goals.
+- [x] WMI-4028 — Tours by keyboard and screen reader: focus kept in the step's card and returned at the end, arrow keys and Esc, each step announced, no motion when reduced, and a card that fits a 320 px window.
+- [x] WMI-4029 — Tours of Flows, Firewall, Explore, Backups and Vulnerabilities, offered by a banner on the page until taken or dismissed in that version.
+- [x] WMI-4030 — A Help menu in the top bar: welcome page, tours, checklist, What's New, documentation, keyboard shortcuts and help hints.
+- [x] WMI-4031 — Tours, the welcome page, the checklist and What's New from Ctrl+K, and tours by link (`/tour/<id>`).
+- [x] WMI-4032 — What's New: a side panel shown once after an upgrade with the changes to pages the person can use, from entries shipped with the release.
+- [x] WMI-4033 — Administrator settings: what opens by itself, a plain-text welcome message, http or https links, hidden parts and checklist items, and the main tour at each sign-in until finished.
+- [x] WMI-4034 — Start onboarding again for yourself, for one person or for everyone, the last two by administrators and audited, in Settings and with `wmi onboarding`.
+- [x] WMI-4035 — In a tenant: a Welcome tab with the tenant's own message, links, tour and settings, apart from the platform's.
+- [x] WMI-4036 — A plugin may ship a tour of its own page (plugin API 21): words only, pointing at the page's title or tabs.
+- [x] WMI-4037 — Tours may carry translations by language and step, falling back to English.
+
 #### Docs workspace
 
 [Docs workspace](DOCS-WORKSPACE.md)
@@ -2893,6 +2916,12 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1701 — Pin this view: save a deep link (Explore query, dashboard, server, container, database instance, filtered list) with an editable label.
 - [ ] WMI-1704 — Quick Access menu and sidebar block in the desktop app.
 - [ ] WMI-1705 — Quick Access guide, with updates to the workspace and Sections docs.
+
+#### Welcome page and tours
+
+- [ ] WMI-4040 — The sample data switch on the welcome page working against the sample data sandbox: the switch is built and stays hidden on servers without the sandbox.
+- [ ] WMI-4041 — The welcome page, checklist, tours and What's New in the desktop app's native pages.
+- [ ] WMI-4042 — Tour words in languages other than English.
 
 #### Tenancy
 

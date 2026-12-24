@@ -85,6 +85,7 @@ export const helpTopics = {
   "marketplace.addons": { file: "ADDONS.md" },
   notify: { file: "NOTIFICATIONS.md" },
   observe: { file: "OBSERVABILITY.md" },
+  onboarding: { file: "ONBOARDING.md" },
   procedures: { file: "PROCEDURES.md" },
   proxmox: { file: "PROXMOX.md" },
   "proxmox.admin": { file: "PROXMOX.md", heading: "Administration" },

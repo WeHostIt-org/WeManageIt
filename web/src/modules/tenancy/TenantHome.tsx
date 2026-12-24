@@ -36,6 +36,7 @@ import {
   type TenantView,
 } from "./types";
 import { enterTenant } from "./enter";
+import TenantWelcome, { TenantOnboarding } from "./TenantWelcome";
 import "./tenancy.css";
 
 export { enterTenant };
@@ -162,6 +163,8 @@ export function TenantSwitcher({ me }: { me: TenancyMe }) {
  * (internal/tenancy/sections.go), in order. */
 const tenantTabs: { id: string; label: string; badge?: number }[] = [
   { id: "overview", label: "Overview" },
+  // Everyone has it: it is a member's way in, not a section.
+  { id: "welcome", label: "Welcome" },
   { id: "servers", label: "Servers" },
   { id: "stacks", label: "Stacks" },
   { id: "logs", label: "Logs" },
@@ -228,7 +231,7 @@ export function TenantShell({
   // platform withheld and what the tenant hid from their role are gone.
   const shown = new Set<string>(view?.sections ?? ["tenant/overview"]);
   const tabs = tenantTabs
-    .filter((t) => shown.has("tenant/" + t.id))
+    .filter((t) => t.id === "welcome" || shown.has("tenant/" + t.id))
     .filter((t) => t.id !== "account" || !current.support)
     .map((t) => (t.id === "members" ? { ...t, badge: view?.members } : t));
   const active = tabs.some((t) => t.id === tab) ? tab : "overview";
@@ -299,8 +302,24 @@ export function TenantShell({
           </div>
         )}
         <h1>{current.name}</h1>
+        {view && (
+          <TenantOnboarding
+            tabs={tabs.map((t) => t.id)}
+            quiet={readOnly}
+            onOpen={setTab}
+          />
+        )}
         <ErrorBox error={error} />
         <Tabs label="Tenant" tabs={tabs} active={active} onChange={setTab}>
+          {active === "welcome" && (
+            <TenantWelcome
+              current={current}
+              tabs={tabs.map((t) => t.id)}
+              manage={manage}
+              readOnly={readOnly}
+              onOpen={setTab}
+            />
+          )}
           {active === "overview" && manage && (
             <GetStarted readOnly={readOnly} onOpen={setTab} />
           )}

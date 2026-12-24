@@ -171,7 +171,11 @@ export default function NotificationInbox({
   });
   const BellIcon = muted ? BellOff : Bell;
   return (
-    <details className="account-menu notification-inbox" ref={panel}>
+    <details
+      className="account-menu notification-inbox"
+      ref={panel}
+      data-tour="notifications"
+    >
       <summary
         className="notification-button"
         aria-label={bellName(inbox, muted)}

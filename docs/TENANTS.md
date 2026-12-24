@@ -61,7 +61,9 @@ Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers
 
 ## Getting Started
 
-A new tenant's **Overview** shows its Owners and Admins a **Get Started** list: see the servers your provider offers, run your first Stack, invite your team, require a second factor, add your branding and connect your domain. Each step is ticked from what the tenant has, whoever did it. Steps for sections your provider withheld are left out. **Dismiss** hides the list for every Owner and Admin of the tenant.
+A new tenant's **Overview** shows its Owners and Admins a **Get Started** list: see the servers your provider offers, run your first Stack, invite your team, require a second factor, add your branding and connect your domain. Each step is ticked from what the tenant has, whoever did it. Steps for sections your provider withheld are left out. **Dismiss Checklist** hides the list for every Owner and Admin of the tenant.
+
+The **Welcome** tab opens by itself at each member's first visit. It says where to start for their role and has a short tour. Owners and Admins write the tenant's own welcome message and links there. See [Welcome page and tours](ONBOARDING.md#in-a-tenant).
 
 ## Branding
 

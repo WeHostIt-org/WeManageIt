@@ -169,7 +169,7 @@
 .main-shell > .topbar[data-fit~="7"] .header-more {
   display: block;
 }
-.main-shell > .topbar[data-fit~="7"] .header-actions > .header-help,
+.main-shell > .topbar[data-fit~="7"] .header-help,
 .main-shell > .topbar[data-fit~="7"] .header-actions > .wiki-button,
 .main-shell > .topbar[data-fit~="8"] .header-actions > .header-add,
 .main-shell > .topbar[data-fit~="8"] .qa-button,

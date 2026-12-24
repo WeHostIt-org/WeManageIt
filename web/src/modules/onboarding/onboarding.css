@@ -1,0 +1,700 @@
+/* Onboarding (docs/ONBOARDING.md): the welcome page, the setup checklist,
+   the Help menu, tours and What's New. Graphite tokens only; every state is
+   shown by a word and a shape as well as colour. */
+
+/* The welcome page. */
+.ob-page {
+  display: grid;
+  gap: var(--space-16);
+}
+.ob-page h2 {
+  margin: 0 0 var(--space-8);
+  font-size: 1.05rem;
+}
+/* The grids space the panels here. */
+.ob-columns .panel {
+  margin: 0;
+}
+.ob-page p {
+  max-width: 68ch;
+}
+.ob-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-16);
+  color: var(--secondary);
+}
+.ob-bar strong {
+  color: var(--foreground);
+}
+.ob-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+  align-items: start;
+  gap: var(--space-24, 24px);
+}
+.ob-main,
+.ob-side {
+  display: grid;
+  gap: var(--space-24, 24px);
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .ob-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ob-hero h1 {
+  margin: 0 0 var(--space-8);
+  overflow-wrap: anywhere;
+}
+.ob-ready {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-8);
+}
+.ob-ready svg {
+  flex: none;
+  color: var(--cyan);
+}
+.ob-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  margin-top: var(--space-16);
+}
+.ob-actions button {
+  min-height: 2.75rem;
+}
+.ob-note-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.ob-note ul {
+  display: grid;
+  gap: var(--space-8);
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.ob-note small,
+.ob-foot,
+.ob-aside > p {
+  color: var(--secondary);
+}
+.ob-foot {
+  margin: 0;
+  font-size: var(--text-detail);
+}
+
+/* The health strip and the cards share a grid. */
+.ob-health,
+.ob-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ob-health li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: start;
+  gap: var(--space-4) var(--space-8);
+  padding: var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+.ob-health-state {
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.ob-health li[data-state="ready"] > svg {
+  color: var(--cyan);
+}
+.ob-health li:not([data-state="ready"]) {
+  border-style: dashed;
+}
+.ob-health-detail {
+  grid-column: 2 / -1;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  overflow-wrap: anywhere;
+}
+.ob-health a {
+  grid-column: 2 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  justify-self: start;
+  min-height: 24px;
+}
+.ob-cards :is(a, button) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-6);
+  width: 100%;
+  height: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-16);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--foreground);
+  font-weight: 400;
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+}
+.ob-cards :is(a, button) > strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:root[data-underline-links="false"] .ob-cards :is(a, button) > strong {
+  text-decoration: none;
+}
+.ob-cards span {
+  color: var(--secondary);
+}
+.ob-cards .ob-card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: auto;
+  color: var(--foreground);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .ob-cards :is(a, button):hover {
+    border-color: var(--cyan);
+    background: var(--panel-raised);
+  }
+}
+.ob-goals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.ob-goals button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 2.75rem;
+  border: 1px solid var(--control-edge);
+  border-radius: 999px;
+}
+.ob-goals button[aria-pressed="true"] {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.ob-prefs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: var(--space-12);
+}
+.ob-again {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ob-again svg {
+  vertical-align: -3px;
+}
+.ob-page kbd,
+.ob-keys kbd,
+.tour-card kbd {
+  padding: 0 var(--space-6);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--text-detail);
+}
+
+/* Sample data. */
+.ob-sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  margin-top: var(--space-16);
+}
+.ob-switch {
+  position: relative;
+  flex: none;
+  width: 2.75rem;
+  height: 1.5rem;
+  min-height: 24px;
+  padding: 0;
+  border: 1px solid var(--control-edge);
+  border-radius: 999px;
+  background: transparent;
+}
+.ob-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--secondary);
+}
+.ob-switch[aria-checked="true"] {
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.ob-switch[aria-checked="true"]::after {
+  left: auto;
+  right: 3px;
+  background: var(--cyan);
+}
+
+/* The checklist. */
+.ob-checklist h2,
+.ob-checklist h3 {
+  margin: 0 0 var(--space-8);
+  font-size: 1.05rem;
+}
+.ob-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  color: var(--secondary);
+}
+.ob-progress progress {
+  flex: 1 1 8rem;
+  height: 0.5rem;
+  accent-color: var(--cyan);
+}
+.ob-steps {
+  margin: var(--space-8) 0;
+  padding: 0;
+  list-style: none;
+}
+.ob-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 2.5rem;
+}
+.ob-steps li > svg {
+  flex: none;
+  color: var(--secondary);
+}
+.ob-steps li[data-state="done"] > svg {
+  color: var(--cyan);
+}
+.ob-step-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-4) 0;
+  text-align: left;
+  white-space: normal;
+}
+.ob-steps button.ob-step-name {
+  justify-content: flex-start;
+  font-size: inherit;
+  font-weight: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ob-steps li:not([data-state="open"]) .ob-step-name,
+.ob-step-state {
+  color: var(--secondary);
+}
+.ob-step-state {
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.ob-dismiss {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.sidebar .ob-ring {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 2.75rem;
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .sidebar .ob-ring:hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+}
+.sidebar .ob-ring .nav-text {
+  display: flex;
+  flex-direction: column;
+}
+.ob-ring svg {
+  flex: none;
+}
+.ob-ring circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+}
+.ob-ring .ob-ring-track {
+  opacity: 0.3;
+}
+
+/* The Help menu. */
+.help-anchor {
+  position: relative;
+  flex-shrink: 0;
+}
+.help-menu {
+  position: absolute;
+  right: 0;
+  top: 51px;
+  z-index: 50;
+  width: min(20rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 6rem);
+  overflow-y: auto;
+  padding: var(--space-6);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--foreground);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 12px 32px rgb(0 0 0 / 0.24);
+}
+.help-menu [role="group"] + [role="group"] {
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--edge);
+}
+.help-menu-title {
+  margin: 0;
+  padding: var(--space-6) var(--space-12);
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.help-menu [role^="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-6) var(--space-12);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.help-menu [role^="menuitem"] > span {
+  flex: 1 1 auto;
+}
+.help-menu small {
+  color: var(--secondary);
+}
+@media (hover: hover) {
+  .help-menu [role^="menuitem"]:hover {
+    background: var(--panel-raised);
+  }
+}
+@media (max-width: 800px) {
+  .help-menu {
+    position: fixed;
+    top: 64px;
+    right: var(--space-12);
+  }
+}
+.ob-keys {
+  display: grid;
+  gap: var(--space-12);
+  margin: 0;
+}
+.ob-keys > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: var(--space-12);
+}
+.ob-keys dt {
+  display: flex;
+  gap: var(--space-4);
+}
+.ob-keys dd {
+  margin: 0;
+}
+
+/* A page's tour, offered above the page. */
+.tour-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  margin-bottom: var(--space-16);
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+.tour-banner > div:first-of-type {
+  flex: 1 1 16rem;
+}
+.tour-banner p {
+  margin: 0;
+}
+.tour-banner strong {
+  display: block;
+}
+.tour-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.tour-banner-actions button {
+  min-height: 2.75rem;
+}
+
+/* The tour: the page dims but for what the step is about, and the step's
+   card stands beside it. The rest of the app is inert meanwhile. */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+.tour-dim,
+.tour-spot {
+  position: fixed;
+  pointer-events: none;
+}
+.tour-dim {
+  inset: 0;
+  background: rgb(0 0 0 / 0.74);
+}
+.tour-spot {
+  border-radius: calc(var(--radius-control) + 4px);
+  outline: 2px solid var(--cyan);
+  outline-offset: 0;
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.74);
+  transition:
+    top var(--duration-180) var(--ease-standard),
+    left var(--duration-180) var(--ease-standard),
+    width var(--duration-180) var(--ease-standard),
+    height var(--duration-180) var(--ease-standard);
+}
+.tour-card {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  width: min(25rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+  padding: var(--space-16);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--foreground);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+}
+.tour-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--secondary);
+}
+.tour-card h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.tour-card p {
+  margin: 0;
+}
+.tour-close {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: calc(-1 * var(--space-8));
+  margin-left: 0;
+  padding: 0;
+}
+.tour-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--control-edge);
+}
+.tour-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cyan);
+}
+.tour-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.tour-actions button {
+  min-height: 2.75rem;
+}
+.tour-actions .tour-skip {
+  margin-right: auto;
+  padding-left: 0;
+  border: 0;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tour-card footer {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-spot {
+    transition: none;
+  }
+}
+:root[data-motion="minimal"] .tour-spot {
+  transition: none;
+}
+@media (forced-colors: active) {
+  .tour-spot {
+    outline: 3px solid Highlight;
+  }
+  .tour-card,
+  .ob-ring svg {
+    border-color: CanvasText;
+  }
+  .tour-progress > i,
+  .ob-switch::after {
+    background: Highlight;
+  }
+}
+
+/* What's New: a panel at the side, over the dimmed page. */
+.news-panel[open] {
+  position: fixed;
+  inset: 0 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(28.75rem, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--foreground);
+}
+.news-panel::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+.news-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  border-bottom: 1px solid var(--edge);
+}
+.news-panel h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.news-panel p {
+  margin: var(--space-4) 0 0;
+}
+.news-panel > header p,
+.news-note,
+.news-tag {
+  color: var(--secondary);
+}
+.news-list {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 0 var(--space-16);
+  overflow-y: auto;
+  list-style: none;
+}
+.news-list li {
+  padding: var(--space-16) 0;
+}
+.news-list li + li {
+  border-top: 1px solid var(--edge);
+}
+.news-list h3 {
+  margin: var(--space-4) 0 0;
+  font-size: 1rem;
+}
+.news-list a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 24px;
+  margin-top: var(--space-8);
+}
+.news-tag {
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.news-panel > footer {
+  padding: var(--space-16);
+  border-top: 1px solid var(--edge);
+}
+.news-panel > footer > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
+}
+.news-panel > footer button {
+  min-height: 2.75rem;
+}
+
+/* Settings: Onboarding. */
+.ob-choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ob-choices legend {
+  margin-bottom: var(--space-8);
+  font-weight: 600;
+}
+.ob-choices label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 2rem;
+}
+.ob-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: end;
+  gap: var(--space-8);
+  margin-bottom: var(--space-8);
+}
+@media (max-width: 600px) {
+  .ob-link-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
