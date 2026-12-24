@@ -82,7 +82,7 @@ func newFleet(t *testing.T, names ...string) *fleet {
 	if _, err = New(t.Context(), db, vault); err != nil {
 		t.Fatal("the schema is not repeatable:", err)
 	}
-	f := &fleet{t: t, m: m, now: time.Now().UTC().Truncate(time.Second), plans: map[string]agentprotocol.NetMeshPlan{}, open: map[string]alerts.Event{}, closed: map[string]string{}, off: map[string]bool{}}
+	f := &fleet{t: t, m: m, now: time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC), plans: map[string]agentprotocol.NetMeshPlan{}, open: map[string]alerts.Event{}, closed: map[string]string{}, off: map[string]bool{}}
 	m.now = func() time.Time { return f.now }
 	f.peers = map[string]string{}
 	for _, id := range servers(len(names)) {

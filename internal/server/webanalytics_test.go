@@ -105,7 +105,7 @@ func TestOutsideSenders(t *testing.T) {
 	var report struct {
 		Totals struct{ Visitors, Views, Events int64 }
 	}
-	f.decode(f.call(f.admin, "GET", "/api/web-analytics/sites/"+site.ID+"/report?days=1", nil, 200), &report)
+	f.decode(f.call(f.admin, "GET", "/api/web-analytics/sites/"+site.ID+"/report?days=7", nil, 200), &report)
 	if report.Totals.Views != 1 || report.Totals.Events != 1 {
 		t.Errorf("counted %+v", report.Totals)
 	}

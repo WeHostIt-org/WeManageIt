@@ -78,7 +78,7 @@ func newBench(t *testing.T) *bench {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &bench{t: t, db: db, now: time.Now().UTC().Truncate(time.Second)}
+	b := &bench{t: t, db: db, now: time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)}
 	b.exec(others)
 	for range 2 { // the schema is repeatable
 		if b.m, err = New(ctx, db, vault); err != nil {
