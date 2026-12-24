@@ -88,7 +88,7 @@ The website (`wehostit_staff/wemanageit-website`, <https://www.wemanageit.dev/do
 
 When nothing was released, the job does nothing, so a documentation-only change reaches the website with the next release, as it reaches the in-app Wiki.
 
-Which documents are shown, in which sections and order, is `web/src/modules/wiki/catalog-spec.json`. The Wiki, the command palette's index and the website's bundle all read it, so a document left out of the Wiki is never published either.
+Which documents are shown, in which sections and order, is `web/src/modules/wiki/catalog-spec.json`. The Wiki, the command palette's index and the website's bundle all read it, so a document left out of the Wiki is never published either. Each section's line on the Wiki's home is its `description` there: at most 90 characters, about what its documents cover.
 
 The job needs a CI/CD variable `WEBSITE_DOCS_TOKEN`: a project access token created on the website repository, with the `api` scope and a role that can push to `main` (Developer, or Maintainer if `main` is protected against Developers). Make the variable masked and protected. Without it the job prints that the docs were not published and succeeds.
 

@@ -89,7 +89,7 @@ Rules from before this requirement that named no signers show **Needs Signers**.
 
 ### Images Without a Rule
 
-**Settings → Images Without a Rule** decides about every image that no rule covers: **Allow** (the default), **Warn** or **Block**. Each is listed under **Decisions** in any case, so you can see what your rules miss.
+On the page's **Settings** tab, **Images Without a Rule** decides about every image that no rule covers: **Allow** (the default), **Warn** or **Block**. Each is listed under **Decisions** in any case, so you can see what your rules miss.
 
 ### What Is Checked
 

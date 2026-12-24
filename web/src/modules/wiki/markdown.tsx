@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Check, Copy, ExternalLink, FileCode2, Link2 } from "lucide-react";
 import { plain, resolveLink, type Doc } from "./catalog";
 import { wikiHash } from "../../lib/wiki";
@@ -391,9 +391,11 @@ function runsOf(s: string, c: string): Runs {
 // link, when given, draws links and images instead of the Wiki's own
 // Anchor (the Docs workspace resolves them against its spaces); image
 // says the Markdown was an image (![alt](src)), text is its raw label.
+// diagrams draws Mermaid code blocks as pictures.
 export type Ctx = {
   doc: Doc;
   terms?: string[];
+  diagrams?: boolean;
   link?: (
     href: string,
     children: ReactNode,
@@ -749,6 +751,7 @@ const langNames: Record<string, string> = {
   python: "Python",
   py: "Python",
   dockerfile: "Dockerfile",
+  mermaid: "Mermaid",
   nginx: "nginx",
   text: "Text",
 };
@@ -786,6 +789,32 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
   );
 }
 
+// Diagram draws a Mermaid block, with its source as the fallback while it
+// loads and when it cannot be drawn.
+function Diagram({ code }: { code: string }) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    let live = true;
+    import("../docs/mermaid")
+      .then((m) => m.renderMermaid(code))
+      .then((url) => live && setSrc(url))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [code]);
+  if (!src) return <CodeBlock code={code} lang="mermaid" />;
+  return (
+    <figure className="wiki-diagram">
+      <img src={src} alt="Diagram; its source is below" />
+      <details>
+        <summary>Diagram Source</summary>
+        <CodeBlock code={code} lang="mermaid" />
+      </details>
+    </figure>
+  );
+}
+
 // --- Blocks ----------------------------------------------------------------
 
 export function Markdown({ blocks, ctx }: { blocks: Block[]; ctx: Ctx }) {
@@ -818,7 +847,11 @@ function render(b: Block, ctx: Ctx, key: string, tight: boolean): ReactNode {
         <p key={key}>{inline(b.text, ctx, key)}</p>
       );
     case "code":
-      return <CodeBlock key={key} code={b.code} lang={b.lang} />;
+      return ctx.diagrams && b.lang === "mermaid" ? (
+        <Diagram key={key} code={b.code} />
+      ) : (
+        <CodeBlock key={key} code={b.code} lang={b.lang} />
+      );
     case "hr":
       return <hr key={key} />;
     case "quote":
@@ -837,19 +870,22 @@ function render(b: Block, ctx: Ctx, key: string, tight: boolean): ReactNode {
           aria-label="Table"
         >
           <table>
-            <thead>
-              <tr>
-                {b.head.map((h, n) => (
-                  <th
-                    key={n}
-                    scope="col"
-                    style={{ textAlign: b.align[n] || undefined }}
-                  >
-                    {inline(h, ctx, key + "h" + n)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
+            {/* A table written without headings (| | |) has no empty bar. */}
+            {b.head.some((h) => h) && (
+              <thead>
+                <tr>
+                  {b.head.map((h, n) => (
+                    <th
+                      key={n}
+                      scope="col"
+                      style={{ textAlign: b.align[n] || undefined }}
+                    >
+                      {inline(h, ctx, key + "h" + n)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+            )}
             <tbody>
               {b.rows.map((r, y) => (
                 <tr key={y}>

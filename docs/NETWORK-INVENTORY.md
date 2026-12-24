@@ -56,7 +56,7 @@ Discovery is off until an administrator turns it on under **Settings**.
 
 - **Ask Agents:** agents report their interfaces, addresses, routes and neighbours. They only read them. Every server becomes a device with its interfaces and addresses. Interfaces of containers are left out.
 - **Add Cloud Servers:** the addresses of [cloud servers](CLOUD.md) are written down.
-- **DHCP servers:** a [plugin](PLUGINS.md#dhcp-leases-and-dns-records-api-18) can read the leases of a DHCP server. Each one is turned on by itself under **Discovery > Sources**.
+- **DHCP servers:** a [plugin](PLUGINS.md#dhcp-leases-and-dns-records-api-22) can read the leases of a DHCP server. Each one is turned on by itself under **Discovery > Sources**.
 
 An agent from before this feature says that it needs an update. Discovery never changes what a person wrote down: it fills in what is empty and says what differs.
 
@@ -79,7 +79,7 @@ One look runs at a time. **Look Now** within a minute of the last look asks noth
 
 ## DNS
 
-With a [plugin](PLUGINS.md#dhcp-leases-and-dns-records-api-18) that keeps DNS records, an administrator adds the zones to follow. WeManageIt then compares the DNS names of your addresses with the provider's A, AAAA and PTR records.
+With a [plugin](PLUGINS.md#dhcp-leases-and-dns-records-api-22) that keeps DNS records, an administrator adds the zones to follow. WeManageIt then compares the DNS names of your addresses with the provider's A, AAAA and PTR records.
 
 Choose the records that are missing or different, then **Change**. Another administrator approves the change first, unless that is turned off under **Settings**; turning it off needs a recent sign-in. If a record changed at the provider in the meantime, it is left alone and the change says so.
 
