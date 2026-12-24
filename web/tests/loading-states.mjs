@@ -222,12 +222,16 @@ await check(
 
 await check("a failed request clears the button and the bar", async () => {
   await page.click("#fail");
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(100);
   assert.equal(await busy("fail"), "true");
-  assert.ok(await bar(), "bar while in flight");
-  await page.waitForTimeout(700);
+  // The bar shows once the request has taken SHOW_DELAY (TopProgress), and
+  // then stays for MIN_VISIBLE.
+  await page.waitForSelector('[role="progressbar"]', { timeout: 5000 });
+  await page.waitForSelector('[role="progressbar"]', {
+    state: "detached",
+    timeout: 5000,
+  });
   assert.equal(await busy("fail"), null);
-  assert.ok(!(await bar()), "bar gone");
 });
 
 await check("a request that never answers lets go after the cap", async () => {
