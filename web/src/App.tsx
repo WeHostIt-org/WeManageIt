@@ -187,6 +187,16 @@ import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
 import { useHeaderFit } from "./components/headerFit";
 import QuickAccessMenu from "./components/QuickAccessMenu";
+import HelpMenu from "./modules/onboarding/HelpMenu";
+import { ChecklistRing, SetupChecklist } from "./modules/onboarding/Checklist";
+import { Onboarding, PageTourBanner } from "./modules/onboarding/Onboarding";
+import {
+  changeOnboarding,
+  openWhatsNew,
+  startTour,
+  useOnboarding,
+} from "./modules/onboarding/model";
+import { pageTours, pluginTour } from "./modules/onboarding/tours";
 import { usePinView, useStarPage } from "./components/QuickAccessStar";
 import {
   loadQuickAccess,
@@ -293,6 +303,7 @@ import {
   ListChecks,
   ListOrdered,
   PlayCircle,
+  Hand,
 } from "lucide-react";
 import { NotIncludedPage } from "./components/Edition";
 import { HiddenByAdministrator } from "./components/HiddenSection";
@@ -454,6 +465,7 @@ const DocsSettings = lazy(() =>
 const ShareUsers = lazy(() => import("./modules/fileshare/ShareUsers"));
 const Protocols = lazy(() => import("./modules/fileshare/Protocols"));
 const FileConnections = lazy(() => import("./modules/fileshare/Connections"));
+const Welcome = lazy(() => import("./modules/onboarding/Welcome"));
 const DashboardPage = lazy(() => import("./modules/dashboard/Dashboard"));
 const ManageDashboards = lazy(() => import("./modules/dashboard/Manage"));
 const StatusOverview = lazy(() => import("./modules/status/Overview"));
@@ -895,6 +907,7 @@ export default function App() {
   // reads them here; a page that opened signed in had them from /me.
   const sectionView = useSectionView();
   const openedViews = useOpenViews();
+  const started = useOnboarding();
   useEffect(() => {
     if (!user) return;
     if (user.sections) setSectionView(user.sections);
@@ -2166,6 +2179,7 @@ export default function App() {
     ["Manage dashboards", SlidersHorizontal],
     ["Overview", LayoutDashboard],
     ["Start", Rocket],
+    ["Welcome", Hand],
     ["Search", SearchIcon],
     ["Infrastructure overview", Activity],
     ["Environments", Server],
@@ -2478,8 +2492,36 @@ export default function App() {
   setOfferedPages(servedNav.map(([p]) => p));
   const allNav = servedNav.filter(([p]) => pageVisible(sectionView, p));
   const hiddenCount = servedNav.length - allNav.length;
+  // The welcome page opens for an administrator until setup is finished,
+  // whatever Sections say: it is how a new install gets its settings.
+  const settingUp =
+    page === "Welcome" &&
+    !!started?.setup &&
+    started.checklist.finished < started.checklist.total;
   const hiddenByAdmin =
-    !detail && !wiki && adminHidden(sectionView, pageSection(page));
+    !detail &&
+    !wiki &&
+    !settingUp &&
+    adminHidden(sectionView, pageSection(page));
+  // What tours, the checklist and What's New may mention: the pages this
+  // person's navigation offers, and Settings.
+  const offers = (p: Page) => p === "Settings" || allNav.some(([x]) => x === p);
+  const tourContext = {
+    role: user.role,
+    shown: offers,
+    serves: (m: string) => serves(edition, m),
+  };
+  const openedPlugin = plugins.find((p) => p.id === pluginRoute?.id);
+  const pageTour =
+    detail || wiki || missing
+      ? undefined
+      : page === "Plugin" && pluginRoute
+        ? pluginTour(
+            pluginRoute.id,
+            openedPlugin?.manifest.name ?? "",
+            openedPlugin?.manifest.page,
+          )
+        : pageTours.find((t) => t.page === page && offers(page));
   const collapsed = sectionView.sidebarCollapsed && !narrow;
   const available = workspaceAreas.filter((a) =>
     allNav.some(([p]) => p !== "Settings" && pageAreas[p] === a),
@@ -2737,6 +2779,7 @@ export default function App() {
             </button>
           )}
         </nav>
+        <ChecklistRing shown={offers} collapsed={collapsed} />
       </aside>
       {narrow && mobile && (
         // The dimmed page behind the open drawer: a click on it closes the
@@ -2752,6 +2795,7 @@ export default function App() {
           <button
             ref={menuButton}
             className="mobile-menu icon-button"
+            data-tour="menu"
             aria-label="Open navigation"
             aria-expanded={mobile}
             aria-controls="app-navigation"
@@ -2785,6 +2829,48 @@ export default function App() {
             onOpen={open}
             remote={serves(edition, "search")}
             settingShown={settingShown}
+            local={
+              started
+                ? [
+                    {
+                      title: "Start Tour: The App",
+                      keywords: ["tour", "core", "guide", "walkthrough"],
+                      run: () => startTour(),
+                    },
+                    ...pageTours
+                      .filter((t) => offers(t.page!))
+                      .map((t) => ({
+                        title: "Start Tour: " + pageTitle(t.page!),
+                        keywords: ["tour", "guide", "walkthrough"],
+                        run: () => startTour(t.id),
+                      })),
+                    {
+                      title: "Open Welcome Page",
+                      keywords: ["onboarding", "getting started", "tour"],
+                      run: () => go("Welcome"),
+                    },
+                    ...(started.checklist.total
+                      ? [
+                          {
+                            title: "Show Setup Checklist",
+                            keywords: ["onboarding", "getting started"],
+                            run: () => {
+                              void changeOnboarding({
+                                checklistDismissed: false,
+                              }).catch(() => {});
+                              go("Welcome");
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      title: "What's New",
+                      keywords: ["release notes", "changes", "changelog"],
+                      run: openWhatsNew,
+                    },
+                  ]
+                : undefined
+            }
           />
           {tenancy && (
             <Suspense fallback={null}>
@@ -2796,6 +2882,7 @@ export default function App() {
           )}
           <AccountActions
             quickAccess={<QuickAccessMenu userId={user.id} />}
+            help={<HelpMenu shown={offers} pageTour={pageTour} />}
             user={user}
             refreshSeconds={settings.refreshSeconds}
             onAdd={
@@ -2860,6 +2947,16 @@ export default function App() {
               </div>
             )}
           <ChangeRefusedDialog />
+          <Onboarding
+            userId={user.id}
+            page={page}
+            context={tourContext}
+            onOpen={go}
+            extraTours={pageTour ? [pageTour] : []}
+          />
+          {!pageTrimmed && !hiddenByAdmin && (
+            <PageTourBanner tour={pageTour} context={tourContext} />
+          )}
           <ErrorBox error={error} />
           <ErrorBoundary label="Page" resetKey={routeKey}>
             {wiki && (
@@ -2930,9 +3027,28 @@ export default function App() {
                 }
               >
                 {page === "Dashboard" && (
-                  <DashboardPage
+                  <>
+                    {started?.enabled &&
+                      started.checklist.finished < started.checklist.total && (
+                        <SetupChecklist
+                          shown={offers}
+                          onAddServer={
+                            admin ? () => setConnect(true) : undefined
+                          }
+                        />
+                      )}
+                    <DashboardPage
+                      user={user}
+                      refreshSeconds={settings.refreshSeconds}
+                    />
+                  </>
+                )}
+                {page === "Welcome" && (
+                  <Welcome
                     user={user}
-                    refreshSeconds={settings.refreshSeconds}
+                    shown={offers}
+                    onAddServer={() => setConnect(true)}
+                    onHome={() => go(start === "Welcome" ? home : start)}
                   />
                 )}
                 {page === "Manage dashboards" && <ManageDashboards />}

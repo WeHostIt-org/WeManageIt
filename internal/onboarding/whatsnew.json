@@ -1,0 +1,52 @@
+[
+  {
+    "number": 5,
+    "date": "2026-12-23",
+    "kind": "new",
+    "area": "Getting Started",
+    "title": "Welcome Page, Tours and Setup Checklist",
+    "text": "A welcome page, a guided tour and a checklist that ticks itself as you set things up. Open them any time from Help.",
+    "page": "Welcome",
+    "role": "viewer"
+  },
+  {
+    "number": 4,
+    "date": "2026-12-09",
+    "kind": "new",
+    "area": "Settings",
+    "title": "Hide Sections You Do Not Use",
+    "text": "Hide workspaces and pages from your own sidebar, and collapse the sidebar to a rail of icons.",
+    "page": "Settings",
+    "role": "viewer"
+  },
+  {
+    "number": 3,
+    "date": "2026-12-09",
+    "kind": "new",
+    "area": "Settings",
+    "title": "Your Own Date and Time",
+    "text": "Choose your time zone, date format and clock, and every page shows times your way.",
+    "page": "Settings",
+    "role": "viewer"
+  },
+  {
+    "number": 2,
+    "date": "2026-12-09",
+    "kind": "changed",
+    "area": "Help",
+    "title": "Help Beside Each Item",
+    "text": "Explanations now open from a question mark beside the item they explain, so pages show less text.",
+    "page": "",
+    "role": "viewer"
+  },
+  {
+    "number": 1,
+    "date": "2026-12-09",
+    "kind": "changed",
+    "area": "Infrastructure",
+    "title": "Tables That Fit Your Screen",
+    "text": "Containers, Images, Networks, Volumes and Inventory stack their columns instead of scrolling sideways.",
+    "page": "Containers",
+    "role": "viewer"
+  }
+]

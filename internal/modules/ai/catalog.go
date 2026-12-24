@@ -44,6 +44,7 @@ var pages = []Node{
 	{"dashboard/manage-dashboards", "Manage dashboards"},
 	{"overview/overview", "Overview"},
 	{"overview/start", "Start"},
+	{"overview/welcome", "Welcome"},
 	{"overview/search", "Search"},
 	{"overview/resources", "Resources"},
 	{"overview/activity", "Activity"},

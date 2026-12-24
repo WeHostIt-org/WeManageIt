@@ -61,7 +61,9 @@ Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers
 
 ## Getting Started
 
-A new tenant's **Overview** shows its Owners and Admins a **Get Started** list: see the servers your provider offers, run your first Stack, invite your team, require a second factor, add your branding and connect your domain. Each step is ticked from what the tenant has, whoever did it. Steps for sections your provider withheld are left out. **Dismiss** hides the list for every Owner and Admin of the tenant.
+A new tenant's **Overview** shows its Owners and Admins a **Get Started** list: see the servers your provider offers, run your first Stack, invite your team, require a second factor, add your branding and connect your domain. Each step is ticked from what the tenant has, whoever did it. Steps for sections your provider withheld are left out. **Dismiss Checklist** hides the list for every Owner and Admin of the tenant.
+
+The **Welcome** tab opens by itself at each member's first visit. It says where to start for their role and has a short tour. Owners and Admins write the tenant's own welcome message and links there. See [Welcome page and tours](ONBOARDING.md#in-a-tenant).
 
 ## Branding
 
@@ -151,7 +153,7 @@ Platform staff can also **withhold** sections from a tenant, on the tenant's **S
 
 ## Members and Roles
 
-On the **Members** tab, change someone's role or remove them. A tenant always keeps at least one owner. Removing someone takes them out of the tenant on their next click; someone removed from their only tenant is signed out everywhere. The record of their membership is kept.
+On the **Members** tab, change someone's role or remove them. A tenant always keeps at least one owner. Removing someone takes them out of the tenant on their next click; someone removed from their only tenant is signed out everywhere. The record of their membership is kept; how far they were with the welcome page and tours here is deleted.
 
 ## Security Policy
 

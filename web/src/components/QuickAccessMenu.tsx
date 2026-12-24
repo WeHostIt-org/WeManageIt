@@ -89,6 +89,7 @@ export default function QuickAccessMenu({ userId }: { userId: string }) {
         ref={button}
         type="button"
         className="header-toggle qa-button"
+        data-tour="quick-access"
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={open ? panelId : undefined}
