@@ -100,7 +100,7 @@ A rule applies to a person, a group or everyone signed in, and gives a set of ri
 
 Someone without Browse never learns a project or its issues exist: a key they may not see answers "not found", searches leave them out, links to them are hidden and nobody is told about them.
 
-**Security levels** keep single issues from part of a project's people. Project administrators add them under **Project Settings**, **Security Levels**: a name and the people and groups it lets in. An issue with a level is seen only by them, by its reporter and assignee, by the project lead and by WeManageIt administrators; for everyone else it does not exist, in lists, searches, boards, counts, links, calendars, the support portal and notifications alike. Set the level when you create or edit an issue, among the levels that let you in. A child issue starts with its parent's level, and one level can be the default for new issues. A level only narrows what the project's rules give. Chat posts and outbound webhooks leave these issues out; Flows start only for owners the level lets in. Sprint totals, velocity and capacity still count them, as numbers only. Archive a level to stop using it: its issues stay restricted.
+**Security levels** keep single issues from part of a project's people. Project administrators add them under **Project Settings**, **Security Levels**: a name and the people and groups it lets in. An issue with a level is seen only by them, by its reporter and assignee, by the project lead and by WeManageIt administrators; for everyone else it does not exist, in lists, searches, boards, counts, links, calendars, the support portal and notifications alike. Set the level when you create or edit an issue, among the levels that let you in. A child issue starts with its parent's level, and one level can be the default for new issues. A level only narrows what the project's rules give. Chat posts, outbound webhooks and the Change Calendar leave these issues out; Flows start only for owners the level lets in. Sprint totals, reports, capacity and SLA figures count only what the reader may see, so two people can read different numbers. Project administrators may change who a level lets in, themselves included; the audit log keeps the members before and after, and says when people added themselves. Archive a level to stop using it: its issues stay restricted.
 
 Who may create projects is a setting (**Work Settings**, **General**): everyone signed in, operators and administrators, or administrators only (the default is operators and administrators). Whoever creates a project leads it unless they name another lead, and then keeps Administer.
 
@@ -138,7 +138,7 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 ## Comments, Watchers and Votes
 
-Comments are **internal** (your team) or **public** (also for customers, in a project with a [service desk](#service-desk)). **Visible To** can also limit an internal comment to a group you are in, to people who may edit issues, or to project administrators. Its author, the project lead and administrators always read it; for everyone else it does not exist, and it tells nobody but the people it mentions who may read it. Their authors and project administrators can edit or remove them; a removed comment is hidden, not erased. Reactions are a fixed set of six.
+Comments are **internal** (your team) or **public** (also for customers, in a project with a [service desk](#service-desk)). **Visible To** can also limit an internal comment to a group you are in, to people who may edit issues, or to project administrators. Its author, the project lead and administrators always read it; for everyone else it does not exist, and it tells nobody but the people it mentions who may read it. An image pasted into a comment follows the comment: only you see it until you post, and then the people who may read the comment do. Their authors and project administrators can edit or remove them; a removed comment is hidden, not erased. Reactions are a fixed set of six.
 
 Mention someone with `@username` in a description or comment. They get a notification only if they may browse the project when it is sent. People also hear when an issue is assigned to them. Who else hears of a change is set per project: see [Notifications](#notifications).
 
@@ -459,7 +459,7 @@ Customers sign in at `/support/` with their account or single sign-on. They:
 
 - pick a desk and a request type, and fill in its form. While they type the summary, matching knowledge base articles are suggested;
 - follow **My Requests**: their own, those they take part in and those shared with their organisations;
-- add **Participants** to a request they raised, by whole username or email address: people who may use the same desk. A participant sees the request, replies and hears of replies, and may leave. The answer is the same for an unknown name and for someone without the desk;
+- add **Participants** to a request they raised, by whole username or email address: members of one of their own organisations who may use the same desk. Agents can add anyone who may use the desk. A participant sees the request, replies and hears of replies, and may leave. The answer is the same for an unknown name and for someone who cannot be added;
 - read and add public comments, attach files and download the files agents show on the portal;
 - rate a resolved request from 1 to 5, when the desk asks for ratings;
 - read help articles as plain text and say whether each helped.
@@ -468,7 +468,7 @@ The portal is limited per person: 10 new requests, 30 comments, 10 files and 120
 
 The portal takes signed-in browser sessions only. API keys and access tokens are refused there, whoever holds them; staff work requests through the issue routes.
 
-The person who raised a request, and its participants, hear of new public replies, status changes and its resolution, and may reply by email when [Email In](#email-in) is set up for the project. A reply from the address of the request's customer, of a participant, or of a member of the organisation it is shared with, becomes their public reply, authored as them; agents do not see the address.
+The person who raised a request, and its participants, hear of new public replies, status changes and its resolution, and may reply by email when [Email In](#email-in) is set up for the project. A reply from the address of the request's customer, of a participant, or of a member of the organisation it is shared with, becomes their public reply, authored as them; agents do not see the address. Mail to a request with a security level joins it only while its sender may see the request; otherwise it opens a new issue.
 
 ### Working Requests
 
@@ -680,7 +680,7 @@ Each kind has its own list in **Work Settings**, **General** (**Plugins With Fie
 
 ## Releases
 
-**Release** on a version (**Project Settings**, **Versions**) shows what is not done, linked merge requests still open and issues whose latest pipeline failed. Choose whether the issues not done move to another version, leave the version or stay, then release. The warnings do not stop a release. **Merge Into** puts a version's issues in another version and archives the first.
+**Release** on a version (**Project Settings**, **Versions**) shows what is not done, linked merge requests still open and issues whose latest pipeline failed. Choose whether the issues not done move to another version, leave the version or stay, then release. The warnings do not stop a release. **Merge Into** puts a version's issues in another version and archives the first. Both also change issues whose security level hides them from you, since the version leaves them all; the number you are told leaves them out, and the audit log counts them apart.
 
 **Releases Across Projects**, below the versions, ties versions of several projects into one release with one date. People see the versions of the projects they may browse; those who administer every project in it change it. **Release All** releases every version in it; issues not done stay in their versions.
 

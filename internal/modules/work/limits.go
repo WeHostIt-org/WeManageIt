@@ -33,6 +33,21 @@ CREATE TABLE IF NOT EXISTS work_issue_templates(
 CREATE UNIQUE INDEX IF NOT EXISTS work_issue_templates_name ON work_issue_templates(project_id,lower(name));
 INSERT INTO module_migrations VALUES('work',27) ON CONFLICT DO NOTHING;`
 
+// schemaV33 ties files pasted into a comment to it. A draft is such a file
+// before its comment is posted: only the person who added it sees it.
+const schemaV33 = `
+ALTER TABLE work_attachments ADD COLUMN IF NOT EXISTS comment_id uuid REFERENCES work_comments(id) ON DELETE RESTRICT,
+ ADD COLUMN IF NOT EXISTS draft boolean NOT NULL DEFAULT false;
+INSERT INTO module_migrations VALUES('work',33) ON CONFLICT DO NOTHING;`
+
+// indexesV33 makes a person's marks and preferences theirs in each tenant.
+// It runs once the tables have their tenant_id.
+const indexesV33 = `
+ALTER TABLE work_preferences DROP CONSTRAINT IF EXISTS work_preferences_pkey;
+ALTER TABLE work_preferences ADD PRIMARY KEY(tenant_id,user_id);
+ALTER TABLE work_marks DROP CONSTRAINT IF EXISTS work_marks_pkey;
+ALTER TABLE work_marks ADD PRIMARY KEY(tenant_id,user_id,kind,item_id);`
+
 // CommentLimit narrows who reads an internal comment: the members of a
 // group, or the people with a right in the project (edit or administer).
 // An empty kind is no limit.

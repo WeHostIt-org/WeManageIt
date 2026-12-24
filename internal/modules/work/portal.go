@@ -1023,6 +1023,10 @@ func (m *Module) setPortalFile(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	if in.Portal && m.guarded(ctx, a.ID) {
+		platform.Error(w, 409, "This file belongs to a comment only some people may read")
+		return
+	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE work_attachments SET portal=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), a.ID, in.Portal); err != nil {
 			return err

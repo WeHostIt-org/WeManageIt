@@ -277,10 +277,11 @@ func scanSprint(row pgx.Row) (Sprint, error) {
 	return s, nil
 }
 
-// totals fills a sprint's issue count and estimates.
-func (m *Module) totals(ctx context.Context, s *Sprint, unit string) error {
+// totals fills a sprint's issue count and estimates, of the issues the
+// person sees.
+func (m *Module) totals(ctx context.Context, v Viewer, s *Sprint, unit string) error {
 	return m.DB.QueryRow(ctx, `SELECT count(*),COALESCE(sum(`+estimateSQL(unit)+`),0),COALESCE(sum(`+estimateSQL(unit)+`) FILTER (WHERE st.category='done'),0)
- FROM work_issues i JOIN work_statuses st ON st.id=i.status_id AND st.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.sprint_id::text=$2 AND i.deleted_at IS NULL`,
+ FROM work_issues i JOIN work_statuses st ON st.id=i.status_id AND st.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.sprint_id::text=$2 AND i.deleted_at IS NULL AND `+v.sees("i"),
 		tenantOf(ctx), s.ID).Scan(&s.Issues, &s.Estimate, &s.Done)
 }
 
@@ -310,21 +311,19 @@ func (m *Module) listSprints(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "state is future, active or closed")
 		return
 	}
-	list, err := m.sprints(ctx, b, state)
+	list, err := m.sprints(ctx, v, b, state)
 	if err != nil {
 		fail(w, err, "Sprints")
 		return
 	}
-	for i := range list {
-		if err := m.hideReport(ctx, v, list[i].Report); err != nil {
-			fail(w, err, "Sprints")
-			return
-		}
+	if err := m.hideReports(ctx, v, list); err != nil {
+		fail(w, err, "Sprints")
+		return
 	}
 	platform.JSON(w, 200, list)
 }
 
-func (m *Module) sprints(ctx context.Context, b Board, state string) ([]Sprint, error) {
+func (m *Module) sprints(ctx context.Context, v Viewer, b Board, state string) ([]Sprint, error) {
 	rows, err := m.DB.Query(ctx, `SELECT `+sprintColumns+` FROM work_sprints s WHERE s.tenant_id=$1 AND s.board_id::text=$2 AND ($3='' OR s.state=$3)
  ORDER BY CASE s.state WHEN 'active' THEN 0 WHEN 'future' THEN 1 ELSE 2 END,CASE WHEN s.state='closed' THEN s.completed_at END DESC,s.position,s.created_at LIMIT 200`,
 		tenantOf(ctx), b.ID, state)
@@ -343,7 +342,7 @@ func (m *Module) sprints(ctx context.Context, b Board, state string) ([]Sprint, 
 	}
 	if len(ids) > 0 {
 		trows, err := m.DB.Query(ctx, `SELECT i.sprint_id::text,count(*),COALESCE(sum(`+estimateSQL(b.Config.Estimation)+`),0),COALESCE(sum(`+estimateSQL(b.Config.Estimation)+`) FILTER (WHERE st.category='done'),0)
- FROM work_issues i JOIN work_statuses st ON st.id=i.status_id AND st.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.sprint_id::text=ANY($2) AND i.deleted_at IS NULL GROUP BY i.sprint_id`, tenantOf(ctx), ids)
+ FROM work_issues i JOIN work_statuses st ON st.id=i.status_id AND st.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.sprint_id::text=ANY($2) AND i.deleted_at IS NULL AND `+v.sees("i")+` GROUP BY i.sprint_id`, tenantOf(ctx), ids)
 		if err != nil {
 			return nil, err
 		}
@@ -378,19 +377,18 @@ func (m *Module) getSprint(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Sprint")
 		return
 	}
-	if err := m.totals(ctx, &s, b.Config.Estimation); err != nil {
+	if err := m.totals(ctx, v, &s, b.Config.Estimation); err != nil {
 		fail(w, err, "Sprint")
 		return
 	}
 	if s.State == "active" {
-		rep, err := m.sprintReport(ctx, s, b.Config.Estimation)
+		rep, err := m.sprintReport(ctx, v, s, b.Config.Estimation)
 		if err != nil {
 			fail(w, err, "Sprint")
 			return
 		}
 		s.Report = &rep
-	}
-	if err := m.hideReport(ctx, v, s.Report); err != nil {
+	} else if err := m.hideReport(ctx, v, &s); err != nil {
 		fail(w, err, "Sprint")
 		return
 	}
@@ -498,11 +496,12 @@ func (m *Module) respondSprint(w http.ResponseWriter, r *http.Request, id string
 		fail(w, err, "Sprint")
 		return
 	}
-	if err := m.totals(ctx, &s, b.Config.Estimation); err != nil {
+	v := m.viewer(r)
+	if err := m.totals(ctx, v, &s, b.Config.Estimation); err != nil {
 		fail(w, err, "Sprint")
 		return
 	}
-	if err := m.hideReport(ctx, m.viewer(r), s.Report); err != nil {
+	if err := m.hideReport(ctx, v, &s); err != nil {
 		fail(w, err, "Sprint")
 		return
 	}
@@ -598,14 +597,16 @@ func (m *Module) startSprint(w http.ResponseWriter, r *http.Request) {
 	t := tenantOf(ctx)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		var active int
-		// One start at a time, so the count holds.
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM work_boards WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`, t, b.ID); err != nil {
+		// One start at a time, so the count holds: the next one waits here,
+		// and then counts (and reads the board's setting) after this commits.
+		var parallel bool
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((config->>'parallelSprints')::boolean,false) FROM work_boards WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`, t, b.ID).Scan(&parallel); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM work_sprints WHERE tenant_id=$1 AND board_id::text=$2 AND state='active'`, t, b.ID).Scan(&active); err != nil {
 			return err
 		}
-		if active > 0 && !b.Config.ParallelSprints {
+		if active > 0 && !parallel {
 			return refuse(409, "Complete the board's active sprint first")
 		}
 		if active >= maxActiveSprints {
@@ -701,7 +702,8 @@ func (m *Module) completeSprint(w http.ResponseWriter, r *http.Request) {
 		}
 		target = in.CarryTo
 	}
-	rep, err := m.sprintReport(ctx, s, b.Config.Estimation)
+	// What is kept is the whole sprint; each reader gets their part of it.
+	rep, err := m.sprintReport(ctx, Viewer{Admin: true}, s, b.Config.Estimation)
 	if err != nil {
 		fail(w, err, "Sprint")
 		return
@@ -749,10 +751,10 @@ func (m *Module) completeSprint(w http.ResponseWriter, r *http.Request) {
 }
 
 // sprintReport replays a sprint's events: what it committed to, what was
-// added and removed, and what was done, in unit.
-func (m *Module) sprintReport(ctx context.Context, s Sprint, unit string) (SprintReport, error) {
+// added and removed, and what was done, in unit, of the issues v sees.
+func (m *Module) sprintReport(ctx context.Context, v Viewer, s Sprint, unit string) (SprintReport, error) {
 	rep := SprintReport{Unit: unit, Issues: []ReportIssue{}}
-	events, err := m.sprintEvents(ctx, s.ID)
+	events, err := m.sprintEvents(ctx, v, s.ID)
 	if err != nil {
 		return rep, err
 	}
@@ -825,8 +827,9 @@ type sprintEvent struct {
 	at          time.Time
 }
 
-func (m *Module) sprintEvents(ctx context.Context, sprintID string) ([]sprintEvent, error) {
-	rows, err := m.DB.Query(ctx, `SELECT issue_id::text,kind,points::float8,minutes,tshirt::float8,at FROM work_sprint_events WHERE tenant_id=$1 AND sprint_id::text=$2 ORDER BY at,id LIMIT 200000`,
+func (m *Module) sprintEvents(ctx context.Context, v Viewer, sprintID string) ([]sprintEvent, error) {
+	rows, err := m.DB.Query(ctx, `SELECT e.issue_id::text,e.kind,e.points::float8,e.minutes,e.tshirt::float8,e.at FROM work_sprint_events e JOIN work_issues i ON i.id=e.issue_id AND i.tenant_id=e.tenant_id
+ WHERE e.tenant_id=$1 AND e.sprint_id::text=$2 AND `+v.sees("i")+` ORDER BY e.at,e.id LIMIT 200000`,
 		tenantOf(ctx), sprintID)
 	if err != nil {
 		return nil, err
@@ -901,7 +904,7 @@ func (m *Module) moveSprint(ctx context.Context, r *http.Request, v Viewer, p pr
 	}
 	return pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT i.id::text,i.key,COALESCE(i.sprint_id::text,''),COALESCE(s.state,''),COALESCE(s.name,'') FROM work_issues i LEFT JOIN work_sprints s ON s.id=i.sprint_id AND s.tenant_id=i.tenant_id
- WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.deleted_at IS NULL AND (upper(i.key)=ANY($3) OR upper(i.id::text)=ANY($3)) FOR UPDATE OF i`, t, p.ID, keys)
+ WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.deleted_at IS NULL AND (upper(i.key)=ANY($3) OR upper(i.id::text)=ANY($3)) AND `+v.sees("i")+` FOR UPDATE OF i`, t, p.ID, keys)
 		if err != nil {
 			return err
 		}
@@ -1089,7 +1092,7 @@ func (m *Module) backlog(w http.ResponseWriter, r *http.Request) {
 	}
 	where := strings.Join(cond, " AND ")
 	if b.Kind == "scrum" {
-		sprints, err := m.sprints(ctx, b, "")
+		sprints, err := m.sprints(ctx, v, b, "")
 		if err != nil {
 			fail(w, err, "Backlog")
 			return
@@ -1176,22 +1179,22 @@ func (m *Module) rankIssue(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if err := m.rank(ctx, r, x, p, in); err != nil {
+	if err := m.rank(ctx, r, v, x, p, in); err != nil {
 		fail(w, err, "Issue")
 		return
 	}
 	w.WriteHeader(204)
 }
 
-// rank resolves the neighbours (keys or IDs of the same project) and
-// moves the issue between them.
-func (m *Module) rank(ctx context.Context, r *http.Request, x issueRef, p projectRow, in RankInput) error {
+// rank resolves the neighbours (keys or IDs of issues of the same project
+// the person sees) and moves the issue between them.
+func (m *Module) rank(ctx context.Context, r *http.Request, v Viewer, x issueRef, p projectRow, in RankInput) error {
 	resolve := func(ref string) (string, error) {
 		if ref == "" {
 			return "", nil
 		}
 		var id string
-		if err := m.DB.QueryRow(ctx, `SELECT id::text FROM work_issues WHERE tenant_id=$1 AND project_id::text=$2 AND (key=upper($3) OR id::text=$3) AND deleted_at IS NULL`,
+		if err := m.DB.QueryRow(ctx, `SELECT i.id::text FROM work_issues i WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND (i.key=upper($3) OR i.id::text=$3) AND i.deleted_at IS NULL AND `+v.sees("i"),
 			tenantOf(ctx), p.ID, strings.TrimSpace(ref)).Scan(&id); err != nil {
 			return "", refuse(409, "The issue to rank next to is not in this project")
 		}

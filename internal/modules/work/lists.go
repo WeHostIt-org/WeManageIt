@@ -97,7 +97,7 @@ func (m *Module) putPreferences(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := m.DB.Exec(ctx, `INSERT INTO work_preferences(tenant_id,user_id,columns,view,shortcuts) VALUES($1,$2,$3,$4,$5)
- ON CONFLICT(user_id) DO UPDATE SET columns=EXCLUDED.columns,view=EXCLUDED.view,shortcuts=EXCLUDED.shortcuts,updated_at=now()`, tenantOf(ctx), v.UserID, in.Columns, in.View, in.Shortcuts); err != nil {
+ ON CONFLICT(tenant_id,user_id) DO UPDATE SET columns=EXCLUDED.columns,view=EXCLUDED.view,shortcuts=EXCLUDED.shortcuts,updated_at=now()`, tenantOf(ctx), v.UserID, in.Columns, in.View, in.Shortcuts); err != nil {
 		fail(w, err, "Preferences")
 		return
 	}

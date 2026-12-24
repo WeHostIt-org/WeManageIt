@@ -278,7 +278,7 @@ func (m *Module) majorDone(ctx context.Context, w http.ResponseWriter, p project
 		return
 	}
 	if said != "" {
-		m.postMajor(ctx, p.ID, x.key, said)
+		m.postMajor(ctx, p.ID, x, said)
 	}
 	platform.JSON(w, 200, view.shown())
 }
@@ -748,13 +748,15 @@ func (m *Module) startPostmortem(ctx context.Context, r *http.Request, x issueRe
 }
 
 // postMajor posts a major-incident event to the project's chat Alerter
-// when the project posts major incidents there, in the background.
-func (m *Module) postMajor(ctx context.Context, projectID, key, text string) {
+// when the project posts major incidents there, in the background. A room
+// has its own readers: an issue with a security level is not posted.
+func (m *Module) postMajor(ctx context.Context, projectID string, x issueRef, text string) {
+	key := x.key
 	if m.Chat == nil {
 		return
 	}
 	s := m.chatOf(ctx, projectID)
-	if s.AlerterID == "" || !slices.Contains(s.Events, "major") {
+	if s.AlerterID == "" || !slices.Contains(s.Events, "major") || m.restricted(ctx, x.id) {
 		return
 	}
 	if err := m.allow(ctx, "project:"+projectID, "chat", 60); err != nil {

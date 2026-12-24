@@ -197938,6 +197938,9 @@
       "WorkAttachment": {
         "additionalProperties": false,
         "properties": {
+          "commentId": {
+            "type": "string"
+          },
           "contentType": {
             "type": "string"
           },
@@ -608094,7 +608097,7 @@
         "x-access": "user"
       },
       "get": {
-        "description": "Browse permission. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.",
+        "description": "Browse permission, and to read the comment the file was pasted into. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.",
         "operationId": "get_api_work_attachments_id_",
         "parameters": [
           {
@@ -608226,7 +608229,7 @@
     },
     "/api/work/attachments/{id}/portal": {
       "put": {
-        "description": "Edit permission. portal shows the file to the request's customers, or stops. Audited as work.attachment.portal.",
+        "description": "Edit permission. portal shows the file to the request's customers, or stops. 409 for a file of a comment limited to some people. Audited as work.attachment.portal.",
         "operationId": "put_api_work_attachments_id_portal",
         "parameters": [
           {
@@ -618349,7 +618352,7 @@
     },
     "/api/work/issues/{issue}/attachments": {
       "get": {
-        "description": "Browse permission.",
+        "description": "Browse permission. A file pasted into a comment (commentId) is listed only for people who may read that comment.",
         "operationId": "get_api_work_issues_issue_attachments",
         "parameters": [
           {
@@ -618482,7 +618485,7 @@
         "x-access": "user"
       },
       "post": {
-        "description": "Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. Audited.",
+        "description": "Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. With draft=true only the uploader sees the file until a comment of theirs that shows it (/api/work/attachments/{id} in its text) is saved; then the people who may read that comment do. Audited.",
         "operationId": "post_api_work_issues_issue_attachments",
         "parameters": [
           {

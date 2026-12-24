@@ -17017,7 +17017,7 @@ class Operations:
     def list_issue_s_files(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List an issue's files.
 
-        Browse permission.
+        Browse permission. A file pasted into a comment (commentId) is listed only for people who may read that comment.
 
         ``GET /api/work/issues/{issue}/attachments`` · requires any role.
         """
@@ -17026,7 +17026,7 @@ class Operations:
     def attach_file(self, issue: str, body: Any) -> Any:
         """Attach a file.
 
-        Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. Audited.
+        Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. With draft=true only the uploader sees the file until a comment of theirs that shows it (/api/work/attachments/{id} in its text) is saved; then the people who may read that comment do. Audited.
 
         ``POST /api/work/issues/{issue}/attachments`` · requires any role.
         Body schema: ``WebsiteImage`` in the OpenAPI contract.
@@ -17036,7 +17036,7 @@ class Operations:
     def download_issue_s_file(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Download an issue's file.
 
-        Browse permission. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.
+        Browse permission, and to read the comment the file was pasted into. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.
 
         ``GET /api/work/attachments/{id}`` · requires any role.
         """
@@ -18188,7 +18188,7 @@ class Operations:
     def show_file_on_portal(self, id: str, body: Any) -> Any:
         """Show a file on the portal.
 
-        Edit permission. portal shows the file to the request's customers, or stops. Audited as work.attachment.portal.
+        Edit permission. portal shows the file to the request's customers, or stops. 409 for a file of a comment limited to some people. Audited as work.attachment.portal.
 
         ``PUT /api/work/attachments/{id}/portal`` · requires any role.
         Body schema: ``WorkPortalFileInput`` in the OpenAPI contract.

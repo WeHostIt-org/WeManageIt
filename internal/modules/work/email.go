@@ -410,24 +410,55 @@ func (m *Module) takeEmail(ctx context.Context, r *http.Request, p projectRow, m
 }
 
 // mayReply says whether mail from addr may join an issue: its sender first
-// wrote it by email, or it is the address of the issue's reporter or of
-// someone watching it.
+// wrote it by email, or it is the address of the issue's reporter, of
+// someone watching it, or of someone who takes part in the request or is in
+// the organisation it is shared with. Mail to an issue with a security level
+// joins it only while the account with that address sees the issue.
 func (m *Module) mayReply(ctx context.Context, p projectRow, key, addr string) bool {
-	var ok bool
-	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_issues i WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.key=$3 AND (
+	var id string
+	var restricted bool
+	if m.DB.QueryRow(ctx, `SELECT i.id::text,i.security_id IS NOT NULL FROM work_issues i WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.key=$3 AND (
  EXISTS(SELECT 1 FROM work_email_threads t WHERE t.tenant_id=i.tenant_id AND t.issue_id=i.id AND t.sender=$4)
  OR EXISTS(SELECT 1 FROM users u WHERE u.id::text=i.reporter_id AND lower(COALESCE(to_jsonb(u)->>'email',''))=$4)
- OR EXISTS(SELECT 1 FROM work_watchers x JOIN users u ON u.id::text=x.user_id WHERE x.tenant_id=i.tenant_id AND x.issue_id=i.id AND lower(COALESCE(to_jsonb(u)->>'email',''))=$4)))`,
-		tenantOf(ctx), p.ID, key, addr).Scan(&ok)
-	return ok
+ OR EXISTS(SELECT 1 FROM work_watchers x JOIN users u ON u.id::text=x.user_id WHERE x.tenant_id=i.tenant_id AND x.issue_id=i.id AND lower(COALESCE(to_jsonb(u)->>'email',''))=$4)
+ OR i.request_type_id IS NOT NULL AND EXISTS(SELECT 1 FROM users u WHERE lower(COALESCE(to_jsonb(u)->>'email',''))=$4 AND (`+takesPart("u.id::text")+`
+  OR EXISTS(SELECT 1 FROM work_org_members x WHERE x.tenant_id=i.tenant_id AND x.org_id=i.org_id AND x.user_id=u.id::text))))`,
+		tenantOf(ctx), p.ID, key, addr).Scan(&id, &restricted) != nil {
+		return false
+	}
+	if !restricted {
+		return true
+	}
+	rows, err := m.DB.Query(ctx, `SELECT u.id::text FROM users u WHERE lower(COALESCE(to_jsonb(u)->>'email',''))=$1 LIMIT 20`, addr)
+	if err != nil {
+		return false
+	}
+	accounts, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return false
+	}
+	for _, one := range accounts {
+		u, ok := m.principal(ctx, one)
+		if !ok {
+			continue
+		}
+		v := m.viewerOf(ctx, u)
+		if _, _, _, err := m.issue(ctx, v, id); err == nil {
+			return true
+		}
+		if _, err := m.portalRequest(ctx, v, key); err == nil {
+			return true
+		}
+	}
+	// Somebody without an account who wrote the issue by email.
+	return len(accounts) == 0
 }
 
 // customerEmailReply adds mail from a request's customer as their public
 // reply: the sender's address (which passed the desk's sender and DKIM or
 // DMARC checks) belongs to one active customer account, and that customer
 // raised the request, takes part in it or is in the organisation it is
-// shared with. The
-// comment is authored as the customer and shows no address. It answers
+// shared with, and still sees it on the portal. The comment is authored as the customer and shows no address. It answers
 // false, and adds nothing, when the mail is not from such a customer.
 func (m *Module) customerEmailReply(ctx context.Context, r *http.Request, p projectRow, key, addr, text string) (bool, error) {
 	t := tenantOf(ctx)
@@ -438,6 +469,13 @@ func (m *Module) customerEmailReply(ctx context.Context, r *http.Request, p proj
   AND (u.id::text=i.reporter_id OR `+takesPart("u.id::text")+` OR EXISTS(SELECT 1 FROM work_org_members x WHERE x.tenant_id=i.tenant_id AND x.org_id=i.org_id AND x.user_id=u.id::text))
   AND (SELECT count(*) FROM users c WHERE lower(to_jsonb(c)->>'email')=$4) = 1`, t, p.ID, key, addr).Scan(&issueID, &reporterID, &userID, &name)
 	if err != nil {
+		return false, nil
+	}
+	u, ok := m.principal(ctx, userID)
+	if !ok {
+		return false, nil
+	}
+	if _, err := m.portalRequest(ctx, m.viewerOf(ctx, u), key); err != nil {
 		return false, nil
 	}
 	body, err := clean(text, 65536, "Comment")

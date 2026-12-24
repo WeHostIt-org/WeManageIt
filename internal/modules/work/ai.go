@@ -235,7 +235,7 @@ func (m *Module) aiHelper(w http.ResponseWriter, r *http.Request) {
 	var people []choice
 	var comps []choice
 	if in.Helper == "suggest" {
-		if people, comps, err = m.suggestChoices(ctx, p); err != nil {
+		if people, comps, err = m.suggestChoices(ctx, v, p); err != nil {
 			fail(w, err, "Issue")
 			return
 		}
@@ -272,9 +272,9 @@ type choice struct{ id, name string }
 
 // suggestChoices are the people who were assigned issues in the project
 // lately and the project's components.
-func (m *Module) suggestChoices(ctx context.Context, p projectRow) ([]choice, []choice, error) {
-	rows, err := m.DB.Query(ctx, `SELECT assignee_id,max(assignee_name) FROM work_issues WHERE tenant_id=$1 AND project_id::text=$2 AND assignee_id<>'' AND deleted_at IS NULL
- AND updated_at>now()-interval '180 days' GROUP BY assignee_id ORDER BY count(*) DESC LIMIT 25`, tenantOf(ctx), p.ID)
+func (m *Module) suggestChoices(ctx context.Context, v Viewer, p projectRow) ([]choice, []choice, error) {
+	rows, err := m.DB.Query(ctx, `SELECT i.assignee_id,max(i.assignee_name) FROM work_issues i WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND i.assignee_id<>'' AND i.deleted_at IS NULL
+ AND i.updated_at>now()-interval '180 days' AND `+v.sees("i")+` GROUP BY i.assignee_id ORDER BY count(*) DESC LIMIT 25`, tenantOf(ctx), p.ID)
 	if err != nil {
 		return nil, nil, err
 	}

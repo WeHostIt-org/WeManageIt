@@ -99573,6 +99573,8 @@ pub struct WorkAskSearchResult {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct WorkAttachment {
+    #[serde(rename = "commentId")]
+    pub comment_id: ::std::string::String,
     #[serde(rename = "contentType")]
     pub content_type: ::std::string::String,
     #[serde(rename = "createdAt")]

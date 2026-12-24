@@ -58,6 +58,32 @@ func TestBoardProjects(t *testing.T) {
 	if got := keys(one); !slices.Equal(got, []string{issues["ONE"].Key}) {
 		t.Fatalf("one project: %v", got)
 	}
+	// The board names the other projects only to people who may browse them,
+	// and a change by somebody who does not see one leaves it there.
+	named := func(who person) (out []int) {
+		t.Helper()
+		out = append(out, len(decode[Board](t, h.call(who, "GET", "/api/work/boards/"+b.ID, nil, 200)).Config.ProjectIDs))
+		out = append(out, len(decode[[]Board](t, h.call(who, "GET", "/api/work/boards?project=ONE", nil, 200))[0].Config.ProjectIDs))
+		return append(out, len(decode[BoardView](t, h.call(who, "GET", "/api/work/boards/"+b.ID+"/cards", nil, 200)).Board.Config.ProjectIDs))
+	}
+	if got := named(both); !slices.Equal(got, []int{1, 1, 1}) {
+		t.Fatalf("named to someone who sees both: %v", got)
+	}
+	if got := named(one); !slices.Equal(got, []int{0, 0, 0}) {
+		t.Fatalf("named to someone who sees one: %v", got)
+	}
+	rules := decode[Rules](t, h.call(admin, "GET", "/api/work/projects/ONE/rules", nil, 200))
+	h.call(admin, "PUT", "/api/work/projects/ONE/rules", RulesInput{Fingerprint: rules.Fingerprint, Rules: []Rule{
+		{PrincipalKind: "user", PrincipalID: both.id, Permissions: []string{"browse", "edit", "transition"}},
+		{PrincipalKind: "user", PrincipalID: one.id, Permissions: []string{"browse", "edit", "transition", "administer"}}}}, 200)
+	seen := decode[Board](t, h.call(one, "GET", "/api/work/boards/"+b.ID, nil, 200))
+	seen = decode[Board](t, h.call(one, "PUT", "/api/work/boards/"+b.ID, BoardInput{Name: "Together Again", Config: &seen.Config, Version: seen.Version}, 200))
+	if len(seen.Config.ProjectIDs) != 0 {
+		t.Fatalf("the answer names %v", seen.Config.ProjectIDs)
+	}
+	if got := named(both); !slices.Equal(got, []int{1, 1, 1}) {
+		t.Fatalf("a change dropped a project its author does not see: %v", got)
+	}
 	h.call(stranger, "GET", "/api/work/boards/"+b.ID+"/cards", nil, 404)
 	h.call(other, "GET", "/api/work/boards/"+b.ID+"/cards", nil, 404)
 

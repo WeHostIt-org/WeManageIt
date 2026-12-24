@@ -492,11 +492,12 @@ func monday(t time.Time) time.Time {
 	return t.AddDate(0, 0, -((int(t.Weekday()) + 6) % 7))
 }
 
-// deliveryReport answers a project's delivery measures. Issues with a
-// security level count in the numbers, and are never named.
+// deliveryReport answers a project's delivery measures. The lead time comes
+// from the issues the person sees only.
 func (m *Module) deliveryReport(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p, _, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
+	v := m.viewer(r)
+	p, _, err := m.project(ctx, v, r.PathValue("project"))
 	if err != nil {
 		fail(w, err, "Project")
 		return
@@ -528,7 +529,7 @@ func (m *Module) deliveryReport(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err = m.DB.Query(ctx, `SELECT d.environment,d.succeeded,d.finished_at,
  COALESCE((SELECT array_agg(f.first) FROM (SELECT min(f.created_at) AS first FROM work_refs f JOIN work_issues i ON i.id=f.issue_id AND i.tenant_id=f.tenant_id
-  WHERE f.tenant_id=d.tenant_id AND i.key=ANY(d.issue_keys) AND f.kind IN('branch','commit','merge_request') GROUP BY i.id) f),'{}')
+  WHERE f.tenant_id=d.tenant_id AND i.key=ANY(d.issue_keys) AND f.kind IN('branch','commit','merge_request') AND `+v.sees("i")+` GROUP BY i.id) f),'{}')
  FROM work_deployments d WHERE d.tenant_id=$1 AND d.project_id::text=$2 AND d.finished_at>=$3 AND ($4='' OR d.environment=$4) ORDER BY d.finished_at LIMIT 5000`, tenantOf(ctx), p.ID, since, env)
 	if err != nil {
 		fail(w, err, "Report")

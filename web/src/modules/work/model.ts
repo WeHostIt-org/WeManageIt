@@ -561,6 +561,8 @@ export type Attachment = {
   createdAt: string;
   /** portal files are shown to the request's customers. */
   portal?: boolean;
+  /** commentId is the comment the file was pasted into. */
+  commentId?: string;
 };
 
 export type Link = {

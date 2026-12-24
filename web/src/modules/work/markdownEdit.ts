@@ -16,6 +16,11 @@ export const issueView = {
 export const attachedImage = (id: string, name: string) =>
   `![${name.replace(/[[\]\\]/g, "").replace(/\.[a-z0-9]+$/i, "")}](/api/work/attachments/${id}?inline=true)`;
 
+/** docsLink is a stored link to a Docs page, or nothing when it is any other
+ * address. */
+export const docsLink = (link: string) =>
+  link.startsWith("#docs/") ? link : undefined;
+
 export type Selection = { text: string; from: number; to: number };
 
 /** insertAt replaces the selection and puts the caret after the new text. */

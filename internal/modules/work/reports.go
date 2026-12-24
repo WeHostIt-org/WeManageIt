@@ -87,7 +87,7 @@ func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 	case "burndown", "burnup", "sprint":
 		err = m.sprintChart(ctx, v, b, q.Get("sprint"), &out)
 	case "velocity":
-		err = m.velocity(ctx, b, &out)
+		err = m.velocity(ctx, v, b, &out)
 	case "release-burndown":
 		err = m.releaseBurndown(ctx, v, b, p, q.Get("version"), days, &out)
 	case "epic", "version":
@@ -146,7 +146,7 @@ func (m *Module) sprintChart(ctx context.Context, v Viewer, b Board, id string, 
 			return errNotFound
 		}
 	} else {
-		list, err := m.sprints(ctx, b, "")
+		list, err := m.sprints(ctx, v, b, "")
 		if err != nil {
 			return err
 		}
@@ -163,22 +163,22 @@ func (m *Module) sprintChart(ctx context.Context, v Viewer, b Board, id string, 
 		return nil
 	}
 	unit := b.Config.Estimation
+	if err := m.hideReport(ctx, v, &s); err != nil {
+		return err
+	}
 	if out.Kind == "sprint" {
 		rep := s.Report
 		if rep == nil || s.State == "active" {
-			r, err := m.sprintReport(ctx, s, unit)
+			r, err := m.sprintReport(ctx, v, s, unit)
 			if err != nil {
 				return err
 			}
 			rep = &r
 		}
-		if err := m.hideReport(ctx, v, rep); err != nil {
-			return err
-		}
 		out.Sprint = rep
 		return nil
 	}
-	events, err := m.sprintEvents(ctx, s.ID)
+	events, err := m.sprintEvents(ctx, v, s.ID)
 	if err != nil {
 		return err
 	}
@@ -252,13 +252,16 @@ func (m *Module) sprintChart(ctx context.Context, v Viewer, b Board, id string, 
 }
 
 // velocity is what the last seven closed sprints committed to and did.
-func (m *Module) velocity(ctx context.Context, b Board, out *Report) error {
-	list, err := m.sprints(ctx, b, "closed")
+func (m *Module) velocity(ctx context.Context, v Viewer, b Board, out *Report) error {
+	list, err := m.sprints(ctx, v, b, "closed")
 	if err != nil {
 		return err
 	}
 	if len(list) > 7 {
 		list = list[:7]
+	}
+	if err := m.hideReports(ctx, v, list); err != nil {
+		return err
 	}
 	slices.Reverse(list)
 	committed := ReportBars{Label: "Committed", Values: []float64{}}

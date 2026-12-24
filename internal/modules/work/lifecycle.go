@@ -209,10 +209,12 @@ func (m *Module) cloneOne(ctx context.Context, r *http.Request, v Viewer, p proj
 	return id, err
 }
 
-// cloneFilesTx copies an issue's files to another issue.
+// cloneFilesTx copies an issue's files to another issue, but for drafts and
+// those of comments only some people may read.
 func cloneFilesTx(ctx context.Context, tx pgx.Tx, v Viewer, from, to string) error {
 	t := tenantOf(ctx)
-	rows, err := tx.Query(ctx, `SELECT id::text,size FROM work_attachments WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL ORDER BY created_at,id`, t, from)
+	rows, err := tx.Query(ctx, `SELECT a.id::text,a.size FROM work_attachments a WHERE a.tenant_id=$1 AND a.issue_id::text=$2 AND a.deleted_at IS NULL AND NOT a.draft
+ AND NOT EXISTS(SELECT 1 FROM work_comments c WHERE c.tenant_id=a.tenant_id AND c.id=a.comment_id AND c.limit_kind<>'') ORDER BY a.created_at,a.id`, t, from)
 	if err != nil {
 		return err
 	}
@@ -496,7 +498,7 @@ func (m *Module) planMove(ctx context.Context, r *http.Request, v Viewer, x issu
 			mv.plan.Required = append(mv.plan.Required, f)
 		}
 	}
-	levels, err := m.securityLevels(ctx, target.ID)
+	levels, err := m.securityLevels(ctx, v, target.ID)
 	if err != nil {
 		return mv, err
 	}

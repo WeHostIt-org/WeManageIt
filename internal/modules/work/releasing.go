@@ -77,7 +77,7 @@ type MergeVersionInput struct {
 	Into string `json:"into"`
 }
 
-// VersionMoved says how many issues changed.
+// VersionMoved says how many issues the person sees changed.
 type VersionMoved struct {
 	Issues int `json:"issues"`
 }
@@ -93,7 +93,7 @@ func (m *Module) releaseCheck(w http.ResponseWriter, r *http.Request) {
 	v, t := m.viewer(r), tenantOf(ctx)
 	out := ReleaseCheck{Issues: []ReleaseIssue{}, MergeRequests: []ReleaseRef{}, Pipelines: []ReleaseRef{}}
 	from := ` FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND $3::uuid=ANY(i.fix_version_ids) AND i.deleted_at IS NULL`
-	if err = m.DB.QueryRow(ctx, `SELECT count(*)`+from+` AND s.category<>'done'`, t, p.ID, id).Scan(&out.Open); err != nil {
+	if err = m.DB.QueryRow(ctx, `SELECT count(*)`+from+` AND s.category<>'done' AND `+v.sees("i"), t, p.ID, id).Scan(&out.Open); err != nil {
 		fail(w, err, "Version")
 		return
 	}
@@ -136,32 +136,39 @@ func (m *Module) releaseCheck(w http.ResponseWriter, r *http.Request) {
 
 // swapVersionTx takes a version off issues of the project, and puts
 // another one on unless into is empty, with a line in each history. cond
-// narrows the issues i (with their status s).
-func swapVersionTx(ctx context.Context, tx pgx.Tx, v Viewer, projectID, column, id, into, cond string) (int, error) {
+// narrows the issues i (with their status s). Issues the person may not see
+// change too, since the version goes; the second number says how many, for
+// the audit log only.
+func swapVersionTx(ctx context.Context, tx pgx.Tx, v Viewer, projectID, column, id, into, cond string) (int, int, error) {
 	field := map[string]string{"fix_version_ids": "fixVersions", "affected_version_ids": "affectedVersions"}[column]
-	rows, err := tx.Query(ctx, `SELECT i.id::text,i.`+column+`::text[] FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
+	rows, err := tx.Query(ctx, `SELECT i.id::text,i.`+column+`::text[],`+v.sees("i")+` FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
  WHERE i.tenant_id=$1 AND i.project_id::text=$2 AND $3::uuid=ANY(i.`+column+`) AND i.deleted_at IS NULL`+cond+` ORDER BY i.number FOR UPDATE OF i`, tenantOf(ctx), projectID, id)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	type row struct {
 		id   string
 		list []string
+		seen bool
 	}
 	var list []row
 	for rows.Next() {
 		var x row
-		if err := rows.Scan(&x.id, &x.list); err != nil {
+		if err := rows.Scan(&x.id, &x.list, &x.seen); err != nil {
 			rows.Close()
-			return 0, err
+			return 0, 0, err
 		}
 		list = append(list, x)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
+	hidden := 0
 	for _, x := range list {
+		if !x.seen {
+			hidden++
+		}
 		next := []string{}
 		for _, one := range x.list {
 			if one == id {
@@ -172,13 +179,13 @@ func swapVersionTx(ctx context.Context, tx pgx.Tx, v Viewer, projectID, column, 
 			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE work_issues SET `+column+`=$3::uuid[],revision=revision+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), x.id, next); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		if err := historyTx(ctx, tx, x.id, v, field, strings.Join(x.list, ", "), strings.Join(next, ", ")); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 	}
-	return len(list), nil
+	return len(list) - hidden, hidden, nil
 }
 
 // openVersion checks a version of the project that issues may move to.
@@ -222,7 +229,7 @@ func (m *Module) releaseVersion(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	v, moved := m.viewer(r), 0
+	v, moved, hidden := m.viewer(r), 0, 0
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE work_versions SET released=true,release_date=$3::date,start_date=CASE WHEN start_date>$3::date THEN NULL ELSE start_date END WHERE tenant_id=$1 AND id::text=$2 AND NOT released`, tenantOf(ctx), id, in.Date)
 		if err != nil {
@@ -232,11 +239,11 @@ func (m *Module) releaseVersion(w http.ResponseWriter, r *http.Request) {
 			return refuse(409, "The version is released already")
 		}
 		if in.MoveTo != "" {
-			if moved, err = swapVersionTx(ctx, tx, v, p.ID, "fix_version_ids", id, into, " AND s.category<>'done'"); err != nil {
+			if moved, hidden, err = swapVersionTx(ctx, tx, v, p.ID, "fix_version_ids", id, into, " AND s.category<>'done'"); err != nil {
 				return err
 			}
 		}
-		return platform.AuditTx(ctx, tx, r, "work.version.release", id, "success", nil, map[string]any{"date": in.Date, "moveTo": in.MoveTo, "issues": moved})
+		return platform.AuditTx(ctx, tx, r, "work.version.release", id, "success", nil, map[string]any{"date": in.Date, "moveTo": in.MoveTo, "issues": moved, "hiddenIssues": hidden})
 	})
 	if err != nil {
 		fail(w, err, "Version")
@@ -267,7 +274,7 @@ func (m *Module) mergeVersion(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Version")
 		return
 	}
-	v, moved := m.viewer(r), 0
+	v, moved, hidden := m.viewer(r), 0, 0
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE work_versions SET archived=true WHERE tenant_id=$1 AND id::text=$2 AND NOT released AND NOT archived`, tenantOf(ctx), id)
 		if err != nil {
@@ -277,11 +284,11 @@ func (m *Module) mergeVersion(w http.ResponseWriter, r *http.Request) {
 			return refuse(409, "Only a version that is neither released nor archived merges into another")
 		}
 		for _, col := range []string{"fix_version_ids", "affected_version_ids"} {
-			n, err := swapVersionTx(ctx, tx, v, p.ID, col, id, in.Into, "")
+			n, h, err := swapVersionTx(ctx, tx, v, p.ID, col, id, in.Into, "")
 			if err != nil {
 				return err
 			}
-			moved += n
+			moved, hidden = moved+n, hidden+h
 		}
 		// Shared releases follow to the version that stays.
 		if _, err := tx.Exec(ctx, `INSERT INTO work_release_versions(tenant_id,release_id,version_id) SELECT $1,release_id,$3::uuid FROM work_release_versions WHERE tenant_id=$1 AND version_id::text=$2 ON CONFLICT DO NOTHING`, tenantOf(ctx), id, in.Into); err != nil {
@@ -290,7 +297,7 @@ func (m *Module) mergeVersion(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `DELETE FROM work_release_versions WHERE tenant_id=$1 AND version_id::text=$2`, tenantOf(ctx), id); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "work.version.merge", id, "success", nil, map[string]any{"into": in.Into, "issues": moved})
+		return platform.AuditTx(ctx, tx, r, "work.version.merge", id, "success", nil, map[string]any{"into": in.Into, "issues": moved, "hiddenIssues": hidden})
 	})
 	if err != nil {
 		fail(w, err, "Version")

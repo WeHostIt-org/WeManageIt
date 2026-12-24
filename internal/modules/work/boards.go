@@ -251,22 +251,39 @@ func (m *Module) boardProjects(ctx context.Context, v Viewer, b Board) ([]string
 	return ids, nil
 }
 
+// hideProjects takes the projects the person may not browse out of what a
+// board says it shows.
+func (m *Module) hideProjects(ctx context.Context, v Viewer, b *Board) error {
+	if len(b.Config.ProjectIDs) == 0 {
+		return nil
+	}
+	cans, _, err := m.browsable(ctx, v)
+	b.Config.ProjectIDs = slices.DeleteFunc(b.Config.ProjectIDs, func(id string) bool { return !cans[id]["browse"] })
+	return err
+}
+
 // checkProjects checks the other projects of a board. The person adds only
 // projects they may browse; ones the board has (was) stay, seen or not.
 func (m *Module) checkProjects(ctx context.Context, v Viewer, c *BoardConfig, kind, own string, was []string) error {
 	c.ProjectIDs = slices.DeleteFunc(unique(c.ProjectIDs), func(id string) bool { return id == own })
-	if len(c.ProjectIDs) == 0 {
+	if len(c.ProjectIDs)+len(was) == 0 {
 		return nil
 	}
 	if kind != "kanban" {
 		return refuse(400, "Only kanban boards show more than one project")
 	}
-	if len(c.ProjectIDs) > maxBoardProjects {
-		return refuse(400, "A board shows at most 20 other projects")
-	}
 	cans, _, err := m.browsable(ctx, v)
 	if err != nil {
 		return err
+	}
+	// The person was not shown these, so leaving them out takes none off.
+	for _, id := range was {
+		if !cans[id]["browse"] && !slices.Contains(c.ProjectIDs, id) {
+			c.ProjectIDs = append(c.ProjectIDs, id)
+		}
+	}
+	if len(c.ProjectIDs) > maxBoardProjects {
+		return refuse(400, "A board shows at most 20 other projects")
 	}
 	for _, id := range c.ProjectIDs {
 		if !cans[id]["browse"] && !slices.Contains(was, id) {
@@ -332,6 +349,7 @@ func (m *Module) listBoards(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range list {
 		c := cans[list[i].ProjectID]
+		list[i].Config.ProjectIDs = slices.DeleteFunc(list[i].Config.ProjectIDs, func(id string) bool { return !cans[id]["browse"] })
 		list[i].CanEdit, list[i].CanPlan = c["administer"], c["sprints"] && list[i].Kind == "scrum"
 	}
 	if list == nil {
@@ -341,7 +359,11 @@ func (m *Module) listBoards(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) getBoard(w http.ResponseWriter, r *http.Request) {
-	b, _, _, err := m.board(r.Context(), m.viewer(r), r.PathValue("id"))
+	v := m.viewer(r)
+	b, _, _, err := m.board(r.Context(), v, r.PathValue("id"))
+	if err == nil {
+		err = m.hideProjects(r.Context(), v, &b)
+	}
 	if err != nil {
 		fail(w, err, "Board")
 		return
@@ -614,6 +636,9 @@ func (m *Module) updateBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, _, _, err = m.board(ctx, v, b.ID)
+	if err == nil {
+		err = m.hideProjects(ctx, v, &b)
+	}
 	if err != nil {
 		fail(w, err, "Board")
 		return
@@ -633,6 +658,9 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projects, err := m.boardProjects(ctx, v, b)
+	if err == nil {
+		err = m.hideProjects(ctx, v, &b)
+	}
 	if err != nil {
 		fail(w, err, "Board")
 		return
@@ -650,7 +678,7 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		cond += ` AND i.type_id=ANY($4::uuid[])`
 	}
 	if b.Kind == "scrum" {
-		sprints, err := m.sprints(ctx, b, "active")
+		sprints, err := m.sprints(ctx, v, b, "active")
 		if err != nil {
 			fail(w, err, "Board")
 			return
@@ -908,7 +936,7 @@ func (m *Module) moveCard(w http.ResponseWriter, r *http.Request) {
 				platform.Error(w, 403, "You may not rank issues in this project")
 				return
 			}
-		} else if err := m.rank(ctx, r, x, p, RankInput{Before: in.Before, After: in.After}); err != nil {
+		} else if err := m.rank(ctx, r, v, x, p, RankInput{Before: in.Before, After: in.After}); err != nil {
 			fail(w, err, "Issue")
 			return
 		}

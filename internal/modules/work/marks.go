@@ -116,7 +116,7 @@ func (m *Module) markItem(w http.ResponseWriter, r *http.Request, mark string) {
 			}
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO work_marks(tenant_id,user_id,kind,item_id,starred,viewed_at) VALUES($1,$2,$3,$4,$5,CASE WHEN $6 THEN now() END)
- ON CONFLICT(user_id,kind,item_id) DO UPDATE SET `+set, tenantOf(ctx), v.UserID, item.Kind, item.ID, mark == "star", mark == "visit")
+ ON CONFLICT(tenant_id,user_id,kind,item_id) DO UPDATE SET `+set, tenantOf(ctx), v.UserID, item.Kind, item.ID, mark == "star", mark == "visit")
 		return err
 	})
 	if err != nil {

@@ -86,10 +86,12 @@ import "./work.css";
 
 const enc = encodeURIComponent;
 
-/** attachImage attaches an image to an issue, for its text to show. */
-async function attachImage(issue: Issue, file: File) {
+/** attachImage attaches an image to an issue, for its text to show. One for
+ * a comment is seen by nobody else until the comment is saved, and then by
+ * the people who may read the comment. */
+async function attachImage(issue: Issue, file: File, comment = false) {
   const a = await api<Attachment>(
-    `/work/issues/${enc(issue.key)}/attachments?name=${enc(file.name || "image.png")}`,
+    `/work/issues/${enc(issue.key)}/attachments?name=${enc(file.name || "image.png")}${comment ? "&draft=true" : ""}`,
     "POST",
     file,
   );
@@ -1143,7 +1145,7 @@ function Comments({
                   onChange={(body) => setEditing((x) => x && { ...x, body })}
                   onImage={
                     can(issue, "edit")
-                      ? (f) => attachImage(issue, f)
+                      ? (f) => attachImage(issue, f, true)
                       : undefined
                   }
                 />
@@ -1224,7 +1226,9 @@ function Comments({
               value={body}
               onChange={setBody}
               onImage={
-                can(issue, "edit") ? (f) => attachImage(issue, f) : undefined
+                can(issue, "edit")
+                  ? (f) => attachImage(issue, f, true)
+                  : undefined
               }
             />
           </div>

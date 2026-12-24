@@ -38,7 +38,11 @@ func TestParticipants(t *testing.T) {
 		}
 		return p
 	}
-	cara, cole, mona := customer("cara"), customer("cole"), customer("mona")
+	cara, cole, mona, dora := customer("cara"), customer("cole"), customer("mona"), customer("dora")
+	org := decode[Org](t, h.call(admin, "POST", "/api/work/orgs", Org{Name: "Example Org"}, 201))
+	for _, p := range []person{cara, cole, mona} {
+		h.call(admin, "PUT", "/api/work/orgs/"+org.ID+"/members/"+p.id, nil, 204)
+	}
 	mux := http.NewServeMux()
 	h.m.RegisterPortal(mux)
 	portal := func(p person, method, path string, body any, want int) []byte {
@@ -72,7 +76,7 @@ func TestParticipants(t *testing.T) {
 	h.call(admin, "PUT", "/api/work/projects/HELP/rules", RulesInput{Fingerprint: rules.Fingerprint, Rules: []Rule{
 		{PrincipalKind: "user", PrincipalID: agent.id, Permissions: []string{"browse", "create", "edit", "comment", "transition"}},
 		{PrincipalKind: "user", PrincipalID: reader.id, Permissions: []string{"browse"}}}}, 200)
-	h.call(admin, "PUT", "/api/work/projects/HELP/desk-access", []DeskAccess{{Kind: "user", PrincipalID: cara.id}, {Kind: "user", PrincipalID: cole.id}}, 200)
+	h.call(admin, "PUT", "/api/work/projects/HELP/desk-access", []DeskAccess{{Kind: "user", PrincipalID: cara.id}, {Kind: "user", PrincipalID: cole.id}, {Kind: "user", PrincipalID: dora.id}}, 200)
 	task := ""
 	for _, x := range decode[[]IssueType](t, h.call(admin, "GET", "/api/work/issue-types", nil, 200)) {
 		if x.Name == "Task" {
@@ -90,9 +94,16 @@ func TestParticipants(t *testing.T) {
 	if b := string(portal(cara, "POST", path+"/participants", ParticipantInput{Person: "mona@example.com"}, 400)); a != b {
 		t.Fatalf("the refusals differ: %s %s", a, b)
 	}
+	// So do people of the desk outside the reporter's organisations: other
+	// customers and staff.
+	for _, name := range []string{"dora", "otto"} {
+		if b := string(portal(cara, "POST", path+"/participants", ParticipantInput{Person: name}, 400)); a != b {
+			t.Fatalf("the refusals differ: %s %s", a, b)
+		}
+	}
 	portal(cara, "POST", path+"/participants", ParticipantInput{Person: "cara"}, 409)
 	told(cole.id)
-	if got := decode[PortalRequest](t, portal(cara, "POST", path+"/participants", ParticipantInput{Person: "Cole@Example.com"}, 200)); len(got.Participants) != 1 || got.Participants[0].Name != "cole" {
+	if got := decode[PortalRequest](t, portal(cara, "POST", path+"/participants", ParticipantInput{Person: "Cole@Example.com"}, 200)); len(got.Participants) != 1 || got.Participants[0].Name != "Customer" {
 		t.Fatalf("participants %+v", got.Participants)
 	}
 	if told(cole.id) != 1 {
@@ -116,7 +127,7 @@ func TestParticipants(t *testing.T) {
 
 	// Staff: edit to change, browse to read, nobody else.
 	staff := "/api/work/issues/" + req.Key + "/participants"
-	if list := decode[[]Participant](t, h.call(reader, "GET", staff, nil, 200)); len(list) != 1 {
+	if list := decode[[]Participant](t, h.call(reader, "GET", staff, nil, 200)); len(list) != 1 || list[0].Name != "cole" {
 		t.Fatalf("staff read %+v", list)
 	}
 	h.call(reader, "POST", staff, ParticipantInput{Person: "cole"}, 403)

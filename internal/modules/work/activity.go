@@ -101,6 +101,9 @@ type Attachment struct {
 	CreatedAt     time.Time `json:"createdAt"`
 	// Portal files are shown to the request's customers on the portal.
 	Portal bool `json:"portal"`
+	// CommentID is the comment the file was pasted into: who may read that
+	// comment may read the file.
+	CommentID string `json:"commentId"`
 }
 
 // Link is a link between two issues, as the issue it is listed on reads it.
@@ -421,7 +424,10 @@ func (m *Module) addComment(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		return platform.AuditTx(ctx, tx, r, "work.comment.create", x.key, "success", nil, map[string]string{"comment": id, "visibility": in.Visibility})
+		if err := claimFilesTx(ctx, tx, v, x.id, id, in.Body, limit); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.comment.create", x.key, "success", nil, map[string]any{"comment": id, "visibility": in.Visibility, "limit": limit})
 	})
 	if err != nil {
 		fail(w, err, "Comment")
@@ -512,9 +518,10 @@ func (m *Module) editComment(w http.ResponseWriter, r *http.Request) {
 		// edit: a public answer on a request is a new reply, which stamps
 		// the first response and tells the customer.
 		var was string
+		var old CommentLimit
 		var request bool
-		if err := tx.QueryRow(ctx, `SELECT c.visibility,i.request_type_id IS NOT NULL FROM work_comments c JOIN work_issues i ON i.id=c.issue_id AND i.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.id::text=$2 FOR UPDATE OF c`,
-			tenantOf(ctx), c.ID).Scan(&was, &request); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT c.visibility,c.limit_kind,c.limit_id,c.limit_name,i.request_type_id IS NOT NULL FROM work_comments c JOIN work_issues i ON i.id=c.issue_id AND i.tenant_id=c.tenant_id WHERE c.tenant_id=$1 AND c.id::text=$2 FOR UPDATE OF c`,
+			tenantOf(ctx), c.ID).Scan(&was, &old.Kind, &old.ID, &old.Name, &request); err != nil {
 			return err
 		}
 		if request && was != "public" && in.Visibility == "public" {
@@ -523,7 +530,10 @@ func (m *Module) editComment(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `UPDATE work_comments SET body=$3,visibility=$4,limit_kind=$5,limit_id=$6,limit_name=$7,edited_at=now() WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, in.Body, in.Visibility, limit.Kind, limit.ID, limit.Name); err != nil {
 			return err
 		}
-		return platform.AuditTx(ctx, tx, r, "work.comment.update", x.key, "success", nil, map[string]string{"comment": c.ID, "visibility": in.Visibility})
+		if err := claimFilesTx(ctx, tx, v, x.id, c.ID, in.Body, limit); err != nil {
+			return err
+		}
+		return platform.AuditTx(ctx, tx, r, "work.comment.update", x.key, "success", map[string]any{"visibility": was, "limit": old}, map[string]any{"comment": c.ID, "visibility": in.Visibility, "limit": limit})
 	})
 	if err != nil {
 		fail(w, err, "Comment")
@@ -764,20 +774,67 @@ func cleanName(name string) string {
 	return name
 }
 
+// files lists an issue's files the person may read, or the one named: a file
+// pasted into a comment follows the comment, and a draft is its author's.
+func (m *Module) files(ctx context.Context, v Viewer, can Can, issueID, only string) ([]Attachment, error) {
+	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.issue_id::text,a.name,a.content_type,a.size,a.sha256,a.created_by,a.created_by_name,a.created_at,a.portal,COALESCE(a.comment_id::text,'') FROM work_attachments a
+ WHERE a.tenant_id=$1 AND a.issue_id::text=$2 AND a.deleted_at IS NULL AND ($3='' OR a.id::text=$3) AND CASE WHEN a.draft THEN a.created_by=$5 WHEN a.comment_id IS NULL THEN true
+  ELSE EXISTS(SELECT 1 FROM work_comments c WHERE c.tenant_id=a.tenant_id AND c.id=a.comment_id AND `+hears+`) END ORDER BY a.created_at,a.id`,
+		append([]any{tenantOf(ctx), issueID, only}, hearsArgs(v, can)...)...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Attachment])
+}
+
+var filePattern = regexp.MustCompile(`/api/work/attachments/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})`)
+
+// claimFilesTx ties the person's drafts that a comment shows to it. The
+// history names a file only when everyone may read the comment, and a file
+// of a limited comment is never on the portal.
+func claimFilesTx(ctx context.Context, tx pgx.Tx, v Viewer, issueID, commentID, body string, limit CommentLimit) error {
+	ids := []string{}
+	for _, f := range filePattern.FindAllStringSubmatch(body, -1) {
+		ids = append(ids, f[1])
+	}
+	rows, err := tx.Query(ctx, `UPDATE work_attachments SET comment_id=$3::uuid,draft=false WHERE tenant_id=$1 AND issue_id::text=$2 AND draft AND created_by=$4 AND deleted_at IS NULL AND id::text=ANY($5) RETURNING name`,
+		tenantOf(ctx), issueID, commentID, v.UserID, ids)
+	if err != nil {
+		return err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	if limit.Kind != "" {
+		_, err := tx.Exec(ctx, `UPDATE work_attachments SET portal=false WHERE tenant_id=$1 AND comment_id::text=$2 AND portal`, tenantOf(ctx), commentID)
+		return err
+	}
+	for _, n := range names {
+		if err := historyTx(ctx, tx, issueID, v, "attachment", "", n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// guarded says whether a file is not for everyone who sees its issue: a
+// draft, or one of a limited comment.
+func (m *Module) guarded(ctx context.Context, id string) bool {
+	yes := true
+	_ = m.DB.QueryRow(ctx, `SELECT a.draft OR EXISTS(SELECT 1 FROM work_comments c WHERE c.tenant_id=a.tenant_id AND c.id=a.comment_id AND c.limit_kind<>'') FROM work_attachments a WHERE a.tenant_id=$1 AND a.id::text=$2`, tenantOf(ctx), id).Scan(&yes)
+	return yes
+}
+
 func (m *Module) listAttachments(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	x, _, _, err := m.issue(ctx, m.viewer(r), r.PathValue("issue"))
+	v := m.viewer(r)
+	x, _, can, err := m.issue(ctx, v, r.PathValue("issue"))
 	if err != nil {
 		fail(w, err, "Issue")
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,issue_id::text,name,content_type,size,sha256,created_by,created_by_name,created_at,portal FROM work_attachments
- WHERE tenant_id=$1 AND issue_id::text=$2 AND deleted_at IS NULL ORDER BY created_at,id`, tenantOf(ctx), x.id)
-	if err != nil {
-		fail(w, err, "Attachments")
-		return
-	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Attachment])
+	list, err := m.files(ctx, v, can, x.id, "")
 	if err != nil {
 		fail(w, err, "Attachments")
 		return
@@ -831,6 +888,8 @@ func (m *Module) storeUpload(w http.ResponseWriter, r *http.Request, v Viewer, x
 		return
 	}
 	defer release()
+	// A file for a comment waits for it, unseen by others.
+	draft := !portal && r.URL.Query().Get("draft") == "true"
 	max := int64(s.MaxAttachmentMb) << 20
 	body := http.MaxBytesReader(w, r.Body, max)
 	id := platform.ID()
@@ -884,14 +943,16 @@ func (m *Module) storeUpload(w http.ResponseWriter, r *http.Request, v Viewer, x
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name,portal) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-			t, id, x.id, name, ctype, size, hex.EncodeToString(h.Sum(nil)), v.UserID, v.Name, portal); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_attachments(tenant_id,id,issue_id,name,content_type,size,sha256,created_by,created_by_name,portal,draft) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+			t, id, x.id, name, ctype, size, hex.EncodeToString(h.Sum(nil)), v.UserID, v.Name, portal, draft); err != nil {
 			return err
 		}
-		if err := historyTx(ctx, tx, x.id, v, "attachment", "", name); err != nil {
-			return err
+		if !draft {
+			if err := historyTx(ctx, tx, x.id, v, "attachment", "", name); err != nil {
+				return err
+			}
 		}
-		return platform.AuditTx(ctx, tx, r, "work.attachment.create", x.key, "success", nil, map[string]any{"name": name, "size": size})
+		return platform.AuditTx(ctx, tx, r, "work.attachment.create", x.key, "success", nil, map[string]any{"attachment": id, "name": name, "size": size})
 	})
 	if err != nil {
 		fail(w, err, "Attachment")
@@ -962,13 +1023,20 @@ func (t *transfers) take(who string) (func(), bool) {
 func (m *Module) attachmentRow(r *http.Request) (Attachment, issueRef, projectRow, Can, error) {
 	ctx := r.Context()
 	id := r.PathValue("id")
-	var a Attachment
-	if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT id::text,issue_id::text,name,content_type,size,created_by FROM work_attachments WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`,
-		tenantOf(ctx), id).Scan(&a.ID, &a.IssueID, &a.Name, &a.ContentType, &a.Size, &a.CreatedBy) != nil {
-		return a, issueRef{}, projectRow{}, nil, errNotFound
+	var issueID string
+	if !uuidPattern.MatchString(id) || m.DB.QueryRow(ctx, `SELECT issue_id::text FROM work_attachments WHERE tenant_id=$1 AND id::text=$2 AND deleted_at IS NULL`, tenantOf(ctx), id).Scan(&issueID) != nil {
+		return Attachment{}, issueRef{}, projectRow{}, nil, errNotFound
 	}
-	x, p, can, err := m.issue(ctx, m.viewer(r), a.IssueID)
-	return a, x, p, can, err
+	v := m.viewer(r)
+	x, p, can, err := m.issue(ctx, v, issueID)
+	if err != nil {
+		return Attachment{}, x, p, can, err
+	}
+	list, err := m.files(ctx, v, can, x.id, strings.ToLower(id))
+	if err != nil || len(list) == 0 {
+		return Attachment{}, x, p, can, errNotFound
+	}
+	return list[0], x, p, can, nil
 }
 
 // download sends a file as a download, never as a page: the type is the
@@ -1032,12 +1100,15 @@ func (m *Module) deleteAttachment(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Only the person who attached it or a project administrator removes a file")
 		return
 	}
+	guarded := m.guarded(ctx, a.ID)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE work_attachments SET deleted_at=now(),deleted_by=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), a.ID, v.Name); err != nil {
 			return err
 		}
-		if err := historyTx(ctx, tx, x.id, v, "attachment", a.Name, ""); err != nil {
-			return err
+		if !guarded {
+			if err := historyTx(ctx, tx, x.id, v, "attachment", a.Name, ""); err != nil {
+				return err
+			}
 		}
 		return platform.AuditTx(ctx, tx, r, "work.attachment.delete", x.key, "success", nil, map[string]string{"attachment": a.ID})
 	})

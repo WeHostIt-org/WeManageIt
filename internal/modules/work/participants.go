@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -48,10 +49,11 @@ func takesPart(n string) string {
 }
 
 // participantsOf lists a request's participants. For the portal, staff go
-// by their display name, or as Support when the desk hides names.
+// by their display name, or as Support when the desk hides names, and nobody
+// by their username.
 func (m *Module) participantsOf(ctx context.Context, issueID string, portal, hide bool) ([]Participant, error) {
 	rows, err := m.DB.Query(ctx, `SELECT wp.user_id,CASE WHEN $3 AND COALESCE(to_jsonb(u)->>'kind','')<>'customer' THEN (CASE WHEN $4 THEN 'Support' ELSE COALESCE(NULLIF(to_jsonb(u)->>'display_name',''),'Support') END)
-	 ELSE COALESCE(NULLIF(to_jsonb(u)->>'display_name',''),u.username,'') END,wp.added_at
+	 ELSE COALESCE(NULLIF(to_jsonb(u)->>'display_name',''),CASE WHEN $3 THEN 'Customer' ELSE u.username END,'') END,wp.added_at
 	 FROM work_participants wp LEFT JOIN users u ON u.id::text=wp.user_id WHERE wp.tenant_id=$1 AND wp.issue_id::text=$2 ORDER BY wp.added_at,wp.user_id`, tenantOf(ctx), issueID, portal, hide)
 	if err != nil {
 		return nil, err
@@ -100,6 +102,14 @@ func (m *Module) deskPerson(ctx context.Context, v Viewer, person, projectID str
 	return list[0].ID, list[0].Kind, nil
 }
 
+// shareOrg says whether two people are members of one organisation.
+func (m *Module) shareOrg(ctx context.Context, a, b string) bool {
+	theirs := m.orgsOf(ctx, b)
+	return slices.ContainsFunc(m.orgsOf(ctx, a), func(o PortalOrg) bool {
+		return slices.ContainsFunc(theirs, func(x PortalOrg) bool { return x.ID == o.ID })
+	})
+}
+
 // addParticipant adds the person named to a request, if they may use its
 // desk, and tells them.
 func (m *Module) addParticipant(ctx context.Context, r *http.Request, v Viewer, x portalIssue, person string, portal bool) error {
@@ -112,6 +122,11 @@ func (m *Module) addParticipant(ctx context.Context, r *http.Request, v Viewer, 
 	}
 	if id == x.reporterID {
 		return refuse(409, "The person who raised the request follows it already")
+	}
+	// On the portal, only people of the reporter's own organisations are
+	// added: adding anyone else would tell their name.
+	if portal && !m.shareOrg(ctx, x.reporterID, id) {
+		return errNoParticipant
 	}
 	added := false
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {

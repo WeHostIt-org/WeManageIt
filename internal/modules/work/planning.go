@@ -1030,7 +1030,7 @@ func (m *Module) capacity(ctx context.Context, v Viewer, team Team, from, to tim
  count(*) FILTER (WHERE i.remaining_estimate IS NULL AND i.original_estimate IS NULL)
  FROM work_issues i JOIN work_statuses s ON s.id=i.status_id AND s.tenant_id=i.tenant_id
  WHERE i.tenant_id=$1 AND i.deleted_at IS NULL AND s.category<>'done' AND i.assignee_id=ANY($2) AND i.project_id::text=ANY($3)
- AND COALESCE(i.due_date,i.start_date) BETWEEN $4 AND $5 GROUP BY i.assignee_id`, tenantOf(ctx), users, browse, from, to)
+ AND COALESCE(i.due_date,i.start_date) BETWEEN $4 AND $5 AND `+v.sees("i")+` GROUP BY i.assignee_id`, tenantOf(ctx), users, browse, from, to)
 		if err != nil {
 			return out, err
 		}

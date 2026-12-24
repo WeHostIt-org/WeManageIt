@@ -2128,7 +2128,7 @@ export type WorkApplyResult = { applied: string[] | null; conflicted: string[] |
 export type WorkArticleDraft = { draft: boolean; id: string; };
 export type WorkAskSearchInput = { text: string; };
 export type WorkAskSearchResult = { locality: string; model: string; problem: string; provider: string; redacted: boolean; text: string; wql: string; };
-export type WorkAttachment = { contentType: string; createdAt: string; createdBy: string; createdByName: string; id: string; issueId: string; name: string; portal: boolean; sha256: string; size: number; };
+export type WorkAttachment = { commentId: string; contentType: string; createdAt: string; createdBy: string; createdByName: string; id: string; issueId: string; name: string; portal: boolean; sha256: string; size: number; };
 export type WorkAutoSchedule = { placed: number; scenario: { changes: ({ dueDate: string; issueId: string; startDate: string; })[] | null; id: string; name: string; }; unplaced: string[] | null; };
 export type WorkAutoScheduleInput = { name?: string; start?: string; };
 export type WorkBacklog = { backlog: { items: ({ assigneeId: string; assigneeName: string; createdAt: string; custom: Record<string, unknown> | null; deletedAt: string | null; dueDate: string | null; extra: Record<string, string> | null; flagged: boolean; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; revision: number; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; limit: number; offset: number; total: number; }; epics: ({ done: number; estimate: number; id: string; key: string; open: number; summary: string; })[] | null; sprints: ({ boardId: string; capacity: number | null; completedAt: string | null; done: number; endsOn: string | null; estimate: number; goal: string; id: string; issues: number; items: ({ assigneeId: string; assigneeName: string; createdAt: string; custom: Record<string, unknown> | null; deletedAt: string | null; dueDate: string | null; extra: Record<string, string> | null; flagged: boolean; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; revision: number; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; name: string; projectId: string; report: { added: number; carriedTo: string; committed: number; completed: number; issues: ({ added: boolean; done: boolean; estimate: number; key: string; removed: boolean; summary: string; })[] | null; notCompleted: number; removed: number; unit: string; } | null; retro: { actions: string; toImprove: string; updatedAt: string | null; updatedBy: string; wentWell: string; }; startedAt: string | null; startsOn: string | null; state: string; version: number; })[] | null; unit: string; versions: ({ done: number; estimate: number; id: string; name: string; open: number; releaseDate: string | null; })[] | null; };
@@ -13134,19 +13134,19 @@ export interface Operations {
   removeWorkLog(id: string): Promise<unknown>;
   /**
    * List an issue's files.
-   * Browse permission.
+   * Browse permission. A file pasted into a comment (commentId) is listed only for people who may read that comment.
    * `GET /api/work/issues/{issue}/attachments` · requires any role.
    */
   listIssueSFiles(issue: string, query?: Query): Promise<WorkAttachment[]>;
   /**
    * Attach a file.
-   * Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. Audited.
+   * Edit permission. The body is the bytes; name is a query parameter. Its extension must be in the settings' types (pages, scripts and programs never are) and its size within the limit (413). The type is read from the bytes. At most 100 files an issue. With draft=true only the uploader sees the file until a comment of theirs that shows it (/api/work/attachments/{id} in its text) is saved; then the people who may read that comment do. Audited.
    * `POST /api/work/issues/{issue}/attachments` · requires any role.
    */
   attachFile(issue: string, body: WebsiteImage): Promise<WorkAttachment>;
   /**
    * Download an issue's file.
-   * Browse permission. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.
+   * Browse permission, and to read the comment the file was pasted into. Always a download (inline=true shows an image), with nosniff and a sandbox policy, never as a page.
    * `GET /api/work/attachments/{id}` · requires any role.
    */
   downloadIssueSFile(id: string, query?: Query): Promise<WebsiteImageFile>;
@@ -13878,7 +13878,7 @@ export interface Operations {
   draftArticleFromRequest(issue: string): Promise<WorkArticleDraft>;
   /**
    * Show a file on the portal.
-   * Edit permission. portal shows the file to the request's customers, or stops. Audited as work.attachment.portal.
+   * Edit permission. portal shows the file to the request's customers, or stops. 409 for a file of a comment limited to some people. Audited as work.attachment.portal.
    * `PUT /api/work/attachments/{id}/portal` · requires any role.
    */
   showFileOnPortal(id: string, body: WorkPortalFileInput): Promise<WorkAttachment>;

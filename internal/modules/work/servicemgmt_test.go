@@ -123,4 +123,12 @@ func TestServiceManagement(t *testing.T) {
 	if err != nil || len(planned) != 1 || planned[0].Key != next.Key || planned[0].Summary != "Upgrade the database" {
 		t.Fatalf("planned changes %+v %v", planned, err)
 	}
+	// One with a security level stays out of the calendar.
+	level := decode[SecurityLevel](t, h.call(admin, "POST", "/api/work/projects/INC/security-levels", SecurityLevelInput{Name: "Few"}, 201))
+	if _, err := h.m.DB.Exec(ctxP, `UPDATE work_issues SET security_id=$2::uuid WHERE key=$1`, next.Key, level.ID); err != nil {
+		t.Fatal(err)
+	}
+	if planned, err = h.m.PlannedChanges(ctxP, time.Now(), time.Now().AddDate(0, 0, 7)); err != nil || len(planned) != 0 {
+		t.Fatalf("planned changes with a level %+v %v", planned, err)
+	}
 }

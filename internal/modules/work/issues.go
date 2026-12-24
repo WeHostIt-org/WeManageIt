@@ -1359,7 +1359,15 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 		for _, c := range changes {
 			fieldsChanged = append(fieldsChanged, c.field)
 		}
-		return platform.AuditTx(ctx, tx, r, "work.issue.update", x.key, "success", nil, map[string]any{"fields": fieldsChanged})
+		// A changed security level says from which to which.
+		var before any
+		after := map[string]any{"fields": fieldsChanged}
+		for _, c := range changes {
+			if c.field == "security" {
+				before, after["security"] = map[string]string{"security": c.from}, c.to
+			}
+		}
+		return platform.AuditTx(ctx, tx, r, "work.issue.update", x.key, "success", before, after)
 	})
 	if err != nil {
 		fail(w, err, "Issue")

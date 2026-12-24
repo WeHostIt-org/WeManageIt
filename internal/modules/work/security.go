@@ -127,31 +127,57 @@ func (m *Module) restricted(ctx context.Context, issueID string) bool {
 	return hidden
 }
 
-// hideReport takes issues the viewer may not see out of a sprint report;
-// its totals keep counting them.
-func (m *Module) hideReport(ctx context.Context, v Viewer, rep *SprintReport) error {
-	if rep == nil || v.Admin || len(rep.Issues) == 0 {
+// hideReports takes the issues the person may not see out of the reports
+// kept with closed sprints, and out of their totals: those reports are made
+// again from the sprints' events, without them.
+func (m *Module) hideReports(ctx context.Context, v Viewer, list []Sprint) error {
+	if v.Admin {
 		return nil
 	}
-	keys := make([]string, len(rep.Issues))
-	for i, x := range rep.Issues {
-		keys[i] = x.Key
+	ids := []string{}
+	for _, s := range list {
+		if s.Report != nil {
+			ids = append(ids, s.ID)
+		}
 	}
-	rows, err := m.DB.Query(ctx, `SELECT i.key FROM work_issues i WHERE i.tenant_id=$1 AND i.key=ANY($2) AND NOT `+v.sees("i"), tenantOf(ctx), keys)
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT e.sprint_id::text FROM work_sprint_events e JOIN work_issues i ON i.id=e.issue_id AND i.tenant_id=e.tenant_id
+ WHERE e.tenant_id=$1 AND e.sprint_id::text=ANY($2) AND NOT `+v.sees("i"), tenantOf(ctx), ids)
 	if err != nil {
 		return err
 	}
-	hidden, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	partial, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return err
 	}
-	rep.Issues = slices.DeleteFunc(rep.Issues, func(x ReportIssue) bool { return slices.Contains(hidden, x.Key) })
+	for i, s := range list {
+		if s.Report == nil || !slices.Contains(partial, s.ID) {
+			continue
+		}
+		rep, err := m.sprintReport(ctx, v, s, s.Report.Unit)
+		if err != nil {
+			return err
+		}
+		rep.CarriedTo = s.Report.CarriedTo
+		list[i].Report = &rep
+	}
 	return nil
 }
 
-func (m *Module) securityLevels(ctx context.Context, projectID string) ([]SecurityLevel, error) {
+func (m *Module) hideReport(ctx context.Context, v Viewer, s *Sprint) error {
+	one := []Sprint{*s}
+	err := m.hideReports(ctx, v, one)
+	s.Report = one[0].Report
+	return err
+}
+
+// securityLevels lists a project's levels, each with how many of its issues
+// the person sees.
+func (m *Module) securityLevels(ctx context.Context, v Viewer, projectID string) ([]SecurityLevel, error) {
 	rows, err := m.DB.Query(ctx, `SELECT l.id::text,l.project_id::text,l.name,l.description,l.members,l.is_default,l.archived,
- (SELECT count(*) FROM work_issues i WHERE i.tenant_id=l.tenant_id AND i.security_id=l.id AND i.deleted_at IS NULL),l.version
+ (SELECT count(*) FROM work_issues i WHERE i.tenant_id=l.tenant_id AND i.security_id=l.id AND i.deleted_at IS NULL AND `+v.sees("i")+`),l.version
  FROM work_security_levels l WHERE l.tenant_id=$1 AND l.project_id::text=$2 ORDER BY lower(l.name)`, tenantOf(ctx), projectID)
 	if err != nil {
 		return nil, err
@@ -180,7 +206,7 @@ func (m *Module) listSecurityLevels(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Project")
 		return
 	}
-	list, err := m.securityLevels(ctx, p.ID)
+	list, err := m.securityLevels(ctx, v, p.ID)
 	if err != nil {
 		fail(w, err, "Security levels")
 		return
@@ -240,6 +266,13 @@ func (m *Module) securityInput(ctx context.Context, in SecurityLevelInput) (Secu
 	return in, nil
 }
 
+// named says whether a list of members names the person or a group of theirs.
+func (v Viewer) named(list []SecurityMember) bool {
+	return slices.ContainsFunc(list, func(x SecurityMember) bool {
+		return x.Kind == "user" && x.ID == v.UserID || x.Kind == "group" && v.Groups[x.ID]
+	})
+}
+
 func (m *Module) createSecurityLevel(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	p, can, err := m.project(ctx, m.viewer(r), r.PathValue("project"))
@@ -278,6 +311,11 @@ func (m *Module) saveSecurityLevel(w http.ResponseWriter, r *http.Request, p pro
 	t := tenantOf(ctx)
 	raw, _ := json.Marshal(in.Members)
 	status, action := 200, "work.security.update"
+	// Who the level let in before and lets in now is audited, and said
+	// plainly when people let themselves in.
+	me := m.viewer(r)
+	var before any
+	was := []SecurityMember{}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		// The project's row is locked: one default, and a bounded list.
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM work_projects WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`, t, p.ID); err != nil {
@@ -305,6 +343,14 @@ func (m *Module) saveSecurityLevel(w http.ResponseWriter, r *http.Request, p pro
 				return err
 			}
 		} else {
+			var old SecurityLevelInput
+			var members []byte
+			if err := tx.QueryRow(ctx, `SELECT name,description,members,is_default,archived,version FROM work_security_levels WHERE tenant_id=$1 AND id::text=$2 FOR UPDATE`, t, id).Scan(&old.Name, &old.Description, &members, &old.Default, &old.Archived, &old.Version); err != nil {
+				return errNotFound
+			}
+			_ = json.Unmarshal(members, &was)
+			old.Members = was
+			before = old
 			tag, err := tx.Exec(ctx, `UPDATE work_security_levels SET name=$4,description=$5,members=$6,is_default=$7,archived=$8,version=version+1 WHERE tenant_id=$1 AND id::text=$2 AND version=$3`,
 				t, id, in.Version, in.Name, in.Description, raw, in.Default, in.Archived)
 			if isUnique(err) {
@@ -317,13 +363,17 @@ func (m *Module) saveSecurityLevel(w http.ResponseWriter, r *http.Request, p pro
 				return refuse(409, "Someone changed this security level; reload it and try again")
 			}
 		}
-		return platform.AuditTx(ctx, tx, r, action, p.Key+"/"+in.Name, "success", nil, in)
+		after := struct {
+			SecurityLevelInput
+			AddedSelf bool `json:"addedSelf"`
+		}{in, me.named(in.Members) && !me.named(was)}
+		return platform.AuditTx(ctx, tx, r, action, p.Key+"/"+in.Name, "success", before, after)
 	})
 	if err != nil {
 		fail(w, err, "Security level")
 		return
 	}
-	list, err := m.securityLevels(ctx, p.ID)
+	list, err := m.securityLevels(ctx, m.viewer(r), p.ID)
 	if err != nil {
 		fail(w, err, "Security level")
 		return

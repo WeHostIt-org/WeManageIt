@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 341 | 90 |
+| Platform | 342 | 90 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1906** | **338** |
+| **Total** | **1907** | **338** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3210,6 +3210,7 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-3944 — Take development events from the Git providers of the Delivery Metrics add-on, without a webhook of Work's own
 - [ ] WMI-3945 — Create Branch makes the branch on the forge through its API
 - [ ] WMI-3975 — A desk's own sending address for customer email (waits for a sender per message in Notifications)
+- [x] WMI-3984 — Files pasted into a comment are read only by the people who may read the comment, and by nobody else before it is posted
 
 #### User Experience
 
