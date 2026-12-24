@@ -150,9 +150,11 @@ function Digest({ d }: { d: SecurityDigest }) {
               package updates)
             </li>
             <li>
-              Assessment score: {d.other.scoreAtStart ?? "none"} at the start,{" "}
-              {d.other.scoreNow ?? "none"} now ({d.other.assessedServers}{" "}
-              Servers)
+              <a href="#Assessments">Assessment score</a>:{" "}
+              {d.other.scoreAtStart ?? "no data"} at the start,{" "}
+              {d.other.scoreNow ?? "no data"} now, the average of{" "}
+              {d.other.assessedServers}{" "}
+              {d.other.assessedServers === 1 ? "Server" : "Servers"} assessed
             </li>
           </ul>
         </Panel>
@@ -163,6 +165,7 @@ function Digest({ d }: { d: SecurityDigest }) {
             <p className="panel-text">{burnSummary(v)}</p>
             <BarChart
               label="Open vulnerability findings at the end of each day"
+              at={d.generatedAt}
               categories={v.days.map((p) => p.day.slice(5))}
               series={[
                 { label: "Open findings", values: v.days.map((p) => p.open) },

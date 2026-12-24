@@ -272,6 +272,7 @@ function Results({
               ? "Matches over time, against the period before"
               : "Matches over time"
           }
+          at={result.to}
           categories={cats}
           series={[
             { label: "Matches", values: result.buckets.map((b) => b.count) },

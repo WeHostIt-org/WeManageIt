@@ -12,6 +12,7 @@ import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { ListState, ReadStatus } from "../../components/ListState";
 import { confirmAction } from "../../components/ConfirmDialog";
 import RowMenu from "../../components/RowMenu";
+import ScoreBasis, { plural } from "../../components/ScoreBasis";
 import {
   Ago,
   MetricStrip,
@@ -174,6 +175,19 @@ export function ServiceCard({
             detail: s.exempt ? `${s.exempt} exempt` : "None exempt",
           },
         ]}
+      />
+      <ScoreBasis
+        basis={{
+          source: "The inventory, and what WeManageIt knows of this service",
+          counted: `${plural(s.met + s.missing, "check")} that apply, ${s.met} met`,
+          leftOut: s.exempt
+            ? `${plural(s.exempt, "exempt check")}, and checks that do not apply`
+            : "Checks that do not apply",
+          period: s.collectedAt
+            ? `The evaluation of ${formatDateTime(s.collectedAt)}`
+            : "Not evaluated yet",
+          how: "The weight of the checks that are met out of the weight of those that apply. A check that is unknown counts as not met.",
+        }}
       />
       <Panel title="What Is Missing" meta={String(todo.length)}>
         {todo.length ? (

@@ -42,6 +42,7 @@ type Verification = {
   unsealed: number;
   anchor: number;
   problems: { seq: number; id: number; reason: string }[];
+  at: string;
 };
 type AuditSettings = {
   retentionDays: number;
@@ -423,7 +424,7 @@ function Row({
   );
 }
 
-function ChainStatus({ check }: { check: Verification }) {
+export function ChainStatus({ check }: { check: Verification }) {
   return (
     <section
       className={"panel " + (check.ok ? "" : "attention")}
@@ -434,16 +435,47 @@ function ChainStatus({ check }: { check: Verification }) {
         <ShieldCheck size={20} />
         {check.ok ? "The chain is intact" : "The chain is broken"}
       </h3>
-      <p>
-        {check.verified} sealed entries verified
-        {check.anchor > 0 && ` after entry ${check.anchor} (retention)`};{" "}
-        {check.unsealed} waiting to be sealed. Head {check.headSeq}:{" "}
-        <span className="mono">{check.head.slice(0, 16)}</span>.{" "}
-        <HelpTip as="span" doc="settings.audit">
-          Compare the head with an exported copy or your SIEM to detect removed
-          recent entries.
-        </HelpTip>
-      </p>
+      <dl className="facts">
+        <div>
+          <dt>Checked</dt>
+          <dd>
+            {check.headSeq > check.anchor
+              ? `Every sealed entry from ${check.anchor + 1} to ${check.headSeq}`
+              : "No sealed entries to check"}
+          </dd>
+        </div>
+        <div>
+          <dt>When</dt>
+          <dd>{formatDateTime(check.at)}</dd>
+        </div>
+        <div>
+          <dt>Result</dt>
+          <dd>
+            {check.verified.toLocaleString()} unchanged,{" "}
+            {check.problems.length === 0
+              ? "no problems"
+              : `${check.problems.length}${check.problems.length >= 50 ? " or more" : ""} ${check.problems.length === 1 ? "problem" : "problems"}`}
+          </dd>
+        </div>
+        <div>
+          <dt>Not Checked</dt>
+          <dd>
+            {check.unsealed.toLocaleString()} waiting to be sealed
+            {check.anchor > 0 &&
+              `; entries up to ${check.anchor} were removed by retention`}
+          </dd>
+        </div>
+        <div>
+          <dt>Newest Sealed Entry</dt>
+          <dd>
+            {check.headSeq}: <code>{check.head.slice(0, 16)}</code>{" "}
+            <HelpTip as="span" doc="settings.audit">
+              Compare this with an exported copy or your SIEM to detect removed
+              recent entries.
+            </HelpTip>
+          </dd>
+        </div>
+      </dl>
       {check.problems.length > 0 && (
         <ul>
           {check.problems.map((p) => (

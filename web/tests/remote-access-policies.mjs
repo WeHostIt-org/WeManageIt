@@ -297,7 +297,7 @@ async function fits(page) {
     name: "Request Access to Payments shell",
   });
   assert.ok(await ask.isVisible());
-  assert.ok(await page.getByText(/Access until/).isVisible());
+  assert.ok(await page.getByText(/Approved until/).isVisible());
   await ask.click();
   const dialog = page.getByRole("dialog");
   await dialog.waitFor();

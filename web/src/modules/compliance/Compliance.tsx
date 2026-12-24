@@ -22,19 +22,24 @@ import {
   useReview,
 } from "../../components/ReviewStep";
 import type { Review } from "../../lib/review";
+import ScoreBasis from "../../components/ScoreBasis";
+import {
+  anyFinding,
+  findingsHref,
+  isCompliance,
+  routeFrom,
+  scoreBasis,
+  tabHref,
+  type CoreBasis,
+  type FindingFilter,
+  type Score,
+  type Tab,
+} from "./score";
 
-type Score = {
-  effective: number | null;
-  raw: number | null;
-  passed: number;
-  failed: number;
-  waived: number;
-  errors: number;
-  assets: number;
-};
 type GroupScore = { key: string; name: string; score: Score };
 type Overview = {
   score: Score;
+  basis: CoreBasis;
   frameworks: {
     id: string;
     name: string;
@@ -199,19 +204,6 @@ type Report = {
   at: string;
 };
 
-type Tab =
-  | "overview"
-  | "findings"
-  | "frameworks"
-  | "benchmarks"
-  | "policies"
-  | "admission"
-  | "drift"
-  | "waivers"
-  | "remediation"
-  | "reports"
-  | "settings";
-
 const sevTone: Record<string, string> = {
   critical: "danger",
   high: "danger",
@@ -257,7 +249,21 @@ export default function Compliance({
   role: string;
   userId: string;
 }) {
-  const [tab, setTab] = useState<Tab>("overview");
+  const [route, setRoute] = useState(() => routeFrom(location.hash));
+  const { tab, filter } = route;
+  // The tab and the findings filter are in the address, so a score can link
+  // to the findings behind it and Back returns here.
+  useEffect(() => {
+    const follow = () => {
+      if (isCompliance(location.hash)) setRoute(routeFrom(location.hash));
+    };
+    addEventListener("hashchange", follow);
+    return () => removeEventListener("hashchange", follow);
+  }, []);
+  const setTab = (t: Tab) => {
+    history.replaceState(null, "", tabHref(t));
+    setRoute({ tab: t, filter: anyFinding });
+  };
   const [overview, setOverview] = useState<Overview>();
   const [error, setError] = useState("");
   const [job, setJob] = useState("");
@@ -303,7 +309,14 @@ export default function Compliance({
         {tab === "overview" && overview && (
           <OverviewTab o={overview} onTab={setTab} admin={admin} />
         )}
-        {tab === "findings" && <Findings operator={operator} userId={userId} />}
+        {tab === "findings" && (
+          <Findings
+            key={findingsHref(filter)}
+            operator={operator}
+            userId={userId}
+            start={filter}
+          />
+        )}
         {tab === "frameworks" && <Frameworks operator={operator} />}
         {tab === "benchmarks" && (
           <Benchmarks admin={admin} operator={operator} onJob={setJob} />
@@ -358,13 +371,10 @@ function OverviewTab({
               <Badge tone={sevTone[s]}>{s}</Badge>
             </span>
             <strong>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => onTab("findings")}
-              >
+              <a href={findingsHref({ severity: s })}>
                 {o.open[s] ?? 0}
-              </button>
+                <span className="sr-only"> open {s} findings</span>
+              </a>
             </strong>
             <small>open findings</small>
           </div>
@@ -380,6 +390,20 @@ function OverviewTab({
           <small>{o.blockedLast7Days} changes blocked in 7 days</small>
         </div>
       </section>
+      <ScoreBasis
+        basis={scoreBasis(o.score, o.basis)}
+        links={[
+          { label: "Show Open Findings", href: findingsHref() },
+          ...(o.score.waived > 0
+            ? [
+                {
+                  label: "Show Waived Findings",
+                  href: findingsHref({ state: "waived" }),
+                },
+              ]
+            : []),
+        ]}
+      />
       <h3>Frameworks</h3>
       <p className="muted">{DISCLAIMER}</p>
       <Table
@@ -395,7 +419,9 @@ function OverviewTab({
       >
         {o.frameworks.map((f) => (
           <tr key={f.id}>
-            <td>{f.name}</td>
+            <td>
+              <a href={findingsHref({ framework: f.id })}>{f.name}</a>
+            </td>
             <td>{pct(f.score.effective)}</td>
             <td>{pct(f.score.raw)}</td>
             <td>{f.passing}</td>
@@ -429,7 +455,9 @@ function OverviewTab({
         >
           {o.lowestAssets.map((a) => (
             <tr key={a.key}>
-              <td>{a.name}</td>
+              <td>
+                <a href={findingsHref({ asset: a.key })}>{a.name}</a>
+              </td>
               <td>{pct(a.score.effective)}</td>
               <td>{a.score.failed}</td>
               <td>{a.score.waived}</td>
@@ -454,11 +482,20 @@ function OverviewTab({
   );
 }
 
-function Findings({ operator, userId }: { operator: boolean; userId: string }) {
+function Findings({
+  operator,
+  userId,
+  start,
+}: {
+  operator: boolean;
+  userId: string;
+  // start is the filter of the link that opened the findings.
+  start: FindingFilter;
+}) {
   const [items, setItems] = useState<Finding[]>([]);
-  const [state, setState] = useState("open");
-  const [severity, setSeverity] = useState("");
-  const [q, setQ] = useState("");
+  const [state, setState] = useState(start.state);
+  const [severity, setSeverity] = useState(start.severity);
+  const [q, setQ] = useState(start.q);
   const [selected, setSelected] = useState<string[]>([]);
   const [detail, setDetail] = useState<FindingDetail>();
   const [waive, setWaive] = useState(false);
@@ -467,7 +504,7 @@ function Findings({ operator, userId }: { operator: boolean; userId: string }) {
   const [error, setError] = useState("");
   const load = () =>
     api<{ items: Finding[] }>(
-      `/compliance/findings?state=${state}&severity=${severity}&q=${encodeURIComponent(q)}&limit=500`,
+      `/compliance/findings?state=${state}&severity=${severity}&q=${encodeURIComponent(q)}&asset=${encodeURIComponent(start.asset)}&framework=${encodeURIComponent(start.framework)}&limit=500`,
     )
       .then((p) => setItems(p.items))
       .catch((e) => setError(message(e)));
@@ -478,6 +515,15 @@ function Findings({ operator, userId }: { operator: boolean; userId: string }) {
     <>
       <ErrorBox error={error} />
       {note && <p role="status">{note}</p>}
+      {(start.asset || start.framework) && (
+        <p className="notice" role="note">
+          Only findings of{" "}
+          {start.asset
+            ? (items[0]?.assetName ?? start.asset)
+            : `the framework ${start.framework}`}
+          . <a href={findingsHref()}>Show All Findings</a>
+        </p>
+      )}
       <form
         className="toolbar"
         onSubmit={(e) => {

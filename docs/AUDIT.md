@@ -48,7 +48,7 @@ Within a few seconds of finishing, each entry is **sealed**: it gets the next se
 - Entries are sealed in the order they finish, by one sealer at a time, so a transaction that commits late cannot be inserted behind sealed entries.
 - Entries still running (`started`) are sealed when they finish.
 
-**Verify Chain** (`GET /api/audit/verify`) recomputes every digest and reports the problems by sequence number. It also gives the head (the last sequence number and digest). Removing the most recent entries cannot be detected from the database alone: compare the head with an exported copy or with a destination that receives the trail (each forwarded entry carries its sequence number and digest).
+**Verify Chain** (`GET /api/audit/verify`) recomputes every digest and reports the problems by sequence number. It also gives the head (the last sequence number and digest). Removing the most recent entries cannot be detected from the database alone: compare the head with an exported copy or with a destination that receives the trail (each forwarded entry carries its sequence number and digest). The page states which entries were checked, when, the result, and what was not checked: entries waiting to be sealed and entries that retention removed.
 
 Every hour that the chain grew, Core signs its head with an Ed25519 key derived from the master key and records it as an `audit.head` entry, which goes to every destination whatever its categories and to the service log. Verify reports the public key (`signingKey`). The anchor that retention moves is keyed too, so moving it by hand shows up as a problem. When stored entries are redacted again, an `audit.redact` entry records the head that was replaced.
 

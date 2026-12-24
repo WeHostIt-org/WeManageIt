@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 303 | 64 |
+| Platform | 306 | 61 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1868** | **312** |
+| **Total** | **1871** | **309** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3267,9 +3267,9 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P16 Score and Verification Explanations**
 
-- [ ] WMI-3112 — Every score names its source, what it counted and its period, and links to the findings behind it.
-- [ ] WMI-3113 — Activity chain verification states what was checked, when and the result.
-- [ ] WMI-3114 — Incident metrics name their period and say when a metric has no data instead of showing a blank.
+- [x] WMI-3112 — Every score names its source, what it counted and its period, and links to the findings behind it.
+- [x] WMI-3113 — Activity chain verification states what was checked, when and the result.
+- [x] WMI-3114 — Incident metrics name their period and say when a metric has no data instead of showing a blank.
 
 **User Experience: UX-P17 Settings Layout and Scope Labels**
 

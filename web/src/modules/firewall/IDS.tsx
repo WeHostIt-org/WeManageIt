@@ -1331,6 +1331,7 @@ export function IDSTab() {
         {view.points.some((p) => p.high + p.medium + p.low > 0) ? (
           <BarChart
             label={`Intrusion detection alerts by severity, ${hourChoices.find(([n]) => n === hours)?.[1].toLowerCase()}`}
+            at={view.end}
             categories={view.points.map((p) => fmtHour(p.at))}
             series={[
               { label: "High", values: view.points.map((p) => p.high) },

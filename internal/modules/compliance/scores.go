@@ -356,6 +356,7 @@ func (m *Module) scores(w http.ResponseWriter, r *http.Request) {
 // Overview is the Compliance page's first tab.
 type Overview struct {
 	Score        Score            `json:"score"`
+	Basis        ScoreBasis       `json:"basis"`
 	Frameworks   []FrameworkScore `json:"frameworks"`
 	Environments []GroupScore     `json:"environments"`
 	Projects     []GroupScore     `json:"projects"`
@@ -367,6 +368,79 @@ type Overview struct {
 	Blocked7d    int              `json:"blockedLast7Days"`
 	Pending      int              `json:"pendingApprovals"`
 	LastScans    []Scan           `json:"lastScans"`
+}
+
+// ScoreBasis is what a score rests on, for the assets the caller may see.
+// Eligible are the servers, clusters and endpoints that scans can reach;
+// Assessed are those of them with results. Other are assets scored with
+// their server, such as containers.
+type ScoreBasis struct {
+	Eligible   int        `json:"eligible"`
+	Assessed   int        `json:"assessed"`
+	Other      int        `json:"other"`
+	Checks     int        `json:"checks"`
+	Benchmarks []string   `json:"benchmarks"`
+	Oldest     *time.Time `json:"oldestScan"`
+	Newest     *time.Time `json:"newestScan"`
+}
+
+// basis says what the scored rows rest on.
+func (m *Module) basis(ctx context.Context, rows []row, reach platform.Reach) (ScoreBasis, error) {
+	out := ScoreBasis{Benchmarks: []string{}}
+	scored, checks := map[string]bool{}, map[string]bool{}
+	for _, r := range rows {
+		scored[r.asset], checks[r.check] = true, true
+	}
+	out.Checks = len(checks)
+	for _, kind := range []string{"server", "k8s-cluster", "endpoint"} {
+		keys, err := m.assetsOfKind(ctx, kind)
+		if err != nil {
+			return out, err
+		}
+		for _, key := range keys {
+			if visible(reach, key, "") && !scored[key] {
+				out.Eligible++
+			}
+		}
+	}
+	for key := range scored {
+		switch kindOf(key) {
+		case "server", "k8s-cluster", "endpoint":
+			out.Assessed++
+		default:
+			out.Other++
+		}
+	}
+	// An asset with results counts as eligible even if scans no longer
+	// reach it: the score still holds its last results.
+	out.Eligible += out.Assessed
+	list, err := m.DB.Query(ctx, `SELECT l.asset,COALESCE(b.name,l.benchmark_id),l.started_at FROM (SELECT DISTINCT ON (asset,benchmark_id) asset,benchmark_id,started_at
+ FROM compliance_scans WHERE status IN ('done','partial') ORDER BY asset,benchmark_id,started_at DESC) l LEFT JOIN compliance_benchmarks b ON b.id=l.benchmark_id`)
+	if err != nil {
+		return out, err
+	}
+	defer list.Close()
+	for list.Next() {
+		var asset, name string
+		var at time.Time
+		if err = list.Scan(&asset, &name, &at); err != nil {
+			return out, err
+		}
+		if !scored[asset] {
+			continue
+		}
+		if !slices.Contains(out.Benchmarks, name) {
+			out.Benchmarks = append(out.Benchmarks, name)
+		}
+		if out.Oldest == nil || at.Before(*out.Oldest) {
+			out.Oldest = &at
+		}
+		if out.Newest == nil || at.After(*out.Newest) {
+			out.Newest = &at
+		}
+	}
+	sort.Strings(out.Benchmarks)
+	return out, list.Err()
 }
 
 // FrameworkScore is a framework's score and control counts.
@@ -406,6 +480,10 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	rows := m.filterRows(ctx, all, scopeFilter{}, maps, reach)
 	out := Overview{Score: aggregate(rows), Frameworks: []FrameworkScore{}, Environments: []GroupScore{}, Projects: []GroupScore{}, Lowest: []GroupScore{},
 		Open: map[string]int{}, Drift: map[string]int{}, Expiring: []Waiver{}, LastScans: []Scan{}}
+	if out.Basis, err = m.basis(ctx, rows, reach); err != nil {
+		platform.Error(w, 500, "Could not load what the score covers")
+		return
+	}
 	fws, err := m.frameworkList(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not load frameworks")

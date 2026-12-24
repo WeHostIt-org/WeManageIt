@@ -69,6 +69,8 @@ import {
 } from "./model";
 import { draftKey } from "../hunt/model";
 import BehaviourTab from "./BehaviourTab";
+import ScoreBasis from "../../components/ScoreBasis";
+import { detectionBasis } from "./basis";
 import "./coverage.css";
 
 type TabId =
@@ -90,6 +92,13 @@ function tabFromHash(): TabId {
     t === "retention"
     ? t
     : "overview";
+}
+
+/** statusFromHash is the hit state a link asks for. */
+function statusFromHash(): string {
+  const s =
+    new URLSearchParams(location.hash.split("?")[1] ?? "").get("status") ?? "";
+  return ["open", "closed", "false_positive"].includes(s) ? s : "";
 }
 
 function setHash(tab: TabId) {
@@ -215,6 +224,21 @@ function OverviewTab({
           The detection engine is off in the settings: no rule runs.
         </div>
       )}
+      <ScoreBasis
+        title="What These Counts Cover"
+        basis={detectionBasis(data)}
+        links={[
+          { label: "Show Open Hits", href: "#Detections?tab=hits&status=open" },
+          ...(data.falsePositives7d > 0
+            ? [
+                {
+                  label: "Show False Positives",
+                  href: "#Detections?tab=hits&status=false_positive",
+                },
+              ]
+            : []),
+        ]}
+      />
       {active === 0 && (
         <Empty
           title="No Rules Running"
@@ -233,6 +257,7 @@ function OverviewTab({
           {bars.hits.some((v) => v > 0) ? (
             <BarChart
               label="Detection hits per hour, last 24 hours"
+              at={data.generatedAt}
               categories={bars.categories}
               series={[{ label: "Hits", values: bars.hits }]}
             />
@@ -343,10 +368,15 @@ function HitsTab({
 }) {
   const [list, setList] = useState<Detection[] | null>(null),
     [error, setError] = useState(""),
-    [status, setStatus] = useState(""),
+    [status, setStatus] = useState(statusFromHash),
     [severity, setSeverity] = useState(""),
     [rule, setRule] = useState(""),
     [more, setMore] = useState(false);
+  useEffect(() => {
+    const follow = () => setStatus(statusFromHash());
+    addEventListener("hashchange", follow);
+    return () => removeEventListener("hashchange", follow);
+  }, []);
   const query = useCallback(
     (before = 0) => {
       const q = new URLSearchParams({ limit: "100" });
@@ -1819,7 +1849,7 @@ function CoverageTab({ version }: { version: number }) {
           {
             label: "Techniques Covered",
             value: `${data.totals.covered} of ${data.totals.techniques}`,
-            detail: `${coveragePercent(data)}%`,
+            detail: `${coveragePercent(data)}%, by enabled rules`,
           },
           { label: "Rules Not Enabled", value: data.totals.drafted },
           { label: "Gaps", value: data.totals.gaps },
@@ -1989,6 +2019,14 @@ export default function DetectionsPage({ user }: { user: User }) {
     setVersion((v) => v + 1);
     void load();
   };
+  // Links on the page, such as Show Open Hits, change the address.
+  useEffect(() => {
+    const follow = () => {
+      if (location.hash.split("?")[0] === "#Detections") setTab(tabFromHash());
+    };
+    addEventListener("hashchange", follow);
+    return () => removeEventListener("hashchange", follow);
+  }, []);
   const choose = (t: string) => {
     setTab(t as TabId);
     setHash(t as TabId);

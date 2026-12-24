@@ -9,6 +9,8 @@ import { useLive } from "../../lib/live";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Empty, ErrorBox, SectionTitle } from "../../components/ui";
 import { Ago, MetricStrip, Panel, Status } from "../../components/workspace";
+import ScoreBasis, { plural } from "../../components/ScoreBasis";
+import { formatDateTime } from "../../lib/datetime";
 import RecoverySettings from "./RecoverySettings";
 import {
   kindLabel,
@@ -152,10 +154,6 @@ function OverviewBody({ o }: { o: Overview }) {
               ? "Nothing to judge"
               : `${r.services} ${r.services === 1 ? "service" : "services"} judged`}
           </Status>
-          <p className="help-text">
-            The average of each service's score. Stateless services and services
-            out of scope are not judged.
-          </p>
         </Panel>
         <Panel title="Points Lost" flush>
           {r.losses.length === 0 ? (
@@ -197,6 +195,19 @@ function OverviewBody({ o }: { o: Overview }) {
           )}
         </Panel>
       </div>
+      <ScoreBasis
+        basis={{
+          source:
+            "Backup jobs, the copies they made, restore tests and the objectives of each service",
+          counted: `${r.services} of ${plural(c.services, "service")} you can see`,
+          leftOut: `${plural(c.stateless, "stateless service")} and ${plural(c.excluded, "service")} out of scope`,
+          period: `The evaluation of ${formatDateTime(o.collectedAt!)}`,
+          how: "The average of each service's score. A service starts at 100 and loses points for each finding.",
+        }}
+        links={[
+          { label: "Show Services and Findings", href: objectivesLink() },
+        ]}
+      />
       <MetricStrip
         label="Coverage"
         items={[

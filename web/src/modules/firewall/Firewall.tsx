@@ -268,6 +268,7 @@ function OverviewTab({
           bars.allowed.some((v) => v > 0) ? (
             <BarChart
               label="Blocked and allowed events per hour, last 24 hours"
+              at={data.generatedAt}
               categories={bars.categories}
               series={[
                 { label: "Blocked", values: bars.blocked },

@@ -19,6 +19,7 @@ import {
   Status,
 } from "../../components/workspace";
 import BarChart from "../../components/BarChart";
+import { oldestRead } from "../../components/ScoreBasis";
 import { HelpTip } from "../../components/HelpTip";
 import { CrowdSecManage } from "./Manage";
 import {
@@ -48,9 +49,11 @@ const canAct = (u: User) => u.role === "admin" || u.role === "operator";
 export function DecisionChart({
   points,
   label,
+  at,
 }: {
   points: { at: string; decisions: number }[];
   label: string;
+  at?: string;
 }) {
   const bars = hourlyBars(decisionPoints(points));
   if (!bars.values.some((v) => v > 0))
@@ -60,6 +63,7 @@ export function DecisionChart({
       label={label}
       categories={bars.categories}
       series={[{ label: "New decisions", values: bars.values }]}
+      at={at}
     />
   );
 }
@@ -1842,6 +1846,11 @@ export default function CrowdSecPage({
                 <DecisionChart
                   points={fleet.hourly}
                   label="New decisions across the fleet, last 7 days"
+                  at={oldestRead(
+                    [...fleet.servers, ...fleet.connections].map(
+                      (s) => s.checkedAt,
+                    ),
+                  )}
                 />
               </Panel>
             </div>

@@ -141,6 +141,10 @@ linked to a Server) are shown to administrators only, and so are rules' counts o
 - **Suppress Similar** keeps records meeting a condition, suggested from the hit's group, out of the rule for 1 hour
   to 90 days, with a reason. Each record kept out is counted on the suppression, and you can end it early.
 
+### What the counts cover
+
+The overview says what its counts rest on under **What These Counts Cover**: the sources that are available, how many rules run, the rules and sources that do not count, and the time the figures were read. **Show Open Hits** and **Show False Positives** open the hits behind them.
+
 ## Coverage
 
 **Coverage** maps the rules to the MITRE ATT&CK matrix: the tactics from Initial Access to Impact, with the techniques

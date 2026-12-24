@@ -540,6 +540,7 @@ export function TrafficTab({
                   <BarChart
                     label={`Traffic ${view.step === "minute" ? "per minute" : "per hour"} in KiB, received and sent`}
                     unit=" KiB"
+                    at={view.generatedAt}
                     categories={view.series.map((p) =>
                       formatTime(
                         p.at,

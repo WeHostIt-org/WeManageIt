@@ -67,7 +67,8 @@ Each judged service starts at 100 points and loses points for each finding, in t
 
 The readiness score is the average over the services you can see that are judged. **Points Lost** lists every
 finding with the points it took from the average; the points add up to exactly what the score lost. With nothing to
-judge there is no score.
+judge there is no score. **What This Score Counts** says where the facts come from, how many services were judged and left
+out, and when they were evaluated.
 
 ### Copies and sites
 

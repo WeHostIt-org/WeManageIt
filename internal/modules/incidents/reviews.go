@@ -515,6 +515,10 @@ type ReportGroup struct {
 	P90TTR            float64 `json:"p90Ttr"`
 	MTTM              float64 `json:"mttm"`
 	AckWithin5Minutes float64 `json:"ackWithin5Minutes"`
+	// Acknowledged and Resolved are how many incidents the times come
+	// from: with none, the times are 0 and mean nothing.
+	Acknowledged int `json:"acknowledged"`
+	Resolved     int `json:"resolved"`
 }
 
 // PersonLoad is a person's on-call load.
@@ -702,7 +706,7 @@ func (m *Module) reports(w http.ResponseWriter, r *http.Request) {
 		counts[key]++
 	}
 	summarize := func(key string, a *acc, n int) ReportGroup {
-		g := ReportGroup{Key: key, Count: n}
+		g := ReportGroup{Key: key, Count: n, Acknowledged: len(a.tta), Resolved: len(a.ttr)}
 		g.MTTA, g.MedianTTA, g.P90TTA = stats(a.tta)
 		g.MTTR, g.MedianTTR, g.P90TTR = stats(a.ttr)
 		g.MTTM, _, _ = stats(a.ttm)

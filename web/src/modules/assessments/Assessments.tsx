@@ -27,7 +27,9 @@ import {
 } from "../../components/workspace";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { HelpTip } from "../../components/HelpTip";
+import ScoreBasis from "../../components/ScoreBasis";
 import { useLiveRead } from "../firewall/live";
+import { averageBasis, findingsOf, serverBasis } from "./basis";
 import {
   canExcept,
   checkState,
@@ -445,6 +447,8 @@ function ResultsDialog({
     [picked, setPicked] = useState<string[]>([]),
     [asking, setAsking] = useState(false),
     [failingOnly, setFailingOnly] = useState(true);
+  const edition = useEdition();
+  const compliance = pageServed(edition, "Compliance");
   const load = useCallback(() => {
     api<AssessResults>(
       `/environments/${server.environmentId}/assessment/results`,
@@ -490,6 +494,19 @@ function ResultsDialog({
               { label: "Excepted", value: server.waived },
               { label: "Not Checked", value: server.errors },
             ]}
+          />
+          <ScoreBasis
+            basis={serverBasis(server, data.packs)}
+            links={
+              compliance
+                ? [
+                    {
+                      label: "Show Findings in Compliance",
+                      href: findingsOf(server.environmentId),
+                    },
+                  ]
+                : []
+            }
           />
           <ScoreTrend history={res.history} />
           <div className="toolbar" role="group" aria-label="Results">
@@ -828,7 +845,7 @@ function RiskTab({ version }: { version: number }) {
                     <td>
                       {r.config ? (
                         compliance ? (
-                          <a href="#Compliance">
+                          <a href={findingsOf(r.environmentId)}>
                             Score {scoreText(r.config.score)}
                           </a>
                         ) : (
@@ -953,6 +970,7 @@ function SettingsTab({ onSaved }: { onSaved: () => void }) {
 }
 
 export default function AssessmentsPage({ user }: { user: User }) {
+  const edition = useEdition();
   const admin = user.role === "admin";
   const [tab, setTab] = useState<TabId>(() => {
     const t = tabFromHash();
@@ -1033,6 +1051,14 @@ export default function AssessmentsPage({ user }: { user: User }) {
                 ),
               },
             ]}
+          />
+          <ScoreBasis
+            basis={averageBasis(data)}
+            links={
+              pageServed(edition, "Compliance")
+                ? [{ label: "Show Findings in Compliance", href: findingsOf() }]
+                : []
+            }
           />
           {data.stopped && (
             <div className="notice warning" role="status">

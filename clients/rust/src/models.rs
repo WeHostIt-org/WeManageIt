@@ -15227,6 +15227,8 @@ pub struct ComplianceFrameworkImportMappingsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ComplianceOverview {
+    #[serde(rename = "basis")]
+    pub basis: ComplianceOverviewBasis,
     #[serde(rename = "blockedLast7Days")]
     pub blocked_last7_days: i64,
     #[serde(rename = "drift", skip_serializing_if = "::std::option::Option::is_none")]
@@ -15251,6 +15253,25 @@ pub struct ComplianceOverview {
     pub score: ComplianceOverviewScore,
     #[serde(rename = "waiversExpiring", skip_serializing_if = "::std::option::Option::is_none")]
     pub waivers_expiring: ::std::option::Option<::std::vec::Vec<ComplianceOverviewWaiversExpiringItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ComplianceOverviewBasis {
+    #[serde(rename = "assessed")]
+    pub assessed: i64,
+    #[serde(rename = "benchmarks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub benchmarks: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "checks")]
+    pub checks: i64,
+    #[serde(rename = "eligible")]
+    pub eligible: i64,
+    #[serde(rename = "newestScan", skip_serializing_if = "::std::option::Option::is_none")]
+    pub newest_scan: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "oldestScan", skip_serializing_if = "::std::option::Option::is_none")]
+    pub oldest_scan: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "other")]
+    pub other: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -45396,6 +45417,8 @@ pub struct IncidentReport {
 pub struct IncidentReportGroupsItem {
     #[serde(rename = "ackWithin5Minutes")]
     pub ack_within5_minutes: f64,
+    #[serde(rename = "acknowledged")]
+    pub acknowledged: i64,
     #[serde(rename = "count")]
     pub count: i64,
     #[serde(rename = "key")]
@@ -45414,6 +45437,8 @@ pub struct IncidentReportGroupsItem {
     pub p90_tta: f64,
     #[serde(rename = "p90Ttr")]
     pub p90_ttr: f64,
+    #[serde(rename = "resolved")]
+    pub resolved: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -45442,6 +45467,8 @@ pub struct IncidentReportPeopleItem {
 pub struct IncidentReportTotal {
     #[serde(rename = "ackWithin5Minutes")]
     pub ack_within5_minutes: f64,
+    #[serde(rename = "acknowledged")]
+    pub acknowledged: i64,
     #[serde(rename = "count")]
     pub count: i64,
     #[serde(rename = "key")]
@@ -45460,6 +45487,8 @@ pub struct IncidentReportTotal {
     pub p90_tta: f64,
     #[serde(rename = "p90Ttr")]
     pub p90_ttr: f64,
+    #[serde(rename = "resolved")]
+    pub resolved: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

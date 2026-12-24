@@ -31149,6 +31149,59 @@
       "ComplianceOverview": {
         "additionalProperties": false,
         "properties": {
+          "basis": {
+            "additionalProperties": false,
+            "properties": {
+              "assessed": {
+                "type": "integer"
+              },
+              "benchmarks": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "checks": {
+                "type": "integer"
+              },
+              "eligible": {
+                "type": "integer"
+              },
+              "newestScan": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "oldestScan": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "other": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
           "blockedLast7Days": {
             "type": "integer"
           },
@@ -90247,6 +90300,9 @@
                     "ackWithin5Minutes": {
                       "type": "number"
                     },
+                    "acknowledged": {
+                      "type": "integer"
+                    },
                     "count": {
                       "type": "integer"
                     },
@@ -90273,6 +90329,9 @@
                     },
                     "p90Ttr": {
                       "type": "number"
+                    },
+                    "resolved": {
+                      "type": "integer"
                     }
                   },
                   "type": "object"
@@ -90337,6 +90396,9 @@
               "ackWithin5Minutes": {
                 "type": "number"
               },
+              "acknowledged": {
+                "type": "integer"
+              },
               "count": {
                 "type": "integer"
               },
@@ -90363,6 +90425,9 @@
               },
               "p90Ttr": {
                 "type": "number"
+              },
+              "resolved": {
+                "type": "integer"
               }
             },
             "type": "object"
