@@ -108,7 +108,9 @@ type sseEvent struct {
 	data string
 }
 
+// readEvents reads a stream's events until it or the test ends.
 func readEvents(t *testing.T, res *http.Response, out chan<- sseEvent) {
+	defer close(out)
 	sc := bufio.NewScanner(res.Body)
 	sc.Buffer(make([]byte, 1<<20), 8<<20)
 	var ev sseEvent
@@ -120,11 +122,14 @@ func readEvents(t *testing.T, res *http.Response, out chan<- sseEvent) {
 		case strings.HasPrefix(line, "data: "):
 			ev.data = strings.TrimPrefix(line, "data: ")
 		case line == "" && ev.name != "":
-			out <- ev
+			select {
+			case out <- ev:
+			case <-t.Context().Done():
+				return
+			}
 			ev = sseEvent{}
 		}
 	}
-	close(out)
 }
 
 func nextEvent(t *testing.T, ch <-chan sseEvent, want string, within time.Duration) sseEvent {
@@ -167,7 +172,12 @@ func TestPanelStreamRightsAndSession(t *testing.T) {
 		ctx = platform.WithReacher(ctx, func(*http.Request, string) platform.Reach { return reach })
 		private.ServeHTTP(w, r.WithContext(ctx))
 	}))
-	defer srv.Close()
+	// A test that fails leaves its stream open, and Close alone would wait
+	// for it until the stream's lifetime ends.
+	t.Cleanup(func() {
+		srv.CloseClientConnections()
+		srv.Close()
+	})
 	open := func() (*http.Response, chan sseEvent) {
 		body := `{"from":"now-15m","to":"now","refreshMs":5000,"panels":[{"id":"p1","maxDataPoints":100,"queries":[{"refId":"A","datasource":{"uid":"wmi-metrics"},"expr":"node_load1"}]}]}`
 		res, err := http.Post(srv.URL+"/api/observe/stream", "application/json", strings.NewReader(body))
@@ -181,20 +191,29 @@ func TestPanelStreamRightsAndSession(t *testing.T) {
 		go readEvents(t, res, ch)
 		return res, ch
 	}
-	series := func(ev sseEvent) (n int, envB bool) {
+	// fromB reads the labels only: a time in milliseconds may hold 2222 too.
+	fromB := func(f model.Frame) bool {
+		for _, field := range f.Fields {
+			if field.Labels["instance"] == envB[:4] || field.Labels["wmi_environment"] == envB {
+				return true
+			}
+		}
+		return false
+	}
+	series := func(ev sseEvent) (n int, leaked bool) {
 		var r StreamReplace
 		var a StreamAppend
 		if ev.name == "replace" {
 			_ = json.Unmarshal([]byte(ev.data), &r)
 			for _, f := range r.Results["A"].Frames {
 				n++
-				envB = envB || strings.Contains(fmt.Sprint(f.Fields), "2222")
+				leaked = leaked || fromB(f)
 			}
 		} else {
 			_ = json.Unmarshal([]byte(ev.data), &a)
 			for _, f := range a.Result.Frames {
 				n++
-				envB = envB || strings.Contains(fmt.Sprint(f.Fields), "2222")
+				leaked = leaked || fromB(f)
 			}
 		}
 		return
