@@ -1,7 +1,8 @@
-// The foot of dialogs in a real browser, no Core needed: in every way a
+// Shared looks that broke before. The foot of dialogs in a real browser, no Core needed: in every way a
 // dialog holds its buttons, the row runs from edge to edge in the dialog's
 // own colour, with even padding and nothing under it, and stays in view
 // while what is above it scrolls. Pull Images is shown as the example.
+// And names drawn as links: no box behind them under the pointer.
 //
 //   node tests/dialog-foot.mjs [part of a check's name]
 //
@@ -45,6 +46,10 @@ const kinds = {
   "medium scroll": <Modal title="Scroll" onClose={no} medium><div className="modal-scroll"><div>{lines}{foot()}</div></div></Modal>,
   "medium options": <Modal title="Options" onClose={no} medium><div className="agent-options-dialog">{lines}{foot()}</div></Modal>,
   "medium list": <Modal title="List" onClose={no} medium><ul className="pick-list">{lines.map((l, i) => <li key={i}><div>{l}</div></li>)}</ul>{foot()}</Modal>,
+  links: <div className="panel"><button>plain button</button><div className="table-scroll"><table><tbody>
+    {["link-button", "row-link", "link-button row-link", "text-button"].map((c) => <tr key={c}><td><button className={c}>{c} name</button></td><td>Up</td></tr>)}
+    </tbody></table></div><ul>{["link-button", "text-button"].map((c) => <li key={c}><button className={c}>{c} item</button></li>)}</ul>
+    <div className="action-menu-list"><button className="text-button">menu entry</button></div></div>,
   pull: <PullImages stack="k1" name="shop" server="edge" version={1} services={["db", "web"]} initial={[]} onClose={no} onQueued={no} />,
 };
 createRoot(document.getElementById("root")).render(kinds[q.get("kind")]);
@@ -153,7 +158,10 @@ async function open(
     return route.fulfill({ status: 404, json: { error: "Not found" } });
   });
   await page.goto("http://wmi.test/?" + query);
-  await page.locator("dialog[open] .form-actions:visible").waitFor();
+  await page
+    .locator("dialog[open] .form-actions:visible, .panel")
+    .first()
+    .waitFor();
   return page;
 }
 // What is wrong with the dialog's foot, in words.
@@ -269,9 +277,40 @@ for (const theme of ["dark", "light"])
         });
       assert.deepEqual(await problems(p), []);
     });
+for (const theme of ["dark", "light"])
+  await check(`Names drawn as links under the pointer (${theme})`, async () => {
+    const p = await open("kind=links", { theme });
+    const look = async (b) => {
+      await b.hover();
+      await p.waitForTimeout(250);
+      return b.evaluate((e) => {
+        const s = getComputedStyle(e);
+        return [s.backgroundColor, s.textDecorationLine];
+      });
+    };
+    const names = p.getByRole("button", { name: /(name|item)$/ });
+    assert.equal(await names.count(), 6);
+    for (const b of await names.all())
+      assert.deepEqual(
+        await look(b),
+        ["rgba(0, 0, 0, 0)", "underline"],
+        await b.innerText(),
+      );
+    if (shots) {
+      await names.first().hover();
+      await p.screenshot({ path: path.join(shots, `link-hover-${theme}.png`) });
+    }
+    // Buttons and menu entries keep their fill.
+    for (const name of ["menu entry", "plain button"])
+      assert.notEqual(
+        (await look(p.getByRole("button", { name })))[0],
+        "rgba(0, 0, 0, 0)",
+        name,
+      );
+  });
 await browser.close();
 if (failed) {
   console.error(`${failed} check(s) failed.`);
   process.exit(1);
 }
-console.log("All dialog foot checks passed.");
+console.log("All dialog foot and link checks passed.");
