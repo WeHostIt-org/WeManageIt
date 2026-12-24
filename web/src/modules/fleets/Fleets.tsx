@@ -3,6 +3,7 @@ import { PageStar } from "../../components/QuickAccessStar";
 import { useEffect, useState } from "react";
 import { api, message, type Environment, type User } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
+import { HelpTip } from "../../components/HelpTip";
 import { tabKeys, TabStrip } from "../../components/workspace";
 import Groups from "./Groups";
 import Deployments from "./Deployments";
@@ -90,6 +91,10 @@ export default function Fleets({
             <h1 id="fleets-title">Fleets</h1>
             <PageStar />
           </div>
+          <HelpTip doc="fleets">
+            A fleet is a group of environments that you deploy to, run jobs on
+            and check as one.
+          </HelpTip>
         </div>
       </div>
       <ErrorBox error={error} />

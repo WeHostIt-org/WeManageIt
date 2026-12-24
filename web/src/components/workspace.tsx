@@ -12,8 +12,6 @@ import {
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   CircleHelp,
   MinusCircle,
   XCircle,
@@ -22,6 +20,7 @@ import { poll } from "../lib/poll";
 import { formatDateTime, formatRelative } from "../lib/datetime";
 import { PageStar } from "./QuickAccessStar";
 import { StickyContext } from "./StickyContext";
+import TabMenu from "./TabMenu";
 
 export type Crumb = { label: string; onClick?: () => void };
 
@@ -142,7 +141,14 @@ export function MetricStrip({
   );
 }
 
-export type Tab = { id: string; label: string; badge?: ReactNode };
+export type Tab = {
+  id: string;
+  label: string;
+  badge?: ReactNode;
+  // group names the set a tab belongs to, in a long row: a line parts the
+  // sets and the More menu names them. Keep a set's tabs together.
+  group?: string;
+};
 
 // reduceMotion reports the person's reduced-motion choice, or the system's.
 export const reduceMotion = () =>
@@ -150,9 +156,9 @@ export const reduceMotion = () =>
 
 // TabStrip keeps a row of tabs on one line however many there are: the row
 // scrolls by wheel, touch and keyboard without a scrollbar of its own, a
-// chevron at either end appears only while there is more that way, and the
-// selected tab is scrolled into view when it changes. It wraps any element
-// with role="tablist".
+// More menu lists the tabs out of view (TabMenu.tsx), only while they do not
+// all fit, and the selected tab is scrolled into view when it changes. It
+// wraps any element with role="tablist".
 export function TabStrip({
   active,
   children,
@@ -161,21 +167,23 @@ export function TabStrip({
   children: ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const [more, setMore] = useState({ before: false, after: false });
+  const [more, setMore] = useState(false);
   const listOf = () =>
     host.current?.querySelector<HTMLElement>('[role="tablist"]') ?? null;
   useEffect(() => {
     const list = listOf();
     if (!list) return;
+    // What the tabs need against the whole strip's width, so the More
+    // button's own room never decides whether it shows.
     const update = () => {
-      const end = list.scrollWidth - list.clientWidth;
-      const next = {
-        before: list.scrollLeft > 1,
-        after: list.scrollLeft < end - 1,
-      };
-      setMore((m) =>
-        m.before === next.before && m.after === next.after ? m : next,
-      );
+      const tabs = list.querySelectorAll<HTMLElement>('[role="tab"]'),
+        first = tabs[0],
+        last = tabs[tabs.length - 1];
+      if (!last || !host.current) return setMore(false);
+      const pad = parseFloat(getComputedStyle(list).paddingInlineEnd) || 0;
+      const needs =
+        last.offsetLeft + last.offsetWidth - first.offsetLeft + 2 * pad;
+      setMore(needs > host.current.clientWidth + 1);
     };
     // A vertical wheel moves an overflowing row sideways.
     const wheel = (e: WheelEvent) => {
@@ -189,10 +197,9 @@ export function TabStrip({
       if (list.scrollLeft !== before) e.preventDefault();
     };
     update();
-    list.addEventListener("scroll", update, { passive: true });
     list.addEventListener("wheel", wheel, { passive: false });
     const resized = new ResizeObserver(update);
-    resized.observe(list);
+    resized.observe(host.current!);
     // Tabs come and go (counts, plugin tabs); measure again when they do.
     const changed = new MutationObserver(update);
     changed.observe(list, {
@@ -201,7 +208,6 @@ export function TabStrip({
       characterData: true,
     });
     return () => {
-      list.removeEventListener("scroll", update);
       list.removeEventListener("wheel", wheel);
       resized.disconnect();
       changed.disconnect();
@@ -221,42 +227,10 @@ export function TabStrip({
     else if (end + room > list.scrollLeft + list.clientWidth)
       list.scrollLeft = end + room - list.clientWidth;
   }, [active]);
-  const step = (direction: number) => {
-    const list = listOf();
-    list?.scrollBy({
-      left: direction * list.clientWidth * 0.75,
-      behavior: reduceMotion() ? "auto" : "smooth",
-    });
-  };
-  // The chevrons are for pointers; keyboard users move between tabs with
-  // the arrow keys, which scrolls the selected tab into view.
   return (
-    <div className="tab-strip" ref={host}>
+    <div className={"tab-strip" + (more ? " overflows" : "")} ref={host}>
       {children}
-      {more.before && (
-        <button
-          type="button"
-          className="tab-scroll before"
-          tabIndex={-1}
-          aria-hidden="true"
-          title="Earlier tabs"
-          onClick={() => step(-1)}
-        >
-          <ChevronLeft size={18} />
-        </button>
-      )}
-      {more.after && (
-        <button
-          type="button"
-          className="tab-scroll after"
-          tabIndex={-1}
-          aria-hidden="true"
-          title="More tabs"
-          onClick={() => step(1)}
-        >
-          <ChevronRight size={18} />
-        </button>
-      )}
+      {more && <TabMenu list={host} />}
     </div>
   );
 }
@@ -347,6 +321,10 @@ export function Tabs({
               id={`${base}-${t.id}`}
               aria-selected={t.id === active}
               aria-controls={`${base}-panel`}
+              data-group={t.group}
+              data-group-start={
+                (i > 0 && t.group !== tabs[i - 1].group) || undefined
+              }
               tabIndex={t.id === active ? 0 : -1}
               onClick={() => onChange(t.id)}
               onKeyDown={(e) => move(e, i)}

@@ -100,7 +100,7 @@ try {
   // Automation opens on the default workspace's home.
   await area(page, "Automation");
   await expect(
-    page.getByRole("heading", { name: "Default", exact: true }),
+    page.getByRole("heading", { name: "Automation Home", exact: true }),
   ).toBeVisible();
   await expect(page.getByLabel("Automation workspace")).toHaveValue(
     "00000000-0000-4000-8000-000000000001",

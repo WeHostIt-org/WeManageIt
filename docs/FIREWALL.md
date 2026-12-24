@@ -29,6 +29,9 @@ each tab, and ends with privacy, rights, limits, settings, the command line and 
 
 ## Tabs
 
+The tabs stand in groups: the overview, then rules, traffic, threats, records and setup. Tabs that do not fit are under
+**More** at the end of the row, under their group's name.
+
 | Tab | What it shows | Who |
 | --- | --- | --- |
 | Overview | Servers read, Servers that cannot be read, Servers with conflicts, blocked addresses and blocks in 24 hours; each Server's state, controlling engine, engines, rule count and freshness; blocked and allowed events per hour; engine health; top blocked sources and ports; recent events | Everyone who sees the Firewall |

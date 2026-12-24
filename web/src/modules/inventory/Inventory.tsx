@@ -102,7 +102,7 @@ function InventoryHome({ admin }: { admin: boolean }) {
         helpDoc="inventory"
         eyebrow="INFRASTRUCTURE"
         title="Inventory"
-        description="Everything WeManageIt knows, how it relates, who owns it and how critical it is."
+        description="The inventory is one list of everything WeManageIt knows, from Servers to domains: how it relates, who owns it and how critical it is."
         action={
           <a className="button" href={mapHash()}>
             <MapIcon size={16} />

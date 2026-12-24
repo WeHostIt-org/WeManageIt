@@ -13,7 +13,7 @@ import {
 import { JobDialog } from "../jobs/JobDialog";
 import { DriftDialog } from "../stacks/GitDrift";
 import { useLive } from "../../lib/live";
-import { tabKeys } from "../../components/workspace";
+import { Tabs } from "../../components/workspace";
 import { formatDate, formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import {
@@ -272,18 +272,18 @@ export default function Compliance({
     void load();
   }, []);
 
-  const tabs: [Tab, string][] = [
-    ["overview", "Overview"],
-    ["findings", "Findings"],
-    ["frameworks", "Frameworks"],
-    ["benchmarks", "Benchmarks"],
-    ["policies", "Policies"],
-    ["admission", "Admission"],
-    ["drift", "Drift"],
-    ["waivers", "Waivers"],
-    ["remediation", "Remediation"],
-    ["reports", "Reports"],
-    ["settings", "Settings"],
+  const tabs: { id: Tab; label: string; group?: string }[] = [
+    { id: "overview", label: "Overview" },
+    { id: "frameworks", label: "Frameworks", group: "Checks" },
+    { id: "benchmarks", label: "Benchmarks", group: "Checks" },
+    { id: "policies", label: "Policies", group: "Checks" },
+    { id: "admission", label: "Admission", group: "Checks" },
+    { id: "drift", label: "Drift", group: "Checks" },
+    { id: "findings", label: "Findings", group: "Results" },
+    { id: "remediation", label: "Remediation", group: "Results" },
+    { id: "waivers", label: "Waivers", group: "Results" },
+    { id: "reports", label: "Reports", group: "Results" },
+    { id: "settings", label: "Settings", group: "Setup" },
   ];
   return (
     <div className="page compliance-page">
@@ -294,43 +294,30 @@ export default function Compliance({
         description="Hardening benchmarks, policies as code, configuration drift, waivers and auditor reports for the Servers, Stacks, clusters and endpoints you may see."
       />
       <ErrorBox error={error} />
-      <div
-        className="host-tabs"
-        role="tablist"
-        aria-label="Compliance sections"
+      <Tabs
+        label="Compliance sections"
+        tabs={tabs}
+        active={tab}
+        onChange={(t) => setTab(t as Tab)}
       >
-        {tabs.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            tabIndex={tab === id ? 0 : -1}
-            onKeyDown={tabKeys}
-            className={tab === id ? "active" : ""}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {tab === "overview" && overview && (
-        <OverviewTab o={overview} onTab={setTab} admin={admin} />
-      )}
-      {tab === "findings" && <Findings operator={operator} userId={userId} />}
-      {tab === "frameworks" && <Frameworks operator={operator} />}
-      {tab === "benchmarks" && (
-        <Benchmarks admin={admin} operator={operator} onJob={setJob} />
-      )}
-      {tab === "policies" && <Policies operator={operator} />}
-      {tab === "admission" && <Admissions />}
-      {tab === "drift" && <DriftTab operator={operator} onJob={setJob} />}
-      {tab === "waivers" && <Waivers admin={admin} userId={userId} />}
-      {tab === "remediation" && (
-        <Remediation admin={admin} operator={operator} onJob={setJob} />
-      )}
-      {tab === "reports" && <Reports />}
-      {tab === "settings" && <SettingsTab admin={admin} />}
+        {tab === "overview" && overview && (
+          <OverviewTab o={overview} onTab={setTab} admin={admin} />
+        )}
+        {tab === "findings" && <Findings operator={operator} userId={userId} />}
+        {tab === "frameworks" && <Frameworks operator={operator} />}
+        {tab === "benchmarks" && (
+          <Benchmarks admin={admin} operator={operator} onJob={setJob} />
+        )}
+        {tab === "policies" && <Policies operator={operator} />}
+        {tab === "admission" && <Admissions />}
+        {tab === "drift" && <DriftTab operator={operator} onJob={setJob} />}
+        {tab === "waivers" && <Waivers admin={admin} userId={userId} />}
+        {tab === "remediation" && (
+          <Remediation admin={admin} operator={operator} onJob={setJob} />
+        )}
+        {tab === "reports" && <Reports />}
+        {tab === "settings" && <SettingsTab admin={admin} />}
+      </Tabs>
       {job && (
         <JobDialog
           id={job}

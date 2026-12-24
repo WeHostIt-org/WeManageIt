@@ -1200,26 +1200,24 @@ export default function FirewallPage({ user }: { user: User }) {
   };
   const tabs = [
     { id: "overview", label: "Overview" },
-    { id: "blocks", label: "Blocks" },
-    { id: "rules", label: "Rules" },
-    { id: "traffic", label: "Traffic" },
-    { id: "proxy", label: "Pangolin and Proxy" },
-    { id: "exposure", label: "Exposure" },
-    { id: "paths", label: "Network Paths" },
-    { id: "rulesets", label: "Rule Sets" },
-    { id: "threat", label: "Threat Intel" },
-    { id: "response", label: "Active Response" },
-    { id: "ids", label: "Intrusion Detection" },
-    { id: "investigate", label: "Investigate" },
-    { id: "logs", label: "Logs" },
-    { id: "reports", label: "Reports" },
-    { id: "alerts", label: "Alerts" },
+    { id: "blocks", label: "Blocks", group: "Rules" },
+    { id: "rules", label: "Rules", group: "Rules" },
+    { id: "rulesets", label: "Rule Sets", group: "Rules" },
+    { id: "traffic", label: "Traffic", group: "Traffic" },
+    { id: "proxy", label: "Pangolin and Proxy", group: "Traffic" },
     ...(admin
-      ? [
-          { id: "cloudflare", label: "Cloudflare" },
-          { id: "settings", label: "Settings" },
-        ]
+      ? [{ id: "cloudflare", label: "Cloudflare", group: "Traffic" }]
       : []),
+    { id: "exposure", label: "Exposure", group: "Traffic" },
+    { id: "paths", label: "Network Paths", group: "Traffic" },
+    { id: "threat", label: "Threat Intel", group: "Threats" },
+    { id: "response", label: "Active Response", group: "Threats" },
+    { id: "ids", label: "Intrusion Detection", group: "Threats" },
+    { id: "investigate", label: "Investigate", group: "Threats" },
+    { id: "logs", label: "Logs", group: "Records" },
+    { id: "reports", label: "Reports", group: "Records" },
+    { id: "alerts", label: "Alerts", group: "Records" },
+    ...(admin ? [{ id: "settings", label: "Settings", group: "Setup" }] : []),
   ];
   // The bar speaks for the Servers that can be read; the others say why
   // in their own row.

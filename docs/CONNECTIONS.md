@@ -21,6 +21,18 @@ Hosts behind a read-only socket proxy can be watched but not managed, so they ar
 
 Docker pages (Containers, Images, Compose Stacks, Hosts, Terminals and Registries pulls) only list Docker environments. Clusters appear under **Environments** and the **Kubernetes** page. Until one is connected, Containers, Images, Networks, Volumes, Hosts and Compose Stacks say so and offer administrators **Add Environment**, the same form as the top bar's; the Kubernetes page offers **Connect Cluster**.
 
+## The words WeManageIt uses
+
+| Word | What it is |
+| --- | --- |
+| **Environment** | One engine you manage, such as Docker on a Server or a Kubernetes cluster. Containers and Stacks run on it. |
+| **Server** | A machine with the WeManageIt agent on it, which connects out to WeManageIt. |
+| **Host** | The machine under an engine: its system, hardware, disks and network, rather than its containers. |
+| **Fleet** | A group of environments that you deploy to, run jobs on and check as one. |
+| **Inventory** | One list of everything WeManageIt knows, from Servers to domains: how it relates, who owns it and how critical it is. |
+
+Each of these pages says the same at its top.
+
 ## Standard and asynchronous agents
 
 A **standard** agent (the default, Portainer's "Edge Standard") holds a long poll to Core, so operations reach it at once.

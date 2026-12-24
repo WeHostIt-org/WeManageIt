@@ -651,7 +651,7 @@ export default function Environments({
         helpDoc="environments"
         eyebrow="YOUR FLEET"
         title="Environments"
-        description="A clear view of every engine you manage."
+        description="An environment is one engine you manage, such as Docker on a Server or a Kubernetes cluster: what containers and Stacks run on."
         action={
           admin && (
             <button className="primary" onClick={() => setEdit(true)}>
