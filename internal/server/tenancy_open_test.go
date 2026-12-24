@@ -607,6 +607,9 @@ INSERT INTO user_notifications(user_id,event_id,event,title) VALUES('`+userID("a
 	}
 	f.expect(staff, "GET", "/api/users", nil, nil, 404, "")
 
+	// The welcome page and tours, each member's own.
+	f.tenantOwnOnboarding(cover, clean, ann, vera, ben)
+
 	// TN6: branding, the tenant's own domains and getting started.
 	f.tenantBrandDomains(cover, clean, alpha.Tenant.ID, bravo.Tenant.ID, ann, otto, vera, ben, duo, annKey, bravoKey)
 

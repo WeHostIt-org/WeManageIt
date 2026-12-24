@@ -315,6 +315,130 @@
     "Status": 200
   },
   {
+    "Name": "readYourOnboarding",
+    "Method": "GET",
+    "Path": "/api/me/onboarding",
+    "Title": "Read your onboarding",
+    "Note": "How far you are with getting started: whether the welcome page or What's New should open by itself, your goals, the setup checklist for your role (each item open, done or skipped; detected says the instance itself shows it is done, whoever did it) and what you did with each tour, with the administrator's welcome message and links (plain text; http and https links only). Kept on this server for your account only (docs/ONBOARDING.md).",
+    "Access": "user",
+    "Input": "",
+    "Output": "OnboardingState",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeYourOnboarding",
+    "Method": "PUT",
+    "Path": "/api/me/onboarding",
+    "Title": "Change your onboarding",
+    "Note": "Changes only the fields sent: welcomeSeen, goals (monitor, containers, backup, automate, secure, explore), checklistDismissed, hints (tour banners on pages) and newsSeen (true marks everything in What's New seen).",
+    "Access": "user",
+    "Input": "OnboardingChange",
+    "Output": "OnboardingState",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "resetYourOnboarding",
+    "Method": "DELETE",
+    "Path": "/api/me/onboarding",
+    "Title": "Reset your onboarding",
+    "Note": "Starts again as on your first day: the welcome page opens by itself, and tours, goals, marks and banners are forgotten. What's New stays seen.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OnboardingState",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "markChecklistItem",
+    "Method": "PUT",
+    "Path": "/api/me/onboarding/items/{key}",
+    "Title": "Mark a checklist item",
+    "Note": "state done or skipped marks the item for you alone; auto goes back to what the instance shows. An item the instance shows done stays done. 400 for an item that does not exist.",
+    "Access": "user",
+    "Input": "OnboardingItemInput",
+    "Output": "OnboardingState",
+    "Params": [
+      "key"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "recordTour",
+    "Method": "PUT",
+    "Path": "/api/me/onboarding/tours/{id}",
+    "Title": "Record a tour",
+    "Note": "Remembers that you completed, skipped or dismissed a version of a tour, such as core or page:flows. A completed version stays completed. At most 200 tours are remembered.",
+    "Access": "user",
+    "Input": "OnboardingTourInput",
+    "Output": "OnboardingState",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatSNew",
+    "Method": "GET",
+    "Path": "/api/me/onboarding/whats-new",
+    "Title": "Read What's New",
+    "Note": "The changes you have not seen, for your role, newest first; when you have seen them all, the latest ten. The entries ship with Core: nothing is fetched. updated is when this instance first ran the version.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OnboardingNews",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "checkInstall",
+    "Method": "GET",
+    "Path": "/api/onboarding/health",
+    "Title": "Check the install",
+    "Note": "The welcome page's checks: database, cache, address (the web address and its certificate), time-zone, email and core-backup, each ready, setup (not set up yet) or problem. Read when asked; makes no request to another host.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OnboardingHealth",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readOnboardingSettings",
+    "Method": "GET",
+    "Path": "/api/onboarding/settings",
+    "Title": "Read the onboarding settings",
+    "Note": "Whether onboarding opens by itself, the welcome message and links, and what is hidden for everyone.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OnboardingSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeOnboardingSettings",
+    "Method": "PUT",
+    "Path": "/api/onboarding/settings",
+    "Title": "Change the onboarding settings",
+    "Note": "message is plain text up to 2000 characters. links: up to 10, http or https only, without user names or passwords. hiddenCards and hiddenItems leave out parts of the welcome page and checklist items for everyone. requireTour starts the main tour at each sign-in until it is finished. Fields left out take their default. Audited as settings.onboarding.",
+    "Access": "admin",
+    "Input": "OnboardingSettings",
+    "Output": "OnboardingSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "resetOnboardingForPersonOrEveryone",
+    "Method": "POST",
+    "Path": "/api/onboarding/reset",
+    "Title": "Reset onboarding for a person or everyone",
+    "Note": "scope user with userId, or everyone. Their welcome page opens by itself again and tours are offered again; nothing else changes. 404 for a person that does not exist. Audited as settings.onboarding-reset.",
+    "Access": "admin",
+    "Input": "OnboardingResetInput",
+    "Output": "OnboardingResetResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "saveYourQuickAccess",
     "Method": "PUT",
     "Path": "/api/me/quick-access",
