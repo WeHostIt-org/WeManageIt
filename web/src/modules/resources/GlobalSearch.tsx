@@ -23,6 +23,7 @@ export function SearchTrigger({
       ref={trigger}
       type="button"
       className="global-search-trigger"
+      data-tour="search"
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+K /"
       onClick={onClick}

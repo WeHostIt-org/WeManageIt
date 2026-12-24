@@ -1,6 +1,6 @@
 /* The tour (Tour.tsx): a see-through dialog over the window, a ring around
    the part it is about and a card beside it. */
-.tour {
+.head-tour {
   position: fixed;
   inset: 0;
   box-sizing: border-box;
@@ -15,17 +15,17 @@
   color: var(--foreground);
   overflow: hidden;
 }
-.tour::backdrop {
+.head-tour::backdrop {
   background: color-mix(in srgb, var(--canvas) 45%, transparent);
 }
-.tour-ring {
+.head-tour-ring {
   position: absolute;
   box-sizing: border-box;
   border: 2px solid var(--cyan);
   border-radius: var(--radius-panel);
   pointer-events: none;
 }
-.tour-card {
+.head-tour-card {
   --card: min(22rem, calc(100vw - 2 * var(--space-12)));
   position: absolute;
   left: clamp(
@@ -43,22 +43,22 @@
   border-radius: var(--radius-panel);
   background: var(--panel);
 }
-.tour-card h2 {
+.head-tour-card h2 {
   margin: 0 0 var(--space-8);
   font-size: 1.0625rem;
 }
-.tour-card h2:focus {
+.head-tour-card h2:focus {
   outline: none;
 }
-.tour-card p {
+.head-tour-card p {
   margin: 0 0 var(--space-16);
 }
-.tour-foot {
+.head-tour-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
 }
-.tour-foot > span {
+.head-tour-foot > span {
   margin-right: auto;
 }

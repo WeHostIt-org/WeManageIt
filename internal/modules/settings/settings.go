@@ -38,7 +38,14 @@ type General struct {
 	HealthRetrySeconds    int `json:"healthRetrySeconds,omitempty"`
 	HealthRetryMaxSeconds int `json:"healthRetryMaxSeconds,omitempty"`
 }
-type Module struct{ DB *pgxpool.Pool }
+type Module struct {
+	DB *pgxpool.Pool
+	// Cache says whether Core has a cache, and whether it answers.
+	Cache func(ctx context.Context) (configured, answers bool)
+	// CertificateProblem is what is wrong with the certificate Core serves,
+	// or empty.
+	CertificateProblem func(ctx context.Context) string
+}
 
 var rank = map[string]int{"viewer": 1, "operator": 2, "admin": 3}
 
@@ -111,6 +118,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerDateTime(mux)
 	m.registerSections(mux)
 	m.registerQuickAccess(mux)
+	m.registerOnboarding(mux)
 }
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	g, err := Load(r.Context(), m.DB)

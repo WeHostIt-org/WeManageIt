@@ -24,8 +24,11 @@ import {
   Compass,
   FileQuestion,
   FolderOpen,
+  Footprints,
+  Hand,
   History,
   Keyboard,
+  ListChecks,
   LogOut,
   Menu,
   Moon,
@@ -47,11 +50,25 @@ import { appearance, saveAppearance, useTheme } from "../../lib/theme";
 import { wikiHash } from "../../lib/wiki";
 import {
   areaTitle,
+  pageHash,
+  pageTitle,
   titleCase,
   type Page,
   type WorkspaceArea,
 } from "../../lib/workspaces";
 import { ExecutionsButton } from "../../modules/jobs/RunningExecutions";
+import { useSteps } from "../../modules/onboarding/Checklist";
+import { progressOf } from "../../modules/onboarding/items";
+import {
+  changeOnboarding,
+  openWhatsNew,
+  startTour,
+  useOnboarding,
+} from "../../modules/onboarding/model";
+import {
+  minutesText,
+  type Tour as PageTour,
+} from "../../modules/onboarding/tours";
 import { useSearchKeys } from "../../modules/resources/searchKeys";
 import type { SearchProps } from "../../modules/resources/useSearch";
 import { useUpdateNotice } from "../../modules/settings/Versions";
@@ -85,6 +102,9 @@ export type AppHeaderProps = {
   crumbs: Crumb[];
   // The page whose documentation Help offers.
   helpPage: Page;
+  // The pages getting started may name, and the open page's own tour.
+  shown: (page: Page) => boolean;
+  pageTour?: PageTour;
   facts: Facts;
   search: SearchProps;
   refreshSeconds: number;
@@ -158,6 +178,7 @@ export default function AppHeader(props: AppHeaderProps) {
           ref={props.menuButton}
           type="button"
           className="head-button head-phone"
+          data-tour="menu"
           aria-label="Open navigation"
           aria-expanded={props.mobile}
           aria-controls="app-navigation"
@@ -350,14 +371,58 @@ async function pageHelp(page: Page) {
   location.hash = wikiHash(slug);
 }
 
+// HelpItems lists getting started (docs/ONBOARDING.md) when Core keeps it for
+// this person, then the reference. Without it, the tour is the header's own.
 function HelpItems({
   helpPage,
+  shown,
+  pageTour,
   onExtra,
   close,
-}: Pick<MenuProps, "helpPage" | "onExtra"> & { close: () => void }) {
+}: Pick<MenuProps, "helpPage" | "shown" | "pageTour" | "onExtra"> & {
+  close: () => void;
+}) {
   const [look, choose] = useAppearance();
+  const started = useOnboarding();
+  const { finished, total } = progressOf(useSteps(shown));
   return (
     <>
+      {started && (
+        <>
+          <Item
+            icon={Sparkles}
+            label="What's New"
+            sub={started.news ? "New" : undefined}
+            onClick={() => {
+              close();
+              openWhatsNew();
+            }}
+          />
+          <Item
+            icon={Hand}
+            label="Welcome Page"
+            onClick={() => {
+              close();
+              location.hash = pageHash("Welcome");
+            }}
+          />
+          {total > 0 && (
+            <Item
+              icon={ListChecks}
+              label="Setup Checklist"
+              sub={`${finished} of ${total} done`}
+              onClick={() => {
+                close();
+                if (started.checklist.dismissed)
+                  void changeOnboarding({ checklistDismissed: false }).catch(
+                    () => {},
+                  );
+                location.hash = pageHash("Welcome");
+              }}
+            />
+          )}
+        </>
+      )}
       <a className="menu-link" href={wikiHash()} onClick={close}>
         <BookOpen size={18} aria-hidden="true" />
         <span>Docs And Wiki</span>
@@ -382,9 +447,21 @@ function HelpItems({
         label="Take The Tour"
         onClick={() => {
           close();
-          onExtra("tour");
+          if (started) startTour();
+          else onExtra("tour");
         }}
       />
+      {started && pageTour && (
+        <Item
+          icon={Footprints}
+          label="Tour Of This Page"
+          sub={`${pageTour.place ?? pageTitle(pageTour.page!)} · ${minutesText(pageTour)}`}
+          onClick={() => {
+            close();
+            startTour(pageTour.id);
+          }}
+        />
+      )}
       <Item
         icon={Keyboard}
         label="Keyboard Shortcuts"
@@ -428,9 +505,11 @@ function HelpMenu({
   );
 }
 
-// AdminHelp adds What's New: the version and update page, with the notice
-// that the classic header shows on its own.
+// AdminHelp adds the version and update page, with the notice that the
+// classic header shows on its own. It is What's New where Core has no news
+// of its own (HelpItems).
 function AdminHelp(props: MenuProps) {
+  const started = useOnboarding();
   const notice = useUpdateNotice(() =>
     props.onSettings("platform", "versions"),
   );
@@ -440,7 +519,7 @@ function AdminHelp(props: MenuProps) {
         <div className="head-news">
           <Item
             icon={notice ? ArrowUpCircle : Sparkles}
-            label="What's New"
+            label={started ? "Version And Updates" : "What's New"}
             sub={notice?.label ?? "Your version and its release notes"}
             onClick={() => {
               close();
@@ -469,6 +548,7 @@ function AccountMenu(props: MenuProps) {
   const dark = theme === "dark";
   const name = user.displayName || user.username;
   const [error, setError] = useState("");
+  const started = useOnboarding();
   return (
     <div data-tour="account">
       <HeaderMenu
@@ -525,7 +605,7 @@ function AccountMenu(props: MenuProps) {
                 {user.role === "admin" && (
                   <Item
                     icon={Sparkles}
-                    label="What's New"
+                    label={started ? "Version And Updates" : "What's New"}
                     onClick={then(() =>
                       props.onSettings("platform", "versions"),
                     )}

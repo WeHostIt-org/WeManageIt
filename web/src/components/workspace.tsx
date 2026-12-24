@@ -78,7 +78,7 @@ export function ResourceHeader({
         {crumbs && crumbs.length > 0 && <Breadcrumbs items={crumbs} />}
         <div className="resource-head-row">
           <div className="resource-identity">
-            <div className="resource-title">
+            <div className="resource-title" data-tour="page-title">
               <h1>{title}</h1>
               {kind && <span className="kind-tag">{kind}</span>}
               <PageStar />
@@ -342,7 +342,13 @@ export function Tabs({
   return (
     <div className="tabs">
       <TabStrip active={active}>
-        <div className="tab-list" role="tablist" aria-label={label} ref={list}>
+        <div
+          className="tab-list"
+          role="tablist"
+          aria-label={label}
+          ref={list}
+          data-tour="page-tabs"
+        >
           {tabs.map((t, i) => (
             <button
               key={t.id}

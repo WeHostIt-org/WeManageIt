@@ -12,7 +12,7 @@ import {
 import { type User } from "../lib/api";
 import NotificationInbox from "./NotificationInbox";
 import { ExecutionsButton } from "../modules/jobs/RunningExecutions";
-import { AccessibilityButton, HelpButton } from "./AccessibilityPanel";
+import { AccessibilityButton } from "./AccessibilityPanel";
 import HeaderMore from "./HeaderMore";
 import { appearance, saveAppearance, useTheme } from "../lib/theme";
 import { wikiHash } from "../lib/wiki";
@@ -31,8 +31,11 @@ export default function AccountActions({
   fileShare = false,
   wikiOpen,
   quickAccess,
+  help,
   tenant,
 }: {
+  // help is the Help menu (modules/onboarding/HelpMenu).
+  help?: ReactNode;
   // quickAccess is the Quick Access button and menu (QuickAccessMenu).
   quickAccess?: ReactNode;
   // tenant is the tenant switcher again, for the More menu of the
@@ -79,7 +82,7 @@ export default function AccountActions({
   return (
     <div className="header-actions">
       {quickAccess}
-      <HelpButton />
+      {help}
       <AccessibilityButton onMore={onReading} />
       <a
         className="wiki-button"
@@ -108,7 +111,7 @@ export default function AccountActions({
         onAdd={user.role === "admin" ? onAdd : undefined}
         tenant={tenant}
       />
-      <details className="account-menu" ref={menu}>
+      <details className="account-menu" ref={menu} data-tour="account">
         <summary aria-label={`Account: ${user.username}`} title="Your account">
           <UserRound size={21} />
         </summary>

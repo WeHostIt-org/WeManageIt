@@ -83,9 +83,9 @@ export default function Tour({ onClose }: { onClose: () => void }) {
   return (
     <dialog
       ref={dialog}
-      className="tour"
-      aria-labelledby="tour-title"
-      aria-describedby="tour-text"
+      className="head-tour"
+      aria-labelledby="head-tour-title"
+      aria-describedby="head-tour-text"
       onCancel={(e) => {
         e.preventDefault();
         close();
@@ -93,7 +93,7 @@ export default function Tour({ onClose }: { onClose: () => void }) {
     >
       {box && (
         <div
-          className="tour-ring"
+          className="head-tour-ring"
           aria-hidden="true"
           style={{
             left: box.left - 4,
@@ -104,7 +104,7 @@ export default function Tour({ onClose }: { onClose: () => void }) {
         />
       )}
       <div
-        className="tour-card"
+        className="head-tour-card"
         style={
           (box && {
             // clamped in the style sheet, so it never leaves the window
@@ -115,13 +115,13 @@ export default function Tour({ onClose }: { onClose: () => void }) {
           undefined
         }
       >
-        <h2 id="tour-title" ref={title} tabIndex={-1}>
+        <h2 id="head-tour-title" ref={title} tabIndex={-1}>
           {step?.title ?? "Nothing To Show"}
         </h2>
-        <p id="tour-text">
+        <p id="head-tour-text">
           {step?.text ?? "The header is hidden on this page."}
         </p>
-        <div className="tour-foot">
+        <div className="head-tour-foot">
           <span className="muted small">
             {step && `Step ${at + 1} of ${steps.length}`}
           </span>

@@ -88,6 +88,17 @@ export const settingsCategories: SettingsCategory[] = [
         "24-hour",
         "timezone",
       ]),
+      card("onboarding", "Onboarding", [
+        "Welcome Message",
+        "Links",
+        "What Opens By Itself",
+        "Checklist Items",
+        "Parts Of The Welcome Page",
+        "What's New",
+        "tours",
+        "first sign-in",
+        "Start Again For Everyone",
+      ]),
       card("config", "Configuration as Code", [
         "Apply a Configuration",
         "export",
@@ -164,6 +175,19 @@ export const settingsCategories: SettingsCategory[] = [
         "switcher",
         "Workspace Switcher",
         ["New", "Classic", "workspace menu", "switch workspaces", "pinned"],
+        false,
+      ),
+      card(
+        "my-onboarding",
+        "Onboarding",
+        [
+          "Welcome Page",
+          "Setup Checklist",
+          "Take The Tour",
+          "What's New",
+          "tours",
+          "Start Again",
+        ],
         false,
       ),
       card(

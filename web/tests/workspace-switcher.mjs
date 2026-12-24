@@ -717,7 +717,7 @@ await check("The tour walks the header", async () => {
   const p = await open(core());
   await button(p, "Help, with an update to see").click();
   await p.getByText("Take The Tour").click();
-  const card = p.locator(".tour-card");
+  const card = p.locator(".head-tour-card");
   await card.getByRole("heading", { name: "Workspaces" }).waitFor();
   await shot(p, "tour");
   let steps = 1;
@@ -728,6 +728,65 @@ await check("The tour walks the header", async () => {
   assert.equal(steps, 8);
   await button(card, "Done").click();
   await card.waitFor({ state: "hidden" });
+});
+
+await check("Help has getting started when Core keeps it", async () => {
+  const started = {
+    enabled: true,
+    showWelcome: false,
+    setup: false,
+    goals: [],
+    hints: false,
+    checklist: {
+      items: [
+        { key: "server", state: "done", detected: true },
+        { key: "backup", state: "open", detected: false },
+      ],
+      finished: 1,
+      total: 2,
+      dismissed: false,
+    },
+    tours: {},
+    news: true,
+    showNews: false,
+    requireTour: false,
+    message: "",
+    links: [],
+    hiddenCards: [],
+  };
+  const p = await open(core({ answers: { "/me/onboarding": started } }));
+  const help = p.getByRole("group", { name: /^Help/ });
+  // An item's name goes on with its second line.
+  const entry = (name) =>
+    help
+      .getByRole("button")
+      .or(help.getByRole("link"))
+      .filter({ hasText: name });
+  await button(p, "Help, with an update to see").click();
+  for (const item of [
+    "Welcome Page",
+    "Take The Tour",
+    "Version And Updates",
+    "Docs And Wiki",
+  ])
+    await entry(item).waitFor();
+  assert.equal(await entry("What's New").count(), 1);
+  await shot(p, "help-started");
+  // The app's own tour, at the new header's workspace button.
+  await help.getByText("Take The Tour").click();
+  await p
+    .getByRole("heading", { name: "Everything has a workspace" })
+    .waitFor();
+  await shot(p, "tour-started");
+  await p.keyboard.press("Escape");
+  await button(p, "Help, with an update to see").click();
+  await entry("Welcome Page").click();
+  await p.waitForFunction(() => location.hash === "#Welcome");
+  // Its commands are in the switcher's search.
+  await p.keyboard.press("Control+k");
+  await p.getByLabel("Search the workspace").fill("> tour");
+  await shot(p, "tour-command");
+  await p.getByRole("option", { name: "Start Tour: The App" }).waitFor();
 });
 
 await check("The classic header comes back, and is kept", async () => {

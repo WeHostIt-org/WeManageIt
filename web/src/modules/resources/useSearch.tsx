@@ -26,6 +26,7 @@ import {
   modeLabels,
   paletteKey,
   parseMode,
+  score,
   serverRequest,
   step,
   type Command,
@@ -121,6 +122,13 @@ export type Group = {
   more?: boolean;
 };
 
+/** A command of the app itself, found by its title and keywords. */
+export type LocalCommand = {
+  title: string;
+  keywords: string[];
+  run: () => void;
+};
+
 export type SearchProps = {
   // The pages this person can open, for the static matches.
   pages: string[];
@@ -133,6 +141,8 @@ export type SearchProps = {
   // settingShown says whether Settings shows a category, or a card in it,
   // to this person in this edition; without it every one is offered.
   settingShown?: (category: string, card?: string) => boolean;
+  // Commands this app does by itself, such as starting a tour.
+  local?: LocalCommand[];
 };
 
 export function useSearch({
@@ -142,6 +152,7 @@ export function useSearch({
   onOpen,
   remote = true,
   settingShown,
+  local: localCommands,
   open,
   onClose,
   extra,
@@ -409,16 +420,34 @@ export function useSearch({
           };
         }),
       });
+    const own = (
+      mode === "all" || mode === "commands" ? (localCommands ?? []) : []
+    )
+      .filter((c) =>
+        term ? score(term, c.title, c.keywords) > 0 : mode === "commands",
+      )
+      .map((c) => ({
+        key: "own-" + c.title,
+        label: c.title,
+        icon: "command",
+        choose: () => {
+          close();
+          c.run();
+        },
+      }));
     if (!term) {
       if (mode === "commands")
         out.push({
           label: "Commands",
-          options: commands.map((c) => ({
-            key: "cmd-" + c.id,
-            label: c.title,
-            icon: "command",
-            choose: () => run(c),
-          })),
+          options: [
+            ...commands.map((c) => ({
+              key: "cmd-" + c.id,
+              label: c.title,
+              icon: "command",
+              choose: () => run(c),
+            })),
+            ...own,
+          ],
         });
       if (mode === "all") {
         const recent = shownVisits(userId);
@@ -556,15 +585,18 @@ export function useSearch({
       mode === "commands"
         ? matchCommands(commands, term)
         : (found?.commands ?? []);
-    if (cmds.length)
+    if (cmds.length || own.length)
       out.push({
         label: "Commands",
-        options: cmds.map((c) => ({
-          key: "cmd-" + c.id + (c.target?.id ?? ""),
-          label: c.title,
-          icon: "command",
-          choose: () => run(c),
-        })),
+        options: [
+          ...own,
+          ...cmds.map((c) => ({
+            key: "cmd-" + c.id + (c.target?.id ?? ""),
+            label: c.title,
+            icon: "command",
+            choose: () => run(c),
+          })),
+        ],
       });
     const docs = local.filter((m) => m.kind === "doc");
     if (docs.length)
@@ -603,6 +635,7 @@ export function useSearch({
     index,
     found,
     commands,
+    localCommands,
     pinned,
     admin,
     pages,
