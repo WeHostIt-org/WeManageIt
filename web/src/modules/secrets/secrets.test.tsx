@@ -9,6 +9,7 @@ import {
   matches,
   pendingText,
   reasonProblem,
+  clearCopied,
   revealStep,
   settingsChanges,
   settingsInput,
@@ -366,4 +367,30 @@ test("approved uses say what gets which secret and can be revoked", () => {
   assert.ok(
     html.includes('aria-label="Revoke LIVE_TOKEN for the Action nightly"'),
   );
+});
+
+test("a copied value goes from the clipboard, and nothing else does", async () => {
+  const clipboard = (held: string, read = true, write = true) => {
+    const c = {
+      held,
+      readText: async () => {
+        if (!read) throw new Error("not allowed");
+        return c.held;
+      },
+      writeText: async (s: string) => {
+        if (!write) throw new Error("not focused");
+        c.held = s;
+      },
+    };
+    return c;
+  };
+  for (const [c, gone, left] of [
+    [clipboard("s3cret"), true, ""],
+    [clipboard("a recipe"), true, "a recipe"],
+    [clipboard("s3cret", false), true, ""],
+    [clipboard("s3cret", true, false), false, "s3cret"],
+  ] as const) {
+    assert.equal(await clearCopied(c, "s3cret"), gone);
+    assert.equal(c.held, left);
+  }
 });

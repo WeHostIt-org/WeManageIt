@@ -3,12 +3,13 @@
 // reveal before it answers. The value lives in this dialog's state only: it
 // is dropped when it is hidden, when the time is up and when the dialog
 // closes, and it is never put in the page cache, the address or storage.
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { Copy, EyeOff } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Button } from "../../components/Button";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import {
+  clearCopied,
   reasonProblem,
   revealStep,
   type RevealState,
@@ -190,6 +191,29 @@ export default function RevealDialog({
     const t = setInterval(() => dispatch({ type: "tick" }), 1000);
     return () => clearInterval(t);
   }, [shown]);
+  // The clipboard outlives the dialog, so what was copied from it goes when
+  // the value is hidden, however that happens.
+  const taken = useRef("");
+  useEffect(() => {
+    if (!shown) return;
+    return () => {
+      const value = taken.current;
+      taken.current = "";
+      if (!value) return;
+      const clear = () =>
+        void clearCopied(navigator.clipboard, value).then((gone) =>
+          setCopied(
+            gone
+              ? "The clipboard no longer holds the value."
+              : "The browser did not allow clearing the clipboard. Copy something else over the value.",
+          ),
+        );
+      // Browsers let only the page in use touch the clipboard, and the
+      // value was copied to be pasted elsewhere.
+      if (document.hasFocus()) clear();
+      else window.addEventListener("focus", clear, { once: true });
+    };
+  }, [shown]);
   async function send() {
     dispatch({ type: "send" });
     try {
@@ -214,10 +238,14 @@ export default function RevealDialog({
   }
   async function copy() {
     if (state.step !== "shown") return;
+    taken.current = state.value;
     try {
       await navigator.clipboard.writeText(state.value);
-      setCopied("Copied. Clear the clipboard once you have used it.");
+      setCopied(
+        "Copied. The clipboard is cleared when the value is hidden here.",
+      );
     } catch {
+      taken.current = "";
       setCopied("The browser did not allow copying. Select the value instead.");
     }
   }

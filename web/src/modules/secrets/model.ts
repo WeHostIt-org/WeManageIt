@@ -300,6 +300,28 @@ export type RevealEvent =
   | { type: "tick" }
   | { type: "hide" };
 
+/** clearCopied takes a revealed value off the clipboard, unless something
+ * else was copied since. A browser that does not say what is there has it
+ * cleared too. False means the browser did not allow it. */
+export async function clearCopied(
+  clipboard: Pick<Clipboard, "writeText"> &
+    Partial<Pick<Clipboard, "readText">>,
+  value: string,
+): Promise<boolean> {
+  try {
+    const now = await clipboard.readText?.();
+    if (now !== undefined && now !== value) return true;
+  } catch {
+    // Reading is not allowed; writing may be.
+  }
+  try {
+    await clipboard.writeText("");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function revealStep(s: RevealState, e: RevealEvent): RevealState {
   switch (e.type) {
     case "send":
