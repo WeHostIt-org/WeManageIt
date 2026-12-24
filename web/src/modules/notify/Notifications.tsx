@@ -15,6 +15,7 @@ import { poll } from "../../lib/poll";
 import SetupChecklist, { NothingFound } from "../../components/SetupChecklist";
 import { notifySteps } from "../../lib/setupsteps";
 import type { Route } from "./routesModel";
+import EventTypes from "./EventTypes";
 
 // The Notifications workspace (docs/NOTIFICATIONS.md): events from every
 // source, routed to channels and subscribers. This file holds its Overview
@@ -274,15 +275,11 @@ export function NotificationsOverview({ user }: { user: User }) {
   );
 }
 
-// Pages of the workspace that later releases fill in, with what each holds.
-const upcoming = {
-  "Event types":
-    "The kinds of event each source sends, with their fields and default severity.",
-} as const;
+// Pages the app draws by name from here.
+const upcoming = { "Event types": EventTypes } as const;
 export type UpcomingPage = keyof typeof upcoming;
 export const upcomingPages = Object.keys(upcoming) as UpcomingPage[];
 
-// Upcoming says what a page of the workspace will hold, until it does.
 export function Upcoming({
   page,
   title,
@@ -290,12 +287,6 @@ export function Upcoming({
   page: UpcomingPage;
   title: string;
 }) {
-  return (
-    <div className="workspace-page notify-page">
-      <ResourceHeader title={title} meta={upcoming[page]} />
-      <Empty title="Coming Soon">
-        This part of Notifications is still being built.
-      </Empty>
-    </div>
-  );
+  const Page = upcoming[page];
+  return <Page title={title} />;
 }

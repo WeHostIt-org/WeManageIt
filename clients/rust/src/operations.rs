@@ -25275,7 +25275,7 @@ impl Client {
 
     /// Who a notification audience reaches.
     ///
-    /// The subscribers it reaches now: active people and external subscribers not in Trash. Also the Notifications reading right.
+    /// The subscribers it reaches now: active people and external subscribers not in Trash. Each has their verified contact methods (and why one is off), lowest level, quiet hours and mute, by their preferences for every type. Also the Notifications reading right.
     ///
     /// `GET /api/notify/audiences/{id}/resolve` · requires operator or administrator.
     pub async fn who_notification_audience_reaches(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {

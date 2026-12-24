@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 20 | 3 |
 | Observe | 18 | 72 |
-| Platform | 288 | 79 |
+| Platform | 291 | 76 |
 | Artificial intelligence | 84 | 1 |
-| **Total** | **1853** | **327** |
+| **Total** | **1856** | **324** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -3240,9 +3240,9 @@ Items from WMI-3043 onwards come from an external user experience audit. They ar
 
 **User Experience: UX-P12 Notification Pipeline Trace and Audience Preview**
 
-- [ ] WMI-3097 — Notifications lists every event type with the routes that use it.
-- [ ] WMI-3098 — An audience shows who it resolves to now, with contact methods and quiet hours.
-- [ ] WMI-3099 — A notification can be traced from its event through route and channel to each delivery result.
+- [x] WMI-3097 — Notifications lists every event type with the routes that use it.
+- [x] WMI-3098 — An audience shows who it resolves to now, with contact methods and quiet hours.
+- [x] WMI-3099 — A notification can be traced from its event through route and channel to each delivery result.
 
 **User Experience: UX-P13 Readable Error Summaries With Expandable Detail**
 

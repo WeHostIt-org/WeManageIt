@@ -116839,11 +116839,102 @@
       "NotifyRecipient": {
         "additionalProperties": false,
         "properties": {
+          "contacts": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "off": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exceptions": {
+            "type": "integer"
+          },
+          "inbox": {
+            "type": "boolean"
+          },
           "kind": {
             "type": "string"
           },
+          "minLevel": {
+            "type": "string"
+          },
+          "mutedUntil": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": "string"
+          },
+          "quietHours": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "days": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "end": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "string"
+                  },
+                  "timezone": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quietUntil": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "subscriberId": {
             "type": "string"
@@ -440141,7 +440232,7 @@
     },
     "/api/notify/audiences/{id}/resolve": {
       "get": {
-        "description": "The subscribers it reaches now: active people and external subscribers not in Trash. Also the Notifications reading right.",
+        "description": "The subscribers it reaches now: active people and external subscribers not in Trash. Each has their verified contact methods (and why one is off), lowest level, quiet hours and mute, by their preferences for every type. Also the Notifications reading right.",
         "operationId": "get_api_notify_audiences_id_resolve",
         "parameters": [
           {

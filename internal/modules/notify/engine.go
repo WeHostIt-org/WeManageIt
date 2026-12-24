@@ -559,6 +559,7 @@ func (m *Module) advance(ctx context.Context, tx pgx.Tx, rt Route, e Event, run 
 					add(s, "template-failed", "Sent the standard text instead of "+from+": "+err.Error())
 				} else {
 					n.Title, n.Body = out.Subject, out.Body
+					add(s, "templated", "Used "+from+" for "+format)
 				}
 				renderedBy[format] = &n
 				return n

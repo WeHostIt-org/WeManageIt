@@ -15,6 +15,8 @@ import {
   type NotifySettings,
   type Subscriber,
   type SubscriberSummary,
+  recipientNow,
+  type Recipient,
 } from "./subscribersModel";
 
 const sub = (p: Partial<Subscriber>): Subscriber => ({
@@ -192,4 +194,26 @@ test("a new Digest step takes its window from the settings", () => {
   const s = newStep("digest", "d1", "UTC", 900);
   assert.equal(s.windowSeconds, 900);
   assert.equal(newStep("digest", "d2").windowSeconds, 3600);
+});
+
+test("a recipient's state now", () => {
+  const r: Recipient = {
+    subscriberId: "1",
+    kind: "external",
+    name: "Example",
+    minLevel: "info",
+    inbox: false,
+    contacts: [{ kind: "email", label: "Email", off: "" }],
+    quietHours: null,
+    quietUntil: null,
+    mutedUntil: null,
+    exceptions: 0,
+  };
+  const now = (more: Partial<Recipient>) =>
+    recipientNow({ ...r, ...more }, (at) => at).text;
+  assert.equal(now({}), "Receiving");
+  assert.equal(now({ quietUntil: "07:00" }), "Quiet Until 07:00");
+  assert.equal(now({ quietUntil: "7", mutedUntil: "9" }), "Muted Until 9");
+  assert.equal(now({ contacts: [] }), "Unreachable");
+  assert.equal(now({ contacts: [], inbox: true }), "Receiving");
 });

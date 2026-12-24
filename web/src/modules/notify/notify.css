@@ -842,3 +842,66 @@ a.kind-tag {
 .notify-matrix .stacked-header {
   align-items: center;
 }
+
+/* Trace: the event it starts from, and a Send step's recipients. */
+.notify-trace-from {
+  margin: 0;
+  padding: var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--divider);
+  overflow-wrap: anywhere;
+}
+.notify-send {
+  display: grid;
+  gap: var(--space-4);
+}
+.notify-send ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notify-send li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-16);
+  padding: var(--space-8) 0;
+  border-top: 1px solid var(--divider);
+}
+.notify-send-result {
+  display: grid;
+  gap: var(--space-4);
+}
+.notify-type-routes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* Who an audience reaches now. */
+.notify-reach {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notify-reach > li {
+  padding: var(--space-12) 0;
+  border-top: 1px solid var(--divider);
+}
+.notify-reach-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.notify-reach dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-4) var(--space-16);
+  margin: var(--space-8) 0 0;
+  overflow-wrap: anywhere;
+}
+.notify-reach dt {
+  color: var(--secondary);
+}
+.notify-reach dd {
+  margin: 0;
+}

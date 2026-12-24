@@ -58562,12 +58562,50 @@ pub struct NotifyPreferencesTypesItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct NotifyRecipient {
+    #[serde(rename = "contacts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub contacts: ::std::option::Option<::std::vec::Vec<NotifyRecipientContactsItem>>,
+    #[serde(rename = "exceptions")]
+    pub exceptions: i64,
+    #[serde(rename = "inbox")]
+    pub inbox: bool,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+    #[serde(rename = "minLevel")]
+    pub min_level: ::std::string::String,
+    #[serde(rename = "mutedUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub muted_until: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "quietHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quiet_hours: ::std::option::Option<NotifyRecipientQuietHours>,
+    #[serde(rename = "quietUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quiet_until: ::std::option::Option<::std::string::String>,
     #[serde(rename = "subscriberId")]
     pub subscriber_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NotifyRecipientContactsItem {
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "off")]
+    pub off: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct NotifyRecipientQuietHours {
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "end")]
+    pub end: ::std::string::String,
+    #[serde(rename = "start")]
+    pub start: ::std::string::String,
+    #[serde(rename = "timezone")]
+    pub timezone: ::std::string::String,
 }
 
 /// `NotifyReject` in the OpenAPI contract.

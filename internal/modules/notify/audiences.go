@@ -55,11 +55,36 @@ type AudienceInput struct {
 	Version     int         `json:"version"`
 }
 
-// Recipient is someone an audience reaches now.
+// Recipient is someone an audience reaches now, and how: what their
+// default preferences take, their contact methods and what holds or
+// suppresses deliveries to them now.
 type Recipient struct {
 	SubscriberID string `json:"subscriberId"`
 	Kind         string `json:"kind"`
 	Name         string `json:"name"`
+	// MinLevel is the lowest level they get: info, warning or critical.
+	MinLevel string `json:"minLevel"`
+	// Inbox says whether they get it in their WeManageIt inbox.
+	Inbox bool `json:"inbox"`
+	// Contacts are their verified contact methods.
+	Contacts []RecipientContact `json:"contacts"`
+	// QuietHours are theirs, or null; QuietUntil is when the stretch they
+	// are in ends, or null outside it. Critical events pass.
+	QuietHours *QuietHours `json:"quietHours"`
+	QuietUntil *time.Time  `json:"quietUntil"`
+	// MutedUntil is set while they mute notifications.
+	MutedUntil *time.Time `json:"mutedUntil"`
+	// Exceptions is how many event types they have other preferences for.
+	Exceptions int `json:"exceptions"`
+}
+
+// RecipientContact is a verified contact method of a recipient.
+type RecipientContact struct {
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+	// Off is why it gets nothing by default: preference (they do not take
+	// the format) or unsubscribed; empty when it is used.
+	Off string `json:"off"`
 }
 
 var audienceKinds = []string{"list", "group", "oncall", "resource"}
@@ -368,8 +393,59 @@ func (m *Module) resolveAudience(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []Recipient{}
 	for _, id := range ids {
-		s := byID[id]
-		out = append(out, Recipient{SubscriberID: id, Kind: s.Kind, Name: s.Name})
+		rec, err := m.recipient(ctx, m.DB, byID[id])
+		if err != nil {
+			platform.Error(w, 500, "Could not work out how the audience is reached")
+			return
+		}
+		out = append(out, rec)
 	}
 	platform.JSON(w, 200, out)
+}
+
+// recipient says how a subscriber is reached now by an event of a type they
+// have no preferences of its own for (sendSubscriber decides the same way).
+func (m *Module) recipient(ctx context.Context, q queryer, s Subscriber) (Recipient, error) {
+	out := Recipient{SubscriberID: s.ID, Kind: s.Kind, Name: s.Name, Contacts: []RecipientContact{}}
+	prefs, err := preferences(ctx, q, s)
+	if err != nil {
+		return out, err
+	}
+	out.MinLevel, out.QuietHours, out.Exceptions = prefs.Default.MinLevel, prefs.QuietHours, len(prefs.Types)
+	out.Inbox = s.Kind == "user" && slices.Contains(prefs.Default.Formats, "inbox")
+	now := m.now()
+	if prefs.MutedUntil != nil && prefs.MutedUntil.After(now) {
+		out.MutedUntil = prefs.MutedUntil
+	}
+	if qh := prefs.QuietHours; qh != nil {
+		if quiet, end := quietUntil(Step{Timezone: qh.Timezone, Days: qh.Days, Start: qh.Start, End: qh.End}, now); quiet {
+			out.QuietUntil = &end
+		}
+	}
+	if m.Contacts == nil {
+		return out, nil
+	}
+	contacts, err := m.Contacts.Reachable(ctx, s.UserID, map[bool]string{true: s.ID}[s.Kind == "external"])
+	if err != nil {
+		return out, err
+	}
+	rows, err := q.Query(ctx, `SELECT contact_method_id::text FROM notify_unsubscribes WHERE subscriber_id=$1 AND event_type='*'`, s.ID)
+	if err != nil {
+		return out, err
+	}
+	unsubscribed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return out, err
+	}
+	for _, c := range contacts {
+		off := ""
+		switch {
+		case slices.Contains(unsubscribed, c.ID):
+			off = "unsubscribed"
+		case !slices.Contains(prefs.Default.Formats, formatOfContact(c.Kind)):
+			off = "preference"
+		}
+		out.Contacts = append(out.Contacts, RecipientContact{Kind: c.Kind, Label: c.Label, Off: off})
+	}
+	return out, nil
 }
