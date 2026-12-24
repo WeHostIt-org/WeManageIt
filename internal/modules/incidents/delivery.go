@@ -45,7 +45,7 @@ func (m *Module) deliverPages(ctx context.Context) error {
 				_, _ = m.DB.Exec(ctx, `UPDATE incident_pages SET state='cancelled',last_error='incident removed' WHERE id=$1`, d.id)
 				continue
 			}
-			if (d.event == "trigger" || d.event == "escalate" || d.event == "reminder") && i.State != "triggered" {
+			if paging(d.event) && i.State != "triggered" {
 				_, _ = m.DB.Exec(ctx, `UPDATE incident_pages SET state='cancelled' WHERE id=$1`, d.id)
 				continue
 			}
@@ -55,8 +55,14 @@ func (m *Module) deliverPages(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			failed := err != nil
 			if err == nil {
-				_, err = m.DB.Exec(ctx, `UPDATE incident_pages SET state='sent',attempts=attempts+1,sent_at=now(),last_error='' WHERE id=$1`, d.id)
+				// A browser may confirm before this is written: delivered_at
+				// then says so, and nothing is waited for.
+				_, err = m.DB.Exec(ctx, `UPDATE incident_pages p SET state='sent',attempts=attempts+1,sent_at=now(),last_error='',
+ confirm_by=CASE WHEN p.delivered_at IS NULL AND p.event IN ('trigger','escalate','reminder') AND s.push_confirm_seconds>0
+ AND EXISTS(SELECT 1 FROM contact_methods c WHERE c.id=p.contact_method_id AND c.kind=$2) THEN $3::timestamptz+make_interval(secs=>s.push_confirm_seconds) END
+ FROM incident_settings s WHERE s.id=1 AND p.id=$1`, d.id, alerts.WebPush, m.now())
 				if d.contact != "" {
 					_, _ = m.DB.Exec(ctx, `UPDATE contact_methods SET last_result='sent',last_sent_at=now() WHERE id::text=$1`, d.contact)
 				}
@@ -73,6 +79,11 @@ func (m *Module) deliverPages(ctx context.Context) error {
 			}
 			if err != nil {
 				return err
+			}
+			if failed && d.user != "" {
+				if err = m.fallBack(ctx, d.id, "could not be sent"); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -155,6 +166,9 @@ func joinComma(list []string) string {
 // acknowledge link, or to a channel Alerter.
 func (m *Module) deliverOne(ctx context.Context, i Incident, pageID int64, userID, contact, alerter, event string) error {
 	n := m.notification(ctx, i, event)
+	if m.TopChanges != nil && n.Event == "open" {
+		n.Changes = m.TopChanges(ctx, userID, &i)
+	}
 	if alerter != "" {
 		if m.Alerts == nil {
 			return errPermanent
@@ -179,10 +193,13 @@ func (m *Module) deliverOne(ctx context.Context, i Incident, pageID int64, userI
 			return err
 		}
 		n.Links = append([]alerts.Link{{Kind: "acknowledge", Label: "Acknowledge", URL: link}}, n.Links...)
+		if kind == alerts.WebPush {
+			n.Links = append(n.Links, alerts.Link{Kind: "receipt", Label: "Received", URL: m.base(ctx) + "/hooks/incidents/received/" + m.receiptToken(pageID)})
+		}
 	}
 	if kind == "sms" {
 		// Short enough for one message where possible.
-		n.Alert.Message, n.Alert.Details = "", map[string]string{}
+		n.Alert.Message, n.Alert.Details, n.Changes = "", map[string]string{}, nil
 		keep := []alerts.Link{}
 		for _, l := range n.Links {
 			if l.Kind == "acknowledge" {

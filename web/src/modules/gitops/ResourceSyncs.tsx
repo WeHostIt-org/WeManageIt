@@ -13,6 +13,8 @@ import {
 import { JobDialog, type Job } from "../jobs/Executions";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { Status } from "../../components/workspace";
+import { modeName, modeTone } from "../deploypolicies/model";
 type Sync = {
   id: string;
   name: string;
@@ -37,6 +39,7 @@ type Step = {
   adopt?: boolean;
   after?: string[];
   notes?: string[];
+  policy?: { mode: string; message: string }[];
   diff?: string;
 };
 type Plan = {
@@ -183,6 +186,21 @@ function SyncForm({
     </Modal>
   );
 }
+/** PolicyNotes are what the deploy policies say about a step. */
+export function PolicyNotes({ notes }: { notes?: Step["policy"] }) {
+  if (!notes?.length) return null;
+  return (
+    <ul className="plan-policy" aria-label="Deploy policies">
+      {notes.map((n) => (
+        <li key={n.mode + n.message}>
+          <Status tone={modeTone(n.mode)}>{modeName(n.mode)}</Status>{" "}
+          {n.message}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Diff({ text }: { text: string }) {
   return (
     <pre className="plan-diff">
@@ -285,6 +303,7 @@ function PlanDialog({
                 {s.notes?.map((n) => (
                   <p key={n}>{n}</p>
                 ))}
+                <PolicyNotes notes={s.policy} />
                 {s.diff && (
                   <details open={s.action !== "create"}>
                     <summary>Changes</summary>

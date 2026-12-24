@@ -30,7 +30,12 @@ import {
   type ObjectRef,
   type Signal,
 } from "./inventory";
-import { DeployList, RelatedDialog, useDeploys } from "./Related";
+import {
+  DeployList,
+  RelatedDialog,
+  useChangeMarkers,
+  useDeploys,
+} from "./Related";
 import ProfilesCard from "./profiles/ProfilesCard";
 import { currentEdition, serves } from "../../lib/edition";
 import { poll } from "../../lib/poll";
@@ -114,6 +119,12 @@ export default function ObjectTelemetry({
   const lines = useSignal(logs, range, tick);
   const found = useSignal(traces, range, tick);
   const deploys = useDeploys([deployRef ?? object], range, tick);
+  const marks = useChangeMarkers(
+    [deployRef ?? object],
+    range,
+    deploys.annotations,
+    tick,
+  );
   const host = kind === "Server";
   const chart = (
     title: string,
@@ -128,7 +139,7 @@ export default function ObjectTelemetry({
       height={240}
       loading={!s.loaded}
       error={s.error || undefined}
-      annotations={deploys.annotations}
+      annotations={marks.annotations}
       onRange={setRange}
       fieldConfig={{
         defaults: { unit, ...(host ? { min: 0, max: 100 } : {}) },
@@ -144,6 +155,7 @@ export default function ObjectTelemetry({
           onChange={setRange}
           onRefresh={() => setTick((t) => t + 1)}
         />
+        {marks.toggle}
         <HelpTip as="span" doc="observe" className="muted ox-small">
           Scoped to this {kind}; deploys and executions are marked on the
           charts.

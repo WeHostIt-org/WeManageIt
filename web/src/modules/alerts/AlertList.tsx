@@ -17,6 +17,8 @@ import { ListState, ReadStatus } from "../../components/ListState";
 import { Badge, Empty, ErrorBox, TableWrap } from "../../components/ui";
 import { Status } from "../../components/workspace";
 import { AIHelpButton, AIHelperButton } from "../ai/assistant/AIHelp";
+import { WhatChangedToggle } from "../changes/WhatChanged";
+import { alertObject } from "../changes/timeline";
 import { Pager } from "../resources/Resources";
 import type { Alert } from "./types";
 import {
@@ -528,6 +530,11 @@ function AlertRow({
               .join(" · ")}
           </small>
         )}
+        <WhatChangedToggle
+          object={alertObject(a)}
+          at={a.startedAt}
+          title={a.title}
+        />
       </td>
       <td>
         <AlertLevel alert={a} />

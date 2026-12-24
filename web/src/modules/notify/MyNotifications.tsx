@@ -7,8 +7,11 @@ import { setLeaveGuard } from "../../lib/leave-guard";
 import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel, ResourceHeader, Status } from "../../components/workspace";
 import { AddContact, Verify } from "../incidents/Manage";
-import { type ContactMethod } from "../incidents/model";
+import { kindWord, type ContactMethod } from "../incidents/model";
+import { PushPanel } from "./PushPanel";
 import {
+  categories,
+  categoryOf,
   dayNames,
   digestLabels,
   formats,
@@ -202,6 +205,7 @@ export function MyNotifications() {
       ) : (
         notice && <p role="status">{notice}</p>
       )}
+      <PushPanel onChange={() => void load()} />
       {draft && saved && (
         <div className="notify-my">
           <Panel
@@ -224,10 +228,10 @@ export function MyNotifications() {
               )}
               {methods?.map((c) => (
                 <div className="notify-my-method" key={c.id}>
-                  <span className="update-chip">{c.kind}</span>
+                  <span className="update-chip">{kindWord(c.kind)}</span>
                   <span className="notify-my-hint">
                     {c.label}
-                    <small className="muted"> · {c.hint}</small>
+                    {c.hint && <small className="muted"> · {c.hint}</small>}
                   </span>
                   <Status tone={c.verified ? "good" : "warn"}>
                     {c.verified ? "Verified" : "Not Verified"}
@@ -314,6 +318,34 @@ export function MyNotifications() {
                 </tbody>
               </table>
             </TableWrap>
+            <div
+              className="notify-categories"
+              role="group"
+              aria-label="Set a category apart"
+            >
+              {categories
+                .filter(
+                  (c) => !draft.types.some((t) => t.eventType === c.eventType),
+                )
+                .map((c) => (
+                  <button
+                    key={c.eventType}
+                    type="button"
+                    className="small"
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        types: [
+                          ...draft.types,
+                          newRow(c.eventType, draft.default),
+                        ],
+                      })
+                    }
+                  >
+                    <Plus size={14} aria-hidden="true" /> {c.label}
+                  </button>
+                ))}
+            </div>
             <HelpTip
               doc="notify"
               keep={saved.requiredRoutes.length > 0}
@@ -444,7 +476,12 @@ export function PreferenceLine({
             <div className="muted notify-small">Everything without a row</div>
           </>
         ) : (
-          <span className="notify-mono">{row.eventType}</span>
+          <>
+            {categoryOf(row.eventType) && (
+              <strong>{categoryOf(row.eventType)}</strong>
+            )}
+            <div className="notify-mono">{row.eventType}</div>
+          </>
         )}
       </th>
       <td>

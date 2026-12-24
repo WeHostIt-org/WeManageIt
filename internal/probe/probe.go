@@ -43,6 +43,8 @@ type Result struct {
 	// Retry is false when retries cannot help (Kuma's
 	// retryOnlyOnStatusCodeFailure for a failed JSON query).
 	NoRetry bool `json:"noRetry,omitempty"`
+	// Journey is what each step of a journey did.
+	Journey *JourneyResult `json:"journey,omitempty"`
 }
 
 // Cert is a served certificate chain's leaf and earliest expiry.

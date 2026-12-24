@@ -1,0 +1,79 @@
+/* Deploy Policies: policies, violations, decisions and Check Policy. Page
+   classes use the dp- prefix. */
+.dp-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.dp-detail {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-detail, 0.875rem);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.dp-result > p .dp-detail {
+  display: inline;
+}
+.dp-check {
+  display: grid;
+  gap: var(--space-16);
+}
+.dp-check .code-editor {
+  height: 18rem;
+  min-height: 8rem;
+}
+.dp-check + div:not(:empty) {
+  margin-top: var(--space-16);
+}
+.dp-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-8) var(--space-12);
+}
+.dp-pair .field {
+  margin: 0;
+  flex: 1 1 12rem;
+}
+.dp-breaches,
+.dp-rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dp-breaches li {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  padding: var(--space-12) 0;
+  border-top: 1px solid var(--divider);
+  overflow-wrap: anywhere;
+}
+td .dp-breaches li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.dp-rules li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem);
+  gap: var(--space-4) var(--space-12);
+  align-items: start;
+  padding: var(--space-12) 0;
+  border-top: 1px solid var(--divider);
+}
+.dp-rules .field {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.dp-servers {
+  max-height: 12rem;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-4) var(--space-12);
+}
+@media (max-width: 30rem) {
+  .dp-rules li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

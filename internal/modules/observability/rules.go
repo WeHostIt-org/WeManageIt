@@ -54,6 +54,11 @@ func (m *Module) registerRules(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/observe/slos/{id}", m.updateSLO)
 	mux.HandleFunc("DELETE /api/observe/slos/{id}", m.deleteSLO)
 	mux.HandleFunc("GET /api/observe/slos/{id}/report", m.sloReport)
+	mux.HandleFunc("GET /api/observe/slos/{id}/exclusions", m.listSLOExclusions)
+	mux.HandleFunc("POST /api/observe/slos/{id}/exclusions", m.addSLOExclusion)
+	mux.HandleFunc("DELETE /api/observe/slos/{id}/exclusions/{exclusion}", m.removeSLOExclusion)
+	mux.HandleFunc("GET /api/observe/slo-breaches", m.listSLOBreaches)
+	mux.HandleFunc("GET /api/observe/slo-reports", m.serviceLevelReport)
 
 	mux.HandleFunc("GET /api/observe/annotations", m.listAnnotations)
 	mux.HandleFunc("POST /api/observe/annotations", m.createAnnotation)
@@ -591,6 +596,9 @@ type saveOpts struct {
 	provisioned string
 	tx          pgx.Tx // run inside this transaction
 	allowSLO    bool   // may replace an SLO-managed rule
+	// metrics replaces the editor's reach for a rule that reads only what
+	// WeManageIt recorded about the SLO it belongs to.
+	metrics *promql.Scope
 }
 
 // saveRule validates and stores a rule; uid "" creates one.
@@ -603,6 +611,9 @@ func (m *Module) saveRule(r *http.Request, uid string, in RuleInput, o saveOpts)
 	sc, err := m.scopeForSave(r, in, qs)
 	if err != nil {
 		return nil, err
+	}
+	if o.metrics != nil {
+		sc.Metrics = *o.metrics
 	}
 	norm := make([]json.RawMessage, len(qs))
 	for i, q := range qs {
@@ -780,9 +791,16 @@ func (m *Module) listRules(w http.ResponseWriter, r *http.Request) {
 	}
 	// Folders are dashboard folders; until folder permissions exist the
 	// folder is informational and every signed-in user may read rules.
+	unseen, err := m.unseenSLOs(r, list)
+	if err != nil {
+		platform.Error(w, 500, "Rules could not be read")
+		return
+	}
 	out := make([]Rule, 0, len(list))
 	for _, s := range list {
-		out = append(out, s.Rule)
+		if !unseen[s.SLOID] {
+			out = append(out, s.Rule)
+		}
 	}
 	platform.JSON(w, 200, out)
 }
@@ -796,7 +814,33 @@ func (m *Module) getRule(w http.ResponseWriter, r *http.Request) {
 		writeRuleErr(w, err)
 		return
 	}
+	if unseen, err := m.unseenSLOs(r, []storedRule{{Rule: *rule}}); err != nil || unseen[rule.SLOID] {
+		platform.Error(w, 404, "Rule not found")
+		return
+	}
 	platform.JSON(w, 200, rule)
+}
+
+// unseenSLOs are the SLOs behind the rules that the caller may not see,
+// whose rules would name them.
+func (m *Module) unseenSLOs(r *http.Request, rules []storedRule) (map[string]bool, error) {
+	ids, unseen := []string{}, map[string]bool{}
+	for _, s := range rules {
+		if s.SLOID != "" && !unseen[s.SLOID] {
+			ids, unseen[s.SLOID] = append(ids, s.SLOID), true
+		}
+	}
+	if len(ids) == 0 {
+		return unseen, nil
+	}
+	list, err := m.loadSLOs(r.Context(), `WHERE s.id::text=ANY($1)`, ids)
+	if err == nil {
+		list, err = m.forReader(r, list)
+	}
+	for _, s := range list {
+		delete(unseen, s.ID)
+	}
+	return unseen, err
 }
 
 func (m *Module) createRule(w http.ResponseWriter, r *http.Request) {

@@ -24,6 +24,8 @@
      .st-update[data-state] .st-update-head .st-update-body
    .st-past (details) .st-past-list
    .st-window[data-state=active|upcoming] .st-window-title .st-window-time
+   .st-slos .st-slo-list .st-slo[data-state=met|missed|unknown]
+     .st-slo-name .st-slo-result .st-slo-target
    .st-services .st-group[data-state] .st-group-head .st-group-name
      .st-group-state .st-monitors
    .st-monitor[data-state][data-monitor]
@@ -485,6 +487,40 @@ time {
 }
 .st-window .st-prose {
   margin-top: 0.5rem;
+}
+
+/* Service levels */
+.st-slo-list {
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+  background: var(--st-surface);
+  border: 1px solid var(--st-edge);
+  border-radius: var(--st-radius);
+}
+.st-slo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.875rem;
+  padding: 0.875rem 1.25rem;
+}
+.st-slo + .st-slo {
+  border-top: 1px solid var(--st-edge);
+}
+.st-slo-name {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.st-slo-result {
+  font-variant-numeric: tabular-nums;
+}
+.st-slo-target {
+  flex-basis: 100%;
+  color: var(--st-text-muted);
+  font-size: 0.875rem;
 }
 
 /* Services */

@@ -153,6 +153,68 @@ export function deployAnnotations(frames: Frame[]): Annotation[] {
   return out.sort((a, b) => b.time - a.time);
 }
 
+// changeAnnotations reads the change timeline's events (docs/CHANGE-
+// TIMELINE.md) as annotations. Deploys are marked on their own already.
+export function changeAnnotations(frames: Frame[]): Annotation[] {
+  const out: Annotation[] = [];
+  for (const f of frames) {
+    const col = (name: string) => fieldOf(f, name)?.values ?? [];
+    const [time, end, title, text, tags] = [
+      col("time"),
+      col("timeEnd"),
+      col("title"),
+      col("text"),
+      col("tags"),
+    ];
+    time.forEach((t, i) => {
+      const area = String(tags[i] ?? "")
+        .split(",")
+        .pop();
+      if (typeof t !== "number" || area === "deployments") return;
+      out.push({
+        id: `change-${t}-${i}`,
+        time: t,
+        timeEnd: typeof end[i] === "number" ? (end[i] as number) : undefined,
+        title: String(title[i] ?? "Change"),
+        text: text[i] ? `State: ${String(text[i])}` : "",
+        tags: ["change", area ?? ""].filter(Boolean),
+        color: "blue",
+        source: "Changes",
+      });
+    });
+  }
+  return out.sort((a, b) => b.time - a.time);
+}
+
+// loadChanges reads what else changed on one or more objects, as the
+// person: Core leaves out what they may not read.
+export async function loadChanges(
+  refs: ObjectRef[],
+  range: Range,
+  signal?: AbortSignal,
+): Promise<Annotation[]> {
+  if (!refs.length) return [];
+  const r = await runQuery(
+    {
+      from: range.from,
+      to: range.to,
+      queries: refs.map((x, i) => ({
+        ...deployQuery(x),
+        type: "changes",
+        refId: "Changes" + i,
+      })),
+    },
+    signal,
+  );
+  const seen = new Set<string>();
+  return changeAnnotations(framesOf(r)).filter((a) => {
+    const k = `${a.time}|${a.title}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 // loadDeploys reads the deploys and executions of one or more objects.
 export async function loadDeploys(
   refs: ObjectRef[],

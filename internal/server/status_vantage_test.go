@@ -293,8 +293,14 @@ func TestStatusVantage(t *testing.T) {
 	if a := agentByID(agentID); slices.Contains(a.Names, "secret") {
 		t.Fatalf("an untrusted agent got a monitor with credentials: %v", a.Names)
 	}
-	decode(call(viewer, "GET", "/api/uptime/monitors/"+secret+"/vantage", nil, 200), &mv)
-	if mv.Where != "core+agents" || len(mv.Points) != 1 {
+	// Until the plans are built with this monitor, the newest one, it counts
+	// as checked from Core. The agent's plan does not say when that is: it
+	// has the other three monitors before and after.
+	waitFor("the secret monitor's plan", 45*time.Second, func() bool {
+		decode(call(viewer, "GET", "/api/uptime/monitors/"+secret+"/vantage", nil, 200), &mv)
+		return mv.Where == "core+agents"
+	})
+	if len(mv.Points) != 1 {
 		t.Fatalf("secret monitor's vantage %+v", mv)
 	}
 

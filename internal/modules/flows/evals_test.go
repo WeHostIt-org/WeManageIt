@@ -47,6 +47,8 @@ func TestChangesThings(t *testing.T) {
 		{Node{Type: "core.http", Parameters: map[string]any{"method": "GET"}}, false},
 		{Node{Type: "core.http", Parameters: map[string]any{"method": "POST"}}, true},
 		{Node{Type: "wmi.inventory"}, false},
+		{Node{Type: "wmi.slo"}, false},
+		{Node{Type: "wmi.readiness"}, false},
 		{Node{Type: "wmi.stack", Parameters: map[string]any{"operation": "status"}}, false},
 		{Node{Type: "wmi.stack", Parameters: map[string]any{"operation": "deploy"}}, true},
 		{Node{Type: "wmi.action"}, true},
