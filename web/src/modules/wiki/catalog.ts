@@ -1,10 +1,11 @@
 import { titleCase, type Page } from "../../lib/workspaces";
+import { repoPath, rootDocs } from "../../lib/release-notes";
 import wikiDocs from "virtual:wiki-docs";
 import spec from "./catalog-spec.json";
 
 // The Wiki is built from the repository's own documentation: every
-// docs/*.md file (and the README as the introduction) is read at build
-// time, so the Wiki always matches the release it ships in.
+// docs/*.md file (with the README as the introduction and CHANGELOG.md as
+// the release notes, lib/release-notes.ts) is read at build time, so the Wiki always matches the release it ships in.
 //
 // Audit of docs/ (2026-10-27). These are written for the people who build
 // WeManageIt, not for the people who run it, so the Wiki leaves them out
@@ -136,7 +137,7 @@ export function build(from: Record<string, string>): {
     return {
       slug: slugOf(e.file),
       file: e.file,
-      path: e.file === "README.md" ? "README.md" : "docs/" + e.file,
+      path: repoPath(e.file),
       label: titleCase(e.label),
       title,
       summary: e.summary ?? summaryOf(markdown),
@@ -203,7 +204,7 @@ export function resolveLink(href: string, from: Doc): Target {
   }
   const full = parts.join("/");
   if (full === "docs/openapi.json") return { kind: "app", hash: "#API" };
-  const file = full === "README.md" ? "README.md" : full.replace(/^docs\//, "");
+  const file = rootDocs.includes(full) ? full : full.replace(/^docs\//, "");
   const doc = docByFile.get(file);
   if (doc) return { kind: "wiki", slug: doc.slug, anchor };
   return { kind: "file", path: full };

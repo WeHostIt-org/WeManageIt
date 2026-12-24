@@ -22,7 +22,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY web/ ./
 # The Wiki is built from the documentation.
-COPY README.md /src/
+COPY README.md CHANGELOG.md /src/
 COPY docs/*.md /src/docs/
 COPY docs/flow-nodes/ /src/docs/flow-nodes/
 # tsc -b checks the unit tests too; this one shares its cases with the server.

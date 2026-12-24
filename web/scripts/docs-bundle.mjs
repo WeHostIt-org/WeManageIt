@@ -30,6 +30,9 @@ const repo = path.join(web, "..");
 const { titleCase } = await import(
   pathToFileURL(path.join(web, "src", "lib", "workspaces.ts")).href
 );
+const { repoPath, rootDocs, wikiText } = await import(
+  pathToFileURL(path.join(web, "src", "lib", "release-notes.ts")).href
+);
 const spec = JSON.parse(
   fs.readFileSync(
     path.join(web, "src", "modules", "wiki", "catalog-spec.json"),
@@ -52,10 +55,11 @@ export function sources(root = repo) {
           "flow-nodes/" + file,
           fs.readFileSync(path.join(nodes, file), "utf8"),
         );
-  byFile.set(
-    "README.md",
-    fs.readFileSync(path.join(root, "README.md"), "utf8"),
-  );
+  for (const file of rootDocs)
+    byFile.set(
+      file,
+      wikiText(file, fs.readFileSync(path.join(root, file), "utf8")),
+    );
   return byFile;
 }
 
@@ -128,7 +132,7 @@ export function build(byFile) {
     return {
       slug: slugOf(e.file),
       file: e.file,
-      path: e.file === "README.md" ? "README.md" : "docs/" + e.file,
+      path: repoPath(e.file),
       label: titleCase(e.label),
       title,
       summary: e.summary ?? summaryOf(markdown),

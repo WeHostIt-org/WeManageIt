@@ -194,10 +194,10 @@ export async function check(options = {}) {
   const add = (kind, file, line, message) =>
     problems.push({ check: kind, file, line, message });
 
-  // Every Markdown file under docs/ and the README. Plans under
+  // Every Markdown file under docs/, the README and the changelog. Plans under
   // docs/design describe what was meant to be built, so only their links
   // are checked.
-  const files = ["README.md"];
+  const files = ["README.md", "CHANGELOG.md"];
   (function walk(dir) {
     for (const e of fs
       .readdirSync(path.join(root, dir), { withFileTypes: true })
@@ -258,6 +258,7 @@ export async function check(options = {}) {
     );
   const byFile = sources(root);
   const { titleCase, pageAreas, observeSlugs } = await lib("workspaces.ts");
+  const { repoPath } = await lib("release-notes.ts");
   const at = "web/src/modules/wiki/catalog-spec.json";
   const listed = new Set();
   const titled = new Set();
@@ -278,7 +279,7 @@ export async function check(options = {}) {
           );
     }
   for (const [file, markdown] of byFile) {
-    const where = file === "README.md" ? file : "docs/" + file;
+    const where = repoPath(file);
     if (!file.startsWith("flow-nodes/") && !listed.has(file))
       add("Wiki", where, 1, "Not in the Wiki: add it to catalog-spec.json");
     if (
@@ -306,7 +307,9 @@ export async function check(options = {}) {
   const known = apiIndex(openapi);
   const { settingsCategories } = await lib("settings-catalog.ts");
   for (const file of byFile.keys()) {
-    const where = file === "README.md" ? file : "docs/" + file;
+    // The release notes name what each release had, not what is here now.
+    if (file === "CHANGELOG.md") continue;
+    const where = repoPath(file);
     for (const { line, text } of pages.get(where).text) {
       for (const { method, route } of apiRoutes(text)) {
         if (elsewhere.routes[where]?.includes(route)) continue;

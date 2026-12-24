@@ -77,6 +77,13 @@
           "label": "Upgrades"
         },
         {
+          "file": "CHANGELOG.md",
+          "label": "Release notes",
+          "title": "Release Notes",
+          "summary": "What changed in each release, newest first.",
+          "published": false
+        },
+        {
           "file": "TOUR.md",
           "label": "Guided tour",
           "published": false

@@ -6,6 +6,7 @@
 !internal/
 !web/
 !README.md
+!CHANGELOG.md
 !docs/*.md
 !docs/flow-nodes/*.md
 # The server and runner images' entrypoints.

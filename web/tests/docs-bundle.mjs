@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { withoutLinksTo, write } from "../scripts/docs-bundle.mjs";
+import { repoPath } from "../src/lib/release-notes.ts";
 
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = path.join(web, "..");
@@ -91,7 +92,7 @@ test("pages are the published documents, and nothing else is written", () => {
   const pages = fs.readdirSync(path.join(out, "pages")).sort();
   const docs = published.flatMap((s) => s.docs);
   assert.deepEqual(pages, docs.map((d) => d.slug + ".md").sort());
-  const paths = new Set([...kept].map((f) => "docs/" + f));
+  const paths = new Set([...kept].map(repoPath));
   for (const d of docs) {
     const page = fs.readFileSync(path.join(out, "pages", d.slug + ".md"));
     const written = fs.readFileSync(path.join(repo, d.path), "utf8");
@@ -108,6 +109,7 @@ test("pages are the published documents, and nothing else is written", () => {
 // so: taking a page off this list is that decision.
 test("pages not approved for publication stay in the app only", () => {
   const waiting = [
+    "CHANGELOG",
     "INSTALL",
     "DISTRIBUTION",
     "TOUR",
@@ -138,7 +140,9 @@ test("pages not approved for publication stay in the app only", () => {
   for (const f of waiting) {
     assert.ok(inApp.has(f), f + " is in the Wiki");
     assert.ok(
-      !new RegExp("\\]\\((docs/)?" + f.replace(".", "\\.") + "[)#]").test(all),
+      !new RegExp(
+        "\\]\\((docs/|\\.\\./)?" + f.replace(".", "\\.") + "[)#]",
+      ).test(all),
       "a published page links to " + f,
     );
     assert.ok(!all.includes('"file": "' + f + '"'), f + " is in the manifest");
@@ -157,6 +161,38 @@ test("links to unpublished pages become text, and code stays", () => {
   assert.equal(
     withoutLinksTo("[a](../DEMO.md)", "docs/flow-nodes/x.md", off),
     "a",
+  );
+});
+
+test("the release notes are a page, without links to commits", () => {
+  const notes = catalog.docBySlug.get("changelog");
+  assert.equal(notes.title, "Release Notes");
+  assert.equal(notes.path, "CHANGELOG.md");
+  assert.match(notes.markdown, /^## \d+\.\d+\.\d+/m);
+  assert.doesNotMatch(notes.markdown, /\/commit\//);
+  assert.deepEqual(
+    catalog.resolveLink("../CHANGELOG.md", catalog.docBySlug.get("releases")),
+    { kind: "wiki", slug: "changelog", anchor: "" },
+  );
+});
+
+test("every Wiki page the app links to by name exists", () => {
+  const found = [];
+  (function walk(dir) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name))
+        for (const m of fs
+          .readFileSync(full, "utf8")
+          .matchAll(/wikiHash\(\s*"([^"]+)"|"#wiki\/([a-z0-9-]+)/g))
+          found.push([path.relative(web, full), m[1] ?? m[2]]);
+    }
+  })(path.join(web, "src"));
+  assert.ok(found.some(([, slug]) => slug === "changelog"));
+  assert.deepEqual(
+    found.filter(([, slug]) => !catalog.docBySlug.has(slug)),
+    [],
   );
 });
 
